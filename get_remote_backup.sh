@@ -8,8 +8,8 @@ if [ ! -f "$KEY_PATH" ]; then
     KEY_PATH="backend/applizor.pem"
 fi
 
-echo "⏳ Step 1: Downloading pg_dump from remote database (172.31.8.14 via 65.1.30.126)..."
-ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -i "$KEY_PATH" ubuntu@65.1.30.126 "PGPASSWORD=applizor123 pg_dump -h 172.31.8.14 -U applizor -d applizor_erp" > backend/backups/remote_db_backup.sql
+echo "⏳ Step 1: Downloading pg_dump from remote database (172.31.25.153 via 65.1.30.126)..."
+ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -i "$KEY_PATH" ubuntu@65.1.30.126 "PGPASSWORD=applizor123 pg_dump -h 172.31.25.153 -U applizor -d applizor_erp" > backend/backups/remote_db_backup.sql
 
 if [ $? -ne 0 ] || [ ! -s backend/backups/remote_db_backup.sql ]; then
     echo "❌ Error: Failed to fetch remote database dump! Please check if your IP is unblocked or keys are correct."
