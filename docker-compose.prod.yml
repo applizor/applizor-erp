@@ -26,7 +26,7 @@ services:
   gotenberg:
     image: gotenberg/gotenberg:8
     container_name: applizor-gotenberg
-    restart: "no"
+    restart: always
     ports:
       - "8000:3000"
     command:

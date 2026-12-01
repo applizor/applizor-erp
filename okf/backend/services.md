@@ -75,6 +75,7 @@ timestamp: 2026-07-08T20:00:00Z
 ### `pdf.service.ts`
 - **Exports:** `PDFService` — generates quotation/invoice PDFs, handles letterhead overlays, PDF manipulation
 - **Purpose:** PDF generation using Gotenberg (Chromium-based HTML→PDF) + `pdf-lib` for programmatic manipulation (letterhead overlay, merging). Handles company branding (logo, signature, bank details).
+- **Deployment requirement:** the `gotenberg` service in `docker-compose.prod.yml` must be running and reachable at `GOTENBERG_URL` (`http://gotenberg:3000` inside the compose network). CI starts it explicitly via `docker compose ... up -d gotenberg`; if it is missing, PDF calls fail with `getaddrinfo EAI_AGAIN gotenberg` and return `{"error":"Failed to generate PDF"}`.
 
 ### `document.engine.ts`
 - **Exports:** `DocumentEngine.generatePDF`, `generateContractPDF`
