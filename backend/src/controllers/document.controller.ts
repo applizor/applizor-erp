@@ -6,6 +6,7 @@ import prisma from '../prisma/client';
 import { AuthRequest } from '../middleware/auth';
 import { PermissionService } from '../services/permission.service';
 import { StorageService } from '../services/storage.service';
+import { buildContentDisposition } from '../utils/http';
 
 export const generateDocument = async (req: AuthRequest, res: Response) => {
     try {
@@ -466,7 +467,7 @@ export const generateFromTemplate = async (req: AuthRequest, res: Response) => {
             : (data.client ? data.client.name : 'Document');
 
         res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `attachment; filename=${recipientName.replace(/\s+/g, '_')}_${template.type}.pdf`);
+        res.setHeader('Content-Disposition', buildContentDisposition(`${recipientName.replace(/\s+/g, '_')}_${template.type}.pdf`));
         res.send(pdfBuffer);
     } catch (error: any) {
         res.status(500).json({ error: error.message });
@@ -576,8 +577,9 @@ export const generateInstantDocument = async (req: AuthRequest, res: Response) =
 
         const pdfBuffer = await PDFService.generateGenericPDF(finalContent, data);
 
+        const safeRecipientName = (recipientName || 'Document').replace(/\s+/g, '_');
         res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `attachment; filename=${recipientName.replace(/\s+/g, '_')}_Letter.pdf`);
+        res.setHeader('Content-Disposition', buildContentDisposition(`${safeRecipientName}_Letter.pdf`));
         res.send(pdfBuffer);
 
     } catch (error: any) {
