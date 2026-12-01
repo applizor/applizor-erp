@@ -1,11 +1,9 @@
-import axios from 'axios';
-import FormData from 'form-data';
 import path from 'path';
+import axios from 'axios';
 import { PDFDocument } from 'pdf-lib';
 import prisma from '../prisma/client';
 import { StorageService } from './storage.service';
-
-const GOTENBERG_URL = process.env.GOTENBERG_URL || 'http://gotenberg:3000';
+import { htmlToPdf } from './html-pdf.service';
 
 interface PDFData {
     quotationNumber?: string;
@@ -794,28 +792,9 @@ export class PDFService {
     }
 
     private static async convertHTMLToPDF(html: string): Promise<Buffer> {
-        try {
-            const formData = new FormData();
-            formData.append('files', Buffer.from(html), {
-                filename: 'index.html',
-                contentType: 'text/html'
-            });
-
-            const response = await axios.post(
-                `${GOTENBERG_URL}/forms/chromium/convert/html`,
-                formData,
-                {
-                    headers: formData.getHeaders(),
-                    responseType: 'arraybuffer',
-                    timeout: 30000
-                }
-            );
-
-            return Buffer.from(response.data);
-        } catch (error: any) {
-            console.error('Gotenberg PDF conversion error:', error.message);
-            throw new Error('Failed to generate PDF');
-        }
+        // Render entirely in-process via pdf-lib. No Gotenberg/Chromium: those
+        // extra browser process trees caused memory thrashing on small hosts.
+        return htmlToPdf(html);
     }
 
     private static async overlayBackdrop(contentPdf: Buffer, backdropPath: string | undefined, continuationPath: string | undefined): Promise<Buffer> {

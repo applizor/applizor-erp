@@ -51,26 +51,8 @@ jobs:
             sudo swapon /swapfile || true
           fi
           
-          # STEP 3: Ensure dependencies + sequential rolling build/update
-          # 3A: Ensure the PDF service is running.
-          # Without this container, backend's GOTENBERG_URL (http://gotenberg:3000)
-          # cannot resolve and every invoice PDF request fails with
-          # "getaddrinfo EAI_AGAIN gotenberg".
-          echo "🚀 Starting Gotenberg PDF service..."
-          sudo docker compose -f docker-compose.prod.yml up -d gotenberg
-
-          echo "Waiting for Gotenberg to be healthy..."
-          for i in $(seq 1 60); do
-            if sudo docker inspect -f '{{.State.Health.Status}}' applizor-gotenberg 2>/dev/null | grep -q healthy; then
-              echo "✅ Gotenberg is healthy in ${i}x0.5s!"
-              break
-            fi
-            sleep 0.5
-          done
-
-          sudo docker inspect -f '{{.State.Health.Status}}' applizor-gotenberg | grep -q healthy || echo "⚠️ Gotenberg not healthy yet — PDF generation may fail"
-
-          # 3B: Build Backend Image
+          # STEP 3: Sequential Rolling Build & Update
+          # 3A: Build Backend Image
           echo "🔨 Building Backend image..."
           sudo docker compose -f docker-compose.prod.yml build backend
           

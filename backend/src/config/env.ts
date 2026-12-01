@@ -11,7 +11,7 @@ interface EnvConfig {
     DATABASE_URL: string;
     JWT_SECRET: string;
     FRONTEND_URL: string;
-    GOTENBERG_URL: string;
+    GOTENBERG_URL?: string;
     REDIS_URL?: string;
     ENCRYPTION_KEY?: string;
 }
@@ -19,8 +19,7 @@ interface EnvConfig {
 const requiredVars: (keyof EnvConfig)[] = [
     'DATABASE_URL',
     'JWT_SECRET',
-    'FRONTEND_URL',
-    'GOTENBERG_URL'
+    'FRONTEND_URL'
 ];
 
 const missing: string[] = [];
@@ -39,7 +38,7 @@ export const config: EnvConfig = {
     DATABASE_URL: process.env.DATABASE_URL!,
     JWT_SECRET: process.env.JWT_SECRET!,
     FRONTEND_URL: process.env.FRONTEND_URL!,
-    GOTENBERG_URL: process.env.GOTENBERG_URL || 'http://gotenberg:3000',
+    GOTENBERG_URL: process.env.GOTENBERG_URL || '',
     REDIS_URL: process.env.REDIS_URL || '',
     ENCRYPTION_KEY: process.env.ENCRYPTION_KEY || '',
 };

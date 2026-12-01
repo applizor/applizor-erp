@@ -22,11 +22,15 @@ services:
     networks:
       - applizor-network
 
-  # Gotenberg
+  # Gotenberg — NOT started by the default deploy.
+  # PDF generation is now in-process via pdf-lib; this container is kept only
+  # for the legacy DOCX-template conversion path (DocumentGenerationService).
+  # Starting it on this host caused memory thrashing (its Chromium + LibreOffice
+  # process trees) and made every application appear down.
   gotenberg:
     image: gotenberg/gotenberg:8
     container_name: applizor-gotenberg
-    restart: always
+    restart: "no"
     ports:
       - "8000:3000"
     command:
