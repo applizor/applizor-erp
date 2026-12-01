@@ -3,7 +3,6 @@ import prisma from '../prisma/client';
 import { AuthRequest } from '../middleware/auth';
 import { PermissionService } from '../services/permission.service';
 import { StorageService } from '../services/storage.service';
-import { PDFService } from '../services/pdf.service';
 import path from 'path';
 import fs from 'fs';
 
@@ -591,10 +590,20 @@ export const generateCertificatePDF = async (req: AuthRequest, res: Response) =>
         let htmlContent = cert.template?.content ?? getDefaultTemplate(cert.type);
         htmlContent = renderTemplate(htmlContent, variables);
 
-        // Generate PDF in-process (pdf-lib) — no Gotenberg/Chromium needed
+        // Generate PDF via Gotenberg
         try {
+            const GOTENBERG_URL = process.env.GOTENBERG_URL ?? 'http://gotenberg:3000';
+            const FormData = (await import('form-data')).default;
+            const axios = (await import('axios')).default;
+
             const company = cert.company;
-            const css = `
+            let css = `
+                @page {
+                    margin: ${company.pdfContinuationTop}px ${company.pdfMarginRight}px ${company.pdfMarginBottom}px ${company.pdfMarginLeft}px;
+                }
+                @page :first {
+                    margin-top: ${company.pdfMarginTop}px;
+                }
                 body { font-family: Arial, sans-serif; font-size: 14px; }
             `;
 
@@ -604,11 +613,18 @@ export const generateCertificatePDF = async (req: AuthRequest, res: Response) =>
 <body>${htmlContent}</body>
 </html>`;
 
-            const pdfBuffer = await PDFService.generateGenericPDF(fullHtml, { company });
+            const form = new FormData();
+            form.append('files', Buffer.from(fullHtml), { filename: 'index.html', contentType: 'text/html' });
+
+            const pdfResponse = await axios.post(
+                `${GOTENBERG_URL}/forms/chromium/convert/html`,
+                form,
+                { headers: form.getHeaders(), responseType: 'arraybuffer', timeout: 30000 },
+            );
 
             // Save PDF to S3 storage
             const fileName = `certificates/${cert.certificateNo.replace(/[^a-zA-Z0-9-]/g, '_')}_${Date.now()}.pdf`;
-            const fileUrl = await StorageService.uploadFile(pdfBuffer, fileName, 'application/pdf', cert.companyId);
+            const fileUrl = await StorageService.uploadFile(Buffer.from(pdfResponse.data), fileName, 'application/pdf', cert.companyId);
 
             // Old PDF cleanup
             if (cert.pdfPath) {
