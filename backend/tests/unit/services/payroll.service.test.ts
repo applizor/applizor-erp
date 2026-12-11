@@ -25,6 +25,13 @@ jest.mock('@/prisma/client', () => ({
 describe('PayrollService', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        // Statutory toggles ON — bina iske PF/ESI breakdown delete ho jata hai (observed baseline failures)
+        (prisma.statutoryConfig.findUnique as jest.Mock).mockResolvedValue({
+            pfEnabled: true,
+            esiEnabled: true,
+            professionalTaxEnabled: true,
+            tdsEnabled: true,
+        });
         // Default: company has countryId set to dynamic rule context
         (prisma.company.findUnique as jest.Mock).mockResolvedValue({ countryId: 'mock-india-country-id' });
         (prisma.country.findFirst as jest.Mock).mockResolvedValue({ id: 'mock-india-country-id', code: 'IN' });

@@ -1,0 +1,69 @@
+---
+type: Module
+title: Projects, Tasks, Timesheets & Automation
+description: Project delivery (members/milestones/sprints/epics/notes), kanban tasks with realtime + automation triggers, timers→timesheets approval, project rules engine (6 triggers × 4 actions), Slack/Teams integrations.
+tags: [projects, tasks, timesheets, automation, kanban, timers]
+timestamp: 2026-12-11T00:00:00Z
+---
+
+# Projects, Tasks, Timesheets & Automation
+
+## Purpose
+
+Kaam ki delivery: projects with members/milestones/sprints/epics/wiki, tasks kanban (standalone bhi),
+live timers jo timesheets me badalte hain aur approve hote hain, aur project-scoped automation rules
+jo task events par email/notification/webhook bhejte hain.
+
+## Frontend
+
+- Projects (14): portfolio list, new (client + news_cms subscription plan select), [id] layout tabs (permission-filtered: Overview/Roadmap/Backlog/Board/Milestones/Members/Files/Wiki/Financials/Timesheets/Automation/Settings), overview stats, tasks board (828 lines), backlog (sprint DnD), roadmap (epic timeline — `/tasks?type=epic` use karta hai ⚠️), milestones, members/teams, files, wiki notes, financials (masked agr no access), timesheets, automation page+logs, settings (incl. Slack/Teams integration config).
+- Global tasks board (805 lines, project board ka near-duplicate) aur operations shell (`/operations/projects` cards + SOW download + `/operations/timesheets/approvals` cross-project queue) — dono same APIs par dusre shells hain.
+- Components: `tasks/` (KanbanTaskCard, TaskDetailModal — **FE ka akela timer caller**, FilterBar, ExportButton, CommentItem), `projects/` (Edit/Member/Sprint/AutomationRule/WebhookGuide modals), `portal/` task board portal-public me.
+- ⚠️ `components/crm/KanbanBoard.tsx` unused hai (leads page inline DnD hai); `kanban.controller.ts` backend me recruitment ka hai, projects ka nahi (naam par mat jao).
+
+## Backend
+
+Mounts: `/api/projects` (auth+requireModule(projects)+checkPermission(Project); automation rules CRUD+logs **yahi mount** par `/projects/:projectId/automation`, `/projects/automation/:ruleId`), `/api/tasks`, `/api/timesheets`, `/api/automation` (⚠️ alag cheez — neeche).
+
+| File | Kaam |
+|------|------|
+| project.controller (1084) | CRUD, detail with masked financials+stats+activity+efficiency, members (single/team bulk, 409 dup), milestones create (sirf create route; list detail me embedded), notes/wiki, documents, sprints/epics CRUD (delete par tasks unassign), SOW PDF (`DocumentTemplate type='sow'` ya fallback), news_cms project par subscription Invoice side-effect |
+| task.controller (1060) | create (status validate `todo/in-progress/review/done`, assigneeIds multi + legacy, automation fires + socket), update (assignee replace, position), delete, counts, list (scope+filters, limit cap 1000), detail (subtasks/comments 2-level/timers/docs), bulk-update (**bina automation/socket**), comments (root-flatten replies, isInternal default true, mentions→automation), history, my analysis |
+| timesheet.controller (853) | manual/bulk draft entries (billable project se inherit, override sirf global Timesheet-update scope), timer start (auto-pause others, same task resume)/pause/resume/stop (12h cap → draft Timesheet auto-create, timer delete), submit own drafts, approve/reject (manager/global), scoped list |
+| automation.controller | Rule CRUD project-scoped + logs (last 50); plus manual trigger delegates (accrual/probation/quotation reminders) jo `/api/automation` GET triggers ko back karte hain |
+| automation.service | `evaluateRules(projectId, trigger, payload)` → condition → action → AutomationLog; recipients assignee/client/custom/mentions/project_manager/project_members/task_creator; errors caller side swallow |
+| notification.service (emitters) | `emitProjectUpdate` project room (+optional company room `_projectId`) events TASK_CREATED/UPDATED/DELETED, COMMENT_ADDED/DELETED, TIMER_UPDATED, MILESTONE_*, NOTE_CREATED, SPRINT_*, EPIC_* |
+
+## Prisma Models
+
+`Project` (company, optional client, budget/actuals, settings JSON permissions+webhooks, git fields) · `ProjectMember` (Employee join — User nahi; role member + canManageTasks/Team/ViewBudget flags) · `Milestone` (amount optional, reviewStatus) · `Sprint` · `Epic` · `Task` (projectId optional SetNull — standalone tasks allowed; parentId subtasks; assignedToId legacy + TaskAssignee join dono; position Float drag order) · `TaskComment` (user/client dono ho sakte hain, parentId self) · `TaskHistory` · `TaskWatcher`/`TaskAssignee`/`TaskLink` (models hain; watcher/link ke task-route handlers nahi hain) · `Timesheet` (companyId plain string, status draft/submitted/approved/rejected) · `ActiveTimer` (companyId plain, accumulatedTime seconds) · `AutomationRule`+`AutomationLog` · `ProjectIntegration` (SLACK/MICROSOFT_TEAMS unique per project) · `ProjectNote`
+
+## Automation Engine — Asal Sach
+
+Triggers (code me wired): `TASK_CREATED`, `TASK_ASSIGNED` (assignee change par hi, same-assignee suppressed), `TASK_STATUS_CHANGE` (triggerConfig from/to, `*` wildcard), `COMMENT_ADDED`, `MENTION_FOUND` (comment HTML mention regex se), `TASK_REMINDER` (scheduler due-date sweep, `daysBefore` config).
+Actions: `SEND_EMAIL` (built-in templates mention/assigned/created/status/reminder ya custom `{{vars}}`), `IN_APP_NOTIFICATION` (Notification row + socket), `TEAMS_NOTIFICATION` (MessageCard webhook: actionConfig.customEmail ya project.settings.teamsWebhookUrl), `SLACK_NOTIFICATION` (attachment webhook wahi resolution).
+Filters: triggerConfig.priority/type (`*` = any).
+⚠️ **Naam ka confusion**: `/api/automation/*` routes asal rules ke liye nahi hain — wahan **bina auth ke** cron-test GET triggers (monthly-accrual, probation-confirmation, quotation-reminders) aur Microsoft email-OAuth routes hain. Rules ka CRUD `/api/projects/...` par hai. FE automation page sahi jagah wired hai.
+
+## Key Flows
+
+1. **Task lifecycle**: create → kanban drag (`PUT {status, position}`) ya bulk-update → detail modal (subtasks/comments/attachments/timers) → done. Har create par `TASK_CREATED` (+assignee ho to `TASK_ASSIGNED`), status change par `TASK_STATUS_CHANGE`, comment par `COMMENT_ADDED` + mentions par `MENTION_FOUND` — sab fire-and-forget, errors swallow.
+2. **Timer→Timesheet**: start (dusre running timers auto-pause; same project+task ka paused timer resume) → pause (seconds accumulate) → resume ⚠️ (dusre timers pause karte waqt unke elapsed seconds **accumulate nahi hote — kho jate hain**, code comment khud kehta hai) → stop (hours 2dp, 12h cap, description `Timer: …`, draft Timesheet banta hai, timer delete) → employee submit → manager/global approve/reject (reason required) → approved hours project financials/efficiency me jate hain. Rejected entry edit karne par wapas draft.
+3. **Project detail**: `GET /projects/:id` financials mask karta hai jab tak (`canViewBudget` legacy flag ya settings.permissions[memberRole] matrix ya Admin/SuperAdmin) allow na kare; saath me task distributions, merged activity (history+comments+milestones), efficiency, critical-path next milestone.
+4. **Integrations**: project settings me Slack/Teams webhook + channel set hota hai; inbound Slack/Teams messages Task/Comment banate hain, task comments wapas broadcast hote hain (platform-services detail + uske bugs).
+
+## Gotchas
+
+- **Status drift**: writes sirf `todo|in-progress|review|done`, par `getMyTaskAnalysis` `'completed'` count karta hai (aur efficiency dono count karta hai) — legacy/external rows drift kar sakte hain.
+- Do "epic" concepts: real `Epic` model + CRUD hai, par roadmap page `/tasks?type=epic` (Task-as-epic) dikhata hai.
+- Duplicate board UIs: global tasks vs project tasks (~800 lines each), `/projects` vs `/operations/projects`, project timesheets vs operations approvals — same APIs.
+- Milestones ka sirf create route hai; list/update/delete detail embedding se hi milta hai.
+- Sub-resource routes top-level par hain (`/api/projects/notes/:noteId`, `/sprints/:sprintId`, `/documents/:docId`…) aur kuch update/delete handlers company re-check nahi karte.
+- Task comments/history/analysis routes par route-level checkPermission nahi (scope andar handlers me hai) — route table dekhkar permission assume na karo.
+- Bulk status update automation/socket bilkul fire nahi karta (chupke se status badal jata hai dashboards ke mutabiq purana dikhega jab tak refresh/socket dusri jagah se na aaye).
+- `getTaskTimers` naam plural hai par `findFirst` single deta hai.
+
+## Related
+
+- [hrms.md](./hrms.md) (timesheets employee side, teams) · [crm-sales.md](./crm-sales.md) (contract project link) · [portal-public.md](./portal-public.md) (portal tasks) · [platform-services.md](./platform-services.md) (automation actions ke email/Teams/Slack transports, scheduler)
+- Test cases: TC-PRJ-* in `../test-cases.md`

@@ -1,221 +1,52 @@
-# Applizor ERP - Complete Custom ERP/CRM/HRMS/Accounting Software
+# Applizor ERP
 
-A comprehensive enterprise resource planning system built with Next.js, Node.js, PostgreSQL, and Docker.
+Multi-tenant ERP — HRMS, Payroll, Accounting, CRM/Sales, Projects, Recruitment, LMS, Documents,
+Helpdesk, client Portal aur Platform SaaS ek hi codebase me.
 
-## 🚀 Quick Start with Docker
+- **Backend**: Express 4 + TypeScript + Prisma 5.22 + PostgreSQL — port 5000 (68 route files, 123 models)
+- **Frontend**: Next.js 14 App Router + React 18 — port 3000 (167 pages)
+- **PDF**: Gotenberg (Chromium + LibreOffice) · **Queue**: BullMQ/Redis (optional, inline fallback) · **Storage**: S3
 
-### Prerequisites
-- Docker Desktop installed and running
-- Git (optional)
-
-### Setup Instructions
-
-1. **Clone/Navigate to the project directory**
-   ```bash
-   cd applizor-softech-erp
-   ```
-
-2. **Create environment files**
-   ```bash
-   # Backend
-   cp backend/.env.example backend/.env
-   
-   # Frontend
-   cp frontend/.env.example frontend/.env
-   ```
-
-3. **Start all services with Docker Compose**
-   ```bash
-   docker-compose up --build
-   ```
-
-   This will start:
-   - PostgreSQL database on port `5432`
-   - Backend API on port `5000`
-   - Frontend Next.js app on port `3000`
-
-4. **Initialize Database Schema**
-   
-   In a new terminal, run Prisma migrations:
-   ```bash
-   docker-compose exec backend npm run prisma:generate
-   docker-compose exec backend npx prisma db push
-   ```
-
-5. **Seed Default Data (Admin User & Company)**
-   ```bash
-   docker-compose exec backend npm run seed
-   ```
-
-6. **Access the Application**
-   - Frontend: http://localhost:3000
-   - Backend API: http://localhost:5000
-   - API Health Check: http://localhost:5000/health
-   - Prisma Studio: `docker-compose exec backend npm run prisma:studio` (then open http://localhost:5555)
-
-### 🔐 Default Login Credentials
-
-**Email:** `admin@applizor.com`  
-**Password:** `admin123`
-
-⚠️ **Please change the password after first login!**
-
-See [DEFAULT_CREDENTIALS.md](./DEFAULT_CREDENTIALS.md) for more details.
-
-## 📁 Project Structure
-
-```
-applizor-softech-erp/
-├── backend/              # Node.js/Express API
-│   ├── src/
-│   │   └── server.ts    # Main server file
-│   ├── prisma/
-│   │   └── schema.prisma # Database schema
-│   ├── Dockerfile
-│   └── package.json
-├── frontend/            # Next.js frontend
-│   ├── app/             # Next.js app directory
-│   ├── Dockerfile
-│   └── package.json
-├── docker-compose.yml   # Docker orchestration
-└── README.md
-```
-
-## 🛠️ Technology Stack
-
-- **Frontend:** Next.js 14, React 18, TypeScript, Tailwind CSS
-- **Backend:** Node.js, Express, TypeScript
-- **Database:** PostgreSQL 15
-- **ORM:** Prisma
-- **Authentication:** JWT / RBAC
-- **Containerization:** Docker & Docker Compose
-
-## 📋 Modules (15 Total)
-
-1. ✅ CRM & Sales Management
-2. ✅ Client Portal
-3. ✅ Projects & Task Management
-4. ✅ Timesheets & Utilization Tracking
-5. ✅ Recruitment / ATS
-6. ✅ HRMS (Departments, Positions, Roles)
-7. ✅ Attendance & Leave Management
-8. ✅ Payroll
-9. ✅ Accounting & Finance
-10. ✅ Invoicing, Recurring Billing & Subscriptions
-11. ✅ Centralized Document Management System (DMS)
-12. ✅ Advanced Analytics / BI Dashboards
-13. ✅ Payments & Integrations
-14. ✅ Roles, Permissions & Module Customization
-15. ✅ Document Engine (DOCX → PDF)
-
-## 🔧 Development Commands
-
-### Docker Commands
+## Quick Start
 
 ```bash
-# Start all services
-docker-compose up
+# 1. Env banao: backend/.env me DATABASE_URL, JWT_SECRET, FRONTEND_URL, GOTENBERG_URL zaroor set karo
+#    (poori list okf/setup-architecture.md me)
 
-# Start in background
-docker-compose up -d
+# 2. Database + seed (pehli baar)
+cd backend && npm install && npm run prisma:generate && npm run prisma:migrate && npm run seed
 
-# Stop all services
-docker-compose down
-
-# View logs
-docker-compose logs -f
-
-# Rebuild containers
-docker-compose up --build
-
-# Execute commands in containers
-docker-compose exec backend npm run <command>
-docker-compose exec frontend npm run <command>
+# 3. Backend + frontend
+npm run dev            # backend (port 5000) — dusre terminal me:
+cd ../frontend && npm install && npm run dev   # port 3000
 ```
 
-### Backend Commands
+Seed admin: `admin@applizor.com` / `password123` — **production se pehle password badlo.**
+Docker alternative: `docker-compose.yml` / `.dev.yml` (postgres, backend, frontend, gotenberg, redis).
+
+## Deployment Se Pehle (zaroori)
 
 ```bash
-# Run development server
-docker-compose exec backend npm run dev
-
-# Generate Prisma client
-docker-compose exec backend npm run prisma:generate
-
-# Run migrations
-docker-compose exec backend npm run prisma:migrate
-
-# Open Prisma Studio
-docker-compose exec backend npm run prisma:studio
+bash scripts/preflight.sh   # backend tests + builds + frontend lint/build + docs check
 ```
 
-### Frontend Commands
+Gate fail ho to deployment nahi hoti. Module-wise status `TASK_TRACKER.md` me, test cases `okf/test-cases.md` me.
 
-```bash
-# Run development server
-docker-compose exec frontend npm run dev
+## Documentation Map
 
-# Build for production
-docker-compose exec frontend npm run build
+| Kahan se shuru karo | File |
+|-------------------|------|
+| Project ka poora map (har module kya hai) | [`okf/index.md`](okf/index.md) |
+| Chalana, env, deploy | [`okf/setup-architecture.md`](okf/setup-architecture.md) |
+| Kaunsa URL kahan jata hai | [`okf/routing-map.md`](okf/routing-map.md) |
+| DB models / services | [`okf/backend-map.md`](okf/backend-map.md) |
+| Pages / components / API libs | [`okf/frontend-map.md`](okf/frontend-map.md) |
+| Ek module ki gehri detail | `okf/modules/*.md` (hrms, payroll, accounting, crm-sales, projects-tasks, recruitment, lms, documents, helpdesk, auth-rbac, platform-saas, settings, portal-public, platform-services) |
+| Test cases + pass criteria | [`okf/test-cases.md`](okf/test-cases.md) |
+| Task status / deploy-ready? | [`TASK_TRACKER.md`](TASK_TRACKER.md) |
+| Current state / handoff | [`HANDOFF.md`](HANDOFF.md) |
+| Change history | [`CHANGELOG.md`](CHANGELOG.md) |
 
-# Run production server
-docker-compose exec frontend npm run start
-```
+AI agents ke liye: root **`AGENTS.md`** routing table follow karo. Dev/UI/agent rules `.agent/rules/` me, sub-agent routing `.agent/subagents.md` me.
 
-## 📊 Database Schema
-
-The complete database schema is defined in `backend/prisma/schema.prisma` with models for:
-
-- Authentication & Authorization (User, Role, Permission)
-- Company & Organization
-- CRM & Sales (Client, Lead)
-- Projects & Tasks
-- Timesheets & Utilization
-- HRMS (Employee, Department, Position)
-- Attendance & Leave
-- Payroll
-- Accounting & Finance
-- Invoicing & Subscriptions
-- Payments
-- Document Management
-- Recruitment / ATS
-- Audit Logging
-
-## 🚧 Development Phases
-
-- **Phase 0:** ✅ Architecture, repo setup, DB schema
-- **Phase 1:** Auth, Company setup, Document Engine, Invoicing
-- **Phase 2:** Payments, Webhooks, CRM, Client Portal
-- **Phase 3:** Recruitment, HRMS, Attendance
-- **Phase 4:** Payroll, Accounting reports
-- **Phase 5:** Projects, Timesheets, Subscriptions
-- **Phase 6:** Analytics, dashboards, optimization
-
-## 🔐 Environment Variables
-
-### Backend (.env)
-```env
-DATABASE_URL=postgresql://applizor:applizor123@postgres:5432/applizor_erp?schema=public
-PORT=5000
-JWT_SECRET=your-super-secret-jwt-key-change-in-production
-```
-
-### Frontend (.env)
-```env
-NEXT_PUBLIC_API_URL=http://localhost:5000/api
-```
-
-## 📝 Notes
-
-- Database data persists in Docker volume `postgres_data`
-- All services run in development mode with hot-reload
-- Prisma migrations are required after schema changes
-- Document Engine will use DOCX → PDF (no HTML to PDF)
-
-## 🤝 Contributing
-
-This is a private project for Applizor Softech LLP.
-
-## 📄 License
-
-Proprietary - Applizor Softech LLP
+Purane blueprint documents (docx/pdf/sql) `archive/` folder me archived hain. Design/plan record `docs/superpowers/` me hai.

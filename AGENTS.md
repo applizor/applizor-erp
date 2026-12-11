@@ -1,52 +1,61 @@
 ---
 type: Configuration
 title: AGENTS.md — AI Context Loader
-description: Instructions for AI agents on how to load and use this project's OKF knowledge bundle
+description: Task-wise routing — pehle kaunsi okf file padho, phir code. Fresh code-verified bundle (2026-12-11).
 tags: [agents, okf, context, configuration]
-timestamp: 2026-06-29T23:00:00Z
+timestamp: 2026-12-11T00:00:00Z
 ---
 
 # Applizor ERP — AI Agent Instructions
 
-This project uses the **Open Knowledge Format (OKF)** bundle in `okf/` to provide structured, token-efficient context to AI agents.
+Is project ki saari knowledge **`okf/` bundle** me hai (fresh, 2026-12-11 ko code se verified: 123 models, 68 route files, 167 pages). Purani docs (`docs/`, purani `okf/`, `.agent/rules` duplicates) delete ho chuki hain; binary blueprints `archive/` me hain.
 
-## Before ANY code generation or analysis, load the OKF bundle
+## Loading Order (har task ke liye)
 
-Read the following files in order to understand this project:
+1. `okf/index.md` — master map (module table, architecture, quick reference). Hamesha pehle.
+2. Task ke hisab se **neeche wali table se ek module file** — poora bundle ek saath mat padho.
+3. Zaroorat par sirf: `okf/routing-map.md` (URL dhundhna), `okf/backend-map.md` (model/service dhundhna), `okf/frontend-map.md` (page/component/lib dhundhna), `okf/setup-architecture.md` (chalana/deploy).
+4. Raw source files sirf tab, jab OKF summary specific detail ke liye insufficient ho.
 
-1. `okf/index.md` — Project overview and bundle structure
-2. `okf/backend/index.md` — Backend architecture
-3. `okf/backend/schema.md` — Database model
-4. `okf/backend/routes.md` — Complete API route map
-5. `okf/backend/auth.md` — Auth and permissions
-6. `okf/backend/payroll.md` — Payroll engine
-7. `okf/backend/accounting.md` — Accounting service
-8. `okf/backend/compliance.md` — Compliance exports
-9. `okf/backend/services.md` — Shared services
-10. `okf/frontend/index.md` — Frontend architecture
-11. `okf/frontend/pages.md` — Page structure
-12. `okf/frontend/api.md` — API client patterns
-13. `okf/hrms/index.md` — HRMS module
-14. `okf/hrms/attendance.md` — Attendance management
-15. `okf/hrms/leaves.md` — Leave management
-16. `okf/hrms/employees.md` — Employee management
-17. `okf/crm/index.md` — CRM module
+## Task → Pehle Ye Padho
 
-## When loading context for a specific task
+| Task | Pehle padho |
+|------|-------------|
+| Payroll calculation / payslip / statutory / TDS bug | `okf/modules/payroll.md` (+ hrms attendance LOP ke liye) |
+| Attendance, leave, roster, shifts, performance, onboarding, exit | `okf/modules/hrms.md` |
+| Employee master / departments / teams | `okf/modules/hrms.md` |
+| Journal, COA, trial balance, GST reports, invoices, payments, expenses, reconciliation | `okf/modules/accounting.md` |
+| Clients, leads, quotations, contracts, sales targets | `okf/modules/crm-sales.md` |
+| Projects, tasks, sprints/epics, timesheets, timers, automation rules | `okf/modules/projects-tasks.md` |
+| Jobs, candidates, interviews, offers, kanban hire | `okf/modules/recruitment.md` |
+| Students, courses, lectures, exams, enrollments | `okf/modules/lms.md` |
+| PDF generation, templates, letterhead, certificates, experience letter | `okf/modules/documents.md` |
+| Tickets / helpdesk | `okf/modules/helpdesk.md` |
+| Login, JWT, roles, permissions, SSO (Google/SAML), password reset | `okf/modules/auth-rbac.md` |
+| Tenants, plans, limits, superadmin, subscription purchase | `okf/modules/platform-saas.md` |
+| Company settings, branches, tax rates, email/payment/storage config | `okf/modules/settings.md` |
+| Client portal, public token pages, careers | `okf/modules/portal-public.md` |
+| Email, notifications, scheduler/cron, Slack/Teams, search, audit, bulk-import, currency | `okf/modules/platform-services.md` |
+| Naya API endpoint | `okf/routing-map.md` + concerned module file, phir `.agent/rules/development-rules.md` |
+| DB model / schema change | `okf/backend-map.md` + concerned module file |
+| Koi bhi UI page/component | `okf/frontend-map.md` + concerned module file, phir `.agent/rules/ui-rules.md` |
+| UI copy text (labels, buttons, errors, empty states) | `.agent/rules/ui-rules.md` + concerned module file ke page descriptions |
+| Test likhna / deployment se pehle check | `okf/test-cases.md` + `TASK_TRACKER.md` |
+| Project chalana / env / deploy problem | `okf/setup-architecture.md` |
+| "Abhi project kis haal me hai?" / handoff | `HANDOFF.md` + `TASK_TRACKER.md` |
 
-Instead of reading raw source files, reference the relevant OKF file(s):
+## Rules (binding)
 
-| Task | Read This OKF File |
-|------|-------------------|
-| Fix payroll calculation | `okf/backend/payroll.md` |
-| Add API endpoint | `okf/backend/routes.md` |
-| Change DB model | `okf/backend/schema.md` |
-| Fix attendance | `okf/hrms/attendance.md` |
-| Change frontend page | `okf/frontend/pages.md` |
-| Fix auth/permissions | `okf/backend/auth.md` |
-
-Only read raw source files when the OKF summary is insufficient for the specific implementation detail needed.
+- **Zero hallucination**: koi bhi path/count/endpoint bina `ls`/`grep`/file-read verify kiye mat likho. Numbers hamesha command se lo.
+- **Scope lock**: approve kiya hua scope hi karo; expansion par pehle user approval. Destructive actions (delete/migrate/deploy) explicit confirmation ke baad hi.
+- **Evidence before completion**: test/lint/build/preflight chalao, output report karo. Bina evidence "done" nahi.
+- Poore rules: `.agent/rules/development-rules.md`, `.agent/rules/ui-rules.md`, `.agent/rules/agent-rules.md`. Subagent routing: `.agent/subagents.md`.
+- Global workspace rules (`~/.config/opencode/AGENTS.md`) bhi laagu hain; is file ke task-specific instructions unke upar hain jahan conflict ho (project-specific routing yahi decide karti hai).
 
 ## OKF Maintenance
 
-When you make significant changes to the codebase, update the relevant OKF file(s) to keep them in sync. This ensures future AI interactions have accurate context.
+Significant change aaya to concerned module file update karo, counts badle to `okf/index.md`/maps bhi badlo, `TASK_TRACKER.md` status + `CHANGELOG.md` entry + zaroorat par `HANDOFF.md` update karo. Ek hi fact ek hi jagah likho — duplicate copies mat banao (purani docs ki sabse badi problem yehi thi).
+
+## Ek Line Me Project
+
+Multi-tenant ERP (Express+Prisma/PostgreSQL backend port 5000, Next.js 14 frontend port 3000), modules: HRMS, Payroll, Accounting, CRM/Sales, Projects, Recruitment, LMS, Documents, Helpdesk, client Portal, Platform SaaS. Deployment gate: `bash scripts/preflight.sh` bina PASS hue deploy nahi.

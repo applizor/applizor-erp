@@ -1,0 +1,94 @@
+---
+type: Architecture
+title: Setup, Architecture & Deployment
+description: Stack, ports, env vars, run commands (package.json se verbatim), docker services, request lifecycle, pre-deployment gate.
+tags: [setup, architecture, docker, env, deployment, preflight]
+timestamp: 2026-12-11T00:00:00Z
+---
+
+# Setup & Architecture
+
+## Stack at a Glance
+
+| Layer | Tech | Port/Notes |
+|-------|------|------------|
+| Frontend | Next.js 14.0.4 (App Router), React 18, axios, Tailwind 3.4 | `localhost:3000`; build me lint/type errors ignore hote hain (`ignoreBuildErrors`) |
+| Backend | Express 4 + TypeScript, Prisma 5.22 | `localhost:5000`, API prefix `/api` |
+| Database | PostgreSQL (`DATABASE_URL`) | Prisma schema `backend/prisma/schema.prisma` (123 models, 0 enums) |
+| PDF | Gotenberg container | Chromium HTML→PDF + LibreOffice DOCX convert; `GOTENBERG_URL` required |
+| Queue | Redis + BullMQ (optional) | Bina `REDIS_URL` email inline execute hota hai + 30s sweep |
+| Storage | S3-compatible (per-tenant `Company.storageConfig`, warna `AWS_*` env) | Service S3-only hai; local fallback code me nahi |
+| Realtime | Socket.IO | Rooms `company:`, `project:`, `user:` |
+
+## Prerequisites
+
+- Node.js (backend `@types/node ^20` hai; repo me koi `engines` pin nahi hai package.json me)
+- PostgreSQL reachable (`DATABASE_URL`)
+- Gotenberg reachable (`GOTENBERG_URL`, docker network me `http://gotenberg:3000`)
+- (Optional) Redis (`REDIS_URL`) — na ho to email inline chalta hai
+- S3 credentials per-tenant Settings se, ya `AWS_*` env platform fallback ke liye
+
+## Environment Variables
+
+Backend `.env` / `.env.development` / `.env.production` (`backend/src/config/env.ts` teeno load karta hai):
+
+**Required (na mile to process exit 1):** `DATABASE_URL`, `JWT_SECRET`, `FRONTEND_URL`, `GOTENBERG_URL`
+⚠️ `GOTENBERG_URL` required list me bhi hai aur default bhi rakha hai (`http://gotenberg:3000`) — default kabhi apply nahi hota kyunki required check pehle exit karta hai.
+
+**Optional / defaults:** `NODE_ENV` (development), `PORT` (5000), `JWT_EXPIRES_IN` (7d), `REDIS_URL` (''), `ENCRYPTION_KEY` ('' — khaali ho to PII encryption plaintext passthrough kar deti hai ⚠️), `BACKEND_URL` (SSO redirect base), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`.
+
+**Service-specific (code me grep-verified):** `MICROSOFT_TENANT_ID`, `MICROSOFT_REFRESH_TOKEN` (email OAuth helper callback isey `.env` me copy karne ko kehta hai), `SMTP_*`/`EMAIL_FROM`/`SUPPORT_EMAIL` (platform email fallback + ticket support mail), gateway env fallback: `RAZORPAY_KEY_ID/SECRET`, `CASHFREE_APP_ID/SECRET_KEY`, `PAYPAL_CLIENT_ID/SECRET`, `TASK_STUCK_REMINDER_DAYS` (default 2). Per-tenant configs env se zyada maayne rakhte hain: `Company.emailConfig`, `paymentConfig`, `storageConfig`, `ssoConfig` (JSON columns) — Settings pages se manage hote hain.
+
+Frontend: `NEXT_PUBLIC_API_URL` (default `http://localhost:5000/api` — `next.config.js` + `lib/api.ts`). Browser side base resolution `lib/utils/url.ts#getBaseUrl()` origin se bhi karta hai.
+
+## Run Commands (package.json se verbatim)
+
+Backend (`backend/package.json`):
+
+```bash
+npm run dev            # swagger gen; prisma generate; tsx watch src/server.ts
+npm run build          # swagger gen; tsc; swagger.json dist copies
+npm start              # node dist/server.js  ⚠️ asal build output dist/src/server.js hai (rootDir ".") — start se pehle verify karo
+npm run prisma:generate
+npm run prisma:migrate # prisma migrate dev
+npm run prisma:studio
+npm run seed           # tsx prisma/seed.ts (sirf yahi seeder wired hai)
+npm test               # jest (testMatch **/*.test.ts, backend/tests/unit/)
+```
+
+Frontend (`frontend/package.json`): `npm run dev` / `build` / `start` / `lint` — sirf chaar scripts hain, test script nahi hai.
+
+Root helper scripts: `setup.sh` (env banao + setup), `develop.sh` (hot-reload dev starter), `run_all.sh` (remote DB backup→restore→migrate→launch master script), `deploy-ubuntu.sh` (fresh Ubuntu deploy), `test-login.sh` / `verify-features.sh` (live API smoke — server chalu ho tabhi).
+
+Seed dhyaan se: `backend/prisma/seed.ts` hi wired hai (admin `admin@applizor.com` / `password123`, company "Applizor Softech LLP", system roles Admin+Super Admin, starter trial subscription, Indian COA + statutory defaults, platform books company). Repo me 13 aur seed scripts hain — zyadatar unwired duplicates hain, ek current schema par broken hai (details backend-map me).
+
+## Docker
+
+Compose files: `docker-compose.yml`, `docker-compose.dev.yml`, `docker-compose.prod.yml`.
+Services (teesro me verify): `postgres`, `backend`, `frontend`, `gotenberg`, `redis` (+ `postgres_data` volume/network android `applizor-network`; prod me `uploads` volume hai, postgres service prod compose me nahi hai — external DB assumed).
+
+## Request Lifecycle (end to end)
+
+1. Browser: Next page axios call → `lib/api.ts` interceptor `Authorization: Bearer <localStorage token>`.
+2. Express: CORS (FRONTEND_URL + localhost:3000/3001) → helmet → rate limiters (`/api/` tenant limiter, login/register auth limiter) → body parsers (50mb) → passport init → `/uploads` static.
+3. Route mount (poora map routing-map me) → `authenticate`: JWT verify (`utils/jwt.ts`), User + employee + roles/permissions load, inactive user / suspended company reject (platform admins exempt), AsyncLocalStorage me `{companyId, userId, ip, UA}`.
+4. Prisma `$extends` client (`src/prisma/client.ts`): `companyId` wale models par auto-filter, `findUnique→findFirst` rewrite, create par companyId fill, har mutation par redacted AuditLog row, `StatutoryRule`/`Holiday` global rows ka OR-exception.
+5. Controller: aksar `PermissionService.hasBasicPermission(user, Module, action)` + scope (`all/owned/added`) — kuch routes par route-level `checkPermission` middleware bhi. Plan gates: `enforcePlanLimit` (employee create, document storage), `requireModule` (projects/crm/payroll/accounting), `requireFeature('whiteLabel')` (payments).
+6. Service layer: rules/engines (payroll calc, journal posting, email outbox…), external calls (S3, Gotenberg, gateways, Graph).
+7. Response: JSON; sabse last me `errorHandler` (production me bhi raw `err.message` jata hai — stack sirf dev me).
+
+Background: `SchedulerService.init()` server listen se pehle (9 cron jobs, advisory-locked), listen callback me `initEmailQueue()` + `bootstrapAllEmailTemplates()` (unawaited). Socket.IO server `http.createServer(app)` par hi attach hota hai.
+
+Graceful shutdown: SIGTERM/SIGINT → server.close → prisma disconnect → exit; 10s baad forced exit(1). Socket/scheduler/email-queue explicitly close nahi hote.
+
+## Deployment Gate (zaroori)
+
+**New deployment se pehle `bash scripts/preflight.sh` chalana hai.** Gate: backend Jest tests + backend build (tsc) + frontend lint + frontend build + docs link-check, aur (server up ho to) live smoke. Koi bhi step fail = non-zero exit = **deployment blocked**. Server/DB unavailable ho to smoke `SKIP` report hota hai, PASS nahi. Current module-wise pass/fail status `TASK_TRACKER.md` me hai; test cases `test-cases.md` me. Deploy scripts (`deploy-ubuntu.sh`, docker prod) gate ke baad hi chalao.
+
+## Known Setup Gotchas
+
+- `npm start` path mismatch: package `main/start` = `dist/server.js`, lekin `rootDir: "."` ki wajah se output `dist/src/server.js` banta hai.
+- Swagger generation fail ho to bhi build "pass" ho jata hai (script `;` se chain hai, exit 0) — runtime par `/api/system/docs` 503 de sakta hai.
+- `JWT_SECRET` env na ho to `env.ts` exit karta hai, lekin `utils/jwt.ts` me hardcoded fallback hai — dono jagah dhyaan do.
+- Rate limiter tenant key JWT claim `companyId` padhta hai jo token me hota hi nahi (sirf `{userId}` sign hota hai) — buckets effectively per-user hain.
+- Frontend build lint/type ignore karta hai — green build ka matlab code sahi hai, ye nahi.

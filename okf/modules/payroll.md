@@ -1,0 +1,80 @@
+---
+type: Module
+title: Payroll
+description: Salary structure/template engine, statutory rule engine (DB rows), hardcoded TDS, LOP prorate, dual GL posting paths, payslips, EPFO/ESIC exports — aur PT/TDS wiring ke toote hisse.
+tags: [payroll, statutory, tds, pf, esi, payslip, compliance]
+timestamp: 2026-12-11T00:00:00Z
+---
+
+# Payroll
+
+## Purpose
+
+Monthly salary computation: employee structure ke components → gross, attendance LOP adjust,
+statutory deductions (PF/ESI/PT rules engine se), TDS (code me hardcoded slabs), net pay →
+payslip PDF/email, GL posting, bank disbursement journal, EPFO ECR + ESIC exports.
+
+## Frontend
+
+`payroll/*` 14 pages + layout tabs: run ("Payroll Engine" — process + post-to-accounting), payslips
+("Remuneration Ledger" — approve/download/email), my-payslips, components ("Component Registry" + ledger
+account mapping), structure (admin list) + structure/[employeeId] wizard + structure/bulk,
+templates (+create/[id]), config ("Statutory Configuration" + PTSlabsConfig component ⚠️ unused by calc),
+rules ("Company Statutory Rules" — `/platform/rules` se), tax-declaration ("Tax Planning Portal"),
+tax-review ("Tax Compliance Review").
+
+⚠️ FE gaps: structure list page `GET /payroll/structures` call karta hai jo exist nahi karta (catch → empty); tax-review `GET /payroll/declarations/pending` ko call karta hai jo route shadowing ki wajah se 404 hai (neeche Gotchas).
+
+API lib: `lib/api/payroll.ts` (process, postToAccounting, components/structures/templates types).
+
+## Backend
+
+Mounts: `/api/payroll` (payroll.routes, `authenticate + requireModule('payroll')`), `/api/payroll/components`
+(**salary-component.routes pehle mount**), `/api/payroll/structure` (**salary-structure.routes pehle mount**;
+GET/PUT yahi se, POST payroll.routes par fallthrough), `/api/tax-declarations` (duplicate declarations API,
+`/pending` isme nahi hai).
+
+| File | Kaam |
+|------|------|
+| payroll.controller (1218 lines) | processPayroll engine, approve (per-employee journal), list/mine, statutory config get/save, structure upsert, templates CRUD+preview, bulk assign, payslip download/email/bulk, compliance export, run post/disburse |
+| salary-component.controller | Components CRUD — **soft delete**, `req.body` wholesale update, company filter update par nahi |
+| salary-structure.controller | Employee structure get/update (role authorize Admin/HR Manager) |
+| tax-declaration.controller | Submit rewrite-all-investments, reviewInvestment set approved amounts + recompute total |
+| payroll.service | `calculateStructureFromTemplate` (flat/%/formula via FormulaEvaluator), `calculateStatutoryDeductions` (toggle enforcement), `calculateTDS` (hardcoded), `computeAttendanceStats` (pure LOP logic), `calculateAttendanceMetrics`, `bulkAssignTemplate` |
+| statutory-rule.service | DB rules evaluate: percentage/slab(fixed amount array)/fixed; ESI wage ceiling cut; company override wins per code |
+| payroll-accounting.service | Bulk posting: sirf `processed`, ref `PAYROLL-{year}-{MM}`, Dr component-ledger ya 5000, Cr payables (PF 2400/ESI 2410/PT 2420/TDS 2300 fallback), Cr 2100 net; payrolls → `paid` |
+| compliance.service | EPFO ECR text (`#~#` separated), ESIC CSV lines |
+
+## Prisma Models
+
+`Payroll` (⚠️ unique(employee,month,year) **nahi** hai — duplicate rows DB-legal; employee ke through company scoped) · `SalaryComponent` (type earning/deduction, calculationType flat/percentage/formula, ledgerAccountId mapping) · `SalaryTemplate`+`SalaryTemplateComponent` · `StatutoryConfig` (1-1 company: PF 12/12 ceiling 15000, ESI 0.75/3.25 ceiling 21000, PT on, TDS on — defaults; 4 payable account id fields plain strings, ESI payable field hai hi nahi) · `TaxDeclaration` (regime old/new, unique employee+FY) + `TaxInvestment` (section 80C/80D/HRA…, approvedAmount) · `EmployeeSalaryStructure` (1-1, ctc+netSalary) + `EmployeeSalaryComponent`
+
+## Statutory Asal Me Kahan Se Aata Hai
+
+- **PF/ESI/PT amounts runtime par `StatutoryRule` DB rows se** aate hain (`StatutoryRuleService.calculateAllDeductions`): wage base PF codes ke liye basic, baakiyon ke liye gross; ESI gross > ceiling ⇒ 0; baaki rules wage ceiling par cap. Company-specific rule global par jeet-ta hai. Country seed: IN (pf/esi/pt), US (social 6.2/6.2, medicare, federal slabs), GB (nic, paye), AE, SG (cpf).
+- `StatutoryConfig` page ke rates **toggle + EPFO ECR file** ke liye istemal hote hain; deductions unse nahi bante (sirf `pfEnabled/esiEnabled/professionalTaxEnabled` booleans enforce hote hain).
+- **TDS hardcoded hai** `payroll.service.ts` me: FY2025-26 slabs (new: >24L 30%+3L … >4L 5%; old: >15L 30%+1.875L … >3L 5%), standard deduction ₹50,000, old-regime investments cap ₹2,00,000, 87A rebate (new ≤7L −25k, old ≤5L −12.5k), 4% cess, monthly = (annualTax − same calendar year YTD TDS) / (12−month+1). Regime = latest declaration jiska `status='approved'` (kisi bhi FY ka).
+- **Employer PF/ESI contributions compute hoke drop ho jate hain** — koi employer expense journal kahin nahi banta.
+
+## Key Flows
+
+1. **Structure setup**: template se bulk-assign ya per-employee upsert (components replace tx me, `Employee.salary = ctc` sync). Formula components `FormulaEvaluator` se (context CTC/GROSS/component names; `eval()` sanitized string par ⚠️).
+2. **Tax declaration**: employee regime+investments submit (rewrite-all) → HR `reviewInvestment` approved amounts set karta hai → declaration.totalAmount recompute.
+3. **Process run** (`POST /payroll/process {month, year}`): har active employee jiska structure hai — earnings LOP-prorated (`amount − amount/totalDays×LOP`), statutory components fixed amounts par skip karke rule-engine amounts, non-statutory deductions fixed, TDS add, `Payroll{status:'processed', breakdowns JSON}` upsert. Attendance stats: absent/half-day/no-record logic (`computeAttendanceStats`).
+4. **GL posting — do raste**: (a) per-row approve: individual journal ref `PAYROLL-{month}-{year}-{empCode}`, Dr 5000 gross, Cr net+payables (fallback codes PF 2205/PT 2210/TDS 2220, aur mapping ids na ho to amounts entry se bahar → unbalanced → throw ⚠️); (b) run-page bulk post: aggregate journal, payrolls `paid`. Dono status ko `paid` kar dete hain (posted ≠ disbursed). `POST /payroll/run/disburse` (Dr Salaries Payable/Cr Bank, ref `PAYMENT-SALARY-…`) hai par **FE caller nahi hai**.
+5. **Payslips**: download PDF (`PDFService.generatePayslip`, letterhead ke saath), single/bulk email HR department se.
+6. **Compliance export**: `GET /payroll/compliance/export?type=epfo|esic` — ECR text file (UAN `employee.skills.uan`, pfWage = min(basic, ceiling), EPS cap min(rate, 8.33)) / ESI CSV (daysWorked raw attendance se). **Tally export code me exist nahi karta.**
+
+## Gotchas
+
+- **PT effectively toota hua hai**: `calculateProfessionalTax` private hai aur kahin call nahi hota; `StatutoryConfig.ptSlabs` (config page + PTSlabsConfig + seed-pt-slabs) likha jata hai par calc kabhi padhta nahi; rule service `ptState` accept karta hai par use nahi karta, aur slab ko **array** expect karta hai jabki `seed-rules.ts` PT slabData **state-keyed object** store karta hai → seeded PT evaluate = 0 (agar DB me array-form PT rule ho to chalega; live DB state unverified). Config page par PT slabs edit karna payroll par asar nahi dalta.
+- **Tax-declaration approval gap**: `reviewInvestment` amounts/total update karta hai par declaration `status='approved'` kabhi set nahi karta — jabki `calculateTDS` sirf approved declarations padhta hai. (Koi aur code path approved set karta ho to files read me nahi mila.) Practical asar: TDS hamesha default `new` regime par chal sakta hai, old regime + investments benefit nahi milta.
+- **Route shadowing tihra**: salary-component router payroll.routes se pehle mount — FE `/payroll/components` usi par padta hai (soft-delete, company-filter-less update), payroll.controller wale dedupe/hard-delete versions asal me dead hain. Salary-structure bhi aise hi split hai (GET/PUT role-authorize, POST permission-scope). `GET /payroll/declarations/pending` `:employeeId` ke peeche chhupa hai → FE tax-review page 404 khata hai.
+- Duplicate logic: `isBasic/isPF/isESI/isPT/isTDS` name-matchers payroll.service aur statutory-rule.service dono me verbatim; structure/component CRUD do-do jagah alag semantics ke saath.
+- `Payroll` par koi unique guard nahi — process dobara chalane par duplicate rows ban sakte hain (upsert key kya hai, process code par dhyaan do jab bhi haath lagao).
+- `calculateAttendanceMetrics` service me hai par controller apna inline version use karta hai.
+
+## Related
+
+- [hrms.md](./hrms.md) (attendance LOP source, exit FnF) · [accounting.md](./accounting.md) (journal posting targets) · [platform-saas.md](./platform-saas.md) (statutory rules global/override `/platform/rules`)
+- Test cases: TC-PAY-* in `../test-cases.md`
