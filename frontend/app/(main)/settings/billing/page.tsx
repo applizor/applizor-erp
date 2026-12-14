@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import api from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { ShieldCheck, CreditCard, Users, Database, Building, CheckCircle2, ChevronRight, AlertTriangle, X } from 'lucide-react';
@@ -55,20 +56,19 @@ export default function SaaSBillingPage() {
   const toast = useToast();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { user: sessionUser } = useAuth();
 
   // Load plans, subscription status and usage
   const loadData = async () => {
     try {
       setLoading(true);
-      const [plansRes, profileRes] = await Promise.all([
-        api.get('/platform/plans'),
-        api.get('/auth/profile'),
-      ]);
+      const plansRes = await api.get('/platform/plans');
 
       setPlans(plansRes.data || []);
 
-      // Get current company details & subscription
-      const compId = profileRes.data?.user?.companyId;
+      // Current company comes from the shared auth session — no extra
+      // profile round-trip (see AuthProvider).
+      const compId = sessionUser?.companyId;
       if (compId) {
         const tenantRes = await api.get(`/platform/tenants/${compId}`);
         const tenantData = tenantRes.data;
@@ -92,6 +92,9 @@ export default function SaaSBillingPage() {
 
   // Check query params for payment callbacks
   useEffect(() => {
+    // Wait for the shared auth session so `companyId` is available.
+    if (!sessionUser) return;
+
     const status = searchParams.get('status');
     const gateway = searchParams.get('gateway');
     const orderId = searchParams.get('order_id');
@@ -115,7 +118,7 @@ export default function SaaSBillingPage() {
     } else {
       loadData();
     }
-  }, [searchParams]);
+  }, [searchParams, sessionUser]);
 
   const handleCheckout = async (gateway: 'cashfree' | 'paypal') => {
     if (!selectedPlan) return;

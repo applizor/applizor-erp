@@ -18,8 +18,11 @@ import {
 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import Link from 'next/link';
+import { useTheme } from '@/context/ThemeContext';
 
 export default function PortalDashboard() {
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
     const [stats, setStats] = useState<any>(null);
     const [loading, setLoading] = useState(true);
 
@@ -39,7 +42,7 @@ export default function PortalDashboard() {
     if (!stats) return null;
 
     return (
-        <div className="animate-fade-in space-y-8">
+        <div className={`animate-fade-in space-y-8${isGlass ? ' portal-page' : ''}`}>
             <PageHeader
                 title="Client Dashboard"
                 subtitle="Overview of your projects, tasks, and notifications."
@@ -151,7 +154,7 @@ export default function PortalDashboard() {
                     {stats.recentActivities && stats.recentActivities.length > 0 ? (
                         <div className="space-y-3">
                             {stats.recentActivities.map((activity: any) => (
-                                <div key={activity.id} className="bg-white border border-slate-100 rounded-xl p-4 flex gap-4 hover:shadow-md transition-shadow group">
+                                <div key={activity.id} className={`bg-white border border-slate-100 rounded-xl p-4 flex gap-4 hover:shadow-md transition-shadow group${isGlass ? ' glass-card' : ''}`}>
                                     <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center shrink-0 text-slate-500 group-hover:bg-violet-100 group-hover:text-violet-600 transition-colors">
                                         <MessageSquare size={18} />
                                     </div>
@@ -174,7 +177,7 @@ export default function PortalDashboard() {
                             ))}
                         </div>
                     ) : (
-                        <div className="bg-slate-50 rounded-xl p-8 text-center border-2 border-dashed border-slate-200">
+                        <div className={`bg-slate-50 rounded-xl p-8 text-center border-2 border-dashed border-slate-200${isGlass ? ' glass-card' : ''}`}>
                             <p className="text-sm text-slate-400 font-medium">No recent activity found.</p>
                         </div>
                     )}

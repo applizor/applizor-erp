@@ -12,9 +12,17 @@ Next.js 14 App Router (React 18, TypeScript), port 3000. Poora frontend map `okf
 
 1. **Header: `components/ui/PageHeader.tsx`** hi use karo (`title`, `subtitle`, `icon` (lucide), `actions`) — har page ka standard header yahi hai. Apna bespoke header mat banao.
 2. **Styling do layer me**: Tailwind utilities + `globals.css` ke `.ent-*` component classes (ent-table, ent-card, ent-button-*, ent-badge-*, ent-input…). Naya visual element banana hai to pehle `.ent-*` classes dekho, phir Tailwind. Colors: `primary` petrol-blue scale tailwind.config se; hard-coded hex naya mat lao (purane hardcoded overrides kuch pages me hain, unhe copy mat karo).
-3. **Components `components/ui/` se lo** (Button, Card, Table, Dialog, Drawer, Select/CustomSelect/MultiSelect, Switch, Tabs, Skeleton, Toast…). Ye hand-rolled hain — **Radix/shadcn install mat karo**, inke props/variants existing pages se dekho.
+3. **Components `components/ui/` se lo** (Button, Card, Table, Dialog, Drawer, Select/CustomSelect/MultiSelect, Switch, Skeleton, Toast…). Ye hand-rolled hain — **Radix/shadcn install mat karo**, inke props/variants existing pages se dekho.
 4. **List pages ka triplet pattern**: `*FilterBar` + `*EmptyState` + `*ListSkeleton` (invoices/clients/leads/quotations me maujood) — naya list page isi pattern par banao, skeletons ke saath.
 5. Forms: `react-hook-form` + `@hookform/resolvers` + zod existing pages me hai; naya form isi stack par likho. Rich text: Lexical editors (`RichTextEditor`) templates/pages me.
+
+## Theming (Liquid Glass)
+
+- Themes `context/ThemeContext.tsx` se: **default** (existing look), **liquid-glass** (light), **liquid-glass-dark**. `data-theme` attribute `<html>` par lagta hai (default par attribute hata diya jata hai), localStorage key `app_theme`. Switcher: TopHeader profile dropdown, `/settings/appearance`, Sidebar → Appearance.
+- Naya UI banate waqt: glass effects sirf `[data-theme]` scoped classes se (`glass-card`, `glass-overlay`, `glass-input`…) aur hamesha default theme ke liye non-glass branch rakho (default theme pixel-identical rehna chahiye).
+- Colors directly `text-gray-900`/`text-slate-500` jaisi hardcoded mat likho agar surface themed ho sakti hai — glass themes ke liye `[data-theme]` override ya `var(--glass-text)`/`var(--glass-text-muted)` use karo (contrast AA in dono glass themes).
+- Blur discipline (perf): `backdrop-filter` sirf shell (sidebar/header) aur overlays (dialog/drawer/toast) par; cards/tables/inputs par solid translucent background. Blurred parent ke andar dobara blur (nested backdrop-filter) mat lagao.
+- Dark glass me images/logos ke liye dhyaan: agar asset ko light background chahiye to `bg-white/…` wrapper.
 
 ## Data Layer
 

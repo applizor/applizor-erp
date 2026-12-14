@@ -1,13 +1,16 @@
 import { Response } from 'express';
 import { AuthRequest } from '../middleware/auth';
-import { PrismaClient } from '@prisma/client';
+import { PermissionService } from '../services/permission.service';
+import prisma from '../prisma/client';
 import { PDFService } from '../services/pdf.service';
 
-const prisma = new PrismaClient();
 
 // Create Offer
 export const createOffer = async (req: AuthRequest, res: Response) => {
     try {
+        if (!PermissionService.hasBasicPermission(req.user, 'Recruitment', 'create')) {
+            return res.status(403).json({ error: 'Access denied: No create rights for Recruitment' });
+        }
         const { candidateId, position, department, salary, startDate, templateId } = req.body;
 
         // Verify candidate belongs to user's company
@@ -56,6 +59,9 @@ export const createOffer = async (req: AuthRequest, res: Response) => {
 // Get Offer by Candidate ID
 export const getOffer = async (req: AuthRequest, res: Response) => {
     try {
+        if (!PermissionService.hasBasicPermission(req.user, 'Recruitment', 'read')) {
+            return res.status(403).json({ error: 'Access denied: No read rights for Recruitment' });
+        }
         const { candidateId } = req.params;
 
         const offer = await prisma.offerLetter.findFirst({
@@ -76,6 +82,9 @@ export const getOffer = async (req: AuthRequest, res: Response) => {
 // Update Offer Status
 export const updateOfferStatus = async (req: AuthRequest, res: Response) => {
     try {
+        if (!PermissionService.hasBasicPermission(req.user, 'Recruitment', 'update')) {
+            return res.status(403).json({ error: 'Access denied: No update rights for Recruitment' });
+        }
         const { id } = req.params;
         const { status } = req.body; // sent, accepted, rejected
 
@@ -117,10 +126,13 @@ export const downloadOfferLetter = async (req: AuthRequest, res: Response) => {
         const { candidateId } = req.params;
         const user = req.user;
         if (!user || !user.companyId) return res.status(401).json({ error: 'Unauthorized' });
+        if (!PermissionService.hasBasicPermission(req.user, 'Recruitment', 'read')) {
+            return res.status(403).json({ error: 'Access denied: No read rights for Recruitment' });
+        }
 
-        // 1. Fetch Offer Details
-        const offer = await prisma.offerLetter.findUnique({
-            where: { candidateId },
+        // 1. Fetch Offer Details (caller ki company ka hi candidate — cross-tenant template/PDF leak rokne ke liye)
+        const offer = await prisma.offerLetter.findFirst({
+            where: { candidateId, candidate: { companyId: user.companyId } },
             include: { candidate: true }
         });
 
@@ -138,8 +150,8 @@ export const downloadOfferLetter = async (req: AuthRequest, res: Response) => {
         let template = null;
 
         if (offer.templateId) {
-            template = await prisma.documentTemplate.findUnique({
-                where: { id: offer.templateId }
+            template = await prisma.documentTemplate.findFirst({
+                where: { id: offer.templateId, companyId: user.companyId }
             });
         }
 

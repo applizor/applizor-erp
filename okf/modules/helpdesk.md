@@ -17,7 +17,7 @@ threaded replies (internal notes samet) me resolve karti hai, har step par email
 
 - `/helpdesk` list + create (`GET/POST /tickets`), `/helpdesk/[id]` detail (reply `POST /tickets/:id/reply`, status `PUT /tickets/:id`).
 - Sidebar Operations category me "Helpdesk" (module `Ticket`).
-- ⚠️ `lib/api/tickets.ts` teen **non-existent** endpoints call karta hai: `GET /tickets/mine`, `DELETE /tickets/:id`, `POST /tickets/:id/comments` — asal reply endpoint `/:id/reply` hai (pages direct calls use karte hain isliye UI kaam karta hai, lib galat hai).
+- `lib/api/tickets.ts` (`/tickets/mine`, DELETE, `/:id/comments` — teeno non-existent endpoints) Phase A T10 me delete ho gayi; pages pehle se direct `/tickets` aur `/:id/reply` calls use karte hain.
 
 ## Backend
 

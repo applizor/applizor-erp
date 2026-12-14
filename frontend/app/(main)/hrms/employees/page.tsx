@@ -9,6 +9,7 @@ import Link from 'next/link';
 import { employeesApi, departmentsApi, Employee, Department } from '@/lib/api/hrms';
 import { PermissionGuard } from '@/components/PermissionGuard';
 import { usePermission } from '@/hooks/usePermission';
+import { useTheme } from '@/context/ThemeContext';
 import { Plus, Users, Clock, Zap, Search, Filter, Trash2, UserPlus, Fingerprint, Shield, Upload } from 'lucide-react';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmployeeListSkeleton } from '@/components/hrms/EmployeeListSkeleton';
@@ -19,6 +20,8 @@ import { BulkImportModal } from '@/components/hrms/BulkImportModal';
 export default function EmployeesPage() {
     const toast = useToast();
     const router = useRouter();
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
     const { can, user, getScope } = usePermission();
     const [employees, setEmployees] = useState<Employee[]>([]);
     const [departments, setDepartments] = useState<Department[]>([]);
@@ -149,7 +152,7 @@ export default function EmployeesPage() {
                                 <button
                                     type="button"
                                     onClick={() => setShowBulkImport(true)}
-                                    className="px-4 py-2 border border-gray-200 hover:border-primary-300 rounded-md text-[10px] font-black uppercase tracking-widest text-primary-600 hover:text-primary-700 bg-white shadow-sm flex items-center gap-1.5 transition-all"
+                                    className={`px-4 py-2 border border-gray-200 hover:border-primary-300 rounded-md text-[10px] font-black uppercase tracking-widest text-primary-600 hover:text-primary-700 bg-white shadow-sm flex items-center gap-1.5 transition-all${isGlass ? ' glass-button' : ''}`}
                                 >
                                     <Upload size={14} /> Bulk Import
                                 </button>
@@ -166,7 +169,7 @@ export default function EmployeesPage() {
             />
 
             {/* Logical Filtration Schema */}
-            <div className="flex items-center gap-3 bg-gray-50/50 p-2 rounded-md border border-gray-100">
+            <div className={`flex items-center gap-3 bg-gray-50/50 p-2 rounded-md border border-gray-100${isGlass ? ' glass-panel' : ''}`}>
                 <div className="flex items-center gap-2 px-2 text-gray-400">
                     <Filter size={12} />
                     <span className="text-[9px] font-black uppercase tracking-widest">Refinement:</span>
@@ -194,7 +197,7 @@ export default function EmployeesPage() {
                     className="min-w-[160px]"
                 />
 
-                <div className="ml-auto flex items-center gap-2 px-3 py-1 bg-white border border-gray-100 rounded-md shadow-sm">
+                <div className={`ml-auto flex items-center gap-2 px-3 py-1 bg-white border border-gray-100 rounded-md shadow-sm${isGlass ? ' glass-badge' : ''}`}>
                     <Zap className="w-3 h-3 text-amber-500" />
                     <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Active Nodes:</span>
                     <span className="text-[10px] font-black text-primary-600">{employees.filter(e => e.status === 'active').length}</span>
@@ -204,7 +207,7 @@ export default function EmployeesPage() {
             {loading ? (
                 <EmployeeListSkeleton />
             ) : employees.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-24 bg-gray-50/30 rounded-md border border-dashed border-gray-200">
+                <div className={`flex flex-col items-center justify-center py-24 bg-gray-50/30 rounded-md border border-dashed border-gray-200${isGlass ? ' glass-card' : ''}`}>
                     <Users className="w-8 h-8 text-gray-300 mb-3" />
                     <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Zero Resources Detected in Lifecycle</p>
                 </div>

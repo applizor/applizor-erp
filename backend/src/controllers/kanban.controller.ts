@@ -1,10 +1,9 @@
 import { Response } from 'express';
 import { AuthRequest } from '../middleware/auth';
-import { PrismaClient } from '@prisma/client';
+import prisma from '../prisma/client';
 import { emitToCompany } from '../socket';
 import { PermissionService } from '../services/permission.service';
 
-const prisma = new PrismaClient();
 
 // Get Kanban Board Data (Candidates grouped by stage)
 export const getKanbanBoard = async (req: AuthRequest, res: Response) => {

@@ -44,7 +44,7 @@ Student role ko sirf Dashboard + My Courses/Online Classes/My Certificates (rena
 
 - Login page: `auth.login` → `POST /auth/login` → `/dashboard`; Google button backend SSO par redirect; SAML domain modal.
 - Storage: `localStorage.token` (raw JWT) + `localStorage.user` (JSON). **Cookies/refresh tokens kahin nahi.**
-- `useAuth()` (lib/auth.ts): localStorage se instant load, phir `GET /auth/profile` se permissions refresh (portal clients ke liye skip).
+- `useAuth()` (`contexts/AuthContext.tsx`, `lib/auth.ts` sirf re-export barrel): AuthProvider ek hi `GET /auth/profile` per session karta hai (module-level in-flight promise + token-keyed cache, StrictMode-safe; portal clients ke liye skip). Sab consumers (usePermission, Sidebar, TopHeader, SocketContext…) context se padhte hain, khud fetch nahi karte.
 - Route protection sirf `(main)/layout` ka client check hai — bina token ke pehle `null` render hota hai phir redirect.
 - 401 par axios interceptor storage clear karke `/login` (ya portal path par `/portal/login`) hard-redirect karta hai. Koi retry/queue nahi.
 - Permission UI patterns: `usePermission().can(module, action)` (47 files), `<PermissionGuard module action>` (24), `AccessDenied` full-page (22 files), `useProjectPermissions` project-role matrix ke liye.
@@ -53,7 +53,7 @@ Student role ko sirf Dashboard + My Courses/Online Classes/My Certificates (rena
 
 Axios instance `lib/api.ts`: baseURL browser me `getBaseUrl()/api`, SSR par `NEXT_PUBLIC_API_URL` warna `http://localhost:5000/api`; request par Bearer attach (+FormData par Content-Type delete); 401 handling upar jaisi.
 
-23 modules `lib/api/*.ts` (har ek typed object export karta hai, types co-located):
+20 modules `lib/api/*.ts` (har ek typed object export karta hai, types co-located). Note: `cms.ts`, `tickets.ts`, `sales.ts` Phase A (T10, 2026-12-12) me delete ho gaye kyunki unke endpoints backend me exist hi nahi karte the (neeche historical reason lines me):
 
 | File | Endpoints/Area | Note |
 |------|----------------|------|
@@ -61,7 +61,7 @@ Axios instance `lib/api.ts`: baseURL browser me `getBaseUrl()/api`, SSR par `NEX
 | attendance.ts | attendanceApi, leavesApi, holidaysApi, leaveTypesApi, rostersApi | rostersApi me upload/sync-prev wrappers nahi |
 | certificate.ts | certificateTemplateApi, certificateApi | |
 | clients.ts | `/clients`, `/client-categories` | |
-| cms.ts | portal CMS ads | |
+| ~~cms.ts~~ | ~~portal CMS ads~~ | deleted T10 — `/cms` ka koi backend mount nahi tha |
 | document-templates.ts | templatesApi + DocumentTemplate type | ⚠️ documents.ts se duplicate type/api |
 | documents.ts | documentTemplatesApi | ⚠️ upar wale se overlap; multipart shape alag |
 | employee-documents.ts | mine/upload/delete | |
@@ -76,10 +76,10 @@ Axios instance `lib/api.ts`: baseURL browser me `getBaseUrl()/api`, SSR par `NEX
 | policies.ts | get/create/delete | update nahi hai (page direct apiClient use karta hai) |
 | quotations.ts | `/quotations` | |
 | recruitment.ts | jobOpenings/candidates/interviews/offers | |
-| sales.ts | ⚠️ `/crm/sales*` call karta hai — **mount exist nahi karta**; targets page direct `/sales/targets` use karta hai | broken wrapper |
+| ~~sales.ts~~ | ~~`/crm/sales*` call karta tha — mount exist nahi karta~~ | deleted T10; targets page direct `/sales/targets` use karta hai |
 | subscriptions.ts | `/subscriptions` | |
 | teams.ts | `/employee-teams` | |
-| tickets.ts | ⚠️ `/tickets/mine`, DELETE, `/:id/comments` — teeno non-existent | broken lib |
+| ~~tickets.ts~~ | ~~`/tickets/mine`, DELETE, `/:id/comments` — teeno non-existent~~ | deleted T10; pages direct `/tickets/:id/reply` use karte hain |
 
 Core libs: `auth.ts` (auth object + useAuth), `locale.ts` (raw fetch + manual Bearer ⚠️), `utils.ts` (cn), `utils/url.ts` (getBaseUrl/resolveUrl), `utils/clipboard.ts`.
 
@@ -99,13 +99,21 @@ Hooks: `usePermission`, `useProjectPermissions`, `useToast`, `useConfirm`, `hook
 
 ## Components (101 tsx)
 
-Root: `Sidebar`, `TopHeader` (⌘K search, attendance check-in/out button, NotificationCenter, profile menu), `PermissionGuard`, `AccessDenied`, `NotificationCenter`, `SignaturePad`. ⚠️ `components/Layout.tsx` dead hai (zero imports), `components/image.png` stray asset.
+Root: `Sidebar`, `TopHeader` (⌘K search, attendance check-in/out button, NotificationCenter, profile menu), `PermissionGuard`, `AccessDenied`, `NotificationCenter`, `SignaturePad`. `components/Layout.tsx` (dead) Phase A T10 me delete ho gaya; `components/image.png` abhi bhi stray asset hai.
 
-`ui/` (30 + Editor 2): Button, Card, Badge, Input, Textarea, Select, CustomSelect, MultiSelect, CurrencySelect, Label, Switch, Table family, Dialog, Drawer, AlertDialog, ConfirmDialog, QuickAddModal, DropdownMenu, Tabs, ScrollArea, Portal, Skeleton, LoadingSpinner, RichTextEditor/PagedRichTextEditor (Lexical), SlabBracketEditor, Toast/ToastContainer, aur **`PageHeader`** (saare pages ka standard header: title+subtitle+icon+actions).
+`ui/` (28 + Editor 2, T10 me DropdownMenu/Tabs delete hue): Button, Card, Badge, Input, Textarea, Select, CustomSelect, MultiSelect, CurrencySelect, Label, Switch, Table family, Dialog, Drawer, AlertDialog, ConfirmDialog, QuickAddModal, ScrollArea, Portal, Skeleton, LoadingSpinner, RichTextEditor/PagedRichTextEditor (Lexical), SlabBracketEditor, Toast/ToastContainer, aur **`PageHeader`** (saare pages ka standard header: title+subtitle+icon+actions).
 
-Domain dirs: `hrms/` 11 (BulkImportModal, DocumentPreviewModal, attendance/LeaveBalanceCards, recruitment modals, timesheets modals), `quotations/` 6, `crm/` 6 (KanbanBoard ⚠️ unused — leads page inline DnD hai), `tasks/` 5, `projects/` 5, `portal/` 5, `invoices/` 5, `clients/` 4, `skeletons/` 4, `leads/` 3, `recruitment/` 3 (ScheduleInterviewModal hrms copy ka duplicate), `settings/` 3, `dashboard/` 2 (AdminEnterprise + Student).
+Domain dirs (T10 ke baad): `hrms/` 11 (BulkImportModal, DocumentPreviewModal, attendance/LeaveBalanceCards, recruitment modals, timesheets modals), `quotations/` 6, `tasks/` 5, `projects/` 5, `portal/` 5, `invoices/` 3 (InvoiceEmptyState/InvoiceFilterBar delete ho gaye), `clients/` 4, `skeletons/` 4, `leads/` 3, `recruitment/` 3 (ScheduleInterviewModal hrms copy ka duplicate), `settings/` 3, `dashboard/` 2 (AdminEnterprise + Student). `crm/` ke 6 components (KanbanBoard + 5 lead modals) T10 me delete ho gaye kyunki zero importers the.
 
 Per-domain pattern: `*FilterBar` + `*EmptyState` + `*ListSkeleton` triplets (invoices/clients/leads/quotations).
+
+## Theming System (Liquid Glass)
+
+- `context/ThemeContext.tsx`: `AppTheme = 'default' | 'liquid-glass' | 'liquid-glass-dark'`; `data-theme` `<html>` par; localStorage `app_theme`; default par attribute removed (isliye default look bilkul purana rehta hai).
+- Tokens `globals.css` ke `[data-theme="liquid-glass"]` / `[data-theme="liquid-glass-dark"]` blocks me (`--glass-bg`, `--glass-text`, `--glass-muted`, `--glass-accent`, `--glass-blur`…), utilities `.glass-*`; tailwind.config me `backdropBlur.glass`, `boxShadow.glass`, `colors.glass.*`.
+- Blur sirf shell (Sidebar/TopHeader) aur overlays (Dialog/Drawer/AlertDialog/Toast) par; cards/tables/inputs solid translucency par (scroll perf).
+- Switcher: TopHeader profile menu, `/settings/appearance` page, Sidebar → Settings → Appearance (bina module gate).
+- Naya component add karte waqt default branch ke saath `isGlass ? 'glass-x' : ''` pattern follow karo (14 primitives me maujood).
 
 ## Styling System
 

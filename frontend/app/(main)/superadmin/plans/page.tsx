@@ -4,6 +4,8 @@ import { useState, useEffect } from 'react';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import AccessDenied from '@/components/AccessDenied';
+import { useSuperAdminAccess } from '@/hooks/useSuperAdminAccess';
 import { Button } from '@/components/ui/Button';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Plus, Edit2, Trash2, X, Check, CheckCircle2 } from 'lucide-react';
@@ -46,6 +48,7 @@ const AVAILABLE_FEATURES = [
 ];
 
 export default function PlansPage() {
+  const hasAccess = useSuperAdminAccess();
   const [plans, setPlans] = useState<TenantPlan[]>([]);
   const [currencies, setCurrencies] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -97,9 +100,10 @@ export default function PlansPage() {
   };
 
   useEffect(() => {
+    if (!hasAccess) return;
     fetchPlans();
     fetchCurrencies();
-  }, []);
+  }, [hasAccess]);
 
   const resetForm = () => {
     setName('');
@@ -212,6 +216,10 @@ export default function PlansPage() {
   const toggleFeature = (key: string) => {
     setSelectedFeatures(prev => ({ ...prev, [key]: !prev[key] }));
   };
+
+  if (!hasAccess) {
+    return <AccessDenied />;
+  }
 
   return (
     <div className="space-y-6">

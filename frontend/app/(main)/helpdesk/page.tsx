@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useToast } from '@/hooks/useToast';
+import { useTheme } from '@/context/ThemeContext';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import api from '@/lib/api';
 import { LifeBuoy, Plus, Search, Filter, MessageSquare, User, AlertCircle, CheckCircle } from 'lucide-react';
@@ -15,6 +16,8 @@ import Link from 'next/link';
 
 export default function HelpdeskPage() {
     const toast = useToast();
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
     const [tickets, setTickets] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -59,12 +62,19 @@ export default function HelpdeskPage() {
         }
     };
 
-    const priorityColors: Record<string, string> = {
-        low: 'bg-slate-100 text-slate-700',
-        medium: 'bg-blue-100 text-blue-700',
-        high: 'bg-orange-100 text-orange-700',
-        urgent: 'bg-rose-100 text-rose-700'
-    };
+    const priorityColors: Record<string, string> = isGlass
+        ? {
+            low: 'glass-badge',
+            medium: 'glass-badge text-[color:var(--glass-accent)]',
+            high: 'glass-badge text-[color:var(--glass-accent)]',
+            urgent: 'glass-badge text-[color:var(--glass-accent)]'
+        }
+        : {
+            low: 'bg-slate-100 text-slate-700',
+            medium: 'bg-blue-100 text-blue-700',
+            high: 'bg-orange-100 text-orange-700',
+            urgent: 'bg-rose-100 text-rose-700'
+        };
 
     const statusColors: Record<string, string> = {
         open: 'ent-badge-primary',
@@ -75,7 +85,7 @@ export default function HelpdeskPage() {
 
     return (
         <div className="space-y-6 p-6">
-            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center bg-white p-5 rounded-md border border-gray-200 shadow-sm gap-4">
+            <div className={`flex flex-col lg:flex-row justify-between items-start lg:items-center bg-white p-5 rounded-md border border-gray-200 shadow-sm gap-4${isGlass ? ' glass-card' : ''}`}>
                 <div className="flex items-center gap-4">
                     <div className="p-2.5 bg-primary-900 rounded-md shadow-lg">
                         <LifeBuoy className="w-5 h-5 text-white" />

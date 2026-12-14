@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import prisma from '../prisma/client';
+import { sanitizeCompanyIn } from '../utils/company-safe';
 import { AuthRequest } from '../middleware/auth';
 import { PermissionService } from '../services/permission.service';
 import { v4 as uuidv4 } from 'uuid';
@@ -253,7 +254,7 @@ export const getQuotationByToken = async (req: Request, res: Response) => {
             });
         });
 
-        res.json({ quotation: hydratedQuotation });
+        res.json({ quotation: sanitizeCompanyIn(hydratedQuotation) });
     } catch (error: any) {
         console.error('Get quotation by token error:', error);
         res.status(500).json({ error: 'Failed to fetch quotation', details: error.message });
@@ -362,7 +363,7 @@ export const acceptQuotation = async (req: Request, res: Response) => {
 
         res.json({
             message: 'Quotation accepted successfully',
-            quotation: updated
+            quotation: sanitizeCompanyIn(updated)
         });
     } catch (error: any) {
         console.error('Accept quotation error:', error);
@@ -455,7 +456,7 @@ export const rejectQuotation = async (req: Request, res: Response) => {
 
         res.json({
             message: 'Quotation rejected',
-            quotation: updated
+            quotation: sanitizeCompanyIn(updated)
         });
     } catch (error: any) {
         console.error('Reject quotation error:', error);

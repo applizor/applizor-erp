@@ -1,8 +1,9 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Calendar, momentLocalizer } from 'react-big-calendar';
-import moment from 'moment';
+import { Calendar, dateFnsLocalizer } from 'react-big-calendar';
+import { format, startOfWeek, getDay } from 'date-fns';
+import { enUS } from 'date-fns/locale';
 import 'react-big-calendar/lib/css/react-big-calendar.css';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
@@ -10,8 +11,9 @@ import { holidaysApi } from '@/lib/api/attendance';
 import { CalendarDays, Filter } from 'lucide-react';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 
-// Setup the localizer
-const localizer = momentLocalizer(moment);
+// Setup the localizer (date-fns; moment removed as a dead 5MB dependency)
+const locales = { 'en-US': enUS };
+const localizer = dateFnsLocalizer({ format, startOfWeek, getDay, locales });
 
 export default function CalendarPage() {
     const toast = useToast();

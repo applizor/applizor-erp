@@ -1,6 +1,5 @@
-import { PrismaClient } from '@prisma/client';
+import prisma from '../prisma/client';
 
-const prisma = new PrismaClient();
 
 async function main() {
     console.log('--- CREATING STATIC STUDENT ROLE ---');

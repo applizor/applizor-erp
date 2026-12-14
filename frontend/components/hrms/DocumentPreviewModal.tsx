@@ -4,12 +4,19 @@ import { useState, useEffect } from 'react';
 import { X, CheckCircle, Download, FileText, ZoomIn, ZoomOut, Maximize, Minimize } from 'lucide-react';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { getBaseUrl } from '@/lib/utils/url';
-import PagedRichTextEditor from '@/components/ui/PagedRichTextEditor';
 import { Switch } from '@/components/ui/Switch';
 import Portal from '@/components/ui/Portal';
 
 import { useToast } from '@/hooks/useToast';
 import api from '@/lib/api';
+
+import dynamic from 'next/dynamic';
+
+// Heavy component — lazy-loaded client-side (bundle + first paint).
+const PagedRichTextEditor = dynamic(() => import('@/components/ui/PagedRichTextEditor'), {
+  ssr: false,
+  loading: () => <div className="h-64 w-full animate-pulse rounded-md bg-slate-100" />,
+});
 
 interface DocumentPreviewModalProps {
     templateId: string;
@@ -90,7 +97,6 @@ export default function DocumentPreviewModal({ templateId, employeeId, onClose, 
             setPublishing(false);
         }
     };
-
 
     // Helper to constructing full Image URL
     const getImageUrl = (path: string | null | undefined) => {

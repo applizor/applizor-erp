@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { register, login, getProfile, forgotPassword, resetPassword, listUsers, updateUser, inviteUser } from '../controllers/auth.controller';
-import { authenticate } from '../middleware/auth';
+import { authenticate, checkPermission } from '../middleware/auth';
 import ssoRoutes from './sso.routes';
 
 const router = Router();
@@ -15,7 +15,7 @@ router.post('/reset-password', resetPassword);
 router.use('/sso', ssoRoutes);
 
 router.get('/', authenticate, listUsers);
-router.put('/:id', authenticate, updateUser);
+router.put('/:id', authenticate, checkPermission('User', 'update'), updateUser);
 router.post('/invite', authenticate, inviteUser);
 
 export default router;

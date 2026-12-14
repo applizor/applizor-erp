@@ -3,6 +3,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Search, Check, X } from 'lucide-react';
+import { useTheme } from '@/context/ThemeContext';
 
 export interface SelectOption {
     label: string;
@@ -50,6 +51,9 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
     portal = true,
     leftIcon,
 }) => {
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
+
     const [isOpen, setIsOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
     const containerRef = useRef<HTMLDivElement>(null);
@@ -204,26 +208,27 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                     ${isOpen ? 'border-primary-500 ring-2 ring-primary-500/10' : 'border-slate-200'}
                     ${disabled ? 'opacity-50 cursor-not-allowed bg-slate-50' : 'hover:border-slate-300'}
                     ${error ? 'border-red-500' : ''}
-                    text-slate-900
+                    ${isGlass ? 'glass-input' : ''}
+                    ${isGlass ? 'text-[color:var(--glass-text)]' : 'text-slate-900'}
                 `}
             >
                 <div className="flex items-center gap-2 min-w-0 flex-1 text-left">
                     {leftIcon && leftIcon}
                     <span
-                        className={`block truncate ${!selectedOption ? 'text-slate-400 font-medium' : ''}`}
+                        className={`block truncate ${!selectedOption ? (isGlass ? 'text-[color:var(--glass-text-muted)] font-medium' : 'text-slate-400 font-medium') : ''}`}
                         title={selectedOption?.label || undefined}
                     >
                         {selectedOption ? selectedOption.label : placeholder}
                     </span>
                 </div>
-                <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
+                <ChevronDown className={`w-3.5 h-3.5 ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-slate-400'} transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
             </button>
 
             {isOpen && createPortal(
                 <div
                     ref={dropdownRef}
                     style={dropdownStyle}
-                    className="bg-white border border-slate-200 rounded-md shadow-xl animate-in fade-in zoom-in duration-150 origin-top overflow-hidden flex flex-col"
+                    className={`bg-white border border-slate-200 rounded-md shadow-xl animate-in fade-in zoom-in duration-150 origin-top overflow-hidden flex flex-col${isGlass ? ' glass-overlay' : ''}`}
                 >
                     {searchable && (
                         <div className="p-2 border-b border-slate-100 flex items-center gap-2 sticky top-0 bg-white shrink-0">

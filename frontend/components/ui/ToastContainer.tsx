@@ -1,6 +1,7 @@
 'use client';
 
 import { Toast } from './Toast';
+import { useTheme } from '@/context/ThemeContext';
 
 interface ToastData {
     id: string;
@@ -14,8 +15,11 @@ interface ToastContainerProps {
 }
 
 export function ToastContainer({ toasts, onClose }: ToastContainerProps) {
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
     return (
-        <div className="fixed top-4 right-4 z-[999999] space-y-2">
+        // glass-toast-stack isolates the stack so blur layers never nest.
+        <div className={`fixed top-4 right-4 z-[999999] space-y-2${isGlass ? ' glass-toast-stack' : ''}`}>
             {toasts.map((toast) => (
                 <Toast
                     key={toast.id}

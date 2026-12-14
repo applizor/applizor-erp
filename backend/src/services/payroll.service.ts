@@ -58,11 +58,11 @@ export class PayrollService {
             config = await prisma.statutoryConfig.create({
                 data: {
                     companyId,
-                    pfEnabled: false,
+                    pfEnabled: true,
                     pfEmployeeRate: 12,
                     pfEmployerRate: 12,
                     pfBasicLimit: 15000,
-                    esiEnabled: false,
+                    esiEnabled: true,
                     esiEmployeeRate: 0.75,
                     esiEmployerRate: 3.25,
                     esiGrossLimit: 21000,
@@ -133,14 +133,26 @@ export class PayrollService {
      * Calculate statutory deductions based on basic and gross salary
      * Enforces Company Admin statutory toggles (pfEnabled, esiEnabled, professionalTaxEnabled).
      */
-    static async calculateStatutoryDeductions(companyId: string, basic: number, gross: number, ptState: string = 'Maharashtra', month?: number, year?: number) {
-        const config = await this.getStatutoryConfig(companyId);
+    static async calculateStatutoryDeductions(
+        companyId: string,
+        basic: number,
+        gross: number,
+        ptState: string = 'Maharashtra',
+        month?: number,
+        year?: number,
+        preloaded?: { config?: any; activeRules?: any[]; countryId?: string | null }
+    ) {
+        // F15: preloaded values ho to dobara DB nahi padhta (process loop hoist).
+        const config = preloaded?.config !== undefined ? preloaded.config : await this.getStatutoryConfig(companyId);
 
         const result = await StatutoryRuleService.calculateAllDeductions(
             companyId,
             { basicSalary: basic, grossSalary: gross, ptState },
             month,
             year,
+            preloaded && (preloaded.activeRules !== undefined || preloaded.countryId !== undefined)
+                ? { rules: preloaded.activeRules, countryId: preloaded.countryId }
+                : undefined,
         );
         
         const findVal = (obj: Record<string, number>, key: string) => {
@@ -152,6 +164,9 @@ export class PayrollService {
         const breakdown: Record<string, number> = { ...result.deductions };
         const employerContribs: Record<string, number> = { ...result.employerContributions };
 
+        // Exact statutory code match: 'cpf' (SG) must survive when only PF is toggled off.
+        const isExactStatutoryCode = (key: string, codes: string[]) => codes.includes(key.toLowerCase().trim());
+
         // Enforce Admin Toggles
         const isPFEnabled = config?.pfEnabled === true;
         const isESIEnabled = config?.esiEnabled === true;
@@ -159,19 +174,19 @@ export class PayrollService {
 
         if (!isPFEnabled) {
             for (const key of Object.keys(breakdown)) {
-                if (key.toLowerCase().includes('pf') || key.toLowerCase().includes('provident')) delete breakdown[key];
+                if (isExactStatutoryCode(key, ['pf', 'epf'])) delete breakdown[key];
             }
             for (const key of Object.keys(employerContribs)) {
-                if (key.toLowerCase().includes('pf') || key.toLowerCase().includes('provident')) delete employerContribs[key];
+                if (isExactStatutoryCode(key, ['pf', 'epf'])) delete employerContribs[key];
             }
         }
 
         if (!isESIEnabled) {
             for (const key of Object.keys(breakdown)) {
-                if (key.toLowerCase().includes('esi') || key.toLowerCase().includes('state insurance')) delete breakdown[key];
+                if (isExactStatutoryCode(key, ['esi', 'esic'])) delete breakdown[key];
             }
             for (const key of Object.keys(employerContribs)) {
-                if (key.toLowerCase().includes('esi') || key.toLowerCase().includes('state insurance')) delete employerContribs[key];
+                if (isExactStatutoryCode(key, ['esi', 'esic'])) delete employerContribs[key];
             }
         }
 
@@ -357,33 +372,44 @@ export class PayrollService {
     /**
      * Calculate monthly TDS based on annual projections and investment declarations
      */
-    static async calculateTDS(employeeId: string, companyId: string, monthlyGross: number, month: number, year: number) {
-        const config = await this.getStatutoryConfig(companyId);
+    static async calculateTDS(
+        employeeId: string,
+        companyId: string,
+        monthlyGross: number,
+        month: number,
+        year: number,
+        preloaded?: { config?: any; declaration?: any }
+    ) {
+        // F15: preloaded config/declaration ho to dobara DB nahi padhta.
+        const config = preloaded?.config !== undefined ? preloaded.config : await this.getStatutoryConfig(companyId);
         if (config && config.tdsEnabled === false) return 0;
-        // 1. Get Approved Tax Declaration
-        const declaration = await prisma.taxDeclaration.findFirst({
-            where: { employeeId, status: 'approved' },
-            orderBy: { createdAt: 'desc' }
-        });
+
+        // 1. Financial Year (Apr-Mar) pehle determine karo, phir sirf current FY ki
+        // approved declaration padho (purani FY ki declaration hamesha ke liye lagu na ho).
+        const fyYear = month <= 3 ? year - 1 : year;
+        const fyString = `${fyYear}-${String((fyYear + 1) % 100).padStart(2, '0')}`;
+
+        const declaration = preloaded && 'declaration' in preloaded
+            ? preloaded.declaration
+            : await prisma.taxDeclaration.findFirst({
+                where: { employeeId, status: 'approved', financialYear: fyString },
+                orderBy: { createdAt: 'desc' }
+            });
 
         const regime = declaration?.regime || 'new';
         const annualInvestments = Number(declaration?.totalAmount || 0);
 
-        // 2. Project Annual Income
+        // 2. Project Annual Income (standard deduction regime-wise)
         const annualGross = monthlyGross * 12;
-        const standardDeduction = 50000;
+        const standardDeduction = regime === 'new' ? 75000 : 50000;
 
-        let taxableIncome = annualGross - standardDeduction;
+        let taxableIncome = Math.max(0, annualGross - standardDeduction);
 
         if (regime === 'old') {
-            taxableIncome -= Math.min(annualInvestments, 200000);
+            taxableIncome = Math.max(0, taxableIncome - Math.min(annualInvestments, 200000));
         }
 
-        // 3. Determine Financial Year
-        const fyYear = month <= 3 ? year - 1 : year;
-        const financialYear = `${fyYear}-${(fyYear + 1) % 100}`;
-
-        // 4. Apply FY 2025-26 Slab Logic
+        // 3. Apply FY 2025-26 Slab Logic
         let annualTax = 0;
         if (regime === 'new') {
             // New Regime FY 2025-26 slabs
@@ -394,25 +420,42 @@ export class PayrollService {
             else if (taxableIncome > 800000) annualTax = (taxableIncome - 800000) * 0.10 + 20000;
             else if (taxableIncome > 400000) annualTax = (taxableIncome - 400000) * 0.05;
         } else {
-            // Old Regime FY 2025-26 slabs
-            if (taxableIncome > 1500000) annualTax = (taxableIncome - 1500000) * 0.30 + 187500;
-            else if (taxableIncome > 1200000) annualTax = (taxableIncome - 1200000) * 0.20 + 97500;
-            else if (taxableIncome > 900000) annualTax = (taxableIncome - 900000) * 0.15 + 37500;
+            // Old Regime FY 2025-26 slabs (cumulative bases continuity ke liye):
+            // 3L@5% = 15000; 6L@10% -> 45000; 9L@15% -> 90000; 12L@20% -> 150000; >15L 30%
+            if (taxableIncome > 1500000) annualTax = (taxableIncome - 1500000) * 0.30 + 150000;
+            else if (taxableIncome > 1200000) annualTax = (taxableIncome - 1200000) * 0.20 + 90000;
+            else if (taxableIncome > 900000) annualTax = (taxableIncome - 900000) * 0.15 + 45000;
             else if (taxableIncome > 600000) annualTax = (taxableIncome - 600000) * 0.10 + 15000;
             else if (taxableIncome > 300000) annualTax = (taxableIncome - 300000) * 0.05;
         }
 
-        // 5. Section 87A Rebate
+        // 4. Section 87A Rebate
         if (regime === 'new' && taxableIncome <= 700000) {
             annualTax = Math.max(0, annualTax - 25000);
         } else if (regime === 'old' && taxableIncome <= 500000) {
             annualTax = Math.max(0, annualTax - 12500);
         }
 
-        // 6. Health & Education Cess (4%)
+        // 5. Marginal Relief (rebate threshold ke thoda upar): tax kabhi
+        // (taxableIncome - threshold) se zyada na ho.
+        const rebateThreshold = regime === 'new' ? 700000 : 500000;
+        if (taxableIncome > rebateThreshold && annualTax > taxableIncome - rebateThreshold) {
+            annualTax = taxableIncome - rebateThreshold;
+        }
+
+        // 6. Surcharge (income threshold par, tax ke upar; new regime me 25% cap)
+        // 50L = 5,000,000 · 1cr = 10,000,000 · 2cr = 20,000,000 · 5cr = 50,000,000
+        let surchargeRate = 0;
+        if (taxableIncome > 50000000) surchargeRate = regime === 'new' ? 0.25 : 0.37;
+        else if (taxableIncome > 20000000) surchargeRate = 0.25;
+        else if (taxableIncome > 10000000) surchargeRate = 0.15;
+        else if (taxableIncome > 5000000) surchargeRate = 0.10;
+        annualTax = annualTax * (1 + surchargeRate);
+
+        // 7. Health & Education Cess (4%)
         annualTax = Math.floor(annualTax * 1.04);
 
-        // 7. Fetch YTD already deducted TDS
+        // 8. Fetch YTD already deducted TDS
         const previousPayrolls = await prisma.payroll.findMany({
             where: {
                 employeeId,
@@ -469,6 +512,19 @@ export class PayrollService {
     static isTDS(name: string): boolean {
         const n = name.toUpperCase();
         return n === 'TDS' || n === 'INCOME TAX' || n.includes('TAX DEDUCTED');
+    }
+
+    /**
+     * A deduction component is statutory (auto-calculated, not a fixed amount) when
+     * its name matches a statutory code or an active rule code. TDS is included so a
+     * fixed TDS component is never double-counted alongside the calculated TDS.
+     */
+    static isStatutoryDeductionComponent(name: string, activeRuleCodes?: Set<string>): boolean {
+        return (activeRuleCodes?.has((name || '').toUpperCase()) ?? false)
+            || this.isPF(name)
+            || this.isESI(name)
+            || this.isPT(name)
+            || this.isTDS(name);
     }
 
     /**

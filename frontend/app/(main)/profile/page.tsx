@@ -2,12 +2,11 @@
 
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/lib/auth';
-import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { User, Lock, Save, Loader2 } from 'lucide-react';
 
 export default function ProfilePage() {
-    const { user, refresh } = useAuth();
+    const { user, updateProfile } = useAuth();
     const toast = useToast();
     const [loading, setLoading] = useState(false);
     const [form, setForm] = useState({ name: '', email: '', phone: '' });
@@ -25,9 +24,8 @@ export default function ProfilePage() {
     const handleSave = async () => {
         try {
             setLoading(true);
-            await api.put('/auth/profile', form);
+            await updateProfile(form);
             toast.success('Profile updated');
-            refresh();
         } catch (err) {
             toast.error('Failed to update profile');
         } finally {

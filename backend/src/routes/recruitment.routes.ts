@@ -4,6 +4,7 @@ import * as candidateController from '../controllers/candidate.controller';
 import * as interviewController from '../controllers/interview.controller';
 import * as offerController from '../controllers/offer.controller';
 import { authenticate } from '../middleware/auth';
+import { publicCandidateLimiter } from '../middleware/rateLimiter';
 
 const router = express.Router();
 
@@ -22,7 +23,7 @@ router.put('/candidates/:candidateId/stage', authenticate, kanbanController.upda
 
 // Candidate Routes
 router.post('/candidates', authenticate, candidateController.createCandidate);
-router.post('/public/candidates', candidateController.createPublicCandidate);
+router.post('/public/candidates', publicCandidateLimiter, candidateController.createPublicCandidate);
 router.get('/candidates', authenticate, candidateController.getCandidates);
 router.get('/candidates/:id', authenticate, candidateController.getCandidateById);
 router.put('/candidates/:id', authenticate, candidateController.updateCandidate);

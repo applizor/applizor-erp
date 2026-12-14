@@ -3,6 +3,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Search, Check, X } from 'lucide-react';
+import { useTheme } from '@/context/ThemeContext';
 
 export interface MultiSelectOption {
     label: string;
@@ -43,6 +44,9 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
     className = '',
     align = 'left',
 }) => {
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
+
     const [isOpen, setIsOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
     const containerRef = useRef<HTMLDivElement>(null);
@@ -202,6 +206,7 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
                     ${isOpen ? 'border-primary-500 ring-2 ring-primary-500/10' : 'border-slate-200'}
                     ${disabled ? 'opacity-50 cursor-not-allowed bg-slate-50' : 'hover:border-slate-300'}
                     ${error ? 'border-red-500' : ''}
+                    ${isGlass ? 'glass-input' : ''}
                 `}
             >
                 <div className="flex flex-wrap gap-1.5 items-center flex-1 pr-2">
@@ -209,7 +214,7 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
                         selectedOptions.map(option => (
                             <span
                                 key={option.value}
-                                className="flex items-center gap-1 px-2 py-0.5 bg-slate-100 text-[10px] font-black uppercase text-slate-700 rounded-md border border-slate-200 group hover:bg-slate-200 hover:text-slate-900 transition-colors"
+                                className={`flex items-center gap-1 px-2 py-0.5 bg-slate-100 text-[10px] font-black uppercase text-slate-700 rounded-md border border-slate-200 group hover:bg-slate-200 hover:text-slate-900 transition-colors${isGlass ? ' glass-badge' : ''}`}
                             >
                                 {option.label}
                                 <button
@@ -222,19 +227,19 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
                             </span>
                         ))
                     ) : (
-                        <span className="text-[11px] text-slate-400 font-medium">
+                        <span className={`text-[11px] ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-slate-400'} font-medium`}>
                             {placeholder}
                         </span>
                     )}
                 </div>
-                <ChevronDown className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
+                <ChevronDown className={`w-3.5 h-3.5 ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-slate-400'} shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
             </div>
 
             {isOpen && createPortal(
                 <div
                     ref={dropdownRef}
                     style={dropdownStyle}
-                    className="bg-white border border-slate-200 rounded-md shadow-xl animate-in fade-in zoom-in duration-150 origin-top overflow-hidden flex flex-col"
+                    className={`bg-white border border-slate-200 rounded-md shadow-xl animate-in fade-in zoom-in duration-150 origin-top overflow-hidden flex flex-col${isGlass ? ' glass-overlay' : ''}`}
                 >
                     <div className="p-2 border-b border-slate-100 flex items-center gap-2 sticky top-0 bg-white shrink-0">
                         <Search className="w-3.5 h-3.5 text-slate-400 ml-1 shrink-0" />

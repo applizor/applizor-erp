@@ -2,7 +2,7 @@
 import { Response } from 'express';
 import { AuthRequest } from '../middleware/auth';
 import prisma from '../prisma/client';
-import accountingService from '../services/accounting.service';
+import accountingService, { isSystemLinkedReference } from '../services/accounting.service';
 import { PermissionService } from '../services/permission.service';
 
 export const getChartOfAccounts = async (req: AuthRequest, res: Response) => {
@@ -40,6 +40,12 @@ export const createManualEntry = async (req: AuthRequest, res: Response) => {
 
         const companyId = req.user!.companyId;
         const { date, description, reference, lines } = req.body;
+
+        // System-generated references (INV-, PAY-, PAYROLL-, ...) sirf engine post karta hai —
+        // manual entry inhe use kare to GL double-count aur GST report pollution hoti hai.
+        if (reference && isSystemLinkedReference(reference)) {
+            return res.status(400).json({ error: 'System-generated references cannot be used for manual entries' });
+        }
 
         const entry = await accountingService.createJournalEntry(
             companyId,

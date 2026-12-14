@@ -2,10 +2,11 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { auth } from '@/lib/auth';
+import { auth, useAuth } from '@/lib/auth';
 
 export default function RegisterPage() {
   const router = useRouter();
+  const { refresh } = useAuth();
   const [formData, setFormData] = useState({
     email: '',
     password: '',
@@ -31,6 +32,9 @@ export default function RegisterPage() {
 
     try {
       await auth.register(formData);
+      // Register response has no roles/permissions — hydrate the shared session
+      // once so the dashboard renders with the real permission set.
+      await refresh();
       router.push('/dashboard');
     } catch (err: any) {
       setError(err.response?.data?.error || 'Registration failed');

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { auth } from '@/lib/auth';
+import { auth, useAuth } from '@/lib/auth';
 import { getBaseUrl } from '@/lib/utils/url';
 import { Chrome, ShieldAlert, KeyRound, Building2 } from 'lucide-react';
 import { Dialog } from '@/components/ui/Dialog';
@@ -10,6 +10,7 @@ import { Dialog } from '@/components/ui/Dialog';
 function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { setUser } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -32,7 +33,10 @@ function LoginContent() {
     setLoading(true);
 
     try {
-      await auth.login(email, password);
+      const res = await auth.login(email, password);
+      // Publish the session to AuthProvider so the client-side navigation to
+      // /dashboard already has the user + permissions (no refetch needed).
+      setUser(res.user);
       router.push('/dashboard');
     } catch (err: any) {
       setError(err.response?.data?.error || 'Login failed');

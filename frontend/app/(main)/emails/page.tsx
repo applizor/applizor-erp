@@ -6,7 +6,14 @@ import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Mail, Send, History, RefreshCw, AlertTriangle, CheckCircle, Clock, Search, Users, Plus, ShieldCheck, Scale } from 'lucide-react';
-import RichTextEditor from '@/components/ui/RichTextEditor';
+
+import dynamic from 'next/dynamic';
+
+// Heavy component — lazy-loaded client-side (bundle + first paint).
+const RichTextEditor = dynamic(() => import('@/components/ui/RichTextEditor'), {
+  ssr: false,
+  loading: () => <div className="h-48 w-full animate-pulse rounded-md bg-slate-100" />,
+});
 
 interface EmailLog {
   id: string;

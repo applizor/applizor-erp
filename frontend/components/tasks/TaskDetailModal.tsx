@@ -10,11 +10,19 @@ import { useToast } from '@/hooks/useToast';
 import api from '@/lib/api';
 import { getBaseUrl } from '@/lib/utils/url';
 import Portal from '@/components/ui/Portal';
-import RichTextEditor from '@/components/ui/RichTextEditor';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 import CommentItem from '@/components/tasks/CommentItem';
 import { useSocket } from '@/contexts/SocketContext';
+import { useTheme } from '@/context/ThemeContext';
+
+import dynamic from 'next/dynamic';
+
+// Heavy component — lazy-loaded client-side (bundle + first paint).
+const RichTextEditor = dynamic(() => import('@/components/ui/RichTextEditor'), {
+  ssr: false,
+  loading: () => <div className="h-48 w-full animate-pulse rounded-md bg-slate-100" />,
+});
 // import { format } from 'date-fns';
 
 interface TaskDetailModalProps {
@@ -53,6 +61,8 @@ function LiveTimerDisplay({ startTime, formatTime, accumulatedTime = 0, isPaused
 
 export default function TaskDetailModal({ taskId, projectId, onClose, onUpdate }: TaskDetailModalProps) {
     const isNew = taskId === 'new';
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
     const { register, control, handleSubmit, reset, watch, setValue } = useForm();
     const [isLoading, setIsLoading] = useState(false);
     const [task, setTask] = useState<any>(null);
@@ -320,8 +330,6 @@ export default function TaskDetailModal({ taskId, projectId, onClose, onUpdate }
         } catch (error) { console.error(error); }
     };
 
-
-
     // ...
 
     const fetchTaskDetails = async () => {
@@ -456,7 +464,7 @@ export default function TaskDetailModal({ taskId, projectId, onClose, onUpdate }
     if (!isNew && !task) {
         return (
             <Portal>
-                <div className="fixed inset-0 z-[100] flex justify-center items-center bg-white animate-fade-in text-left">
+                <div className={`fixed inset-0 z-[100] flex justify-center items-center ${isGlass ? 'glass-overlay' : 'bg-white'} animate-fade-in text-left`}>
                     <div className="p-8 flex flex-col items-center justify-center gap-4">
                         <Loader2 className="w-8 h-8 text-primary-600 animate-spin" />
                         <span className="text-xs font-bold text-slate-500">Loading task details...</span>
@@ -470,7 +478,7 @@ export default function TaskDetailModal({ taskId, projectId, onClose, onUpdate }
 
     return (
         <Portal>
-            <div className="fixed inset-0 z-[100] flex flex-col bg-white animate-fade-in text-left">
+            <div className={`fixed inset-0 z-[100] flex flex-col ${isGlass ? 'glass-overlay' : 'bg-white'} animate-fade-in text-left`}>
                 <div className="flex-1 flex flex-col md:flex-row overflow-auto">
 
                     {/* Close Button */}
@@ -482,7 +490,7 @@ export default function TaskDetailModal({ taskId, projectId, onClose, onUpdate }
                     </button>
 
                     {/* Left: Main Content (Scrollable) */}
-                    <div className="flex-1 flex flex-col md:h-full bg-white">
+                    <div className={`flex-1 flex flex-col md:h-full ${isGlass ? '' : 'bg-white'}`}>
                         <div className="p-5 md:p-10 flex-grow">
 
                             {/* Header Section */}
@@ -595,7 +603,7 @@ export default function TaskDetailModal({ taskId, projectId, onClose, onUpdate }
                                                         }
                                                     }}
                                                     placeholder="Describe your task (e.g., 'Center align units in CRL template')..."
-                                                    className="w-full bg-white border-slate-200 text-sm font-bold py-2.5 pl-4 pr-10 rounded-lg focus:ring-2 focus:ring-primary-100 outline-none transition-all"
+                                                    className={`w-full bg-white border-slate-200 text-sm font-bold py-2.5 pl-4 pr-10 rounded-lg focus:ring-2 focus:ring-primary-100 outline-none transition-all${isGlass ? ' glass-input' : ''}`}
                                                 />
                                                 <div className="absolute right-3 top-1/2 -translate-y-1/2">
                                                     {isGenerating ? (
@@ -792,7 +800,7 @@ export default function TaskDetailModal({ taskId, projectId, onClose, onUpdate }
                                                 </div>
                                             ))}
 
-                                            <div className="flex items-center gap-3 p-3 bg-white border border-dashed border-slate-200 rounded-md">
+                                            <div className={`flex items-center gap-3 p-3 bg-white border border-dashed border-slate-200 rounded-md${isGlass ? ' glass-panel' : ''}`}>
                                                 <Plus size={14} className="text-slate-400" />
                                                 <input
                                                     placeholder="Add a subtask..."
@@ -860,9 +868,6 @@ export default function TaskDetailModal({ taskId, projectId, onClose, onUpdate }
                                         )}
                                     </div>
 
-
-
-
                                     {/* COMMENTS TAB */}
                                     {activeTab === 'comments' && (
                                         <>
@@ -889,7 +894,7 @@ export default function TaskDetailModal({ taskId, projectId, onClose, onUpdate }
                                                 </div>
                                             </div>
 
-                                            <div id="comment-editor-section" className="border border-slate-200 rounded-lg overflow-hidden bg-white">
+                                            <div id="comment-editor-section" className={`border border-slate-200 rounded-lg overflow-hidden bg-white${isGlass ? ' glass-card' : ''}`}>
                                                 {replyTo && (
                                                     <div className="bg-slate-50 px-4 py-2 border-b border-slate-100 flex items-center justify-between">
                                                         <span className="text-[12px] text-slate-500 flex items-center gap-1.5">
@@ -916,7 +921,7 @@ export default function TaskDetailModal({ taskId, projectId, onClose, onUpdate }
                                                             className={`w-9 h-5 rounded-full p-0.5 transition-colors cursor-pointer ${isInternalComment ? 'bg-blue-600' : 'bg-slate-200'}`}
                                                             onClick={() => setIsInternalComment(!isInternalComment)}
                                                         >
-                                                            <div className={`w-4 h-4 bg-white rounded-full shadow-sm transition-transform ${isInternalComment ? 'translate-x-4' : ''}`} />
+                                                            <div className={`w-4 h-4 ${isGlass ? 'bg-[color:var(--glass-highlight)]' : 'bg-white'} rounded-full shadow-sm transition-transform ${isInternalComment ? 'translate-x-4' : ''}`} />
                                                         </div>
                                                         <span className="text-[11px] text-slate-500">
                                                             {isInternalComment ? 'Internal only' : 'Visible to client'}
@@ -943,7 +948,7 @@ export default function TaskDetailModal({ taskId, projectId, onClose, onUpdate }
                                                     <div className="w-6 h-6 rounded-full bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0 mt-1">
                                                         <Clock size={12} />
                                                     </div>
-                                                    <div className="flex-1 bg-white border border-slate-100 rounded-md p-3 shadow-sm group-hover:border-primary-100 transition-all">
+                                                    <div className={`flex-1 bg-white border border-slate-100 rounded-md p-3 shadow-sm group-hover:border-primary-100 transition-all${isGlass ? ' glass-card' : ''}`}>
                                                         <p className="text-secondary text-[11px]">
                                                             <span className="font-bold text-slate-900">
                                                                 {item.user ? `${item.user.firstName} ${item.user.lastName}` : (item.client?.name || 'System')}
@@ -1088,7 +1093,7 @@ export default function TaskDetailModal({ taskId, projectId, onClose, onUpdate }
                                 <input
                                     type="number"
                                     {...register('storyPoints')}
-                                    className="w-full bg-white border border-slate-200 rounded-md px-3 py-2 text-[11px] font-bold text-slate-700 outline-none focus:border-primary-500 transition-colors"
+                                    className={`w-full bg-white border border-slate-200 rounded-md px-3 py-2 text-[11px] font-bold text-slate-700 outline-none focus:border-primary-500 transition-colors${isGlass ? ' glass-input' : ''}`}
                                     placeholder="0"
                                 />
                             </div>
@@ -1099,7 +1104,7 @@ export default function TaskDetailModal({ taskId, projectId, onClose, onUpdate }
                                 <input
                                     type="date"
                                     {...register('dueDate')}
-                                    className="w-full bg-white border border-slate-200 rounded-md px-3 py-2 text-[11px] font-bold text-slate-700 outline-none focus:border-primary-500 transition-colors"
+                                    className={`w-full bg-white border border-slate-200 rounded-md px-3 py-2 text-[11px] font-bold text-slate-700 outline-none focus:border-primary-500 transition-colors${isGlass ? ' glass-input' : ''}`}
                                 />
                             </div>
 

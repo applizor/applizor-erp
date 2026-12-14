@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { X, AlertCircle, CheckCircle, Info, AlertTriangle } from 'lucide-react';
+import { useTheme } from '@/context/ThemeContext';
 
 interface AlertDialogProps {
     isOpen: boolean;
@@ -26,6 +27,8 @@ export default function AlertDialog({
     onConfirm,
     showCancel = false
 }: AlertDialogProps) {
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
     useEffect(() => {
         if (isOpen) {
             document.body.style.overflow = 'hidden';
@@ -108,7 +111,7 @@ export default function AlertDialog({
             />
 
             {/* Dialog */}
-            <div className="relative bg-white rounded-lg shadow-xl max-w-md w-full animate-in fade-in zoom-in duration-200">
+            <div className={`relative bg-white rounded-lg shadow-xl max-w-md w-full animate-in fade-in zoom-in duration-200${isGlass ? ' glass-overlay' : ''}`}>
                 {/* Header */}
                 <div className={`flex items-start p-6 border-b ${getColors()}`}>
                     <div className="flex-shrink-0 mr-3">

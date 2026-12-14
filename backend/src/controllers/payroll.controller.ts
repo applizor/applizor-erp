@@ -379,6 +379,33 @@ export const processPayroll = async (req: AuthRequest, res: Response) => {
             }
         });
 
+        // F15: N+1 hoist — country/rules/statutory config/declarations loop ke bahar ek baar.
+        // Company country unset ho to IN default resolve karo, warna rules [] ho jaate aur PF/ESI/PT silently 0.
+        const companyId = req.user!.companyId;
+        let countryId = await StatutoryRuleService.getCountryForCompany(companyId);
+        if (!countryId) {
+            countryId = (await prisma.country.findFirst({ where: { code: 'IN' } }))?.id ?? null;
+        }
+        const activeRules = countryId ? await StatutoryRuleService.getActiveRules(countryId, companyId) : [];
+        const activeRuleCodes = new Set(activeRules.map(r => r.code.toUpperCase()));
+        const statutoryConfig = await PayrollService.getStatutoryConfig(companyId);
+
+        // Approved declarations ek hi query me (FY Apr–Mar), phir per-employee map.
+        const fyYear = Number(month) <= 3 ? Number(year) - 1 : Number(year);
+        const fyString = `${fyYear}-${String((fyYear + 1) % 100).padStart(2, '0')}`;
+        const approvedDeclarations = await prisma.taxDeclaration.findMany({
+            where: {
+                employeeId: { in: employees.map(e => e.id) },
+                status: 'approved',
+                financialYear: fyString,
+            },
+            orderBy: { createdAt: 'desc' },
+        });
+        const declarationByEmployee = new Map<string, any>();
+        for (const d of approvedDeclarations) {
+            if (!declarationByEmployee.has(d.employeeId)) declarationByEmployee.set(d.employeeId, d);
+        }
+
         const payrolls = await prisma.$transaction(async (tx) => {
             const results = [];
 
@@ -410,11 +437,6 @@ export const processPayroll = async (req: AuthRequest, res: Response) => {
             const earningsBreakdown: any = {};
             const deductionsBreakdown: any = {};
 
-            // Fetch active statutory rules for this country/company to dynamically identify statutory components
-            const countryId = await StatutoryRuleService.getCountryForCompany(req.user!.companyId);
-            const activeRules = countryId ? await StatutoryRuleService.getActiveRules(countryId, req.user!.companyId) : [];
-            const activeRuleCodes = new Set(activeRules.map(r => r.code.toUpperCase()));
-
             // Calculate each component
             for (const item of structure.components) {
                 const component = item.component;
@@ -429,10 +451,7 @@ export const processPayroll = async (req: AuthRequest, res: Response) => {
                     earningsBreakdown[component.name] = amount;
                 } else if (component.type === 'deduction') {
                     // Check if it's a statutory deduction that should be auto-calculated
-                    const isStatutory = activeRuleCodes.has(component.name.toUpperCase()) || 
-                                       PayrollService.isPF(component.name) || 
-                                       PayrollService.isESI(component.name) || 
-                                       PayrollService.isPT(component.name);
+                    const isStatutory = PayrollService.isStatutoryDeductionComponent(component.name, activeRuleCodes);
                     
                     if (isStatutory) {
                         // Will calculate dynamically below
@@ -445,7 +464,7 @@ export const processPayroll = async (req: AuthRequest, res: Response) => {
 
             // --- Statutory Calculations ---
             const basicAmount = (Object.entries(earningsBreakdown).find(([name]) => PayrollService.isBasic(name))?.[1] as number) || 0;
-            const statutory = await PayrollService.calculateStatutoryDeductions(req.user!.companyId, basicAmount, grossEarned, emp.ptState || 'Maharashtra', Number(month), Number(year));
+            const statutory = await PayrollService.calculateStatutoryDeductions(req.user!.companyId, basicAmount, grossEarned, emp.ptState || 'Maharashtra', Number(month), Number(year), { config: statutoryConfig, activeRules, countryId });
 
             // Integrate dynamic statutory rules from rule engine (PF, ESI, PT, Social Security, Medicare, FICA, CPF, etc.)
             if (statutory.breakdown) {
@@ -463,7 +482,7 @@ export const processPayroll = async (req: AuthRequest, res: Response) => {
             }
 
             // Integrate TDS (Advanced Tax)
-            const tdsAmount = await PayrollService.calculateTDS(emp.id, req.user!.companyId, grossEarned, Number(month), Number(year));
+            const tdsAmount = await PayrollService.calculateTDS(emp.id, req.user!.companyId, grossEarned, Number(month), Number(year), { config: statutoryConfig, declaration: declarationByEmployee.get(emp.id) ?? null });
             if (tdsAmount > 0) {
                 const tdsLabel = structure.components.find(c => PayrollService.isTDS(c.component.name))?.component.name || 'TDS';
                 deductionsBreakdown[tdsLabel] = tdsAmount;
@@ -475,60 +494,54 @@ export const processPayroll = async (req: AuthRequest, res: Response) => {
             const processedBasic = (Object.entries(earningsBreakdown).find(([name]) => PayrollService.isBasic(name))?.[1] as number) || 0;
             const totalAllowances = grossEarned - processedBasic;
 
-            // Check if payroll exists
-            const existingPayroll = await tx.payroll.findFirst({
+            // F12: atomic upsert on unique(employeeId, month, year) — concurrent runs ek hi row update karte hain.
+            // F11: employer contributions persist (GL posting in services ke liye).
+            const employerBreakdown = statutory.employerContributions || {};
+            const employerTotal = Object.values(employerBreakdown).reduce((sum: number, v: any) => sum + (Number(v) || 0), 0);
+
+            const payroll = await tx.payroll.upsert({
                 where: {
-                    employeeId: emp.id,
-                    month: Number(month),
-                    year: Number(year)
-                }
-            });
-
-            let payroll;
-
-            if (existingPayroll) {
-                payroll = await tx.payroll.update({
-                    where: { id: existingPayroll.id },
-                    data: {
-                        basicSalary: processedBasic,
-                        allowances: totalAllowances,
-                        deductions: totalDeductions,
-                        earningsBreakdown,
-                        deductionsBreakdown,
-                        grossSalary: grossEarned,
-                        netSalary,
-                        status: 'processed',
-                        processedAt: new Date()
-                    },
-                    include: {
-                        employee: {
-                            select: { firstName: true, lastName: true, employeeId: true }
-                        }
-                    }
-                });
-            } else {
-                payroll = await tx.payroll.create({
-                    data: {
+                    employeeId_month_year: {
                         employeeId: emp.id,
                         month: Number(month),
-                        year: Number(year),
-                        basicSalary: processedBasic,
-                        allowances: totalAllowances,
-                        deductions: totalDeductions,
-                        earningsBreakdown,
-                        deductionsBreakdown,
-                        grossSalary: grossEarned,
-                        netSalary,
-                        status: 'processed',
-                        processedAt: new Date()
-                    },
-                    include: {
-                        employee: {
-                            select: { firstName: true, lastName: true, employeeId: true }
-                        }
+                        year: Number(year)
                     }
-                });
-            }
+                },
+                update: {
+                    basicSalary: processedBasic,
+                    allowances: totalAllowances,
+                    deductions: totalDeductions,
+                    earningsBreakdown,
+                    deductionsBreakdown,
+                    employerBreakdown,
+                    employerTotal,
+                    grossSalary: grossEarned,
+                    netSalary,
+                    status: 'processed',
+                    processedAt: new Date()
+                },
+                create: {
+                    employeeId: emp.id,
+                    month: Number(month),
+                    year: Number(year),
+                    basicSalary: processedBasic,
+                    allowances: totalAllowances,
+                    deductions: totalDeductions,
+                    earningsBreakdown,
+                    deductionsBreakdown,
+                    employerBreakdown,
+                    employerTotal,
+                    grossSalary: grossEarned,
+                    netSalary,
+                    status: 'processed',
+                    processedAt: new Date()
+                },
+                include: {
+                    employee: {
+                        select: { firstName: true, lastName: true, employeeId: true }
+                    }
+                }
+            });
                 results.push({ ...payroll, absentDays });
             }
 
@@ -746,16 +759,16 @@ export const approvePayroll = async (req: AuthRequest, res: Response) => {
         const { id } = req.params;
         const companyId = req.user!.companyId;
 
-        // 1. Fetch Payroll
-        const payroll = await prisma.payroll.findUnique({
-            where: { id },
+        // 1. Fetch Payroll (company-scoped: dusri company ka payroll 404)
+        const payroll = await prisma.payroll.findFirst({
+            where: { id, employee: { companyId } },
             include: { employee: true }
         });
 
         if (!payroll) return res.status(404).json({ error: 'Payroll not found' });
         if (payroll.status !== 'processed') return res.status(400).json({ error: 'Payroll must be in processed status to approve' });
 
-        // 2. Fetch StatutoryConfig for dynamic account mappings
+        // 2. Accounts: bulk posting path (payroll-accounting.service) jaisa hi codes/mappings
         const statutoryConfig = await prisma.statutoryConfig.findUnique({ where: { companyId } });
         const salaryExpenseAcct = await ensureAccount(companyId, '5000', 'Salary Expense', 'expense');
         const salaryPayableAcct = statutoryConfig?.salaryPayableAccountId
@@ -764,47 +777,100 @@ export const approvePayroll = async (req: AuthRequest, res: Response) => {
             : await ensureAccount(companyId, '2100', 'Salaries Payable', 'liability');
         const pfPayableAcct = statutoryConfig?.pfPayableAccountId
             ? await prisma.ledgerAccount.findUnique({ where: { id: statutoryConfig.pfPayableAccountId } })
-            || await ensureAccount(companyId, '2205', 'PF Payable', 'liability')
-            : null;
+            || await ensureAccount(companyId, '2400', 'PF Payable', 'liability')
+            : await ensureAccount(companyId, '2400', 'PF Payable', 'liability');
+        const esiPayableAcct = await ensureAccount(companyId, '2410', 'ESI Payable', 'liability');
         const ptPayableAcct = statutoryConfig?.ptPayableAccountId
             ? await prisma.ledgerAccount.findUnique({ where: { id: statutoryConfig.ptPayableAccountId } })
-            || await ensureAccount(companyId, '2210', 'PT Payable', 'liability')
-            : null;
+            || await ensureAccount(companyId, '2420', 'Professional Tax Payable', 'liability')
+            : await ensureAccount(companyId, '2420', 'Professional Tax Payable', 'liability');
         const tdsPayableAcct = statutoryConfig?.tdsPayableAccountId
             ? await prisma.ledgerAccount.findUnique({ where: { id: statutoryConfig.tdsPayableAccountId } })
-            || await ensureAccount(companyId, '2220', 'TDS Payable', 'liability')
-            : null;
+            || await ensureAccount(companyId, '2300', 'TDS Payable', 'liability')
+            : await ensureAccount(companyId, '2300', 'TDS Payable', 'liability');
+        // F11: employer statutory expense (5010; na bane to 5000 fallback)
+        const employerExpenseAcct = await ensureAccount(companyId, '5010', 'Employer Statutory Expense', 'expense')
+            .catch(() => ensureAccount(companyId, '5000', 'Salary Expense', 'expense'));
 
-        // 3. Create Journal Entry
-        // Build journal entry lines
-        const journalLines: Array<{ accountId: string; debit: number; credit: number }> = [
-            { accountId: salaryExpenseAcct.id, debit: Number(payroll.grossSalary), credit: 0 },
-            { accountId: salaryPayableAcct.id, debit: 0, credit: Number(payroll.netSalary) },
-        ];
+        // 3. Journal lines: bulk builder jaisa. Cents arithmetic se Dr == Cr hamesha guaranteed.
+        const salaryComponentRows = await prisma.salaryComponent.findMany({
+            where: { companyId, isActive: true },
+            select: { name: true, ledgerAccountId: true } as any
+        });
+        const salaryComponents = salaryComponentRows as unknown as Array<{ name: string; ledgerAccountId: string | null }>;
 
-        // Parse deductions breakdown to allocate to correct payable accounts
+        const accountAmounts: Record<string, { debit: number; credit: number }> = {};
+        const addAmount = (accountId: string, amount: number, isDebit: boolean) => {
+            const cents = Math.round((Number(amount) || 0) * 100);
+            if (cents <= 0) return;
+            if (!accountAmounts[accountId]) accountAmounts[accountId] = { debit: 0, credit: 0 };
+            if (isDebit) accountAmounts[accountId].debit += cents;
+            else accountAmounts[accountId].credit += cents;
+        };
+
+        // Earnings -> Debit (mapped ledger account, warna Salary Expense)
+        const earningsBreakdown = (payroll.earningsBreakdown as Record<string, number>) || {};
+        let earningsTotal = 0;
+        for (const [name, amount] of Object.entries(earningsBreakdown)) {
+            if (!(Number(amount) > 0)) continue;
+            earningsTotal += Number(amount);
+            const comp = salaryComponents.find(c => c.name === name || c.name.toUpperCase() === name.toUpperCase());
+            addAmount(comp?.ledgerAccountId || salaryExpenseAcct.id, Number(amount), true);
+        }
+        // Total earnings = gross (breakdown missing/incomplete ho to Salary Expense se balance)
+        const grossSalary = Number(payroll.grossSalary) || 0;
+        if (earningsTotal < grossSalary) addAmount(salaryExpenseAcct.id, grossSalary - earningsTotal, true);
+
+        // Employee deductions -> Credit payables; other deduction bhi Credit Salaries Payable (pehle debit hota tha)
         const deductionsBreakdown = (payroll.deductionsBreakdown as Record<string, number>) || {};
-        const pfAmount = Object.entries(deductionsBreakdown).reduce((sum, [name, amt]) =>
-            name.toUpperCase().includes('PF') || name.toUpperCase().includes('PROVIDENT FUND') ? sum + amt : sum, 0);
-        const ptAmount = Object.entries(deductionsBreakdown).reduce((sum, [name, amt]) =>
-            name.toUpperCase().includes('PT') || name.toUpperCase().includes('PROFESSIONAL TAX') ? sum + amt : sum, 0);
-        const tdsAmount = Object.entries(deductionsBreakdown).reduce((sum, [name, amt]) =>
-            name.toUpperCase() === 'TDS' || name.toUpperCase().includes('INCOME TAX') ? sum + amt : sum, 0);
-        const otherDeductions = Number(payroll.deductions) - pfAmount - ptAmount - tdsAmount;
+        for (const [name, amount] of Object.entries(deductionsBreakdown)) {
+            if (!(Number(amount) > 0)) continue;
+            const n = name.toUpperCase();
+            if (PayrollService.isPF(name) || n.includes('PENSION') || n.includes('401K') || n.includes('SUPERANNUATION')) {
+                addAmount(pfPayableAcct.id, Number(amount), false);
+            } else if (PayrollService.isESI(name) || n.includes('MEDICARE') || n.includes('HEALTH')) {
+                addAmount(esiPayableAcct.id, Number(amount), false);
+            } else if (PayrollService.isPT(name) || n.includes('PROFESSIONAL TAX') || n.includes('LOCAL TAX') || n.includes('STATE TAX')) {
+                addAmount(ptPayableAcct.id, Number(amount), false);
+            } else if (PayrollService.isTDS(name) || n.includes('WITHHOLDING') || n.includes('PAYE')) {
+                addAmount(tdsPayableAcct.id, Number(amount), false);
+            } else {
+                addAmount(salaryPayableAcct.id, Number(amount), false);
+            }
+        }
 
-        if (pfAmount > 0 && pfPayableAcct) {
-            journalLines.push({ accountId: pfPayableAcct.id, debit: 0, credit: pfAmount });
+        // F11: Employer contributions -> Dr Employer Statutory Expense, Cr PF/ESI payables
+        const employerBreakdown = (payroll.employerBreakdown as Record<string, number>) || {};
+        for (const [name, amount] of Object.entries(employerBreakdown)) {
+            if (!(Number(amount) > 0)) continue;
+            addAmount(employerExpenseAcct.id, Number(amount), true);
+            const n = name.toUpperCase();
+            if (PayrollService.isPF(name) || n.includes('PENSION') || n.includes('401K') || n.includes('SUPERANNUATION')) {
+                addAmount(pfPayableAcct.id, Number(amount), false);
+            } else if (PayrollService.isESI(name) || n.includes('MEDICARE') || n.includes('HEALTH')) {
+                addAmount(esiPayableAcct.id, Number(amount), false);
+            } else {
+                addAmount(salaryPayableAcct.id, Number(amount), false);
+            }
         }
-        if (ptAmount > 0 && ptPayableAcct) {
-            journalLines.push({ accountId: ptPayableAcct.id, debit: 0, credit: ptAmount });
-        }
-        if (tdsAmount > 0 && tdsPayableAcct) {
-            journalLines.push({ accountId: tdsPayableAcct.id, debit: 0, credit: tdsAmount });
-        }
-        if (otherDeductions > 0) {
-            // Fallback: other deductions go to salary payable contra
-            journalLines.push({ accountId: salaryPayableAcct.id, debit: otherDeductions, credit: 0 });
-        }
+
+        // Net pay -> Credit Salaries Payable
+        addAmount(salaryPayableAcct.id, Number(payroll.netSalary) || 0, false);
+
+        // Guarantee Dr == Cr: residual ko Salary Expense side plug karo, kabhi throw nahi.
+        const totals = Object.values(accountAmounts).reduce(
+            (acc, a) => ({ debit: acc.debit + a.debit, credit: acc.credit + a.credit }),
+            { debit: 0, credit: 0 }
+        );
+        const diffCents = totals.credit - totals.debit;
+        if (diffCents > 0) addAmount(salaryExpenseAcct.id, diffCents / 100, true);
+        else if (diffCents < 0) addAmount(salaryExpenseAcct.id, -diffCents / 100, false);
+
+        const journalLines = Object.entries(accountAmounts).map(([accountId, amounts]) => ({
+            accountId,
+            debit: amounts.debit / 100,
+            credit: amounts.credit / 100
+        })).filter(l => l.debit > 0 || l.credit > 0);
 
         await createJournalEntry(
             companyId,

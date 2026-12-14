@@ -56,25 +56,37 @@ export default function NotificationCenter() {
 
     useEffect(() => {
         fetchNotifications();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
-        // Listen for new notifications via socket
-        if (socket) {
-            socket.on('notification', (newNotification: Notification) => {
-                setNotifications(prev => [newNotification, ...prev]);
-                setUnreadCount(prev => prev + 1);
-            });
-        }
+    // Live socket updates (list only — the SocketProvider already shows the toast/ping)
+    useEffect(() => {
+        if (!socket) return;
 
-        // Polling fallback (every 30s) to catch any missed notifications
-        const interval = setInterval(fetchNotifications, 30000);
+        const handler = (newNotification: Notification) => {
+            setNotifications(prev => [newNotification, ...prev]);
+            setUnreadCount(prev => prev + 1);
+        };
+
+        socket.on('notification', handler);
 
         return () => {
-            if (socket) {
-                socket.off('notification');
-            }
-            clearInterval(interval);
+            socket.off('notification', handler);
         };
     }, [socket]);
+
+    // Polling fallback — only when the socket is not connected (paused while tab hidden)
+    useEffect(() => {
+        if (isConnected) return;
+
+        const interval = setInterval(() => {
+            if (typeof document !== 'undefined' && document.hidden) return;
+            fetchNotifications();
+        }, 30000);
+
+        return () => clearInterval(interval);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isConnected]);
 
     // Close dropdown when clicking outside
     useEffect(() => {
@@ -150,12 +162,19 @@ export default function NotificationCenter() {
     return (
         <div className="relative" ref={dropdownRef}>
             <button
+                type="button"
                 onClick={() => setIsOpen(!isOpen)}
+                aria-haspopup="menu"
+                aria-expanded={isOpen}
+                aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
                 className="p-2 text-gray-500 hover:bg-gray-50 hover:text-primary-600 rounded-md transition-all relative"
             >
-                <Bell size={18} />
+                <Bell size={18} aria-hidden="true" />
                 {unreadCount > 0 && (
-                    <span className="absolute top-2 right-2 w-2 h-2 bg-rose-500 rounded-full border-2 border-white"></span>
+                    <>
+                        <span className="absolute top-2 right-2 w-2 h-2 bg-rose-500 rounded-full border-2 border-white" aria-hidden="true"></span>
+                        <span className="sr-only">{unreadCount} unread notifications</span>
+                    </>
                 )}
             </button>
 
@@ -166,19 +185,22 @@ export default function NotificationCenter() {
                         <div className="flex gap-2">
                             {unreadCount > 0 && (
                                 <button
+                                    type="button"
                                     onClick={markAllAsRead}
                                     className="text-[10px] font-bold text-primary-600 hover:text-primary-800 flex items-center gap-1 px-2 py-1 rounded hover:bg-white transition-colors"
                                 >
-                                    <Check size={12} /> Mark all read
+                                    <Check size={12} aria-hidden="true" /> Mark all read
                                 </button>
                             )}
                             {notifications.length > 0 && (
                                 <button
+                                    type="button"
                                     onClick={clearAll}
                                     className="text-gray-400 hover:text-rose-600 p-1 rounded hover:bg-rose-50 transition-colors"
-                                    title="Clear all"
+                                    title="Clear all notifications"
+                                    aria-label="Clear all notifications"
                                 >
-                                    <Trash2 size={12} />
+                                    <Trash2 size={12} aria-hidden="true" />
                                 </button>
                             )}
                         </div>
@@ -189,7 +211,7 @@ export default function NotificationCenter() {
                             <div className="p-8 text-center text-gray-400 text-xs">Loading...</div>
                         ) : notifications.length === 0 ? (
                             <div className="p-8 text-center text-gray-400">
-                                <Bell size={24} className="mx-auto mb-2 opacity-20" />
+                                <Bell size={24} aria-hidden="true" className="mx-auto mb-2 opacity-20" />
                                 <p className="text-xs font-medium">No notifications yet</p>
                             </div>
                         ) : (
@@ -215,14 +237,16 @@ export default function NotificationCenter() {
 
                                         {!notification.isRead && (
                                             <button
+                                                type="button"
                                                 onClick={(e) => {
                                                     e.stopPropagation();
                                                     markAsRead(notification.id);
                                                 }}
-                                                className="absolute right-2 bottom-2 opacity-0 group-hover:opacity-100 text-primary-600 hover:bg-primary-100 p-1 rounded-full transition-all"
+                                                className="absolute right-2 bottom-2 opacity-0 group-hover:opacity-100 focus:opacity-100 text-primary-600 hover:bg-primary-100 p-1 rounded-full transition-all"
                                                 title="Mark as read"
+                                                aria-label={`Mark "${notification.title}" as read`}
                                             >
-                                                <Check size={10} />
+                                                <Check size={10} aria-hidden="true" />
                                             </button>
                                         )}
                                     </div>

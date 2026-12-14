@@ -1,17 +1,23 @@
 'use client';
 
-import { useEffect, useState, Suspense } from 'react';
+import { useEffect, useRef, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import api from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import { useToast } from '@/hooks/useToast';
 
 function SsoCallbackInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const toast = useToast();
-  const [status, setStatus] = useState('Authenticating and synchronizing user profile...');
+  const { refresh } = useAuth();
+  const [status] = useState('Authenticating and synchronizing user profile...');
+  const startedRef = useRef(false);
 
   useEffect(() => {
+    // Run once even if searchParams identity changes / StrictMode re-runs effects.
+    if (startedRef.current) return;
+    startedRef.current = true;
+
     const token = searchParams.get('token');
     const error = searchParams.get('error');
 
@@ -27,19 +33,15 @@ function SsoCallbackInner() {
       return;
     }
 
-    // Save token
+    // Persist the SSO token, then let AuthProvider fetch the profile exactly once
+    // (refresh() joins the provider's in-flight request instead of duplicating it).
     localStorage.setItem('token', token);
 
-    // Fetch user profile to sync
-    api.get('/auth/profile')
-      .then((res) => {
-        if (res.data?.user) {
-          localStorage.setItem('user', JSON.stringify(res.data.user));
-          toast.success('Successfully signed in via SSO.');
-          router.push('/dashboard');
-        } else {
-          throw new Error('User profile response empty.');
-        }
+    refresh()
+      .then((user) => {
+        if (!user) throw new Error('User profile response empty.');
+        toast.success('Successfully signed in via SSO.');
+        router.push('/dashboard');
       })
       .catch((err) => {
         console.error('SSO profile sync failed:', err);
@@ -48,7 +50,7 @@ function SsoCallbackInner() {
         toast.error('SSO Profile synchronization failed.');
         router.push('/login');
       });
-  }, [searchParams, router, toast]);
+  }, [searchParams, router, toast, refresh]);
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50">

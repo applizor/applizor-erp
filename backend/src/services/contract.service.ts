@@ -126,7 +126,7 @@ export class ContractService {
         });
     }
 
-    static async updateContract(id: string, data: any, companyId?: string) {
+    static async updateContract(id: string, data: any, companyId?: string, opts?: { allowStatus?: boolean }) {
         const whereClause: any = { id };
         if (companyId) whereClause.companyId = companyId;
         const existing = await prisma.contract.findFirst({ where: whereClause });
@@ -135,7 +135,21 @@ export class ContractService {
             throw new Error('Cannot edit a signed contract');
         }
 
-        const updateData = { ...data };
+        // Content lock: once the company has signed, title/content cannot change.
+        if (existing.companySignedAt && ((data.content !== undefined && data.content !== existing.content) || (data.title !== undefined && data.title !== existing.title))) {
+            throw new Error('Contract content is locked after company signature');
+        }
+
+        // Whitelist editable fields — ignore everything else (status, signatures,
+        // companyId, creatorId, counters, timestamps, ...).
+        const ALLOWED_FIELDS = ['title', 'content', 'clientId', 'projectId', 'templateId', 'validFrom', 'validUntil', 'contractType', 'contractValue', 'currency'];
+        const updateData: any = {};
+        for (const field of ALLOWED_FIELDS) {
+            if (data[field] !== undefined) updateData[field] = data[field];
+        }
+        if (opts?.allowStatus && data.status) {
+            updateData.status = data.status;
+        }
         if (updateData.projectId === '') updateData.projectId = null;
         if (updateData.templateId === '') updateData.templateId = null;
 
@@ -152,9 +166,10 @@ export class ContractService {
         signerId?: string;
         type?: 'client' | 'company';
         useLetterhead?: boolean;
-    }, companyId?: string) {
+    }, companyId?: string, clientId?: string) {
         const whereClause: any = { id };
         if (companyId) whereClause.companyId = companyId;
+        if (clientId) whereClause.clientId = clientId;
 
         const contract = await prisma.contract.findFirst({
             where: whereClause,
@@ -166,6 +181,19 @@ export class ContractService {
 
         if (!contract) throw new Error('Contract not found');
         if (contract.status === 'signed') throw new Error('Contract already signed');
+
+        // B2b-2 signing order: company pehle, client baad me. Guards 400-class errors hain.
+        const isCompanySign = signatureData.type === 'company';
+        if (isCompanySign && (contract.companySignature || contract.companySignedAt)) {
+            const error: any = new Error('Contract already signed by company');
+            error.statusCode = 400;
+            throw error;
+        }
+        if (!isCompanySign && (!contract.companySignature || !contract.companySignedAt)) {
+            const error: any = new Error('Company must sign the contract first');
+            error.statusCode = 400;
+            throw error;
+        }
 
         const signedAt = new Date();
 

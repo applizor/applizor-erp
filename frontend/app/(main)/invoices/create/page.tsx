@@ -8,10 +8,13 @@ import { invoicesApi } from '@/lib/api/invoices';
 import { InvoiceForm } from '@/components/invoices/InvoiceForm';
 import { ArrowLeft, Receipt, FileText } from 'lucide-react';
 import Link from 'next/link';
+import { useTheme } from '@/context/ThemeContext';
 
 export default function CreateInvoicePage() {
     const toast = useToast();
     const router = useRouter();
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
     const [loading, setLoading] = useState(false);
     const [clients, setClients] = useState<any[]>([]);
     const [fetchingClients, setFetchingClients] = useState(true);
@@ -49,7 +52,7 @@ export default function CreateInvoicePage() {
     return (
         <div className="space-y-6">
             {/* Contextual Navigation */}
-            <div className="flex justify-between items-center bg-white p-4 rounded-lg border border-gray-200 shadow-sm">
+            <div className={`flex justify-between items-center bg-white p-4 rounded-lg border border-gray-200 shadow-sm${isGlass ? ' glass-card' : ''}`}>
                 <div className="flex items-center gap-4">
                     <Link
                         href="/invoices"

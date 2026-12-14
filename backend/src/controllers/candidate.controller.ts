@@ -1,10 +1,9 @@
 import { Request, Response } from 'express';
 import { AuthRequest } from '../middleware/auth';
-import { PrismaClient } from '@prisma/client';
+import prisma from '../prisma/client';
 import { PermissionService } from '../services/permission.service';
 import { RecruitmentService } from '../services/recruitment.service';
 
-const prisma = new PrismaClient();
 
 // Create a new candidate (Internal HR action)
 export const createCandidate = async (req: AuthRequest, res: Response) => {
@@ -47,21 +46,46 @@ export const createCandidate = async (req: AuthRequest, res: Response) => {
 // Public: Create a new candidate (External application)
 export const createPublicCandidate = async (req: Request, res: Response) => {
     try {
-        const { firstName, lastName, email, phone, jobOpeningId, resumePath, notes, companyId } = req.body;
+        const { firstName, lastName, email, phone, jobOpeningId, resumePath, notes } = req.body;
 
-        if (!companyId) return res.status(400).json({ error: 'Company ID is required' });
+        if (!email || typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+            return res.status(400).json({ error: 'A valid email is required' });
+        }
 
-        if (jobOpeningId) {
-            const existingApplication = await prisma.candidate.findFirst({
-                where: { email, jobOpeningId, companyId }
-            });
-            if (existingApplication) return res.status(400).json({ error: 'You have already applied for this position' });
+        if (!jobOpeningId || typeof jobOpeningId !== 'string') {
+            return res.status(400).json({ error: 'jobOpeningId is required' });
+        }
+
+        // Company body se nahi, job opening se derive hoti hai. Sirf open + public job accept.
+        const job = await prisma.jobOpening.findFirst({
+            where: { id: jobOpeningId, status: 'open', isPublic: true },
+            select: { id: true, companyId: true }
+        });
+        if (!job) {
+            return res.status(404).json({ error: 'Job opening not found or no longer accepting applications' });
+        }
+
+        const companyId = job.companyId;
+        const normalizedEmail = email.trim().toLowerCase();
+
+        // Dedupe (companyId, email) par, chahe job diya ho ya na diya ho.
+        const existingCandidate = await prisma.candidate.findFirst({
+            where: { companyId, email: { equals: normalizedEmail, mode: 'insensitive' } }
+        });
+        if (existingCandidate) {
+            return res.status(409).json({ error: 'A candidate with this email already exists for this company' });
         }
 
         const candidate = await prisma.candidate.create({
             data: {
                 companyId,
-                firstName, lastName, email, phone, jobOpeningId, resumePath, notes,
+                firstName: typeof firstName === 'string' ? firstName.trim() : '',
+                lastName: typeof lastName === 'string' ? lastName.trim() : '',
+                email: normalizedEmail,
+                phone: typeof phone === 'string' ? phone.trim() : undefined,
+                jobOpeningId: job.id,
+                resumePath: typeof resumePath === 'string' ? resumePath : undefined,
+                notes: typeof notes === 'string' ? notes : undefined,
                 status: 'applied',
                 currentStage: 'Applied'
             },

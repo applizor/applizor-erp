@@ -3,10 +3,17 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
-import SignaturePad from '@/components/SignaturePad';
 import AlertDialog from '@/components/ui/AlertDialog';
 import { CheckCircle2, FileText, ArrowLeft, Download, Info, ShieldCheck, XCircle } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
+
+import dynamic from 'next/dynamic';
+
+// Heavy component — lazy-loaded client-side (bundle + first paint).
+const SignaturePad = dynamic(() => import('@/components/SignaturePad'), {
+  ssr: false,
+  loading: () => <div className="h-40 w-full animate-pulse rounded-md bg-slate-100" />,
+});
 
 export default function QuotationDetails({ params }: { params: { id: string } }) {
     const router = useRouter();

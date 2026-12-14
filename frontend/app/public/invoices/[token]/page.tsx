@@ -6,9 +6,12 @@ import api from '@/lib/api';
 import { getBaseUrl, resolveUrl } from '@/lib/utils/url';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { CheckCircle2, Download, Info, ShieldCheck, ArrowLeft, CreditCard, Send, Clock } from 'lucide-react';
+import { useTheme } from '@/context/ThemeContext';
 
 export default function PublicInvoiceDetails({ params }: { params: { token: string } }) {
     const router = useRouter();
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
     const [invoice, setInvoice] = useState<any>(null);
     const [timeline, setTimeline] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
@@ -39,8 +42,8 @@ export default function PublicInvoiceDetails({ params }: { params: { token: stri
     );
 
     if (error) return (
-        <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
-            <div className="bg-white p-8 rounded-lg shadow-lg border border-red-100 max-w-md w-full text-center">
+        <div className={`min-h-screen flex items-center justify-center bg-gray-50 p-4${isGlass ? ' public-token-page' : ''}`}>
+            <div className={`bg-white p-8 rounded-lg shadow-lg border border-red-100 max-w-md w-full text-center${isGlass ? ' glass-card' : ''}`}>
                 <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
                     <Info className="w-8 h-8 text-red-600" />
                 </div>
@@ -120,7 +123,7 @@ export default function PublicInvoiceDetails({ params }: { params: { token: stri
     };
 
     return (
-        <div className="min-h-screen bg-gray-50 py-10 animate-fade-in">
+        <div className={`min-h-screen bg-gray-50 py-10 animate-fade-in${isGlass ? ' public-token-page' : ''}`}>
             <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
 
                 {/* Status Banner */}
@@ -136,7 +139,7 @@ export default function PublicInvoiceDetails({ params }: { params: { token: stri
                     </div>
                 )}
 
-                <div className="bg-white shadow-xl rounded-lg overflow-hidden border border-gray-200 text-slate-900">
+                <div className={`bg-white shadow-xl rounded-lg overflow-hidden border border-gray-200 text-slate-900${isGlass ? ' glass-card' : ''}`}>
                     {/* Header */}
                     <div className="px-8 py-10 border-b border-gray-100 flex flex-col md:flex-row justify-between items-start gap-6 bg-slate-50/30">
                         <div>
@@ -254,7 +257,7 @@ export default function PublicInvoiceDetails({ params }: { params: { token: stri
 
                     {/* Items Table */}
                     <div className="border-b border-gray-100 overflow-x-auto w-full">
-                        <table className="min-w-full divide-y divide-gray-100">
+                        <table className={`min-w-full divide-y divide-gray-100${isGlass ? ' glass-table' : ''}`}>
                             <thead className="bg-slate-50/50">
                                 <tr>
                                     <th className="px-8 py-4 text-left text-[10px] font-black text-slate-400 uppercase tracking-[0.15em]">Description</th>

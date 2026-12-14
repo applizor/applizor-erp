@@ -6,6 +6,7 @@ import { PDFService } from '../services/pdf.service';
 import { NotificationService } from '../services/notification.service';
 import { PermissionService } from '../services/permission.service';
 import { StorageService } from '../services/storage.service';
+import { sanitizeCompanyIn } from '../utils/company-safe';
 import fs from 'fs';
 import path from 'path';
 
@@ -176,7 +177,7 @@ export const getMyProjects = async (req: ClientAuthRequest, res: Response) => {
                 }
             }
         });
-        res.json(projects);
+        res.json(sanitizeCompanyIn(projects));
     } catch (error) {
         console.error('Get portal projects error:', error);
         res.status(500).json({ error: 'Failed to fetch projects' });
@@ -271,7 +272,7 @@ export const getInvoiceDetails = async (req: ClientAuthRequest, res: Response) =
             console.error('Failed to log portal invoice view:', logError);
         }
 
-        res.json({ invoice: { ...invoice, items: hydratedItems }, timeline });
+        res.json({ invoice: sanitizeCompanyIn({ ...invoice, items: hydratedItems }), timeline });
     } catch (error) {
         console.error('Get invoice details error:', error);
         res.status(500).json({ error: 'Failed to fetch invoice details' });
@@ -540,7 +541,7 @@ export const getMyQuotations = async (req: ClientAuthRequest, res: Response) => 
             prisma.quotation.count({ where })
         ]);
 
-        res.json({ quotations, total, pages: Math.ceil(total / limit) });
+        res.json(sanitizeCompanyIn({ quotations, total, pages: Math.ceil(total / limit) }));
     } catch (error) {
         console.error('Get quotations error:', error);
         res.status(500).json({ error: 'Failed to fetch quotations' });
@@ -631,7 +632,7 @@ export const getQuotationDetails = async (req: ClientAuthRequest, res: Response)
             });
         });
 
-        res.json({ quotation: { ...quotation, items: hydratedItems } });
+        res.json({ quotation: sanitizeCompanyIn({ ...quotation, items: hydratedItems }) });
     } catch (error) {
         console.error('Get quotation details error:', error);
         res.status(500).json({ error: 'Failed to fetch quotation details' });
@@ -728,7 +729,7 @@ export const acceptQuotation = async (req: ClientAuthRequest, res: Response) => 
 
         res.json({
             message: 'Quotation accepted successfully',
-            quotation: updated
+            quotation: sanitizeCompanyIn(updated)
         });
     } catch (error: any) {
         console.error('Accept quotation error:', error);
@@ -815,7 +816,7 @@ export const rejectQuotation = async (req: ClientAuthRequest, res: Response) => 
 
         res.json({
             message: 'Quotation rejected',
-            quotation: updated
+            quotation: sanitizeCompanyIn(updated)
         });
     } catch (error: any) {
         console.error('Reject quotation error:', error);
@@ -1028,7 +1029,7 @@ export const getMyContracts = async (req: ClientAuthRequest, res: Response) => {
             include: { company: true }
         });
 
-        res.json(contracts);
+        res.json(sanitizeCompanyIn(contracts));
     } catch (error) {
         console.error('Get contracts error:', error);
         res.status(500).json({ error: 'Failed to fetch contracts' });
@@ -1048,7 +1049,7 @@ export const getContractDetails = async (req: ClientAuthRequest, res: Response) 
         if (!contract || contract.clientId !== clientId) {
             return res.status(404).json({ error: 'Contract not found' });
         }
-        res.json(contract);
+        res.json(sanitizeCompanyIn(contract));
     } catch (error) {
         res.status(500).json({ error: 'Failed to fetch contract' });
     }

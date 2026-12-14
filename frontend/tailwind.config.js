@@ -24,7 +24,17 @@ module.exports = {
           dark: '#0f172a',
           teal: '#00d2ff',
           blue: '#3a7bd5',
-        }
+        },
+        // Liquid Glass semantic tokens (CSS variables set per data-theme).
+        glass: {
+          bg: 'var(--glass-bg)',
+          'bg-strong': 'var(--glass-bg-strong)',
+          border: 'var(--glass-border)',
+          highlight: 'var(--glass-highlight)',
+          text: 'var(--glass-text)',
+          muted: 'var(--glass-text-muted)',
+          accent: 'var(--glass-accent)',
+        },
       },
       transitionTimingFunction: {
         soft: 'cubic-bezier(0.22, 1, 0.36, 1)',
@@ -36,6 +46,13 @@ module.exports = {
       boxShadow: {
         soft: '0 4px 12px -2px rgb(15 23 42 / 0.06), 0 2px 4px -2px rgb(15 23 42 / 0.04)',
         'soft-md': '0 10px 24px -6px rgb(15 23 42 / 0.08), 0 4px 8px -4px rgb(15 23 42 / 0.04)',
+        glass: 'var(--glass-shadow, 0 14px 40px -18px rgb(15 42 66 / 0.28))',
+      },
+      backdropBlur: {
+        glass: 'var(--glass-blur, 18px)',
+      },
+      borderRadius: {
+        glass: 'var(--glass-radius, 1rem)',
       },
     },
   },

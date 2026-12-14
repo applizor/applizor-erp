@@ -2,6 +2,23 @@ import { Response } from 'express';
 import { AuthRequest } from '../middleware/auth';
 import prisma from '../prisma/client';
 import { PermissionService } from '../services/permission.service';
+import { NotificationService } from '../services/notification.service';
+
+// Phase A (T4b): timer ownership — caller sirf apna timer pause/resume/stop kar sakta hai,
+// ya global Timesheet/update scope (all) wala manager.
+async function resolveCallerEmployeeId(req: AuthRequest): Promise<string | undefined> {
+    const fromUser = (req.user as any)?.employee?.id;
+    if (fromUser) return fromUser;
+    const emp = await prisma.employee.findUnique({ where: { userId: req.user!.id }, select: { id: true } });
+    return emp?.id;
+}
+
+async function callerCanManageTimer(req: AuthRequest, timerEmployeeId: string): Promise<boolean> {
+    const callerEmployeeId = await resolveCallerEmployeeId(req);
+    if (callerEmployeeId && timerEmployeeId === callerEmployeeId) return true;
+    const scope: any = PermissionService.getPermissionScope(req.user, 'Timesheet', 'update');
+    return !!scope?.all;
+}
 
 export const createTimeEntry = async (req: AuthRequest, res: Response) => {
     try {
@@ -422,66 +439,83 @@ export const startTimer = async (req: AuthRequest, res: Response) => {
         const { projectId, taskId } = req.body;
         if (!projectId) return res.status(400).json({ error: 'ProjectId is required' });
 
-        // 1. Auto-pause any currently running (not paused) timers for this employee
-        const runningTimers = await prisma.activeTimer.findMany({
-            where: { employeeId, isPaused: false }
-        });
+        const resolvedTaskId = taskId || null;
 
-        for (const timer of runningTimers) {
-            // If it's the exact same task already running, just return it
-            if (timer.taskId === taskId && timer.projectId === projectId) {
-                return res.status(200).json(timer);
+        // Read-then-create race band: per-employee advisory lock ek transaction ke andar,
+        // plus DB backstop (partial unique index on active_timers(employeeId) WHERE isPaused = false).
+        let timer: any;
+        try {
+            timer = await prisma.$transaction(async (tx) => {
+                await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${employeeId}))`;
+
+                // 1. Auto-pause any currently running (not paused) timers for this employee
+                const runningTimers = await tx.activeTimer.findMany({
+                    where: { employeeId, isPaused: false }
+                });
+
+                for (const running of runningTimers) {
+                    // If it's the exact same task already running, just return it
+                    if (running.taskId === resolvedTaskId && running.projectId === projectId) {
+                        return running;
+                    }
+
+                    // Calculate additional accumulated time
+                    const additionalSecs = Math.max(0, Math.floor((Date.now() - running.startTime.getTime()) / 1000));
+
+                    await tx.activeTimer.update({
+                        where: { id: running.id },
+                        data: {
+                            isPaused: true,
+                            accumulatedTime: running.accumulatedTime + additionalSecs
+                        }
+                    });
+                }
+
+                // 2. Start or Resume the requested timer
+                // Check if a paused timer already exists for this task
+                const existingTimer = await tx.activeTimer.findFirst({
+                    where: { employeeId, projectId, taskId: resolvedTaskId }
+                });
+
+                if (existingTimer) {
+                    // Resume it
+                    return tx.activeTimer.update({
+                        where: { id: existingTimer.id },
+                        data: {
+                            isPaused: false,
+                            startTime: new Date()
+                        }
+                    });
+                }
+
+                return await tx.activeTimer.create({
+                    data: {
+                        companyId: user.companyId,
+                        employeeId,
+                        projectId,
+                        taskId: resolvedTaskId,
+                        startTime: new Date(),
+                        isPaused: false,
+                        accumulatedTime: 0
+                    }
+                });
+            });
+        } catch (createError: any) {
+            // P2002 ko aborted transaction ke andar handle nahi karte (Postgres tx abort ho jati hai).
+            // Outer client se winner re-read karo (precedent: invoice.service.ts number collision).
+            if (createError?.code === 'P2002') {
+                const winner = await prisma.activeTimer.findFirst({ where: { employeeId, isPaused: false } });
+                if (!winner) throw createError;
+                timer = winner;
+            } else {
+                throw createError;
             }
-
-            // Calculate additional accumulated time
-            const now = new Date();
-            const additionalSecs = Math.floor((now.getTime() - timer.startTime.getTime()) / 1000);
-
-            await prisma.activeTimer.update({
-                where: { id: timer.id },
-                data: {
-                    isPaused: true,
-                    accumulatedTime: timer.accumulatedTime + additionalSecs
-                }
-            });
-        }
-
-        // 2. Start or Resume the requested timer
-        // Check if a paused timer already exists for this task
-        const existingTimer = await prisma.activeTimer.findFirst({
-            where: { employeeId, projectId, taskId: taskId || null }
-        });
-
-        let timer;
-        if (existingTimer) {
-            // Resume it
-            timer = await prisma.activeTimer.update({
-                where: { id: existingTimer.id },
-                data: {
-                    isPaused: false,
-                    startTime: new Date()
-                }
-            });
-        } else {
-            // Create new
-            timer = await prisma.activeTimer.create({
-                data: {
-                    companyId: user.companyId,
-                    employeeId,
-                    projectId,
-                    taskId: taskId || null,
-                    startTime: new Date(),
-                    isPaused: false,
-                    accumulatedTime: 0
-                }
-            });
         }
 
         // Real-time Update for both project and tasks
-        const { NotificationService } = await import('../services/notification.service');
         NotificationService.emitProjectUpdate(projectId, 'TIMER_UPDATED', { employeeId, timer });
-        if (taskId) {
-            NotificationService.emitProjectUpdate(projectId, 'TASK_UPDATED', { id: taskId, projectId });
+        if (resolvedTaskId) {
+            NotificationService.emitProjectUpdate(projectId, 'TASK_UPDATED', { id: resolvedTaskId, projectId });
         }
 
         res.status(200).json({ ...timer, serverTime: new Date() });
@@ -539,6 +573,9 @@ export const pauseTimer = async (req: AuthRequest, res: Response) => {
             where: { id: timerId, companyId: req.user!.companyId }
         });
         if (!timer) return res.status(404).json({ error: 'Timer not found' });
+        if (!(await callerCanManageTimer(req, timer.employeeId))) {
+            return res.status(403).json({ error: 'Access denied: Timer belongs to another employee' });
+        }
 
         if (timer.isPaused) return res.json(timer);
 
@@ -569,24 +606,39 @@ export const resumeTimer = async (req: AuthRequest, res: Response) => {
             where: { id: timerId, companyId: req.user!.companyId }
         });
         if (!timer) return res.status(404).json({ error: 'Timer not found' });
+        if (!(await callerCanManageTimer(req, timer.employeeId))) {
+            return res.status(403).json({ error: 'Access denied: Timer belongs to another employee' });
+        }
 
         if (!timer.isPaused) return res.json(timer);
 
-        // Auto-pause others
-        await prisma.activeTimer.updateMany({
-            where: { employeeId: timer.employeeId, isPaused: false },
-            data: { isPaused: true } // Note: simplified, ideally calculates accumulated time for those too
-        });
+        // Resume bhi per-employee advisory lock ke andar: resume-vs-start race me
+        // partial unique index (isPaused = false) violate hi na ho.
+        const updated = await prisma.$transaction(async (tx) => {
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${timer.employeeId}))`;
 
-        const updated = await prisma.activeTimer.update({
-            where: { id: timerId },
-            data: {
-                isPaused: false,
-                startTime: new Date()
+            // Auto-pause others WITH elapsed accumulation (pehle seconds kho jate the)
+            const otherRunning = await tx.activeTimer.findMany({
+                where: { employeeId: timer.employeeId, isPaused: false, id: { not: timerId } }
+            });
+            const nowForOthers = new Date();
+            for (const other of otherRunning) {
+                const additionalSecs = Math.max(0, Math.floor((nowForOthers.getTime() - other.startTime.getTime()) / 1000));
+                await tx.activeTimer.update({
+                    where: { id: other.id },
+                    data: { isPaused: true, accumulatedTime: other.accumulatedTime + additionalSecs }
+                });
             }
+
+            return tx.activeTimer.update({
+                where: { id: timerId },
+                data: {
+                    isPaused: false,
+                    startTime: new Date()
+                }
+            });
         });
 
-        const { NotificationService } = await import('../services/notification.service');
         NotificationService.emitProjectUpdate(timer.projectId, 'TIMER_UPDATED', { employeeId: timer.employeeId, timer: updated });
 
         res.json({ ...updated, serverTime: new Date() });
@@ -612,6 +664,9 @@ export const stopTimer = async (req: AuthRequest, res: Response) => {
 
         if (!activeTimer) {
             return res.status(404).json({ error: 'No active timer found' });
+        }
+        if (activeTimer.employeeId !== employeeId && !(await callerCanManageTimer(req, activeTimer.employeeId))) {
+            return res.status(403).json({ error: 'Access denied: Timer belongs to another employee' });
         }
 
         // Calculate total duration in hours
@@ -698,6 +753,86 @@ export const stopTimer = async (req: AuthRequest, res: Response) => {
 
 // --- Approval Workflow ---
 
+type TimesheetDecision = {
+    entries: Array<{ id: string; employeeId: string; projectId: string | null; status: string; taskId: string | null }>;
+    actionable: string[];
+    denied: string[];
+    ignored: string[];
+};
+
+/**
+ * Approve/reject ke liye per-entry classification.
+ * - Ek hi findMany membership checks ke liye (N+1 band).
+ * - self-approval denied.
+ * - already processed entries ignored (silent partial nahi).
+ */
+async function classifyTimesheetDecisions(
+    req: AuthRequest,
+    ids: unknown[],
+    hasGlobalPermission: boolean
+): Promise<TimesheetDecision> {
+    const uniqueIds = [...new Set(ids.map(String))];
+
+    const entries = await prisma.timesheet.findMany({
+        where: { id: { in: uniqueIds }, companyId: req.user!.companyId },
+        select: { id: true, employeeId: true, projectId: true, status: true, taskId: true }
+    });
+    const byId = new Map(entries.map(e => [e.id, e]));
+
+    const callerEmployeeId = await resolveCallerEmployeeId(req);
+
+    let managedProjectIds = new Set<string>();
+    if (!hasGlobalPermission) {
+        const projectIds = [...new Set(entries.map(e => e.projectId).filter((id): id is string => !!id))];
+        if (callerEmployeeId && projectIds.length > 0) {
+            const memberships = await prisma.projectMember.findMany({
+                where: {
+                    employeeId: callerEmployeeId,
+                    projectId: { in: projectIds },
+                    role: { in: ['manager', 'admin'] }
+                },
+                select: { projectId: true }
+            });
+            managedProjectIds = new Set(memberships.map(m => m.projectId));
+        }
+    }
+
+    const actionable: string[] = [];
+    const denied: string[] = [];
+    const ignored: string[] = [];
+
+    for (const id of uniqueIds) {
+        const entry = byId.get(id);
+        if (!entry) { denied.push(id); continue; }
+        if (entry.status !== 'submitted') { ignored.push(id); continue; }
+        if (callerEmployeeId && entry.employeeId === callerEmployeeId) { denied.push(id); continue; }
+        if (!hasGlobalPermission && (!entry.projectId || !managedProjectIds.has(entry.projectId))) {
+            denied.push(id); continue;
+        }
+        actionable.push(id);
+    }
+
+    return { entries, actionable, denied, ignored };
+}
+
+function emitTimesheetEvents(
+    entries: TimesheetDecision['entries'],
+    ids: string[],
+    event: 'TIMESHEET_APPROVED' | 'TIMESHEET_REJECTED',
+    status: 'approved' | 'rejected',
+    companyId: string
+) {
+    const projectIds = [...new Set(
+        entries.filter(e => ids.includes(e.id) && e.projectId).map(e => e.projectId as string)
+    )];
+    for (const projectId of projectIds) {
+        const projectIdsInBatch = entries
+            .filter(e => ids.includes(e.id) && e.projectId === projectId)
+            .map(e => e.id);
+        NotificationService.emitProjectUpdate(projectId, event, { ids: projectIdsInBatch, status }, companyId);
+    }
+}
+
 export const submitTimesheets = async (req: AuthRequest, res: Response) => {
     try {
         const user = req.user;
@@ -732,57 +867,30 @@ export const approveTimesheets = async (req: AuthRequest, res: Response) => {
         const user = req.user;
         const { ids } = req.body;
 
-        // Manager Check
+        if (!Array.isArray(ids) || ids.length === 0) {
+            return res.status(400).json({ error: 'No timesheets selected' });
+        }
+
         const hasGlobalApprovePermission = PermissionService.hasBasicPermission(user, 'Timesheet', 'update');
-        
-        const timesheets = await prisma.timesheet.findMany({
-            where: {
-                id: { in: ids },
-                status: 'submitted',
-                companyId: user.companyId
-            }
-        });
+        const { entries, actionable, denied, ignored } = await classifyTimesheetDecisions(req, ids, hasGlobalApprovePermission);
 
-        if (timesheets.length === 0) {
-            return res.status(404).json({ error: 'No submitted timesheets found' });
-        }
-
-        // Project Manager Check for those without global permission
-        if (!hasGlobalApprovePermission) {
-            const employee = await prisma.employee.findUnique({ where: { userId: user.id } });
-            if (!employee) return res.status(403).json({ error: 'Access denied: No employee profile' });
-
-            for (const ts of timesheets) {
-                if (!ts.projectId) return res.status(403).json({ error: 'Access denied: Timesheet not linked to project' });
-                
-                const membership = await prisma.projectMember.findUnique({
-                    where: {
-                        projectId_employeeId: {
-                            projectId: ts.projectId,
-                            employeeId: employee.id
-                        }
-                    }
-                });
-
-                if (!membership || (membership.role !== 'manager' && membership.role !== 'admin')) {
-                    return res.status(403).json({ error: `Access denied: You are not a manager for project ${ts.projectId}` });
+        if (actionable.length > 0) {
+            await prisma.timesheet.updateMany({
+                where: {
+                    id: { in: actionable },
+                    companyId: user.companyId,
+                    status: 'submitted' // guard: approve ke beech status badal na jaye
+                },
+                data: {
+                    status: 'approved',
+                    approvedBy: user.id,
+                    approvedAt: new Date()
                 }
-            }
+            });
+            emitTimesheetEvents(entries, actionable, 'TIMESHEET_APPROVED', 'approved', user.companyId);
         }
 
-        const result = await prisma.timesheet.updateMany({
-            where: {
-                id: { in: timesheets.map(t => t.id) },
-                companyId: user.companyId
-            },
-            data: {
-                status: 'approved',
-                approvedBy: user.id,
-                approvedAt: new Date()
-            }
-        });
-
-        res.json({ message: 'Timesheets approved', count: result.count });
+        res.json({ approved: actionable, denied, ignored });
     } catch (error) {
         res.status(500).json({ error: 'Failed to approve timesheets' });
     }
@@ -794,59 +902,31 @@ export const rejectTimesheets = async (req: AuthRequest, res: Response) => {
         const { ids, reason } = req.body;
 
         if (!reason) return res.status(400).json({ error: 'Rejection reason is required' });
+        if (!Array.isArray(ids) || ids.length === 0) {
+            return res.status(400).json({ error: 'No timesheets selected' });
+        }
 
-        // Manager Check
         const hasGlobalRejectPermission = PermissionService.hasBasicPermission(user, 'Timesheet', 'update');
+        const { entries, actionable, denied, ignored } = await classifyTimesheetDecisions(req, ids, hasGlobalRejectPermission);
 
-        const timesheets = await prisma.timesheet.findMany({
-            where: {
-                id: { in: ids },
-                status: 'submitted',
-                companyId: user.companyId
-            }
-        });
-
-        if (timesheets.length === 0) {
-            return res.status(404).json({ error: 'No submitted timesheets found' });
-        }
-
-        // Project Manager Check for those without global permission
-        if (!hasGlobalRejectPermission) {
-            const employee = await prisma.employee.findUnique({ where: { userId: user.id } });
-            if (!employee) return res.status(403).json({ error: 'Access denied: No employee profile' });
-
-            for (const ts of timesheets) {
-                if (!ts.projectId) return res.status(403).json({ error: 'Access denied: Timesheet not linked to project' });
-
-                const membership = await prisma.projectMember.findUnique({
-                    where: {
-                        projectId_employeeId: {
-                            projectId: ts.projectId,
-                            employeeId: employee.id
-                        }
-                    }
-                });
-
-                if (!membership || (membership.role !== 'manager' && membership.role !== 'admin')) {
-                    return res.status(403).json({ error: `Access denied: You are not a manager for project ${ts.projectId}` });
+        if (actionable.length > 0) {
+            await prisma.timesheet.updateMany({
+                where: {
+                    id: { in: actionable },
+                    companyId: user.companyId,
+                    status: 'submitted' // guard: reject ke beech status badal na jaye
+                },
+                data: {
+                    status: 'rejected',
+                    rejectionReason: reason,
+                    approvedBy: user.id, // Track who rejected
+                    approvedAt: new Date()
                 }
-            }
+            });
+            emitTimesheetEvents(entries, actionable, 'TIMESHEET_REJECTED', 'rejected', user.companyId);
         }
 
-        const result = await prisma.timesheet.updateMany({
-            where: {
-                id: { in: timesheets.map(t => t.id) },
-                companyId: user.companyId
-            },
-            data: {
-                status: 'rejected',
-                rejectionReason: reason,
-                approvedBy: user.id, // Track who rejected
-                approvedAt: new Date()
-            }
-        });
-
-        res.json({ message: 'Timesheets rejected', count: result.count });
+        res.json({ rejected: actionable, denied, ignored });
     } catch (error) {
         res.status(500).json({ error: 'Failed to reject timesheets' });
     }

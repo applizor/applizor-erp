@@ -1,77 +1,78 @@
 import prisma from '../prisma/client';
 import { Prisma } from '@prisma/client';
 
+export interface ExchangeRateInfo {
+  rate: number;
+  /** Kis din ka rate use hua (nearest prior ho sakta hai). */
+  rateDate?: Date;
+  /** 'api' | 'manual' | ... */
+  source?: string;
+}
+
 export class CurrencyService {
   /**
    * Get the exchange rate for a given currency pair on a specific date.
-   * If not found in database, it fetches from external API and caches it.
+   * Exact date na mile to nearest PRIOR rate (date <= requested) use hota hai.
+   * Koi rate na mile to loud error — silent 1.0 kabhi nahi (sirf same-currency 1).
    */
   static async getRate(
     baseCurrency: string,
     targetCurrency: string,
     dateInput: Date = new Date()
   ): Promise<number> {
+    const info = await this.getRateWithMeta(baseCurrency, targetCurrency, dateInput);
+    return info.rate;
+  }
+
+  /**
+   * getRate ka provenance-samet version: rate + rateDate + source.
+   */
+  static async getRateWithMeta(
+    baseCurrency: string,
+    targetCurrency: string,
+    dateInput: Date = new Date()
+  ): Promise<ExchangeRateInfo> {
     const base = baseCurrency.toUpperCase().trim();
     const target = targetCurrency.toUpperCase().trim();
 
     if (base === target) {
-      return 1.0;
+      return { rate: 1.0 };
     }
 
     // Standardize to YYYY-MM-DD date at midnight
     const date = new Date(dateInput);
     date.setUTCHours(0, 0, 0, 0);
 
-    try {
-      // 1. Try finding in DB
-      const dbRate = await prisma.exchangeRate.findFirst({
+    const findNearestPrior = () =>
+      prisma.exchangeRate.findFirst({
         where: {
           baseCurrency: base,
           targetCurrency: target,
-          date: date,
+          date: { lte: date },
         },
+        orderBy: { date: 'desc' },
       });
 
-      if (dbRate) {
-        return Number(dbRate.rate);
-      }
+    // 1. Exact date ya nearest prior rate DB se.
+    let dbRate = await findNearestPrior();
 
-      // 2. If not found in DB for that specific date, try syncing latest rates
+    // 2. Kuch bhi nahi mila to external API sync try karo, phir dobara.
+    if (!dbRate) {
       await this.syncRatesFromApi(base);
-
-      // 3. Try finding in DB again
-      const updatedRate = await prisma.exchangeRate.findFirst({
-        where: {
-          baseCurrency: base,
-          targetCurrency: target,
-          date: date,
-        },
-      });
-
-      if (updatedRate) {
-        return Number(updatedRate.rate);
-      }
-
-      // 4. Fallback: Find the most recent rate available in DB
-      const latestDbRate = await prisma.exchangeRate.findFirst({
-        where: {
-          baseCurrency: base,
-          targetCurrency: target,
-        },
-        orderBy: {
-          date: 'desc',
-        },
-      });
-
-      if (latestDbRate) {
-        return Number(latestDbRate.rate);
-      }
-
-      return 1.0; // Fail-safe default
-    } catch (error) {
-      console.error(`[CurrencyService] Error fetching rate for ${base} -> ${target}:`, error);
-      return 1.0;
+      dbRate = await findNearestPrior();
     }
+
+    // 3. Ab bhi nahi mila (API fail ya pair missing) -> loud failure.
+    if (!dbRate) {
+      const day = date.toISOString().split('T')[0];
+      throw new Error(`Exchange rate unavailable for ${base}→${target} on ${day}`);
+    }
+
+    return {
+      rate: Number(dbRate.rate),
+      rateDate: dbRate.date,
+      source: dbRate.source,
+    };
   }
 
   /**
@@ -108,7 +109,8 @@ export class CurrencyService {
     try {
       // open.er-api.com is free, requires no API key, and is highly available.
       const url = `https://open.er-api.com/v6/latest/${base}`;
-      const response = await fetch(url);
+      // 5s timeout: hung external API poore request ko block na kare.
+      const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
       
       if (!response.ok) {
         throw new Error(`Failed to fetch exchange rates: HTTP ${response.status}`);

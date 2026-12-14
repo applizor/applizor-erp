@@ -33,8 +33,8 @@ const router = Router();
 router.post('/', authenticate, createInvoice);
 router.get('/', authenticate, getInvoices);
 router.put('/:id', authenticate, updateInvoice);
-router.get('/:id/public', getPublicInvoice);
-router.get('/:id/public/pdf', getPublicInvoicePdf);
+// By-id public routes hata diye gaye hain (Phase A): bina token ke poora invoice+PII
+// milta tha. Public access sirf /public/:token* routes se hai (token+expiry guarded).
 router.get('/:id', authenticate, getInvoice);
 router.post('/:id/generate-pdf', authenticate, generateInvoicePDF);
 router.get('/stats/summary', authenticate, getInvoiceStats);

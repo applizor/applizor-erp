@@ -385,9 +385,15 @@ interface RichTextEditorProps {
     onPost?: () => void;
     placeholder?: string;
     className?: string;
+    /**
+     * Alternate ref delivery for consumers that can't forward `ref`
+     * (e.g. a `next/dynamic` lazy boundary swallows it). Receives the same
+     * imperative API (insertContent / getHTML). Additive — plain `ref` unchanged.
+     */
+    apiRef?: React.Ref<any>;
 }
 
-const RichTextEditor = forwardRef(({ value, onChange, onPost, placeholder, className }: RichTextEditorProps, ref) => {
+const RichTextEditor = forwardRef(({ value, onChange, onPost, placeholder, className, apiRef }: RichTextEditorProps, ref) => {
     const initialConfig = {
         namespace: 'ApplizorEditor',
         theme,
@@ -439,7 +445,7 @@ const RichTextEditor = forwardRef(({ value, onChange, onPost, placeholder, class
                     <ContentSyncPlugin html={value} onChange={onChange} />
                     <ImagePlugin />
                     <AutoLinkPlugin matchers={MATCHERS} />
-                    <EditorRefBridge ref={ref} />
+                    <EditorRefBridge ref={ref} apiRef={apiRef} />
                 </div>
 
                 {onPost && (
@@ -515,10 +521,10 @@ function ContentSyncPlugin({ html, onChange }: { html: string, onChange: (html: 
 }
 
 // Helper to expose editor methods via ref
-const EditorRefBridge = forwardRef((props, ref) => {
+const EditorRefBridge = forwardRef((props: { apiRef?: React.Ref<any> }, ref) => {
     const [editor] = useLexicalComposerContext();
 
-    useImperativeHandle(ref, () => ({
+    const api = {
         insertContent: (text: string) => {
             editor.update(() => {
                 const selection = $getSelection();
@@ -534,7 +540,10 @@ const EditorRefBridge = forwardRef((props, ref) => {
             });
             return html;
         }
-    }));
+    };
+
+    useImperativeHandle(ref, () => api);
+    useImperativeHandle(props.apiRef, () => api);
 
     return null;
 });

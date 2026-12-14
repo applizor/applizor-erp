@@ -30,12 +30,22 @@ import {
     Trash2
 } from 'lucide-react';
 import { getBaseUrl, resolveUrl } from '@/lib/utils/url';
-import SignaturePad from '@/components/SignaturePad';
 import AlertDialog from '@/components/ui/AlertDialog';
 import api from '@/lib/api';
+import { useTheme } from '@/context/ThemeContext';
+
+import dynamic from 'next/dynamic';
+
+// Heavy component — lazy-loaded client-side (bundle + first paint).
+const SignaturePad = dynamic(() => import('@/components/SignaturePad'), {
+  ssr: false,
+  loading: () => <div className="h-40 w-full animate-pulse rounded-md bg-slate-100" />,
+});
 
 export default function PublicQuotationPage({ params }: { params: { token: string } }) {
     const router = useRouter();
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
     const [quotation, setQuotation] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
@@ -376,7 +386,7 @@ export default function PublicQuotationPage({ params }: { params: { token: strin
     });
 
     return (
-        <div className="min-h-screen bg-slate-100/70 text-slate-900 pb-32 print:pb-0 print:bg-white selection:bg-primary-900 selection:text-white">
+        <div className={`min-h-screen bg-slate-100/70 text-slate-900 pb-32 print:pb-0 print:bg-white selection:bg-primary-900 selection:text-white${isGlass ? ' public-token-page' : ''}`}>
             {/* Top Navigation / Quick Action Bar */}
             <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-sm print:hidden">
                 <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
@@ -507,7 +517,7 @@ export default function PublicQuotationPage({ params }: { params: { token: strin
                 )}
 
                 {/* Document Canvas */}
-                <div className="bg-white rounded-xl shadow-lg border border-slate-200/90 overflow-hidden print:shadow-none print:border-none">
+                <div className={`bg-white rounded-xl shadow-lg border border-slate-200/90 overflow-hidden print:shadow-none print:border-none${isGlass ? ' glass-card' : ''}`}>
                     {/* Top Petrol Blue Accent Bar */}
                     <div className="h-2 bg-gradient-to-r from-primary-900 via-primary-700 to-sky-600" />
 
@@ -735,7 +745,7 @@ export default function PublicQuotationPage({ params }: { params: { token: strin
                         {/* Table */}
                         <div className="border border-slate-200 rounded-lg overflow-hidden shadow-sm">
                             <div className="overflow-x-auto">
-                                <table className="min-w-full divide-y divide-slate-200 text-left">
+                                <table className={`min-w-full divide-y divide-slate-200 text-left${isGlass ? ' glass-table' : ''}`}>
                                     <thead className="bg-slate-900 text-white">
                                         <tr>
                                             <th className="px-4 py-3 text-[10px] font-black uppercase tracking-wider min-w-[200px]">Specification / Description</th>

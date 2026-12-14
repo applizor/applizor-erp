@@ -1,7 +1,6 @@
-import { PrismaClient } from '@prisma/client';
+import prisma from './client';
 import { hashPassword } from '../utils/password';
 
-const prisma = new PrismaClient();
 
 const SYSTEM_MODULES = [
     'Dashboard', 'Company', 'User', 'Role',

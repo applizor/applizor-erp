@@ -52,7 +52,7 @@ Ye code issues hain jo is documentation setup me mile — docs inhe chhupate nah
 5. TC-CRM-05: `/api/contracts/:id/pdf` bina auth.
 6. TC-CRM-06: Quotation reminder frequency casing bug — series ruk sakti hai.
 7. TC-DOC-05: Documents hub save `POST /documents` (route nahi).
-8. TC-HLP-03: `lib/api/tickets.ts` ke 3 endpoints exist nahi karte.
+8. TC-HLP-03: ~~`lib/api/tickets.ts` ke 3 endpoints exist nahi karte~~ — resolved: lib Phase A T10 me delete ho gayi (pages direct sahi endpoints use karte hain).
 9. TC-SVC-05: Socket rooms bina auth join hote hain.
 10. TC-PAY (extra): Tax declaration `approved` status kabhi set nahi hota → TDS default regime risk (payroll.md Gotchas).
 11. TC-HRMS (extra): Do exit flows `ExitDetail` unique par takrate hain.
@@ -66,9 +66,11 @@ Ye code issues hain jo is documentation setup me mile — docs inhe chhupate nah
 
 | Gate step | Status |
 |-----------|--------|
-| Backend Jest (33 tests) | **Pass** — preflight run 2026-12-11: `Tests: 33 passed, 33 total` |
-| Backend build | **Pass** — preflight run 2026-12-11 (`npm run build` tsc+swagger) |
-| Frontend lint | **SKIP** — ESLint config missing hai (frontend me koi `.eslintrc*` nahi); pehle `npx next lint` setup karo |
-| Frontend build | **Pass** — pehle run me `styled-jsx` MODULE_NOT_FOUND fail tha kyunki local node_modules adhura tha; `npm install` se dependencies restore hone ke baad dusre preflight run me PASS (`Compiled successfully`, 127 static pages). Side effect: `frontend/package-lock.json` me +8 lines aayi hain — `recharts` ke liye `redux@5` sub-dependency normalization (top-level redux 4.2.1 `react-beautiful-dnd` se hai). `styled-jsx` pehle se lockfile me tha; sirf local `node_modules` folder missing tha jise install ne restore kiya |
-| Docs links | **Pass** — 66 relative links checked, saare resolve hote hain (2026-12-11 preflight run) |
-| Live smoke | **SKIP** — API localhost:5000 par up nahi tha gate run ke time; deploy se pehle server chala kar PASS karo |
+| Backend Jest | **Pass** — final run 2026-12-12: 24 suites / 115 tests passed |
+| Backend build | **Pass** — final run 2026-12-12: exit 0, 0 TS errors |
+| Frontend lint | **SKIP** — koi ESLint config nahi hai (frontend/.eslintrc* missing) |
+| Frontend build | **Pass** — 2026-12-12: `next build` exit 0 (dev container stop karke chala) |
+| Docs links | **Pass** — 66 relative links resolve (2026-12-12) |
+| Live smoke | **SKIP/Pending** — server chalu karke verify-features.sh manual chalana baaki |
+
+Phase A summary (2026-12-12): T1-T12 complete with QA PASS (details `PROGRESS.md`), T13 git-cleanup user decision par gated. Deploy Ready still **NO** until smoke/manual TCs pass.

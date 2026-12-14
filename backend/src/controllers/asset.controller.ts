@@ -1,10 +1,9 @@
 import { Response } from 'express';
 import { AuthRequest } from '../middleware/auth';
-import { PrismaClient } from '@prisma/client';
+import prisma from '../prisma/client';
 import { PermissionService } from '../services/permission.service';
 import { notifyAssetAssigned } from '../services/email.service';
 
-const prisma = new PrismaClient();
 
 // Get All Assets
 export const getAssets = async (req: AuthRequest, res: Response) => {

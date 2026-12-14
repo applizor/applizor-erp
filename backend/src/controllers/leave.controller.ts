@@ -5,6 +5,149 @@ import { logAction } from '../services/audit.service';
 import { PermissionService } from '../services/permission.service';
 import { StorageService } from '../services/storage.service'; // Added this import
 import { notifyLeaveRequested, notifyLeaveStatusUpdate } from '../services/email.service';
+import {
+    seedLeaveBalance,
+    computeLopByYear,
+    chargeApprovedLeave,
+    restoreApprovedLeave,
+    isMonthlyAccrualType,
+    roundLeaveDays,
+} from '../services/leave-balance.service';
+import {
+    walkLeaveDays,
+    toDateKey,
+    normalizeWorkDays,
+    isHalfDayType,
+    LeaveDayError,
+} from '../services/leave-day.service';
+
+// --- Shared leave day/LOP helpers (apply, preview, approve, revert sab ek hi logic) ---
+
+const parsePolicySettings = (leaveType: any): any => {
+    if (typeof leaveType?.policySettings === 'object' && leaveType.policySettings) return leaveType.policySettings;
+    if (typeof leaveType?.policySettings === 'string') {
+        try { return JSON.parse(leaveType.policySettings); } catch { return {}; }
+    }
+    return {};
+};
+
+/** Ek leave ke liye day-walk context: holidays, roster, employee shift aur company offDays. */
+const buildLeaveDayBase = async (db: any, params: {
+    employee: any;
+    companyId: string | null | undefined;
+    leaveType: any;
+    rangeStart: Date;
+    rangeEnd: Date;
+}) => {
+    const { employee, companyId, leaveType, rangeStart, rangeEnd } = params;
+    const policySettings = parsePolicySettings(leaveType);
+
+    const [holidaysRaw, rosterRaw, shift, company] = await Promise.all([
+        db.holiday.findMany({
+            where: {
+                date: { gte: rangeStart, lte: rangeEnd },
+                isActive: true,
+                OR: [{ companyId: companyId ?? null }, { companyId: null }],
+            },
+        }),
+        db.shiftRoster.findMany({
+            where: { employeeId: employee.id, date: { gte: rangeStart, lte: rangeEnd } },
+            include: { shift: true },
+        }),
+        employee.shiftId ? db.shift.findUnique({ where: { id: employee.shiftId } }) : Promise.resolve(null),
+        companyId ? db.company.findUnique({ where: { id: companyId }, select: { offDays: true } }) : Promise.resolve(null),
+    ]);
+
+    const rosterWorkDaysByDate = new Map<string, string[]>();
+    for (const row of rosterRaw ?? []) {
+        const workDays = normalizeWorkDays(row?.shift?.workDays);
+        if (workDays) rosterWorkDaysByDate.set(toDateKey(new Date(row.date)), workDays);
+    }
+
+    return {
+        sandwichRule: !!leaveType?.sandwichRule,
+        includeNonWorkingDays: policySettings.includeNonWorkingDays === true,
+        holidays: (holidaysRaw ?? []).map((h: any) => toDateKey(new Date(h.date))),
+        rosterWorkDaysByDate,
+        employeeShiftWorkDays: normalizeWorkDays(shift?.workDays),
+        companyOffDays: company?.offDays ?? null,
+    };
+};
+
+type LeaveDayBase = Awaited<ReturnType<typeof buildLeaveDayBase>>;
+
+const walkForRequest = (base: LeaveDayBase, start: Date, end: Date, durationType?: string | null) =>
+    walkLeaveDays({
+        start,
+        end,
+        durationType,
+        sandwichRule: base.sandwichRule,
+        includeNonWorkingDays: base.includeNonWorkingDays,
+        holidays: base.holidays,
+        rosterWorkDaysByDate: base.rosterWorkDaysByDate,
+        employeeShiftWorkDays: base.employeeShiftWorkDays,
+        companyOffDays: base.companyOffDays,
+    });
+
+/** Day-walk ke per-year days ko request ke stored total par normalize (legacy requests ka total preserve). */
+const normalizeDaysByYear = (
+    daysByYear: Record<number, number>,
+    targetDays: number,
+    fallbackYear: number,
+): Record<number, number> => {
+    const total = Object.values(daysByYear).reduce((acc, d) => acc + d, 0);
+    if (total <= 0) return targetDays > 0 ? { [fallbackYear]: targetDays } : {};
+    const factor = targetDays / total;
+    const normalized: Record<number, number> = {};
+    for (const [year, days] of Object.entries(daysByYear)) {
+        normalized[Number(year)] = roundLeaveDays(days * factor);
+    }
+    return normalized;
+};
+
+/** Pending requests ka per-year split (day-walk) taaki LOP double-count na ho. */
+const loadPendingYearSplits = async (db: any, base: LeaveDayBase, params: {
+    employeeId: string;
+    leaveTypeId: string;
+    excludeId?: string;
+}) => {
+    const pending = await db.leaveRequest.findMany({
+        where: {
+            employeeId: params.employeeId,
+            leaveTypeId: params.leaveTypeId,
+            status: 'pending',
+            ...(params.excludeId ? { id: { not: params.excludeId } } : {}),
+        },
+    });
+
+    return (pending ?? []).map((req: any) => {
+        const reqStart = new Date(req.startDate);
+        const reqEnd = new Date(req.endDate);
+        let perYear: Record<number, number> = {};
+        try {
+            perYear = walkForRequest(base, reqStart, reqEnd, req.durationType).perYear;
+        } catch {
+            // invalid legacy range -> fallback start year par
+        }
+        return {
+            id: req.id,
+            days: Number(req.days) || 0,
+            lopDays: Number(req.lopDays) || 0,
+            daysByYear: normalizeDaysByYear(perYear, Number(req.days) || 0, reqStart.getFullYear()),
+        };
+    });
+};
+
+/** Extended range jahan existing requests bhi ho sakti hain (month/quarter bounds). */
+const extendedRangeFor = (start: Date, end: Date, includeQuarter: boolean) => {
+    let rangeStart = new Date(start.getFullYear(), start.getMonth(), 1);
+    let rangeEnd = new Date(end.getFullYear(), end.getMonth() + 1, 0);
+    if (includeQuarter) {
+        rangeStart = new Date(start.getFullYear(), Math.floor(start.getMonth() / 3) * 3, 1);
+        rangeEnd = new Date(end.getFullYear(), Math.floor(end.getMonth() / 3) * 3 + 3, 0);
+    }
+    return { rangeStart, rangeEnd };
+};
 
 // Get all Leave Types
 export const getLeaveTypes = async (req: AuthRequest, res: Response) => {
@@ -159,31 +302,16 @@ export const createLeaveType = async (req: AuthRequest, res: Response) => {
         });
 
         if (eligibleEmployees.length > 0) {
-            const balanceData = eligibleEmployees.map(emp => {
-                let allocated = 0;
-                if (req.body.accrualType === 'monthly') {
-                    allocated = 0;
-                } else {
-                    // Yearly - Pro Rata from NOW (Date of adding this leave type)
-                    const now = new Date();
-                    const currentMonth = now.getMonth();
-                    const remainingMonths = 12 - currentMonth;
-                    const proRata = (parseInt(days) / 12) * remainingMonths;
-                    allocated = Math.round(proRata * 2) / 2;
+            // C-12/C-14: inline "pro-rata from NOW" formula hatao — har eligible employee ke liye
+            // canonical seeding (monthly => 0, probation quota, DOJ pro-rata) ek transaction me.
+            await prisma.$transaction(async (tx) => {
+                for (const emp of eligibleEmployees) {
+                    await seedLeaveBalance(tx, {
+                        employeeId: emp.id,
+                        leaveType,
+                        year: currentYear
+                    });
                 }
-
-                return {
-                    employeeId: emp.id,
-                    leaveTypeId: leaveType.id,
-                    year: currentYear,
-                    allocated,
-                    used: 0,
-                    carriedOver: 0
-                };
-            });
-
-            await prisma.employeeLeaveBalance.createMany({
-                data: balanceData
             });
         }
 
@@ -342,7 +470,11 @@ export const createLeaveRequest = async (req: AuthRequest, res: Response) => {
             }
         }
 
-        const targetEmployee = employeeId ? await prisma.employee.findUnique({ where: { id: employeeId } }) : employee;
+        // Target employee sirf caller ki company me hi allowed (cross-tenant admin-assign band)
+        const callerCompanyId = req.user?.companyId ?? employee.companyId;
+        const targetEmployee = employeeId
+            ? await prisma.employee.findFirst({ where: { id: employeeId, companyId: callerCompanyId } })
+            : employee;
         if (!targetEmployee) return res.status(404).json({ error: 'Target employee record not found.' });
 
         if (!leaveTypeId || !startDate || !endDate) {
@@ -366,14 +498,27 @@ export const createLeaveRequest = async (req: AuthRequest, res: Response) => {
         const leaveType = await prisma.leaveType.findUnique({ where: { id: leaveTypeId } });
         if (!leaveType) return res.status(404).json({ error: 'Selected Leave Type does not exist.' });
 
-        // 0. Check Scope (Dept/Position)
+        // Overlap guard: same employee ke pending/approved request se dates overlap na ho
+        const overlappingRequest = await prisma.leaveRequest.findFirst({
+            where: {
+                employeeId: targetEmployee.id,
+                status: { in: ['pending', 'approved'] },
+                startDate: { lte: end },
+                endDate: { gte: start }
+            }
+        });
+        if (overlappingRequest) {
+            return res.status(400).json({ error: 'Overlapping leave request exists' });
+        }
+
+        // 0. Check Scope (Dept/Position) — TARGET employee par, requester par nahi
         if (leaveType.departmentIds && leaveType.departmentIds.length > 0) {
-            if (!employee.departmentId || !leaveType.departmentIds.includes(employee.departmentId)) {
+            if (!targetEmployee.departmentId || !leaveType.departmentIds.includes(targetEmployee.departmentId)) {
                 return res.status(403).json({ error: 'This Leave Type is not applicable to your Department.' });
             }
         }
         if (leaveType.positionIds && leaveType.positionIds.length > 0) {
-            if (!employee.positionId || !leaveType.positionIds.includes(employee.positionId)) {
+            if (!targetEmployee.positionId || !leaveType.positionIds.includes(targetEmployee.positionId)) {
                 return res.status(403).json({ error: 'This Leave Type is not applicable to your Position.' });
             }
         }
@@ -409,11 +554,11 @@ export const createLeaveRequest = async (req: AuthRequest, res: Response) => {
             }
         }
 
-        // 1. Check Probation Period (Min Service Days)
-        const joiningDate = new Date(employee.dateOfJoining);
+        // 1. Check Probation Period (Min Service Days) — TARGET employee par
+        const joiningDate = new Date(targetEmployee.dateOfJoining);
         const serviceTime = new Date().getTime() - joiningDate.getTime();
         const serviceDays = Math.floor(serviceTime / (1000 * 60 * 60 * 24));
-        const isProbation = employee.probationEndDate && new Date() < new Date(employee.probationEndDate);
+        const isProbation = targetEmployee.probationEndDate && new Date() < new Date(targetEmployee.probationEndDate);
 
         if (leaveType.minServiceDays > 0) {
             if (serviceDays < leaveType.minServiceDays) {
@@ -423,53 +568,29 @@ export const createLeaveRequest = async (req: AuthRequest, res: Response) => {
             }
         }
 
-        // 2. Advanced Day Calculation (Excluding Holidays/Weekends + Sandwich Rule)
-        // Fetch Holidays in this range
-        const empCompanyId = employee.companyId;
-        const holidays = await prisma.holiday.findMany({
-            where: {
-                date: { gte: start, lte: end },
-                isActive: true,
-                OR: [
-                    { companyId: empCompanyId },
-                    { companyId: null }
-                ]
-            }
+        // 2. Advanced Day Calculation (shared day-walk: roster > shift > company offDays,
+        //    holidays, sandwich sirf beech ke non-working days, half-day validation)
+        const empCompanyId = targetEmployee.companyId;
+        const { rangeStart, rangeEnd } = extendedRangeFor(start, end, leaveType.quarterlyLimit > 0);
+        const dayBase = await buildLeaveDayBase(prisma, {
+            employee: targetEmployee,
+            companyId: empCompanyId,
+            leaveType,
+            rangeStart,
+            rangeEnd,
         });
 
-        let calculatedDays = 0;
-        let currentDate = new Date(start);
-        const holidayDates = holidays.map(h => h.date.toDateString());
-
-        let shiftWorkDays = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']; // Default
-        if (employee.shiftId) {
-            const shift = await prisma.shift.findUnique({ where: { id: employee.shiftId } });
-            if (shift && shift.workDays) {
-                shiftWorkDays = (shift.workDays as string[]).map(d => d.toLowerCase());
+        let walkResult;
+        try {
+            walkResult = walkForRequest(dayBase, start, end, durationType);
+        } catch (dayError) {
+            if (dayError instanceof LeaveDayError) {
+                return res.status(400).json({ error: dayError.message });
             }
+            throw dayError;
         }
 
-        const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-        const includeNonWorkingDays = (policySettings as any).includeNonWorkingDays === true;
-
-        while (currentDate <= end) {
-            const dayName = dayNames[currentDate.getDay()];
-            const isWeekend = !shiftWorkDays.includes(dayName);
-            const isHoliday = holidayDates.includes(currentDate.toDateString());
-
-            if (leaveType.sandwichRule || includeNonWorkingDays) {
-                calculatedDays++;
-            } else {
-                if (!isWeekend && !isHoliday) {
-                    calculatedDays++;
-                }
-            }
-            currentDate.setDate(currentDate.getDate() + 1);
-        }
-
-        if (durationType === 'first_half' || durationType === 'second_half') {
-            calculatedDays = 0.5;
-        }
+        const calculatedDays = walkResult.totalDays;
 
         if (calculatedDays === 0) {
             return res.status(400).json({ error: 'Selected range contains only holidays or non-working days.' });
@@ -484,7 +605,7 @@ export const createLeaveRequest = async (req: AuthRequest, res: Response) => {
                     status: { not: 'rejected' },
                     startDate: {
                         gte: joiningDate,
-                        lte: new Date(employee.probationEndDate!)
+                        lte: new Date(targetEmployee.probationEndDate!)
                     }
                 }
             });
@@ -536,92 +657,94 @@ export const createLeaveRequest = async (req: AuthRequest, res: Response) => {
             });
         }
 
-        // 4. Check Monthly Limit
-        if (leaveType.monthlyLimit > 0) {
-            const currentMonth = start.getMonth();
-            const currentYear = start.getFullYear();
-            const monthStart = new Date(currentYear, currentMonth, 1);
-            const monthEnd = new Date(currentYear, currentMonth + 1, 0);
-
-            const existingRequestsInMonth = await prisma.leaveRequest.findMany({
+        // 4. Monthly / Quarterly limits har touched month/quarter par (cross-month split)
+        if (leaveType.monthlyLimit > 0 || (leaveType.quarterlyLimit && leaveType.quarterlyLimit > 0)) {
+            const existingRequestsForLimits = await prisma.leaveRequest.findMany({
                 where: {
                     employeeId: targetEmployee.id,
                     leaveTypeId,
                     status: { not: 'rejected' },
-                    startDate: { gte: monthStart, lte: monthEnd }
-                }
+                    startDate: { lte: rangeEnd },
+                    endDate: { gte: rangeStart },
+                },
             });
 
-            const totalDaysInMonth = existingRequestsInMonth.reduce((acc, req) => acc + req.days, 0);
-            if (totalDaysInMonth + calculatedDays > leaveType.monthlyLimit) {
-                return res.status(400).json({
-                    error: `Monthly limit exceeded for ${leaveType.name}.Max allowed: ${leaveType.monthlyLimit}/month, Used: ${totalDaysInMonth}, Requesting: ${calculatedDays}.`
-                });
-            }
-        }
+            // Existing request ka is period me kitna hissa padta hai (day-walk proportion se)
+            const existingDaysInPeriod = (periodStart: Date, periodEnd: Date) => {
+                let sum = 0;
+                for (const req of existingRequestsForLimits) {
+                    const reqStart = new Date(req.startDate);
+                    const reqEnd = new Date(req.endDate);
+                    const isectStart = reqStart > periodStart ? reqStart : periodStart;
+                    const isectEnd = reqEnd < periodEnd ? reqEnd : periodEnd;
+                    if (isectStart > isectEnd) continue;
 
-        // 5. Check Quarterly Limit
-        if (leaveType.quarterlyLimit && leaveType.quarterlyLimit > 0) {
-            const currentYear = start.getFullYear();
-            const currentMonth = start.getMonth();
-            const currentQuarter = Math.floor(currentMonth / 3) + 1;
-            const quarterStart = new Date(currentYear, (currentQuarter - 1) * 3, 1);
-            const quarterEnd = new Date(currentYear, currentQuarter * 3, 0);
-
-            const existingRequestsInQuarter = await prisma.leaveRequest.findMany({
-                where: {
-                    employeeId: targetEmployee.id,
-                    leaveTypeId,
-                    status: { not: 'rejected' },
-                    startDate: { gte: quarterStart, lte: quarterEnd }
+                    let fullDays = 0;
+                    let partDays = 0;
+                    try {
+                        fullDays = walkForRequest(dayBase, reqStart, reqEnd, req.durationType).totalDays;
+                        partDays = walkForRequest(dayBase, isectStart, isectEnd, req.durationType).totalDays;
+                    } catch {
+                        continue;
+                    }
+                    if (fullDays <= 0) continue;
+                    const reqDays = Number(req.days) || fullDays;
+                    sum += reqDays * (partDays / fullDays);
                 }
-            });
+                return roundLeaveDays(sum);
+            };
 
-            const totalDaysInQuarter = existingRequestsInQuarter.reduce((acc, req) => acc + req.days, 0);
-            if (totalDaysInQuarter + calculatedDays > leaveType.quarterlyLimit) {
-                return res.status(400).json({
-                    error: `Quarterly limit exceeded for ${leaveType.name}. Max allowed: ${leaveType.quarterlyLimit}/quarter, Used: ${totalDaysInQuarter}, Requesting: ${calculatedDays}.`
-                });
-            }
-        }
-
-        // 6. Calculate LOP Days (Allow Overdraft)
-        // Fetch current balance
-        const currentYear = start.getFullYear();
-        let balanceRecord = await prisma.employeeLeaveBalance.findFirst({
-            where: {
-                employeeId: targetEmployee.id,
-                leaveTypeId: leaveTypeId,
-                year: currentYear
-            }
-        });
-
-        // Calculate currently available balance
-        let availableBalance = 0;
-        if (balanceRecord) {
-            availableBalance = (balanceRecord.allocated + balanceRecord.carriedOver) - balanceRecord.used;
-        }
-
-        // Subtract pending requests to get Net Available
-        const pendingReqs = await prisma.leaveRequest.findMany({
-            where: {
-                employeeId: targetEmployee.id,
-                leaveTypeId,
-                status: 'pending',
-                startDate: {
-                    gte: new Date(currentYear, 0, 1),
-                    lte: new Date(currentYear, 11, 31)
+            if (leaveType.monthlyLimit > 0) {
+                for (const monthKey of Object.keys(walkResult.perMonth).sort()) {
+                    const [year, month] = monthKey.split('-').map(Number);
+                    const monthStart = new Date(year, month - 1, 1);
+                    const monthEnd = new Date(year, month, 0);
+                    const usedInMonth = existingDaysInPeriod(monthStart, monthEnd);
+                    const requestingInMonth = walkResult.perMonth[monthKey];
+                    if (usedInMonth + requestingInMonth > leaveType.monthlyLimit) {
+                        return res.status(400).json({
+                            error: `Monthly limit exceeded for ${leaveType.name} (${monthKey}). Max allowed: ${leaveType.monthlyLimit}/month, Used: ${usedInMonth}, Requesting: ${requestingInMonth}.`
+                        });
+                    }
                 }
             }
-        });
-        const pendingDays = pendingReqs.reduce((acc, req) => acc + req.days, 0); // Note: Should we subtract pending LOP days? Ideally yes, but for now strict count.
 
-        const netAvailable = Math.max(0, availableBalance - pendingDays);
-
-        let lopDays = 0;
-        if (calculatedDays > netAvailable) {
-            lopDays = calculatedDays - netAvailable;
+            if (leaveType.quarterlyLimit && leaveType.quarterlyLimit > 0) {
+                const perQuarter: Record<string, number> = {};
+                for (const monthKey of Object.keys(walkResult.perMonth)) {
+                    const [year, month] = monthKey.split('-').map(Number);
+                    const qKey = `${year}-Q${Math.floor((month - 1) / 3) + 1}`;
+                    perQuarter[qKey] = (perQuarter[qKey] ?? 0) + walkResult.perMonth[monthKey];
+                }
+                for (const quarterKey of Object.keys(perQuarter).sort()) {
+                    const [yearStr, qStr] = quarterKey.split('-Q');
+                    const year = Number(yearStr);
+                    const q = Number(qStr);
+                    const quarterStart = new Date(year, (q - 1) * 3, 1);
+                    const quarterEnd = new Date(year, q * 3, 0);
+                    const usedInQuarter = existingDaysInPeriod(quarterStart, quarterEnd);
+                    const requestingInQuarter = roundLeaveDays(perQuarter[quarterKey]);
+                    if (usedInQuarter + requestingInQuarter > leaveType.quarterlyLimit) {
+                        return res.status(400).json({
+                            error: `Quarterly limit exceeded for ${leaveType.name} (${quarterKey}). Max allowed: ${leaveType.quarterlyLimit}/quarter, Used: ${usedInQuarter}, Requesting: ${requestingInQuarter}.`
+                        });
+                    }
+                }
+            }
         }
+
+        // 5. LOP per year (balance year-wise split; pending ka sirf paid portion subtract)
+        const pendingSplits = await loadPendingYearSplits(prisma, dayBase, {
+            employeeId: targetEmployee.id,
+            leaveTypeId,
+        });
+        const lopResult = await computeLopByYear(prisma, {
+            employeeId: targetEmployee.id,
+            leaveTypeId,
+            daysByYear: normalizeDaysByYear(walkResult.perYear, calculatedDays, start.getFullYear()),
+            pendingRequests: pendingSplits,
+        });
+        const lopDays = lopResult.totalLopDays;
 
         // Create Request
         const status = employeeId ? 'approved' : 'pending';
@@ -630,7 +753,7 @@ export const createLeaveRequest = async (req: AuthRequest, res: Response) => {
                 employeeId: targetEmployee.id,
                 leaveTypeId,
                 startDate: start,
-                endDate: durationType === 'multiple' ? end : start, // If half/full, end is same as start
+                endDate: isHalfDayType(durationType) ? start : end,
                 days: calculatedDays,
                 lopDays: lopDays, // Store LOP days
                 reason: reason || 'No reason provided',
@@ -644,40 +767,13 @@ export const createLeaveRequest = async (req: AuthRequest, res: Response) => {
             }
         });
 
-        // Update balance immediately if auto-approved (admin assigned)
+        // Update balance immediately if auto-approved (admin assigned) - per-year split
         if (status === 'approved') {
-            const paidDays = calculatedDays - lopDays; // Only deduct paid days
-
-            if (paidDays > 0) {
-                const year = start.getFullYear();
-                const existingBalance = await prisma.employeeLeaveBalance.findFirst({
-                    where: {
-                        employeeId: targetEmployee.id,
-                        leaveTypeId: leaveTypeId,
-                        year
-                    }
-                });
-
-                if (existingBalance) {
-                    await prisma.employeeLeaveBalance.update({
-                        where: { id: existingBalance.id },
-                        data: {
-                            used: existingBalance.used + paidDays
-                        }
-                    });
-                } else {
-                    await prisma.employeeLeaveBalance.create({
-                        data: {
-                            employeeId: targetEmployee.id,
-                            leaveTypeId: leaveTypeId,
-                            year,
-                            allocated: leaveType.days || 0,
-                            used: paidDays,
-                            carriedOver: 0
-                        }
-                    });
-                }
-            }
+            await chargeApprovedLeave(prisma, {
+                employeeId: targetEmployee.id,
+                leaveType,
+                perYear: lopResult.perYear,
+            });
         }
 
 
@@ -826,64 +922,134 @@ export const updateLeaveStatus = async (req: AuthRequest, res: Response) => {
         const userId = req.userId;
         if (!userId) return res.status(401).json({ error: 'Unauthorized' });
 
-        // Requires Update permission on 'Leave' module
-        // We might want to check if they have access to *this specific* request too (Scope), but 
-        // usually Approvers have broad access.
-        // Let's enforce Scope check implicitly via retrieval or explicit check if needed.
-        // For now: Basic Update permission check.
-
         if (!PermissionService.hasBasicPermission(req.user, 'Leave', 'update')) {
             return res.status(403).json({ error: 'Access denied: No permission to approve/reject leaves matching criteria.' });
         }
 
-        // Enhance: Check if user can actually SEE/MANAGE this request based on scope?
-        // Ideally yes.
         const { id } = req.params;
-
-        // Retrieve existing to check scope
-        const existing = await prisma.leaveRequest.findUnique({
-            where: { id },
-            include: { employee: true }
-        });
-
-        if (!existing) return res.status(404).json({ error: 'Leave request not found' });
-
-        // Check if user has scope to update this specific record
-        // This is complex. Use PermissionService.getScopedWhereClause logic or re-verify.
-        // Simple verification:
-        const scope = PermissionService.getPermissionScope(req.user, 'Leave', 'update');
-        let hasAccess = false;
-
-        if (scope.all) hasAccess = true;
-        else {
-            const currentUserEmployee = await prisma.employee.findUnique({ where: { userId } });
-            const currentEmpId = currentUserEmployee?.id;
-
-            if (scope.owned && existing.employeeId === currentEmpId) hasAccess = true; // Can I approve my own? Policy... maybe? Usually No.
-            if (scope.added && existing.employee.createdById === userId) hasAccess = true;
-        }
-
-        if (!hasAccess) {
-            return res.status(403).json({ error: 'Access denied: You do not have permission to manage this request.' });
-        }
-
         const { status } = req.body;
 
-        const isRevert = status === 'pending';
-        const wasApproved = existing.status === 'approved';
-        const isNewApproval = status === 'approved' && existing.status !== 'approved';
+        // Whitelist: UI sirf ye teen statuses bhejta hai (approved | rejected | pending revert)
+        const allowedStatuses = ['pending', 'approved', 'rejected'];
+        if (!allowedStatuses.includes(status)) {
+            return res.status(400).json({ error: 'Invalid status' });
+        }
 
-        const leaveRequest = await prisma.leaveRequest.update({
-            where: { id },
-            data: {
-                status,
-                approvedBy: isRevert ? null : (status === 'approved' ? userId : existing.approvedBy),
-                approvedAt: isRevert ? null : (status === 'approved' ? new Date() : existing.approvedAt)
+        // C-09: fetch + scope + conditional transition + balance sab ek transaction me
+        const { leaveRequest, statusChanged } = await prisma.$transaction(async (tx) => {
+            // Caller ki company ke andar fetch (cross-tenant id par 404)
+            const existing = await tx.leaveRequest.findFirst({
+                where: { id, employee: { companyId: req.user?.companyId } },
+                include: { employee: true }
+            });
+            if (!existing) throw Object.assign(new Error('Leave request not found'), { status: 404 });
+
+            // Scope check: pehle wala hi logic
+            const scope = PermissionService.getPermissionScope(req.user, 'Leave', 'update');
+            let hasAccess = false;
+
+            if (scope.all) hasAccess = true;
+            else {
+                const currentUserEmployee = await tx.employee.findUnique({ where: { userId } });
+                const currentEmpId = currentUserEmployee?.id;
+
+                if (scope.owned && existing.employeeId === currentEmpId) hasAccess = true; // Can I approve my own? Policy... maybe? Usually No.
+                if (scope.added && existing.employee.createdById === userId) hasAccess = true;
             }
+
+            if (!hasAccess) {
+                throw Object.assign(new Error('Access denied: You do not have permission to manage this request.'), { status: 403 });
+            }
+
+            const isRevert = status === 'pending';
+            const wasApproved = existing.status === 'approved';
+            const isNewApproval = status === 'approved' && existing.status !== 'approved';
+
+            // Conditional transition: concurrent approve/reject race cleanly lose (count 0)
+            const transition = await tx.leaveRequest.updateMany({
+                where: { id, status: existing.status },
+                data: {
+                    status,
+                    approvedBy: isRevert ? null : (status === 'approved' ? userId : existing.approvedBy),
+                    approvedAt: isRevert ? null : (status === 'approved' ? new Date() : existing.approvedAt)
+                }
+            });
+            if (transition.count === 0) {
+                throw Object.assign(new Error('Leave request was already updated'), { status: 409 });
+            }
+
+            const reqStart = new Date(existing.startDate);
+            const reqEnd = new Date(existing.endDate);
+
+            if (isNewApproval) {
+                // Item 1: approval-time LOP recompute (apply-time frozen value par bharosa nahi)
+                // Item 2: per-year charge (Dec29-Jan2 dono saal ke balance rows touch karti hai)
+                const leaveType = await tx.leaveType.findUnique({ where: { id: existing.leaveTypeId } });
+                if (leaveType) {
+                    const { rangeStart, rangeEnd } = extendedRangeFor(reqStart, reqEnd, false);
+                    const dayBase = await buildLeaveDayBase(tx, {
+                        employee: existing.employee,
+                        companyId: existing.employee?.companyId,
+                        leaveType,
+                        rangeStart,
+                        rangeEnd,
+                    });
+
+                    let perYear: Record<number, number> = {};
+                    try {
+                        perYear = walkForRequest(dayBase, reqStart, reqEnd, existing.durationType).perYear;
+                    } catch { /* invalid legacy range -> normalize fallback start year par */ }
+
+                    const pendingSplits = await loadPendingYearSplits(tx, dayBase, {
+                        employeeId: existing.employeeId,
+                        leaveTypeId: existing.leaveTypeId,
+                        excludeId: existing.id,
+                    });
+                    const lopResult = await computeLopByYear(tx, {
+                        employeeId: existing.employeeId,
+                        leaveTypeId: existing.leaveTypeId,
+                        daysByYear: normalizeDaysByYear(perYear, existing.days, reqStart.getFullYear()),
+                        pendingRequests: pendingSplits,
+                    });
+
+                    await tx.leaveRequest.update({ where: { id }, data: { lopDays: lopResult.totalLopDays } });
+                    await chargeApprovedLeave(tx, {
+                        employeeId: existing.employeeId,
+                        leaveType,
+                        perYear: lopResult.perYear,
+                    });
+                }
+            } else if (wasApproved && status !== 'approved') {
+                // Revert/reject-from-approved: per-year restore, total = days - lopDays
+                const leaveType = await tx.leaveType.findUnique({ where: { id: existing.leaveTypeId } });
+                let daysByYear: Record<number, number> = {};
+                if (leaveType) {
+                    const { rangeStart, rangeEnd } = extendedRangeFor(reqStart, reqEnd, false);
+                    const dayBase = await buildLeaveDayBase(tx, {
+                        employee: existing.employee,
+                        companyId: existing.employee?.companyId,
+                        leaveType,
+                        rangeStart,
+                        rangeEnd,
+                    });
+                    try {
+                        daysByYear = walkForRequest(dayBase, reqStart, reqEnd, existing.durationType).perYear;
+                    } catch { /* fallback start year */ }
+                }
+                await restoreApprovedLeave(tx, {
+                    employeeId: existing.employeeId,
+                    leaveTypeId: existing.leaveTypeId,
+                    daysByYear: normalizeDaysByYear(daysByYear, existing.days, reqStart.getFullYear()),
+                    paidDaysTotal: existing.days - existing.lopDays,
+                });
+            }
+
+            const updated = await tx.leaveRequest.findUnique({ where: { id } });
+            return { leaveRequest: updated, statusChanged: updated?.status !== existing.status };
         });
 
-        // Notify Employee if Status Changed
-        if (leaveRequest.status !== existing.status) {
+        // Notify Employee if Status Changed (tx commit ke baad, best-effort)
+        if (statusChanged && leaveRequest) {
             try {
                 const employee = await prisma.employee.findUnique({
                     where: { id: leaveRequest.employeeId },
@@ -897,49 +1063,12 @@ export const updateLeaveStatus = async (req: AuthRequest, res: Response) => {
             }
         }
 
-        const year = new Date(existing.startDate).getFullYear();
-        const paidDays = existing.days - existing.lopDays;
-
-        // Restore leave balance when reverting an approved leave
-        if (isRevert && wasApproved && paidDays > 0) {
-            const balance = await prisma.employeeLeaveBalance.findFirst({
-                where: { employeeId: existing.employeeId, leaveTypeId: existing.leaveTypeId, year }
-            });
-            if (balance) {
-                await prisma.employeeLeaveBalance.update({
-                    where: { id: balance.id },
-                    data: { used: Math.max(0, balance.used - paidDays) }
-                });
-            }
-        }
-
-        // Deduct leave balance when approving
-        if (isNewApproval && paidDays > 0) {
-            const existingBalance = await prisma.employeeLeaveBalance.findFirst({
-                where: { employeeId: existing.employeeId, leaveTypeId: existing.leaveTypeId, year }
-            });
-            if (existingBalance) {
-                await prisma.employeeLeaveBalance.update({
-                    where: { id: existingBalance.id },
-                    data: { used: existingBalance.used + paidDays }
-                });
-            } else {
-                const leaveType = await prisma.leaveType.findUnique({ where: { id: existing.leaveTypeId } });
-                await prisma.employeeLeaveBalance.create({
-                    data: {
-                        employeeId: existing.employeeId,
-                        leaveTypeId: existing.leaveTypeId,
-                        year,
-                        allocated: leaveType?.days || 0,
-                        used: paidDays,
-                        carriedOver: 0
-                    }
-                });
-            }
-        }
-
         res.json(leaveRequest);
     } catch (error) {
+        const httpStatus = (error as any)?.status;
+        if (typeof httpStatus === 'number') {
+            return res.status(httpStatus).json({ error: (error as Error).message });
+        }
         console.error('Update leave status error:', error);
         res.status(500).json({ error: 'Failed to update leave status' });
     }
@@ -973,24 +1102,36 @@ export const deleteLeaveRequest = async (req: AuthRequest, res: Response) => {
             return res.status(403).json({ error: 'Access denied' });
         }
 
-        // Restore balance if the leave was approved
-        if (existing.status === 'approved') {
-            const year = new Date(existing.startDate).getFullYear();
-            const paidDays = existing.days - existing.lopDays;
-            if (paidDays > 0) {
-                const balance = await prisma.employeeLeaveBalance.findFirst({
-                    where: { employeeId: existing.employeeId, leaveTypeId: existing.leaveTypeId, year }
-                });
-                if (balance) {
-                    await prisma.employeeLeaveBalance.update({
-                        where: { id: balance.id },
-                        data: { used: Math.max(0, balance.used - paidDays) }
+        // Restore balance + delete ek hi transaction me (approved leave delete par days wapas)
+        await prisma.$transaction(async (tx) => {
+            if (existing.status === 'approved') {
+                const leaveType = await tx.leaveType.findUnique({ where: { id: existing.leaveTypeId } });
+                const reqStart = new Date(existing.startDate);
+                const reqEnd = new Date(existing.endDate);
+                let daysByYear: Record<number, number> = {};
+                if (leaveType) {
+                    const { rangeStart, rangeEnd } = extendedRangeFor(reqStart, reqEnd, false);
+                    const dayBase = await buildLeaveDayBase(tx, {
+                        employee: existing.employee,
+                        companyId: existing.employee?.companyId,
+                        leaveType,
+                        rangeStart,
+                        rangeEnd,
                     });
+                    try {
+                        daysByYear = walkForRequest(dayBase, reqStart, reqEnd, existing.durationType).perYear;
+                    } catch { /* fallback start year */ }
                 }
+                await restoreApprovedLeave(tx, {
+                    employeeId: existing.employeeId,
+                    leaveTypeId: existing.leaveTypeId,
+                    daysByYear: normalizeDaysByYear(daysByYear, existing.days, reqStart.getFullYear()),
+                    paidDaysTotal: existing.days - existing.lopDays,
+                });
             }
-        }
 
-        await prisma.leaveRequest.delete({ where: { id } });
+            await tx.leaveRequest.delete({ where: { id } });
+        });
         res.json({ message: 'Leave request deleted' });
     } catch (error) {
         console.error('Delete leave request error:', error);
@@ -1023,72 +1164,35 @@ export const calculateLeaveDaysValue = async (req: AuthRequest, res: Response) =
         const leaveType = await prisma.leaveType.findUnique({ where: { id: leaveTypeId } });
         if (!leaveType) return res.status(404).json({ error: 'Leave Type not found.' });
 
-        // Logic reused from createLeaveRequest
-        // 1. Fetch Holidays
-        const holidaysCompanyId = employee.companyId;
-        const holidays = await prisma.holiday.findMany({
-            where: {
-                date: { gte: start, lte: end },
-                isActive: true,
-                OR: [
-                    { companyId: holidaysCompanyId },
-                    { companyId: null }
-                ]
-            }
+        const { durationType } = req.body;
+
+        // Same helper as actual charge: roster > shift > company offDays, sandwich, half-day,
+        // includeNonWorkingDays policy.
+        const { rangeStart, rangeEnd } = extendedRangeFor(start, end, false);
+        const dayBase = await buildLeaveDayBase(prisma, {
+            employee,
+            companyId: employee.companyId,
+            leaveType,
+            rangeStart,
+            rangeEnd,
         });
 
-        // 2. Determine Shift Days
-        let shiftWorkDays = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-        if (employee.shiftId) {
-            const shift = await prisma.shift.findUnique({ where: { id: employee.shiftId } });
-            if (shift && shift.workDays) {
-                // shift.workDays is likely Json/Array
-                // Safe cast if possible or assume string[]
-                const wd = shift.workDays as any;
-                if (Array.isArray(wd)) {
-                    shiftWorkDays = wd.map((d: any) => String(d).toLowerCase());
-                }
+        let result;
+        try {
+            result = walkForRequest(dayBase, start, end, durationType);
+        } catch (dayError) {
+            if (dayError instanceof LeaveDayError) {
+                return res.status(400).json({ error: dayError.message });
             }
-        }
-
-        let calculatedDays = 0;
-        let currentDate = new Date(start);
-        const holidayDates = holidays.map(h => h.date.toDateString());
-        const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-        const breakdown = [];
-
-        while (currentDate <= end) {
-            const dayName = dayNames[currentDate.getDay()];
-            const isWeekend = !shiftWorkDays.includes(dayName);
-            const isHoliday = holidayDates.includes(currentDate.toDateString());
-            let type = 'working';
-
-            if (isHoliday) type = 'holiday';
-            else if (isWeekend) type = 'weekend';
-
-            let count = 0;
-            if (leaveType.sandwichRule) {
-                count = 1; // Count everything
-            } else {
-                if (!isWeekend && !isHoliday) count = 1;
-            }
-
-            if (count > 0) calculatedDays += count;
-
-            breakdown.push({
-                date: currentDate.toISOString().split('T')[0],
-                day: dayName,
-                type,
-                counted: count === 1
-            });
-
-            currentDate.setDate(currentDate.getDate() + 1);
+            throw dayError;
         }
 
         res.json({
-            days: calculatedDays,
-            breakdown,
-            sandwichApplied: leaveType.sandwichRule
+            days: result.totalDays,
+            breakdown: result.breakdown,
+            perMonth: result.perMonth,
+            perYear: result.perYear,
+            sandwichApplied: !!leaveType.sandwichRule,
         });
 
     } catch (error) {
@@ -1158,7 +1262,7 @@ export const getMyBalances = async (req: AuthRequest, res: Response) => {
             const isProbation = employee.probationEndDate && new Date() < new Date(employee.probationEndDate);
 
             // Robust check: handle 'Monthly', 'monthly', 'Monthly Accrual'
-            const isMonthly = b.leaveType.accrualType && b.leaveType.accrualType.toLowerCase().includes('monthly');
+            const isMonthly = isMonthlyAccrualType(b.leaveType.accrualType);
 
             // If in probation and leave type has probation quota > 0, use it.
             // If quota is 0, user requested to treat it as "no limit" (show full balance).
@@ -1271,7 +1375,7 @@ export const getAllBalances = async (req: AuthRequest, res: Response) => {
 
         const balances = rawBalances.map(b => {
             // Robust check: handle 'Monthly', 'monthly', 'Monthly Accrual'
-            const isMonthly = b.leaveType.accrualType?.toLowerCase().includes('monthly');
+            const isMonthly = isMonthlyAccrualType(b.leaveType.accrualType);
             const annualQuota = b.leaveType.days;
             let displayTotal = 0;
 

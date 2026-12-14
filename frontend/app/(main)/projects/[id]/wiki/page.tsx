@@ -5,7 +5,14 @@ import { BookOpen, Edit3, Save, Pin, Clock, Plus, Trash2, AlertTriangle, X } fro
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import RichTextEditor from '@/components/ui/RichTextEditor';
+
+import dynamic from 'next/dynamic';
+
+// Heavy component — lazy-loaded client-side (bundle + first paint).
+const RichTextEditor = dynamic(() => import('@/components/ui/RichTextEditor'), {
+  ssr: false,
+  loading: () => <div className="h-48 w-full animate-pulse rounded-md bg-slate-100" />,
+});
 
 export default function ProjectWiki({ params }: { params: { id: string } }) {
     const toast = useToast();

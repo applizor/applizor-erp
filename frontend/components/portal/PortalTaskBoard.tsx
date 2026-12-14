@@ -6,7 +6,9 @@ import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { StrictModeDroppable } from '@/components/ui/StrictModeDroppable';
+import { KanbanMoveSelect } from '@/components/ui/KanbanMoveSelect';
 import { priorityBadgeClass, columnDroppableClass, formatTaskDateTime, formatTaskDateFull } from '@/components/tasks/KanbanTaskCard';
+import { useTheme } from '@/context/ThemeContext';
 
 const COLUMNS = [
     { id: 'todo', title: 'To Do', icon: Circle, color: 'text-slate-500', bg: 'bg-slate-50', border: 'border-slate-200' },
@@ -14,12 +16,17 @@ const COLUMNS = [
     { id: 'done', title: 'Completed', icon: CheckCircle2, color: 'text-emerald-600', bg: 'bg-emerald-50/50', border: 'border-emerald-200' }
 ];
 
+// Options for the keyboard move select: the same three columns the board drags between.
+const MOVE_OPTIONS = COLUMNS.map(({ id, title }) => ({ value: id, label: title }));
+
 interface PortalTaskBoardProps {
     tasks: any[];
     onTaskClick: (task: any) => void;
 }
 
 export default function PortalTaskBoard({ tasks: initialTasks, onTaskClick }: PortalTaskBoardProps) {
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
     const [tasks, setTasks] = useState<any[]>(initialTasks);
     const toast = useToast();
     const dragMovedRef = useRef(false);
@@ -37,34 +44,33 @@ export default function PortalTaskBoard({ tasks: initialTasks, onTaskClick }: Po
         return (prev + next) / 2;
     }, []);
 
-    const onDragEnd = useCallback(async (result: DropResult) => {
-        const { source, destination, draggableId } = result;
-        if (!destination) return;
-        if (source.droppableId === destination.droppableId && source.index === destination.index) return;
-
-        const movedTask = tasks.find(t => t.id === draggableId);
-        if (!movedTask) return;
-
-        const newStatus = destination.droppableId;
-        const updatedTask = { ...movedTask, status: newStatus };
-
-        const destinationColTasks = tasks
+    // Tasks already in the destination column, in stored position order. Shared by the
+    // drag path and the keyboard move path so both compute positions identically.
+    const getDestinationTasks = useCallback((taskId: string, newStatus: string) => {
+        return tasks
             .filter(t => {
-                if (t.id === draggableId) return false;
+                if (t.id === taskId) return false;
                 if (newStatus === 'todo') return ['todo', 'backlog'].includes(t.status);
                 if (newStatus === 'in-progress') return ['in-progress', 'review'].includes(t.status);
                 if (newStatus === 'done') return ['done', 'cancelled'].includes(t.status);
                 return false;
             })
             .sort((a, b) => (a.position || 0) - (b.position || 0));
+    }, [tasks]);
 
-        const newPosition = calculatePosition(destinationColTasks, destination.index);
+    const moveTask = useCallback(async (taskId: string, newStatus: string, targetIndex: number) => {
+        const movedTask = tasks.find(t => t.id === taskId);
+        if (!movedTask) return;
+
+        const updatedTask = { ...movedTask, status: newStatus };
+        const destinationColTasks = getDestinationTasks(taskId, newStatus);
+        const newPosition = calculatePosition(destinationColTasks, targetIndex);
         updatedTask.position = newPosition;
 
-        setTasks(prev => prev.map(t => (t.id === draggableId ? updatedTask : t)));
+        setTasks(prev => prev.map(t => (t.id === taskId ? updatedTask : t)));
 
         try {
-            await api.put(`/portal/tasks/${draggableId}`, { status: newStatus, position: newPosition });
+            await api.put(`/portal/tasks/${taskId}`, { status: newStatus, position: newPosition });
         } catch (error: any) {
             const status = error?.response?.status;
             toast.error(status === 403
@@ -72,7 +78,22 @@ export default function PortalTaskBoard({ tasks: initialTasks, onTaskClick }: Po
                 : 'Failed to update task position');
             setTasks(initialTasks);
         }
-    }, [tasks, initialTasks, calculatePosition, toast]);
+    }, [tasks, getDestinationTasks, calculatePosition, toast, initialTasks]);
+
+    const onDragEnd = useCallback(async (result: DropResult) => {
+        const { source, destination, draggableId } = result;
+        if (!destination) return;
+        if (source.droppableId === destination.droppableId && source.index === destination.index) return;
+
+        await moveTask(draggableId, destination.droppableId, destination.index);
+    }, [moveTask]);
+
+    // Keyboard alternative to dragging: no drop index from a select, so append to the
+    // end of the destination column (same position math, same endpoint/payload).
+    const handleMoveTask = useCallback((taskId: string, newStatus: string) => {
+        const destinationColTasks = getDestinationTasks(taskId, newStatus);
+        moveTask(taskId, newStatus, destinationColTasks.length);
+    }, [getDestinationTasks, moveTask]);
 
     const groupedTasks = useMemo(() => {
         const groups: Record<string, any[]> = { todo: [], 'in-progress': [], done: [] };
@@ -96,12 +117,12 @@ export default function PortalTaskBoard({ tasks: initialTasks, onTaskClick }: Po
                 onDragEnd(result);
             }}
         >
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 h-full overflow-hidden">
+            <div className={`grid grid-cols-1 md:grid-cols-3 gap-6 h-full overflow-hidden${isGlass ? ' portal-task-board' : ''}`}>
                 {COLUMNS.map(col => {
                     const colTasks = groupedTasks[col.id] || [];
                     return (
-                        <div key={col.id} className="flex flex-col h-full bg-slate-50/50 rounded-xl border border-slate-200/60 overflow-hidden">
-                            <div className={`px-4 py-3 border-b flex justify-between items-center bg-white ${col.border}`}>
+                        <div key={col.id} className={`flex flex-col h-full ${isGlass ? 'kanban-column glass-panel' : 'bg-slate-50/50 border-slate-200/60'} rounded-xl border overflow-hidden`}>
+                            <div className={`px-4 py-3 border-b flex justify-between items-center bg-white ${col.border}${isGlass ? ' glass-card' : ''}`}>
                                 <div className="flex items-center gap-2">
                                     <col.icon size={14} className={col.color} />
                                     <h3 className="text-[10px] font-black uppercase tracking-widest text-slate-600">
@@ -151,6 +172,7 @@ export default function PortalTaskBoard({ tasks: initialTasks, onTaskClick }: Po
                                                             snapshot.isDragging
                                                                 ? 'shadow-xl ring-2 ring-primary-500/25 z-50 opacity-95 cursor-grabbing'
                                                                 : 'border-slate-200 cursor-grab hover:shadow-md hover:border-primary-300',
+                                                            isGlass ? 'kanban-card' : '',
                                                         ].join(' ')}
                                                     >
                                                         <div className="flex justify-between items-start mb-2">
@@ -169,6 +191,16 @@ export default function PortalTaskBoard({ tasks: initialTasks, onTaskClick }: Po
                                                         <h4 className="text-xs font-bold text-slate-800 leading-relaxed mb-3 line-clamp-2">
                                                             {task.title}
                                                         </h4>
+
+                                                        {/* Keyboard alternative to drag-and-drop: move this task to another column */}
+                                                        <div className="mb-2">
+                                                            <KanbanMoveSelect
+                                                                label={`Move "${task.title}" to another stage`}
+                                                                value={col.id}
+                                                                options={MOVE_OPTIONS}
+                                                                onChange={(nextStatus) => handleMoveTask(task.id, nextStatus)}
+                                                            />
+                                                        </div>
 
                                                         <div className="flex items-center justify-between pt-2.5 border-t border-slate-50 mt-2 gap-2">
                                                             <div className="flex items-center gap-2 min-w-0">

@@ -155,8 +155,13 @@ export const initiateExit = async (req: AuthRequest, res: Response) => {
 
 export const getFnFStatement = async (req: AuthRequest, res: Response) => {
     try {
+        if (!PermissionService.hasBasicPermission(req.user, 'Performance', 'read')) {
+            return res.status(403).json({ error: 'Access denied: No read rights for Performance' });
+        }
         const { employeeId } = req.params;
         const companyId = req.user!.companyId;
+        const employee = await prisma.employee.findFirst({ where: { id: employeeId, companyId } });
+        if (!employee) return res.status(404).json({ error: 'Employee not found' });
         const statement = await PerformanceService.calculateFnF(employeeId, companyId);
         res.json(statement);
     } catch (error) {
@@ -166,6 +171,9 @@ export const getFnFStatement = async (req: AuthRequest, res: Response) => {
 
 export const createReviewCycle = async (req: AuthRequest, res: Response) => {
     try {
+        if (!PermissionService.hasBasicPermission(req.user, 'Performance', 'create')) {
+            return res.status(403).json({ error: 'Access denied: No create rights for Performance' });
+        }
         const { name, period, startDate, endDate, description } = req.body;
         const companyId = req.user!.companyId;
 
@@ -181,6 +189,9 @@ export const createReviewCycle = async (req: AuthRequest, res: Response) => {
 
 export const listReviewCycles = async (req: AuthRequest, res: Response) => {
     try {
+        if (!PermissionService.hasBasicPermission(req.user, 'Performance', 'read')) {
+            return res.status(403).json({ error: 'Access denied: No read rights for Performance' });
+        }
         const companyId = req.user!.companyId;
         const cycles = await prisma.performanceReviewCycle.findMany({
             where: { companyId },
@@ -194,6 +205,9 @@ export const listReviewCycles = async (req: AuthRequest, res: Response) => {
 
 export const closeReviewCycle = async (req: AuthRequest, res: Response) => {
     try {
+        if (!PermissionService.hasBasicPermission(req.user, 'Performance', 'update')) {
+            return res.status(403).json({ error: 'Access denied: No update rights for Performance' });
+        }
         const { id } = req.params;
         const companyId = req.user!.companyId;
 

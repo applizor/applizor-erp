@@ -10,10 +10,13 @@ import Link from 'next/link';
 import { useCurrency } from '@/context/CurrencyContext';
 import { FileText, Activity, ChevronRight, LayoutGrid, Search, Filter, Download, CheckCircle, Plus, Mail } from 'lucide-react';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { useTheme } from '@/context/ThemeContext';
 
 export default function PayslipsPage() {
     const toast = useToast();
     const { formatCurrency } = useCurrency();
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
     const [month, setMonth] = useState(new Date().getMonth() + 1);
     const [year, setYear] = useState(new Date().getFullYear());
     const [loading, setLoading] = useState(false);
@@ -77,7 +80,7 @@ export default function PayslipsPage() {
     return (
         <div className="space-y-6">
             {/* Page Header (Compact) */}
-            <div className="flex justify-between items-center bg-slate-50/50 p-4 rounded-md border border-slate-100">
+            <div className={`flex justify-between items-center bg-slate-50/50 p-4 rounded-md border border-slate-100${isGlass ? ' glass-card' : ''}`}>
                 <div className="flex items-center gap-3">
                     <div className="w-8 h-8 bg-primary-900 rounded-md flex items-center justify-center shadow-md">
                         <FileText size={16} className="text-white" />

@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import passport from 'passport';
-import { generateToken } from '../utils/jwt';
+import { generateToken, passwordFingerprint } from '../utils/jwt';
 import prisma from '../prisma/client';
 import { logAction } from '../services/audit.service';
 import { AuthRequest } from '../middleware/auth';
@@ -32,8 +32,8 @@ export const handleGoogleCallback = (req: Request, res: Response, next: NextFunc
     }
 
     try {
-      // Generate stateless JWT
-      const token = generateToken(user.id);
+      // Generate stateless JWT (pwd claim = password fingerprint)
+      const token = generateToken(user.id, passwordFingerprint(user.password));
 
       // Log successful audit trail
       await logAction({ ...req, userId: user.id, companyId: user.companyId } as any, {
@@ -242,7 +242,7 @@ export const handleSamlCallback = async (req: Request, res: Response) => {
     });
 
     // Generate JWT and log
-    const token = generateToken(user.id);
+    const token = generateToken(user.id, passwordFingerprint(user.password));
 
     await logAction({ ...req, userId: user.id, companyId: user.companyId } as any, {
       action: 'SSO_LOGIN_SAML',

@@ -3,15 +3,65 @@ import { AuthRequest } from '../middleware/auth';
 import prisma from '../prisma/client';
 import { PermissionService } from '../services/permission.service';
 import { AttendanceSecurityService } from '../services/attendance-security.service';
+import { logAction } from '../services/audit.service';
+import {
+    addDaysToDateKey,
+    dateKeyToDateOnly,
+    getDateKeyInTimezone,
+    getDateOnlyInTimezone,
+    zonedTimeToUtc,
+    DEFAULT_TIMEZONE,
+} from '../services/locale.service';
 
-// Helper to get start of day in IST (UTC+5:30)
-function getStartOfDayIST(date?: Date) {
-    const d = date || new Date();
-    // Convert to IST string "YYYY-MM-DD"
-    const istDateString = d.toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
-    const istDate = new Date(istDateString);
-    istDate.setHours(0, 0, 0, 0);
-    return istDate;
+// HRMS: attendance day keys company timezone se bante hain (default Asia/Kolkata).
+const companyTimezone = (company: any) => company?.timezone || DEFAULT_TIMEZONE;
+
+// Manual marking me allowed statuses (frontend contract: present | absent | half-day | leave | late).
+const ALLOWED_ATTENDANCE_STATUSES = ['present', 'absent', 'half-day', 'late', 'leave', 'on-leave', 'holiday'];
+
+// Muster overlay precedence status field par (attendance priority > leave > absent > holiday).
+const ATTENDANCE_STATUS_PRIORITY: Record<string, number> = {
+    present: 4,
+    late: 4,
+    'half-day': 4,
+    leave: 3,
+    'on-leave': 3,
+    absent: 2,
+    holiday: 1,
+};
+const cellPriority = (cell: any) => ATTENDANCE_STATUS_PRIORITY[cell?.status] ?? 0;
+
+/**
+ * Client coordinates ko safe parse karta hai: dono present, finite aur valid range.
+ * null = missing ya invalid (caller decide karta hai 400 dena hai ya skip).
+ */
+function parseCoordinates(latitude: any, longitude: any): { lat: number; lon: number } | null {
+    if (latitude === undefined || latitude === null || longitude === undefined || longitude === null) return null;
+    const lat = Number(latitude);
+    const lon = Number(longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+    if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;
+    return { lat, lon };
+}
+
+function hasRawCoordinates(latitude: any, longitude: any): boolean {
+    return latitude !== undefined && latitude !== null && longitude !== undefined && longitude !== null;
+}
+
+/**
+ * Muster window: employee us month me kabhi active tha?
+ * - exitDate ya ExitDetail.lastWorkingDay (HR-initiated exit) me se jo available ho,
+ *   company-TZ date key se month start se compare hota hai.
+ * - Inactive/resigned bina kisi exit date ke hamesha ke liye muster me nahi rehta.
+ */
+export function isEmployeeActiveInMonth(
+    emp: { status?: string | null; exitDate?: Date | null; exitDetail?: { lastWorkingDay?: Date | null } | null },
+    monthStartKey: string,
+    timeZone: string = DEFAULT_TIMEZONE
+): boolean {
+    const exit = emp.exitDate ?? emp.exitDetail?.lastWorkingDay ?? null;
+    if (exit) return getDateKeyInTimezone(new Date(exit), timeZone) >= monthStartKey;
+    return emp.status === 'active';
 }
 
 // Helper to calculate distance
@@ -60,28 +110,38 @@ export const checkIn = async (req: AuthRequest, res: Response) => {
             return res.status(404).json({ error: 'Employee record not found for this user' });
         }
 
+        const timeZone = companyTimezone(employee.company);
+        const coords = parseCoordinates(latitude, longitude);
+        const officeConfigured = employee.company.latitude != null && employee.company.longitude != null;
+
+        // GPS omission bypass fix: invalid coords always 400; office configured ho to coords mandatory.
+        if (hasRawCoordinates(latitude, longitude) && !coords) {
+            return res.status(400).json({ error: 'Invalid location coordinates' });
+        }
+        if (officeConfigured && !coords) {
+            return res.status(400).json({ error: 'Location (latitude, longitude) is required for attendance punch' });
+        }
+
         // ── GPS Spoofing & Security Checks ──
         const metaCheck = AttendanceSecurityService.verifyClientMetadata(isMocked, accuracy);
         if (!metaCheck.isSecure) {
             return res.status(403).json({ error: metaCheck.reason });
         }
 
-        if (latitude && longitude) {
-            const parsedLat = Number(latitude);
-            const parsedLon = Number(longitude);
-
-            const travelCheck = await AttendanceSecurityService.checkImpossibleTravel(employee.id, parsedLat, parsedLon);
+        if (coords) {
+            const travelCheck = await AttendanceSecurityService.checkImpossibleTravel(employee.id, coords.lat, coords.lon);
             if (!travelCheck.isSecure) {
                 return res.status(403).json({ error: travelCheck.reason });
             }
 
-            const ipCheck = await AttendanceSecurityService.verifyIpLocationProximity(clientIp as string, parsedLat, parsedLon);
+            const ipCheck = await AttendanceSecurityService.verifyIpLocationProximity(clientIp as string, coords.lat, coords.lon);
             if (!ipCheck.isSecure) {
                 return res.status(403).json({ error: ipCheck.reason });
             }
         }
 
-        const today = getStartOfDayIST();
+        const now = new Date();
+        const today = getDateOnlyInTimezone(now, timeZone);
 
         // Find the LATEST attendance entry for today
         const latestAttendance = await prisma.attendance.findFirst({
@@ -94,7 +154,10 @@ export const checkIn = async (req: AuthRequest, res: Response) => {
 
         // If latest exists and has NO checkOut, user is already checked in.
         if (latestAttendance && !latestAttendance.checkOut) {
-            return res.status(400).json({ error: 'You are already checked in. Please check out first.' });
+            return res.status(409).json({
+                error: 'You are already checked in. Please check out first.',
+                attendance: latestAttendance
+            });
         }
 
         // Prepare new record
@@ -104,12 +167,11 @@ export const checkIn = async (req: AuthRequest, res: Response) => {
         // Only calculate "Late" if this is the FIRST record of the day
         if (!latestAttendance && employee.shift) {
             const [hours, minutes] = employee.shift.startTime.split(':').map(Number);
-            const shiftStart = new Date();
-            shiftStart.setHours(hours, minutes, 0, 0);
+            // Shift start company timezone me (server-local nahi).
+            const shiftStart = zonedTimeToUtc(getDateKeyInTimezone(now, timeZone), hours, minutes, timeZone);
 
             const gracePeriodMinutes = 15;
             const lateThreshold = new Date(shiftStart.getTime() + gracePeriodMinutes * 60000);
-            const now = new Date();
 
             if (now > lateThreshold) {
                 status = 'late';
@@ -129,19 +191,17 @@ export const checkIn = async (req: AuthRequest, res: Response) => {
             }
         }
 
-        if (employee.company.latitude && employee.company.longitude) {
-            if (latitude && longitude) {
-                const distance = getDistanceFromLatLonInM(
-                    employee.company.latitude,
-                    employee.company.longitude,
-                    Number(latitude),
-                    Number(longitude)
-                );
-                if (distance > (employee.company.radius || 100)) {
-                    return res.status(403).json({
-                        error: `You are too far from office location (${Math.round(distance)}m). Max allowed: ${employee.company.radius}m`
-                    });
-                }
+        if (officeConfigured && coords) {
+            const distance = getDistanceFromLatLonInM(
+                employee.company.latitude as number,
+                employee.company.longitude as number,
+                coords.lat,
+                coords.lon
+            );
+            if (distance > (employee.company.radius || 100)) {
+                return res.status(403).json({
+                    error: `You are too far from office location (${Math.round(distance)}m). Max allowed: ${employee.company.radius}m`
+                });
             }
         }
 
@@ -156,20 +216,39 @@ export const checkIn = async (req: AuthRequest, res: Response) => {
         });
 
         if (existingAttendance) {
-            return res.status(200).json(existingAttendance);
+            // Duplicate punch: stale 200 success nahi — conflict + existing record state.
+            return res.status(409).json({
+                error: 'Attendance already marked for today',
+                attendance: existingAttendance
+            });
         }
 
-        const attendance = await prisma.attendance.create({
-            data: {
-                employeeId: employee.id,
-                date: today,
-                checkIn: new Date(),
-                status,
-                notes: notes || undefined,
-                ipAddress: clientIp as string,
-                location: latitude ? `${latitude},${longitude}` : undefined
+        // Concurrent duplicate punch: create par unique violation (P2002) → 409 + row state.
+        let attendance;
+        try {
+            attendance = await prisma.attendance.create({
+                data: {
+                    employeeId: employee.id,
+                    date: today,
+                    checkIn: new Date(),
+                    status,
+                    notes: notes || undefined,
+                    ipAddress: clientIp as string,
+                    location: coords ? `${coords.lat},${coords.lon}` : undefined
+                }
+            });
+        } catch (createError: any) {
+            if (createError?.code === 'P2002') {
+                const existing = await prisma.attendance.findUnique({
+                    where: { employeeId_date: { employeeId: employee.id, date: today } }
+                });
+                return res.status(409).json({
+                    error: 'Attendance already marked for today',
+                    attendance: existing
+                });
             }
-        });
+            throw createError;
+        }
 
         res.status(201).json(attendance);
     } catch (error) {
@@ -202,31 +281,43 @@ export const checkOut = async (req: AuthRequest, res: Response) => {
             return res.status(404).json({ error: 'Employee record not found for this user' });
         }
 
+        const timeZone = companyTimezone(employee.company);
+        const coords = parseCoordinates(latitude, longitude);
+        const officeConfigured = employee.company.latitude != null && employee.company.longitude != null;
+
+        // GPS omission bypass fix: invalid coords always 400; office configured ho to coords mandatory.
+        if (hasRawCoordinates(latitude, longitude) && !coords) {
+            return res.status(400).json({ error: 'Invalid location coordinates' });
+        }
+        if (officeConfigured && !coords) {
+            return res.status(400).json({ error: 'Location (latitude, longitude) is required for attendance punch' });
+        }
+
         // ── GPS Spoofing & Security Checks ──
         const metaCheck = AttendanceSecurityService.verifyClientMetadata(isMocked, accuracy);
         if (!metaCheck.isSecure) {
             return res.status(403).json({ error: metaCheck.reason });
         }
 
-        if (latitude && longitude) {
-            const parsedLat = Number(latitude);
-            const parsedLon = Number(longitude);
-
-            const travelCheck = await AttendanceSecurityService.checkImpossibleTravel(employee.id, parsedLat, parsedLon);
+        if (coords) {
+            const travelCheck = await AttendanceSecurityService.checkImpossibleTravel(employee.id, coords.lat, coords.lon);
             if (!travelCheck.isSecure) {
                 return res.status(403).json({ error: travelCheck.reason });
             }
 
-            const ipCheck = await AttendanceSecurityService.verifyIpLocationProximity(clientIp as string, parsedLat, parsedLon);
+            const ipCheck = await AttendanceSecurityService.verifyIpLocationProximity(clientIp as string, coords.lat, coords.lon);
             if (!ipCheck.isSecure) {
                 return res.status(403).json({ error: ipCheck.reason });
             }
         }
 
-        const today = getStartOfDayIST();
+        const now = new Date();
+        const today = getDateOnlyInTimezone(now, timeZone);
 
-        // Find the LATEST attendance entry for today
-        const latestAttendance = await prisma.attendance.findFirst({
+        const todayKey = getDateKeyInTimezone(now, timeZone);
+
+        // Aaj ka latest record
+        const todayAttendance = await prisma.attendance.findFirst({
             where: {
                 employeeId: employee.id,
                 date: today
@@ -234,38 +325,57 @@ export const checkOut = async (req: AuthRequest, res: Response) => {
             orderBy: { createdAt: 'desc' }
         });
 
-        if (!latestAttendance) {
+        let targetAttendance = todayAttendance && !todayAttendance.checkOut ? todayAttendance : null;
+
+        // Night shift (endTime < startTime): checkout agle din ho to pichhle din ka
+        // open record shift span ke andar dhoondho.
+        if (!targetAttendance && employee.shift && employee.shift.endTime < employee.shift.startTime) {
+            const [startH, startM] = employee.shift.startTime.split(':').map(Number);
+            const [endH, endM] = employee.shift.endTime.split(':').map(Number);
+            const yesterdayKey = addDaysToDateKey(todayKey, -1);
+            const shiftStart = zonedTimeToUtc(yesterdayKey, startH, startM, timeZone);
+            const shiftEnd = zonedTimeToUtc(todayKey, endH, endM, timeZone);
+
+            if (now >= shiftStart && now <= shiftEnd) {
+                const previousOpen = await prisma.attendance.findFirst({
+                    where: {
+                        employeeId: employee.id,
+                        date: dateKeyToDateOnly(yesterdayKey),
+                        checkOut: null
+                    },
+                    orderBy: { createdAt: 'desc' }
+                });
+                if (previousOpen) targetAttendance = previousOpen;
+            }
+        }
+
+        if (!targetAttendance) {
+            if (todayAttendance?.checkOut) {
+                return res.status(400).json({ error: 'You are already checked out. Please check in again to start a new session.' });
+            }
             return res.status(404).json({ error: 'No attendance record found for today. Please check-in first.' });
         }
 
-        if (latestAttendance.checkOut) {
-            return res.status(400).json({ error: 'You are already checked out. Please check in again to start a new session.' });
-        }
-
         // Check Geofence distance on checkout if office location is set
-        if (employee.company.latitude && employee.company.longitude) {
-            if (latitude && longitude) {
-                const distance = getDistanceFromLatLonInM(
-                    employee.company.latitude,
-                    employee.company.longitude,
-                    Number(latitude),
-                    Number(longitude)
-                );
-                if (distance > (employee.company.radius || 100)) {
-                    return res.status(403).json({
-                        error: `You are too far from office location (${Math.round(distance)}m) to check out. Max allowed: ${employee.company.radius}m`
-                    });
-                }
+        if (officeConfigured && coords) {
+            const distance = getDistanceFromLatLonInM(
+                employee.company.latitude as number,
+                employee.company.longitude as number,
+                coords.lat,
+                coords.lon
+            );
+            if (distance > (employee.company.radius || 100)) {
+                return res.status(403).json({
+                    error: `You are too far from office location (${Math.round(distance)}m) to check out. Max allowed: ${employee.company.radius}m`
+                });
             }
         }
 
         // Calculate Overtime
-        let notes = latestAttendance.notes || '';
+        let notes = targetAttendance.notes || '';
         if (employee.shift) {
             const [hours, minutes] = employee.shift.endTime.split(':').map(Number);
-            const shiftEnd = new Date();
-            shiftEnd.setHours(hours, minutes, 0, 0);
-            const now = new Date();
+            const shiftEnd = zonedTimeToUtc(todayKey, hours, minutes, timeZone);
 
             if (now > shiftEnd) {
                 const diffMs = now.getTime() - shiftEnd.getTime();
@@ -276,7 +386,7 @@ export const checkOut = async (req: AuthRequest, res: Response) => {
         }
 
         const updatedAttendance = await prisma.attendance.update({
-            where: { id: latestAttendance.id },
+            where: { id: targetAttendance.id },
             data: {
                 checkOut: new Date(),
                 notes: notes || undefined
@@ -307,6 +417,14 @@ export const getAllAttendance = async (req: AuthRequest, res: Response) => {
             return res.status(403).json({ error: 'Access denied' });
         }
 
+        // Date-only columns (Attendance.date / Holiday.date) ke liye company timezone
+        // ek hi jagah resolve hota hai (default Asia/Kolkata).
+        const companyConfig = await prisma.company.findUnique({
+            where: { id: req.user!.companyId },
+            select: { timezone: true, offDays: true }
+        });
+        const timeZone = companyTimezone(companyConfig);
+
         const where: any = {};
 
         // 3. Apply Scope FIlters
@@ -335,10 +453,15 @@ export const getAllAttendance = async (req: AuthRequest, res: Response) => {
             }
         }
 
-        // If specific date (List View)
+        // If specific date (List View) — @db.Date column, UTC-midnight calendar date.
         if (date) {
-            const searchDate = new Date(date as string);
-            searchDate.setHours(0, 0, 0, 0);
+            const dateStr = String(date);
+            const searchDate = /^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim())
+                ? dateKeyToDateOnly(dateStr.slice(0, 10))
+                : getDateOnlyInTimezone(new Date(dateStr), timeZone);
+            if (isNaN(searchDate.getTime())) {
+                return res.status(400).json({ error: 'Invalid date' });
+            }
             where.date = searchDate;
         }
 
@@ -405,13 +528,31 @@ export const getAllAttendance = async (req: AuthRequest, res: Response) => {
 
             const m = parseInt(month as string);
             const y = parseInt(year as string);
-            const startDate = new Date(y, m - 1, 1);
-            const endDate = new Date(y, m, 0);
+            if (!Number.isInteger(m) || m < 1 || m > 12 || !Number.isInteger(y)) {
+                return res.status(400).json({ error: 'Invalid month or year' });
+            }
+
+            // Company-TZ month boundaries:
+            // - date-only columns (Attendance/Holiday) → UTC-midnight calendar dates
+            // - employee timestamps (dateOfJoining/exitDate) → month-start instant
+            const monthKeyPrefix = `${y}-${String(m).padStart(2, '0')}`;
+            const monthStartKey = `${monthKeyPrefix}-01`;
+            const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+            const monthEndKey = `${monthKeyPrefix}-${String(lastDay).padStart(2, '0')}`;
+            const startDate = dateKeyToDateOnly(monthStartKey);
+            const endDate = dateKeyToDateOnly(monthEndKey);
+            const nextMonthStartInstant = zonedTimeToUtc(addDaysToDateKey(monthEndKey, 1), 0, 0, timeZone);
+
             // 1. Fetch Employees (Apply Permission Scope HERE too?)
             // If I can only see my own attendance, I should only see Myself here.
 
             const companyId = req.user!.companyId;
-            const empWhere: any = { status: 'active', companyId };
+            // Month ke dauraan kabhi active rahe employees: DB sirf joining window
+            // filter karta hai, exit window JS me (ExitDetail fallback ke saath).
+            const empWhere: any = {
+                companyId,
+                dateOfJoining: { lt: nextMonthStartInstant },
+            };
             if (scope.owned && !scope.all && currentEmpId) {
                 empWhere.id = currentEmpId;
             }
@@ -422,18 +563,22 @@ export const getAllAttendance = async (req: AuthRequest, res: Response) => {
                 empWhere.departmentId = departmentId;
             }
 
-            const employees = await prisma.employee.findMany({
-                where: empWhere, // Default to active if no filter
+            const employeesRaw = await prisma.employee.findMany({
+                where: empWhere,
                 select: {
                     id: true,
                     employeeId: true,
                     firstName: true,
                     lastName: true,
                     department: { select: { name: true } },
-                    dateOfJoining: true
+                    dateOfJoining: true,
+                    exitDate: true,
+                    status: true,
+                    exitDetail: { select: { lastWorkingDay: true } },
                 },
                 orderBy: { firstName: 'asc' }
             });
+            const employees = employeesRaw.filter(emp => isEmployeeActiveInMonth(emp, monthStartKey, timeZone));
 
             // 2. Fetch Attendance
             const attendanceLogs = await prisma.attendance.findMany({
@@ -485,9 +630,9 @@ export const getAllAttendance = async (req: AuthRequest, res: Response) => {
             // For efficiency, we just map the data we have and let Frontend fill gaps.
             // Actually, blending logic is better on Server for "Status Priority".
 
-            // Populate Attendance
+            // Populate Attendance (date-only column → UTC calendar day)
             attendanceLogs.forEach(log => {
-                const day = log.date.getDate();
+                const day = log.date.getUTCDate();
                 if (musterRoll[log.employeeId]) {
                     musterRoll[log.employeeId].attendance[day] = {
                         status: log.status,
@@ -499,43 +644,45 @@ export const getAllAttendance = async (req: AuthRequest, res: Response) => {
                 }
             });
 
-            // Overlay Leaves (Priority over Absent, but under Present if checked in?)
+            // Overlay Leaves (status precedence: present/late/half-day nahi badalte,
+            // sirf annotation; leave absent ko replace karti hai)
             leaveRequests.forEach(leave => {
-                let curr = new Date(leave.startDate);
-                const end = new Date(leave.endDate);
+                // Leave timestamps ko company-TZ date keys me convert karke iterate karo.
+                let currKey = getDateKeyInTimezone(new Date(leave.startDate), timeZone);
+                const endKey = getDateKeyInTimezone(new Date(leave.endDate), timeZone);
+                if (currKey < monthStartKey) currKey = monthStartKey;
+                const lastKey = endKey > monthEndKey ? monthEndKey : endKey;
 
-                while (curr <= end) {
-                    if (curr >= startDate && curr <= endDate) {
-                        const day = curr.getDate();
-                        const empData = musterRoll[leave.employeeId];
+                while (currKey <= lastKey) {
+                    const day = Number(currKey.slice(8, 10));
+                    const empData = musterRoll[leave.employeeId];
 
-                        if (empData) {
-                            if (empData.attendance[day]?.checkIn) {
-                                empData.attendance[day].onLeaveButPresent = true;
-                                empData.attendance[day].leaveType = leave.leaveType.name;
-                                empData.attendance[day].durationType = leave.durationType;
-                            } else {
-                                empData.attendance[day] = {
-                                    status: 'leave',
-                                    leaveType: leave.leaveType.name,
-                                    isLeave: true,
-                                    isPaid: leave.leaveType.isPaid,
-                                    durationType: leave.durationType
-                                };
-                            }
+                    if (empData) {
+                        const existing = empData.attendance[day];
+                        if (existing && cellPriority(existing) >= 4) {
+                            existing.onLeaveButPresent = true;
+                            existing.leaveType = leave.leaveType.name;
+                            existing.durationType = leave.durationType;
+                        } else if (!existing || cellPriority(existing) < 3) {
+                            empData.attendance[day] = {
+                                status: 'leave',
+                                leaveType: leave.leaveType.name,
+                                isLeave: true,
+                                isPaid: leave.leaveType.isPaid,
+                                durationType: leave.durationType
+                            };
                         }
                     }
-                    curr.setDate(curr.getDate() + 1);
+                    currKey = addDaysToDateKey(currKey, 1);
                 }
             });
 
-            // Overlay Holidays
+            // Overlay Holidays (sirf khaali cell par — manual absent/present overwrite nahi)
             holidays.forEach(holiday => {
-                const day = holiday.date.getDate();
-                // Apply to ALL employees
+                const day = holiday.date.getUTCDate();
                 Object.values(musterRoll).forEach((row: any) => {
-                    // Holiday overrides Absent, but not Leave or Present
-                    if (!row.attendance[day]) {
+                    const existing = row.attendance[day];
+                    if (!existing || cellPriority(existing) < 1) {
                         row.attendance[day] = {
                             status: 'holiday',
                             holidayName: holiday.name,
@@ -545,17 +692,12 @@ export const getAllAttendance = async (req: AuthRequest, res: Response) => {
                 });
             });
 
-            const company = await prisma.company.findUnique({
-                where: { id: req.user.companyId },
-                select: { offDays: true }
-            });
-
             return res.json({
                 meta: {
                     month,
                     year,
-                    daysInMonth: endDate.getDate(),
-                    offDays: company?.offDays || ""
+                    daysInMonth: lastDay,
+                    offDays: companyConfig?.offDays || ""
                 },
                 matrix: Object.values(musterRoll),
                 holidays: holidays
@@ -601,8 +743,9 @@ export const getMyAttendance = async (req: AuthRequest, res: Response) => {
         };
 
         if (month && year) {
-            const startDate = new Date(Number(year), Number(month) - 1, 1);
-            const endDate = new Date(Number(year), Number(month), 0);
+            // @db.Date column → UTC-midnight calendar range (server-local nahi).
+            const startDate = new Date(Date.UTC(Number(year), Number(month) - 1, 1));
+            const endDate = new Date(Date.UTC(Number(year), Number(month), 0));
             where.date = {
                 gte: startDate,
                 lte: endDate
@@ -631,14 +774,15 @@ export const getTodayStatus = async (req: AuthRequest, res: Response) => {
         // Self-status should be open to all authenticated employees ideally.
 
         const employee = await prisma.employee.findUnique({
-            where: { userId }
+            where: { userId },
+            include: { company: true }
         });
 
         if (!employee) {
             return res.status(404).json({ error: 'Employee record not found for this user' });
         }
 
-        const today = getStartOfDayIST();
+        const today = getDateOnlyInTimezone(new Date(), companyTimezone(employee.company));
 
         // Find LATEST record for today
         const attendance = await prisma.attendance.findFirst({
@@ -672,59 +816,114 @@ export const manualMarkAttendance = async (req: AuthRequest, res: Response) => {
     try {
         const { assignments } = req.body; // Array of { employeeId, date, status, checkIn, checkOut, notes }
 
-        if (!Array.isArray(assignments)) {
-            return res.status(400).json({ error: 'Assignments must be an array' });
+        if (!Array.isArray(assignments) || assignments.length === 0) {
+            return res.status(400).json({ error: 'Assignments must be a non-empty array' });
         }
 
         if (!PermissionService.hasBasicPermission(req.user, 'Attendance', 'update')) {
             return res.status(403).json({ error: 'Access denied: No permission to mark attendance' });
         }
 
-        const employeeIds = assignments.map(ass => ass.employeeId);
-        const validCount = await prisma.employee.count({
-            where: {
-                id: { in: employeeIds },
-                companyId: req.user.companyId
+        const company = await prisma.company.findUnique({
+            where: { id: req.user!.companyId },
+            select: { timezone: true }
+        });
+        const timeZone = companyTimezone(company);
+
+        // ── Validate every assignment BEFORE any write ──
+        const validationErrors: string[] = [];
+        const normalized: Array<{
+            employeeId: string;
+            date: Date;
+            status: string;
+            notes?: string;
+            checkIn?: Date | null;
+            checkOut?: Date | null;
+        }> = [];
+
+        assignments.forEach((ass: any, idx: number) => {
+            if (!ass || typeof ass.employeeId !== 'string' || ass.employeeId.trim() === '') {
+                validationErrors.push(`assignments[${idx}]: employeeId is required`);
+                return;
             }
+            const parsedDate = ass.date ? new Date(ass.date) : null;
+            if (!parsedDate || isNaN(parsedDate.getTime())) {
+                validationErrors.push(`assignments[${idx}]: a valid date is required`);
+                return;
+            }
+            const status = ass.status || 'present';
+            if (!ALLOWED_ATTENDANCE_STATUSES.includes(status)) {
+                validationErrors.push(`assignments[${idx}]: invalid status '${status}'`);
+                return;
+            }
+
+            let checkIn: Date | null | undefined;
+            if ('checkIn' in ass) {
+                checkIn = ass.checkIn ? new Date(ass.checkIn) : null;
+                if (checkIn && isNaN(checkIn.getTime())) {
+                    validationErrors.push(`assignments[${idx}]: invalid checkIn`);
+                    return;
+                }
+            }
+            let checkOut: Date | null | undefined;
+            if ('checkOut' in ass) {
+                checkOut = ass.checkOut ? new Date(ass.checkOut) : null;
+                if (checkOut && isNaN(checkOut.getTime())) {
+                    validationErrors.push(`assignments[${idx}]: invalid checkOut`);
+                    return;
+                }
+            }
+
+            normalized.push({
+                employeeId: ass.employeeId,
+                // IST/company-timezone day-start (server-local setHours nahi).
+                date: getDateOnlyInTimezone(parsedDate, timeZone),
+                status,
+                notes: typeof ass.notes === 'string' ? ass.notes : undefined,
+                checkIn,
+                checkOut,
+            });
         });
 
-        if (validCount !== Array.from(new Set(employeeIds)).length) {
+        if (validationErrors.length > 0) {
+            return res.status(400).json({ error: 'Invalid assignments', details: validationErrors });
+        }
+
+        // ── Scope check: sirf caller ke permission scope ke employees ──
+        const employeeIds = Array.from(new Set(normalized.map(ass => ass.employeeId)));
+        const scopeFilter = await PermissionService.getScopedWhereClause(
+            req.user, 'Attendance', 'update', 'Employee', 'createdById', 'userId'
+        );
+        const validCount = await prisma.employee.count({
+            where: { AND: [{ id: { in: employeeIds } }, scopeFilter] }
+        });
+
+        if (validCount !== employeeIds.length) {
             return res.status(403).json({ error: 'Access denied: Unauthorized employee access' });
         }
 
-        const operations = assignments.map(ass => {
-            const date = new Date(ass.date);
-            date.setHours(0, 0, 0, 0);
-
+        const operations = normalized.map(ass => {
             const updateData: any = {
-                status: ass.status || 'present',
-                notes: ass.notes || undefined,
+                status: ass.status,
+                notes: ass.notes,
             };
-            if ('checkIn' in ass) {
-                updateData.checkIn = ass.checkIn ? new Date(ass.checkIn) : null;
-            }
-            if ('checkOut' in ass) {
-                updateData.checkOut = ass.checkOut ? new Date(ass.checkOut) : null;
-            }
+            if (ass.checkIn !== undefined) updateData.checkIn = ass.checkIn;
+            if (ass.checkOut !== undefined) updateData.checkOut = ass.checkOut;
 
             const createData: any = {
                 employeeId: ass.employeeId,
-                date: date,
-                status: ass.status || 'present',
-                notes: ass.notes || undefined,
+                date: ass.date,
+                status: ass.status,
+                notes: ass.notes,
+                checkIn: ass.checkIn ?? null,
+                checkOut: ass.checkOut ?? null,
             };
-            if ('checkIn' in ass) {
-                createData.checkIn = ass.checkIn ? new Date(ass.checkIn) : null;
-            }
-            if ('checkOut' in ass) {
-                createData.checkOut = ass.checkOut ? new Date(ass.checkOut) : null;
-            }
 
             return prisma.attendance.upsert({
                 where: {
                     employeeId_date: {
                         employeeId: ass.employeeId,
-                        date: date
+                        date: ass.date
                     }
                 },
                 update: updateData,
@@ -733,10 +932,23 @@ export const manualMarkAttendance = async (req: AuthRequest, res: Response) => {
         });
 
         const results = await prisma.$transaction(operations);
+
+        await logAction(req, {
+            action: 'UPDATE',
+            module: 'HRMS',
+            entityType: 'Attendance',
+            details: `Manual attendance marked for ${normalized.length} assignment(s)`,
+            changes: normalized.map(ass => ({
+                employeeId: ass.employeeId,
+                date: ass.date,
+                status: ass.status,
+            })),
+        });
+
         res.json(results);
-    } catch (error: any) {
+    } catch (error) {
         console.error('Manual mark attendance error:', error);
-        res.status(500).json({ error: 'Failed to mark attendance', details: error.message });
+        res.status(500).json({ error: 'Failed to mark attendance' });
     }
 };
 
@@ -752,19 +964,26 @@ export const deleteAttendance = async (req: AuthRequest, res: Response) => {
             return res.status(403).json({ error: 'Access denied: No permission to delete attendance' });
         }
 
-        const targetDate = new Date(date as string);
-        targetDate.setHours(0, 0, 0, 0);
-
-        // Multitenancy check
+        // Multitenancy check pehle (timezone bhi employee ki company se aata hai)
         const employee = await prisma.employee.findFirst({
             where: {
                 id: employeeId as string,
                 companyId: req.user.companyId
-            }
+            },
+            include: { company: { select: { timezone: true } } }
         });
 
         if (!employee) {
             return res.status(403).json({ error: 'Access denied: Unauthorized employee access' });
+        }
+
+        // @db.Date column → company-TZ calendar date (UTC-midnight).
+        const dateStr = String(date);
+        const targetDate = /^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim())
+            ? dateKeyToDateOnly(dateStr.slice(0, 10))
+            : getDateOnlyInTimezone(new Date(dateStr), companyTimezone(employee.company));
+        if (isNaN(targetDate.getTime())) {
+            return res.status(400).json({ error: 'Invalid date' });
         }
 
         await prisma.attendance.delete({

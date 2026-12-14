@@ -2,6 +2,7 @@ import { Response } from 'express';
 import prisma from '../prisma/client';
 import { AuthRequest } from '../middleware/auth';
 import { StorageService } from '../services/storage.service';
+import { stripCompanySecrets } from '../utils/company-safe';
 
 export const getCompany = async (req: AuthRequest, res: Response) => {
   try {
@@ -30,7 +31,7 @@ export const getCompany = async (req: AuthRequest, res: Response) => {
       if (company.continuationSheet) company.continuationSheet = await StorageService.getFileUrl(company.continuationSheet);
     }
 
-    res.json({ company });
+    res.json({ company: stripCompanySecrets(company) });
   } catch (error: any) {
     console.error('Get company error:', error);
     res.status(500).json({ error: 'Failed to get company', details: error.message });

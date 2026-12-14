@@ -5,6 +5,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useEffect, useState } from 'react';
 import { courseApi, Course, enrollmentApi, CourseEnrollment } from '@/lib/api/lms';
 import { employeesApi, Employee } from '@/lib/api/hrms';
+import { auth } from '@/lib/auth';
 import { PermissionGuard } from '@/components/PermissionGuard';
 import { usePermission } from '@/hooks/usePermission';
 import { Plus, BookOpen, Search, Filter, Trash2, Edit2, Clock, User, CheckCircle, XCircle, PlayCircle, ChevronRight } from 'lucide-react';
@@ -12,13 +13,19 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import PageHeader from '@/components/ui/PageHeader';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import Link from 'next/link';
-import RichTextEditor from '@/components/ui/RichTextEditor';
+
+import dynamic from 'next/dynamic';
+
+// Heavy component — lazy-loaded client-side (bundle + first paint).
+const RichTextEditor = dynamic(() => import('@/components/ui/RichTextEditor'), {
+  ssr: false,
+  loading: () => <div className="h-48 w-full animate-pulse rounded-md bg-slate-100" />,
+});
 
 const stripHtml = (html: string) => {
     if (!html) return '';
     return html.replace(/<[^>]*>/g, '');
 };
-
 
 // ─── STUDENT VIEW ───────────────────────────────────────────────────────────
 function StudentCoursesView() {
@@ -126,12 +133,21 @@ function StudentCoursesView() {
 // ─── ADMIN / INSTRUCTOR VIEW ────────────────────────────────────────────────
 
 export default function CoursesPage() {
-    const toast = useToast();
-    const { can, user } = usePermission();
+    const { user } = usePermission();
+    // Fallback to localStorage so the correct view renders on first paint
+    // (useAuth resolves asynchronously, which used to cause a Hooks-order crash — C-24).
+    const currentUser = user ?? auth.getUser();
+    const isStudent = currentUser?.roles?.some((r: any) => {
+        const name = typeof r === 'string' ? r : r?.role?.name ?? r?.name;
+        return typeof name === 'string' && name.toLowerCase() === 'student';
+    });
 
-    // Students see the enrolled courses view
-    const isStudent = user?.roles?.some((r: string) => r.toLowerCase() === 'student');
     if (isStudent) return <StudentCoursesView />;
+    return <AdminCoursesView />;
+}
+
+function AdminCoursesView() {
+    const toast = useToast();
 
     const [courses, setCourses] = useState<Course[]>([]);
     const [instructors, setInstructors] = useState<Employee[]>([]);

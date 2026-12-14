@@ -1,14 +1,22 @@
-import { Bell, LogOut, Search, User, Settings, HelpCircle, ChevronDown, Clock, Menu, Building2 } from 'lucide-react';
+import { Bell, LogOut, Search, User, Settings, HelpCircle, ChevronDown, Clock, Menu, Building2, Sun, Droplets, MoonStar, Check } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
-import { auth } from '@/lib/auth';
 import { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import NotificationCenter from './NotificationCenter';
+import { useTheme, AppTheme } from '@/context/ThemeContext';
+
+const THEME_OPTIONS: { value: AppTheme; label: string; icon: typeof Sun }[] = [
+    { value: 'default', label: 'Live', icon: Sun },
+    { value: 'liquid-glass', label: 'Liquid Glass', icon: Droplets },
+    { value: 'liquid-glass-dark', label: 'Liquid Glass Dark', icon: MoonStar },
+];
 
 export default function TopHeader() {
-    const { user } = useAuth();
+    const { user, logout } = useAuth();
+    const { theme, setTheme } = useTheme();
+    const isGlass = theme !== 'default';
     const [isProfileOpen, setIsProfileOpen] = useState(false);
     const dropdownRef = useRef<HTMLDivElement>(null);
     const toast = useToast();
@@ -22,7 +30,7 @@ export default function TopHeader() {
     const [statusFetched, setStatusFetched] = useState(false);
 
     const handleLogout = () => {
-        auth.logout();
+        logout();
         window.location.href = '/login';
     };
 
@@ -125,14 +133,16 @@ export default function TopHeader() {
     };
 
     return (
-        <header className="app-header">
+        <header className={`app-header${isGlass ? ' glass-header' : ''}`}>
             {/* Mobile Menu Trigger & Brand */}
             <div className="flex items-center gap-3 md:hidden">
                 <button 
+                    type="button"
                     onClick={handleOpenMenu}
+                    aria-label="Open navigation menu"
                     className="p-2 -ml-2 text-slate-600 hover:bg-slate-50 rounded-lg transition-colors duration-200"
                 >
-                    <Menu size={20} />
+                    <Menu size={20} aria-hidden="true" />
                 </button>
                 <div className="flex items-center gap-2">
                     <div className="w-7 h-7 bg-primary-600 rounded-lg flex items-center justify-center shadow-sm">
@@ -144,10 +154,11 @@ export default function TopHeader() {
 
             {/* Left Side (Search - Desktop only) */}
             <div className="relative flex-1 max-w-md hidden md:block">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16} aria-hidden="true" />
                 <input
                     type="text"
                     placeholder="Global search... (⌘K)"
+                    aria-label="Global search"
                     className="app-search"
                     onKeyDown={(e) => {
                         if (e.key === 'Enter') {
@@ -216,16 +227,22 @@ export default function TopHeader() {
                     href="/helpdesk"
                     className="hidden md:flex p-2 text-slate-500 hover:bg-slate-50 hover:text-primary-600 rounded-lg transition-colors duration-200"
                     title="Helpdesk"
+                    aria-label="Helpdesk"
                 >
-                    <HelpCircle size={18} />
+                    <HelpCircle size={18} aria-hidden="true" />
                 </Link>
 
                 {/* Profile Dropdown */}
                 <div className="relative" ref={dropdownRef}>
                     <button
+                        type="button"
                         onClick={() => setIsProfileOpen(!isProfileOpen)}
+                        aria-haspopup="menu"
+                        aria-expanded={isProfileOpen}
                         className="flex items-center gap-3 pl-2 pr-1.5 py-1 rounded-lg transition-colors duration-200 border border-transparent hover:bg-slate-50 hover:border-slate-100"
                     >
+                        {/* Visible name/role remain the accessible name (WCAG 2.5.3); this hint is additive. */}
+                        <span className="sr-only">Account menu</span>
                         <div className="text-right hidden md:block">
                             <p className="text-[11px] font-black text-slate-900 leading-none">{user?.firstName} {user?.lastName}</p>
                             <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest leading-none mt-1">
@@ -242,14 +259,41 @@ export default function TopHeader() {
                         <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-primary-600 to-primary-800 text-white flex items-center justify-center font-black text-xs shadow-sm ring-2 ring-white">
                             {user?.firstName?.[0]}{user?.lastName?.[0]}
                         </div>
-                        <ChevronDown size={14} className={`text-slate-400 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${isProfileOpen ? 'rotate-180' : ''}`} />
+                        <ChevronDown size={14} aria-hidden="true" className={`text-slate-400 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${isProfileOpen ? 'rotate-180' : ''}`} />
                     </button>
 
                     {isProfileOpen && (
-                        <div className="absolute right-0 top-full mt-2 w-56 bg-white/95 backdrop-blur-md rounded-lg shadow-lg border border-slate-100 py-1 animate-in fade-in zoom-in-95 duration-150 origin-top-right">
+                        <div className={`absolute right-0 top-full mt-2 w-56 bg-white/95 backdrop-blur-md rounded-lg shadow-lg border border-slate-100 py-1 animate-in fade-in zoom-in-95 duration-150 origin-top-right${isGlass ? ' glass-overlay' : ''}`}>
                             <div className="px-4 py-3 border-b border-slate-50 md:hidden">
                                 <p className="text-sm font-black text-slate-900">{user?.firstName} {user?.lastName}</p>
                                 <p className="text-xs text-slate-500">{user?.email}</p>
+                            </div>
+
+                            {/* Theme quick switch — personal preference, no permission gate */}
+                            <div className="px-2 pt-2 pb-1 border-b border-slate-50">
+                                <p className="px-2 pb-1 text-[9px] font-black uppercase tracking-widest text-slate-400">Theme</p>
+                                <div role="group" aria-label="Interface theme" className="space-y-0.5">
+                                    {THEME_OPTIONS.map((option) => {
+                                        const Icon = option.icon;
+                                        const selected = theme === option.value;
+                                        return (
+                                            <button
+                                                key={option.value}
+                                                type="button"
+                                                onClick={() => setTheme(option.value)}
+                                                aria-pressed={selected}
+                                                className={`w-full flex items-center gap-3 px-3 py-2 rounded-md text-[11px] font-bold transition-colors duration-150 ${selected
+                                                    ? 'text-primary-700 bg-primary-50'
+                                                    : 'text-slate-600 hover:text-primary-700 hover:bg-primary-50'
+                                                }`}
+                                            >
+                                                <Icon size={14} className="flex-shrink-0" />
+                                                <span className="flex-1 text-left whitespace-nowrap">{option.label}</span>
+                                                {selected && <Check size={14} className="flex-shrink-0 text-primary-600" />}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
                             </div>
 
                             <div className="p-1">

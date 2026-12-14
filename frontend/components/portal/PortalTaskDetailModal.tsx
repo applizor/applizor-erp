@@ -6,10 +6,17 @@ import { useToast } from '@/hooks/useToast';
 import api from '@/lib/api';
 import { getBaseUrl } from '@/lib/utils/url';
 import Portal from '@/components/ui/Portal';
-import RichTextEditor from '@/components/ui/RichTextEditor';
 import CommentItem from '@/components/tasks/CommentItem';
 import { useSocket } from '@/contexts/SocketContext';
 import { formatDistanceToNow } from 'date-fns';
+
+import dynamic from 'next/dynamic';
+
+// Heavy component — lazy-loaded client-side (bundle + first paint).
+const RichTextEditor = dynamic(() => import('@/components/ui/RichTextEditor'), {
+  ssr: false,
+  loading: () => <div className="h-48 w-full animate-pulse rounded-md bg-slate-100" />,
+});
 
 interface PortalTaskDetailModalProps {
     taskId: string;

@@ -1,7 +1,6 @@
-import { PrismaClient } from '@prisma/client';
+import prisma from '../prisma/client';
 import { encryptPII } from '../utils/crypto.util';
 
-const prisma = new PrismaClient();
 
 async function runMigration() {
     console.log('--- STARTING PII ENCRYPTION MIGRATION ---');

@@ -4,6 +4,8 @@ import { useState, useEffect } from 'react';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import AccessDenied from '@/components/AccessDenied';
+import { useSuperAdminAccess } from '@/hooks/useSuperAdminAccess';
 import { Button } from '@/components/ui/Button';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Plus, Search, Edit2, Trash2, Ban, Check, X, Building, Activity, UserPlus, Copy, KeyRound } from 'lucide-react';
@@ -46,8 +48,8 @@ interface Tenant {
 }
 
 export default function TenantsPage() {
-  const [tenants, setTenants] = useState<Tenant[]>([]);
-  const [plans, setPlans] = useState<any[]>([]);
+  const hasAccess = useSuperAdminAccess();
+  const [tenants, setTenants] = useState<Tenant[]>([]);  const [plans, setPlans] = useState<any[]>([]);
   const [countries, setCountries] = useState<any[]>([]);
   const [states, setStates] = useState<any[]>([]);
   const [currencies, setCurrencies] = useState<any[]>([]);
@@ -147,15 +149,18 @@ export default function TenantsPage() {
   };
 
   useEffect(() => {
+    if (!hasAccess) return;
     fetchTenants();
-  }, [page, statusFilter, planFilter]);
+  }, [hasAccess, page, statusFilter, planFilter]);
 
   useEffect(() => {
+    if (!hasAccess) return;
     fetchReferenceData();
-  }, []);
+  }, [hasAccess]);
 
   // Fetch states when country changes
   useEffect(() => {
+    if (!hasAccess) return;
     const fetchStates = async () => {
       if (!countryId) {
         setStates([]);
@@ -169,7 +174,7 @@ export default function TenantsPage() {
       }
     };
     fetchStates();
-  }, [countryId]);
+  }, [hasAccess, countryId]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -390,6 +395,10 @@ export default function TenantsPage() {
       toast.error([data?.error, data?.details].filter(Boolean).join(' — ') || 'Failed to update subscription');
     }
   };
+
+  if (!hasAccess) {
+    return <AccessDenied />;
+  }
 
   return (
     <div className="space-y-6">

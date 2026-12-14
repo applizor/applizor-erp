@@ -1,11 +1,14 @@
 import { Request, Response } from 'express';
 import prisma from '../prisma/client';
 import { hashPassword, comparePassword } from '../utils/password';
-import { generateToken } from '../utils/jwt';
+import { generateToken, passwordFingerprint } from '../utils/jwt';
 import crypto from 'crypto';
 import { sendEmail } from '../services/email.service';
 import { logAction } from '../services/audit.service';
 import { AuthRequest } from '../middleware/auth';
+import { PermissionService } from '../services/permission.service';
+import { stripCompanySecrets } from '../utils/company-safe';
+import { userIsPlatformAdmin } from '../utils/role-validation';
 import { initializeCompanyDefaults } from './platform.controller';
 
 export const listUsers = async (req: AuthRequest, res: Response) => {
@@ -31,10 +34,19 @@ export const listUsers = async (req: AuthRequest, res: Response) => {
 
 export const updateUser = async (req: AuthRequest, res: Response) => {
     try {
+        if (!PermissionService.hasBasicPermission(req.user, 'User', 'update')) {
+            return res.status(403).json({ error: 'Access denied: No update rights for User' });
+        }
         const { id } = req.params;
         const { isActive } = req.body;
+        const callerCompanyId = req.user!.companyId;
+        const target = await prisma.user.findFirst({
+            where: callerCompanyId ? { id, companyId: callerCompanyId } : { id },
+            select: { id: true },
+        });
+        if (!target) return res.status(404).json({ error: 'User not found' });
         const user = await prisma.user.update({
-            where: { id },
+            where: { id: target.id },
             data: { ...(isActive !== undefined && { isActive }) }
         });
         res.json({ message: 'User updated', user: { id: user.id, email: user.email, isActive: user.isActive } });
@@ -47,6 +59,9 @@ export const inviteUser = async (req: AuthRequest, res: Response) => {
     try {
         const companyId = req.user!.companyId;
         if (!companyId) return res.status(400).json({ error: 'User must belong to a company' });
+        if (!PermissionService.hasBasicPermission(req.user, 'User', 'create')) {
+            return res.status(403).json({ error: 'Access denied: No create rights for User' });
+        }
 
         const { email, role, firstName, lastName } = req.body;
         if (!email) return res.status(400).json({ error: 'Email is required' });
@@ -79,13 +94,13 @@ export const inviteUser = async (req: AuthRequest, res: Response) => {
 
         let roleId: string | undefined;
         if (role) {
+            // Sirf caller ki company ki non-system roles assign ho sakti hain —
+            // system roles (Super Admin/Admin) invite se kabhi nahi milti.
             const matchedRole = await prisma.role.findFirst({
-                where: {
-                    name: role,
-                    OR: [{ companyId }, { companyId: null, isSystem: true }],
-                },
+                where: { name: role, companyId, isSystem: false },
             });
-            roleId = matchedRole?.id;
+            if (!matchedRole) return res.status(400).json({ error: 'Invalid role' });
+            roleId = matchedRole.id;
         }
 
         const user = await prisma.user.create({
@@ -121,11 +136,12 @@ export const inviteUser = async (req: AuthRequest, res: Response) => {
             console.error('Invite email failed:', emailErr);
         }
 
+        // Temporary password sirf email me jata hai — response me kabhi nahi
+        // (caller hi naya Super-Admin-account bana kar uska password jaan leta tha).
         res.status(201).json({
             message: 'User invited',
             email: loginEmail,
             user,
-            temporaryPassword: tempPassword,
         });
     } catch (error: any) {
         if (error?.code === 'P2002') return res.status(409).json({ error: 'User already exists' });
@@ -142,9 +158,12 @@ export const register = async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Missing required fields' });
     }
 
+    // Email canonical form: trim + lowercase (unique column case-sensitive hai)
+    const loginEmail = String(email).trim().toLowerCase();
+
     // Check if user exists
     const existingUser = await prisma.user.findUnique({
-      where: { email },
+      where: { email: loginEmail },
     });
 
     if (existingUser) {
@@ -195,19 +214,19 @@ export const register = async (req: Request, res: Response) => {
       // Find system Admin role (prefer global system role)
       const adminRole =
         (await tx.role.findFirst({ where: { name: 'Admin', isSystem: true } })) ||
-        (await tx.role.findFirst({ where: { name: 'Admin', companyId: null } })) ||
-        (await tx.role.findFirst({ where: { name: 'Admin' } }));
+        (await tx.role.findFirst({ where: { name: 'Admin', companyId: null } }));
+        // Kisi aur company ki custom "Admin" role kabhi fallback me nahi lagti.
 
       // Create user
       const user = await tx.user.create({
         data: {
-          email,
+          email: loginEmail,
           password: hashedPassword,
           firstName,
           lastName,
           phone,
           companyId: company?.id,
-          ...(adminRole && {
+          ...(company && adminRole && {
             roles: {
               create: {
                 roleId: adminRole.id
@@ -239,8 +258,8 @@ export const register = async (req: Request, res: Response) => {
       }
     }
 
-    // Generate token
-    const token = generateToken(result.user.id);
+    // Generate token (pwd claim = password fingerprint; password change par revoke)
+    const token = generateToken(result.user.id, passwordFingerprint(result.user.password));
 
     // Audit Log
     await logAction(req, {
@@ -276,9 +295,12 @@ export const login = async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Email and password required' });
     }
 
+    // Email canonical form: trim + lowercase
+    const loginEmail = String(email).trim().toLowerCase();
+
     // Find user with Roles and Permissions
     const user = await prisma.user.findUnique({
-      where: { email },
+      where: { email: loginEmail },
       include: {
         company: true,
         roles: {
@@ -308,7 +330,7 @@ export const login = async (req: Request, res: Response) => {
     }
 
     const roleNames = user.roles?.map((r) => r.role?.name).filter(Boolean) || [];
-    const isPlatformAdmin = roleNames.some((n) => n === 'Super Admin' || n === 'Platform Admin');
+    const isPlatformAdmin = userIsPlatformAdmin(user);
 
     // Block login for suspended tenants (platform admins may still access)
     if (user.company && user.company.isActive === false && !isPlatformAdmin) {
@@ -323,8 +345,8 @@ export const login = async (req: Request, res: Response) => {
       data: { lastLogin: new Date() },
     });
 
-    // Generate token
-    const token = generateToken(user.id);
+    // Generate token (pwd claim = password fingerprint; password change par revoke)
+    const token = generateToken(user.id, passwordFingerprint(user.password));
 
     // Log login
     logAction(req, {
@@ -368,7 +390,7 @@ export const login = async (req: Request, res: Response) => {
         firstName: user.firstName,
         lastName: user.lastName,
         companyId: user.companyId,
-        company: user.company,
+        company: stripCompanySecrets(user.company),
         roles: roleNames,
         permissions: permissionsMap
       },
@@ -467,7 +489,8 @@ export const forgotPassword = async (req: Request, res: Response) => {
     const { email } = req.body;
     if (!email) return res.status(400).json({ error: 'Email is required' });
 
-    const user = await prisma.user.findUnique({ where: { email } });
+    const loginEmail = String(email).trim().toLowerCase();
+    const user = await prisma.user.findUnique({ where: { email: loginEmail } });
     if (!user) {
       return res.json({ message: 'If email exists, a reset link has been sent.' });
     }

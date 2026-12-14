@@ -10,9 +10,20 @@ import {
     Bug, Bookmark, Layout, CheckSquare, Layers, Trash2, ListTree, Settings
 } from 'lucide-react';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
-import TaskDetailModal from '@/components/tasks/TaskDetailModal';
 import SprintEditModal from '@/components/projects/SprintEditModal';
 import { useSocket } from '@/contexts/SocketContext';
+
+import dynamic from 'next/dynamic';
+
+// Heavy component — lazy-loaded client-side (bundle + first paint).
+const TaskDetailModal = dynamic(() => import('@/components/tasks/TaskDetailModal'), {
+  ssr: false,
+  loading: () => (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/20">
+      <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-primary-600" role="status" aria-label="Loading" />
+    </div>
+  ),
+});
 
 interface Task {
     id: string;

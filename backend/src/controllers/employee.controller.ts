@@ -4,7 +4,9 @@ import { StorageService } from '../services/storage.service';
 import prisma from '../prisma/client';
 import { AuthRequest } from '../middleware/auth';
 import { PermissionService } from '../services/permission.service';
+import { isAssignableRole, userIsPlatformAdmin } from '../utils/role-validation';
 import { encryptPII, decryptPII } from '../utils/crypto.util';
+import { seedLeaveBalance, reconcileLeaveBalancesForEmployee } from '../services/leave-balance.service';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'fallback_secret';
 
@@ -57,6 +59,27 @@ export const createEmployee = async (req: AuthRequest, res: Response) => {
 
         if (!firstName || !lastName || !email || !dateOfJoining) {
             return res.status(400).json({ error: 'Missing required fields' });
+        }
+
+        // Reference ownership guards: supplied refs caller ki company ke hi hone chahiye
+        // (roleId par system/dusri company ki role assign karna privilege escalation tha).
+        if (roleId) {
+            const role = await prisma.role.findUnique({ where: { id: roleId } });
+            if (!isAssignableRole(role, companyId, userIsPlatformAdmin(req.user))) {
+                return res.status(400).json({ error: 'Invalid role' });
+            }
+        }
+        if (departmentId) {
+            const dept = await prisma.department.findUnique({ where: { id: departmentId } });
+            if (!dept || dept.companyId !== companyId) return res.status(400).json({ error: 'Invalid department' });
+        }
+        if (positionId) {
+            const pos = await prisma.position.findUnique({ where: { id: positionId }, include: { department: true } });
+            if (!pos || pos.department?.companyId !== companyId) return res.status(400).json({ error: 'Invalid position' });
+        }
+        if (candidateId) {
+            const cand = await prisma.candidate.findUnique({ where: { id: candidateId } });
+            if (!cand || cand.companyId !== companyId) return res.status(400).json({ error: 'Invalid candidate' });
         }
 
         let finalEmployeeId = employeeId;
@@ -191,55 +214,12 @@ export const createEmployee = async (req: AuthRequest, res: Response) => {
                 return deptMatch && posMatch;
             });
 
-            // Create leave balance records for applicable leave types
-            if (applicableLeaveTypes.length > 0) {
-                // Check if employee is in probation
-                const isProbation = probationEndDate && new Date(probationEndDate) > new Date();
-
-                const balanceData = applicableLeaveTypes.map(leaveType => {
-                    let allocated = 0;
-
-                    // Priority 1: Use probation quota if employee is in probation AND quota > 0
-                    if (isProbation && leaveType.probationQuota > 0) {
-                        allocated = leaveType.probationQuota;
-                    }
-                    // Priority 2: Monthly accrual types start at 0
-                    else if (leaveType.accrualType === 'monthly') {
-                        allocated = 0; // Starts at 0, accrues monthly
-                    }
-                    // Priority 3: Yearly Upfront - Pro-Rata Calculation
-                    else {
-                        const joinDate = new Date(dateOfJoining);
-                        const joinYear = joinDate.getFullYear();
-
-                        if (joinYear > currentYear) {
-                            allocated = 0;
-                        } else {
-                            // If joined previous year, they get full quota for this year
-                            if (joinYear < currentYear) {
-                                allocated = leaveType.days;
-                            } else {
-                                // Joined THIS year - Pro Rata
-                                const joinMonth = joinDate.getMonth(); // 0 = Jan, 6 = July
-                                const remainingMonths = 12 - joinMonth;
-                                const proRata = (leaveType.days / 12) * remainingMonths;
-                                allocated = Math.round(proRata * 2) / 2; // Round to nearest 0.5
-                            }
-                        }
-                    }
-
-                    return {
-                        employeeId: employee.id,
-                        leaveTypeId: leaveType.id,
-                        year: currentYear,
-                        allocated,
-                        used: 0,
-                        carriedOver: 0
-                    };
-                });
-
-                await tx.employeeLeaveBalance.createMany({
-                    data: balanceData
+            // Create leave balance records for applicable leave types (C-12: ek canonical seeding)
+            for (const leaveType of applicableLeaveTypes) {
+                await seedLeaveBalance(tx, {
+                    employeeId: employee.id,
+                    leaveType,
+                    year: currentYear,
                 });
             }
 
@@ -307,6 +287,32 @@ export const updateEmployee = async (req: AuthRequest, res: Response) => {
             exitDate
         } = req.body;
 
+        // Company-scope guard: employee caller ki company ka hi hona chahiye,
+        // aur supplied refs (role/department/position) bhi usi company ke.
+        const callerCompanyId = req.user?.companyId;
+        if (!callerCompanyId) return res.status(400).json({ error: 'User does not belong to a company' });
+        const existingEmployee = await prisma.employee.findFirst({ where: { id, companyId: callerCompanyId } });
+        if (!existingEmployee) return res.status(404).json({ error: 'Employee not found' });
+
+        // probationEndDate future me set/re-set ho to probationProcessed reset karo taaki
+        // probation confirmation bonus dobara fire ho sake (path-dependence hatano).
+        const probationEnd = probationEndDate ? new Date(probationEndDate) : null;
+        const resetProbationProcessed = !!(probationEnd && probationEnd > new Date());
+        if (roleId) {
+            const role = await prisma.role.findUnique({ where: { id: roleId } });
+            if (!isAssignableRole(role, callerCompanyId, userIsPlatformAdmin(req.user))) {
+                return res.status(400).json({ error: 'Invalid role' });
+            }
+        }
+        if (departmentId) {
+            const dept = await prisma.department.findUnique({ where: { id: departmentId } });
+            if (!dept || dept.companyId !== callerCompanyId) return res.status(400).json({ error: 'Invalid department' });
+        }
+        if (positionId) {
+            const pos = await prisma.position.findUnique({ where: { id: positionId }, include: { department: true } });
+            if (!pos || pos.department?.companyId !== callerCompanyId) return res.status(400).json({ error: 'Invalid position' });
+        }
+
         const employee = await prisma.$transaction(async (tx) => {
             const emp = await tx.employee.update({
                 where: { id },
@@ -333,12 +339,21 @@ export const updateEmployee = async (req: AuthRequest, res: Response) => {
                     employmentType,
                     skills,
                     slackMemberId,
-                    probationEndDate: probationEndDate ? new Date(probationEndDate) : null,
+                    probationEndDate: probationEnd,
+                    ...(resetProbationProcessed ? { probationProcessed: false } : {}),
                     noticePeriodStartDate: noticePeriodStartDate ? new Date(noticePeriodStartDate) : null,
                     noticePeriodEndDate: noticePeriodEndDate ? new Date(noticePeriodEndDate) : null,
                     exitDate: exitDate ? new Date(exitDate) : null,
                 },
             });
+
+            // HRMS: department/position transfer par leave balances reconcile
+            // (naye applicable types seed, stale types retire).
+            const departmentChanged = departmentId !== undefined && departmentId !== existingEmployee.departmentId;
+            const positionChanged = positionId !== undefined && positionId !== existingEmployee.positionId;
+            if (departmentChanged || positionChanged) {
+                await reconcileLeaveBalancesForEmployee(tx, emp, new Date().getFullYear());
+            }
 
             let targetUserId = emp.userId;
 
@@ -540,73 +555,57 @@ export const getEmployees = async (req: AuthRequest, res: Response) => {
             }
         }
 
+        // HRMS: system-admin exclusion DB-side. Pehle in-memory filter page ko
+        // chhota kar deta tha aur `total` inflated rehta tha (galat totalPages).
+        if (!isSuperAdmin) {
+            whereClause.AND.push({
+                OR: [
+                    { userId: null },
+                    { user: { roles: { none: { role: { isSystem: true } } } } }
+                ]
+            });
+        }
+
         const page = req.query.page ? parseInt(req.query.page as string) : undefined;
         const limit = req.query.limit ? parseInt(req.query.limit as string) : undefined;
         const isPaginated = page !== undefined && limit !== undefined && !isNaN(page) && !isNaN(limit);
 
-        const skip = isPaginated ? (page - 1) * limit : undefined;
-        const take = isPaginated ? limit : undefined;
+        const safePage = isPaginated ? Math.max(1, page as number) : undefined;
+        const safeLimit = isPaginated ? Math.min(100, Math.max(1, limit as number)) : undefined;
+        const skip = isPaginated ? ((safePage as number) - 1) * (safeLimit as number) : undefined;
+        const take = isPaginated ? safeLimit : undefined;
 
-        // Query Employees WITHOUT user relation to avoid "Unknown field" error on stale clients
-        const employeesRaw = await prisma.employee.findMany({
+        // user relation ek hi query me include hota hai (manual join pagination nahi todta).
+        const employees = await prisma.employee.findMany({
             where: whereClause,
             include: {
                 department: true,
                 position: true,
-                // user: true -- REMOVED to prevent crash
+                user: {
+                    include: {
+                        roles: {
+                            include: { role: true }
+                        }
+                    }
+                },
             },
             orderBy: { createdAt: 'desc' },
             skip,
             take
         });
 
-        // Manual Join: Fetch Users
-        const userIds = employeesRaw
-            .map(e => e.userId)
-            .filter(id => id); // Filter nulls
-
-        let users: any[] = [];
-        if (userIds.length > 0) {
-            users = await prisma.user.findMany({
-                where: { id: { in: userIds as string[] } },
-                include: {
-                    roles: {
-                        include: {
-                            role: true
-                        }
-                    }
-                }
-            });
-        }
-
-        // Map Users to Employees
-        let employees = employeesRaw.map(emp => {
-            const user = users.find(u => u.id === emp.userId);
-            return { ...emp, user };
-        });
-
-        // In-Memory Filtering: Remove System Admins
-        if (!isSuperAdmin) {
-            employees = employees.filter(emp => {
-                // Keep if no user
-                if (!emp.user) return true;
-                // Keep if NO system roles
-                const hasSystemRole = emp.user.roles.some((r: any) => r.role?.isSystem);
-                return !hasSystemRole;
-            });
-        }
-
         const decryptedEmployees = employees.map(decryptEmployeePII);
 
         if (isPaginated) {
+            // Count bilkul usi where par jo findMany ne use kiya.
             const totalCount = await prisma.employee.count({ where: whereClause });
             res.json({
                 data: decryptedEmployees,
                 pagination: {
                     total: totalCount,
-                    page,
-                    limit,
-                    totalPages: Math.ceil(totalCount / limit)
+                    page: safePage,
+                    limit: safeLimit,
+                    totalPages: Math.ceil(totalCount / (safeLimit as number))
                 }
             });
         } else {

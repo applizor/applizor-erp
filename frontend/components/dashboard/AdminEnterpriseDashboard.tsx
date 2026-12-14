@@ -39,6 +39,7 @@ import {
 } from 'recharts';
 import api from '@/lib/api';
 import { useCurrency } from '@/context/CurrencyContext';
+import { useTheme } from '@/context/ThemeContext';
 import { DashboardSkeleton } from '@/components/skeletons/DashboardSkeleton';
 
 type Period = '6m' | '12m' | 'ytd';
@@ -160,6 +161,8 @@ function KpiCard({
 
 export default function AdminEnterpriseDashboard() {
   const { formatCurrency } = useCurrency();
+  const { theme } = useTheme();
+  const isGlass = theme !== 'default';
   const [loading, setLoading] = useState(true);
   const [period, setPeriod] = useState<Period>('6m');
   const [raw, setRaw] = useState<{
@@ -413,7 +416,7 @@ export default function AdminEnterpriseDashboard() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex bg-white border border-slate-200 rounded-lg p-0.5 shadow-sm">
+          <div className={`flex bg-white border border-slate-200 rounded-lg p-0.5 shadow-sm${isGlass ? ' glass-panel' : ''}`}>
             {([
               ['6m', '6 Months'],
               ['12m', '12 Months'],
@@ -432,10 +435,10 @@ export default function AdminEnterpriseDashboard() {
           </div>
           <button
             onClick={loadDashboardData}
-            className="bg-white border border-slate-200 p-2.5 rounded-lg hover:bg-slate-50 transition-colors shadow-sm"
+            className={`bg-white border border-slate-200 p-2.5 rounded-lg hover:bg-slate-50 transition-colors shadow-sm${isGlass ? ' glass-button' : ''}`}
             title="Refresh"
           >
-            <RefreshCw size={14} className="text-slate-400" />
+            <RefreshCw size={14} className={isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-slate-400'} />
           </button>
           <Link
             href="/accounting/reports/profit-loss"
@@ -544,7 +547,7 @@ export default function AdminEnterpriseDashboard() {
             {analytics.invoiceStatus.slice(0, 6).map((s) => (
               <div key={s.name} className="flex items-center justify-between text-[10px] font-bold">
                 <span className="flex items-center gap-2 uppercase tracking-wide text-slate-600">
-                  <span className="w-2 h-2 rounded-full" style={{ background: STATUS_COLORS[s.name] || CHART.slate }} />
+                  <span className="w-2 h-2 rounded-full" aria-hidden="true" style={{ background: STATUS_COLORS[s.name] || CHART.slate }} />
                   {s.name}
                 </span>
                 <span className="text-slate-900 font-black">{formatCurrency(s.value)}</span>
@@ -678,9 +681,9 @@ export default function AdminEnterpriseDashboard() {
           </div>
         </div>
 
-        <div className="xl:col-span-4 ent-card p-5 bg-slate-900 text-white relative overflow-hidden">
+        <div className={`xl:col-span-4 ent-card p-5 ${isGlass ? 'glass-panel' : 'bg-slate-900 text-white'} relative overflow-hidden`}>
           <div className="absolute top-0 right-0 w-40 h-40 bg-primary-500/20 rounded-full blur-3xl -translate-y-1/2 translate-x-1/3" />
-          <h2 className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-4 relative z-10">Workflow Accelerators</h2>
+          <h2 className={`text-[10px] font-black uppercase tracking-widest ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-slate-400'} mb-4 relative z-10`}>Workflow Accelerators</h2>
           <div className="space-y-2 relative z-10">
             {[
               { title: 'Onboard Client', href: '/clients/create', icon: Users },
@@ -692,13 +695,13 @@ export default function AdminEnterpriseDashboard() {
               <Link
                 key={a.href}
                 href={a.href}
-                className="flex items-center gap-3 p-2.5 rounded-lg hover:bg-white/5 transition-colors group"
+                className={`flex items-center gap-3 p-2.5 rounded-lg ${isGlass ? 'hover:bg-[color:var(--glass-highlight)]' : 'hover:bg-white/5'} transition-colors group`}
               >
-                <div className="p-2 rounded-md bg-white/10 text-primary-200 group-hover:bg-primary-600 group-hover:text-white transition-colors">
+                <div className={`p-2 rounded-md ${isGlass ? 'bg-[color:var(--glass-accent-soft)] text-[color:var(--glass-accent)]' : 'bg-white/10 text-primary-200'} group-hover:bg-primary-600 group-hover:text-white transition-colors`}>
                   <a.icon size={14} />
                 </div>
-                <span className="text-xs font-bold text-slate-200 group-hover:text-white flex-1">{a.title}</span>
-                <ChevronRight size={14} className="text-slate-600 group-hover:text-slate-300" />
+                <span className={`text-xs font-bold ${isGlass ? 'text-[color:var(--glass-text)] group-hover:text-[color:var(--glass-accent)]' : 'text-slate-200 group-hover:text-white'} flex-1`}>{a.title}</span>
+                <ChevronRight size={14} className={`${isGlass ? 'text-[color:var(--glass-text-muted)] group-hover:text-[color:var(--glass-accent)]' : 'text-slate-600 group-hover:text-slate-300'}`} />
               </Link>
             ))}
           </div>

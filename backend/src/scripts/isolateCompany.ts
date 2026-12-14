@@ -1,6 +1,5 @@
-import { PrismaClient } from '@prisma/client';
+import prisma from '../prisma/client';
 
-const prisma = new PrismaClient();
 const KEEP_COMPANY_ID = 'b81a0e3f-9301-43f7-a633-6db7e5fa54b0'; // Applizor Softech LLP
 
 async function main() {

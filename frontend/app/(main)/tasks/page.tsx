@@ -7,7 +7,6 @@ import api from '@/lib/api';
 import {
     Plus, LayoutGrid, Copy, Edit2, Trash2, Link as LinkIcon, Briefcase
 } from 'lucide-react';
-import TaskDetailModal from '@/components/tasks/TaskDetailModal';
 import { TaskFilterBar, DEFAULT_TASK_FILTERS, buildTaskDateQueryParams, TaskBoardFilters } from '@/components/tasks/TaskFilterBar';
 import { TaskExportButton } from '@/components/tasks/TaskExportButton';
 import { KanbanTaskCard, KanbanColumnEmpty, columnDroppableClass, createKanbanTaskCloneRenderer, KanbanCountBadge } from '@/components/tasks/KanbanTaskCard';
@@ -18,6 +17,18 @@ import { StrictModeDroppable } from '@/components/ui/StrictModeDroppable';
 import { useSocket } from '@/contexts/SocketContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { usePermission } from '@/hooks/usePermission';
+
+import dynamic from 'next/dynamic';
+
+// Heavy component — lazy-loaded client-side (bundle + first paint).
+const TaskDetailModal = dynamic(() => import('@/components/tasks/TaskDetailModal'), {
+  ssr: false,
+  loading: () => (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/20">
+      <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-primary-600" role="status" aria-label="Loading" />
+    </div>
+  ),
+});
 
 interface Task {
     id: string;
@@ -91,6 +102,9 @@ const COLUMNS = {
 };
 
 const PAGE_SIZE = 50;
+
+// Keyboard-accessible stage options for the per-card "move" control.
+const MOVE_OPTIONS = Object.entries(COLUMNS).map(([value, def]) => ({ value, label: def.title }));
 
 export default function GlobalTasksPage() {
     const [projects, setProjects] = useState<any[]>([]);
@@ -427,6 +441,27 @@ export default function GlobalTasksPage() {
         }
     }, [columns, calculatePosition, fetchAllColumns, toast, canUpdateTasks]);
 
+    // Keyboard alternative to dragging: move a task to another column via its
+    // per-card select. Same endpoint/payload as onDragEnd, position appended.
+    const handleMoveTask = useCallback(async (taskId: string, newStatus: string) => {
+        if (!canUpdateTasks) {
+            toast.error("You don't have permission to move this task");
+            return;
+        }
+        const destItems = (columns[newStatus] || []).filter((t) => t.id !== taskId) as Task[];
+        const newPosition = calculatePosition(destItems, destItems.length);
+        try {
+            await api.put(`/tasks/${taskId}`, { status: newStatus, position: newPosition });
+            toast.success('Task moved');
+            fetchAllColumns();
+        } catch (error: any) {
+            const status = error?.response?.status;
+            toast.error(status === 403
+                ? "You don't have permission to move this task"
+                : 'Failed to move task');
+        }
+    }, [columns, calculatePosition, canUpdateTasks, fetchAllColumns, toast]);
+
     const openTask = useCallback((taskId: string) => {
         setSelectedTaskId(taskId);
         setIsDetailOpen(true);
@@ -681,6 +716,8 @@ export default function GlobalTasksPage() {
                                                 onOpen={openTask}
                                                 onMenuToggle={handleMenuToggle}
                                                 onQuickLog={handleQuickLog}
+                                                moveOptions={MOVE_OPTIONS}
+                                                onMove={canUpdateTasks ? handleMoveTask : undefined}
                                             />
                                         ))}
 

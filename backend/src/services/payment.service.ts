@@ -34,6 +34,15 @@ if (process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_CLIENT_SECRET) {
   paypalClient = new paypal.core.PayPalHttpClient(env);
 }
 
+/** Constant-time string comparison for signatures (length check pehle). */
+function timingSafeEqualStrings(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
 export interface GatewayConfig {
   razorpayKeyId?: string;
   razorpayKeySecret?: string;
@@ -197,12 +206,27 @@ export class PaymentService {
 
   /**
    * CASHFREE: Verify Webhook Signature
+   * Fail-closed: secret missing/empty ya signature missing => false.
+   * rawBody gateway ke bheje hue exact bytes hain (JSON.stringify(req.body) nahi).
    */
-  verifyCashfreeSignature(timestamp: string, rawBody: string, signature: string, config?: GatewayConfig): boolean {
-    const secretKey = config?.cashfreeSecretKey || process.env.CASHFREE_SECRET_KEY || '';
-    const data = timestamp + rawBody;
+  verifyCashfreeSignature(timestamp: string, rawBody: string | Buffer, signature: string, config?: GatewayConfig): boolean {
+    const secretKey = config?.cashfreeSecretKey || process.env.CASHFREE_SECRET_KEY;
+    if (!secretKey || !signature || !timestamp || !rawBody) return false;
+    const body = Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : rawBody;
+    const data = timestamp + body;
     const genSignature = crypto.createHmac('sha256', secretKey).update(data).digest('base64');
-    return genSignature === signature;
+    return timingSafeEqualStrings(genSignature, signature);
+  }
+
+  /**
+   * RAZORPAY: Verify Webhook Signature (raw body par HMAC, fail-closed)
+   */
+  verifyRazorpayWebhookSignature(rawBody: string | Buffer, signature: string, config?: GatewayConfig): boolean {
+    const secretKey = config?.razorpayKeySecret || process.env.RAZORPAY_KEY_SECRET;
+    if (!secretKey || !signature || !rawBody) return false;
+    const body = Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : rawBody;
+    const expectedSignature = crypto.createHmac('sha256', secretKey).update(body).digest('hex');
+    return timingSafeEqualStrings(expectedSignature, signature);
   }
 
   /**

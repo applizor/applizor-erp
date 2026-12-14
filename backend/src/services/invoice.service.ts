@@ -3,6 +3,61 @@ import { Decimal } from '@prisma/client/runtime/library';
 import * as accountingService from './accounting.service';
 import { CurrencyService } from './currency.service';
 
+/**
+ * Error carrying an HTTP status so controllers can answer 400/404 instead of a
+ * generic 500 (e.g. quotation conversion gaps that are user-fixable).
+ */
+export class InvoiceServiceError extends Error {
+    statusCode: number;
+
+    constructor(message: string, statusCode = 400) {
+        super(message);
+        this.name = 'InvoiceServiceError';
+        this.statusCode = statusCode;
+    }
+}
+
+// Money is only ever handled as Decimal at 2 decimal places, rounded half-up.
+const round2 = (value: Decimal.Value): Decimal =>
+    new Decimal(value).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+
+interface TaxLine {
+    taxRateId: string | null;
+    name: string;
+    percentage: Decimal;
+    amount: Decimal;
+}
+
+/**
+ * Splits a 2dp tax total across tax lines proportionally to their percentage.
+ * Every line is rounded half-up and the rounding remainder is applied to the
+ * last line, so the sum of the lines always equals `taxTotal` exactly.
+ */
+const distributeTax = (
+    taxTotal: Decimal,
+    taxes: { taxRateId: string | null; name: string; percentage: Decimal.Value }[]
+): TaxLine[] => {
+    if (taxes.length === 0) return [];
+
+    const totalPercent = taxes.reduce((sum, t) => sum.plus(new Decimal(t.percentage)), new Decimal(0));
+    const lines: TaxLine[] = taxes.map(t => ({
+        taxRateId: t.taxRateId,
+        name: t.name,
+        percentage: new Decimal(t.percentage),
+        amount: totalPercent.gt(0)
+            ? round2(taxTotal.mul(t.percentage).div(totalPercent))
+            : round2(taxTotal.div(taxes.length)),
+    }));
+
+    const distributed = lines.reduce((sum, line) => sum.plus(line.amount), new Decimal(0));
+    const remainder = taxTotal.minus(distributed);
+    if (!remainder.isZero() && lines.length > 0) {
+        lines[lines.length - 1].amount = lines[lines.length - 1].amount.plus(remainder);
+    }
+
+    return lines;
+};
+
 export interface InvoiceItemInput {
     description: string;
     quantity: number;
@@ -42,8 +97,10 @@ export interface CreateInvoiceInput {
 export class InvoiceService {
     /**
      * Centralized sequence number generator for Invoices and Quotations.
-     * Guarantees unique, strictly increasing, race-condition-safe numbers.
-     * Evaluates max(InvoiceSequence.lastSeq, highestNumberInDB) + 1.
+     * The sequence row is claimed with an atomic upsert increment, so
+     * concurrent callers (inside or outside a transaction) always get
+     * distinct values. Pass the create transaction as `tx` to make the
+     * number claim and the document insert one atomic unit.
      */
     static async generateNextNumber(
         companyId: string,
@@ -52,21 +109,23 @@ export class InvoiceService {
         tx?: any
     ): Promise<string> {
         const db = tx || prisma;
+        const padLen = prefix === 'QUO' ? 4 : 5;
 
-        // 1. Fetch current InvoiceSequence record for company, prefix, year
-        const sequenceRecord = await db.invoiceSequence.findFirst({
+        // 1. Atomically claim the next sequence value (row lock + increment).
+        const sequence = await db.invoiceSequence.upsert({
             where: {
-                companyId,
-                prefix,
-                year
-            }
+                companyId_prefix_year: { companyId, prefix, year }
+            },
+            update: { lastSeq: { increment: 1 } },
+            create: { companyId, prefix, year, lastSeq: 1 }
         });
 
-        let currentSeq = sequenceRecord ? sequenceRecord.lastSeq : 0;
+        let candidateSeq: number = sequence.lastSeq;
 
-        // 2. Query highest numeric suffix in DB for this prefix and year
+        // 2. Self-heal: if the DB already holds a higher number (restore/import/
+        // manual data), continue after it so the sequence never duplicates one.
         const prefixYearPattern = `${prefix}-${year}-`;
-        
+
         let highestDbSeq = 0;
         if (prefix === 'QUO') {
             const maxQuotation = await db.quotation.findFirst({
@@ -102,12 +161,12 @@ export class InvoiceService {
             }
         }
 
-        // 3. Start candidate from max(currentSeq, highestDbSeq) + 1
-        let candidateSeq = Math.max(currentSeq, highestDbSeq) + 1;
-        const padLen = prefix === 'QUO' ? 4 : 5;
-        let candidateNumber = `${prefix}-${year}-${String(candidateSeq).padStart(padLen, '0')}`;
+        if (highestDbSeq >= candidateSeq) {
+            candidateSeq = highestDbSeq + 1;
+        }
 
-        // 4. Verification loop to prevent unique constraint collisions
+        // 3. Skip numbers that already exist (e.g. after a rolled-back retry).
+        let candidateNumber = `${prefix}-${year}-${String(candidateSeq).padStart(padLen, '0')}`;
         let attempts = 0;
         while (attempts < 1000) {
             let exists = false;
@@ -125,36 +184,107 @@ export class InvoiceService {
                 exists = !!existing;
             }
 
-            if (!exists) {
-                break;
-            }
+            if (!exists) break;
 
             candidateSeq++;
             candidateNumber = `${prefix}-${year}-${String(candidateSeq).padStart(padLen, '0')}`;
             attempts++;
         }
 
-        // 5. Atomic upsert to save the updated lastSeq
-        await db.invoiceSequence.upsert({
-            where: {
-                companyId_prefix_year: {
-                    companyId,
-                    prefix,
-                    year
-                }
-            },
-            update: {
-                lastSeq: candidateSeq
-            },
-            create: {
-                companyId,
-                prefix,
-                year,
-                lastSeq: candidateSeq
-            }
-        });
+        // 4. Persist the final value when self-heal/skip advanced past the claim.
+        if (candidateSeq > sequence.lastSeq) {
+            await db.invoiceSequence.update({
+                where: {
+                    companyId_prefix_year: { companyId, prefix, year }
+                },
+                data: { lastSeq: candidateSeq }
+            });
+        }
 
         return candidateNumber;
+    }
+
+    /**
+     * Computes 2dp-rounded line/header money for invoice items.
+     * - Tax-inclusive: taxable = round2(line value / (1 + Σtax%)), tax lines split
+     *   the rounded remainder, so taxable + Σtax lines == the line value exactly.
+     * - Tax-exclusive: taxable = round2(line value after item discount), tax lines
+     *   are rounded per rate and the header tax is their exact sum.
+     * - Snapshot taxes (quotation conversion / recurring clone) keep their stored
+     *   percentages and amounts instead of being repriced from live TaxRate rows.
+     */
+    private static computeTotals(
+        items: (InvoiceItemInput & { unit?: string; taxRateId?: string })[],
+        isTaxInclusive: boolean,
+        taxRates: { id: string; name: string; percentage: any }[]
+    ) {
+        let subtotal = new Decimal(0);
+        let totalTax = new Decimal(0);
+
+        const processedItems = items.map(item => {
+            const quantity = new Decimal(item.quantity || 0);
+            const rate = new Decimal(item.rate || 0);
+            const grossAmount = quantity.mul(rate);
+            const discountPercentage = new Decimal(item.discount || 0);
+            const itemDiscount = grossAmount.mul(discountPercentage).div(100);
+            const netAmount = grossAmount.minus(itemDiscount); // inclusive of tax when isTaxInclusive
+
+            const hasSnapshot = Array.isArray(item.explicitAppliedTaxes) && item.explicitAppliedTaxes.length > 0;
+
+            let taxLines: TaxLine[];
+            let taxableAmount: Decimal;
+            let itemTax: Decimal;
+
+            if (hasSnapshot) {
+                taxLines = item.explicitAppliedTaxes!.map(t => ({
+                    taxRateId: t.taxRateId ?? null,
+                    name: t.name || 'Tax',
+                    percentage: new Decimal(t.percentage || 0),
+                    amount: round2(t.amount || 0),
+                }));
+                const snapshotTax = taxLines.reduce((sum, line) => sum.plus(line.amount), new Decimal(0));
+                if (isTaxInclusive) {
+                    // The inclusive line value is authoritative: taxable is the remainder.
+                    taxableAmount = round2(netAmount).minus(snapshotTax);
+                    itemTax = snapshotTax;
+                } else {
+                    taxableAmount = round2(netAmount);
+                    itemTax = snapshotTax;
+                }
+            } else {
+                const taxes = (item.taxRateIds || [])
+                    .map(id => {
+                        const cfg = taxRates.find(t => t.id === id);
+                        return cfg
+                            ? { taxRateId: id, name: cfg.name || 'Tax', percentage: new Decimal(cfg.percentage || 0) }
+                            : null;
+                    })
+                    .filter((t): t is { taxRateId: string; name: string; percentage: Decimal } => !!t && t.percentage.gt(0));
+                const totalPercent = taxes.reduce((sum, t) => sum.plus(t.percentage), new Decimal(0));
+
+                if (isTaxInclusive && totalPercent.gt(0)) {
+                    taxableAmount = round2(netAmount.div(totalPercent.plus(100).div(100)));
+                    itemTax = round2(netAmount).minus(taxableAmount);
+                    taxLines = distributeTax(itemTax, taxes);
+                } else {
+                    taxableAmount = round2(netAmount);
+                    taxLines = distributeTax(round2(taxableAmount.mul(totalPercent).div(100)), taxes);
+                    itemTax = taxLines.reduce((sum, line) => sum.plus(line.amount), new Decimal(0));
+                }
+            }
+
+            subtotal = subtotal.plus(taxableAmount);
+            totalTax = totalTax.plus(itemTax);
+
+            return {
+                ...item,
+                discount: discountPercentage,
+                amount: taxableAmount, // taxable amount, net of item discount
+                appliedTaxes: taxLines
+            };
+        });
+
+        return { processedItems, subtotal, totalTax };
     }
 
     /**
@@ -169,11 +299,6 @@ export class InvoiceService {
         const invoiceDate = new Date(invoiceData.invoiceDate);
         const dueDate = new Date(invoiceData.dueDate);
 
-        // Calculate subtotal and total tax
-        let subtotal = 0;
-        let totalTax = 0;
-        let totalItemDiscount = 0;
-
         // Fetch tax rates only if needed (if explicit taxes are NOT provided)
         const taxRateIdsToFetch = items
             .filter(item => !item.explicitAppliedTaxes && item.taxRateIds)
@@ -181,101 +306,27 @@ export class InvoiceService {
 
         const taxRates = await prisma.taxRate.findMany({
             where: {
-                id: { in: taxRateIdsToFetch }
+                id: { in: taxRateIdsToFetch },
+                companyId: invoiceData.companyId,
+                isActive: true
             }
         });
+
+        const missingTaxRateIds = [...new Set(taxRateIdsToFetch)]
+            .filter(id => !taxRates.some(t => t.id === id));
+        if (missingTaxRateIds.length > 0) {
+            throw new Error(`Invalid or inactive tax rate(s): ${missingTaxRateIds.join(', ')}`);
+        }
 
         const isTaxInclusive = Boolean((invoiceData as any).isTaxInclusive);
+        const { processedItems, subtotal, totalTax } = InvoiceService.computeTotals(items, isTaxInclusive, taxRates);
 
-        const processedItems = items.map(item => {
-            const quantity = Number(item.quantity || 0);
-            const rate = Number(item.rate || 0);
-            const grossAmount = quantity * rate;
-            const discountPercentage = Number(item.discount || 0);
-            const itemDiscount = grossAmount * (discountPercentage / 100);
-            const netInclusive = grossAmount - itemDiscount;
+        const overallDiscount = round2(invoiceData.discount || 0);
+        const total = round2(subtotal.plus(totalTax).minus(overallDiscount));
 
-            // Calculate total tax percentage for inclusive calculations
-            let totalTaxPercent = 0;
-            if (item.explicitAppliedTaxes) {
-                totalTaxPercent = item.explicitAppliedTaxes.reduce((sum, t) => sum + Number(t.percentage || 0), 0);
-            } else {
-                (item.taxRateIds || []).forEach(taxId => {
-                    const taxConfig = taxRates.find(t => t.id === taxId);
-                    if (taxConfig) totalTaxPercent += Number(taxConfig.percentage || 0);
-                });
-            }
-
-            let taxableAmount = 0;
-            let itemTotalTax = 0;
-            let baseGross = 0;
-            let baseDiscount = 0;
-
-            if (isTaxInclusive && totalTaxPercent > 0) {
-                taxableAmount = netInclusive / (1 + totalTaxPercent / 100);
-                itemTotalTax = netInclusive - taxableAmount;
-                baseGross = grossAmount / (1 + totalTaxPercent / 100);
-                baseDiscount = baseGross * (discountPercentage / 100);
-            } else {
-                taxableAmount = grossAmount - itemDiscount;
-                baseGross = grossAmount;
-                baseDiscount = itemDiscount;
-            }
-
-            let appliedTaxes = [];
-
-            if (item.explicitAppliedTaxes) {
-                // strict conversion mode
-                appliedTaxes = item.explicitAppliedTaxes.map(t => {
-                    const percentage = new Decimal(t.percentage);
-                    const amountValue = taxableAmount * (Number(percentage) / 100);
-                    if (!isTaxInclusive) {
-                        itemTotalTax += amountValue;
-                    }
-                    return {
-                        taxRateId: t.taxRateId,
-                        name: t.name,
-                        percentage: percentage,
-                        amount: new Decimal(amountValue)
-                    };
-                });
-            } else {
-                // Standard look up mode
-                appliedTaxes = (item.taxRateIds || []).map(taxId => {
-                    const taxConfig = taxRates.find(t => t.id === taxId);
-                    const taxPercentage = taxConfig ? Number(taxConfig.percentage) : 0;
-                    const taxAmount = taxableAmount * (taxPercentage / 100);
-                    if (!isTaxInclusive) {
-                        itemTotalTax += taxAmount;
-                    }
-                    return {
-                        taxRateId: taxId,
-                        name: taxConfig?.name || 'Tax',
-                        percentage: new Decimal(taxPercentage),
-                        amount: new Decimal(taxAmount)
-                    };
-                });
-            }
-
-            subtotal += baseGross;
-            totalTax += itemTotalTax;
-            totalItemDiscount += baseDiscount;
-
-            return {
-                ...item,
-                discount: new Decimal(discountPercentage),
-                amount: new Decimal(taxableAmount), // Storing taxable amount (net of item discount)
-                appliedTaxes
-            };
-        });
-
-        const overallDiscount = Number(invoiceData.discount || 0);
-        const total = subtotal + totalTax - totalItemDiscount - overallDiscount;
-
-        // Generate Invoice Number using centralized sequence generator
+        // Invoice numbering happens inside the create transaction (atomic claim).
         const prefix = invoiceData.type === 'quotation' ? 'QTN' : 'INV';
         const currentYear = new Date().getFullYear();
-        const invoiceNumber = await InvoiceService.generateNextNumber(invoiceData.companyId, prefix as any, currentYear);
 
         // Check currency and calculate conversion
         let exchangeRate: Decimal | null = null;
@@ -286,7 +337,7 @@ export class InvoiceService {
                 select: { currency: true }
             });
             if (company && company.currency && company.currency.toUpperCase() !== invoiceData.currency.toUpperCase()) {
-                const rateInfo = await CurrencyService.convert(total, invoiceData.currency, company.currency, invoiceDate);
+                const rateInfo = await CurrencyService.convert(Number(total), invoiceData.currency, company.currency, invoiceDate);
                 exchangeRate = new Decimal(rateInfo.rate);
                 baseCurrencyAmount = new Decimal(rateInfo.convertedAmount);
             } else {
@@ -299,101 +350,118 @@ export class InvoiceService {
         const { projectId: _rawProjectId, ...restInvoiceData } = invoiceData as any;
         const cleanInvoiceData = _rawProjectId ? { ...restInvoiceData, projectId: _rawProjectId } : restInvoiceData;
 
-        try {
-            const result = await prisma.$transaction(async (tx) => {
-                const invoice = await tx.invoice.create({
-                    data: {
-                        ...cleanInvoiceData,
-                        invoiceDate, // Use explicitly parsed date
-                        dueDate,     // Use explicitly parsed date
-                        invoiceNumber,
-                        subtotal: new Decimal(subtotal),
-                        tax: new Decimal(totalTax),
-                        discount: new Decimal(overallDiscount),
-                        total: new Decimal(total),
-                        exchangeRate,
-                        baseCurrencyAmount,
-                        status: invoiceData.type === 'quotation' ? 'sent' : 'draft',
-                        isRecurring: invoiceData.isRecurring || false,
-                        recurringInterval: invoiceData.recurringInterval,
-                        recurringStartDate: invoiceData.recurringStartDate ? new Date(invoiceData.recurringStartDate) : undefined,
-                        recurringEndDate: invoiceData.recurringEndDate ? new Date(invoiceData.recurringEndDate) : undefined,
-                        recurringNextRun: invoiceData.recurringNextRun ? new Date(invoiceData.recurringNextRun) : (invoiceData.isRecurring ? new Date(invoiceData.recurringStartDate || Date.now()) : undefined),
-                        nextOccurrence: invoiceData.recurringNextRun ? new Date(invoiceData.recurringNextRun) : (invoiceData.isRecurring ? new Date(invoiceData.recurringStartDate || Date.now()) : undefined),
-                        recurringStatus: invoiceData.isRecurring ? 'active' : undefined,
-                        items: {
-                            create: processedItems.map(item => ({
-                                description: item.description,
-                                quantity: new Decimal(item.quantity),
-                                rate: new Decimal(item.rate),
-                                unit: item.unit,
-                                amount: item.amount,
-                                hsnSacCode: item.hsnSacCode,
-                                discount: item.discount,
-                                appliedTaxes: {
-                                    create: item.appliedTaxes.map(t => ({
-                                        taxRateId: t.taxRateId,
-                                        name: t.name,
-                                        percentage: t.percentage,
-                                        amount: t.amount
-                                    }))
-                                }
-                            }))
-                        }
-                    },
-                    include: {
-                        client: true,
-                        items: {
-                            include: {
-                                appliedTaxes: true
+        const executeCreate = () => prisma.$transaction(async (tx) => {
+            // Claim the number inside the same transaction as the insert, so the
+            // sequence increment and the invoice row commit (or roll back) together.
+            const invoiceNumber = await InvoiceService.generateNextNumber(
+                invoiceData.companyId,
+                prefix as any,
+                currentYear,
+                tx
+            );
+
+            const invoice = await tx.invoice.create({
+                data: {
+                    ...cleanInvoiceData,
+                    invoiceDate, // Use explicitly parsed date
+                    dueDate,     // Use explicitly parsed date
+                    invoiceNumber,
+                    subtotal,
+                    tax: totalTax,
+                    discount: overallDiscount,
+                    total,
+                    exchangeRate,
+                    baseCurrencyAmount,
+                    status: invoiceData.type === 'quotation' ? 'sent' : 'draft',
+                    isRecurring: invoiceData.isRecurring || false,
+                    recurringInterval: invoiceData.recurringInterval,
+                    recurringStartDate: invoiceData.recurringStartDate ? new Date(invoiceData.recurringStartDate) : undefined,
+                    recurringEndDate: invoiceData.recurringEndDate ? new Date(invoiceData.recurringEndDate) : undefined,
+                    recurringNextRun: invoiceData.recurringNextRun ? new Date(invoiceData.recurringNextRun) : (invoiceData.isRecurring ? new Date(invoiceData.recurringStartDate || Date.now()) : undefined),
+                    nextOccurrence: invoiceData.recurringNextRun ? new Date(invoiceData.recurringNextRun) : (invoiceData.isRecurring ? new Date(invoiceData.recurringStartDate || Date.now()) : undefined),
+                    recurringStatus: invoiceData.isRecurring ? 'active' : undefined,
+                    items: {
+                        create: processedItems.map(item => ({
+                            description: item.description,
+                            quantity: new Decimal(item.quantity),
+                            rate: new Decimal(item.rate),
+                            unit: item.unit,
+                            amount: item.amount,
+                            hsnSacCode: item.hsnSacCode,
+                            discount: item.discount,
+                            appliedTaxes: {
+                                create: item.appliedTaxes.map(t => ({
+                                    taxRateId: t.taxRateId,
+                                    name: t.name,
+                                    percentage: t.percentage,
+                                    amount: t.amount
+                                }))
                             }
+                        }))
+                    }
+                },
+                include: {
+                    client: true,
+                    items: {
+                        include: {
+                            appliedTaxes: true
                         }
                     }
-                });
-
-                // Log activity
-                await tx.auditLog.create({
-                    data: {
-                        companyId: invoiceData.companyId,
-                        action: 'CREATE',
-                        module: 'INVOICE',
-                        entityType: 'Invoice',
-                        entityId: invoice.id,
-                        details: `Created invoice ${invoiceNumber}`
-                    }
-                });
-
-                // Create Subscription Record if this is a new subscription
-                if (subscriptionDetails) {
-                    const subDetails = subscriptionDetails;
-                    await tx.subscription.create({
-                        data: {
-                            companyId: invoiceData.companyId,
-                            clientId: invoiceData.clientId,
-                            name: subDetails.name,
-                            plan: subDetails.name, // Legacy fallback
-                            planId: subDetails.planId,
-                            amount: new Decimal(total), // Use invoice total as subscription amount
-                            billingCycle: invoiceData.recurringInterval || 'monthly',
-                            startDate: invoiceData.recurringStartDate || new Date(),
-                            status: 'active',
-                            nextBillingDate: invoiceData.recurringNextRun
-                        }
-                    });
                 }
-
-                // Auto-post inside transaction for atomic safety
-                if (invoice.type !== 'quotation' && invoice.status === 'sent') {
-                    await accountingService.postInvoiceToLedger(invoice.id, invoice.companyId, tx);
-                }
-
-                return invoice;
             });
 
-            return result;
-        } catch (error) {
-            console.error('Create Invoice Transaction Failed:', error);
-            throw error;
+            // Log activity
+            await tx.auditLog.create({
+                data: {
+                    companyId: invoiceData.companyId,
+                    action: 'CREATE',
+                    module: 'INVOICE',
+                    entityType: 'Invoice',
+                    entityId: invoice.id,
+                    details: `Created invoice ${invoiceNumber}`
+                }
+            });
+
+            // Create Subscription Record if this is a new subscription
+            if (subscriptionDetails) {
+                const subDetails = subscriptionDetails;
+                await tx.subscription.create({
+                    data: {
+                        companyId: invoiceData.companyId,
+                        clientId: invoiceData.clientId,
+                        name: subDetails.name,
+                        plan: subDetails.name, // Legacy fallback
+                        planId: subDetails.planId,
+                        amount: new Decimal(total), // Use invoice total as subscription amount
+                        billingCycle: invoiceData.recurringInterval || 'monthly',
+                        startDate: invoiceData.recurringStartDate || new Date(),
+                        status: 'active',
+                        nextBillingDate: invoiceData.recurringNextRun
+                    }
+                });
+            }
+
+            // Auto-post inside transaction for atomic safety
+            if (invoice.type !== 'quotation' && invoice.status === 'sent') {
+                await accountingService.postInvoiceToLedger(invoice.id, invoice.companyId, tx);
+            }
+
+            return invoice;
+        });
+
+        // Retry on a unique-number collision (P2002): another writer took the
+        // number between our claim and insert. Max 3 attempts, then surface it.
+        const MAX_ATTEMPTS = 3;
+        for (let attempt = 1; ; attempt++) {
+            try {
+                return await executeCreate();
+            } catch (error: any) {
+                if (error?.code !== 'P2002' || attempt >= MAX_ATTEMPTS) {
+                    console.error('Create Invoice Transaction Failed:', error);
+                    throw error;
+                }
+                console.warn(`Invoice number collision (attempt ${attempt}/${MAX_ATTEMPTS}), retrying with the next number...`);
+            }
         }
     }
 
@@ -442,7 +510,7 @@ export class InvoiceService {
             });
 
             // Cleanup ledger
-            await accountingService.deleteLedgerPostings(invoice.invoiceNumber, tx);
+            await accountingService.deleteLedgerPostings(invoice.invoiceNumber, invoice.companyId, tx);
 
             return await tx.invoice.delete({
                 where: { id }
@@ -512,11 +580,11 @@ export class InvoiceService {
             });
             for (const payment of payments) {
                 const paymentRef = `PAY-${payment.id.slice(-6).toUpperCase()}`;
-                await accountingService.deleteLedgerPostings(paymentRef, tx);
+                await accountingService.deleteLedgerPostings(paymentRef, invoice.companyId, tx);
             }
 
             // Cleanup invoice ledger postings (Sales + GST entries)
-            await accountingService.deleteLedgerPostings(invoice.invoiceNumber, tx);
+            await accountingService.deleteLedgerPostings(invoice.invoiceNumber, invoice.companyId, tx);
 
             // Invoice number is NEVER reused — critical for GST compliance.
             // Cancelled invoices are removed from GST reports (ledger entries deleted)
@@ -567,6 +635,12 @@ export class InvoiceService {
 
             if (invoice.status === 'cancelled') {
                 throw new Error('Cannot record payment on a cancelled invoice');
+            }
+
+            // Overpay / non-positive guard: invoice balance se zyada payment Debtors corrupt karti hai
+            const remainingBalance = Number(invoice.total) - Number(invoice.paidAmount);
+            if (!Number.isFinite(amount) || amount <= 0 || amount > remainingBalance + 0.01) {
+                throw new Error('Payment amount exceeds invoice balance');
             }
 
             const newPaidAmount = Number(invoice.paidAmount) + amount;
@@ -659,15 +733,24 @@ export class InvoiceService {
                         description: item.description,
                         quantity: Number(item.quantity),
                         rate: Number(item.rate),
-                        taxRateIds: item.appliedTaxes.map(at => at.taxRateId),
                         hsnSacCode: item.hsnSacCode || undefined,
                         unit: item.unit || undefined,
-                        discount: Number(item.discount)
+                        discount: Number(item.discount),
+                        // Keep the original tax snapshot; never reprice from live TaxRate rows
+                        explicitAppliedTaxes: item.appliedTaxes.length > 0
+                            ? item.appliedTaxes.map(at => ({
+                                taxRateId: at.taxRateId,
+                                name: at.name,
+                                percentage: Number(at.percentage),
+                                amount: Number(at.amount),
+                            }))
+                            : undefined,
                     })),
                     currency: source.currency,
                     notes: source.notes || undefined,
                     terms: source.terms || undefined,
                     discount: Number(source.discount),
+                    isTaxInclusive: source.isTaxInclusive,
                     type: 'invoice'
                 });
 
@@ -704,7 +787,13 @@ export class InvoiceService {
     }
 
     /**
-     * Convert a quotation into a full invoice
+     * Convert a quotation into a full invoice.
+     * Single source of truth for both conversion endpoints:
+     * - preserves isTaxInclusive and the quotation's tax snapshot amounts,
+     * - falls back to legacy scalar tax (taxRateId / tax %) when no snapshot rows exist,
+     * - self-heals lead-only quotations via lead.convertedToClientId, otherwise a
+     *   clear 400 (never an FK 500),
+     * - idempotent: a converted quotation returns the same invoice on repeat calls.
      */
     static async convertQuotationToInvoice(quotationId: string, companyId: string) {
         const quotation = await prisma.quotation.findFirst({
@@ -719,59 +808,144 @@ export class InvoiceService {
         });
 
         if (!quotation) {
-            throw new Error('Quotation not found');
+            throw new InvoiceServiceError('Quotation not found', 404);
         }
 
-        // Return existing invoice if already converted
+        // Idempotency: one quotation converts to exactly one invoice.
         if (quotation.convertedToInvoiceId) {
-            const existingInvoice = await prisma.invoice.findUnique({
-                where: { id: quotation.convertedToInvoiceId }
+            const existingInvoice = await prisma.invoice.findFirst({
+                where: { id: quotation.convertedToInvoiceId, companyId }
             });
             if (existingInvoice) {
                 return existingInvoice;
             }
-            // If invoice was deleted, allow re-conversion
-            console.log(`[CONVERSION] Invoice ${quotation.convertedToInvoiceId} not found, allowing re-conversion for Quotation ${quotationId}`);
+            // Invoice was deleted → allow re-conversion.
         }
 
-        console.log(`[CONVERSION] Starting conversion for Quotation ${quotationId} with ${quotation.items.length} items`);
+        // Resolve the client: direct field, or self-heal from the converted lead.
+        let clientId = quotation.clientId;
+        if (!clientId && quotation.leadId) {
+            const lead = await prisma.lead.findFirst({ where: { id: quotation.leadId, companyId } });
+            if (lead?.convertedToClientId) {
+                clientId = lead.convertedToClientId;
+            }
+        }
+        if (!clientId) {
+            throw new InvoiceServiceError(
+                'Quotation has no client. Convert the linked lead to a client first.',
+                400
+            );
+        }
+
+        const client = await prisma.client.findFirst({ where: { id: clientId, companyId } });
+        if (!client) {
+            throw new InvoiceServiceError('Quotation client not found in this company', 400);
+        }
+        if (clientId !== quotation.clientId) {
+            // Self-heal so downstream screens see the resolved client.
+            await prisma.quotation.update({
+                where: { id: quotation.id },
+                data: { clientId }
+            });
+        }
+
+        // Legacy/tax-exclusive quotes may carry a stale overall discount.
+        let overallDiscount = new Decimal(quotation.discount || 0);
+        if (!quotation.isTaxInclusive) {
+            const totalItemDiscount = quotation.items.reduce((acc, item) => {
+                const gross = new Decimal(item.quantity).mul(item.unitPrice);
+                return acc.plus(gross.mul(item.discount || 0).div(100));
+            }, new Decimal(0));
+            const legacyCalcDiscount = new Decimal(quotation.subtotal)
+                .plus(quotation.tax)
+                .minus(totalItemDiscount)
+                .minus(quotation.total);
+            if (legacyCalcDiscount.gte(0) && legacyCalcDiscount.minus(overallDiscount).abs().gt(0.01)) {
+                overallDiscount = legacyCalcDiscount;
+            }
+        }
+
+        // Legacy scalar-tax items without appliedTaxes rows: match the stored % to a company rate.
+        const needsPercentMatch = quotation.items.filter(item =>
+            (item.appliedTaxes?.length || 0) === 0 && !item.taxRateId && Number(item.tax) > 0
+        );
+        const companyTaxRates = needsPercentMatch.length > 0
+            ? await prisma.taxRate.findMany({ where: { companyId, isActive: true } })
+            : [];
+
+        const items = quotation.items.map(item => {
+            const appliedTaxes = item.appliedTaxes || [];
+            const mapped: InvoiceItemInput & { unit?: string } = {
+                description: item.description,
+                quantity: Number(item.quantity),
+                rate: Number(item.unitPrice),
+                unit: item.unit || undefined,
+                discount: Number(item.discount || 0),
+                hsnSacCode: item.hsnSacCode || undefined,
+            };
+
+            if (appliedTaxes.length > 0) {
+                // Snapshot amounts are preserved verbatim (never recomputed from %).
+                mapped.explicitAppliedTaxes = appliedTaxes.map(t => ({
+                    taxRateId: t.taxRateId,
+                    name: t.name,
+                    percentage: Number(t.percentage),
+                    amount: Number(t.amount),
+                }));
+            } else if (item.taxRateId) {
+                mapped.taxRateIds = [item.taxRateId];
+            } else if (Number(item.tax) > 0) {
+                const match = companyTaxRates.find(r => Number(r.percentage) === Number(item.tax));
+                if (!match) {
+                    throw new InvoiceServiceError(
+                        `Quotation item "${item.description}" has ${Number(item.tax)}% tax but no matching TaxRate is configured`,
+                        400
+                    );
+                }
+                mapped.taxRateIds = [match.id];
+            }
+
+            return mapped;
+        });
 
         const invoice = await InvoiceService.createInvoice({
             companyId: quotation.companyId,
-            clientId: quotation.clientId || '', // Handle optional clientId
+            clientId,
             invoiceDate: new Date(),
             dueDate: new Date(Date.now() + 15 * 24 * 60 * 60 * 1000), // Default 15 days for converted
-            items: quotation.items.map(item => {
-                console.log(`[CONVERSION] Mapping item: ${item.description}, HSN: ${item.hsnSacCode}, UOM: ${item.unit}, Disc: ${item.discount}`);
-                return {
-                    description: item.description,
-                    quantity: Number(item.quantity),
-                    rate: Number(item.unitPrice),
-                    taxRateIds: item.appliedTaxes.map(at => at.taxRateId),
-                    unit: item.unit || undefined,
-                    discount: Number(item.discount || 0),
-                    hsnSacCode: item.hsnSacCode || undefined,
-                    explicitAppliedTaxes: item.appliedTaxes
-                };
-            }),
+            items,
             currency: quotation.currency,
             notes: quotation.notes || undefined,
             terms: quotation.paymentTerms || undefined, // Map paymentTerms to terms
-            discount: Number(quotation.discount),
+            discount: Math.max(0, Number(overallDiscount)),
+            isTaxInclusive: Boolean(quotation.isTaxInclusive),
             type: 'invoice'
         });
 
-        const existingQuotation = await prisma.quotation.findFirst({ where: { id: quotationId, companyId } });
-        if (!existingQuotation) throw new Error('Quotation not found');
-
-        await prisma.quotation.update({
-            where: { id: quotationId },
+        // Claim the conversion. If a concurrent request won the race, discard our
+        // duplicate draft and return the winner's invoice instead.
+        const claimed = await prisma.quotation.updateMany({
+            where: { id: quotationId, companyId, convertedToInvoiceId: null },
             data: {
                 status: 'accepted',
                 convertedToInvoiceId: invoice.id,
                 convertedAt: new Date()
             }
         });
+
+        if (claimed.count === 0) {
+            const current = await prisma.quotation.findFirst({
+                where: { id: quotationId, companyId },
+                select: { convertedToInvoiceId: true }
+            });
+            if (current?.convertedToInvoiceId && current.convertedToInvoiceId !== invoice.id) {
+                await prisma.invoice.deleteMany({ where: { id: invoice.id, status: 'draft' } });
+                const winner = await prisma.invoice.findFirst({
+                    where: { id: current.convertedToInvoiceId, companyId }
+                });
+                if (winner) return winner;
+            }
+        }
 
         return invoice;
     }
@@ -820,79 +994,40 @@ export class InvoiceService {
         const invoiceDate = new Date(invoiceData.invoiceDate);
         const dueDate = new Date(invoiceData.dueDate);
 
-        // Calculate subtotal and total tax
-        let subtotal = 0;
-        let totalTax = 0;
-        let totalItemDiscount = 0;
-
-        const taxRates = await prisma.taxRate.findMany({
-            where: {
-                id: { in: items.flatMap(item => item.taxRateIds || []) }
-            }
+        // Calculate subtotal and total tax (same 2dp pipeline as create)
+        const existingInvoice = await prisma.invoice.findUnique({
+            where: { id },
+            select: { isTaxInclusive: true, companyId: true }
         });
 
         const isTaxInclusive = invoiceData.isTaxInclusive !== undefined
             ? Boolean(invoiceData.isTaxInclusive)
-            : Boolean((await prisma.invoice.findUnique({ where: { id }, select: { isTaxInclusive: true } }))?.isTaxInclusive);
+            : Boolean(existingInvoice?.isTaxInclusive);
 
-        const processedItems = items.map(item => {
-            const grossAmount = Number(item.quantity) * Number(item.rate);
-            const discountPercentage = Number((item as any).discount || 0);
-            const itemDiscount = grossAmount * (discountPercentage / 100);
-            const netInclusive = grossAmount - itemDiscount;
+        const taxCompanyId = invoiceData.companyId || existingInvoice?.companyId;
+        if (!taxCompanyId) {
+            throw new Error('Company context is required to validate tax rates');
+        }
 
-            // Calculate total tax percentage for inclusive calculations
-            let totalTaxPercent = 0;
-            (item.taxRateIds || []).forEach(taxId => {
-                const taxConfig = taxRates.find(t => t.id === taxId);
-                if (taxConfig) totalTaxPercent += Number(taxConfig.percentage || 0);
-            });
-
-            let taxableAmount = 0;
-            let itemTotalTax = 0;
-            let baseGross = 0;
-            let baseDiscount = 0;
-
-            if (isTaxInclusive && totalTaxPercent > 0) {
-                taxableAmount = netInclusive / (1 + totalTaxPercent / 100);
-                itemTotalTax = netInclusive - taxableAmount;
-                baseGross = grossAmount / (1 + totalTaxPercent / 100);
-                baseDiscount = baseGross * (discountPercentage / 100);
-            } else {
-                taxableAmount = grossAmount - itemDiscount;
-                baseGross = grossAmount;
-                baseDiscount = itemDiscount;
+        const requestedTaxRateIds = items.flatMap(item => item.taxRateIds || []);
+        const taxRates = await prisma.taxRate.findMany({
+            where: {
+                id: { in: requestedTaxRateIds },
+                companyId: taxCompanyId,
+                isActive: true
             }
-
-            const appliedTaxes = (item.taxRateIds || []).map(taxId => {
-                const taxConfig = taxRates.find(t => t.id === taxId);
-                const taxPercentage = taxConfig ? Number(taxConfig.percentage) : 0;
-                const taxAmount = taxableAmount * (taxPercentage / 100);
-                if (!isTaxInclusive) {
-                    itemTotalTax += taxAmount;
-                }
-                return {
-                    taxRateId: taxId,
-                    name: taxConfig?.name || 'Tax',
-                    percentage: new Decimal(taxPercentage),
-                    amount: new Decimal(taxAmount)
-                };
-            });
-
-            subtotal += baseGross;
-            totalTax += itemTotalTax;
-            totalItemDiscount += baseDiscount;
-
-            return {
-                ...item,
-                discount: new Decimal(discountPercentage),
-                amount: new Decimal(taxableAmount),
-                appliedTaxes
-            };
         });
 
-        const overallDiscount = Number(invoiceData.discount || 0);
-        const total = subtotal + totalTax - totalItemDiscount - overallDiscount;
+        const missingTaxRateIds = [...new Set(requestedTaxRateIds)]
+            .filter(id => !taxRates.some(t => t.id === id));
+        if (missingTaxRateIds.length > 0) {
+            throw new Error(`Invalid or inactive tax rate(s): ${missingTaxRateIds.join(', ')}`);
+        }
+
+        const { processedItems, subtotal, totalTax } = InvoiceService.computeTotals(items, isTaxInclusive, taxRates);
+
+        const overallDiscount = round2(invoiceData.discount || 0);
+        const total = round2(subtotal.plus(totalTax).minus(overallDiscount));
 
         // Check currency and calculate conversion
         let exchangeRate: Decimal | null = null;
@@ -903,7 +1038,7 @@ export class InvoiceService {
                 select: { currency: true }
             });
             if (company && company.currency && company.currency.toUpperCase() !== invoiceData.currency.toUpperCase()) {
-                const rateInfo = await CurrencyService.convert(total, invoiceData.currency, company.currency, invoiceDate);
+                const rateInfo = await CurrencyService.convert(Number(total), invoiceData.currency, company.currency, invoiceDate);
                 exchangeRate = new Decimal(rateInfo.rate);
                 baseCurrencyAmount = new Decimal(rateInfo.convertedAmount);
             } else {
@@ -934,10 +1069,10 @@ export class InvoiceService {
                     isTaxInclusive,
                     invoiceDate,
                     dueDate,
-                    subtotal: new Decimal(subtotal),
-                    tax: new Decimal(totalTax),
-                    discount: new Decimal(overallDiscount), // Only store the overall/global discount
-                    total: new Decimal(total),
+                    subtotal,
+                    tax: totalTax,
+                    discount: overallDiscount, // Only store the overall/global discount
+                    total,
                     exchangeRate,
                     baseCurrencyAmount,
                     isRecurring: invoiceData.isRecurring || false,

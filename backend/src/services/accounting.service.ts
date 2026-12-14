@@ -82,9 +82,22 @@ export const createJournalEntry = async (
     // 0. Check Ledger Lock
     await checkLedgerLock(companyId, date);
 
+    // Validate lines (mirror updateJournalEntry guards)
+    if (lines.length < 2) {
+        throw new Error('Journal entry requires at least 2 lines');
+    }
+
     // Validate Total Debit == Total Credit
     const totalDebit = lines.reduce((sum, line) => sum + (line.debit || 0), 0);
     const totalCredit = lines.reduce((sum, line) => sum + (line.credit || 0), 0);
+
+    if (totalDebit <= 0) {
+        throw new Error('Entry must have a value > 0');
+    }
+
+    if (lines.some((line) => (line.debit || 0) < 0 || (line.credit || 0) < 0)) {
+        throw new Error('Journal line amounts cannot be negative');
+    }
 
     // Float precision check
     if (Math.abs(totalDebit - totalCredit) > 0.01) {
@@ -92,6 +105,15 @@ export const createJournalEntry = async (
     }
 
     const execute = async (tx: any) => {
+        // Validate accounts belong to company
+        const uniqueAccountIds = [...new Set(lines.map((line) => line.accountId))];
+        const accounts = await tx.ledgerAccount.findMany({
+            where: { companyId, id: { in: uniqueAccountIds } }
+        });
+        if (accounts.length !== uniqueAccountIds.length) {
+            throw new Error('One or more accounts are invalid for this company');
+        }
+
         // 1. Create Header
         const entry = await tx.journalEntry.create({
             data: {
@@ -224,7 +246,7 @@ export const getGeneralLedger = async (companyId: string, accountId: string, sta
 
 const SYSTEM_REF_PREFIXES = ['INV-', 'QTN-', 'PAY-', 'PAYROLL-', 'CN-', 'DN-', 'CRN-', 'DBN-'];
 
-const isSystemLinkedReference = (reference?: string | null) => {
+export const isSystemLinkedReference = (reference?: string | null) => {
     if (!reference) return false;
     const ref = reference.trim().toUpperCase();
     return SYSTEM_REF_PREFIXES.some(prefix => ref.startsWith(prefix));
@@ -406,6 +428,14 @@ export const updateJournalEntry = async (
                     `Cannot edit system-linked entry (${entry.reference}). Update the source invoice/payment/payroll instead so ledgers stay in sync.`
                 );
             }
+        }
+
+        if (
+            data.reference !== undefined &&
+            data.reference !== entry.reference &&
+            isSystemLinkedReference(data.reference)
+        ) {
+            throw new Error('Cannot change reference to a system-generated reference');
         }
 
         const reconciledCount = entry.lines.filter(l => l.reconciledAt).length;
@@ -860,11 +890,12 @@ export const getProfitAndLoss = async (companyId: string, startDate?: Date, endD
 /**
  * Deletes all journal entries and lines for a specific reference
  */
-export const deleteLedgerPostings = async (reference: string, prismaTx?: any) => {
+export const deleteLedgerPostings = async (reference: string, companyId?: string, prismaTx?: any) => {
+    const scopedWhere: any = { reference, ...(companyId ? { companyId } : {}) };
     const execute = async (tx: any) => {
-        // 1. Find all entries for this reference
+        // 1. Find all entries for this reference (company-scoped when provided)
         const entries = await tx.journalEntry.findMany({
-            where: { reference },
+            where: scopedWhere,
             include: { lines: { include: { account: true } } }
         });
 
@@ -873,8 +904,9 @@ export const deleteLedgerPostings = async (reference: string, prismaTx?: any) =>
             await checkLedgerLock(entry.companyId, entry.date);
         }
 
-        // 2. Revert balances for all lines
+        // 2. Revert balances for posted entries only (drafts never applied balances)
         for (const entry of entries) {
+            if (entry.status !== 'posted') continue;
             for (const line of entry.lines) {
                 const account = line.account;
                 let balanceChange = 0;
@@ -916,7 +948,7 @@ export const deleteLedgerPostings = async (reference: string, prismaTx?: any) =>
 
         // 4. Delete headers (lines will cascade if setup, or we delete explicitly)
         return await tx.journalEntry.deleteMany({
-            where: { reference }
+            where: scopedWhere
         });
     };
 
@@ -1013,7 +1045,7 @@ export const postInvoiceToLedger = async (invoiceId: string, companyId?: string,
 
     // Integrity: Delete any previous postings for this invoice to handle UPDATES
     // If it transitions to 'draft', 'canceled', or 'voided', this cleans up any old postings.
-    await deleteLedgerPostings(reference, tx);
+    await deleteLedgerPostings(reference, companyId ?? invoice.companyId, tx);
 
     // Sync Logic: Only 'sent', 'paid', or 'partial' invoices should have ledger entries.
     if (!['sent', 'paid', 'partial'].includes(invoice.status)) return;
@@ -1068,13 +1100,27 @@ export const postInvoiceToLedger = async (invoiceId: string, companyId?: string,
         });
     }
 
-    // 4. Debit Discount Allowed if applicable (To Balance: Total + Discount = Subtotal + Tax)
-    // We calculate it dynamically to handle rounding and item-level vs global discounts
-    const discountAmount = Math.max(0, (Number(invoice.subtotal) + totalTaxRecorded) - Number(invoice.total));
-    if (discountAmount > 0.009) { // Using slightly lower threshold for float precision
+    // 4. Discount line: only the invoice's own overall discount may be booked here.
+    // Any other residual is a billing error, not a discount expense.
+    const residual = new Decimal(Number(invoice.subtotal) + totalTaxRecorded - Number(invoice.total))
+        .toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+    const invoiceDiscount = new Decimal(Number(invoice.discount || 0))
+        .toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+
+    if (residual.lt(-0.01)) {
+        throw new Error(
+            `Invoice totals inconsistent: subtotal ${Number(invoice.subtotal)} + tax ${totalTaxRecorded} - total ${Number(invoice.total)} = ${residual} (discount ${invoiceDiscount})`
+        );
+    }
+    if (residual.minus(invoiceDiscount).abs().gt(0.01)) {
+        throw new Error(
+            `Invoice totals inconsistent: residual ${residual} does not match invoice discount ${invoiceDiscount}`
+        );
+    }
+    if (residual.gt(0)) {
         lines.push({
             accountId: discountAcc.id,
-            debit: discountAmount
+            debit: Number(residual)
         });
     }
 
@@ -1109,7 +1155,7 @@ export const postPaymentToLedger = async (paymentId: string, companyId?: string,
     const reference = `PAY-${payment.id.slice(-6).toUpperCase()}`;
 
     // Integrity: Delete any previous postings for this payment
-    await deleteLedgerPostings(reference, tx);
+    await deleteLedgerPostings(reference, companyId ?? payment.invoice.companyId, tx);
 
     // Resolve accounts
     const ownerCompanyId = payment.invoice.companyId;

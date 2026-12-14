@@ -1,12 +1,14 @@
 import { Response } from 'express';
 import { AuthRequest } from '../middleware/auth';
-import { PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
+import { PermissionService } from '../services/permission.service';
+import prisma from '../prisma/client';
 
 // Schedule Interview
 export const scheduleInterview = async (req: AuthRequest, res: Response) => {
     try {
+        if (!PermissionService.hasBasicPermission(req.user, 'Recruitment', 'create')) {
+            return res.status(403).json({ error: 'Access denied: No create rights for Recruitment' });
+        }
         const { candidateId, round, type, scheduledAt, interviewer, meetingLink } = req.body;
 
         // Verify candidate belongs to user's company
@@ -59,8 +61,16 @@ export const scheduleInterview = async (req: AuthRequest, res: Response) => {
 
 export const rescheduleInterview = async (req: AuthRequest, res: Response) => {
     try {
+        if (!PermissionService.hasBasicPermission(req.user, 'Recruitment', 'update')) {
+            return res.status(403).json({ error: 'Access denied: No update rights for Recruitment' });
+        }
         const { id } = req.params;
         const { scheduledAt, interviewer, type, round, meetingLink } = req.body;
+
+        const existing = await prisma.interview.findFirst({
+            where: { id, candidate: { companyId: req.user!.companyId } }
+        });
+        if (!existing) return res.status(404).json({ error: 'Interview not found' });
 
         const interview = await prisma.interview.update({
             where: { id },
@@ -98,6 +108,9 @@ export const rescheduleInterview = async (req: AuthRequest, res: Response) => {
 // Get Interviews for a Candidate
 export const getCandidateInterviews = async (req: AuthRequest, res: Response) => {
     try {
+        if (!PermissionService.hasBasicPermission(req.user, 'Recruitment', 'read')) {
+            return res.status(403).json({ error: 'Access denied: No read rights for Recruitment' });
+        }
         const { candidateId } = req.params;
 
         const interviews = await prisma.interview.findMany({
@@ -117,9 +130,12 @@ export const getCandidateInterviews = async (req: AuthRequest, res: Response) =>
 // Get Single Interview by ID
 export const getInterviewById = async (req: AuthRequest, res: Response) => {
     try {
+        if (!PermissionService.hasBasicPermission(req.user, 'Recruitment', 'read')) {
+            return res.status(403).json({ error: 'Access denied: No read rights for Recruitment' });
+        }
         const { id } = req.params;
-        const interview = await prisma.interview.findUnique({
-            where: { id },
+        const interview = await prisma.interview.findFirst({
+            where: { id, candidate: { companyId: req.user!.companyId } },
             include: {
                 candidate: {
                     select: {
@@ -169,6 +185,9 @@ export const getAllInterviews = async (req: AuthRequest, res: Response) => {
 
         const user = await prisma.user.findUnique({ where: { id: userId } });
         if (!user?.companyId) return res.status(400).json({ error: 'User/Company not found' });
+        if (!PermissionService.hasBasicPermission(req.user, 'Recruitment', 'read')) {
+            return res.status(403).json({ error: 'Access denied: No read rights for Recruitment' });
+        }
 
         const interviews = await prisma.interview.findMany({
             where: {
@@ -198,6 +217,9 @@ export const getAllInterviews = async (req: AuthRequest, res: Response) => {
 // Update Interview Feedback & Scorecard
 export const updateFeedback = async (req: AuthRequest, res: Response) => {
     try {
+        if (!PermissionService.hasBasicPermission(req.user, 'Recruitment', 'update')) {
+            return res.status(403).json({ error: 'Access denied: No update rights for Recruitment' });
+        }
         const { id } = req.params;
         const { feedback, rating, status, scorecard } = req.body;
 
@@ -254,7 +276,14 @@ export const updateFeedback = async (req: AuthRequest, res: Response) => {
 // Get Interview Scorecard
 export const getScorecard = async (req: AuthRequest, res: Response) => {
     try {
+        if (!PermissionService.hasBasicPermission(req.user, 'Recruitment', 'read')) {
+            return res.status(403).json({ error: 'Access denied: No read rights for Recruitment' });
+        }
         const { id } = req.params;
+        const interviewCheck = await prisma.interview.findFirst({
+            where: { id, candidate: { companyId: req.user!.companyId } }
+        });
+        if (!interviewCheck) return res.status(404).json({ error: 'Interview not found' });
         const scorecard = await prisma.interviewScorecard.findUnique({
             where: { interviewId: id }
         });
@@ -268,6 +297,9 @@ export const getScorecard = async (req: AuthRequest, res: Response) => {
 // Save Interview Scorecard (Frontend compatible)
 export const saveScorecard = async (req: AuthRequest, res: Response) => {
     try {
+        if (!PermissionService.hasBasicPermission(req.user, 'Recruitment', 'update')) {
+            return res.status(403).json({ error: 'Access denied: No update rights for Recruitment' });
+        }
         const { id } = req.params;
         const { ratings, comments, recommendation } = req.body;
 
@@ -325,6 +357,9 @@ export const saveScorecard = async (req: AuthRequest, res: Response) => {
 // Cancel Interview
 export const cancelInterview = async (req: AuthRequest, res: Response) => {
     try {
+        if (!PermissionService.hasBasicPermission(req.user, 'Recruitment', 'update')) {
+            return res.status(403).json({ error: 'Access denied: No update rights for Recruitment' });
+        }
         const { id } = req.params;
 
         const existingInterview = await prisma.interview.findFirst({

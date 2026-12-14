@@ -65,6 +65,21 @@ export const apiLimiter = rateLimit({
 });
 
 /**
+ * Strict IP-based limiter for the public candidate application endpoint.
+ * 10 applications / 10 min per IP, in-memory. Har environment me strict (spam surface).
+ */
+export const publicCandidateLimiter = rateLimit({
+    windowMs: 10 * 60 * 1000,
+    max: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        success: false,
+        error: 'Too many applications from this IP. Please try again later.'
+    }
+});
+
+/**
  * Strict IP-based limiter for authentication endpoints.
  * Production: 30 attempts / 15min per IP.
  */

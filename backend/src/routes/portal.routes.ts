@@ -22,11 +22,12 @@ import {
 } from '../controllers/portal.controller';
 import { uploadEditorAsset } from '../controllers/upload.controller';
 import { authenticateClient } from '../middleware/client.auth';
+import { authLimiter } from '../middleware/rateLimiter';
 
 const router = express.Router();
 
 // Public routes
-router.post('/login', login);
+router.post('/login', authLimiter, login);
 
 // Protected routes
 router.get('/dashboard', authenticateClient, getDashboardSummary);

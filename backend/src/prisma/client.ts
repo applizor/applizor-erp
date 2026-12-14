@@ -2,7 +2,7 @@ import { PrismaClient, Prisma } from '@prisma/client';
 import { companyContextStore } from '../utils/context';
 
 const basePrisma = new PrismaClient({
-  log: ['query', 'info', 'warn', 'error'],
+  log: process.env.NODE_ENV === 'production' ? ['warn', 'error'] : ['query', 'info', 'warn', 'error'],
 });
 
 // Dynamic Detection of Tenant-Scoped Models (those containing a companyId field)
@@ -143,7 +143,7 @@ const prisma = basePrisma.$extends({
               let changes: any = null;
               if (args.data) {
                 const dataCopy = JSON.parse(JSON.stringify(args.data));
-                const sensitiveFields = ['password', 'token', 'resetToken', 'tokenExpiry', 'resetTokenExpiry'];
+                const sensitiveFields = ['password', 'token', 'resetToken', 'tokenExpiry', 'resetTokenExpiry', 'emailConfig', 'paymentConfig', 'storageConfig', 'ssoConfig'];
                 for (const field of sensitiveFields) {
                   if (field in dataCopy) {
                     dataCopy[field] = '[REDACTED]';

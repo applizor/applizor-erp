@@ -13,6 +13,7 @@ import { clientsApi } from '@/lib/api/clients';
 import { usePermission } from '@/hooks/usePermission';
 import AccessDenied from '@/components/AccessDenied';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { useTheme } from '@/context/ThemeContext';
 
 
 
@@ -68,6 +69,8 @@ type ClientFormData = z.infer<typeof clientSchema>;
 export default function CreateClientPage() {
     const toast = useToast();
     const router = useRouter();
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
     const { can, user } = usePermission();
     const [loading, setLoading] = useState(false);
     const [errors, setErrors] = useState<Partial<Record<keyof ClientFormData, string>>>({});
@@ -285,7 +288,7 @@ export default function CreateClientPage() {
 
             <form onSubmit={handleSubmit} className="space-y-10">
                 {/* Account Details Section */}
-                <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className={`bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden${isGlass ? ' glass-card' : ''}`}>
                     <div className="px-6 py-4 bg-slate-50 border-b border-slate-200">
                         <h2 className="text-sm font-black text-slate-800 uppercase tracking-widest">Account Details</h2>
                     </div>
@@ -483,7 +486,7 @@ export default function CreateClientPage() {
                 </div>
 
                 {/* Company Details Section */}
-                <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className={`bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden${isGlass ? ' glass-card' : ''}`}>
                     <div className="px-6 py-4 bg-slate-50 border-b border-slate-200">
                         <h2 className="text-sm font-black text-slate-800 uppercase tracking-widest">Company Details</h2>
                     </div>

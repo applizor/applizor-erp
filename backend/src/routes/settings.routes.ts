@@ -1,5 +1,5 @@
 import express from 'express';
-import { authenticate } from '../middleware/auth';
+import { authenticate, checkPermission } from '../middleware/auth';
 import {
     getTaxRates,
     createTaxRate,
@@ -28,36 +28,38 @@ const router = express.Router();
 router.use(authenticate);
 
 // Tax Rates
+// Read guard nahi: invoice/quotation forms bhi inhe call karte hain (non-admin sales roles ko Company.read ke bina dropdowns khaali milte).
 router.get('/taxes', getTaxRates);
-router.post('/taxes', createTaxRate);
-router.put('/taxes/:id', updateTaxRate);
-router.delete('/taxes/:id', deleteTaxRate);
+router.post('/taxes', checkPermission('Company', 'update'), createTaxRate);
+router.put('/taxes/:id', checkPermission('Company', 'update'), updateTaxRate);
+router.delete('/taxes/:id', checkPermission('Company', 'update'), deleteTaxRate);
 
 // Unit Types
+// Read guard nahi: invoice/quotation forms bhi inhe call karte hain (upar wahi reason).
 router.get('/units', getUnitTypes);
-router.post('/units', createUnitType);
-router.put('/units/:id', updateUnitType);
-router.delete('/units/:id', deleteUnitType);
+router.post('/units', checkPermission('Company', 'update'), createUnitType);
+router.put('/units/:id', checkPermission('Company', 'update'), updateUnitType);
+router.delete('/units/:id', checkPermission('Company', 'update'), deleteUnitType);
 
 // Email Configuration
-router.get('/email', getEmailConfig);
-router.post('/email', saveEmailConfig);
-router.post('/email/test', testEmailConfig);
+router.get('/email', checkPermission('Company', 'read'), getEmailConfig);
+router.post('/email', checkPermission('Company', 'update'), saveEmailConfig);
+router.post('/email/test', checkPermission('Company', 'update'), testEmailConfig);
 
 // Email Audit Logs
-router.get('/email/logs', getEmailLogs);
-router.post('/email/logs/:id/retry', retryEmail);
+router.get('/email/logs', checkPermission('Company', 'read'), getEmailLogs);
+router.post('/email/logs/:id/retry', checkPermission('Company', 'update'), retryEmail);
 
 // Payment Configuration (gated by whiteLabel feature)
-router.get('/payments', requireFeature('whiteLabel'), getPaymentConfig);
-router.post('/payments', requireFeature('whiteLabel'), savePaymentConfig);
+router.get('/payments', requireFeature('whiteLabel'), checkPermission('Company', 'read'), getPaymentConfig);
+router.post('/payments', requireFeature('whiteLabel'), checkPermission('Company', 'update'), savePaymentConfig);
 
 // Plan Features (for frontend to know what's enabled)
-router.get('/plan-features', getPlanFeatures);
+router.get('/plan-features', checkPermission('Company', 'read'), getPlanFeatures);
 
 // Storage Configuration
-router.get('/storage', getStorageConfig);
-router.post('/storage', saveStorageConfig);
-router.post('/storage/test', testStorageConfig);
+router.get('/storage', checkPermission('Company', 'read'), getStorageConfig);
+router.post('/storage', checkPermission('Company', 'update'), saveStorageConfig);
+router.post('/storage/test', checkPermission('Company', 'update'), testStorageConfig);
 
 export default router;

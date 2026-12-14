@@ -5,6 +5,7 @@ import React from 'react';
 import { Dialog } from './Dialog';
 import { AlertTriangle, CheckCircle, Info } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { useTheme } from '@/context/ThemeContext';
 
 interface ConfirmDialogProps {
     isOpen: boolean;
@@ -29,13 +30,18 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
     cancelText = 'Cancel',
     isLoading = false
 }) => {
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
 
     const getIcon = () => {
+        const shell = (light: string) =>
+            `p-3 rounded-full ${isGlass ? 'bg-[color:var(--glass-accent-soft)] text-[color:var(--glass-accent)]' : light}`;
+
         switch (type) {
-            case 'danger': return <div className="p-3 bg-red-100 rounded-full text-red-600"><AlertTriangle size={24} /></div>;
-            case 'warning': return <div className="p-3 bg-amber-100 rounded-full text-amber-600"><AlertTriangle size={24} /></div>;
-            case 'success': return <div className="p-3 bg-green-100 rounded-full text-green-600"><CheckCircle size={24} /></div>;
-            default: return <div className="p-3 bg-blue-100 rounded-full text-blue-600"><Info size={24} /></div>;
+            case 'danger': return <div className={shell('bg-red-100 text-red-600')}><AlertTriangle size={24} /></div>;
+            case 'warning': return <div className={shell('bg-amber-100 text-amber-600')}><AlertTriangle size={24} /></div>;
+            case 'success': return <div className={shell('bg-green-100 text-green-600')}><CheckCircle size={24} /></div>;
+            default: return <div className={shell('bg-blue-100 text-blue-600')}><Info size={24} /></div>;
         }
     };
 
@@ -54,7 +60,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
                 {getIcon()}
 
                 <div className="space-y-2">
-                    <p className="text-gray-600 leading-relaxed">
+                    <p className={`${isGlass ? 'text-[color:var(--glass-text)]' : 'text-gray-600'} leading-relaxed`}>
                         {message}
                     </p>
                 </div>

@@ -16,8 +16,8 @@ export const logAction = async (
 ) => {
     try {
         const userId = req.userId || req.user?.id || req.user?.userId;
-        // We try to get companyId from user if possible, or from req
-        let companyId = req.companyId;
+        // Try to get companyId from user if possible, or from req
+        let companyId = req.companyId || req.user?.companyId;
 
         if (!companyId && userId) {
             // Optimistic: we might not want to fetch user every time, but for accuracy we should

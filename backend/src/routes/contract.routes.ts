@@ -14,7 +14,7 @@ router.get('/:id', authenticate, checkPermission('Contract', 'read'), ContractCo
 router.post('/:id/sign-company', authenticate, checkPermission('Contract', 'update'), ContractController.signContractByCompany);
 router.put('/:id', authenticate, checkPermission('Contract', 'update'), ContractController.updateContract);
 router.delete('/:id', authenticate, checkPermission('Contract', 'delete'), ContractController.deleteContract);
-router.get('/:id/pdf', ContractController.downloadContractPDF); // Public/Token protected in real app, basic for now
+router.get('/:id/pdf', authenticate, ContractController.downloadContractPDF); // Staff auth required (pehle public tha)
 
 // Portal Routes (Client Access)
 // These should ideally be mounted under /portal/contracts or handled via separate router file if prefix differs

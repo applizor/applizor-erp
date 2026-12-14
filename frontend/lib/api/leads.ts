@@ -44,7 +44,7 @@ export const leadsApi = {
   },
 
   convertToClient: async (id: string) => {
-    const response = await api.post(`/leads/${id}/convert`);
+    const response = await api.post(`/leads/${id}/convert-to-client`);
     return response.data;
   },
 

@@ -4,6 +4,8 @@ import { useState, useEffect } from 'react';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import AccessDenied from '@/components/AccessDenied';
+import { useSuperAdminAccess } from '@/hooks/useSuperAdminAccess';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Building2, Users, CreditCard, Shield, FileText, ArrowRight } from 'lucide-react';
 import Link from 'next/link';
@@ -41,8 +43,10 @@ export default function SuperAdminDashboard() {
   const [stats, setStats] = useState<PlatformStats | null>(null);
   const [loading, setLoading] = useState(true);
   const toast = useToast();
+  const hasAccess = useSuperAdminAccess();
 
   useEffect(() => {
+    if (!hasAccess) return;
     const fetchStats = async () => {
       try {
         setLoading(true);
@@ -56,7 +60,11 @@ export default function SuperAdminDashboard() {
       }
     };
     fetchStats();
-  }, []);
+  }, [hasAccess]);
+
+  if (!hasAccess) {
+    return <AccessDenied />;
+  }
 
   if (loading) {
     return (

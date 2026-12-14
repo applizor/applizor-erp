@@ -285,6 +285,7 @@ model Client {
   @@index([email])
   @@index([status])
   @@index([categoryId])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "Client_name_trgm_idx")
 }
 
 model ClientCategory {
@@ -353,6 +354,7 @@ model Lead {
   @@index([assignedTo])
   @@index([createdBy])
   @@index([nextFollowUpAt])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "Lead_name_trgm_idx")
 }
 
 model LeadActivity {
@@ -444,6 +446,8 @@ model Quotation {
   @@index([leadId])
   @@index([clientId])
   @@index([status])
+  @@index([status, nextReminderAt])
+  @@index([status, validUntil])
 }
 
 model QuotationItem {
@@ -569,6 +573,7 @@ model Project {
   @@index([status])
   @@index([createdAt])
   @@index([startDate])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "Project_name_trgm_idx")
 }
 
 model AutomationRule {
@@ -672,6 +677,10 @@ model Task {
   @@index([type])
   @@index([createdById])
   @@index([createdClientId])
+  @@index([projectId, status])
+  @@index([projectId, assignedToId])
+  @@index([status, updatedAt])
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "Task_title_trgm_idx")
 }
 
 model TaskComment {
@@ -744,6 +753,7 @@ model Notification {
   @@index([userId])
   @@index([companyId])
   @@index([userId, isRead])
+  @@index([userId, createdAt])
   @@map("notifications")
 }
 
@@ -1035,6 +1045,11 @@ model Employee {
   @@index([companyId])
   @@index([email])
   @@index([status])
+  @@index([departmentId])
+  @@index([positionId])
+  @@index([probationEndDate, probationProcessed])
+  @@index([firstName(ops: raw("gin_trgm_ops"))], type: Gin, map: "Employee_firstName_trgm_idx")
+  @@index([lastName(ops: raw("gin_trgm_ops"))], type: Gin, map: "Employee_lastName_trgm_idx")
 }
 
 model Attendance {
@@ -1200,7 +1215,7 @@ model Holiday {
   id        String   @id @default(uuid())
   companyId String?
   name      String
-  date      DateTime @unique @db.Date
+  date      DateTime @db.Date
   type      String   @default("national")
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
@@ -1208,6 +1223,8 @@ model Holiday {
 
   company Company? @relation(fields: [companyId], references: [id])
 
+  // Per-tenant uniqueness: do companies ek hi date par alag holiday rakh sakti hain.
+  @@unique([companyId, date])
   @@index([date])
   @@index([companyId])
 }
@@ -1237,6 +1254,8 @@ model Payroll {
   deductions          Decimal   @default(0) @db.Decimal(12, 2)
   earningsBreakdown   Json?
   deductionsBreakdown Json?
+  employerBreakdown   Json?
+  employerTotal       Decimal   @default(0) @db.Decimal(12, 2)
   grossSalary         Decimal   @db.Decimal(12, 2)
   netSalary           Decimal   @db.Decimal(12, 2)
   status              String    @default("draft")
@@ -1245,6 +1264,7 @@ model Payroll {
   updatedAt           DateTime  @updatedAt
   employee            Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
 
+  @@unique([employeeId, month, year])
   @@index([year, month])
   @@index([employeeId])
 }
@@ -1469,6 +1489,11 @@ model Invoice {
   @@index([invoiceDate])
   @@index([type])
   @@index([projectId])
+  @@index([companyId, status])
+  @@index([companyId, clientId])
+  @@index([companyId, invoiceDate])
+  @@index([status, dueDate])
+  @@index([invoiceNumber(ops: raw("gin_trgm_ops"))], type: Gin, map: "Invoice_invoiceNumber_trgm_idx")
 }
 
 model InvoiceSequence {
@@ -1688,6 +1713,9 @@ model Document {
   @@index([projectId])
   @@index([type])
   @@index([category])
+  @@index([taskId])
+  @@index([invoiceId])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "Document_name_trgm_idx")
 }
 
 model JobOpening {
@@ -1830,6 +1858,7 @@ model AuditLog {
   @@index([module])
   @@index([entityType, entityId])
   @@index([createdAt])
+  @@index([companyId, createdAt])
 }
 
 model LedgerAccount {
@@ -1923,6 +1952,7 @@ model Contract {
   @@index([projectId])
   @@index([status])
   @@index([creatorId])
+  @@index([status, sentAt])
 }
 
 model ContractActivity {
@@ -2633,13 +2663,33 @@ model EmailLog {
   lastAttempt  DateTime?
   cc           String?
   bcc          String?
+  // S3 keys + metadata of the mail's attachments, so sweep/retry can rebuild them.
+  // Shape: [{ key, filename, contentType, size }]
+  attachments  Json?
 
   company      Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@index([companyId])
   @@index([status])
   @@index([sentAt])
+  @@index([status, attempts])
+  @@index([companyId, sentAt])
   @@map("email_logs")
+}
+
+// One row per cron execution (C-21 companion): created when a job starts under
+// the lock, closed with success/failed, duration, rows processed and error.
+model CronJobRun {
+  id            String    @id @default(uuid())
+  jobKey        String
+  startedAt     DateTime  @default(now())
+  finishedAt    DateTime?
+  status        String    // running (initial) → success | failed (terminal)
+  rowsProcessed Int?
+  error         String?   @db.Text
+
+  @@index([jobKey, startedAt])
+  @@map("cron_job_runs")
 }
 
 // ─── Expense Management ───────────────────────────────────────────────

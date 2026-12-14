@@ -15,6 +15,8 @@ import {
   Building2,
   AlertTriangle,
 } from 'lucide-react';
+import AccessDenied from '@/components/AccessDenied';
+import { useSuperAdminAccess } from '@/hooks/useSuperAdminAccess';
 import Link from 'next/link';
 import { format } from 'date-fns/format';
 import { startOfMonth } from 'date-fns/startOfMonth';
@@ -54,6 +56,7 @@ interface PaymentRow {
 
 export default function PlatformAccountingPage() {
   const toast = useToast();
+  const hasAccess = useSuperAdminAccess();
   const [tab, setTab] = useState<Tab>('payments');
   const [loading, setLoading] = useState(true);
   const [platformCompany, setPlatformCompany] = useState<PlatformCompany | null>(null);
@@ -109,9 +112,10 @@ export default function PlatformAccountingPage() {
   };
 
   useEffect(() => {
+    if (!hasAccess) return;
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, dateRange.startDate, dateRange.endDate]);
+  }, [hasAccess, tab, dateRange.startDate, dateRange.endDate]);
 
   const sumBalances = (rows: LedgerAccount[]) =>
     rows.reduce((s, a) => s + Number(a.balance || 0), 0);
@@ -122,6 +126,10 @@ export default function PlatformAccountingPage() {
     { id: 'journal', label: 'Platform Journal', icon: FileText },
     { id: 'pnl', label: 'Platform P&L', icon: LineChart },
   ];
+
+  if (!hasAccess) {
+    return <AccessDenied />;
+  }
 
   return (
     <div className="space-y-6">

@@ -13,9 +13,12 @@ import PortalFiles from '@/components/portal/PortalFiles';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useSocket } from '@/contexts/SocketContext';
+import { useTheme } from '@/context/ThemeContext';
 
 export default function PortalProjectDetail({ params }: { params: { id: string } }) {
     const router = useRouter();
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
     const [project, setProject] = useState<any>(null);
     const [tasks, setTasks] = useState<any[]>([]);
     const [milestones, setMilestones] = useState<any[]>([]);
@@ -112,7 +115,7 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
     const reviewCount = tasks.filter(t => t.status === 'review').length;
 
     return (
-        <div className="animate-fade-in flex flex-col min-h-screen">
+        <div className={`animate-fade-in flex flex-col min-h-screen${isGlass ? ' portal-page' : ''}`}>
             {/* Header / Breadcrumb */}
             <div className="mb-6 flex flex-col sm:flex-row justify-between items-start sm:items-end gap-6">
                 <div className="flex-1 w-full">
@@ -131,7 +134,7 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
 
                 <button
                     onClick={() => setIsCreateModalOpen(true)}
-                    className="w-full sm:w-auto bg-slate-900 text-white px-5 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-primary-600 transition-all shadow-lg shadow-primary-900/10 flex items-center justify-center gap-2 group shrink-0"
+                    className={`w-full sm:w-auto bg-slate-900 text-white px-5 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-primary-600 transition-all shadow-lg shadow-primary-900/10 flex items-center justify-center gap-2 group shrink-0${isGlass ? ' glass-button' : ''}`}
                 >
                     <Plus size={14} className="group-hover:rotate-90 transition-transform" />
                     Report Issue
@@ -140,7 +143,7 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
 
             {/* Project Overview Stats */}
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 mb-6">
-                <div className="bg-white p-4 rounded-xl border border-slate-100 shadow-sm">
+                <div className={`bg-white p-4 rounded-xl border border-slate-100 shadow-sm${isGlass ? ' glass-card' : ''}`}>
                     <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Project Type</p>
                     <div className="flex items-center gap-2">
                         <Briefcase size={14} className="text-primary-600" />
@@ -149,7 +152,7 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
                 </div>
 
                 {/* Health Card */}
-                <div className="bg-white p-4 rounded-xl border border-slate-100 shadow-sm">
+                <div className={`bg-white p-4 rounded-xl border border-slate-100 shadow-sm${isGlass ? ' glass-card' : ''}`}>
                     <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Project Health</p>
                     <div className="space-y-3 mt-2">
                         {/* Tasks */}
@@ -181,7 +184,7 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
                     </div>
                 </div>
 
-                <div className="bg-white p-4 rounded-xl border border-slate-100 shadow-sm">
+                <div className={`bg-white p-4 rounded-xl border border-slate-100 shadow-sm${isGlass ? ' glass-card' : ''}`}>
                     <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Timeline</p>
                     <div className="flex items-center gap-2">
                         <Calendar size={14} className="text-primary-600" />

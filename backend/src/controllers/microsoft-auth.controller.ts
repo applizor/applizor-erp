@@ -9,6 +9,21 @@ function base64URLEncode(buffer: Buffer): string {
         .replace(/=/g, '');
 }
 
+function escapeHtml(value: unknown): string {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+/** Never show a full token anywhere user-visible; server logs only, masked. */
+function maskToken(token: string): string {
+    if (!token || token.length <= 12) return '***';
+    return `${token.slice(0, 4)}...${token.slice(-4)}`;
+}
+
 // Microsoft Graph API Endpoints
 const TENANT_ID = process.env.MICROSOFT_TENANT_ID || 'common';
 const TOKEN_ENDPOINT = `https://login.microsoftonline.com/${TENANT_ID}/oauth2/v2.0/token`;
@@ -48,7 +63,11 @@ export const handleCallback = async (req: Request, res: Response) => {
     const redirectUri = process.env.MICROSOFT_REDIRECT_URI || `${backendUrl}/api/automation/microsoft/callback`;
 
     if (error) {
-        return res.status(400).send(`<h1>Authorization Error</h1><p>${error_description}</p>`);
+        const safeError = escapeHtml(error);
+        const safeDescription = escapeHtml(error_description);
+        return res.status(400).send(
+            `<h1>Authorization Error</h1><p>${safeError}${safeDescription ? `: ${safeDescription}` : ''}</p>`
+        );
     }
 
     if (!code) {
@@ -83,35 +102,40 @@ export const handleCallback = async (req: Request, res: Response) => {
             }
         });
 
-        const { refresh_token, access_token } = response.data;
+        const { refresh_token } = response.data;
+
+        // Never expose the token in the HTTP response. Server-side log only, masked.
+        if (refresh_token) {
+            console.log(
+                `[Microsoft OAuth] Refresh token generated (masked: ${maskToken(refresh_token)}). ` +
+                'Store it as MICROSOFT_REFRESH_TOKEN in the server environment.'
+            );
+        } else {
+            console.warn('[Microsoft OAuth] Token response did not include a refresh token.');
+        }
 
         res.send(`
-            <div style="font-family: monospace; max-width: 800px; margin: 0 auto; padding: 20px;">
-                <h1 style="color: #107c10;">Authorization Successful!</h1>
-                <p>Please copy the <strong>Refresh Token</strong> below and add it to your <code>.env</code> file.</p>
-                
-                <div style="background: #f0f0f0; padding: 15px; border-radius: 5px; word-break: break-all; margin-bottom: 20px;">
-                    <strong>MICROSOFT_REFRESH_TOKEN=</strong>${refresh_token}
-                </div>
-
-                <h3>Other Configs Needed:</h3>
-                <ul>
-                    <li><strong>SMTP_SERVICE_PROVIDER=</strong>MICROSOFT</li>
-                    <li><strong>MICROSOFT_CLIENT_ID=</strong>${clientId}</li>
-                    ${clientSecret ? `<li><strong>MICROSOFT_CLIENT_SECRET=</strong>${clientSecret}</li>` : ''}
-                    <li><strong>EMAIL_FROM=</strong>(Your Microsoft Email Address)</li>
-                </ul>
-
-                <p style="color: #666; margin-top: 20px;">Access Token (Valid for 1 hour): ${access_token.substring(0, 20)}...</p>
+            <div style="font-family: sans-serif; max-width: 640px; margin: 0 auto; padding: 20px;">
+                <h1 style="color: #107c10;">Authorization Successful</h1>
+                <p>Refresh token successfully generated and recorded server-side.</p>
+                <p>You can close this window. If Microsoft email sending is not configured yet, set
+                <code>MICROSOFT_REFRESH_TOKEN</code> in the server environment (the token is never shown on this page).</p>
             </div>
         `);
 
     } catch (error: any) {
-        console.error('Error exchanging code for token:', error.response?.data || error.message);
+        const gatewayError = error?.response?.data;
+        // Server log: error code/message only, never the full gateway payload or tokens.
+        console.error(
+            '[Microsoft OAuth] Token exchange failed:',
+            gatewayError?.error || error?.message || 'unknown error'
+        );
+
+        const description =
+            gatewayError?.error_description || gatewayError?.error || error?.message || 'Unknown error';
         res.status(500).send(`
             <h1>Authorization Failed</h1>
-            <p>Error: ${error.response?.data?.error_description || error.message}</p>
-            <pre>${JSON.stringify(error.response?.data, null, 2)}</pre>
+            <p>Error: ${escapeHtml(description)}</p>
         `);
     }
 };

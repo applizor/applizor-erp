@@ -71,7 +71,7 @@ export class StatutoryRuleService {
     employerRate?: number | string | null;
     wageCeiling?: number | string | null;
     slabData?: any;
-  }, gross: number, basic: number, context?: { month?: number }): DeductionResult {
+  }, gross: number, basic: number, context?: { month?: number; ptState?: string | null }): DeductionResult {
     const code = (rule.code || '').toLowerCase();
     const category = (rule.category || '').toLowerCase();
 
@@ -93,7 +93,7 @@ export class StatutoryRuleService {
     }
 
     if (rule.ruleType === 'slab') {
-      return this.evaluateSlab(wage, rule, context?.month);
+      return this.evaluateSlab(wage, rule, context?.month, context?.ptState ?? undefined);
     }
 
     if (rule.ruleType === 'fixed') {
@@ -115,14 +115,25 @@ export class StatutoryRuleService {
   private static evaluateSlab(gross: number, rule: {
     slabData?: any;
     employeeRate?: number | string | null;
-  }, targetMonth?: number): DeductionResult {
-    const rawSlabs = Array.isArray(rule.slabData) ? rule.slabData : [];
+  }, targetMonth?: number, ptState?: string): DeductionResult {
+    // slabData array-form (legacy) ya state-keyed object-form (seed: { Maharashtra: [...], default: [...] }) ho sakta hai.
+    let rawSlabs: any[] = [];
+    if (Array.isArray(rule.slabData)) {
+      rawSlabs = rule.slabData;
+    } else if (rule.slabData && typeof rule.slabData === 'object') {
+      const picked = (ptState ? rule.slabData[ptState] : undefined)
+        ?? rule.slabData['default']
+        ?? [];
+      rawSlabs = Array.isArray(picked) ? picked : [];
+    }
     if (rawSlabs.length === 0) return { employee: 0, employer: 0, total: 0 };
 
     const slabs = rawSlabs.map((s: any) => {
       const min = s.min !== undefined ? Number(s.min) : (s.from !== undefined ? Number(s.from) : 0);
-      const maxVal = s.max !== undefined ? s.max : (s.to !== undefined ? s.to : 999999999);
-      const max = (maxVal === 'Infinity' || maxVal === 999999999 || maxVal === 999999) ? Infinity : Number(maxVal);
+      const rawMax = (s.max !== undefined && s.max !== null) ? s.max
+        : (s.to !== undefined && s.to !== null ? s.to : Infinity);
+      // JSON null/undefined/Infinity sab top slab ke liye Infinity normalize hote hain
+      const max = (rawMax === 'Infinity' || rawMax === 'inf' || rawMax === 999999999 || rawMax === 999999) ? Infinity : Number(rawMax);
       const amount = s.amount !== undefined ? Number(s.amount) : (s.tax !== undefined ? Number(s.tax) : undefined);
       const rate = s.rate !== undefined ? Number(s.rate) : undefined;
       return { ...s, min, max, amount, rate };
@@ -135,11 +146,12 @@ export class StatutoryRuleService {
         if (slab.amount !== undefined) {
           const amount = slab.exceptionMonth && slab.exceptionMonth === month && slab.exceptionAmount
             ? Number(slab.exceptionAmount) : Number(slab.amount);
-          return { employee: amount, employer: amount, total: amount * 2 };
+          // Slab rules tax slabs hain (PT/income tax) - fictitious employer contribution band.
+          return { employee: amount, employer: 0, total: amount };
         }
         if (slab.rate !== undefined) {
           const amount = Math.floor(gross * (Number(slab.rate) / 100));
-          return { employee: amount, employer: amount, total: amount * 2 };
+          return { employee: amount, employer: 0, total: amount };
         }
       }
     }
@@ -156,8 +168,12 @@ export class StatutoryRuleService {
     employee: { basicSalary: number; grossSalary: number; ptState?: string | null },
     month?: number,
     year?: number,
+    preloaded?: { countryId?: string | null; rules?: any[] },
   ) {
-    let countryId = await this.getCountryForCompany(companyId);
+    // F15: preloaded country/rules ho to dobara query nahi.
+    let countryId = preloaded && preloaded.countryId !== undefined
+      ? preloaded.countryId
+      : await this.getCountryForCompany(companyId);
     if (!countryId) {
       const defaultCountry = await prisma.country.findFirst({ where: { code: 'IN' } });
       countryId = defaultCountry?.id || null;
@@ -166,7 +182,7 @@ export class StatutoryRuleService {
       return { deductions: {}, employerContributions: {}, totalDeductions: 0 };
     }
 
-    const rules = await this.getActiveRules(countryId, companyId);
+    const rules = preloaded?.rules !== undefined ? preloaded.rules : await this.getActiveRules(countryId, companyId);
     const deductions: Record<string, number> = {};
     const employerContributions: Record<string, number> = {};
     let totalDeductions = 0;
@@ -180,7 +196,7 @@ export class StatutoryRuleService {
         employerRate: rule.employerRate ? Number(rule.employerRate) : null,
         wageCeiling: rule.wageCeiling ? Number(rule.wageCeiling) : null,
         slabData: rule.slabData,
-      }, employee.grossSalary, employee.basicSalary, { month });
+      }, employee.grossSalary, employee.basicSalary, { month, ptState: employee.ptState ?? undefined });
       if (result.employee > 0 || result.employer > 0) {
         deductions[rule.code] = result.employee;
         employerContributions[rule.code] = result.employer;

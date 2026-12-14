@@ -23,7 +23,7 @@ client sign bhi) → invoice (accounting) ya contract (alag creation) → sales 
 - Public: `/public/quotations/[token]` accept/reject + signature + PDFs.
 - CRM home dashboard (`/crm`): leads/contracts/targets KPIs ⚠️ links galat hain (Gotchas).
 
-Libs: `clients.ts`, `leads.ts`, `quotations.ts` sahi hain; `sales.ts` ⚠️ dead-broken wrapper hai.
+Libs: `clients.ts`, `leads.ts`, `quotations.ts` sahi hain; `sales.ts` (dead-broken wrapper) Phase A T10 me delete ho gayi.
 
 ## Backend
 
@@ -60,7 +60,7 @@ Services is module ke liye: `InvoiceService.generateNextNumber/createInvoice` (q
 
 - ⚠️ `GET /api/contracts/:id/pdf` **bina kisi auth middleware ke** hai (file comment khud kehta hai "basic for now") — koi bhi contract PDF le sakta hai agar id pata ho. Portal `getContractById` me bhi client-ownership check nahi hai controller me.
 - **Quotation reminder casing bug**: create/update `DAILY|WEEKLY|3_DAYS` store karte hain, scheduler lowercase `'daily'|'weekly'|'3_days'` compare karta hai → pehle reminder ke baad nextDate null, series silently khatm.
-- Sales progress stub hai — CRM dashboard achievement percent published amounts (kabhi updated nahi) se banta hai. FE `lib/api/sales.ts` `/crm/sales*` (non-existent mounts) call karta hai; targets page direct API use karke mask karta hai.
+- Sales progress stub hai — CRM dashboard achievement percent published amounts (kabhi updated nahi) se banta hai. FE ka `lib/api/sales.ts` (jo `/crm/sales*` non-existent mounts call karta tha) T10 me delete ho gaya; targets page direct `/sales/targets` API use karta hai.
 - CRM dashboard FE links broken: "New Lead" → `/leads/new` (asal `/leads/create`), Contracts → `/contracts` (UI `/crm/contracts` hai), aur `contract.totalValue`/`client.companyName` galat field names padhta hai (asal `contractValue`).
 - Sidebar me Quotations item `Lead` module se gated hai, `Quotation` se nahi (galat gating).
 - Kanban won/lost quirk: stage drag par status sirf won/lost columns par update hota hai — wapas drag karne par purana status reh sakta hai.

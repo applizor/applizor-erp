@@ -37,9 +37,19 @@ export const getComponents = async (req: AuthRequest, res: Response) => {
 export const updateComponent = async (req: AuthRequest, res: Response) => {
     try {
         const { id } = req.params;
+        const existing = await prisma.salaryComponent.findFirst({
+            where: { id, companyId: req.user!.companyId }
+        });
+        if (!existing) return res.status(404).json({ error: 'Component not found' });
+        // Field whitelist — companyId jaise fields body se kabhi nahi badalte
+        const allowed = ['name', 'type', 'calculationType', 'defaultValue', 'isTaxable', 'ledgerAccountId'];
+        const data: any = {};
+        for (const field of allowed) {
+            if (field in req.body) data[field] = req.body[field];
+        }
         const component = await prisma.salaryComponent.update({
             where: { id },
-            data: req.body
+            data
         });
         res.json(component);
     } catch (error) {
@@ -49,6 +59,10 @@ export const updateComponent = async (req: AuthRequest, res: Response) => {
 
 export const deleteComponent = async (req: AuthRequest, res: Response) => {
     try {
+        const existing = await prisma.salaryComponent.findFirst({
+            where: { id: req.params.id, companyId: req.user!.companyId }
+        });
+        if (!existing) return res.status(404).json({ error: 'Component not found' });
         await prisma.salaryComponent.update({
             where: { id: req.params.id },
             data: { isActive: false }

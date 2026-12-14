@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { authenticate } from '../middleware/auth';
+import { authenticate, checkPermission } from '../middleware/auth';
 import {
   triggerGoogleLogin,
   handleGoogleCallback,
@@ -16,8 +16,8 @@ router.get('/google', triggerGoogleLogin);
 router.get('/google/callback', handleGoogleCallback);
 
 // SAML SSO Configuration (Enterprise Settings)
-router.post('/saml/config', authenticate, saveSamlConfig);
-router.get('/saml/config', authenticate, getSamlConfig);
+router.post('/saml/config', authenticate, checkPermission('Company', 'update'), saveSamlConfig);
+router.get('/saml/config', authenticate, checkPermission('Company', 'read'), getSamlConfig);
 
 // SAML SSO Login Lifecycle
 router.get('/saml/login', triggerSamlLogin);

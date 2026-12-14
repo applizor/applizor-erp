@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { useTheme } from '@/context/ThemeContext';
 
 interface ToastProps {
     id: string;
@@ -10,6 +11,9 @@ interface ToastProps {
 }
 
 export function Toast({ id, type, message, onClose }: ToastProps) {
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
+
     useEffect(() => {
         const timer = setTimeout(() => onClose(id), 5000);
         return () => clearTimeout(timer);
@@ -54,7 +58,7 @@ export function Toast({ id, type, message, onClose }: ToastProps) {
     };
 
     return (
-        <div className={`${styles[type]} border-l-4 p-4 rounded-lg shadow-lg mb-2 animate-slide-in-right max-w-md`}>
+        <div className={`${styles[type]} border-l-4 p-4 rounded-lg shadow-lg mb-2 animate-slide-in-right max-w-md${isGlass ? ' glass-toast' : ''}`}>
             <div className="flex items-start">
                 <div className="flex-shrink-0">
                     {icons[type]}

@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
-import { JWT_SECRET } from '../utils/jwt';
+import { JWT_SECRET, passwordFingerprint } from '../utils/jwt';
 import prisma from '../prisma/client';
 
 export interface ClientAuthRequest extends Request {
@@ -29,13 +29,14 @@ export const authenticateClient = async (
             return res.status(401).json({ error: 'Token not provided' });
         }
 
-        const decoded = jwt.verify(token, JWT_SECRET) as { userId: string };
+        const decoded = jwt.verify(token, JWT_SECRET) as { userId: string; pwd?: string };
 
         if (!decoded || !decoded.userId) {
             return res.status(401).json({ error: 'Invalid token payload' });
         }
 
-        // Check Client Table
+        // Check Client Table (include sirf company relation; saare scalars,
+        // including password, row me aate hain)
         const client = await prisma.client.findFirst({
             where: { id: decoded.userId, status: 'active', portalAccess: true },
             include: { company: true }
@@ -43,6 +44,13 @@ export const authenticateClient = async (
 
         if (!client) {
             return res.status(401).json({ error: 'Client not found or access revoked' });
+        }
+
+        // Password badalne par purane client JWT revoke: token ka `pwd` claim
+        // current password hash ke fingerprint se match karna chahiye.
+        // Legacy claim-less tokens aur bina password wale clients allow.
+        if (decoded.pwd && client.password && decoded.pwd !== passwordFingerprint(client.password)) {
+            return res.status(401).json({ error: 'Session expired, please login again' });
         }
 
         req.clientId = decoded.userId;

@@ -10,10 +10,17 @@ import { Dialog } from '@/components/ui/Dialog';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
-import RichTextEditor from '@/components/ui/RichTextEditor';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { getBaseUrl, resolveUrl } from '@/lib/utils/url';
 import apiClient from '@/lib/api';
+
+import dynamic from 'next/dynamic';
+
+// Heavy component — lazy-loaded client-side (bundle + first paint).
+const RichTextEditor = dynamic(() => import('@/components/ui/RichTextEditor'), {
+  ssr: false,
+  loading: () => <div className="h-48 w-full animate-pulse rounded-md bg-slate-100" />,
+});
 
 export default function PoliciesPage() {
     const { can } = usePermission();

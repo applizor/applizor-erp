@@ -1,10 +1,9 @@
 import { Request, Response } from 'express';
 import { AuthRequest } from '../middleware/auth';
-import { PrismaClient } from '@prisma/client';
+import prisma from '../prisma/client';
 import { PermissionService } from '../services/permission.service';
 import { StorageService } from '../services/storage.service';
 
-const prisma = new PrismaClient();
 import { RecruitmentService } from '../services/recruitment.service';
 
 // Create Job Opening

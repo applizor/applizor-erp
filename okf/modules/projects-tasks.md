@@ -28,7 +28,7 @@ Mounts: `/api/projects` (auth+requireModule(projects)+checkPermission(Project); 
 | File | Kaam |
 |------|------|
 | project.controller (1084) | CRUD, detail with masked financials+stats+activity+efficiency, members (single/team bulk, 409 dup), milestones create (sirf create route; list detail me embedded), notes/wiki, documents, sprints/epics CRUD (delete par tasks unassign), SOW PDF (`DocumentTemplate type='sow'` ya fallback), news_cms project par subscription Invoice side-effect |
-| task.controller (1060) | create (status validate `todo/in-progress/review/done`, assigneeIds multi + legacy, automation fires + socket), update (assignee replace, position), delete, counts, list (scope+filters, limit cap 1000), detail (subtasks/comments 2-level/timers/docs), bulk-update (**bina automation/socket**), comments (root-flatten replies, isInternal default true, mentions→automation), history, my analysis |
+| task.controller (1060) | create (status validate `todo/in-progress/review/done`, assigneeIds multi + legacy, automation fires + socket), update (assignee replace, position), delete, counts, list (scope+filters, limit cap 1000), detail (subtasks/comments 2-level/timers/docs), bulk-update (har changed task par automation + socket + TaskHistory), comments (root-flatten replies, isInternal default true, mentions→automation), history, my analysis |
 | timesheet.controller (853) | manual/bulk draft entries (billable project se inherit, override sirf global Timesheet-update scope), timer start (auto-pause others, same task resume)/pause/resume/stop (12h cap → draft Timesheet auto-create, timer delete), submit own drafts, approve/reject (manager/global), scoped list |
 | automation.controller | Rule CRUD project-scoped + logs (last 50); plus manual trigger delegates (accrual/probation/quotation reminders) jo `/api/automation` GET triggers ko back karte hain |
 | automation.service | `evaluateRules(projectId, trigger, payload)` → condition → action → AutomationLog; recipients assignee/client/custom/mentions/project_manager/project_members/task_creator; errors caller side swallow |
@@ -48,7 +48,7 @@ Filters: triggerConfig.priority/type (`*` = any).
 ## Key Flows
 
 1. **Task lifecycle**: create → kanban drag (`PUT {status, position}`) ya bulk-update → detail modal (subtasks/comments/attachments/timers) → done. Har create par `TASK_CREATED` (+assignee ho to `TASK_ASSIGNED`), status change par `TASK_STATUS_CHANGE`, comment par `COMMENT_ADDED` + mentions par `MENTION_FOUND` — sab fire-and-forget, errors swallow.
-2. **Timer→Timesheet**: start (dusre running timers auto-pause; same project+task ka paused timer resume) → pause (seconds accumulate) → resume ⚠️ (dusre timers pause karte waqt unke elapsed seconds **accumulate nahi hote — kho jate hain**, code comment khud kehta hai) → stop (hours 2dp, 12h cap, description `Timer: …`, draft Timesheet banta hai, timer delete) → employee submit → manager/global approve/reject (reason required) → approved hours project financials/efficiency me jate hain. Rejected entry edit karne par wapas draft.
+2. **Timer→Timesheet**: start (dusre running timers auto-pause; same project+task ka paused timer resume) → pause (seconds accumulate) → resume (dusre running timers ke elapsed seconds accumulate hoke pause hote hain; resume bhi advisory lock ke andar) → stop (hours 2dp, 12h cap, description `Timer: …`, draft Timesheet banta hai, timer delete) → employee submit → manager/global approve/reject (reason required) → approved hours project financials/efficiency me jate hain. Rejected entry edit karne par wapas draft.
 3. **Project detail**: `GET /projects/:id` financials mask karta hai jab tak (`canViewBudget` legacy flag ya settings.permissions[memberRole] matrix ya Admin/SuperAdmin) allow na kare; saath me task distributions, merged activity (history+comments+milestones), efficiency, critical-path next milestone.
 4. **Integrations**: project settings me Slack/Teams webhook + channel set hota hai; inbound Slack/Teams messages Task/Comment banate hain, task comments wapas broadcast hote hain (platform-services detail + uske bugs).
 
@@ -60,7 +60,9 @@ Filters: triggerConfig.priority/type (`*` = any).
 - Milestones ka sirf create route hai; list/update/delete detail embedding se hi milta hai.
 - Sub-resource routes top-level par hain (`/api/projects/notes/:noteId`, `/sprints/:sprintId`, `/documents/:docId`…) aur kuch update/delete handlers company re-check nahi karte.
 - Task comments/history/analysis routes par route-level checkPermission nahi (scope andar handlers me hai) — route table dekhkar permission assume na karo.
-- Bulk status update automation/socket bilkul fire nahi karta (chupke se status badal jata hai dashboards ke mutabiq purana dikhega jab tak refresh/socket dusri jagah se na aaye).
+- Bulk status update ab har changed task par automation, socket aur TaskHistory fires karta hai (per project grouped); unchanged-status tasks par kuch nahi hota. Note: history write aur status update ek transaction me nahi hain (concurrent change par oldValue drift ho sakta hai).
+- Ek employee ke ek waqt par sirf ek running timer (partial unique index `active_timers_employee_running_unique`); resume/start advisory lock ke andar.
+- Automation webhook URLs https-only + private/link-local/metadata blocked (IPv4/IPv6 mapped + DNS resolve check) + 5s timeout, redirects disabled; email templates me substituted values HTML-escaped hote hain.
 - `getTaskTimers` naam plural hai par `findFirst` single deta hai.
 
 ## Related

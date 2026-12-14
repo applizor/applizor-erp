@@ -4,7 +4,6 @@ import {
   getLeads,
   getLead,
   updateLead,
-  convertLeadToClient,
   deleteLead,
   getLeadsKanban,
   updateLeadStage,
@@ -48,8 +47,5 @@ router.delete('/:id/activities/:activityId', deleteActivity);
 router.post('/:id/activities/:activityId/complete', completeActivity);
 router.post('/:id/schedule-follow-up', scheduleFollowUp);
 router.post('/:id/reengage', reengageLead);
-
-// Legacy conversion route (keep for backwards compatibility)
-router.post('/:id/convert', convertLeadToClient);
 
 export default router;

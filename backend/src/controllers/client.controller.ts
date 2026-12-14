@@ -1,5 +1,6 @@
 import { Response } from 'express';
 import prisma from '../prisma/client';
+import { stripClientPassword } from '../utils/company-safe';
 import { AuthRequest } from '../middleware/auth';
 import { PermissionService } from '../services/permission.service';
 import bcrypt from 'bcryptjs';
@@ -131,7 +132,7 @@ export const createClient = async (req: AuthRequest, res: Response) => {
 
     res.status(201).json({
       message: 'Client created successfully',
-      client,
+      client: stripClientPassword(client),
     });
   } catch (error: any) {
     console.error('Create client error:', error);
@@ -193,7 +194,7 @@ export const getClients = async (req: AuthRequest, res: Response) => {
     ]);
 
     res.json({
-      clients,
+      clients: clients.map((c: any) => stripClientPassword(c)),
       pagination: {
         page: Number(page),
         limit: Number(limit),
@@ -238,7 +239,7 @@ export const getClient = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'Client not found' });
     }
 
-    res.json({ client });
+    res.json({ client: stripClientPassword(client) });
   } catch (error: any) {
     console.error('Get client error:', error);
     res.status(500).json({ error: 'Failed to get client', details: error.message });
@@ -363,7 +364,7 @@ export const updateClient = async (req: AuthRequest, res: Response) => {
 
     res.json({
       message: 'Client updated successfully',
-      client,
+      client: stripClientPassword(client),
     });
   } catch (error: any) {
     console.error('Update client error:', error);

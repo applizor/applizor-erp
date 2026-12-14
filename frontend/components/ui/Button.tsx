@@ -1,5 +1,8 @@
+'use client';
+
 import { ButtonHTMLAttributes, forwardRef } from 'react';
 import { LucideIcon } from 'lucide-react';
+import { useTheme } from '@/context/ThemeContext';
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
     variant?: 'primary' | 'secondary' | 'danger' | 'ghost' | 'outline';
@@ -10,6 +13,9 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     ({ className = '', variant = 'primary', size = 'default', isLoading, icon: Icon, children, disabled, ...props }, ref) => {
+        const { theme } = useTheme();
+        const isGlass = theme !== 'default';
+
         const baseStyles = "inline-flex items-center justify-center font-black uppercase tracking-widest rounded-lg disabled:opacity-50 disabled:pointer-events-none disabled:cursor-not-allowed transition-[background-color,border-color,box-shadow,transform,opacity,color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]";
 
         const sizes = {
@@ -29,12 +35,15 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
 
         const variantClass = variants[variant];
         const sizeClass = sizes[size];
+        // Glass surfaces only for neutral variants — primary/danger keep their
+        // solid accent fills so contrast never drops below AA.
+        const glassClass = isGlass && (variant === 'secondary' || variant === 'outline') ? 'glass-button' : '';
         const spinnerColor = variant === 'primary' ? 'border-white/30 border-t-white' : 'border-slate-300 border-t-primary-600';
 
         return (
             <button
                 ref={ref}
-                className={`${baseStyles} ${variantClass} ${sizeClass} ${className} ${isLoading ? 'cursor-wait opacity-80' : ''}`}
+                className={`${baseStyles} ${variantClass} ${sizeClass} ${glassClass} ${className} ${isLoading ? 'cursor-wait opacity-80' : ''}`}
                 disabled={disabled || isLoading}
                 {...props}
             >

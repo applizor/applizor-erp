@@ -1,6 +1,8 @@
 # Applizor ERP — Recon Inventory (Verified End-to-End Exploration)
 
 Date: 2026-12-11 · HEAD: `7dff1f4` (main, synced origin/main)
+
+> Note (2026-12-12): Phase A fixes ke baad ye inventory historical hai. Kuch listed dead libs/components (cms/tickets/sales libs, 6 crm components, InvoiceFilterBar/EmptyState, DropdownMenu/Tabs, Layout.tsx) delete ho chuke hain aur kuch scoping bugs fix hue. Current truth ke liye `okf/` aur `PROGRESS.md` dekho.
 Method: 9 parallel explorers read actual source (clusters A–I). Temp file — iska content
 fresh `okf/` docs me absorb hoga, phir ye file hatayi jayegi.
 

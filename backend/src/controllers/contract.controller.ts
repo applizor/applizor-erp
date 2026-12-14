@@ -4,6 +4,7 @@ import { AuthRequest } from '../middleware/auth';
 import { ClientAuthRequest } from '../middleware/client.auth';
 import { PDFService } from '../services/pdf.service';
 import { sendContractNotification, sendContractReminder } from '../services/email.service';
+import { sanitizeCompanyIn } from '../utils/company-safe';
 
 // Admin Controllers
 export const createContract = async (req: AuthRequest, res: Response) => {
@@ -30,42 +31,51 @@ export const getContracts = async (req: AuthRequest, res: Response) => {
 
 export const getContractById = async (req: Request, res: Response) => {
     try {
-        const contract = await ContractService.getContractById(req.params.id);
-        if (!contract) return res.status(404).json({ error: 'Contract not found' });
+        const anyReq: any = req as any;
+        let contract: any;
+        if (anyReq.client) {
+            contract = await ContractService.getContractById(req.params.id, anyReq.client.companyId);
+            if (!contract || contract.clientId !== anyReq.clientId) {
+                return res.status(404).json({ error: 'Contract not found' });
+            }
+        } else {
+            contract = await ContractService.getContractById(req.params.id, anyReq.user?.companyId);
+            if (!contract) return res.status(404).json({ error: 'Contract not found' });
+        }
+        res.json(sanitizeCompanyIn(contract));
+    } catch (error: any) {
+        res.status(500).json({ error: error.message });
+    }
+};
+
+export const updateContract = async (req: AuthRequest, res: Response) => {
+    try {
+        const contract = await ContractService.updateContract(req.params.id, req.body, req.user!.companyId);
         res.json(contract);
     } catch (error: any) {
         res.status(500).json({ error: error.message });
     }
 };
 
-export const updateContract = async (req: Request, res: Response) => {
+export const deleteContract = async (req: AuthRequest, res: Response) => {
     try {
-        const contract = await ContractService.updateContract(req.params.id, req.body);
-        res.json(contract);
-    } catch (error: any) {
-        res.status(500).json({ error: error.message });
-    }
-};
-
-export const deleteContract = async (req: Request, res: Response) => {
-    try {
-        await ContractService.deleteContract(req.params.id);
+        await ContractService.deleteContract(req.params.id, req.user!.companyId);
         res.json({ message: 'Contract deleted' });
     } catch (error: any) {
         res.status(500).json({ error: error.message });
     }
 };
 
-export const sendContractToClient = async (req: Request, res: Response) => {
+export const sendContractToClient = async (req: AuthRequest, res: Response) => {
     try {
         const contractId = req.params.id;
-        const contract = await ContractService.getContractById(contractId);
+        const contract = await ContractService.getContractById(contractId, req.user!.companyId);
 
         if (!contract) return res.status(404).json({ error: 'Contract not found' });
 
         // Update status to sent if it was draft
         if (contract.status === 'draft') {
-            await ContractService.updateContract(contractId, { status: 'sent' });
+            await ContractService.updateContract(contractId, { status: 'sent' }, req.user!.companyId, { allowStatus: true });
         }
 
         // This URL should point to your frontend client portal
@@ -112,10 +122,10 @@ export const signContractByCompany = async (req: AuthRequest, res: Response) => 
             name: `${req.user?.firstName} ${req.user?.lastName}`,
             type: 'company',
             useLetterhead: useLetterhead === true
-        });
-        res.json(contract);
+        }, req.user!.companyId);
+        res.json(sanitizeCompanyIn(contract));
     } catch (error: any) {
-        res.status(500).json({ error: error.message });
+        res.status(error.statusCode || 500).json({ error: error.message });
     }
 };
 
@@ -126,7 +136,7 @@ export const getMyContracts = async (req: ClientAuthRequest, res: Response) => {
             clientId: req.clientId,
             status: { not: 'draft' } // Clients can't see drafts
         });
-        res.json(contracts);
+        res.json(sanitizeCompanyIn(contracts));
     } catch (error: any) {
         res.status(500).json({ error: error.message });
     }
@@ -143,17 +153,23 @@ export const signContract = async (req: ClientAuthRequest, res: Response) => {
             ip: ip as string,
             type: 'client',
             useLetterhead: useLetterhead === true
-        });
-        res.json(contract);
+        }, req.client!.companyId, req.clientId);
+        res.json(sanitizeCompanyIn(contract));
     } catch (error: any) {
-        res.status(500).json({ error: error.message });
+        res.status(error.statusCode || 500).json({ error: error.message });
     }
 };
 
 export const downloadContractPDF = async (req: Request, res: Response) => {
     try {
-        const contract = await ContractService.getContractById(req.params.id);
+        // Scope: staff caller apni company ka, portal caller sirf apna contract
+        const anyReq: any = req as any;
+        const scopedCompanyId: string | undefined = anyReq.user?.companyId || anyReq.client?.companyId;
+        const contract = await ContractService.getContractById(req.params.id, scopedCompanyId);
         if (!contract) return res.status(404).json({ error: 'Contract not found' });
+        if (anyReq.clientId && contract.clientId !== anyReq.clientId) {
+            return res.status(404).json({ error: 'Contract not found' });
+        }
 
         const pdfBuffer = await PDFService.generateContractPDF({
             id: contract.id,
@@ -180,11 +196,16 @@ export const downloadContractPDF = async (req: Request, res: Response) => {
     }
 }
 
-export const logView = async (req: Request, res: Response) => {
+export const logView = async (req: ClientAuthRequest, res: Response) => {
     try {
         const contractId = req.params.id;
         const ip = req.ip || req.socket.remoteAddress || 'Unknown';
         const userAgent = req.headers['user-agent'];
+
+        const contract = await ContractService.getContractById(contractId, req.client!.companyId);
+        if (!contract || contract.clientId !== req.clientId) {
+            return res.status(404).json({ error: 'Contract not found' });
+        }
 
         await ContractService.logActivity({
             contractId,

@@ -6,6 +6,7 @@ import axios from 'axios';
 import prisma from '../prisma/client';
 import { getCompanyIdFromContext, runWithoutCompanyContext } from '../utils/context';
 import { QueueService } from './queue.service';
+import { StorageService } from './storage.service';
 
 // --- Email Template Resolver Helpers ---
 const getDbTemplate = async (companyId: string, type: string) => {
@@ -28,6 +29,12 @@ const replaceTemplatePlaceholders = (text: string, replacements: Record<string, 
     return result;
 };
 
+/** User-supplied values HTML templates me escape karo (stored XSS band). */
+const escapeHtml = (value: unknown): string =>
+    String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[ch] as string));
+
 // --- Token Refresh Helpers ---
 
 const getMicrosoftAccessToken = async (clientId: string, clientSecret: string, refreshToken: string, tenantId: string = 'common') => {
@@ -42,7 +49,8 @@ const getMicrosoftAccessToken = async (clientId: string, clientSecret: string, r
         const tokenEndpoint = `https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/token`;
 
         const response = await axios.post(tokenEndpoint, params, {
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            timeout: 30000
         });
 
         return response.data.access_token;
@@ -59,6 +67,8 @@ const getGoogleAccessToken = async (clientId: string, clientSecret: string, refr
             client_secret: clientSecret,
             refresh_token: refreshToken,
             grant_type: 'refresh_token',
+        }, {
+            timeout: 30000
         });
         return response.data.access_token;
     } catch (error: any) {
@@ -133,14 +143,14 @@ const sendViaMicrosoftGraphDirect = async (
     };
 
     try {
-        await axios.post('https://graph.microsoft.com/v1.0/me/sendMail', emailData, { headers });
+        await axios.post('https://graph.microsoft.com/v1.0/me/sendMail', emailData, { headers, timeout: 30000 });
         console.log(`✅ Email sent via Microsoft Graph API from ${fromAddress} to ${to}`);
         return { messageId: `graph-${Date.now()}`, from: fromAddress };
     } catch (error: any) {
         console.warn('❌ Graph API /me/sendMail failed, retrying shared mailbox endpoint...', error.response?.data?.error?.message || error.message);
         if (fromAddress) {
             try {
-                await axios.post(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(fromAddress)}/sendMail`, emailData, { headers });
+                await axios.post(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(fromAddress)}/sendMail`, emailData, { headers, timeout: 30000 });
                 console.log(`✅ Email sent via Graph shared mailbox ${fromAddress} to ${to}`);
                 return { messageId: `graph-shared-${Date.now()}`, from: fromAddress };
             } catch (retryErr: any) {
@@ -171,6 +181,9 @@ const sendViaGoogleOAuthDirect = async (
         host: 'smtp.gmail.com',
         port: 465,
         secure: true,
+        connectionTimeout: 30000,
+        greetingTimeout: 30000,
+        socketTimeout: 60000,
         auth: {
             type: 'OAuth2',
             user: defaultFrom,
@@ -207,6 +220,9 @@ const sendViaSESDirect = async (
         host: sesSmtpHost || `email-smtp.${config.sesRegion || 'us-east-1'}.amazonaws.com`,
         port: parseInt(sesSmtpPort || '587'),
         secure: parseInt(sesSmtpPort || '587') === 465,
+        connectionTimeout: 30000,
+        greetingTimeout: 30000,
+        socketTimeout: 60000,
         auth: {
             user: sesSmtpUser,
             pass: sesSmtpPass,
@@ -254,7 +270,8 @@ const sendViaSendGridDirect = async (
         content: [{ type: 'text/html', value: html }],
         attachments: sgAttachments.length > 0 ? sgAttachments : undefined
     }, {
-        headers: { Authorization: `Bearer ${sendgridApiKey}` }
+        headers: { Authorization: `Bearer ${sendgridApiKey}` },
+        timeout: 30000
     });
 };
 
@@ -291,7 +308,8 @@ const sendViaMailgunDirect = async (
         headers: {
             ...form.getHeaders(),
             Authorization: `Basic ${Buffer.from(`api:${mailgunApiKey}`).toString('base64')}`
-        }
+        },
+        timeout: 30000
     });
 };
 
@@ -308,6 +326,9 @@ const sendViaSMTPDirect = async (
         host: config.smtpHost || 'smtp.gmail.com',
         port: parseInt(config.smtpPort || '587'),
         secure: config.smtpSecure || false,
+        connectionTimeout: 30000,
+        greetingTimeout: 30000,
+        socketTimeout: 60000,
         auth: {
             user: config.smtpUser,
             pass: config.smtpPass,
@@ -416,6 +437,78 @@ export const sendEmailDirect = async (
 
 // --- Outbox Queue & Send Methods ---
 
+/**
+ * Attachment persistence (audit SVC): the queue payload is the only place
+ * attachments used to live, so the 30s sweep and every retry sent the mail
+ * without them. Each attachment buffer is uploaded to S3 and the keys are
+ * stored on EmailLog.attachments, so any processor can rebuild the mail.
+ *
+ * Stored keys are logical (`email-attachments/{logId}/{name}`); StorageService
+ * physically prefixes tenant files with the companyId, so reads prepend it.
+ *
+ * If S3 is not configured the upload throws; sendEmail catches it, logs a
+ * warning and keeps the old behavior: the mail is still queued with the
+ * in-memory attachments, but they are lost on sweep/retry.
+ */
+const sanitizeAttachmentName = (name?: string): string => {
+    const base = path.basename(String(name || 'attachment'));
+    const safe = base.replace(/[^\w.\- ]+/g, '_').trim();
+    return safe || 'attachment';
+};
+
+const persistEmailAttachments = async (logId: string, companyId: string, attachments?: any[]): Promise<void> => {
+    const persistable = (attachments || []).filter(att => att && att.content != null);
+    if (persistable.length === 0) return;
+
+    const metadata: Array<{ key: string; filename: string; contentType: string; size: number }> = [];
+
+    for (const att of persistable) {
+        const filename = sanitizeAttachmentName(att.filename);
+        const contentType = att.contentType || 'application/octet-stream';
+        // nodemailer treats string content as text unless an encoding is given.
+        const buffer = Buffer.isBuffer(att.content)
+            ? att.content
+            : Buffer.from(att.content, att.encoding || 'utf8');
+        const key = `email-attachments/${logId}/${filename}`;
+
+        await StorageService.uploadFile(buffer, key, contentType, companyId);
+        metadata.push({ key, filename, contentType, size: buffer.length });
+    }
+
+    await prisma.emailLog.update({
+        where: { id: logId },
+        data: { attachments: metadata as any },
+    });
+};
+
+/**
+ * Rebuilds provider-ready attachments for a queued email. Persisted S3 keys
+ * win (they are identical for inline, sweep and retry runs); in-memory
+ * attachments are only a fallback when storage is unavailable.
+ */
+const resolveAttachmentsForSend = async (log: any, inMemory?: any[]): Promise<any[] | undefined> => {
+    const stored: Array<{ key: string; filename: string; contentType?: string }> =
+        Array.isArray(log.attachments) ? log.attachments : [];
+
+    if (stored.length === 0) return inMemory;
+
+    const fallback = new Map((inMemory || []).map(att => [att.filename, att]));
+    const restored: any[] = [];
+
+    for (const att of stored) {
+        const buffer = await StorageService.getFileBuffer(`${log.companyId}/${att.key}`, log.companyId);
+        if (buffer) {
+            restored.push({ filename: att.filename, content: buffer, contentType: att.contentType });
+        } else if (fallback.has(att.filename)) {
+            restored.push(fallback.get(att.filename));
+        } else {
+            console.warn(`[EmailQueue] Stored attachment ${att.key} for log ${log.id} could not be fetched; sending without it.`);
+        }
+    }
+
+    return restored;
+};
+
 export const sendEmail = async (
     to: string | string[], 
     subject: string, 
@@ -477,6 +570,17 @@ export const sendEmail = async (
         }
     });
 
+    // Persist attachment buffers BEFORE enqueueing so the sweep and retries can
+    // rebuild them. S3 misconfigured → warn and keep the legacy behavior.
+    try {
+        await persistEmailAttachments(emailLog.id, finalCompanyId, attachments);
+    } catch (error: any) {
+        console.warn(
+            `[EmailQueue] Could not persist attachments for log ${emailLog.id}; they will not survive sweep/retry:`,
+            error?.message || error
+        );
+    }
+
     QueueService.enqueueOrExecute(
         'email_dispatch',
         `email-${emailLog.id}`,
@@ -499,17 +603,27 @@ export const processSingleQueuedEmail = async (
     ccOverride?: string | string[],
     bccOverride?: string | string[]
 ) => {
+    // Atomic claim (audit C-20): BullMQ worker, inline fallback and the 30s sweep
+    // can race on the same row. Only the processor that flips pending -> processing
+    // may send; everyone else loses the claim and returns.
+    const claim = await prisma.emailLog.updateMany({
+        where: { id: logId, status: 'pending' },
+        data: { status: 'processing', lastAttempt: new Date() }
+    });
+    if (claim.count === 0) return;
+
+    // Snapshot after the claim; attempts is incremented atomically below
+    // (no read-modify-write on the counter).
     const log = await prisma.emailLog.findUnique({
         where: { id: logId }
     });
 
-    if (!log || log.status === 'sent') return;
+    if (!log) return;
 
     await prisma.emailLog.update({
         where: { id: logId },
         data: {
-            attempts: { increment: 1 },
-            lastAttempt: new Date()
+            attempts: { increment: 1 }
         }
     });
 
@@ -518,13 +632,14 @@ export const processSingleQueuedEmail = async (
         
         const cc = ccOverride !== undefined ? ccOverride : (log.cc ? log.cc.split(',') : undefined);
         const bcc = bccOverride !== undefined ? bccOverride : (log.bcc ? log.bcc.split(',') : undefined);
+        const resolvedAttachments = await resolveAttachmentsForSend(log, attachments);
 
         await sendEmailDirect(
             log.recipient.split(','),
             log.subject,
             log.body || '',
             config,
-            attachments,
+            resolvedAttachments,
             cc,
             bcc
         );
@@ -533,17 +648,21 @@ export const processSingleQueuedEmail = async (
             where: { id: logId },
             data: {
                 status: 'sent',
+                sentAt: new Date(),
                 errorMessage: null
             }
         });
         console.log(`[EmailQueue] Email log ${logId} sent successfully!`);
     } catch (err: any) {
         console.error(`[EmailQueue] Email log ${logId} error:`, err.message);
+        // log.attempts is the pre-increment snapshot; this attempt is snapshot + 1.
+        const claimedAttempts = log.attempts + 1;
         await prisma.emailLog.update({
             where: { id: logId },
             data: {
-                status: log.attempts >= 4 ? 'failed' : 'pending',
-                errorMessage: err.message || 'Unknown sending error'
+                status: claimedAttempts >= 5 ? 'failed' : 'pending',
+                errorMessage: err.message || 'Unknown sending error',
+                lastAttempt: new Date()
             }
         });
     }
@@ -551,6 +670,21 @@ export const processSingleQueuedEmail = async (
 
 export const processEmailQueue = async () => {
     try {
+        // Reaper (audit C-20): a crash between claim and completion leaves a row
+        // stuck in 'processing'. Return rows with no progress for 10 minutes to the
+        // queue; attempts stay unchanged so the max-attempts policy still applies.
+        // The 10 min window is deliberately far larger than the worst-case send
+        // time: nodemailer socketTimeout is 60 s (connection/greeting 30 s) and
+        // every axios call has a 30 s timeout, plus token refresh + Graph retry,
+        // so a live processor finishes long before the reaper can touch its row.
+        // Without those bounded timeouts a hung send could outlive the window and
+        // be re-sent by the reaper (duplicate send).
+        const stuckCutoff = new Date(Date.now() - 10 * 60 * 1000);
+        await prisma.emailLog.updateMany({
+            where: { status: 'processing', lastAttempt: { lt: stuckCutoff } },
+            data: { status: 'pending' }
+        });
+
         const pendingEmails = await prisma.emailLog.findMany({
             where: {
                 status: 'pending',
@@ -1206,23 +1340,23 @@ export const notifyTaskAssigned = async (to: string, task: any, project: any) =>
 
     const content = `
         <div style="padding-top: 24px;">
-          <p class="greeting">You have been assigned to a new task in <strong>${project.name}</strong>. Please review the details and start working on it at your earliest convenience.</p>
+          <p class="greeting">You have been assigned to a new task in <strong>${escapeHtml(project.name)}</strong>. Please review the details and start working on it at your earliest convenience.</p>
         </div>
         <div class="data-card">
           <div class="data-card-header" style="background: #EFF6FF; color: #1E40AF;">Task Details</div>
-          <div class="data-row"><span class="data-key">Task Title</span><span class="data-val">${task.title}</span></div>
-          <div class="data-row"><span class="data-key">Project</span><span class="data-val">${project.name}</span></div>
-          <div class="data-row"><span class="data-key">Priority</span><span class="data-val"><span class="badge badge-${(task.priority || 'medium').toLowerCase()}">${task.priority || 'Medium'}</span></span></div>
-          <div class="data-row"><span class="data-key">Status</span><span class="data-val"><span class="badge badge-pending">${task.status || 'To Do'}</span></span></div>
+          <div class="data-row"><span class="data-key">Task Title</span><span class="data-val">${escapeHtml(task.title)}</span></div>
+          <div class="data-row"><span class="data-key">Project</span><span class="data-val">${escapeHtml(project.name)}</span></div>
+          <div class="data-row"><span class="data-key">Priority</span><span class="data-val"><span class="badge badge-${escapeHtml((task.priority || 'medium').toLowerCase())}">${escapeHtml(task.priority || 'Medium')}</span></span></div>
+          <div class="data-row"><span class="data-key">Status</span><span class="data-val"><span class="badge badge-pending">${escapeHtml(task.status || 'To Do')}</span></span></div>
           ${task.dueDate ? `<div class="data-row"><span class="data-key">Due Date</span><span class="data-val" style="color: #DC2626; font-weight: 700;">${new Date(task.dueDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span></div>` : ''}
         </div>
-        ${task.description ? `<div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 14px; margin-top: 12px; font-size: 13px; color: #475569; line-height: 1.6;">${task.description.replace(/<[^>]*>?/g, '')}</div>` : ''}
+        ${task.description ? `<div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 14px; margin-top: 12px; font-size: 13px; color: #475569; line-height: 1.6;">${escapeHtml(task.description.replace(/<[^>]*>?/g, ''))}</div>` : ''}
     `;
 
     const html = getBaseTemplate('New Task Assignment', content, companyName, 'View Task', taskUrl, {
         themeKey: 'task',
         heroLabel: 'Task Assigned',
-        heroSub: project.name
+        heroSub: escapeHtml(project.name)
     });
     return sendEmail(to, subject, html, [], undefined, undefined, undefined, true, project.companyId, 'projects');
 };
@@ -1236,21 +1370,21 @@ export const notifyTaskUpdated = async (assignee: any, task: any, project: any, 
 
     const content = `
         <div style="padding-top: 24px;">
-          <p class="greeting">Hello <strong>${assignee.firstName}</strong>, there have been updates to a task you are assigned to in <strong>${project.name}</strong>.</p>
+          <p class="greeting">Hello <strong>${escapeHtml(assignee.firstName)}</strong>, there have been updates to a task you are assigned to in <strong>${escapeHtml(project.name)}</strong>.</p>
         </div>
         <div class="data-card">
           <div class="data-card-header" style="background: #EFF6FF; color: #1E40AF;">Update Summary</div>
-          <div class="data-row"><span class="data-key">Task</span><span class="data-val">${task.title}</span></div>
-          <div class="data-row"><span class="data-key">Project</span><span class="data-val">${project.name}</span></div>
-          <div class="data-row"><span class="data-key">Current Status</span><span class="data-val"><span class="badge badge-pending">${task.status}</span></span></div>
-          <div class="data-row"><span class="data-key">What Changed</span><span class="data-val" style="color: #1E40AF;">${changes.join(', ')}</span></div>
+          <div class="data-row"><span class="data-key">Task</span><span class="data-val">${escapeHtml(task.title)}</span></div>
+          <div class="data-row"><span class="data-key">Project</span><span class="data-val">${escapeHtml(project.name)}</span></div>
+          <div class="data-row"><span class="data-key">Current Status</span><span class="data-val"><span class="badge badge-pending">${escapeHtml(task.status)}</span></span></div>
+          <div class="data-row"><span class="data-key">What Changed</span><span class="data-val" style="color: #1E40AF;">${escapeHtml(changes.join(', '))}</span></div>
         </div>
     `;
 
     const html = getBaseTemplate('Task Updated', content, companyName, 'View Task', taskUrl, {
         themeKey: 'task',
         heroLabel: 'Task Update',
-        heroSub: project.name
+        heroSub: escapeHtml(project.name)
     });
     return sendEmail(assignee.email, subject, html, [], undefined, undefined, undefined, true, project.companyId, 'projects');
 };
@@ -1263,13 +1397,13 @@ export const notifyNewTask = async (to: string, task: any, project: any) => {
 
     const content = `
         <div style="padding-top: 24px;">
-          <p class="greeting">A new task has been added to <strong>${project.name}</strong>.</p>
+          <p class="greeting">A new task has been added to <strong>${escapeHtml(project.name)}</strong>.</p>
         </div>
         <div class="data-card">
           <div class="data-card-header" style="background: #EFF6FF; color: #1E40AF;">Task Details</div>
-          <div class="data-row"><span class="data-key">Title</span><span class="data-val">${task.title}</span></div>
-          <div class="data-row"><span class="data-key">Created By</span><span class="data-val">${task.createdBy?.name || 'System'}</span></div>
-          <div class="data-row"><span class="data-key">Priority</span><span class="data-val"><span class="badge badge-${(task.priority || 'medium').toLowerCase()}">${task.priority || 'Medium'}</span></span></div>
+          <div class="data-row"><span class="data-key">Title</span><span class="data-val">${escapeHtml(task.title)}</span></div>
+          <div class="data-row"><span class="data-key">Created By</span><span class="data-val">${escapeHtml(task.createdBy?.name || 'System')}</span></div>
+          <div class="data-row"><span class="data-key">Priority</span><span class="data-val"><span class="badge badge-${escapeHtml((task.priority || 'medium').toLowerCase())}">${escapeHtml(task.priority || 'Medium')}</span></span></div>
           ${task.dueDate ? `<div class="data-row"><span class="data-key">Due Date</span><span class="data-val">${new Date(task.dueDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span></div>` : ''}
         </div>
     `;
@@ -1277,7 +1411,7 @@ export const notifyNewTask = async (to: string, task: any, project: any) => {
     const html = getBaseTemplate('New Task Created', content, companyName, 'View Task', taskUrl, {
         themeKey: 'task',
         heroLabel: 'New Task',
-        heroSub: project.name
+        heroSub: escapeHtml(project.name)
     });
     return sendEmail(to, subject, html, [], undefined, undefined, undefined, true, project.companyId, 'projects');
 };
@@ -1290,24 +1424,24 @@ export const notifyMention = async (recipient: { email: string, firstName: strin
 
     const content = `
         <div style="padding-top: 24px;">
-          <p class="greeting">Hello <strong>${recipient.firstName}</strong>, you were mentioned in a comment by <strong>${author}</strong> on task <strong>${task.title}</strong>.</p>
+          <p class="greeting">Hello <strong>${escapeHtml(recipient.firstName)}</strong>, you were mentioned in a comment by <strong>${escapeHtml(author)}</strong> on task <strong>${escapeHtml(task.title)}</strong>.</p>
         </div>
         <div style="background: #F5F3FF; border-left: 4px solid #7C3AED; border-radius: 0 8px 8px 0; padding: 16px 18px; margin: 16px 0;">
           <p style="font-size: 10px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.1em; color: #7C3AED; margin: 0 0 8px 0;">Comment</p>
-          <p style="font-style: italic; color: #1E293B; margin: 0; font-size: 13px; line-height: 1.7;">"${commentContent.replace(/<[^>]*>?/g, '')}"</p>
+          <p style="font-style: italic; color: #1E293B; margin: 0; font-size: 13px; line-height: 1.7;">"${escapeHtml(commentContent.replace(/<[^>]*>?/g, ''))}"</p>
         </div>
         <div class="data-card">
           <div class="data-card-header" style="background: #F5F3FF; color: #6D28D9;">Context</div>
-          <div class="data-row"><span class="data-key">Task</span><span class="data-val">${task.title}</span></div>
-          <div class="data-row"><span class="data-key">Project</span><span class="data-val">${project.name}</span></div>
-          <div class="data-row"><span class="data-key">Mentioned By</span><span class="data-val">${author}</span></div>
+          <div class="data-row"><span class="data-key">Task</span><span class="data-val">${escapeHtml(task.title)}</span></div>
+          <div class="data-row"><span class="data-key">Project</span><span class="data-val">${escapeHtml(project.name)}</span></div>
+          <div class="data-row"><span class="data-key">Mentioned By</span><span class="data-val">${escapeHtml(author)}</span></div>
         </div>
     `;
 
     const html = getBaseTemplate('You Were Mentioned', content, companyName, 'Reply to Comment', commentUrl, {
         themeKey: 'mention',
         heroLabel: 'Mention',
-        heroSub: `${author} tagged you in ${project.name}`
+        heroSub: escapeHtml(`${author} tagged you in ${project.name}`)
     });
     return sendEmail(recipient.email, subject, html, [], undefined, undefined, undefined, true, project.companyId, 'projects');
 };
@@ -1327,18 +1461,18 @@ export const notifyTaskReminder = async (to: string, task: any, project: any, da
         </div>
         <div class="data-card">
           <div class="data-card-header" style="background: #FFF7ED; color: #9A3412;">Task Reminder</div>
-          <div class="data-row"><span class="data-key">Task</span><span class="data-val">${task.title}</span></div>
-          <div class="data-row"><span class="data-key">Project</span><span class="data-val">${project.name}</span></div>
+          <div class="data-row"><span class="data-key">Task</span><span class="data-val">${escapeHtml(task.title)}</span></div>
+          <div class="data-row"><span class="data-key">Project</span><span class="data-val">${escapeHtml(project.name)}</span></div>
           <div class="data-row"><span class="data-key">Due Date</span><span class="data-val" style="color: #DC2626; font-weight: 800;">${new Date(task.dueDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span></div>
-          <div class="data-row"><span class="data-key">Priority</span><span class="data-val"><span class="badge badge-${(task.priority || 'medium').toLowerCase()}">${task.priority}</span></span></div>
-          <div class="data-row"><span class="data-key">Status</span><span class="data-val"><span class="badge badge-pending">${task.status}</span></span></div>
+          <div class="data-row"><span class="data-key">Priority</span><span class="data-val"><span class="badge badge-${escapeHtml((task.priority || 'medium').toLowerCase())}">${escapeHtml(task.priority)}</span></span></div>
+          <div class="data-row"><span class="data-key">Status</span><span class="data-val"><span class="badge badge-pending">${escapeHtml(task.status)}</span></span></div>
         </div>
     `;
 
     const html = getBaseTemplate('Task Reminder', content, companyName, 'View Task', taskUrl, {
         themeKey: 'reminder',
         heroLabel: isOverdue ? 'Task Overdue ⚠️' : 'Due Soon',
-        heroSub: task.title
+        heroSub: escapeHtml(task.title)
     });
     return sendEmail(to, subject, html, [], undefined, undefined, undefined, true, project.companyId, 'projects');
 };
@@ -1360,14 +1494,14 @@ export const notifyStuckTaskReminder = async (
 
     const content = `
         <div style="padding-top: 24px;">
-          <p class="greeting">${assigneeFirstName ? `Hello <strong>${assigneeFirstName}</strong>, ` : ''}this task has had no updates for <strong>${daysStuck} day${daysStuck === 1 ? '' : 's'}</strong> and is still in <strong>${task.status}</strong>. Please update progress or move it forward.</p>
+          <p class="greeting">${assigneeFirstName ? `Hello <strong>${escapeHtml(assigneeFirstName)}</strong>, ` : ''}this task has had no updates for <strong>${daysStuck} day${daysStuck === 1 ? '' : 's'}</strong> and is still in <strong>${escapeHtml(task.status)}</strong>. Please update progress or move it forward.</p>
         </div>
         <div class="data-card">
           <div class="data-card-header" style="background: #FFF7ED; color: #9A3412;">Stuck Task Reminder</div>
-          <div class="data-row"><span class="data-key">Task</span><span class="data-val">${task.title}</span></div>
-          <div class="data-row"><span class="data-key">Project</span><span class="data-val">${project?.name || 'No project'}</span></div>
-          <div class="data-row"><span class="data-key">Status</span><span class="data-val"><span class="badge badge-pending">${task.status}</span></span></div>
-          <div class="data-row"><span class="data-key">Priority</span><span class="data-val"><span class="badge badge-${(task.priority || 'medium').toLowerCase()}">${task.priority || 'medium'}</span></span></div>
+          <div class="data-row"><span class="data-key">Task</span><span class="data-val">${escapeHtml(task.title)}</span></div>
+          <div class="data-row"><span class="data-key">Project</span><span class="data-val">${escapeHtml(project?.name || 'No project')}</span></div>
+          <div class="data-row"><span class="data-key">Status</span><span class="data-val"><span class="badge badge-pending">${escapeHtml(task.status)}</span></span></div>
+          <div class="data-row"><span class="data-key">Priority</span><span class="data-val"><span class="badge badge-${escapeHtml((task.priority || 'medium').toLowerCase())}">${escapeHtml(task.priority || 'medium')}</span></span></div>
           <div class="data-row"><span class="data-key">Last Updated</span><span class="data-val">${new Date(task.updatedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span></div>
           ${task.dueDate ? `<div class="data-row"><span class="data-key">Due Date</span><span class="data-val" style="color: #DC2626; font-weight: 700;">${new Date(task.dueDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span></div>` : ''}
         </div>
@@ -1376,7 +1510,7 @@ export const notifyStuckTaskReminder = async (
     const html = getBaseTemplate('Stuck Task Reminder', content, companyName, 'View Task', taskUrl, {
         themeKey: 'reminder',
         heroLabel: 'Needs Attention',
-        heroSub: task.title
+        heroSub: escapeHtml(task.title)
     });
     return sendEmail(to, subject, html, [], undefined, undefined, undefined, true, project.companyId, 'projects');
 };

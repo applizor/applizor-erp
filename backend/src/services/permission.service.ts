@@ -1,7 +1,6 @@
 
-import { PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
+import { Prisma } from '@prisma/client';
+import prisma from '../prisma/client';
 
 export type PermissionAction = 'create' | 'read' | 'update' | 'delete';
 export type PermissionLevel = 'all' | 'added' | 'owned' | 'both' | 'none' | string;
@@ -111,12 +110,23 @@ export class PermissionService {
     ): Promise<any> {
         const scope = this.getPermissionScope(user, module, action);
 
+        // Phase A (T4d): model me companyId field ho to har scope par company filter
+        // AND karo — scope.all par `{}` ka matlab pehle "saare tenants" ho jata tha
+        // jab caller companyId bahar se jodna bhool jata tha (quotation/lead by-id holes).
+        let companyFilter: Record<string, string> = {};
+        try {
+            const model = (Prisma as any)?.dmmf?.datamodel?.models?.find((m: any) => m.name === entityTable);
+            if (model?.fields?.some((f: any) => f.name === 'companyId') && user?.companyId) {
+                companyFilter = { companyId: user.companyId };
+            }
+        } catch { /* dmmf unavailable — purana behavior */ }
+
         if (scope.all) {
-            return {}; // No filter needed (except companyId which is usually outside)
+            return { ...companyFilter };
         }
 
         if (!scope.owned && !scope.added) {
-            return { id: '00000000-0000-0000-0000-000000000000' }; // Block access
+            return { id: '00000000-0000-0000-0000-000000000000', ...companyFilter }; // Block access
         }
 
         const orConditions: any[] = [];
@@ -134,8 +144,13 @@ export class PermissionService {
                 // Raw query to get IDs
                 // We use queryRawUnsafe because table name is dynamic-ish (though usually fixed per call)
                 // BE CAREFUL with SQL Injection if entityTable comes from user input. Here it comes from code.
-                const query = `SELECT id FROM "${entityTable}" WHERE "${createdByIdField}" = $1`;
-                const results: any[] = await prisma.$queryRawUnsafe(query, user.id);
+                const hasCompany = 'companyId' in companyFilter;
+                const query = hasCompany
+                    ? `SELECT id FROM "${entityTable}" WHERE "${createdByIdField}" = $1 AND "companyId" = $2`
+                    : `SELECT id FROM "${entityTable}" WHERE "${createdByIdField}" = $1`;
+                const results: any[] = hasCompany
+                    ? await prisma.$queryRawUnsafe(query, user.id, user.companyId)
+                    : await prisma.$queryRawUnsafe(query, user.id);
                 const ids = results.map(r => r.id);
 
                 if (ids.length > 0) {
@@ -147,18 +162,20 @@ export class PermissionService {
         }
 
         if (orConditions.length === 0) {
-            return { id: '00000000-0000-0000-0000-000000000000' }; // Block
+            return { id: '00000000-0000-0000-0000-000000000000', ...companyFilter }; // Block
         }
 
-        return { OR: orConditions };
+        return { ...companyFilter, OR: orConditions };
     }
     static async checkProjectAccess(userId: string, projectId: string, action: 'view' | 'edit' | 'delete'): Promise<boolean> {
         // 1. Super Admin / Admin Check
+        // Permissions bhi include karo warna hasBasicPermission ke paas kuch nahi hota;
+        // module ka asal naam 'Project' hai ('Projects' nahi).
         const user = await prisma.user.findUnique({
             where: { id: userId },
-            include: { roles: { include: { role: true } } }
+            include: { roles: { include: { role: { include: { permissions: true } } } } }
         });
-        if (this.hasBasicPermission(user, 'Projects', 'update')) return true;
+        if (this.hasBasicPermission(user, 'Project', 'update')) return true;
 
         // 2. Fetch Employee Profile
         const employee = await prisma.employee.findUnique({ where: { userId } });
@@ -182,9 +199,9 @@ export class PermissionService {
         // 1. Super Admin / Admin Check
         const user = await prisma.user.findUnique({
             where: { id: userId },
-            include: { roles: { include: { role: true } } }
+            include: { roles: { include: { role: { include: { permissions: true } } } } }
         });
-        if (this.hasBasicPermission(user, 'Projects', 'update')) return true;
+        if (this.hasBasicPermission(user, 'Project', 'update')) return true;
 
         // 2. Fetch Employee Profile
         const employee = await prisma.employee.findUnique({ where: { userId } });

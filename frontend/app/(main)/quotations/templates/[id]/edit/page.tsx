@@ -8,12 +8,19 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useCurrency } from '@/context/CurrencyContext';
 import { Plus, Trash2, Save, ArrowLeft, Calculator, FileText, LayoutTemplate, Briefcase } from 'lucide-react';
 import ProductSelector from '@/components/quotations/ProductSelector';
-import RichTextEditor from '@/components/ui/RichTextEditor';
 import { Button } from '@/components/ui/Button';
 import PageHeader from '@/components/ui/PageHeader';
 import Link from 'next/link';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { MultiSelect } from '@/components/ui/MultiSelect';
+
+import dynamic from 'next/dynamic';
+
+// Heavy component — lazy-loaded client-side (bundle + first paint).
+const RichTextEditor = dynamic(() => import('@/components/ui/RichTextEditor'), {
+  ssr: false,
+  loading: () => <div className="h-48 w-full animate-pulse rounded-md bg-slate-100" />,
+});
 
 export default function EditQuotationTemplatePage({ params }: { params: { id: string } }) {
     const router = useRouter();

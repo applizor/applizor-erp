@@ -4,6 +4,7 @@ import { Decimal } from '@prisma/client/runtime/library';
 import { PDFService } from '../services/pdf.service';
 import paymentService from '../services/payment.service';
 import { getPlanFeatures } from '../middleware/enforcePlanLimit';
+import { sanitizeCompanyIn } from '../utils/company-safe';
 
 /**
  * Get public invoice details by token
@@ -102,7 +103,7 @@ export const getInvoiceByToken = async (req: Request, res: Response) => {
             return item;
         });
 
-        res.json({ invoice: { ...invoice, items: hydratedItems } });
+        res.json({ invoice: sanitizeCompanyIn({ ...invoice, items: hydratedItems }) });
     } catch (error: any) {
         console.error('Get public invoice error:', error);
         res.status(500).json({ error: 'Failed to fetch invoice', details: error.message });

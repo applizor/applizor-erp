@@ -12,6 +12,7 @@ import {
     Users, Clock, Timer, Calendar, ListTree
 } from 'lucide-react';
 import { format, isValid, parseISO } from 'date-fns';
+import { KanbanMoveSelect, KanbanMoveOption } from '@/components/ui/KanbanMoveSelect';
 
 export interface KanbanTask {
     id: string;
@@ -102,6 +103,8 @@ interface KanbanTaskCardBodyProps {
     onSelect?: (taskId: string) => void;
     onMenuToggle?: (e: React.MouseEvent, taskId: string) => void;
     onQuickLog?: (task: KanbanTask) => void;
+    moveOptions?: KanbanMoveOption[];
+    onMove?: (taskId: string, status: string) => void;
     isClone?: boolean;
 }
 
@@ -113,6 +116,8 @@ export function KanbanTaskCardBody({
     onSelect,
     onMenuToggle,
     onQuickLog,
+    moveOptions,
+    onMove,
     isClone = false,
 }: KanbanTaskCardBodyProps) {
     return (
@@ -129,6 +134,7 @@ export function KanbanTaskCardBody({
                         <input
                             type="checkbox"
                             checked={isSelected}
+                            aria-label={`Select ${task.title}`}
                             onChange={(e) => {
                                 e.stopPropagation();
                                 onSelect?.(task.id);
@@ -153,13 +159,16 @@ export function KanbanTaskCardBody({
                     <button
                         type="button"
                         onClick={(e) => onMenuToggle?.(e, task.id)}
+                        aria-haspopup="menu"
+                        aria-expanded={isMenuOpen}
+                        aria-label={`Actions for ${task.title}`}
                         className={`p-1 rounded transition-colors ${
                             isMenuOpen
                                 ? 'bg-slate-100 text-slate-900'
-                                : 'text-slate-300 opacity-0 group-hover:opacity-100 hover:text-slate-600'
+                                : 'text-slate-300 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-slate-600'
                         }`}
                     >
-                        <MoreVertical size={14} />
+                        <MoreVertical size={14} aria-hidden="true" />
                     </button>
                 )}
             </div>
@@ -167,6 +176,18 @@ export function KanbanTaskCardBody({
             <h4 className="text-xs font-bold text-slate-800 mb-2 leading-relaxed line-clamp-2">
                 {task.title}
             </h4>
+
+            {/* Keyboard alternative to drag-and-drop: move this card to another column */}
+            {!isClone && onMove && moveOptions && moveOptions.length > 0 && (
+                <div className="mb-1.5">
+                    <KanbanMoveSelect
+                        label={`Move "${task.title}" to another stage`}
+                        value={task.status}
+                        options={moveOptions}
+                        onChange={(status) => onMove(task.id, status)}
+                    />
+                </div>
+            )}
 
             <div className="flex items-center justify-between mt-3 border-t border-slate-50 pt-2.5 gap-2">
                 <div className="flex items-center gap-2 min-w-0">
@@ -241,9 +262,10 @@ export function KanbanTaskCardBody({
                                 onQuickLog?.(task);
                             }}
                             title="Log time"
+                            aria-label={`Log time for ${task.title}`}
                             className="w-6 h-6 rounded-md hover:bg-slate-100 text-slate-400 flex items-center justify-center transition-colors"
                         >
-                            <Timer size={12} />
+                            <Timer size={12} aria-hidden="true" />
                         </button>
                     )}
                 </div>
@@ -263,6 +285,8 @@ interface KanbanTaskCardProps {
     onOpen: (taskId: string) => void;
     onMenuToggle: (e: React.MouseEvent, taskId: string) => void;
     onQuickLog: (task: KanbanTask) => void;
+    moveOptions?: KanbanMoveOption[];
+    onMove?: (taskId: string, status: string) => void;
 }
 
 /**
@@ -280,6 +304,8 @@ export const KanbanTaskCard = React.memo(function KanbanTaskCard({
     onOpen,
     onMenuToggle,
     onQuickLog,
+    moveOptions,
+    onMove,
 }: KanbanTaskCardProps) {
     const dragMovedRef = useRef(false);
 
@@ -311,6 +337,8 @@ export const KanbanTaskCard = React.memo(function KanbanTaskCard({
                             onSelect={onSelect}
                             onMenuToggle={onMenuToggle}
                             onQuickLog={onQuickLog}
+                            moveOptions={moveOptions}
+                            onMove={onMove}
                         />
                     </div>
                 );

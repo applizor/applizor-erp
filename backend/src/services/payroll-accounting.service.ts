@@ -69,6 +69,10 @@ export class PayrollAccountingService {
             || await ensureAccount(companyId, '2300', 'TDS Payable', 'liability')
             : await ensureAccount(companyId, '2300', 'TDS Payable', 'liability');
 
+        // F11: employer statutory expense (5010; na bane to 5000 fallback)
+        const employerExpenseAcct = await ensureAccount(companyId, '5010', 'Employer Statutory Expense', 'expense')
+            .catch(() => ensureAccount(companyId, '5000', 'Salary Expense', 'expense'));
+
         // 3. Aggregate Amounts
         const accountAmounts: Record<string, { debit: number; credit: number }> = {};
 
@@ -122,6 +126,21 @@ export class PayrollAccountingService {
                     } else {
                         addAmount(salaryPayableAcct.id, amount, false);
                     }
+                }
+            }
+
+            // F11: Employer contributions -> Dr Employer Statutory Expense, Cr PF/ESI payables
+            const employer = (p.employerBreakdown as Record<string, number>) || {};
+            for (const [name, amount] of Object.entries(employer)) {
+                if (!(Number(amount) > 0)) continue;
+                addAmount(employerExpenseAcct.id, Number(amount), true);
+                const n = name.toUpperCase();
+                if (n.includes('PF') || n.includes('PROVIDENT') || n.includes('PENSION') || n.includes('CPF') || n.includes('401K') || n.includes('SUPERANNUATION')) {
+                    addAmount(pfPayableAcct.id, Number(amount), false);
+                } else if (n.includes('ESI') || n.includes('ESIC') || n.includes('MEDICARE') || n.includes('HEALTH') || n.includes('EI')) {
+                    addAmount(esiPayableAcct.id, Number(amount), false);
+                } else {
+                    addAmount(salaryPayableAcct.id, Number(amount), false);
                 }
             }
 

@@ -1,5 +1,60 @@
 # Changelog
 
+## 2026-12-12 (Phase A) — Security & money-integrity fixes (audit se)
+
+Full audit (`docs/audit/2026-12-12-full-audit-report.md`, 9 parallel subagents) ke baad Phase A ke garambh fixes, har task QA-reviewed (details `PROGRESS.md`):
+
+### Security
+- Auth: invite se system-role assign nahi ho sakti (Super Admin escalation band), role assignment ownership checks, register ka cross-tenant Admin fallback hataya, platform-admin pehchan ab naam + `isSystem` flag par, `PUT /auth/:id` company-scoped.
+- Secrets strip: Company ke `emailConfig/paymentConfig/storageConfig/ssoConfig` aur `Client.password` ab login/profile/company/public/portal responses me serialize nahi hote; audit redaction me config keys bhi.
+- Bina-auth surfaces band: `/api/automation/*` triggers ab POST + platform-admin only; invoice by-id public routes hataye (token routes guarded hain); contract PDF par auth; portal contract sign/view ownership-checked.
+- Cross-tenant by-id sweep: projects (sub-resources, members), timers ownership, task comments/history visibility, FnF, interviews/offers, salary components, quotations/leads (`getScopedWhereClause` company injection), documents templates/lookups.
+- Settings/company/SAML write routes ab Company module permission se guarded.
+- Payment verification: gateway order company-scoped, amount/currency compare, overpay guards, platform checkout order-binding, webhook raw-body signatures `timingSafeEqual` + fail-closed.
+
+### Money / data integrity
+- Journal create guards (accounts company-owned, ≥2 lines, positive amounts, system-reference reject manual path), `deleteLedgerPostings` company-scoped + posted-only.
+- Contract update field whitelist + content lock after company signature.
+- Leave: atomic conditional transitions, reject-from-approved restore, overlap detection, admin-assign target checks, carry-forward permission + tx + no allocated overwrite.
+- Payroll: PT rule-engine object/Infinity/ptState fix + employer=0, exact statutory toggle codes (SG CPF safe), PF/ESI defaults ON (create paths), TDS fixed-component double-count band, approve journal unified/balanced/company-scoped, employer contributions Phase B.
+- Email: atomic claim (no duplicate sends), stuck-row reaper, explicit provider timeouts.
+
+### Frontend
+- LMS courses hooks-violation crash fixed, superadmin pages client-gated, project permission matrix manager/lead, notification socket leak + polling fix, 14 dead files deleted, `moment`/`@react-pdf/renderer` removed, calendar date-fns localizer.
+- Single-tunnel support: Next rewrites `/api` + `/uploads` to backend (`API_PROXY_TARGET`), `NEXT_PUBLIC_API_URL` tunnel origin; Socket.IO single-tunnel me nahi (polling fallback).
+
+## 2026-12-12 (Flow-fix) — HRMS + project/task management flows
+
+- **HRMS leave**: approval-time LOP recompute, cross-month/year limits aur balance split, single day-walk helper (preview = actual), sandwich sirf interstitial, half-day validation, roster→shift→offDays precedence, accrual eligibility (DOJ/accrualStartMonth pro-rata), probation canonical seeding + reset on extension; cross-year restore drift fix.
+- **HRMS attendance**: night-shift checkout, GPS mandatory jab office configured ho, duplicate punch 409 (concurrent samet), manual marking scope+whitelist+audit, muster exited-employees window + precedence, DB-side employee pagination, FnF math edges, department transfer leave reconcile, Holiday `@@unique([companyId,date])` migration, company-timezone date-only helpers.
+- **Project/task management**: checkProjectAccess permission fix, bulk-update automation/socket/history, secondary-assignee automation+permissions, timer advisory lock + partial unique index, timesheet per-entry approve/reject results + N+1 fix + self-approval ban, project detail aggregate queries, automation SSRF guard (IPv4/IPv6/DNS/redirects) + HTML-escaped emails + case-insensitive conditions, missing socket events.
+
+### Verification
+- Backend Jest: **339 tests / 77 suites PASS** · Backend build: 0 TS errors · Frontend build: PASS · Docs links: PASS.
+
+## 2026-12-12 (Phase B) — Audit bugs ka next batch fix
+
+Audit report ke bache hue Critical/High bugs (details `PROGRESS.md` + report):
+- **B1a Security**: PII encryption fail-closed (prod), Microsoft OAuth callback se secret/token leak + XSS band, reconciliation mark company-scoped+RBAC, TaxRate cross-tenant fetch band, public careers apply hardening (company job se, dedupe, strict limiter).
+- **B1b Money/auth**: subscription expiry enforcement (status+dates+nightly job), password-change se purane JWT revoke (staff+client), email normalization, tax-declaration approval + current-FY TDS, TDS slab corrections (old-regime continuity, new std deduction ₹75k, marginal relief, surcharge).
+- **B2a Leave/Payroll**: canonical leave-balance seeding, accrual/probation transactional, carry-forward prior-year math, employer PF/ESI persist + GL posting (migration), Payroll unique + atomic upsert, process N+1 hoist.
+- **B2b Invoice/CRM**: inclusive-tax rounding, loud posting plug guard, single idempotent quotation→invoice conversion, atomic invoice numbering + retry, recurring snapshot fidelity; contract sign order, lead convert consolidation, currency nearest-prior rate + loud failure.
+- **B3 Platform**: session-level cron lock poore job ke liye + CronJobRun records, email attachments S3 persist (retry-safe), 19 composite + 8 trigram indexes (4 migrations); sabhi `new PrismaClient()` src me shared extended client par; frontend a11y (focus trap, kanban keyboard moves, labels).
+
+### Verification
+- Backend Jest: **245 tests / 53 suites PASS** · Backend build: 0 TS errors · Frontend build: PASS · Docs links: PASS.
+
+## 2026-12-12 (Night) — Liquid Glass themes + UX smoothness
+
+- Naye UI themes: **Liquid Glass** (light) aur **Liquid Glass Dark** (`context/ThemeContext`, CSS-variable tokens, `.glass-*` utilities, Switcher 3 jagah). Default theme untouched.
+- Backend minors: journal reference rename guard, `@types/bcrypt` removed (lock synced).
+- Portal team implementation plan: `docs/superpowers/plans/2026-12-12-portal-team-feature.md`.
+- (Ongoing: AuthProvider single profile fetch + lazy loading, glass polish pass.)
+
+### Verification
+- Backend Jest: 115 tests / 24 suites PASS · Backend build: 0 TS errors · Frontend build: PASS (167 pages) · Docs links: PASS.
+- Not yet: smoke/manual test cases, ESLint config, T13 git dumps cleanup (user decision).
+
 ## 2026-12-11 — Documentation Overhaul + Test Gate Setup
 
 Poori documentation naye sirse, code se verified karke banayi gayi. **Production code behavior me koi change nahi** (sirf docs, backend tests, aur scripts add/fix hue).

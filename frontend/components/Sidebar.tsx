@@ -38,15 +38,20 @@ import {
     CheckSquare,
     Award,
     Database,
-    Clock
+    Clock,
+    Palette
 } from 'lucide-react';
-import { auth, useAuth } from '@/lib/auth';
+import { useAuth } from '@/lib/auth';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { usePermission } from '@/hooks/usePermission';
+import { useTheme } from '@/context/ThemeContext';
 
 export default function Sidebar() {
     const pathname = usePathname();
-    const { user } = useAuth();
+    const { user, logout } = useAuth();
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
+    const isLightGlass = theme === 'liquid-glass';
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const [isCollapsed, setIsCollapsed] = useState(false);
 
@@ -158,6 +163,8 @@ export default function Sidebar() {
         { name: 'SaaS Subscription', href: '/settings/billing', icon: CreditCard, category: 'Settings', module: 'Company' },
         { name: 'S3 Cloud Storage', href: '/settings/storage', icon: Database, category: 'Settings', module: 'Company' },
         { name: 'Email Settings', href: '/settings/email', icon: Mail, category: 'Settings', module: 'Company' },
+        // Personal preference — intentionally no module/role gate (every user can theme their own UI)
+        { name: 'Appearance', href: '/settings/appearance', icon: Palette, category: 'Settings' },
 
         // Platform Admin (Super Admin only)
         { name: 'Platform Overview', href: '/superadmin/dashboard', icon: LayoutDashboard, category: 'Platform Admin', role: 'Super Admin' },
@@ -275,7 +282,7 @@ export default function Sidebar() {
     };
 
     const handleLogout = () => {
-        auth.logout();
+        logout();
         window.location.href = '/login';
     };
 
@@ -284,9 +291,11 @@ export default function Sidebar() {
             {/* Sidebar Container */}
             <div 
                 className={`
-                    fixed inset-y-0 left-0 z-40 bg-slate-950 text-white flex flex-col
+                    fixed inset-y-0 left-0 z-40 flex flex-col
                     transition-[width,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]
-                    border-r border-white/5 shadow-[4px_0_24px_-8px_rgba(0,0,0,0.35)]
+                    ${isGlass
+                        ? 'glass-sidebar'
+                        : 'bg-slate-950 text-white border-r border-white/5 shadow-[4px_0_24px_-8px_rgba(0,0,0,0.35)]'}
                     ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}
                     md:translate-x-0 md:sticky md:top-0 md:h-screen
                     ${isExpanded ? 'w-64' : 'w-20'}
@@ -296,8 +305,8 @@ export default function Sidebar() {
             >
 
                 {/* Brand Section */}
-                <div className={`h-16 flex items-center border-b border-white/5 bg-brand-gradient transition-all duration-300 ${!isExpanded ? 'justify-center px-0' : 'px-5 gap-3'}`}>
-                    <div className="w-8 h-8 bg-white/10 backdrop-blur-md rounded-lg flex items-center justify-center border border-white/10 flex-shrink-0">
+                <div className={`h-16 flex items-center border-b bg-brand-gradient transition-all duration-300 ${isLightGlass ? 'border-[color:var(--glass-border)]' : 'border-white/5'} ${!isExpanded ? 'justify-center px-0' : 'px-5 gap-3'}`}>
+                    <div className={`w-8 h-8 bg-white/10 rounded-lg flex items-center justify-center border border-white/10 flex-shrink-0 ${isGlass ? '' : 'backdrop-blur-md'}`}>
                         <Building2 size={18} className="text-white" />
                     </div>
                     {isExpanded && (
@@ -316,21 +325,23 @@ export default function Sidebar() {
                             {/* Category Header */}
                             {category !== 'Main' && (
                                 !isExpanded ? (
-                                    <div className="h-px bg-slate-800 mx-2 my-3" title={category} />
+                                    <div className={`h-px mx-2 my-3 ${isLightGlass ? 'bg-slate-300' : 'bg-slate-800'}`} title={category} />
                                 ) : (
                                     <button
+                                        type="button"
                                         onClick={() => toggleCategory(category)}
-                                        className="w-full flex items-center justify-between px-3 py-2 text-[9px] font-black text-slate-500 uppercase tracking-[0.2em] mb-1 hover:text-slate-300 transition-colors animate-fade-in-shimmer"
+                                        aria-expanded={!!expandedCategories[category]}
+                                        className={`w-full flex items-center justify-between px-3 py-2 text-[9px] font-black text-slate-500 uppercase tracking-[0.2em] mb-1 transition-colors animate-fade-in-shimmer ${isLightGlass ? 'hover:text-slate-800' : 'hover:text-slate-300'}`}
                                     >
                                         <span>{category}</span>
-                                        {expandedCategories[category] ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                                        {expandedCategories[category] ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
                                     </button>
                                 )
                             )}
 
                             {/* When collapsed, Main category needs no header/separator if it's top of list */}
                             {category === 'Main' && isExpanded && (
-                                <h3 className="px-3 py-2 text-[9px] font-black text-slate-500 uppercase tracking-[0.2em] mb-1 animate-fade-in-shimmer">
+                                <h3 className={`px-3 py-2 text-[9px] font-black uppercase tracking-[0.2em] mb-1 animate-fade-in-shimmer ${isLightGlass ? 'text-slate-600' : 'text-slate-500'}`}>
                                     {category}
                                 </h3>
                             )}
@@ -349,20 +360,25 @@ export default function Sidebar() {
                                                 key={item.name}
                                                 href={item.href}
                                                 ref={isActive ? activeLinkRef : null}
+                                                aria-label={!isExpanded ? item.name : undefined}
+                                                title={!isExpanded ? item.name : undefined}
+                                                aria-current={isActive ? 'page' : undefined}
                                                 className={`
                                                     group flex items-center text-[11px] font-bold rounded-lg relative
                                                     transition-[background-color,color,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]
                                                     ${!isExpanded ? 'justify-center p-2.5' : 'px-3.5 py-2'}
                                                     ${isActive
                                                         ? 'bg-primary-600 text-white shadow-md shadow-primary-900/30'
-                                                        : 'text-slate-400 hover:text-white hover:bg-white/5'}
+                                                        : isLightGlass
+                                                            ? 'text-slate-600 hover:text-primary-800 hover:bg-primary-50/70'
+                                                            : 'text-slate-400 hover:text-white hover:bg-white/5'}
                                                 `}
                                                 onClick={() => setIsMobileMenuOpen(false)}
                                             >
                                                 {isActive && isExpanded && (
                                                     <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-5 rounded-r-full bg-primary-200" />
                                                 )}
-                                                <item.icon className={`${!isExpanded ? 'mr-0' : 'mr-3'} h-4 w-4 flex-shrink-0 transition-colors duration-200 ${isActive ? 'text-white' : 'text-slate-500 group-hover:text-slate-200'}`} />
+                                                <item.icon aria-hidden="true" className={`${!isExpanded ? 'mr-0' : 'mr-3'} h-4 w-4 flex-shrink-0 transition-colors duration-200 ${isActive ? 'text-white' : isLightGlass ? 'text-slate-500 group-hover:text-slate-900' : 'text-slate-500 group-hover:text-slate-200'}`} />
                                                 {isExpanded && <span className="animate-fade-in-shimmer whitespace-nowrap">{item.name}</span>}
                                             </Link>
                                         );
@@ -374,13 +390,17 @@ export default function Sidebar() {
                 </div>
 
                 {/* Footer Section: Toggle Only */}
-                <div className="bg-slate-950/50 border-t border-slate-800/50">
+                <div className={`${isGlass ? 'border-t border-[color:var(--glass-border)]' : 'bg-slate-950/50 border-t border-slate-800/50'}`}>
                     <div className="hidden md:flex justify-end p-2">
                         <button
+                            type="button"
                             onClick={toggleSidebar}
-                            className="p-1.5 text-slate-500 hover:text-white hover:bg-slate-800 rounded-md transition-colors"
+                            aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                            aria-expanded={!isCollapsed}
+                            title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                            className={`p-1.5 text-slate-500 rounded-md transition-colors ${isLightGlass ? 'hover:text-slate-900 hover:bg-white/60' : 'hover:text-white hover:bg-slate-800'}`}
                         >
-                            {isCollapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
+                            {isCollapsed ? <ChevronRight size={16} aria-hidden="true" /> : <ChevronLeft size={16} aria-hidden="true" />}
                         </button>
                     </div>
                 </div>
@@ -391,6 +411,7 @@ export default function Sidebar() {
                 <div
                     className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-30 md:hidden animate-fade-in"
                     onClick={() => setIsMobileMenuOpen(false)}
+                    aria-hidden="true"
                 />
             )}
 

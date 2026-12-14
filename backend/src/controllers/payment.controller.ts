@@ -1,9 +1,16 @@
 import { Request, Response } from 'express';
-import crypto from 'crypto';
 import prisma from '../prisma/client';
 import { AuthRequest } from '../middleware/auth';
 import paymentService from '../services/payment.service';
 import * as accountingService from '../services/accounting.service';
+
+const AMOUNT_TOLERANCE = 0.01;
+
+const amountsMatch = (a: number, b: number): boolean =>
+  Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= AMOUNT_TOLERANCE;
+
+const currenciesMatch = (a?: string | null, b?: string | null): boolean =>
+  !!a && !!b && a.trim().toUpperCase() === b.trim().toUpperCase();
 
 export const createPaymentLink = async (req: AuthRequest, res: Response) => {
   try {
@@ -37,10 +44,20 @@ export const createPaymentLink = async (req: AuthRequest, res: Response) => {
     const paymentConfig = (company?.paymentConfig as any) || {};
     const preferredGateway = paymentConfig.preferredGateway || 'razorpay';
 
+    // Cashfree INR-only: non-INR invoice par silent ₹ charge na ho
+    if (preferredGateway === 'cashfree' && String(invoice.currency || '').toUpperCase() !== 'INR') {
+      return res.status(400).json({ error: 'Cashfree supports INR invoices only' });
+    }
+
     // Enforce partial payment setting: if disabled, always use full balance
     const balance = Number(invoice.total) - Number(invoice.paidAmount);
     const requestedAmount = Number(amount || invoice.total);
     const finalAmount = paymentConfig.allowPartialPayments === false ? balance : requestedAmount;
+
+    // Overpay / non-positive guard (0.01 tolerance)
+    if (!Number.isFinite(finalAmount) || finalAmount <= 0 || finalAmount > balance + AMOUNT_TOLERANCE) {
+      return res.status(400).json({ error: 'Payment amount exceeds invoice balance' });
+    }
 
     let paymentLinkData: { id: string; short_url: string; amount: number };
     let gatewayMethod = preferredGateway;
@@ -138,7 +155,10 @@ export const createPaymentLink = async (req: AuthRequest, res: Response) => {
 
 export const handlePaymentWebhook = async (req: Request, res: Response) => {
   try {
-    const webhookBody = JSON.stringify(req.body);
+    // Raw body (server.ts verify callback se sirf webhook routes par capture hota hai).
+    // HMAC exact raw bytes par hota hai, JSON.stringify(req.body) par nahi.
+    const rawBody: Buffer | undefined = (req as any).rawBody;
+    const rawBodyText = rawBody ? rawBody.toString('utf8') : '';
     const razorpaySignature = req.headers['x-razorpay-signature'] as string;
     const cfSignature = req.headers['x-webhook-signature'] as string;
     const cfTimestamp = req.headers['x-webhook-timestamp'] as string;
@@ -147,11 +167,12 @@ export const handlePaymentWebhook = async (req: Request, res: Response) => {
     let matchedTransactionId: string | null = null;
     let amountPaid = 0;
     let isVerified = false;
+    let signatureValid = false;
 
     if (cfSignature && cfTimestamp) {
       // Cashfree Webhook
       const orderId = req.body.data?.order?.order_id;
-      if (orderId) {
+      if (orderId && rawBody) {
         const paymentRecord = await prisma.payment.findFirst({
           where: { gatewayOrderId: orderId },
           include: { invoice: true },
@@ -164,42 +185,70 @@ export const handlePaymentWebhook = async (req: Request, res: Response) => {
           });
 
           const paymentConfig = (company?.paymentConfig as any) || {};
-          isVerified = paymentService.verifyCashfreeSignature(
+          signatureValid = paymentService.verifyCashfreeSignature(
             cfTimestamp,
-            webhookBody,
+            rawBodyText,
             cfSignature,
             paymentConfig
           );
 
-          if (isVerified && req.body.event === 'ORDER_PAID') {
-            matchedPaymentId = paymentRecord.id;
-            matchedTransactionId = req.body.data?.payment?.cf_payment_id || orderId;
-            amountPaid = Number(req.body.data?.payment?.payment_amount || paymentRecord.amount);
+          if (signatureValid && req.body.event === 'ORDER_PAID') {
+            const gatewayAmount = Number(req.body.data?.payment?.payment_amount);
+            const gatewayCurrency = req.body.data?.payment?.payment_currency || req.body.data?.order?.order_currency;
+
+            if (
+              amountsMatch(gatewayAmount, Number(paymentRecord.amount)) &&
+              currenciesMatch(gatewayCurrency, paymentRecord.invoice.currency)
+            ) {
+              isVerified = true;
+              matchedPaymentId = paymentRecord.id;
+              matchedTransactionId = req.body.data?.payment?.cf_payment_id || orderId;
+              amountPaid = gatewayAmount;
+            } else {
+              console.warn(
+                `[payment webhook] amount/currency mismatch for payment ${paymentRecord.id}: ` +
+                `gateway=${gatewayAmount} ${gatewayCurrency}, expected=${paymentRecord.amount} ${paymentRecord.invoice.currency}`
+              );
+            }
           }
         }
       }
     } else if (razorpaySignature) {
-      // Razorpay Webhook
-      // Verify webhook signature
-      const expectedSignature = crypto
-        .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET || '')
-        .update(webhookBody)
-        .digest('hex');
+      // Razorpay Webhook (raw body par HMAC, fail-closed)
+      signatureValid = !!rawBody && paymentService.verifyRazorpayWebhookSignature(rawBodyText, razorpaySignature);
 
-      if (razorpaySignature === expectedSignature && req.body.event === 'payment.captured') {
+      if (signatureValid && req.body.event === 'payment.captured') {
         const rzpPayment = req.body.payload.payment.entity;
         const paymentRecord = await prisma.payment.findFirst({
           where: { gatewayOrderId: rzpPayment.order_id },
           include: { invoice: true },
         });
 
-        if (paymentRecord) {
-          isVerified = true;
-          matchedPaymentId = paymentRecord.id;
-          matchedTransactionId = rzpPayment.id;
-          amountPaid = Number(rzpPayment.amount) / 100;
+        if (paymentRecord && paymentRecord.invoice) {
+          const gatewayAmount = Number(rzpPayment.amount) / 100; // paise -> INR
+          const gatewayCurrency = rzpPayment.currency;
+
+          if (
+            amountsMatch(gatewayAmount, Number(paymentRecord.amount)) &&
+            currenciesMatch(gatewayCurrency, paymentRecord.invoice.currency)
+          ) {
+            isVerified = true;
+            matchedPaymentId = paymentRecord.id;
+            matchedTransactionId = rzpPayment.id;
+            amountPaid = gatewayAmount;
+          } else {
+            console.warn(
+              `[payment webhook] amount/currency mismatch for payment ${paymentRecord.id}: ` +
+              `gateway=${gatewayAmount} ${gatewayCurrency}, expected=${paymentRecord.amount} ${paymentRecord.invoice.currency}`
+            );
+          }
         }
       }
+    }
+
+    // Fail-closed: signature verify nahi hua (ya raw body/secret missing) => koi state change nahi
+    if (!signatureValid) {
+      return res.status(400).json({ received: true, error: 'Invalid webhook signature' });
     }
 
     if (isVerified && matchedPaymentId) {
@@ -302,18 +351,61 @@ export const verifyPayment = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ error: 'Payment verification failed' });
     }
 
-    // Find local payment record
+    // Find local payment record — invoice company se scoped (cross-tenant order/txn reject)
     const payment = await prisma.payment.findFirst({
       where: {
         OR: [
           { gatewayOrderId: localGatewayOrderId },
           { transactionId: gatewayTxnId },
         ],
+        invoice: { companyId: req.user!.companyId },
       },
       include: { invoice: true },
     });
 
-    if (payment && payment.status !== 'success') {
+    if (!payment) {
+      // Invoice-less payment ownership prove nahi kar sakta; use alag se report karo
+      const invoiceLessPayment = await prisma.payment.findFirst({
+        where: {
+          OR: [
+            { gatewayOrderId: localGatewayOrderId },
+            { transactionId: gatewayTxnId },
+          ],
+          invoiceId: null,
+        },
+        select: { id: true },
+      });
+      if (invoiceLessPayment) {
+        return res.status(400).json({ error: 'Payment is not linked to an invoice' });
+      }
+      return res.status(404).json({ error: 'Payment not found' });
+    }
+
+    // Gateway ke confirmed amount/currency ko local payment/invoice se compare karo
+    let gatewayAmount: number | null = null;
+    let gatewayCurrency: string | null = null;
+    if (selectedGateway === 'cashfree') {
+      gatewayAmount = Number(details?.order_amount);
+      gatewayCurrency = details?.order_currency || null;
+    } else if (selectedGateway === 'paypal') {
+      const unit = details?.purchase_units?.[0]?.amount;
+      gatewayAmount = unit ? Number(unit.value) : null;
+      gatewayCurrency = unit?.currency_code || null;
+    } else {
+      // Razorpay details.amount paise me hota hai
+      gatewayAmount = details?.amount !== undefined ? Number(details.amount) / 100 : null;
+      gatewayCurrency = details?.currency || null;
+    }
+
+    if (
+      gatewayAmount === null ||
+      !amountsMatch(gatewayAmount, Number(payment.amount)) ||
+      !currenciesMatch(gatewayCurrency, payment.invoice?.currency)
+    ) {
+      return res.status(400).json({ error: 'Payment amount/currency mismatch' });
+    }
+
+    if (payment.status !== 'success') {
       // Update payment status
       await prisma.payment.update({
         where: { id: payment.id },
@@ -430,7 +522,8 @@ export const deletePayment = async (req: AuthRequest, res: Response) => {
       include: { invoice: true }
     });
 
-    if (!payment) {
+    // Defense in depth: ownership bina delete nahi
+    if (!payment || !payment.invoice || payment.invoice.companyId !== req.user!.companyId) {
       return res.status(404).json({ error: 'Payment not found' });
     }
 
@@ -470,7 +563,7 @@ export const deletePayment = async (req: AuthRequest, res: Response) => {
       });
 
       // 3. Delete Ledger Postings inside transaction for consistency
-      await accountingService.deleteLedgerPostings(`PAY-${id.slice(-6).toUpperCase()}`, tx);
+      await accountingService.deleteLedgerPostings(`PAY-${id.slice(-6).toUpperCase()}`, payment.invoice?.companyId, tx);
 
       // 4. Log Activity
       await tx.auditLog.create({

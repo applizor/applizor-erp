@@ -6,8 +6,11 @@ import api from '@/lib/api';
 import PageHeader from '@/components/ui/PageHeader';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { Briefcase, Calendar, CheckCircle2, AlertCircle } from 'lucide-react';
+import { useTheme } from '@/context/ThemeContext';
 
 export default function PortalProjects() {
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
     const [projects, setProjects] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
 
@@ -25,7 +28,7 @@ export default function PortalProjects() {
     );
 
     return (
-        <div className="animate-fade-in space-y-6">
+        <div className={`animate-fade-in space-y-6${isGlass ? ' portal-page' : ''}`}>
             <PageHeader
                 title="Active Engagements"
                 subtitle="Overview of your ongoing projects and deliverables."
@@ -34,7 +37,7 @@ export default function PortalProjects() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
                 {projects.length === 0 ? (
-                    <div className="col-span-full text-center py-12 bg-white rounded-lg border border-slate-200 border-dashed">
+                    <div className={`col-span-full text-center py-12 bg-white rounded-lg border border-slate-200 border-dashed${isGlass ? ' glass-card' : ''}`}>
                         <Briefcase size={32} className="mx-auto text-slate-300 mb-2" />
                         <h3 className="text-sm font-medium text-slate-900">No active projects</h3>
                         <p className="text-xs text-slate-500 mt-1">New projects will appear here once assigned.</p>

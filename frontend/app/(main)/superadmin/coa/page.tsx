@@ -7,6 +7,8 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { Button } from '@/components/ui/Button';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Plus, Trash2, X, FolderMinus, FileText, CheckCircle2, ChevronRight } from 'lucide-react';
+import AccessDenied from '@/components/AccessDenied';
+import { useSuperAdminAccess } from '@/hooks/useSuperAdminAccess';
 
 interface Country {
   id: string;
@@ -43,6 +45,7 @@ interface Tenant {
 }
 
 export default function CoaPage() {
+  const hasAccess = useSuperAdminAccess();
   const [templates, setTemplates] = useState<CoaTemplate[]>([]);
   const [countries, setCountries] = useState<Country[]>([]);
   const [tenants, setTenants] = useState<Tenant[]>([]);
@@ -119,10 +122,11 @@ export default function CoaPage() {
   };
 
   useEffect(() => {
+    if (!hasAccess) return;
     fetchCountries();
     fetchTenants();
     fetchTemplates();
-  }, []);
+  }, [hasAccess]);
 
   const handleCreateTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -211,6 +215,10 @@ export default function CoaPage() {
     if (!selectedTemplate?.entries) return [];
     return [...selectedTemplate.entries].sort((a, b) => a.code.localeCompare(b.code));
   };
+
+  if (!hasAccess) {
+    return <AccessDenied />;
+  }
 
   return (
     <div className="space-y-6">

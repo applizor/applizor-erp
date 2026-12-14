@@ -5,12 +5,15 @@ import api from '@/lib/api';
 import { getBaseUrl } from '@/lib/utils/url';
 import { Package, Download, Upload, Check, X, Clock, AlertCircle, FileText, Trash2 } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
+import { useTheme } from '@/context/ThemeContext';
 
 // Used getBaseUrl() directly instead of static constants
 const SERVER_URL = getBaseUrl();
 
 export default function PortalDocumentsPage() {
     const toast = useToast();
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
     const [documents, setDocuments] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [uploading, setUploading] = useState(false);
@@ -103,7 +106,7 @@ export default function PortalDocumentsPage() {
     }
 
     return (
-        <div className="max-w-5xl mx-auto px-4 py-8">
+        <div className={`max-w-5xl mx-auto px-4 py-8${isGlass ? ' portal-page' : ''}`}>
             {/* Header */}
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
                 <div>
@@ -112,7 +115,7 @@ export default function PortalDocumentsPage() {
                 </div>
                 <button
                     onClick={() => setIsUploadModalOpen(true)}
-                    className="flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white px-5 py-2.5 rounded-md text-xs font-bold uppercase tracking-widest transition-colors shadow-lg shadow-slate-900/10"
+                    className={`flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white px-5 py-2.5 rounded-md text-xs font-bold uppercase tracking-widest transition-colors shadow-lg shadow-slate-900/10${isGlass ? ' glass-button' : ''}`}
                 >
                     <Upload size={14} />
                     Upload Document
@@ -120,7 +123,7 @@ export default function PortalDocumentsPage() {
             </div>
 
             {/* Documents List */}
-            <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
+            <div className={`bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden${isGlass ? ' glass-card' : ''}`}>
                 {documents.length === 0 ? (
                     <div className="p-12 text-center text-slate-400">
                         <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-4">
@@ -131,7 +134,7 @@ export default function PortalDocumentsPage() {
                     </div>
                 ) : (
                     <div className="ent-table-container">
-                        <table className="w-full text-left text-sm">
+                        <table className={`w-full text-left text-sm${isGlass ? ' glass-table' : ''}`}>
                             <thead className="bg-slate-50 border-b border-slate-100">
                                 <tr>
                                     <th className="px-6 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest">Document Name</th>
@@ -223,12 +226,12 @@ export default function PortalDocumentsPage() {
 
             {/* Upload Modal */}
             {isUploadModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-                    <div className="bg-white rounded-lg shadow-xl w-full max-w-md overflow-hidden">
+                <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50${isGlass ? '' : ' backdrop-blur-sm'}`}>
+                    <div className={`bg-white rounded-lg shadow-xl w-full max-w-md overflow-hidden${isGlass ? ' glass-overlay' : ''}`}>
                         <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
                             <h3 className="font-bold text-slate-800">Upload Document</h3>
-                            <button onClick={() => setIsUploadModalOpen(false)} className="text-slate-400 hover:text-slate-600">
-                                <X size={20} />
+                            <button type="button" onClick={() => setIsUploadModalOpen(false)} aria-label="Close upload dialog" className="text-slate-400 hover:text-slate-600">
+                                <X size={20} aria-hidden="true" />
                             </button>
                         </div>
                         <form onSubmit={handleUpload} className="p-6 space-y-4">
@@ -239,7 +242,7 @@ export default function PortalDocumentsPage() {
                                     value={uploadForm.name}
                                     onChange={(e) => setUploadForm({ ...uploadForm, name: e.target.value })}
                                     placeholder="e.g. GST Certificate, ID Proof"
-                                    className="w-full px-3 py-2 border border-slate-200 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent font-medium"
+                                    className={`w-full px-3 py-2 border border-slate-200 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent font-medium${isGlass ? ' glass-input' : ''}`}
                                     required
                                 />
                             </div>
@@ -249,7 +252,7 @@ export default function PortalDocumentsPage() {
                                 <select
                                     value={uploadForm.type}
                                     onChange={(e) => setUploadForm({ ...uploadForm, type: e.target.value })}
-                                    className="w-full px-3 py-2 border border-slate-200 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent font-medium"
+                                    className={`w-full px-3 py-2 border border-slate-200 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent font-medium${isGlass ? ' glass-input' : ''}`}
                                 >
                                     <option value="Onboarding">Onboarding</option>
                                     <option value="Legal">Legal</option>
@@ -288,7 +291,7 @@ export default function PortalDocumentsPage() {
                                 <button
                                     type="button"
                                     onClick={() => setIsUploadModalOpen(false)}
-                                    className="flex-1 px-4 py-2 border border-slate-200 text-slate-600 rounded-md text-sm font-bold hover:bg-slate-50 transition-colors"
+                                    className={`flex-1 px-4 py-2 border border-slate-200 text-slate-600 rounded-md text-sm font-bold hover:bg-slate-50 transition-colors${isGlass ? ' glass-button' : ''}`}
                                 >
                                     Cancel
                                 </button>

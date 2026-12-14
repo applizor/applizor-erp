@@ -80,7 +80,9 @@ services:
     container_name: applizor-frontend-dev-v3
     environment:
       NODE_ENV: development
-      NEXT_PUBLIC_API_URL: http://localhost:5000/api
+      # NEXT_PUBLIC_API_URL frontend/.env se aata hai (tunnel origin ya localhost).
+      # Browser same-origin /api call karta hai; Next proxy ise backend tak le jata hai.
+      API_PROXY_TARGET: http://backend:5000
       WATCHPACK_POLLING: "true"
       CHOKIDAR_USEPOLLING: "true"
     ports:

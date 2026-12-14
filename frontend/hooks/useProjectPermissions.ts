@@ -8,6 +8,21 @@ export type ProjectRole = 'manager' | 'lead' | 'member' | 'viewer';
 export type ProjectPermissionModule = 'tasks' | 'milestones' | 'financials' | 'settings' | 'team';
 export type ProjectPermissionAction = 'view' | 'create' | 'edit' | 'delete';
 
+/**
+ * Normalise a role value to a lowercase name.
+ *
+ * Roles arrive in several shapes across the app:
+ *   - plain string:            'Manager'
+ *   - user role object:        { role: { name: 'Manager' } }
+ *   - membership object:       { name: 'Manager' } / { role: 'Manager' }
+ */
+const normalizeRoleName = (value: any): string => {
+    if (!value) return '';
+    if (typeof value === 'string') return value.toLowerCase();
+    const name = value?.role?.name ?? value?.name ?? value?.role ?? '';
+    return typeof name === 'string' ? name.toLowerCase() : '';
+};
+
 export const useProjectPermissions = (project: any) => {
     const { user } = useAuth();
 
@@ -18,7 +33,7 @@ export const useProjectPermissions = (project: any) => {
         let effectiveRole: ProjectRole = 'viewer'; // Default
 
         // Check if Global Admin
-        if (user.roles?.some((r: string) => r.toLowerCase() === 'admin')) {
+        if (user.roles?.some((r: any) => normalizeRoleName(r) === 'admin')) {
             effectiveRole = 'manager';
         } else {
             // Check Project Member List
@@ -27,7 +42,7 @@ export const useProjectPermissions = (project: any) => {
             );
 
             if (memberRecord) {
-                effectiveRole = (memberRecord.role?.toLowerCase() as ProjectRole) || 'member';
+                effectiveRole = (normalizeRoleName(memberRecord.role) as ProjectRole) || 'member';
             } else {
                 effectiveRole = 'viewer';
             }
@@ -35,6 +50,20 @@ export const useProjectPermissions = (project: any) => {
 
         // 2. Get Permissions Matrix
         const matrix = project.settings?.permissions || {
+            manager: {
+                tasks: { view: true, create: true, edit: true, delete: true },
+                milestones: { view: true, create: true, edit: true, delete: true },
+                financials: { view: true, create: true, edit: true, delete: true },
+                settings: { view: true, edit: true },
+                team: { view: true, edit: true }
+            },
+            lead: {
+                tasks: { view: true, create: true, edit: true, delete: true },
+                milestones: { view: true, create: true, edit: true, delete: true },
+                financials: { view: false, create: false, edit: false, delete: false },
+                settings: { view: false, edit: false },
+                team: { view: true, edit: true }
+            },
             member: {
                 tasks: { view: true, create: true, edit: true, delete: false },
                 milestones: { view: true, create: false, edit: false, delete: false },
@@ -58,9 +87,7 @@ export const useProjectPermissions = (project: any) => {
         if (!role || !permissions) return false;
 
         // Global Admins always have full access
-        if (user?.roles?.some((r: any) => 
-            (typeof r === 'string' ? r.toLowerCase() : r.role?.name?.toLowerCase()) === 'admin'
-        )) {
+        if (user?.roles?.some((r: any) => normalizeRoleName(r) === 'admin')) {
             return true;
         }
 
@@ -72,7 +99,7 @@ export const useProjectPermissions = (project: any) => {
         if (!modulePermissions) return false;
 
         return !!(modulePermissions as any)[action];
-    }, [role, permissions]);
+    }, [role, permissions, user]);
 
     return { role, can };
 };

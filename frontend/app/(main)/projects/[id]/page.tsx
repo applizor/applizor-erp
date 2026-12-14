@@ -112,8 +112,8 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
                                 <Activity size={14} className="text-primary-600" /> Workload Intelligence
                             </h3>
                             <div className="flex gap-4">
-                                <div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full bg-emerald-500" /> <span className="text-[8px] font-bold text-slate-400 uppercase">On Track</span></div>
-                                <div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full bg-amber-500" /> <span className="text-[8px] font-bold text-slate-400 uppercase">At Risk</span></div>
+                                <div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true" /> <span className="text-[8px] font-bold text-slate-400 uppercase">On Track</span></div>
+                                <div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full bg-amber-500" aria-hidden="true" /> <span className="text-[8px] font-bold text-slate-400 uppercase">At Risk</span></div>
                             </div>
                         </div>
 
@@ -139,7 +139,7 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
                                 <div className="mt-4 flex flex-wrap justify-center gap-x-3 gap-y-1">
                                     {statusData.map((s: any) => (
                                         <div key={s.name} className="flex items-center gap-1">
-                                            <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: STATUS_COLORS[s.name] || '#ccc' }} />
+                                            <div className="w-1.5 h-1.5 rounded-full" aria-hidden="true" style={{ backgroundColor: STATUS_COLORS[s.name] || '#ccc' }} />
                                             <span className="text-[8px] font-bold text-slate-500 uppercase">{s.name} ({s.value})</span>
                                         </div>
                                     ))}

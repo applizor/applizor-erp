@@ -1,9 +1,8 @@
 import { Response } from 'express';
-import { PrismaClient } from '@prisma/client';
+import prisma from '../prisma/client';
 import { AuthRequest } from '../middleware/auth';
 import { PermissionService } from '../services/permission.service';
 
-const prisma = new PrismaClient();
 
 // Get all templates
 export const getTemplates = async (req: AuthRequest, res: Response) => {

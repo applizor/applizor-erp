@@ -5,7 +5,7 @@ import { leaveAccrualService } from './leave-accrual.service';
 import { InvoiceService } from './invoice.service';
 import { AutomationService } from './automation.service';
 import { generatePublicLink } from '../controllers/quotation-public.controller'; // Careful: this might be a controller function
-import { CronLockService } from './cron-lock.service';
+import { CronLockService, CronLockOptions } from './cron-lock.service';
 import { NotificationService } from './notification.service';
 
 export class SchedulerService {
@@ -13,163 +13,228 @@ export class SchedulerService {
         console.log('⏳ Scheduler Service initialized');
 
         // Run every hour at minute 0
-        cron.schedule('0 * * * *', async () => {
-            await CronLockService.withCronLock('quotation_reminders', async () => {
-                console.log('⏰ Running hourly scheduler tasks...');
-                await this.processQuotationReminders();
-            });
-        });
+        this.scheduleJob('0 * * * *', 'quotation_reminders', 'hourly quotation reminders', () =>
+            this.processQuotationReminders()
+        );
 
         // Monthly Leave Accrual: Run at 00:00 on the 1st of every month
-        cron.schedule('0 0 1 * *', async () => {
-            await CronLockService.withCronLock('monthly_leave_accruals', async () => {
-                console.log('⏰ Running monthly leave accruals...');
-                await leaveAccrualService.processMonthlyAccruals();
-            });
-        });
+        // Per-employee accrual is heavy; give the lock holder a 60 minute budget.
+        this.scheduleJob(
+            '0 0 1 * *',
+            'monthly_leave_accruals',
+            'monthly leave accruals',
+            () => leaveAccrualService.processMonthlyAccruals(),
+            { timeoutMs: 60 * 60 * 1000 }
+        );
 
         // Probation Confirmation: Run daily at 00:01
-        cron.schedule('1 0 * * *', async () => {
-            await CronLockService.withCronLock('daily_probation_check', async () => {
-                console.log('⏰ Running daily probation check...');
-                await leaveAccrualService.processProbationConfirmations();
-            });
-        });
+        this.scheduleJob('1 0 * * *', 'daily_probation_check', 'daily probation check', () =>
+            leaveAccrualService.processProbationConfirmations()
+        );
 
         // Recurring Invoices: Run daily at 01:00
-        cron.schedule('0 1 * * *', async () => {
-            await CronLockService.withCronLock('recurring_invoices', async () => {
-                console.log('⏰ Running daily recurring invoice generation...');
-                await this.processRecurringInvoices();
-            });
-        });
+        this.scheduleJob('0 1 * * *', 'recurring_invoices', 'daily recurring invoice generation', () =>
+            this.processRecurringInvoices()
+        );
 
         // Task Reminders (due-date automation rules): Run daily at 09:30 AM
-        cron.schedule('30 9 * * *', async () => {
-            await CronLockService.withCronLock('daily_task_reminders', async () => {
-                console.log('⏰ Running daily task reminder check...');
-                await this.processTaskReminders();
-            });
-        });
+        this.scheduleJob('30 9 * * *', 'daily_task_reminders', 'daily task reminder check', () =>
+            this.processTaskReminders()
+        );
 
         // Stuck Task Reminders: Run daily at 09:00 AM
         // Tasks in todo/in-progress with no updates for TASK_STUCK_REMINDER_DAYS (default 2)
-        cron.schedule('0 9 * * *', async () => {
-            await CronLockService.withCronLock('daily_stuck_task_reminders', async () => {
-                console.log('⏰ Running daily stuck-task reminder check...');
-                await this.processStuckTaskReminders();
-            });
-        });
+        this.scheduleJob('0 9 * * *', 'daily_stuck_task_reminders', 'daily stuck-task reminder check', () =>
+            this.processStuckTaskReminders()
+        );
 
         // CRM Lead Alerts & Quotation Expirations: Run daily at 00:05 AM
-        cron.schedule('5 0 * * *', async () => {
-            await CronLockService.withCronLock('daily_crm_alerts', async () => {
-                console.log('⏰ Running daily CRM lead alert and quotation expiration check...');
-                await this.checkLeadFollowUps();
-                await this.expireQuotations();
-            });
-        });
+        this.scheduleJob('5 0 * * *', 'daily_crm_alerts', 'daily CRM lead alert and quotation expiration check', async () =>
+            (await this.checkLeadFollowUps()) + (await this.expireQuotations())
+        );
 
         // Invoice Reminders: Run daily at 10:00 AM
-        cron.schedule('0 10 * * *', async () => {
-            await CronLockService.withCronLock('invoice_reminders', async () => {
-                console.log('⏰ Running daily invoice reminder check...');
-                await this.sendInvoiceReminders();
-            });
-        });
+        this.scheduleJob('0 10 * * *', 'invoice_reminders', 'daily invoice reminder check', () =>
+            this.sendInvoiceReminders()
+        );
 
         // Contract Reminders: Run daily at 10:30 AM
-        cron.schedule('30 10 * * *', async () => {
-            await CronLockService.withCronLock('contract_reminders', async () => {
-                console.log('⏰ Running daily contract reminder check...');
-                await this.sendContractReminders();
-            });
+        this.scheduleJob('30 10 * * *', 'contract_reminders', 'daily contract reminder check', () =>
+            this.sendContractReminders()
+        );
+
+        // Subscription Expiry: Run nightly at 01:15
+        this.scheduleJob('15 1 * * *', 'subscription_expiry', 'nightly subscription expiry check', async () => {
+            const { trials, actives } = await this.expireSubscriptions();
+            return trials + actives;
         });
+    }
+
+    /**
+     * Runs one cron job under the cross-replica lock and records the run.
+     * The lock is acquired before the CronJobRun row is created, so a replica
+     * that skips (lock held elsewhere) does not produce a phantom run record.
+     */
+    private static scheduleJob(
+        expression: string,
+        jobKey: string,
+        label: string,
+        fn: () => Promise<unknown>,
+        options: CronLockOptions = {}
+    ) {
+        cron.schedule(expression, async () => {
+            try {
+                await CronLockService.withCronLock(
+                    jobKey,
+                    () => this.runTrackedJob(jobKey, fn),
+                    options
+                );
+            } catch (error) {
+                // runTrackedJob already recorded the failure; keep the cron
+                // callback from becoming an unhandled rejection.
+                console.error(`[Scheduler] Job "${jobKey}" (${label}) failed:`, error);
+            }
+        });
+    }
+
+    /**
+     * Creates a CronJobRun row, executes the job and closes the row in a
+     * finally-style path: success (+ rowsProcessed when the job returns a
+     * number) or failed (+ error message). Errors are rethrown so the caller
+     * (scheduleJob) logs them; the record is written first.
+     */
+    static async runTrackedJob<T>(jobKey: string, fn: () => Promise<T>): Promise<T> {
+        const run = await prisma.cronJobRun.create({
+            data: { jobKey, status: 'running' },
+        });
+
+        try {
+            const result = await fn();
+            await prisma.cronJobRun.update({
+                where: { id: run.id },
+                data: {
+                    status: 'success',
+                    finishedAt: new Date(),
+                    rowsProcessed: typeof result === 'number' ? result : null,
+                },
+            });
+            return result;
+        } catch (error: any) {
+            await prisma.cronJobRun.update({
+                where: { id: run.id },
+                data: {
+                    status: 'failed',
+                    finishedAt: new Date(),
+                    error: error?.message ? String(error.message) : String(error),
+                },
+            }).catch((recordError) => {
+                console.error(`[Scheduler] Failed to record failure for job "${jobKey}":`, recordError);
+            });
+            throw error;
+        }
+    }
+
+    /**
+     * Expired trial/active subscriptions ko `expired` status me le jata hai.
+     * autoRenew jaanbujh kar nahi dekha jata: date past hai to access band
+     * (renewal payment ka apna flow hai). Idempotent updateMany calls.
+     */
+    static async expireSubscriptions() {
+        const now = new Date();
+        const [trials, actives] = await Promise.all([
+            prisma.tenantSubscription.updateMany({
+                where: { status: 'trial', trialEndsAt: { lt: now } },
+                data: { status: 'expired' },
+            }),
+            prisma.tenantSubscription.updateMany({
+                where: { status: 'active', currentPeriodEnd: { lt: now } },
+                data: { status: 'expired' },
+            }),
+        ]);
+        console.log(`[Scheduler] Expired subscriptions: ${trials.count} trials, ${actives.count} active.`);
+        return { trials: trials.count, actives: actives.count };
     }
 
     static async processRecurringInvoices() {
-        try {
-            console.log('[Scheduler] Processing recurring invoices...');
-            const results = await InvoiceService.processRecurringInvoices();
-            console.log(`[Scheduler] Processed ${results.length} recurring invoices.`);
-        } catch (error) {
-            console.error('[Scheduler] Error processing recurring invoices:', error);
-        }
+        console.log('[Scheduler] Processing recurring invoices...');
+        const results = await InvoiceService.processRecurringInvoices();
+        console.log(`[Scheduler] Processed ${results.length} recurring invoices.`);
+        return results.length;
     }
 
     static async processQuotationReminders() {
-        try {
-            const now = new Date();
+        const now = new Date();
 
-            // Find quotations that need reminders
-            const quotations = await prisma.quotation.findMany({
-                where: {
-                    status: 'sent', // Only for sent quotations
-                    nextReminderAt: {
-                        lte: now
-                    },
-                    isPublicEnabled: true, // Needs to be public enabled to have a link?
-                    publicToken: { not: null } // Must have a token
+        // Find quotations that need reminders
+        const quotations = await prisma.quotation.findMany({
+            where: {
+                status: 'sent', // Only for sent quotations
+                nextReminderAt: {
+                    lte: now
                 },
-                include: {
-                    lead: true,
-                    company: true,
-                    client: true
-                }
-            });
+                isPublicEnabled: true, // Needs to be public enabled to have a link?
+                publicToken: { not: null } // Must have a token
+            },
+            include: {
+                lead: true,
+                company: true,
+                client: true
+            }
+        });
 
-            // Filtering manually if prisma doesn't support field comparison in where
-            // (Prisma generally compares against values, not other fields, unless updated syntax)
-            // But maxReminders is a field. We'll filter in JS to be safe.
+        // Filtering manually if prisma doesn't support field comparison in where
+        // (Prisma generally compares against values, not other fields, unless updated syntax)
+        // But maxReminders is a field. We'll filter in JS to be safe.
 
-            console.log(`Found ${quotations.length} quotations due for reminders.`);
+        console.log(`Found ${quotations.length} quotations due for reminders.`);
+        let sent = 0;
 
-            for (const quotation of quotations) {
-                if (quotation.reminderCount >= quotation.maxReminders) continue;
+        for (const quotation of quotations) {
+            if (quotation.reminderCount >= quotation.maxReminders) continue;
 
-                console.log(`Sending reminder for Quotation #${quotation.quotationNumber}`);
+            console.log(`Sending reminder for Quotation #${quotation.quotationNumber}`);
 
-                // Generate public URL
-                const publicUrl = `${process.env.FRONTEND_URL}/public/quotations/${quotation.publicToken}`;
+            // Generate public URL
+            const publicUrl = `${process.env.FRONTEND_URL}/public/quotations/${quotation.publicToken}`;
 
-                // Send Email
-                await sendQuotationReminder(quotation, publicUrl);
+            // Send Email
+            await sendQuotationReminder(quotation, publicUrl);
 
-                // Update Quotation
-                let nextDate = null;
-                if (quotation.reminderFrequency === 'daily') {
-                    nextDate = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-                } else if (quotation.reminderFrequency === 'weekly') {
-                    nextDate = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
-                } else if (quotation.reminderFrequency === '3_days') {
-                    nextDate = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
-                }
+            // Update Quotation
+            let nextDate = null;
+            if (quotation.reminderFrequency === 'daily') {
+                nextDate = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+            } else if (quotation.reminderFrequency === 'weekly') {
+                nextDate = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+            } else if (quotation.reminderFrequency === '3_days') {
+                nextDate = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
+            }
 
-                // If max reminders reached after this one, set nextDate to null
-                if (quotation.reminderCount + 1 >= quotation.maxReminders) {
-                    nextDate = null;
-                }
+            // If max reminders reached after this one, set nextDate to null
+            if (quotation.reminderCount + 1 >= quotation.maxReminders) {
+                nextDate = null;
+            }
 
-                await prisma.quotation.update({
-                    where: { id: quotation.id },
-                    data: {
-                        reminderCount: { increment: 1 },
-                        nextReminderAt: nextDate,
-                        activities: {
-                            create: {
-                                type: 'REMINDER_SENT',
-                                metadata: {
-                                    sentAt: new Date(),
-                                    frequency: quotation.reminderFrequency
-                                }
+            await prisma.quotation.update({
+                where: { id: quotation.id },
+                data: {
+                    reminderCount: { increment: 1 },
+                    nextReminderAt: nextDate,
+                    activities: {
+                        create: {
+                            type: 'REMINDER_SENT',
+                            metadata: {
+                                sentAt: new Date(),
+                                frequency: quotation.reminderFrequency
                             }
                         }
                     }
-                });
-            }
-        } catch (error) {
-            console.error('Error processing quotation reminders:', error);
+                }
+            });
+            sent++;
         }
+
+        return sent;
     }
 
     static async sendInvoiceReminders() {
@@ -271,8 +336,10 @@ export class SchedulerService {
                 }
             }
             console.log(`[Scheduler] Sent ${count} automatic invoice reminders.`);
+            return count;
         } catch (error) {
             console.error('[Scheduler] Error processing automatic invoice reminders:', error);
+            throw error;
         }
     }
 
@@ -342,14 +409,17 @@ export class SchedulerService {
                 }
             }
             console.log(`[Scheduler] Sent ${count} automatic contract reminders.`);
+            return count;
         } catch (error) {
             console.error('[Scheduler] Error processing contract reminders:', error);
+            throw error;
         }
     }
 
     static async processTaskReminders() {
         try {
             console.log('[Scheduler] Processing task reminders...');
+            let actions = 0;
 
             // 1. Fetch active reminder rules
             const rules = await prisma.automationRule.findMany({
@@ -415,11 +485,14 @@ export class SchedulerService {
                             daysRemaining: daysBefore,
                             dueDate: task.dueDate
                         } as any);
+                        actions++;
                     }
                 }
             }
+            return actions;
         } catch (error) {
             console.error('[Scheduler] Error processing task reminders:', error);
+            throw error;
         }
     }
 
@@ -527,8 +600,10 @@ export class SchedulerService {
             }
 
             console.log(`[Scheduler] Sent ${notified} stuck-task reminders across ${tasks.length} tasks.`);
+            return notified;
         } catch (error) {
             console.error('[Scheduler] Error processing stuck task reminders:', error);
+            throw error;
         }
     }
 
@@ -547,6 +622,7 @@ export class SchedulerService {
             });
 
             console.log(`[Scheduler] Found ${dueLeads.length} leads due for follow-ups.`);
+            let alerted = 0;
 
             for (const lead of dueLeads) {
                 if (lead.assignedUser && lead.assignedUser.email) {
@@ -594,10 +670,13 @@ export class SchedulerService {
                     `;
                     
                     await sendEmail(lead.assignedUser.email, subject, content);
+                    alerted++;
                 }
             }
+            return alerted;
         } catch (error) {
             console.error('[Scheduler] Error checking lead follow-ups:', error);
+            throw error;
         }
     }
 
@@ -631,8 +710,10 @@ export class SchedulerService {
                     });
                 });
             }
+            return expiredQuotes.length;
         } catch (error) {
             console.error('[Scheduler] Error auto-expiring quotations:', error);
+            throw error;
         }
     }
 }

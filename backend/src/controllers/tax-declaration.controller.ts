@@ -106,24 +106,42 @@ export const reviewInvestment = async (req: AuthRequest, res: Response) => {
         });
         if (!investment) return res.status(404).json({ error: 'Investment not found' });
 
-        await prisma.taxInvestment.update({
-            where: { id },
-            data: { approvedAmount, status, rejectionReason }
+        // Poora review flow ek transaction me: declaration row lock se concurrent
+        // reviews serialize hote hain, aur total approved sirf aggregate se aata
+        // hai (alag-alag reads ke beech race/rounding nahi).
+        const updatedInvestment = await prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM "TaxDeclaration" WHERE id = ${investment.declarationId} FOR UPDATE`;
+
+            const updated = await tx.taxInvestment.update({
+                where: { id },
+                data: { approvedAmount, status, rejectionReason }
+            });
+
+            // Update ke baad approved total (exceptional decimal math in DB)
+            const approvedAgg = await tx.taxInvestment.aggregate({
+                where: { declarationId: investment.declarationId, status: 'approved' },
+                _sum: { approvedAmount: true }
+            });
+            const totalApproved = Number(approvedAgg._sum.approvedAmount || 0);
+
+            // Koi investment pending na bache to declaration approved ho jati hai
+            // (calculateTDS sirf approved declarations padhta hai).
+            const pendingCount = await tx.taxInvestment.count({
+                where: { declarationId: investment.declarationId, status: 'pending' }
+            });
+
+            await tx.taxDeclaration.update({
+                where: { id: investment.declarationId },
+                data: {
+                    totalAmount: totalApproved,
+                    ...(pendingCount === 0 ? { status: 'approved' } : {})
+                }
+            });
+
+            return updated;
         });
 
-        // Update total approved on declaration
-        const allInvestments = await prisma.taxInvestment.findMany({
-            where: { declarationId: investment.declarationId, status: 'approved' }
-        });
-
-        const totalApproved = allInvestments.reduce((sum, inv) => sum + Number(inv.approvedAmount || 0), 0);
-
-        await prisma.taxDeclaration.update({
-            where: { id: investment.declarationId },
-            data: { totalAmount: totalApproved }
-        });
-
-        res.json(investment);
+        res.json(updatedInvestment);
     } catch (error) {
         res.status(500).json({ error: 'Failed to review investment' });
     }

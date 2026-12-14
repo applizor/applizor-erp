@@ -5,11 +5,14 @@ import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { payrollApi, Payroll } from '@/lib/api/payroll';
 import { useCurrency } from '@/context/CurrencyContext';
+import { useTheme } from '@/context/ThemeContext';
 import { FileText, Download, ChevronRight, Activity, Calendar } from 'lucide-react';
 
 export default function MyPayslipsPage() {
     const toast = useToast();
     const { formatCurrency } = useCurrency();
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
     const [loading, setLoading] = useState(true);
     const [payrolls, setPayrolls] = useState<Payroll[]>([]);
 
@@ -64,7 +67,7 @@ export default function MyPayslipsPage() {
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center bg-white p-5 rounded-md border border-gray-200 shadow-sm gap-4">
+            <div className={`flex flex-col lg:flex-row justify-between items-start lg:items-center bg-white p-5 rounded-md border border-gray-200 shadow-sm gap-4${isGlass ? ' glass-card' : ''}`}>
                 <div className="flex items-center gap-4">
                     <div className="p-2.5 bg-primary-900 rounded-md shadow-lg">
                         <FileText className="w-5 h-5 text-white" />

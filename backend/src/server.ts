@@ -57,7 +57,15 @@ app.use('/api/', tenantApiLimiter);
 app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/register', authLimiter);
 
-app.use(express.json({ limit: '50mb' }));
+app.use(express.json({
+    limit: '50mb',
+    verify: (req, _res, buf) => {
+        const p = (req as any).originalUrl || req.url;
+        if (p.startsWith('/api/payments/webhook') || p.startsWith('/api/platform/subscribe/webhook')) {
+            (req as any).rawBody = Buffer.from(buf);
+        }
+    },
+}));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
 // Initialize Passport for SSO

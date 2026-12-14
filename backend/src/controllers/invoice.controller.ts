@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import { Decimal } from '@prisma/client/runtime/library';
 import prisma from '../prisma/client';
+import { sanitizeCompanyIn } from '../utils/company-safe';
 import { AuthRequest } from '../middleware/auth';
 import { InvoiceService } from '../services/invoice.service';
 import documentService, { LetterheadMode } from '../services/document.service';
@@ -128,7 +129,7 @@ export const getInvoices = async (req: AuthRequest, res: Response) => {
     ]);
 
     res.json({
-      invoices,
+      invoices: sanitizeCompanyIn(invoices),
       pagination: {
         page: Number(page),
         limit: Number(limit),
@@ -200,7 +201,7 @@ export const getInvoice = async (req: AuthRequest, res: Response) => {
       return item;
     });
 
-    res.json({ invoice: { ...invoice, items: hydratedItems } });
+    res.json({ invoice: sanitizeCompanyIn({ ...invoice, items: hydratedItems }) });
   } catch (error: any) {
     console.error('Get invoice error:', error);
     res.status(500).json({ error: 'Failed to get invoice', details: error.message });
@@ -414,7 +415,7 @@ export const recordPayment = async (req: AuthRequest, res: Response) => {
 
     res.json({
       message: 'Payment recorded successfully',
-      invoice: updatedInvoice
+      invoice: sanitizeCompanyIn(updatedInvoice)
     });
   } catch (error: any) {
     console.error('Record payment error:', error);
@@ -673,7 +674,7 @@ export const updateInvoiceStatus = async (req: AuthRequest, res: Response) => {
       console.error('Failed to sync invoice ledger status:', postError);
     }
 
-    res.json({ message: 'Invoice status updated', invoice });
+    res.json({ message: 'Invoice status updated', invoice: sanitizeCompanyIn(invoice) });
   } catch (error: any) {
     res.status(500).json({ error: 'Failed to update status' });
   }
@@ -927,7 +928,7 @@ export const cancelInvoice = async (req: AuthRequest, res: Response) => {
 
     const cancelled = await InvoiceService.cancelInvoice(id, user.companyId, reason);
 
-    res.json({ message: 'Invoice cancelled successfully', invoice: cancelled });
+    res.json({ message: 'Invoice cancelled successfully', invoice: sanitizeCompanyIn(cancelled) });
   } catch (error: any) {
     console.error('Cancel invoice error:', error);
     res.status(500).json({ error: error.message || 'Failed to cancel invoice' });
@@ -985,7 +986,7 @@ export const updateInvoice = async (req: AuthRequest, res: Response) => {
 
     res.json({
       message: 'Invoice updated successfully',
-      invoice,
+      invoice: sanitizeCompanyIn(invoice),
     });
   } catch (error: any) {
     console.error('Update invoice error:', error);
@@ -1000,9 +1001,10 @@ export const convertQuotation = async (req: AuthRequest, res: Response) => {
   try {
     const { id } = req.params;
     const invoice = await InvoiceService.convertQuotationToInvoice(id, req.user!.companyId);
-    res.json({ message: 'Quotation converted successfully', invoice });
+    res.json({ message: 'Quotation converted successfully', invoice: sanitizeCompanyIn(invoice) });
   } catch (error: any) {
-    res.status(500).json({ error: error.message || 'Conversion failed' });
+    const status = typeof error?.statusCode === 'number' ? error.statusCode : 500;
+    res.status(status).json({ error: error.message || 'Conversion failed' });
   }
 };
 
@@ -1063,7 +1065,7 @@ export const getPublicInvoice = async (req: AuthRequest, res: Response) => {
       return item;
     });
 
-    res.json({ invoice: { ...invoice, items: hydratedItems } });
+    res.json({ invoice: sanitizeCompanyIn({ ...invoice, items: hydratedItems }) });
   } catch (error: any) {
     res.status(500).json({ error: 'Failed to fetch invoice', details: error.message });
   }
@@ -1401,12 +1403,13 @@ export const duplicateInvoice = async (req: AuthRequest, res: Response) => {
 
     const prefix = (original.type === 'quotation' ? 'QTN' : 'INV') as 'QTN' | 'INV';
     const year = new Date().getFullYear();
-    const invoiceNumber = await InvoiceService.generateNextNumber(user.companyId, prefix, year);
 
     const cloned = await prisma.$transaction(async (tx) => {
+      // Numbering inside the transaction: sequence claim and insert commit together.
+      const invoiceNumber = await InvoiceService.generateNextNumber(user.companyId!, prefix, year, tx);
       return await tx.invoice.create({
         data: {
-          companyId: user.companyId,
+          companyId: user.companyId!,
           clientId: original.clientId,
           projectId: original.projectId,
           invoiceNumber,

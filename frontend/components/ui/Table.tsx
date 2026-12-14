@@ -1,18 +1,25 @@
+'use client';
+
 import * as React from "react"
 import { cn } from "@/lib/utils"
+import { useTheme } from "@/context/ThemeContext"
 
 const Table = React.forwardRef<
     HTMLTableElement,
     React.HTMLAttributes<HTMLTableElement>
->(({ className, ...props }, ref) => (
-    <div className="relative w-full overflow-auto">
-        <table
-            ref={ref}
-            className={cn("w-full caption-bottom text-xs", className)}
-            {...props}
-        />
-    </div>
-))
+>(({ className, ...props }, ref) => {
+    const { theme } = useTheme()
+    const isGlass = theme !== 'default'
+    return (
+        <div className="relative w-full overflow-auto">
+            <table
+                ref={ref}
+                className={cn("w-full caption-bottom text-xs", isGlass && "glass-table", className)}
+                {...props}
+            />
+        </div>
+    )
+})
 Table.displayName = "Table"
 
 const TableHeader = React.forwardRef<

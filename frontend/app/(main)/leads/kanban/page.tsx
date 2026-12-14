@@ -11,6 +11,8 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import Link from 'next/link';
 import { useCurrency } from '@/context/CurrencyContext';
 import { KanbanColumnSkeleton } from '@/components/skeletons/KanbanColumnSkeleton';
+import { useTheme } from '@/context/ThemeContext';
+import { KanbanMoveSelect } from '@/components/ui/KanbanMoveSelect';
 
 const STAGES = [
     { id: 'lead', name: 'Raw Inquiry', color: 'bg-primary-900', icon: '📝' },
@@ -25,6 +27,8 @@ const STAGES = [
 export default function LeadKanbanPage() {
     const toast = useToast();
     const { formatCurrency } = useCurrency();
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
     const { can } = usePermission();
     const [kanban, setKanban] = useState<any>({});
     const [loading, setLoading] = useState(true);
@@ -66,12 +70,27 @@ export default function LeadKanbanPage() {
         }
     };
 
+    // Keyboard alternative to dragging: move a lead to another stage via the
+    // per-card select. Same endpoint/payload as handleDragEnd.
+    const handleMoveLead = async (leadId: string, newStage: string) => {
+        const newStatus = newStage === 'won' ? 'won' : newStage === 'lost' ? 'lost' : undefined;
+        try {
+            await api.put(`/leads/${leadId}/stage`, { stage: newStage, status: newStatus });
+            toast.success('Stage updated');
+            loadKanban();
+        } catch (error) {
+            toast.error('Failed to update stage');
+        }
+    };
+
+    const stageOptions = STAGES.map(stage => ({ value: stage.id, label: stage.name }));
+
     if (loading) return <KanbanColumnSkeleton />;
 
     return (
-        <div className="space-y-6">
+        <div className={`space-y-6${isGlass ? ' leads-kanban' : ''}`}>
             {/* Semantic Header Component */}
-            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center bg-white p-5 rounded-md border border-gray-200 shadow-sm gap-4">
+            <div className={`flex flex-col lg:flex-row justify-between items-start lg:items-center bg-white p-5 rounded-md border border-gray-200 shadow-sm gap-4${isGlass ? ' glass-card' : ''}`}>
                 <div className="flex items-center gap-4">
                     <div className="p-3 bg-primary-900 rounded-md shadow-lg">
                         <TrendingUp className="w-6 h-6 text-white" />
@@ -133,8 +152,12 @@ export default function LeadKanbanPage() {
                                             </div>
                                         </div>
                                     </div>
-                                    <button className="text-gray-300 hover:text-primary-600 transition-colors">
-                                        <Plus size={16} />
+                                    <button
+                                        type="button"
+                                        className="text-gray-300 hover:text-primary-600 transition-colors"
+                                        aria-label={`Add lead to ${stage.name}`}
+                                    >
+                                        <Plus size={16} aria-hidden="true" />
                                     </button>
                                 </div>
 
@@ -165,6 +188,14 @@ export default function LeadKanbanPage() {
                                                                         {lead.company || 'Private Entity'}
                                                                     </p>
                                                                 </Link>
+
+                                                                {/* Keyboard alternative to dragging */}
+                                                                <KanbanMoveSelect
+                                                                    label={`Move "${lead.name}" to another stage`}
+                                                                    value={stage.id}
+                                                                    options={stageOptions}
+                                                                    onChange={(nextStage) => handleMoveLead(lead.id, nextStage)}
+                                                                />
 
                                                                 <div className="flex items-center justify-between pt-2 border-t border-gray-50">
                                                                     <div className="text-[14px] font-black text-gray-900 tracking-tight">

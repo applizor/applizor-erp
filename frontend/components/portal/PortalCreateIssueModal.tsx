@@ -6,8 +6,15 @@ import { X, Paperclip, AlertCircle, CheckCircle2, Sparkles, Loader2 } from 'luci
 import { useToast } from '@/hooks/useToast';
 import api from '@/lib/api';
 import Portal from '@/components/ui/Portal';
-import RichTextEditor from '@/components/ui/RichTextEditor';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+
+import dynamic from 'next/dynamic';
+
+// Heavy component — lazy-loaded client-side (bundle + first paint).
+const RichTextEditor = dynamic(() => import('@/components/ui/RichTextEditor'), {
+  ssr: false,
+  loading: () => <div className="h-48 w-full animate-pulse rounded-md bg-slate-100" />,
+});
 
 interface PortalCreateIssueModalProps {
     projectId: string;

@@ -349,68 +349,6 @@ export const updateLead = async (req: AuthRequest, res: Response) => {
   }
 };
 
-export const convertLeadToClient = async (req: AuthRequest, res: Response) => {
-  try {
-    const userId = req.userId;
-    if (!userId) {
-      return res.status(401).json({ error: 'Unauthorized' });
-    }
-
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-    });
-
-    if (!user || !user.companyId) {
-      return res.status(400).json({ error: 'User must belong to a company' });
-    }
-
-    const { id } = req.params;
-
-    const lead = await prisma.lead.findFirst({
-      where: { id, companyId: user.companyId },
-    });
-
-    if (!lead) {
-      return res.status(404).json({ error: 'Lead not found' });
-    }
-
-    // Create client from lead
-    const client = await prisma.client.create({
-      data: {
-        companyId: user.companyId,
-        name: lead.name,
-        email: lead.email,
-        phone: lead.phone,
-        clientType: 'customer',
-        status: 'active',
-        currency: lead.currency || 'INR', // Carry over currency
-      },
-    });
-
-    // Update lead status
-    await prisma.lead.update({
-      where: { id },
-      data: {
-        status: 'converted',
-      },
-    });
-
-    // Link existing quotations to new client
-    await prisma.quotation.updateMany({
-      where: { leadId: id },
-      data: { clientId: client.id }
-    });
-
-    res.json({
-      message: 'Lead converted to client successfully',
-      client,
-    });
-  } catch (error: any) {
-    console.error('Convert lead error:', error);
-    res.status(500).json({ error: 'Failed to convert lead', details: error.message });
-  }
-};
-
 export const deleteLead = async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.userId;
@@ -575,7 +513,7 @@ export const updateLeadStage = async (req: AuthRequest, res: Response) => {
   }
 };
 
-// Enhanced Convert Lead to Client
+// Enhanced Convert Lead to Client (single conversion endpoint; idempotent + transactional)
 export const convertLeadToClientEnhanced = async (req: AuthRequest, res: Response) => {
   try {
     const { id } = req.params;
@@ -599,72 +537,96 @@ export const convertLeadToClientEnhanced = async (req: AuthRequest, res: Respons
       user, 'Lead', 'update', 'Lead', 'createdBy', 'assignedTo'
     );
 
-    const lead = await prisma.lead.findFirst({
-      where: { AND: [{ id }, scopeFilter] }
-    });
-
-    if (!lead) {
-      return res.status(404).json({ error: 'Lead not found or access denied' });
-    }
-
-    // Create client with all lead data
     // Clients usually have different permissions, but if you can convert, you likely can create Client
-    // Ideally check 'Client' 'create' permission too
     if (!PermissionService.hasBasicPermission(user, 'Client', 'create')) {
       return res.status(403).json({ error: 'Access denied: No create rights for Client' });
     }
 
-    const client = await prisma.client.create({
-      data: {
-        companyId: user.companyId,
-        name: lead.name,
-        companyName: lead.company,
-        email: lead.email,
-        phone: lead.phone,
-        website: lead.website,
-        notes: lead.notes,
-        clientType: 'customer',
-        status: 'active',
-        createdById: userId,
-        // New UI fields from account details (if they existed in lead)
-        language: 'English',
-        receiveNotifications: true,
-        currency: lead.currency || 'INR', // Carry over currency
+    // Poora conversion ek transaction me: Client create, lead flip, quotation relink, activity.
+    const result = await prisma.$transaction(async (tx) => {
+      const lead = await tx.lead.findFirst({
+        where: { AND: [{ id }, scopeFilter] }
+      });
+
+      if (!lead) {
+        return null;
       }
+
+      // Idempotent: pehle se converted lead par wahi client lautao, duplicate Client nahi.
+      if (lead.convertedToClientId) {
+        const existingClient = await tx.client.findUnique({
+          where: { id: lead.convertedToClientId }
+        });
+        return { alreadyConverted: true, client: existingClient, lead };
+      }
+
+      // Atomic claim: sirf ek request lead ko null -> converted flip kar sakti hai.
+      const claimed = await tx.lead.updateMany({
+        where: { id, convertedToClientId: null },
+        data: { status: 'won', stage: 'closed', convertedAt: new Date() }
+      });
+
+      if (claimed.count === 0) {
+        // Kisi aur request ne race jeet li: uska client return karo.
+        const current = await tx.lead.findFirst({ where: { id } });
+        const existingClient = current?.convertedToClientId
+          ? await tx.client.findUnique({ where: { id: current.convertedToClientId } })
+          : null;
+        return { alreadyConverted: true, client: existingClient, lead: current };
+      }
+
+      const client = await tx.client.create({
+        data: {
+          companyId: user.companyId!,
+          name: lead.name,
+          companyName: lead.company,
+          email: lead.email,
+          phone: lead.phone,
+          website: lead.website,
+          notes: lead.notes,
+          clientType: 'customer',
+          status: 'active',
+          createdById: userId,
+          // New UI fields from account details (if they existed in lead)
+          language: 'English',
+          receiveNotifications: true,
+          currency: lead.currency || 'INR', // Carry over currency
+        }
+      });
+
+      const updatedLead = await tx.lead.update({
+        where: { id },
+        data: { convertedToClientId: client.id }
+      });
+
+      // Link existing quotations to new client
+      await tx.quotation.updateMany({
+        where: { leadId: id },
+        data: { clientId: client.id }
+      });
+
+      // Log activity
+      await tx.leadActivity.create({
+        data: {
+          leadId: id,
+          type: 'conversion',
+          title: 'Lead converted to client',
+          description: `Client ID: ${client.id}`,
+          createdBy: userId
+        }
+      });
+
+      return { alreadyConverted: false, client, lead: updatedLead };
     });
 
-    // Update lead
-    await prisma.lead.update({
-      where: { id },
-      data: {
-        status: 'won',
-        stage: 'closed',
-        convertedToClientId: client.id,
-        convertedAt: new Date()
-      }
-    });
-
-    // Link existing quotations to new client
-    await prisma.quotation.updateMany({
-      where: { leadId: id },
-      data: { clientId: client.id }
-    });
-
-    // Log activity
-    await prisma.leadActivity.create({
-      data: {
-        leadId: id,
-        type: 'conversion',
-        title: 'Lead converted to client',
-        description: `Client ID: ${client.id}`,
-        createdBy: userId
-      }
-    });
+    if (!result) {
+      return res.status(404).json({ error: 'Lead not found or access denied' });
+    }
 
     res.json({
-      message: 'Lead converted successfully',
-      client,
-      lead
+      message: result.alreadyConverted ? 'Lead already converted' : 'Lead converted successfully',
+      client: result.client,
+      lead: result.lead
     });
   } catch (error: any) {
     console.error('Convert lead error:', error);

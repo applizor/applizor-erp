@@ -56,10 +56,27 @@ export const createHoliday = async (req: AuthRequest, res: Response) => {
         const { name, date, type } = req.body;
         const companyId = req.user!.companyId;
 
+        if (!name || typeof name !== 'string' || !date) {
+            return res.status(400).json({ error: 'name and date are required' });
+        }
+        const holidayDate = new Date(date);
+        if (isNaN(holidayDate.getTime())) {
+            return res.status(400).json({ error: 'Invalid date' });
+        }
+
+        // App-level check: Postgres composite unique me NULL companyId rows distinct
+        // hote hain, isliye global holidays (companyId NULL) duplicate ho sakti hain.
+        const clash = await prisma.holiday.findFirst({
+            where: { companyId: companyId ?? null, date: holidayDate }
+        });
+        if (clash) {
+            return res.status(409).json({ error: 'A holiday already exists for this date' });
+        }
+
         const holiday = await prisma.holiday.create({
             data: {
                 name,
-                date: new Date(date),
+                date: holidayDate,
                 type: type || 'national',
                 isActive: true,
                 companyId
@@ -67,7 +84,11 @@ export const createHoliday = async (req: AuthRequest, res: Response) => {
         });
 
         res.status(201).json(holiday);
-    } catch (error) {
+    } catch (error: any) {
+        // (companyId, date) unique — duplicate par 409, 500 nahi.
+        if (error?.code === 'P2002') {
+            return res.status(409).json({ error: 'A holiday already exists for this date' });
+        }
         console.error('Create holiday error:', error);
         res.status(500).json({ error: 'Failed to create holiday' });
     }
@@ -92,18 +113,39 @@ export const updateHoliday = async (req: AuthRequest, res: Response) => {
         });
         if (!existing) return res.status(404).json({ error: 'Holiday not found' });
 
+        if (!name || typeof name !== 'string' || !date) {
+            return res.status(400).json({ error: 'name and date are required' });
+        }
+        const holidayDate = new Date(date);
+        if (isNaN(holidayDate.getTime())) {
+            return res.status(400).json({ error: 'Invalid date' });
+        }
+
+        // App-level check (row ke apne company space me) — NULL companyId duplicates
+        // Postgres unique index se nahi pakde jate.
+        const clash = await prisma.holiday.findFirst({
+            where: { companyId: existing.companyId ?? null, date: holidayDate, NOT: { id } }
+        });
+        if (clash) {
+            return res.status(409).json({ error: 'A holiday already exists for this date' });
+        }
+
         const holiday = await prisma.holiday.update({
             where: { id },
             data: {
                 name,
-                date: new Date(date),
+                date: holidayDate,
                 type,
                 isActive
             }
         });
 
         res.json(holiday);
-    } catch (error) {
+    } catch (error: any) {
+        // (companyId, date) unique — duplicate par 409, 500 nahi.
+        if (error?.code === 'P2002') {
+            return res.status(409).json({ error: 'A holiday already exists for this date' });
+        }
         console.error('Update holiday error:', error);
         res.status(500).json({ error: 'Failed to update holiday' });
     }

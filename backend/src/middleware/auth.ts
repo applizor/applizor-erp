@@ -1,9 +1,11 @@
 
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
-import { JWT_SECRET } from '../utils/jwt';
+import { JWT_SECRET, passwordFingerprint } from '../utils/jwt';
 import prisma from '../prisma/client'; // Fix: Import directly
 import { companyContextStore } from '../utils/context';
+import { userIsPlatformAdmin, isPlatformRole } from '../utils/role-validation';
+import { subscriptionExpiryMessage } from './enforcePlanLimit';
 
 export interface AuthRequest extends Request {
   userId?: string;
@@ -30,7 +32,7 @@ export const authenticate = async (
       return res.status(401).json({ error: 'Token not provided' });
     }
 
-    const decoded = jwt.verify(token, JWT_SECRET) as { userId: string };
+    const decoded = jwt.verify(token, JWT_SECRET) as { userId: string; pwd?: string };
 
     if (!decoded || !decoded.userId) {
       return res.status(401).json({ error: 'Invalid token payload' });
@@ -63,8 +65,14 @@ export const authenticate = async (
       return res.status(403).json({ error: 'Your account has been deactivated' });
     }
 
-    const roleNames = user.roles?.map((ur: any) => ur.role?.name).filter(Boolean) || [];
-    const isPlatformAdmin = roleNames.some((n: string) => n === 'Super Admin' || n === 'Platform Admin');
+    // Password badalne par purane JWT revoke: token ka `pwd` claim current
+    // password hash ke fingerprint se match karna chahiye. Legacy tokens
+    // (claim ke bina) purana behaviour follow karte hain.
+    if (decoded.pwd && decoded.pwd !== passwordFingerprint(user.password)) {
+      return res.status(401).json({ error: 'Session expired, please login again' });
+    }
+
+    const isPlatformAdmin = userIsPlatformAdmin(user);
 
     // Load company to enforce suspension (platform admins exempt)
     if (user.companyId && !isPlatformAdmin) {
@@ -74,6 +82,21 @@ export const authenticate = async (
       });
       if (company && company.isActive === false) {
         return res.status(403).json({ error: 'Your company account has been suspended' });
+      }
+
+      // Subscription expiry (trialEndsAt/currentPeriodEnd) bhi enforce hoti hai.
+      // Nightly job status 'expired' likhta hai (dates future ho sakti hain),
+      // isliye sirf dates nahi — status bhi active/trial hona chahiye.
+      // Subscription row na ho to purana behaviour allow.
+      const subscription = await prisma.tenantSubscription.findUnique({
+        where: { companyId: user.companyId },
+        select: { status: true, trialEndsAt: true, currentPeriodEnd: true },
+      });
+      if (
+        subscription &&
+        (subscriptionExpiryMessage(subscription) || !['active', 'trial'].includes(subscription.status))
+      ) {
+        return res.status(403).json({ error: 'Subscription expired' });
       }
     }
 
@@ -140,7 +163,7 @@ export const checkPermission = (module: string, action: string) => {
 
       if (!hasPermission) {
         // Check for Super Admin
-        const isSuperAdmin = user.roles.some((ur: any) => ur.role.name === 'Admin' || ur.role.name === 'Super Admin'); // Added 'Admin' check
+        const isSuperAdmin = user.roles.some((ur: any) => ur.role?.name === 'Admin' || isPlatformRole(ur.role)); // 'Admin' tenant/global bypass; Super Admin bypass sirf system role par
         if (isSuperAdmin) {
           return next();
         }

@@ -1,0 +1,149 @@
+import prisma from '@/prisma/client';
+import { processPayroll } from '@/controllers/payroll.controller';
+import { PermissionService } from '@/services/permission.service';
+
+// B2a: F11 (employer contributions persist), F12 (atomic upsert), F15 (process N+1 hoist).
+
+const mockTx: any = {
+    payroll: { upsert: jest.fn() },
+};
+
+jest.mock('@/prisma/client', () => ({
+    $transaction: jest.fn(),
+    company: { findUnique: jest.fn() },
+    holiday: { findMany: jest.fn() },
+    employee: { findMany: jest.fn() },
+    journalEntry: { findFirst: jest.fn() },
+    payroll: { upsert: jest.fn(), findMany: jest.fn(), updateMany: jest.fn() },
+    statutoryConfig: { findUnique: jest.fn(), create: jest.fn() },
+    statutoryRule: { findMany: jest.fn() },
+    taxDeclaration: { findMany: jest.fn(), findFirst: jest.fn() },
+    country: { findFirst: jest.fn() },
+}));
+
+jest.mock('@/services/permission.service', () => ({
+    PermissionService: { hasBasicPermission: jest.fn() },
+}));
+jest.mock('@/services/accounting.service', () => ({
+    ensureAccount: jest.fn(),
+    createJournalEntry: jest.fn(),
+}));
+jest.mock('@/services/pdf.service', () => ({ PDFService: {} }));
+jest.mock('@/services/compliance.service', () => ({ ComplianceService: {} }));
+jest.mock('@/services/payroll-accounting.service', () => ({ PayrollAccountingService: {} }));
+jest.mock('@/services/email.service', () => ({ sendPayslipEmail: jest.fn() }));
+
+const mockRes = () => {
+    const res: any = {};
+    res.status = jest.fn().mockReturnValue(res);
+    res.json = jest.fn().mockReturnValue(res);
+    return res;
+};
+
+const employeeFixture = (id: string) => ({
+    id,
+    ptState: 'Maharashtra',
+    attendances: [],
+    leaveRequests: [],
+    salaryStructureDetails: {
+        components: [
+            { monthlyAmount: 10000, component: { name: 'Basic', type: 'earning' } },
+            { monthlyAmount: 500, component: { name: 'HRA', type: 'earning' } },
+        ],
+    },
+});
+
+const pfRule = {
+    id: 'rule-pf',
+    code: 'PF',
+    name: 'Provident Fund',
+    category: 'retirement',
+    ruleType: 'percentage',
+    employeeRate: 12,
+    employerRate: 12,
+    wageCeiling: 15000,
+    companyId: null,
+    effectiveFrom: new Date('2024-01-01'),
+    effectiveTo: null,
+    isActive: true,
+};
+
+const req = () => ({
+    body: { month: 5, year: 2026 },
+    user: { id: 'user-1', companyId: 'comp-1', roles: [] },
+    userId: 'user-1',
+} as any);
+
+beforeEach(() => {
+    jest.clearAllMocks();
+    (PermissionService.hasBasicPermission as jest.Mock).mockReturnValue(true);
+    (prisma.$transaction as jest.Mock).mockImplementation((cb: any) => cb(mockTx));
+    mockTx.payroll.upsert.mockImplementation(async ({ create }: any) => ({ id: `pr-${create.employeeId}`, ...create }));
+
+    (prisma.company.findUnique as jest.Mock).mockResolvedValue({ offDays: null, countryId: 'country-in' });
+    (prisma.holiday.findMany as jest.Mock).mockResolvedValue([]);
+    (prisma.employee.findMany as jest.Mock).mockResolvedValue([employeeFixture('emp-1'), employeeFixture('emp-2')]);
+    (prisma.journalEntry.findFirst as jest.Mock).mockResolvedValue(null);
+    (prisma.statutoryConfig.findUnique as jest.Mock).mockResolvedValue({
+        pfEnabled: true, esiEnabled: true, professionalTaxEnabled: true, tdsEnabled: true,
+    });
+    (prisma.statutoryRule.findMany as jest.Mock).mockResolvedValue([pfRule]);
+    (prisma.taxDeclaration.findMany as jest.Mock).mockResolvedValue([]);
+    (prisma.taxDeclaration.findFirst as jest.Mock).mockResolvedValue(null);
+    (prisma.payroll.findMany as jest.Mock).mockResolvedValue([]);
+});
+
+describe('processPayroll B2a', () => {
+    it('F15: statutoryRule.findMany employee count se independent (2 employees par 1 call)', async () => {
+        const res = mockRes();
+        await processPayroll(req(), res);
+
+        expect(prisma.statutoryRule.findMany).toHaveBeenCalledTimes(1);
+        expect(prisma.statutoryConfig.findUnique).toHaveBeenCalledTimes(1);
+        expect(prisma.taxDeclaration.findMany).toHaveBeenCalledTimes(1);
+        expect(prisma.taxDeclaration.findFirst).not.toHaveBeenCalled();
+        expect(res.status).not.toHaveBeenCalledWith(500);
+    });
+
+    it('company.countryId null ho to IN default country resolve hota hai aur PF non-zero (rules ek hi baar)', async () => {
+        (prisma.company.findUnique as jest.Mock).mockResolvedValue({ offDays: null, countryId: null });
+        (prisma.country.findFirst as jest.Mock).mockResolvedValue({ id: 'country-in' });
+
+        const res = mockRes();
+        await processPayroll(req(), res);
+
+        expect(prisma.country.findFirst).toHaveBeenCalledWith({ where: { code: 'IN' } });
+        expect(prisma.statutoryRule.findMany).toHaveBeenCalledTimes(1);
+        const upsertArgs = (mockTx.payroll.upsert as jest.Mock).mock.calls[0][0];
+        expect(upsertArgs.create.deductionsBreakdown.PF).toBeGreaterThan(0);
+        expect(res.status).not.toHaveBeenCalledWith(500);
+    });
+
+    it('F12: process atomic upsert use karta hai (findFirst/update/create nahi)', async () => {
+        const res = mockRes();
+        await processPayroll(req(), res);
+
+        expect(mockTx.payroll.upsert).toHaveBeenCalledTimes(2);
+        expect(mockTx.payroll.upsert).toHaveBeenCalledWith(expect.objectContaining({
+            where: { employeeId_month_year: { employeeId: 'emp-1', month: 5, year: 2026 } },
+        }));
+        expect(mockTx.payroll.findFirst).toBeUndefined();
+        expect(mockTx.payroll.update).toBeUndefined();
+        expect(mockTx.payroll.create).toBeUndefined();
+    });
+
+    it('F11: employer contributions Payroll par persist hote hain (breakdown + total)', async () => {
+        const res = mockRes();
+        await processPayroll(req(), res);
+
+        const upsertArgs = (mockTx.payroll.upsert as jest.Mock).mock.calls[0][0];
+        const breakdown = upsertArgs.create.employerBreakdown;
+        const expectedTotal = Object.values(breakdown).reduce((s: number, v: any) => s + v, 0);
+
+        expect(breakdown).toEqual({ PF: expect.any(Number) });
+        expect(expectedTotal).toBeGreaterThan(0);
+        expect(upsertArgs.create.employerTotal).toBe(expectedTotal);
+        expect(upsertArgs.update.employerBreakdown).toEqual(breakdown);
+        expect(upsertArgs.update.employerTotal).toBe(expectedTotal);
+    });
+});

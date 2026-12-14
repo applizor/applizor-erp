@@ -12,12 +12,19 @@ import { Plus, Trash2, Calendar, FileText, ArrowLeft, Info, Save, Copy, Clock, D
 import ProductSelector from '@/components/quotations/ProductSelector';
 import { quotationsApi } from '@/lib/api/quotations';
 import AccessDenied from '@/components/AccessDenied';
-import RichTextEditor from '@/components/ui/RichTextEditor';
 import { Button } from '@/components/ui/Button';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 
 import SaveTemplateDialog from '@/components/quotations/SaveTemplateDialog';
+
+import dynamic from 'next/dynamic';
+
+// Heavy component — lazy-loaded client-side (bundle + first paint).
+const RichTextEditor = dynamic(() => import('@/components/ui/RichTextEditor'), {
+  ssr: false,
+  loading: () => <div className="h-48 w-full animate-pulse rounded-md bg-slate-100" />,
+});
 
 export default function CreateQuotationPage() {
     const router = useRouter();

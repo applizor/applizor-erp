@@ -9,10 +9,13 @@ import { Users, Search, ChevronRight, Edit, Calculator, ShieldCheck, User } from
 import Link from 'next/link';
 import { TableRowSkeleton } from '@/components/ui/Skeleton';
 import { useCurrency } from '@/context/CurrencyContext';
+import { useTheme } from '@/context/ThemeContext';
 
 export default function SalaryStructureListPage() {
     const toast = useToast();
     const { formatCurrency } = useCurrency();
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
     const [loading, setLoading] = useState(true);
     const [employees, setEmployees] = useState<any[]>([]);
     const [structures, setStructures] = useState<any[]>([]);
@@ -50,7 +53,7 @@ export default function SalaryStructureListPage() {
     return (
         <div className="space-y-6">
             {/* Page Header (Compact) */}
-            <div className="flex justify-between items-center bg-slate-50/50 p-4 rounded-md border border-slate-100">
+            <div className={`flex justify-between items-center bg-slate-50/50 p-4 rounded-md border border-slate-100${isGlass ? ' glass-panel' : ''}`}>
                 <div className="flex items-center gap-3">
                     <div className="w-8 h-8 bg-primary-900 rounded-md flex items-center justify-center shadow-md">
                         <Calculator size={16} className="text-white" />
@@ -62,7 +65,7 @@ export default function SalaryStructureListPage() {
                 </div>
 
                 <div className="flex items-center gap-3">
-                    <div className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 rounded-md">
+                    <div className={`flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 rounded-md${isGlass ? ' glass-badge' : ''}`}>
                         <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none">
                             {employees.length} Personnel Found
                         </span>
@@ -71,7 +74,7 @@ export default function SalaryStructureListPage() {
             </div>
 
             {/* Registry Search */}
-            <div className="flex items-center gap-4 bg-white p-2 rounded-md border border-slate-200 shadow-sm">
+            <div className={`flex items-center gap-4 bg-white p-2 rounded-md border border-slate-200 shadow-sm${isGlass ? ' glass-panel' : ''}`}>
                 <div className="flex items-center gap-2 px-3 border-r border-slate-100">
                     <Search size={14} className="text-slate-400" />
                     <span className="text-[9px] font-black uppercase tracking-widest text-slate-400">Personnel Search</span>
@@ -81,7 +84,7 @@ export default function SalaryStructureListPage() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="LOCATE EMPLOYEE BY NAME, ID OR DEPARTMENT..."
-                    className="flex-1 bg-transparent border-none text-[10px] font-bold uppercase tracking-wider placeholder-slate-300 focus:ring-0"
+                    className={`flex-1 bg-transparent border-none text-[10px] font-bold uppercase tracking-wider placeholder-slate-300 focus:ring-0${isGlass ? ' glass-input' : ''}`}
                 />
                 {searchQuery && (
                     <button
@@ -94,7 +97,7 @@ export default function SalaryStructureListPage() {
             </div>
 
             {/* Data Grid */}
-            <div className="ent-table-container">
+            <div className={`ent-table-container${isGlass ? ' glass-card' : ''}`}>
                 <table className="ent-table">
                     <thead>
                         <tr>

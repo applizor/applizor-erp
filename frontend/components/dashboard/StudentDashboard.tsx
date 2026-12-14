@@ -15,6 +15,7 @@ import {
     Zap,
 } from 'lucide-react';
 import api from '@/lib/api';
+import { useTheme } from '@/context/ThemeContext';
 import { usePermission } from '@/hooks/usePermission';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 
@@ -50,6 +51,8 @@ interface UpcomingClass {
 
 export default function StudentDashboard() {
     const { user } = usePermission();
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
     const [enrollments, setEnrollments] = useState<EnrolledCourse[]>([]);
     const [upcomingClasses, setUpcomingClasses] = useState<UpcomingClass[]>([]);
     const [certificates, setCertificates] = useState<any[]>([]);
@@ -265,30 +268,30 @@ export default function StudentDashboard() {
                     </div>
 
                     {/* Certificates */}
-                    <div className="ent-card p-5 bg-slate-900 shadow-xl overflow-hidden relative">
+                    <div className={`ent-card p-5 ${isGlass ? 'glass-panel' : 'bg-slate-900'} shadow-xl overflow-hidden relative`}>
                         <div className="absolute top-0 right-0 w-32 h-32 bg-amber-500/10 rounded-full blur-2xl -translate-y-1/2 translate-x-1/2" />
-                        <h3 className="text-xs font-black text-white uppercase tracking-widest mb-4 flex items-center gap-2">
-                            <Award size={14} className="text-amber-400" />
+                        <h3 className={`text-xs font-black ${isGlass ? 'text-[color:var(--glass-text)]' : 'text-white'} uppercase tracking-widest mb-4 flex items-center gap-2`}>
+                            <Award size={14} className={isGlass ? 'text-[color:var(--glass-accent)]' : 'text-amber-400'} />
                             My Certificates
                         </h3>
                         {certificates.length === 0 ? (
                             <div className="text-center py-6">
-                                <p className="text-xs text-slate-500 italic">Complete courses to earn certificates.</p>
+                                <p className={`text-xs ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-slate-500'} italic`}>Complete courses to earn certificates.</p>
                             </div>
                         ) : (
                             <div className="space-y-2">
                                 {certificates.slice(0, 3).map((cert: any) => (
                                     <div
                                         key={cert.id}
-                                        className="p-3 bg-slate-800/50 rounded-md border border-slate-700/50"
+                                        className={`p-3 ${isGlass ? 'bg-[color:var(--glass-input-bg)] border-[color:var(--glass-border-soft)]' : 'bg-slate-800/50 border-slate-700/50'} rounded-md border`}
                                     >
-                                        <h4 className="text-[11px] font-bold text-white truncate">{cert.title || cert.courseName}</h4>
+                                        <h4 className={`text-[11px] font-bold ${isGlass ? 'text-[color:var(--glass-text)]' : 'text-white'} truncate`}>{cert.title || cert.courseName}</h4>
                                         <div className="flex items-center gap-2 mt-1">
                                             <span className="text-[8px] font-black px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 uppercase">
                                                 {cert.status}
                                             </span>
                                             {cert.grade && (
-                                                <span className="text-[8px] font-black text-amber-400">
+                                                <span className={`text-[8px] font-black ${isGlass ? 'text-[color:var(--glass-accent)]' : 'text-amber-400'}`}>
                                                     Grade: {cert.grade}
                                                 </span>
                                             )}
@@ -299,7 +302,7 @@ export default function StudentDashboard() {
                         )}
                         <Link
                             href="/hrms/certificates"
-                            className="block w-full text-center mt-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-white font-black uppercase text-[9px] tracking-widest rounded-md transition-all"
+                            className={`block w-full text-center mt-4 py-2.5 ${isGlass ? 'bg-[color:var(--glass-input-bg)] hover:bg-[color:var(--glass-highlight)] text-[color:var(--glass-text)] border border-[color:var(--glass-border-soft)]' : 'bg-slate-800 hover:bg-slate-700 text-white'} font-black uppercase text-[9px] tracking-widest rounded-md transition-all`}
                         >
                             View All Certificates
                         </Link>

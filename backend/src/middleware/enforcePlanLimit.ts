@@ -42,6 +42,24 @@ function hasModuleEnabled(modules: unknown, moduleName: string): boolean {
   return false;
 }
 
+/**
+ * Date-aware expiry check. Status string 'active'/'trial' hone ke bawajood
+ * trialEndsAt/currentPeriodEnd past ho sakta hai (write-only dates pehle).
+ * Null dates = purana behaviour (allow).
+ */
+export function subscriptionExpiryMessage(
+  subscription: { status: string; trialEndsAt?: Date | string | null; currentPeriodEnd?: Date | string | null },
+  now: Date = new Date(),
+): string | null {
+  if (subscription.status === 'trial' && subscription.trialEndsAt && new Date(subscription.trialEndsAt) < now) {
+    return 'Trial expired';
+  }
+  if (subscription.status === 'active' && subscription.currentPeriodEnd && new Date(subscription.currentPeriodEnd) < now) {
+    return 'Subscription expired';
+  }
+  return null;
+}
+
 export async function checkLimit(companyId: string, limitType: LimitType): Promise<LimitResult> {
   const subscription = await getSubscription(companyId);
 
@@ -51,6 +69,11 @@ export async function checkLimit(companyId: string, limitType: LimitType): Promi
 
   if (subscription.status !== 'active' && subscription.status !== 'trial') {
     return { allowed: false, message: `Subscription is ${subscription.status}. Contact admin.` };
+  }
+
+  const expiryMessage = subscriptionExpiryMessage(subscription);
+  if (expiryMessage) {
+    return { allowed: false, message: expiryMessage };
   }
 
   const plan = subscription.plan;

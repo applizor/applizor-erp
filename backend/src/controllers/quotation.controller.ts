@@ -43,11 +43,19 @@ export const createQuotation = async (req: AuthRequest, res: Response) => {
         const currentYear = new Date().getFullYear();
         const quotationNumber = await InvoiceService.generateNextNumber(user.companyId, 'QUO', currentYear);
 
+        const requestedTaxRateIds = items.flatMap((item: any) => item.taxRateIds || []);
         const taxRates = await prisma.taxRate.findMany({
             where: {
-                id: { in: items.flatMap((item: any) => item.taxRateIds || []) }
+                id: { in: requestedTaxRateIds },
+                companyId: user.companyId,
+                isActive: true
             }
         });
+        const missingTaxRateIds = [...new Set(requestedTaxRateIds)]
+            .filter((id: any) => !taxRates.some(t => t.id === id));
+        if (missingTaxRateIds.length > 0) {
+            return res.status(400).json({ error: `Invalid or inactive tax rate(s): ${missingTaxRateIds.join(', ')}` });
+        }
 
         const isTaxInclusive = req.body.isTaxInclusive === true || req.body.isTaxInclusive === 'true';
 
@@ -459,7 +467,7 @@ export const updateQuotation = async (req: AuthRequest, res: Response) => {
         if (items && Array.isArray(items)) {
             const existingQuotation = await prisma.quotation.findFirst({
                 where: { id, companyId: user.companyId },
-                select: { currency: true, isTaxInclusive: true }
+                select: { currency: true, isTaxInclusive: true, companyId: true }
             });
 
             const currentIsTaxInclusive = req.body.isTaxInclusive !== undefined
@@ -470,11 +478,20 @@ export const updateQuotation = async (req: AuthRequest, res: Response) => {
                 updateData.isTaxInclusive = currentIsTaxInclusive;
             }
 
+            const taxCompanyId = existingQuotation?.companyId || user.companyId;
+            const requestedTaxRateIds = items.flatMap((item: any) => item.taxRateIds || []);
             const taxRates = await prisma.taxRate.findMany({
                 where: {
-                    id: { in: items.flatMap((item: any) => item.taxRateIds || []) }
+                    id: { in: requestedTaxRateIds },
+                    companyId: taxCompanyId,
+                    isActive: true
                 }
             });
+            const missingTaxRateIds = [...new Set(requestedTaxRateIds)]
+                .filter((id: any) => !taxRates.some(t => t.id === id));
+            if (missingTaxRateIds.length > 0) {
+                return res.status(400).json({ error: `Invalid or inactive tax rate(s): ${missingTaxRateIds.join(', ')}` });
+            }
 
             // Calculate totals
             let subtotal = 0;
@@ -667,83 +684,8 @@ export const convertQuotationToInvoice = async (req: AuthRequest, res: Response)
             return res.status(404).json({ error: 'Quotation not found' });
         }
 
-        let finalClientId = quotation.clientId;
-
-        if (!finalClientId) {
-            if (quotation.leadId) {
-                // Check if the lead has been converted
-                const lead = await prisma.lead.findUnique({
-                    where: { id: quotation.leadId }
-                });
-
-                if (lead && lead.convertedToClientId) {
-                    finalClientId = lead.convertedToClientId;
-
-                    // Self-heal: Update the quotation with the correct client ID
-                    await prisma.quotation.update({
-                        where: { id: quotation.id },
-                        data: { clientId: finalClientId }
-                    });
-                } else {
-                    return res.status(400).json({ error: 'Linked Lead has not been converted to a Client yet. Please convert the lead first.' });
-                }
-            } else {
-                return res.status(400).json({ error: 'Quotation must have a client to convert to invoice' });
-            }
-        }
-
-        // Calculate overall discount
-        let overallDiscount = Number(quotation.discount || 0);
-        if (!quotation.isTaxInclusive) {
-            // For legacy/tax-exclusive quotes, ensure formula consistency
-            const totalItemDiscount = (quotation.items as any[]).reduce((acc, item) => {
-                const gross = Number(item.quantity) * Number(item.unitPrice);
-                return acc + (gross * (Number(item.discount || 0) / 100));
-            }, 0);
-            const legacyCalcDiscount = (Number(quotation.subtotal) + Number(quotation.tax) - totalItemDiscount) - Number(quotation.total);
-            if (legacyCalcDiscount >= 0 && Math.abs(legacyCalcDiscount - overallDiscount) > 0.01) {
-                overallDiscount = legacyCalcDiscount;
-            }
-        }
-
-        // Create invoice using InvoiceService to centralized business logic and numbering
-        const invoice = await InvoiceService.createInvoice({
-            companyId: user.companyId,
-            clientId: finalClientId,
-            invoiceDate: new Date(),
-            dueDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), // 30 days
-            currency: quotation.currency,
-            isTaxInclusive: (quotation as any).isTaxInclusive || false,
-            discount: Math.max(0, overallDiscount), // Use cleansed overall discount
-            notes: quotation.notes || undefined,
-            type: 'invoice',
-            items: quotation.items.map(item => ({
-                description: item.description,
-                hsnSacCode: item.hsnSacCode || undefined,
-                quantity: Number(item.quantity),
-                unit: item.unit || undefined,
-                rate: Number(item.unitPrice),
-                discount: Number(item.discount),
-                taxRate: Number(item.tax),
-                taxRateId: item.taxRateId || undefined,
-                explicitAppliedTaxes: item.appliedTaxes.map(t => ({
-                    taxRateId: t.taxRateId,
-                    name: t.name,
-                    percentage: Number(t.percentage),
-                    amount: Number(t.amount)
-                }))
-            }))
-        });
-
-        // Update quotation
-        await prisma.quotation.update({
-            where: { id },
-            data: {
-                status: 'accepted',
-                convertedToInvoiceId: invoice.id,
-                convertedAt: new Date()
-            }
-        });
+        // All conversion logic lives in InvoiceService (single source of truth).
+        const invoice = await InvoiceService.convertQuotationToInvoice(id, user.companyId);
 
         res.json({
             message: 'Quotation converted to invoice successfully',
@@ -751,7 +693,8 @@ export const convertQuotationToInvoice = async (req: AuthRequest, res: Response)
         });
     } catch (error: any) {
         console.error('Convert quotation error:', error);
-        res.status(500).json({ error: 'Failed to convert quotation', details: error.message });
+        const status = typeof error?.statusCode === 'number' ? error.statusCode : 500;
+        res.status(status).json({ error: error.message || 'Failed to convert quotation' });
     }
 };
 

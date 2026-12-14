@@ -12,6 +12,7 @@ import { CustomSelect } from '@/components/ui/CustomSelect';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 import { Controller } from 'react-hook-form';
 import api from '@/lib/api';
+import { useTheme } from '@/context/ThemeContext';
 
 const itemSchema = z.object({
     description: z.string().min(1, 'Description required'),
@@ -54,6 +55,8 @@ interface InvoiceFormProps {
 
 export function InvoiceForm({ initialData, clients, onSubmit, loading }: InvoiceFormProps) {
     const { currency: globalCurrency, formatCurrency } = useCurrency();
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
 
     const [projects, setProjects] = useState<any[]>([]);
     const [loadingProjects, setLoadingProjects] = useState(false);
@@ -469,7 +472,7 @@ export function InvoiceForm({ initialData, clients, onSubmit, loading }: Invoice
             </div>
 
             {/* Line Item Architecture */}
-            <div className="border border-gray-100 rounded-lg overflow-hidden bg-white shadow-sm">
+            <div className={`border border-gray-100 rounded-lg overflow-hidden bg-white shadow-sm${isGlass ? ' glass-card' : ''}`}>
                 <div className="px-4 py-3 bg-gray-50/50 border-b border-gray-100 flex justify-between items-center">
                     <h3 className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] flex items-center gap-2">
                         <Calculator className="w-3.5 h-3.5 text-primary-600" />
@@ -495,7 +498,7 @@ export function InvoiceForm({ initialData, clients, onSubmit, loading }: Invoice
                 </div>
 
                 <div className="ent-table-container">
-                    <table className="w-full border-collapse">
+                    <table className={`w-full border-collapse${isGlass ? ' glass-table' : ''}`}>
                         <thead>
                             <tr className="bg-gray-50/30 text-left border-b border-gray-50">
                                 <th className="px-4 py-2 text-[9px] font-black text-gray-400 uppercase tracking-[0.1em]">Resource Description</th>

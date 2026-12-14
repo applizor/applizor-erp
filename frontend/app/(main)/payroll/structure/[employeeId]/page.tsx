@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { payrollApi, SalaryComponent, EmployeeSalaryStructure } from '@/lib/api/payroll';
 import { employeesApi } from '@/lib/api/hrms';
+import { useTheme } from '@/context/ThemeContext';
 import { DollarSign, Activity, ChevronRight, Briefcase, Calculator, Save, ArrowLeft, Calendar, Sparkles } from 'lucide-react';
 
 import Link from 'next/link';
@@ -14,6 +15,8 @@ import Link from 'next/link';
 export default function SalaryStructurePage({ params }: { params: { employeeId: string } }) {
     const toast = useToast();
     const router = useRouter();
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [employee, setEmployee] = useState<any>(null);
@@ -148,7 +151,7 @@ export default function SalaryStructurePage({ params }: { params: { employeeId: 
     return (
         <div className="max-w-4xl mx-auto space-y-6">
             {/* Page Header (Compact) */}
-            <div className="flex justify-between items-center bg-slate-50/50 p-4 rounded-md border border-slate-100">
+            <div className={`flex justify-between items-center bg-slate-50/50 p-4 rounded-md border border-slate-100${isGlass ? ' glass-panel' : ''}`}>
                 <div className="flex items-center gap-3">
                     <Link href="/payroll/structure" className="p-2 hover:bg-white text-slate-400 rounded-md transition-colors border border-transparent hover:border-slate-200">
                         <ArrowLeft size={16} />
@@ -165,16 +168,16 @@ export default function SalaryStructurePage({ params }: { params: { employeeId: 
                 </div>
 
                 <div className="flex items-center gap-3">
-                    <div className="px-3 py-1.5 bg-white border border-slate-200 rounded-md shadow-sm">
+                    <div className={`px-3 py-1.5 bg-white border border-slate-200 rounded-md shadow-sm${isGlass ? ' glass-panel' : ''}`}>
                         <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none">Status: </span>
                         <span className="text-[9px] font-black text-emerald-600 uppercase tracking-widest leading-none">ACTIVE SESSION</span>
                     </div>
                 </div>
             </div>
 
-            <div className="ent-card p-8 bg-gradient-to-br from-white to-gray-50/30">
+            <div className={`ent-card p-8 ${isGlass ? 'glass-form' : 'bg-gradient-to-br from-white to-gray-50/30'}`}>
                 {/* Dual Input Section: Monthly Salary & Annual CTC */}
-                <div className="mb-10 p-6 bg-slate-50/70 border border-slate-200/80 rounded-xl space-y-4 shadow-sm">
+                <div className={`mb-10 p-6 ${isGlass ? 'glass-panel' : 'bg-slate-50/70 border-slate-200/80 shadow-sm'} border rounded-xl space-y-4`}>
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2 text-[10px] font-black text-primary-900 uppercase tracking-widest">
                             <Sparkles size={14} className="text-amber-500" />
@@ -275,11 +278,11 @@ export default function SalaryStructurePage({ params }: { params: { employeeId: 
                     </div>
                 </div>
 
-                <div className="mt-14 bg-primary-900 rounded-md border border-black p-8 flex flex-col md:flex-row justify-between items-center gap-8 shadow-2xl shadow-primary-900/20">
+                <div className={`mt-14 ${isGlass ? 'glass-panel' : 'bg-primary-900 border-black'} rounded-md border p-8 flex flex-col md:flex-row justify-between items-center gap-8 shadow-2xl shadow-primary-900/20`}>
                     <div className="flex gap-12">
                         <div className="space-y-1">
-                            <p className="text-[9px] font-black text-primary-400 uppercase tracking-[0.2em]">Gross Value (Monthly)</p>
-                            <p className="text-2xl font-black text-white tracking-tighter">
+                            <p className={`text-[9px] font-black ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-primary-400'} uppercase tracking-[0.2em]`}>Gross Value (Monthly)</p>
+                            <p className={`text-2xl font-black ${isGlass ? 'text-[color:var(--glass-text)]' : 'text-white'} tracking-tighter`}>
                                 {new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Object.entries(breakdown).reduce((sum, [id, val]) => {
                                     const c = components.find(x => x.id === id);
                                     return c?.type === 'earning' ? sum + val : sum;
@@ -287,8 +290,8 @@ export default function SalaryStructurePage({ params }: { params: { employeeId: 
                             </p>
                         </div>
                         <div className="space-y-1">
-                            <p className="text-[9px] font-black text-emerald-400 uppercase tracking-[0.2em]">Net Liquidity (Take-Home)</p>
-                            <p className="text-2xl font-black text-emerald-400 tracking-tighter">
+                            <p className={`text-[9px] font-black ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-emerald-400'} uppercase tracking-[0.2em]`}>Net Liquidity (Take-Home)</p>
+                            <p className={`text-2xl font-black ${isGlass ? 'text-[color:var(--glass-accent)]' : 'text-emerald-400'} tracking-tighter`}>
                                 {new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Object.entries(breakdown).reduce((sum, [id, val]) => {
                                     const c = components.find(x => x.id === id);
                                     return c?.type === 'earning' ? sum + val : sum - val;
@@ -299,7 +302,7 @@ export default function SalaryStructurePage({ params }: { params: { employeeId: 
                     <button
                         onClick={handleSave}
                         disabled={saving}
-                        className="bg-white text-primary-900 px-12 h-14 rounded-md font-black text-[11px] uppercase tracking-widest hover:bg-emerald-400 hover:text-white transition-all shadow-xl active:scale-95 disabled:opacity-50 flex items-center gap-3"
+                        className={`${isGlass ? 'glass-button text-[color:var(--glass-text)] hover:text-[color:var(--glass-accent)]' : 'bg-white text-primary-900 hover:bg-emerald-400 hover:text-white'} px-12 h-14 rounded-md font-black text-[11px] uppercase tracking-widest transition-all shadow-xl active:scale-95 disabled:opacity-50 flex items-center gap-3`}
                     >
                         {saving ? (
                             <>

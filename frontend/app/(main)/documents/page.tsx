@@ -9,8 +9,17 @@ import { Button } from '@/components/ui/Button';
 import { Label } from '@/components/ui/Label';
 import { Input } from '@/components/ui/Input';
 import { Drawer } from '@/components/ui/Drawer';
-import RichTextEditor from '@/components/ui/RichTextEditor';
+import dynamic from 'next/dynamic';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+
+// Heavy component — lazy-loaded client-side (bundle + first paint).
+// (Lexical chunks only download when a template modal opens.)
+// The `ref={...}` form can't cross a next/dynamic boundary, so this page uses
+// the additive `apiRef` prop which delivers the same imperative API.
+const RichTextEditor = dynamic(() => import('@/components/ui/RichTextEditor'), {
+  ssr: false,
+  loading: () => <div className="h-48 w-full animate-pulse rounded-md bg-slate-100" />,
+});
 
 // Variable Groups for Templates
 const VARIABLE_GROUPS = {
@@ -681,7 +690,7 @@ export default function DocumentsPage() {
                         <div className="flex-1 flex flex-col h-full overflow-hidden bg-slate-100 p-6">
                             <div className="flex-1 bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
                                 <RichTextEditor
-                                    ref={editorRef}
+                                    apiRef={editorRef}
                                     value={editorContent}
                                     placeholder="Start designing your template..."
                                     onChange={setEditorContent}

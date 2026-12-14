@@ -7,8 +7,15 @@ import PageHeader from '@/components/ui/PageHeader';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { Save, ArrowLeft, LayoutTemplate } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
-import PagedRichTextEditor from '@/components/ui/PagedRichTextEditor';
 import Link from 'next/link';
+
+import dynamic from 'next/dynamic';
+
+// Heavy component — lazy-loaded client-side (bundle + first paint).
+const PagedRichTextEditor = dynamic(() => import('@/components/ui/PagedRichTextEditor'), {
+  ssr: false,
+  loading: () => <div className="h-64 w-full animate-pulse rounded-md bg-slate-100" />,
+});
 
 export default function CreateTemplatePage({ params }: { params: { id?: string } }) {
     const router = useRouter();

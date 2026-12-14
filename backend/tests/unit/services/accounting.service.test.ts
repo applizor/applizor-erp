@@ -7,9 +7,17 @@ interface JournalLineInput {
     credit?: number;
 }
 
+const KNOWN_ACCOUNTS = [{ id: 'acc-asset' }, { id: 'acc-liability' }];
+
 const mockTx = {
     journalEntry: { create: jest.fn() },
-    ledgerAccount: { update: jest.fn() },
+    ledgerAccount: {
+        update: jest.fn(),
+        findMany: jest.fn(async ({ where }: any) => {
+            const ids: string[] = where?.id?.in || [];
+            return KNOWN_ACCOUNTS.filter((a) => ids.includes(a.id));
+        }),
+    },
     auditLog: { create: jest.fn().mockResolvedValue({}) },
 };
 
@@ -29,6 +37,11 @@ jest.mock('@/prisma/client', () => ({
 describe('AccountingService', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        mockTx.ledgerAccount.findMany.mockImplementation(async ({ where }: any) => {
+            const ids: string[] = where?.id?.in || [];
+            return KNOWN_ACCOUNTS.filter((a) => ids.includes(a.id));
+        });
+        (prisma.company.findUnique as jest.Mock).mockResolvedValue({ accountingLockDate: null });
     });
 
     describe('createJournalEntry', () => {
@@ -87,6 +100,50 @@ describe('AccountingService', () => {
                     module: 'ACCOUNTING',
                 })
             }));
+        });
+
+        it('should reject foreign account ids (accounts not in company)', async () => {
+            const lines: JournalLineInput[] = [
+                { accountId: 'acc-asset', debit: 100, credit: 0 },
+                { accountId: 'acc-foreign', debit: 0, credit: 50 },
+                { accountId: 'acc-liability', debit: 0, credit: 50 },
+            ];
+
+            (prisma.$transaction as jest.Mock).mockImplementation(async (cb: any) => cb(mockTx));
+            mockTx.journalEntry.create.mockResolvedValue({ id: 'entry-foreign', lines: [] });
+
+            await expect(createJournalEntry(companyId, date, description, reference, lines, true))
+                .rejects
+                .toThrow('One or more accounts are invalid for this company');
+            expect(mockTx.journalEntry.create).not.toHaveBeenCalled();
+        });
+
+        it('should reject entries with fewer than 2 lines', async () => {
+            const lines: JournalLineInput[] = [
+                { accountId: 'acc-asset', debit: 100, credit: 100 },
+            ];
+
+            (prisma.$transaction as jest.Mock).mockImplementation(async (cb: any) => cb(mockTx));
+            mockTx.journalEntry.create.mockResolvedValue({ id: 'entry-1line', lines: [] });
+
+            await expect(createJournalEntry(companyId, date, description, reference, lines, false))
+                .rejects
+                .toThrow('Journal entry requires at least 2 lines');
+        });
+
+        it('should reject negative line amounts', async () => {
+            const lines: JournalLineInput[] = [
+                { accountId: 'acc-asset', debit: 150, credit: 0 },
+                { accountId: 'acc-liability', debit: 0, credit: 100 },
+                { accountId: 'acc-asset', debit: -50, credit: 0 },
+            ];
+
+            (prisma.$transaction as jest.Mock).mockImplementation(async (cb: any) => cb(mockTx));
+            mockTx.journalEntry.create.mockResolvedValue({ id: 'entry-neg', lines: [] });
+
+            await expect(createJournalEntry(companyId, date, description, reference, lines, false))
+                .rejects
+                .toThrow('Journal line amounts cannot be negative');
         });
     });
 });

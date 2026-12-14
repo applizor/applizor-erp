@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import prisma from '../prisma/client';
 import { comparePassword } from '../utils/password';
-import { generateToken } from '../utils/jwt';
+import { generateToken, passwordFingerprint } from '../utils/jwt';
 
 export const login = async (req: Request, res: Response) => {
     try {
@@ -38,7 +38,7 @@ export const login = async (req: Request, res: Response) => {
         // but for MVP reusing generateToken with a 'role': 'client' payload would be ideal if generateToken supports it.
         // If generateToken only signs ID, we need to ensure middleware checks user vs client existence.
         // Let's assume standard token for now.
-        const token = generateToken(client.id);
+        const token = generateToken(client.id, passwordFingerprint(client.password));
 
         res.json({
             message: 'Login successful',

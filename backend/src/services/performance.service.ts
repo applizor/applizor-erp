@@ -35,44 +35,73 @@ export class PerformanceService {
     }
 
     /**
+     * Exact completed years (calendar-aware, 365.25 float nahi).
+     * Anniversary exit se pehle ho to wo saal count nahi hota.
+     */
+    static completedYears(doj: Date, exit: Date): number {
+        let years = exit.getFullYear() - doj.getFullYear();
+        const anniversary = new Date(doj);
+        anniversary.setFullYear(doj.getFullYear() + years);
+        if (anniversary.getTime() > exit.getTime()) years -= 1;
+        return Math.max(0, years);
+    }
+
+    /**
      * FnF Logic (Full & Final Settlement)
      * Calculates the pending dues for an exiting employee.
      */
     static async calculateFnF(employeeId: string, companyId: string) {
-        const employee = await prisma.employee.findUnique({
-            where: { id: employeeId },
-            include: { payrolls: { orderBy: { year: 'desc', month: 'desc' }, take: 3 } }
+        const employee = await prisma.employee.findFirst({
+            where: { id: employeeId, companyId },
+            include: {
+                exitDetail: { select: { lastWorkingDay: true } },
+                // Sirf PAID payroll last drawn gross ke liye (draft/processed nahi).
+                payrolls: {
+                    where: { status: 'paid' },
+                    orderBy: [{ year: 'desc' }, { month: 'desc' }],
+                    take: 1,
+                },
+            }
         });
         if (!employee) throw new Error('Employee not found');
 
         const doj = employee.dateOfJoining ? new Date(employee.dateOfJoining) : new Date();
-        const exitDate = employee.exitDate ? new Date(employee.exitDate) : new Date();
-        const tenureMs = exitDate.getTime() - doj.getTime();
-        const tenureYears = tenureMs / (365.25 * 24 * 60 * 60 * 1000);
+        // exitDate > ExitDetail.lastWorkingDay > (last resort) aaj.
+        const exitDetail: any = (employee as any).exitDetail;
+        const exitDate = employee.exitDate
+            ? new Date(employee.exitDate)
+            : exitDetail?.lastWorkingDay
+                ? new Date(exitDetail.lastWorkingDay)
+                : new Date();
+        const completedYears = PerformanceService.completedYears(doj, exitDate);
 
-        // Last drawn monthly gross (from most recent payroll)
+        // Last drawn monthly gross (latest PAID payroll, warna employee salary)
         const lastPayroll = employee.payrolls[0];
         const lastGross = lastPayroll ? Number(lastPayroll.grossSalary) : Number(employee.salary) || 0;
 
-        // Gratuity: (Last drawn salary × 15/26 × years of service)
+        // Gratuity: (Last drawn salary × 15/26 × completed years)
         // Eligible after 5 years of continuous service
         let gratuity = 0;
-        if (tenureYears >= 5) {
-            gratuity = Math.floor(lastGross * (15 / 26) * Math.floor(tenureYears));
+        if (completedYears >= 5) {
+            gratuity = Math.floor(lastGross * (15 / 26) * completedYears);
         }
 
-        // Leave encashment: Unused encashable leave days × daily wage
-        // Daily wage = monthly gross / 30
+        // Leave encashment: sirf completed years ke encashable balances.
+        // Current (exit) year ki unearned allocation encash nahi hoti.
         const dailyWage = lastGross / 30;
         const leaveBalances = await prisma.employeeLeaveBalance.findMany({
             where: {
                 employeeId,
+                year: { lt: exitDate.getFullYear() },
                 leaveType: { encashable: true }
             }
         });
+        const exitYear = exitDate.getFullYear();
         const encashableBalance = leaveBalances.reduce((sum: number, lb: any) => {
+            // Defensive: current/exit year ki unearned allocation kabhi count na ho.
+            if (Number(lb.year) >= exitYear) return sum;
             const bal = Number(lb.allocated) + Number(lb.carriedOver) - Number(lb.used);
-            return sum + Math.floor(bal);
+            return sum + Math.max(0, Math.floor(bal));
         }, 0);
 
         // Max encashment = 30 days (standard policy)
@@ -90,7 +119,7 @@ export class PerformanceService {
             leaveEncashment,
             noticeRecovery,
             total: gratuity + leaveEncashment - noticeRecovery,
-            tenureYears: Math.round(tenureYears * 100) / 100,
+            tenureYears: completedYears,
             earnedLeaveBalance: encashableBalance
         };
     }

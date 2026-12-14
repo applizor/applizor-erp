@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/Button';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Plus, Edit2, Trash2, X, Globe, ShieldCheck } from 'lucide-react';
 import SlabBracketEditor from '@/components/ui/SlabBracketEditor';
+import AccessDenied from '@/components/AccessDenied';
+import { useSuperAdminAccess } from '@/hooks/useSuperAdminAccess';
 
 interface Country {
   id: string;
@@ -36,6 +38,7 @@ interface StatutoryRule {
 }
 
 export default function RulesPage() {
+  const hasAccess = useSuperAdminAccess();
   const [countries, setCountries] = useState<Country[]>([]);
   const [selectedCountryCode, setSelectedCountryCode] = useState('IN');
   const [rules, setRules] = useState<StatutoryRule[]>([]);
@@ -86,12 +89,14 @@ export default function RulesPage() {
   };
 
   useEffect(() => {
+    if (!hasAccess) return;
     fetchCountries();
-  }, []);
+  }, [hasAccess]);
 
   useEffect(() => {
+    if (!hasAccess) return;
     fetchRules();
-  }, [selectedCountryCode]);
+  }, [hasAccess, selectedCountryCode]);
 
   const resetForm = () => {
     setCountryId('');
@@ -176,6 +181,10 @@ export default function RulesPage() {
     }
     return `[\n  { "min": 0, "max": 11600, "rate": 10 },\n  { "min": 11601, "max": 47150, "rate": 12 }\n]`;
   };
+
+  if (!hasAccess) {
+    return <AccessDenied />;
+  }
 
   return (
     <div className="space-y-6">

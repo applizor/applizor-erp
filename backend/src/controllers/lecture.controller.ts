@@ -1,9 +1,8 @@
 import { Response } from 'express';
 import { AuthRequest } from '../middleware/auth';
-import { PrismaClient } from '@prisma/client';
+import prisma from '../prisma/client';
 import { PermissionService } from '../services/permission.service';
 
-const prisma = new PrismaClient();
 
 // Get lectures for a specific course
 export const getLectures = async (req: AuthRequest, res: Response) => {

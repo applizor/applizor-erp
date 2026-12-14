@@ -1,19 +1,27 @@
+'use client';
+
 import * as React from "react"
 import { cn } from "@/lib/utils"
+import { useTheme } from "@/context/ThemeContext"
 
 const Card = React.forwardRef<
     HTMLDivElement,
     React.HTMLAttributes<HTMLDivElement>
->(({ className, ...props }, ref) => (
-    <div
-        ref={ref}
-        className={cn(
-            "ent-card",
-            className
-        )}
-        {...props}
-    />
-))
+>(({ className, ...props }, ref) => {
+    const { theme } = useTheme()
+    const isGlass = theme !== 'default'
+    return (
+        <div
+            ref={ref}
+            className={cn(
+                "ent-card",
+                isGlass && "glass-card",
+                className
+            )}
+            {...props}
+        />
+    )
+})
 Card.displayName = "Card"
 
 const CardHeader = React.forwardRef<

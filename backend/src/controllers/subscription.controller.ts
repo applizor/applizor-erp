@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import { Decimal } from '@prisma/client/runtime/library';
 import prisma from '../prisma/client';
+import { sanitizeCompanyIn } from '../utils/company-safe';
 import { AuthRequest } from '../middleware/auth';
 import { PermissionService } from '../services/permission.service';
 
@@ -54,7 +55,7 @@ export const getSubscriptions = async (req: AuthRequest, res: Response) => {
       }
     });
 
-    res.json({ subscriptions });
+    res.json(sanitizeCompanyIn({ subscriptions }));
   } catch (error: any) {
     console.error('Get subscriptions error:', error);
     res.status(500).json({ error: 'Failed to fetch memberships' });
@@ -148,7 +149,7 @@ export const createSubscription = async (req: AuthRequest, res: Response) => {
 
     res.status(201).json({
       message: 'Client enrolled in membership successfully',
-      subscription
+      subscription: sanitizeCompanyIn(subscription)
     });
   } catch (error: any) {
     console.error('Create subscription error:', error);
@@ -230,7 +231,7 @@ export const updateSubscription = async (req: AuthRequest, res: Response) => {
 
     res.json({
       message: 'Membership updated successfully',
-      subscription: updated
+      subscription: sanitizeCompanyIn(updated)
     });
   } catch (error: any) {
     console.error('Update subscription error:', error);

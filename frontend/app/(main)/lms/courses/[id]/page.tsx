@@ -16,13 +16,19 @@ import {
     ChevronLeft, CheckCircle, XCircle, ClipboardList, Save, X, ArrowUp, ArrowDown,
     Upload, Loader2
 } from 'lucide-react';
-import RichTextEditor from '@/components/ui/RichTextEditor';
+
+import dynamic from 'next/dynamic';
+
+// Heavy component — lazy-loaded client-side (bundle + first paint).
+const RichTextEditor = dynamic(() => import('@/components/ui/RichTextEditor'), {
+  ssr: false,
+  loading: () => <div className="h-48 w-full animate-pulse rounded-md bg-slate-100" />,
+});
 
 const stripHtml = (html: string) => {
     if (!html) return '';
     return html.replace(/<[^>]*>/g, '');
 };
-
 
 export default function CourseDetailPage() {
     const { id } = useParams<{ id: string }>();

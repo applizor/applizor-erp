@@ -12,12 +12,19 @@ function getEncryptionKey(): Buffer | null {
 /**
  * Encrypts a PII string using AES-256-GCM.
  * Output format: "enc:ivHex:authTagHex:encryptedHex"
- * If ENCRYPTION_KEY is not set, returns the original value unchanged.
+ * Fail-closed: in production a missing ENCRYPTION_KEY throws instead of silently
+ * storing plaintext. Outside production the value is returned unchanged when no
+ * key is configured (development convenience only).
  */
 export function encryptPII(value: string | null | undefined): string | null | undefined {
     if (!value) return value;
     const key = getEncryptionKey();
-    if (!key) return value; // Backward compatibility fallback
+    if (!key) {
+        if (config.NODE_ENV === 'production') {
+            throw new Error('ENCRYPTION_KEY is required to encrypt PII in production');
+        }
+        return value; // Development convenience only
+    }
 
     const iv = crypto.randomBytes(12);
     const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
@@ -32,8 +39,10 @@ export function encryptPII(value: string | null | undefined): string | null | un
 
 /**
  * Decrypts a PII string that was encrypted with encryptPII.
- * If the value is not encrypted (does not start with "enc:"), returns the value as-is.
- * If ENCRYPTION_KEY is not set, returns "[ENCRYPTED]" to avoid leaking raw ciphertext.
+ * - Non-encrypted values are returned as-is.
+ * - If ENCRYPTION_KEY is missing, returns "[ENCRYPTED]" (never leaks raw ciphertext).
+ * - A malformed or tampered "enc:" payload throws instead of silently returning
+ *   the raw ciphertext or a placeholder.
  */
 export function decryptPII(value: string | null | undefined): string | null | undefined {
     if (!value) return value;
@@ -45,11 +54,13 @@ export function decryptPII(value: string | null | undefined): string | null | un
         return '[ENCRYPTED]';
     }
 
-    try {
-        const parts = value.split(':');
-        if (parts.length !== 4) return value;
-        const [_, ivHex, authTagHex, encryptedHex] = parts;
+    const parts = value.split(':');
+    if (parts.length !== 4) {
+        throw new Error('Malformed encrypted PII payload');
+    }
+    const [_, ivHex, authTagHex, encryptedHex] = parts;
 
+    try {
         const iv = Buffer.from(ivHex, 'hex');
         const authTag = Buffer.from(authTagHex, 'hex');
         const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
@@ -60,7 +71,8 @@ export function decryptPII(value: string | null | undefined): string | null | un
         
         return decrypted;
     } catch (err) {
-        console.error('[Crypto] Decryption failed for value:', err);
-        return '[DECRYPTION_FAILED]';
+        // Never log the payload or plaintext; fail loudly instead of masking the error.
+        console.error('[Crypto] Decryption failed for PII field.');
+        throw new Error('Failed to decrypt PII value');
     }
 }

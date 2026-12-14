@@ -201,9 +201,11 @@ export async function initializeCompanyDefaults(companyId: string, countryId: st
         await prisma.statutoryConfig.create({
             data: {
                 companyId,
+                pfEnabled: true,
                 pfEmployeeRate: 12.00,
                 pfEmployerRate: 12.00,
                 pfBasicLimit: 15000.00,
+                esiEnabled: true,
                 esiEmployeeRate: 0.75,
                 esiEmployerRate: 3.25,
                 esiGrossLimit: 21000.00,
@@ -1492,6 +1494,11 @@ export const createSubscriptionCheckout = async (req: AuthRequest, res: Response
         const amount = Number(plan.price);
         const currency = plan.currency || 'INR';
 
+        // Cashfree INR-only: non-INR plan par silent ₹ charge na ho
+        if (gateway === 'cashfree' && currency.toUpperCase() !== 'INR') {
+            return res.status(400).json({ error: 'Cashfree supports INR plans only' });
+        }
+
         let checkoutUrl = '';
         let gatewayOrderId = '';
 
@@ -1558,27 +1565,61 @@ export const verifySubscriptionPayment = async (req: AuthRequest, res: Response)
 
         if (!subscription) return res.status(404).json({ error: 'Subscription record not found' });
 
-        let isSuccess = false;
-        let targetPlanId = subscription.planId;
-
-        const checkoutData = subscription.notes ? JSON.parse(subscription.notes) : null;
-        if (checkoutData && checkoutData.checkoutOrderId === orderId) {
-            targetPlanId = checkoutData.checkoutPlanId;
+        // Notes malformed ho to 500 na de
+        let checkoutData: any = null;
+        if (subscription.notes) {
+            try {
+                checkoutData = JSON.parse(subscription.notes);
+            } catch {
+                checkoutData = null;
+            }
         }
+
+        // OrderId binding: mismatch par koi fallback nahi (dusre tenant ka paid orderId accept nahi hota)
+        if (!checkoutData || !checkoutData.checkoutOrderId || checkoutData.checkoutOrderId !== orderId) {
+            return res.status(400).json({ error: 'Order does not match the pending checkout' });
+        }
+
+        const targetPlanId: string = checkoutData.checkoutPlanId || subscription.planId;
+        const plan = await prisma.tenantPlan.findUnique({ where: { id: targetPlanId } });
+        if (!plan) return res.status(404).json({ error: 'Associated plan not found' });
+
+        let isSuccess = false;
+        let confirmedAmount: number | null = null;
+        let confirmedCurrency: string | null = null;
 
         if (gateway === 'cashfree') {
             const cf = paymentService.getCashfreeClient();
             const resCf = await (cf as any).PGFetchOrder(orderId);
-            isSuccess = resCf.data.order_status === 'PAID';
+            isSuccess = resCf.data?.order_status === 'PAID';
+            confirmedAmount = resCf.data?.order_amount !== undefined ? Number(resCf.data.order_amount) : null;
+            confirmedCurrency = resCf.data?.order_currency || null;
         } else if (gateway === 'paypal') {
             const captureResult = await paymentService.capturePaypalOrder(orderId);
             isSuccess = captureResult.status === 'COMPLETED';
+            const unit = captureResult.purchase_units?.[0]?.amount;
+            confirmedAmount = unit ? Number(unit.value) : null;
+            confirmedCurrency = unit?.currency_code || null;
         }
 
-        if (isSuccess) {
-            const plan = await prisma.tenantPlan.findUnique({ where: { id: targetPlanId } });
-            if (!plan) return res.status(404).json({ error: 'Associated plan not found' });
+        if (!isSuccess) {
+            return res.status(400).json({ status: 'failed', message: 'Payment verification failed or pending' });
+        }
 
+        // Gateway confirmed amount/currency plan se match hona chahiye (0.01 tolerance)
+        const planAmount = Number(plan.price);
+        const planCurrency = plan.currency || 'INR';
+        if (
+            confirmedAmount === null ||
+            !Number.isFinite(confirmedAmount) ||
+            Math.abs(confirmedAmount - planAmount) > 0.01 ||
+            !confirmedCurrency ||
+            confirmedCurrency.trim().toUpperCase() !== planCurrency.trim().toUpperCase()
+        ) {
+            return res.status(400).json({ error: 'Payment amount/currency mismatch' });
+        }
+
+        {
             const now = new Date();
             await prisma.tenantSubscription.update({
                 where: { companyId },
@@ -1619,8 +1660,6 @@ export const verifySubscriptionPayment = async (req: AuthRequest, res: Response)
 
             return res.json({ status: 'success', message: 'Subscription activated' });
         }
-
-        res.status(400).json({ status: 'failed', message: 'Payment verification failed or pending' });
     } catch (error: any) {
         console.error('Subscription verification error:', error);
         res.status(500).json({ error: 'Failed to verify subscription payment', details: error.message });
@@ -1629,7 +1668,9 @@ export const verifySubscriptionPayment = async (req: AuthRequest, res: Response)
 
 export const handleSubscriptionWebhook = async (req: Request, res: Response) => {
     try {
-        const webhookBody = JSON.stringify(req.body);
+        // Raw body par HMAC (server.ts verify callback se capture), JSON.stringify nahi
+        const rawBody: Buffer | undefined = (req as any).rawBody;
+        const rawBodyText = rawBody ? rawBody.toString('utf8') : '';
         const cfSignature = req.headers['x-webhook-signature'] as string;
         const cfTimestamp = req.headers['x-webhook-timestamp'] as string;
 
@@ -1637,13 +1678,18 @@ export const handleSubscriptionWebhook = async (req: Request, res: Response) => 
         let gatewayOrderId = '';
         let gateway = '';
 
-        if (cfSignature && cfTimestamp) {
+        if (cfSignature && cfTimestamp && rawBody) {
             gateway = 'cashfree';
             gatewayOrderId = req.body.data?.order?.order_id;
-            isVerified = paymentService.verifyCashfreeSignature(cfTimestamp, webhookBody, cfSignature);
+            // Fail-closed: secret/signature missing => false
+            isVerified = paymentService.verifyCashfreeSignature(cfTimestamp, rawBodyText, cfSignature);
         }
 
-        if (isVerified && gatewayOrderId) {
+        if (!isVerified || !gatewayOrderId) {
+            return res.status(400).json({ received: true, error: 'Invalid webhook signature' });
+        }
+
+        {
             const subscriptions = await prisma.tenantSubscription.findMany({
                 where: {
                     notes: {
@@ -1655,7 +1701,15 @@ export const handleSubscriptionWebhook = async (req: Request, res: Response) => 
             const subscription = subscriptions[0];
 
             if (subscription && subscription.status !== 'active') {
-                const checkoutData = subscription.notes ? JSON.parse(subscription.notes) : null;
+                // Malformed notes 500 na de
+                let checkoutData: any = null;
+                if (subscription.notes) {
+                    try {
+                        checkoutData = JSON.parse(subscription.notes);
+                    } catch {
+                        checkoutData = null;
+                    }
+                }
                 const targetPlanId = checkoutData?.checkoutPlanId || subscription.planId;
 
                 const plan = await prisma.tenantPlan.findUnique({ where: { id: targetPlanId } });

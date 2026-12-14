@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import prisma from '../prisma/client';
 import { AuthRequest } from '../middleware/auth';
 import { PermissionService } from '../services/permission.service';
+import { isPlatformRole, isReservedPlatformRoleName, userIsPlatformAdmin } from '../utils/role-validation';
 
 export const SYSTEM_MODULES = [
     'Dashboard', 'Company', 'User', 'Role',
@@ -116,7 +117,10 @@ export const getRoles = async (req: AuthRequest, res: Response) => {
             },
             orderBy: { name: 'asc' }
         });
-        res.json(roles);
+        // Platform (system) roles ke ids tenant users ko mat dikhao — wahi ids
+        // utha kar assign karne se platform takeover hota tha (roleId checks bhi ab hain).
+        const visibleRoles = userIsPlatformAdmin(req.user) ? roles : roles.filter((r: any) => !isPlatformRole(r));
+        res.json(visibleRoles);
     } catch (error: any) {
         res.status(500).json({ error: 'Failed to fetch roles' });
     }
@@ -136,6 +140,9 @@ export const createRole = async (req: AuthRequest, res: Response) => {
 
         if (!name) return res.status(400).json({ error: 'Role name is required' });
         if (!companyId) return res.status(400).json({ error: 'Company ID missing' });
+        if (isReservedPlatformRoleName(String(name)) && !userIsPlatformAdmin(req.user)) {
+            return res.status(400).json({ error: 'Reserved role name' });
+        }
 
         // Create role scoped to this company
         const role = await prisma.role.create({
@@ -204,6 +211,9 @@ export const updateRole = async (req: AuthRequest, res: Response) => {
             where: { id, OR: [{ companyId }, { isSystem: true, companyId: null }] }
         });
         if (!existingRole) return res.status(404).json({ error: 'Role not found' });
+        if (name && isReservedPlatformRoleName(String(name)) && !userIsPlatformAdmin(req.user)) {
+            return res.status(400).json({ error: 'Reserved role name' });
+        }
 
         // Block modifying system roles unless admin
         if (existingRole.isSystem) {

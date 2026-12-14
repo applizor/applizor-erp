@@ -1,17 +1,19 @@
 import { Router } from 'express';
 import { getCompany, updateCompany, uploadLetterhead, updateSignature, updateLogo, updateLetterheadAsset } from '../controllers/company.controller';
 import { uploadLogo as uploadLogoUtils, uploadSignature, uploadLetterheadAsset } from '../utils/upload';
-import { authenticate } from '../middleware/auth';
+import { authenticate, checkPermission } from '../middleware/auth';
 
 const router = Router();
 
+// GET read guard jaanbujh kar nahi hai: CurrencyContext/logo/letterhead har authenticated user ke liye ise call karte hain
+// (guard lagne se non-admin roles ko poora app USD/fallback dikhta tha). Writes Company/update se guarded hain.
 router.get('/', authenticate, getCompany);
-router.put('/', authenticate, updateCompany);
-router.post('/letterhead', authenticate, uploadLetterhead);
-router.put('/logo', authenticate, uploadLogoUtils.single('logo'), updateLogo);
-router.put('/signature', authenticate, uploadSignature.single('signature'), updateSignature);
-router.put('/letterhead-asset', authenticate, uploadLetterheadAsset.single('letterhead'), updateLetterheadAsset);
-router.put('/continuation-sheet-asset', authenticate, uploadLetterheadAsset.single('continuationSheet'), updateLetterheadAsset);
-router.put('/company/profile', authenticate, updateCompany); // Allow updating profile directly
+router.put('/', authenticate, checkPermission('Company', 'update'), updateCompany);
+router.post('/letterhead', authenticate, checkPermission('Company', 'update'), uploadLetterhead);
+router.put('/logo', authenticate, checkPermission('Company', 'update'), uploadLogoUtils.single('logo'), updateLogo);
+router.put('/signature', authenticate, checkPermission('Company', 'update'), uploadSignature.single('signature'), updateSignature);
+router.put('/letterhead-asset', authenticate, checkPermission('Company', 'update'), uploadLetterheadAsset.single('letterhead'), updateLetterheadAsset);
+router.put('/continuation-sheet-asset', authenticate, checkPermission('Company', 'update'), uploadLetterheadAsset.single('continuationSheet'), updateLetterheadAsset);
+router.put('/company/profile', authenticate, checkPermission('Company', 'update'), updateCompany); // Allow updating profile directly
 
 export default router;

@@ -579,8 +579,8 @@ export default function ClientDetailPage() {
                     <div className="bg-white rounded-lg shadow-xl w-full max-w-sm overflow-hidden">
                         <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
                             <h3 className="font-bold text-slate-800">Reject Document</h3>
-                            <button onClick={() => setRejectDialog(false)} className="text-slate-400 hover:text-slate-600">
-                                <X size={20} />
+                            <button type="button" onClick={() => setRejectDialog(false)} aria-label="Close reject document dialog" className="text-slate-400 hover:text-slate-600">
+                                <X size={20} aria-hidden="true" />
                             </button>
                         </div>
                         <div className="p-6 space-y-4">

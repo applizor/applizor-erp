@@ -1,92 +1,84 @@
 
 import { Response } from 'express';
 import { AuthRequest } from '../middleware/auth';
-import { PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
+import prisma from '../prisma/client';
+import { PermissionService } from '../services/permission.service';
+import { seedLeaveBalance } from '../services/leave-balance.service';
 
 export const processCarryForward = async (req: AuthRequest, res: Response) => {
     try {
+        // C-13: carry-forward ek privileged operation hai
+        if (!PermissionService.hasBasicPermission(req.user, 'Leave', 'update')) {
+            return res.status(403).json({ error: 'Access denied: No permission to process carry forward.' });
+        }
+
         const { year } = req.body;
         const currentYear = year || new Date().getFullYear();
         const previousYear = currentYear - 1;
 
         console.log(`Processing carry forward for ${previousYear} -> ${currentYear}`);
 
-        // 1. Get all employees for this company
-        const employees = await prisma.employee.findMany({
-            where: { status: 'active', companyId: req.user!.companyId }
-        });
+        // Poora logic ek transaction me (crash par adha-adhoora carry-forward na bache)
+        const results = await prisma.$transaction(async (tx) => {
+            // 1. Get all employees for this company
+            const employees = await tx.employee.findMany({
+                where: { status: 'active', companyId: req.user!.companyId }
+            });
 
-        // 2. Get all leave types with carry forward enabled
-        const leaveTypes = await prisma.leaveType.findMany({
-            where: { carryForward: true }
-        });
+            // 2. Get all leave types with carry forward enabled
+            const leaveTypes = await tx.leaveType.findMany({
+                where: { carryForward: true }
+            });
 
-        const results = [];
+            const results: any[] = [];
 
-        for (const emp of employees) {
-            for (const type of leaveTypes) {
-                // Get usage for previous year
-                // Since we didn't have balances before, we calculate usage from LeaveRequest
-                const used = await prisma.leaveRequest.aggregate({
-                    where: {
-                        employeeId: emp.id,
-                        leaveTypeId: type.id,
-                        status: 'approved',
-                        startDate: {
-                            gte: new Date(`${previousYear}-01-01`),
-                            lte: new Date(`${previousYear}-12-31`)
-                        }
-                    },
-                    _sum: { days: true }
-                });
-
-                const usedDays = used._sum.days || 0;
-                const allocated = type.days; // Assuming flat allocation for now
-                const remaining = Math.max(0, allocated - usedDays);
-
-                // Calculate carry forward amount
-                let carryOver = remaining;
-                if (type.maxCarryForward > 0) {
-                    carryOver = Math.min(remaining, type.maxCarryForward);
-                }
-
-                // Initial allocation for new year (default days)
-                const newAllocation = type.days;
-
-                // Update/Create Balance for Current Year
-                const balance = await prisma.employeeLeaveBalance.upsert({
-                    where: {
-                        employeeId_leaveTypeId_year: {
+            for (const emp of employees) {
+                for (const type of leaveTypes) {
+                    // C-13: remaining prior-year BALANCE rows se: Σ(allocated + carriedOver − used).
+                    // (LeaveRequest aggregate nahi — accruals/carry-over/manual allocations sab included.)
+                    const priorBalances = await tx.employeeLeaveBalance.findMany({
+                        where: {
                             employeeId: emp.id,
                             leaveTypeId: type.id,
-                            year: currentYear
+                            year: previousYear
                         }
-                    },
-                    update: {
-                        allocated: newAllocation,
-                        carriedOver: carryOver
-                    },
-                    create: {
-                        employeeId: emp.id,
-                        leaveTypeId: type.id,
-                        year: currentYear,
-                        allocated: newAllocation,
-                        carriedOver: carryOver,
-                        used: 0
-                    }
-                });
+                    });
 
-                results.push({
-                    employee: emp.firstName,
-                    leaveType: type.name,
-                    previousYearUsage: usedDays,
-                    carriedOver: carryOver,
-                    newTotal: newAllocation + carryOver
-                });
+                    const remaining = priorBalances.reduce(
+                        (sum, b) => sum + (b.allocated + b.carriedOver - b.used),
+                        0
+                    );
+
+                    // Cap: maxCarryForward > 0 ? min(remaining, cap) : remaining; negative => 0
+                    const carryOver = Math.max(0, type.maxCarryForward > 0
+                        ? Math.min(remaining, type.maxCarryForward)
+                        : remaining);
+
+                    // Current-year row: canonical seeding (existing row preserve, naya row canonical
+                    // precedence se: monthly => 0, probation quota, DOJ pro-rata),
+                    // phir sirf carriedOver update — allocated kabhi reset nahi hota.
+                    const currentBalance = await seedLeaveBalance(tx, {
+                        employeeId: emp.id,
+                        leaveType: type,
+                        year: currentYear
+                    });
+                    const updatedBalance = await tx.employeeLeaveBalance.update({
+                        where: { id: currentBalance.id },
+                        data: { carriedOver: carryOver }
+                    });
+
+                    results.push({
+                        employee: emp.firstName,
+                        leaveType: type.name,
+                        previousYearUsage: priorBalances.reduce((sum, b) => sum + b.used, 0),
+                        carriedOver: carryOver,
+                        newTotal: updatedBalance.allocated + carryOver
+                    });
+                }
             }
-        }
+
+            return results;
+        });
 
         res.json({
             message: 'Carry forward processing complete',

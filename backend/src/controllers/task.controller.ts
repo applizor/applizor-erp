@@ -16,6 +16,23 @@ function isValidTaskStatus(status: unknown): status is TaskStatus {
     return typeof status === 'string' && (TASK_STATUSES as readonly string[]).includes(status);
 }
 
+/** Assignee userIds caller company ke users hi ho sakte hain (FK 500 ki jagah 400). */
+async function validateAssigneeIds(assigneeIds: string[], companyId: string): Promise<string | null> {
+    if (assigneeIds.length === 0) return null;
+    if (!assigneeIds.every(id => typeof id === 'string' && id.trim().length > 0)) {
+        return 'Invalid assignee id';
+    }
+    const uniqueIds = [...new Set(assigneeIds)];
+    const users = await prisma.user.findMany({
+        where: { id: { in: uniqueIds }, companyId },
+        select: { id: true }
+    });
+    if (users.length !== uniqueIds.length) {
+        return 'Invalid assignee: user not found in your company';
+    }
+    return null;
+}
+
 // Basic Teams Webhook Stub
 // In a real app, this would be a proper service capable of sending rich cards
 const notifyTeams = async (webhookUrl: string, message: string) => {
@@ -84,6 +101,36 @@ export const uploadTaskDocument = async (req: AuthRequest, res: Response) => {
     }
 };
 
+// Phase A (T4b): task visibility — comments/history par company check ke saath membership/ownership bhi.
+// Scope-all users company ke saare tasks dekh sakte hain; baaki sirf creator/assignee/watcher/project-member.
+async function assertTaskVisible(req: AuthRequest, taskId: string) {
+    const task: any = await prisma.task.findFirst({
+        where: { id: taskId },
+        include: {
+            project: { select: { companyId: true, members: { select: { employeeId: true } } } },
+            assignees: { select: { userId: true } },
+            watchers: { select: { userId: true } },
+            creator: { select: { companyId: true } },
+        },
+    });
+    if (!task) return null;
+    const callerCompanyId = req.user!.companyId;
+    const taskCompanyId = task.project?.companyId ?? task.creator?.companyId;
+    if (taskCompanyId && taskCompanyId !== callerCompanyId) return null;
+    const scope: any = PermissionService.getPermissionScope(req.user, 'ProjectTask', 'read');
+    if (scope?.all) return task;
+    if (task.createdById === req.user!.id || task.assignedToId === req.user!.id) return task;
+    if (task.assignees?.some((a: any) => a.userId === req.user!.id)) return task;
+    if (task.watchers?.some((w: any) => w.userId === req.user!.id)) return task;
+    let callerEmployeeId: string | undefined = (req.user as any)?.employee?.id;
+    if (!callerEmployeeId) {
+        const emp = await prisma.employee.findUnique({ where: { userId: req.user!.id }, select: { id: true } });
+        callerEmployeeId = emp?.id;
+    }
+    if (callerEmployeeId && task.project?.members?.some((m: any) => m.employeeId === callerEmployeeId)) return task;
+    return null;
+}
+
 export const createTask = async (req: AuthRequest, res: Response) => {
     try {
         const {
@@ -105,6 +152,9 @@ export const createTask = async (req: AuthRequest, res: Response) => {
             ? parsedAssigneeIds.filter(Boolean)
             : (assigneeId ? [assigneeId] : []);
         const primaryAssigneeId = assigneeList[0] || null;
+
+        const assigneeError = await validateAssigneeIds(assigneeList, req.user!.companyId);
+        if (assigneeError) return res.status(400).json({ error: assigneeError });
 
         // Verify Project Access - allow if user has ProjectTask create permission OR project access
         const taskCreateScope = PermissionService.getPermissionScope(req.user, 'ProjectTask', 'create');
@@ -226,11 +276,8 @@ export const updateTask = async (req: AuthRequest, res: Response) => {
     try {
         const { id } = req.params;
 
-        const taskExists = await prisma.task.findFirst({
-            where: { id, OR: [{ project: { companyId: req.user!.companyId } }, { projectId: null, creator: { companyId: req.user!.companyId } }] },
-            select: { id: true }
-        });
-        if (!taskExists) return res.status(404).json({ error: 'Task not found' });
+        const visibleTask = await assertTaskVisible(req, id);
+        if (!visibleTask) return res.status(404).json({ error: 'Task not found' });
 
         const {
             title, description, status, priority, type, tags,
@@ -253,6 +300,11 @@ export const updateTask = async (req: AuthRequest, res: Response) => {
             : (assigneeId !== undefined ? (assigneeId ? [assigneeId] : []) : undefined);
         const primaryAssigneeId = assigneeList ? (assigneeList[0] || null) : undefined;
 
+        if (assigneeList !== undefined) {
+            const assigneeError = await validateAssigneeIds(assigneeList, req.user!.companyId);
+            if (assigneeError) return res.status(400).json({ error: assigneeError });
+        }
+
         // Fetch old task to compare changes and check permissions
         const oldTask = await prisma.task.findUnique({
             where: { id },
@@ -261,7 +313,8 @@ export const updateTask = async (req: AuthRequest, res: Response) => {
                 assignedToId: true,
                 createdById: true,
                 projectId: true,
-                assignee: { select: { email: true } }
+                assignee: { select: { email: true } },
+                assignees: { select: { userId: true } }
             }
         });
 
@@ -273,7 +326,11 @@ export const updateTask = async (req: AuthRequest, res: Response) => {
         const isPM = oldTask.projectId ? await PermissionService.isProjectManager(userId, oldTask.projectId) : false;
 
         if (!scope.all && !isPM) {
-            const isAssigned = oldTask.assignedToId === userId;
+            const oldAssigneeIds = new Set<string>([
+                ...(oldTask.assignedToId ? [oldTask.assignedToId] : []),
+                ...(oldTask.assignees || []).map((a: any) => a.userId),
+            ]);
+            const isAssigned = oldAssigneeIds.has(userId);
             const isCreator = oldTask.createdById === userId;
 
             const canEditOwned = scope.owned && (isAssigned || !oldTask.projectId);
@@ -343,17 +400,37 @@ export const updateTask = async (req: AuthRequest, res: Response) => {
             }
         }
 
-        // Trigger Automation (Assignee Change)
-        if (oldTask && oldTask.assignedToId !== task.assignedToId) {
-            if (task.projectId) {
+        // Trigger Automation (Assignee Change) — primary assignee + TaskAssignee join dono.
+        // Union compare karte hain taaki ek hi assignee ke liye duplicate fire na ho.
+        if (oldTask && task.projectId) {
+            const oldAssignedIds = new Set<string>([
+                ...(oldTask.assignedToId ? [oldTask.assignedToId] : []),
+                ...(oldTask.assignees || []).map((a: any) => a.userId),
+            ]);
+            const newAssignees = new Map<string, { email?: string; name?: string }>();
+            for (const a of ((task as any).assignees || [])) {
+                if (a.user?.id) {
+                    newAssignees.set(a.user.id, {
+                        email: a.user.email || undefined,
+                        name: `${a.user.firstName || ''} ${a.user.lastName || ''}`.trim() || undefined
+                    });
+                }
+            }
+            if (task.assignedToId) {
+                newAssignees.set(task.assignedToId, {
+                    email: task.assignee?.email || undefined,
+                    name: task.assignee ? `${task.assignee.firstName} ${task.assignee.lastName}` : undefined
+                });
+            }
+            for (const [assigneeId, info] of newAssignees) {
+                if (oldAssignedIds.has(assigneeId)) continue;
                 AutomationService.evaluateRules(task.projectId, 'TASK_ASSIGNED', {
                     taskId: task.id,
                     projectId: task.projectId,
                     taskTitle: task.title,
-                    assigneeId: task.assignedToId || undefined,
-                    oldAssigneeId: oldTask.assignedToId || undefined,
-                    assigneeEmail: task.assignee?.email || undefined,
-                    assigneeName: task.assignee ? `${task.assignee.firstName} ${task.assignee.lastName}` : undefined,
+                    assigneeId,
+                    assigneeEmail: info.email,
+                    assigneeName: info.name,
                     companyId: req.user!.companyId,
                     description: task.description || undefined,
                     creatorName: task.creator ? `${task.creator.firstName} ${task.creator.lastName}` : undefined,
@@ -379,20 +456,23 @@ export const deleteTask = async (req: AuthRequest, res: Response) => {
     try {
         const { id } = req.params;
 
-        const taskExists = await prisma.task.findFirst({
-            where: { id, OR: [{ project: { companyId: req.user!.companyId } }, { projectId: null, creator: { companyId: req.user!.companyId } }] },
-            select: { id: true }
-        });
-        if (!taskExists) return res.status(404).json({ error: 'Task not found' });
+        const visibleTask = await assertTaskVisible(req, id);
+        if (!visibleTask) return res.status(404).json({ error: 'Task not found' });
 
         const task = await prisma.task.findUnique({
             where: { id },
-            select: { id: true, projectId: true, assignedToId: true, createdById: true }
+            select: {
+                id: true, projectId: true, assignedToId: true, createdById: true,
+                assignees: { select: { userId: true } }
+            }
         });
         if (!task) return res.status(404).json({ error: 'Task not found' });
 
-        const isAssignee = task.assignedToId === req.user!.id
-            || !!(await prisma.taskAssignee.findFirst({ where: { taskId: id, userId: req.user!.id } }));
+        const assignedUserIds = new Set<string>([
+            ...(task.assignedToId ? [task.assignedToId] : []),
+            ...(task.assignees || []).map((a: any) => a.userId),
+        ]);
+        const isAssignee = assignedUserIds.has(req.user!.id);
 
         // Permission Scoping
         const scope = PermissionService.getPermissionScope(req.user, 'ProjectTask', 'delete');
@@ -787,24 +867,35 @@ export const bulkUpdateTasks = async (req: AuthRequest, res: Response) => {
                 id: { in: uniqueIds },
                 OR: [{ project: { companyId: req.user!.companyId } }, { projectId: null, creator: { companyId: req.user!.companyId } }]
             },
-            select: { id: true, projectId: true, assignedToId: true, createdById: true }
+            select: {
+                id: true, projectId: true, assignedToId: true, createdById: true,
+                status: true, title: true, priority: true, type: true, description: true,
+                assignee: { select: { email: true, firstName: true, lastName: true } },
+                creator: { select: { firstName: true, lastName: true } },
+                assignees: { select: { userId: true } },
+            }
         });
 
         if (tasks.length !== uniqueIds.length) {
             return res.status(404).json({ error: 'One or more tasks were not found' });
         }
 
+        const scope = PermissionService.getPermissionScope(req.user, 'ProjectTask', 'update');
         for (const task of tasks) {
-            const isPM = task.projectId ? await PermissionService.isProjectManager(userId, task.projectId) : false;
-            const scope = PermissionService.getPermissionScope(req.user, 'ProjectTask', 'update');
+            const isPM = !scope.all && task.projectId
+                ? await PermissionService.isProjectManager(userId, task.projectId)
+                : false;
             if (!scope.all && !isPM) {
-                const isAssigned = task.assignedToId === userId;
+                const isAssigned = task.assignedToId === userId
+                    || (task.assignees || []).some((a: any) => a.userId === userId);
                 const isCreator = task.createdById === userId;
                 if (!((scope.owned && (isAssigned || !task.projectId)) || (scope.added && (isCreator || !task.projectId)))) {
                     return res.status(403).json({ error: `Permission denied for task ${task.id}` });
                 }
             }
         }
+
+        const affected = tasks.filter(t => t.status !== status);
 
         await prisma.task.updateMany({
             where: {
@@ -814,7 +905,50 @@ export const bulkUpdateTasks = async (req: AuthRequest, res: Response) => {
             data: { status }
         });
 
-        res.json({ message: 'Bulk update successful' });
+        // Bulk update ke side effects (pehle chupke se status badal jata tha):
+        // TaskHistory + project-wise grouped TASK_STATUS_CHANGE automation + socket emit.
+        if (affected.length > 0) {
+            await prisma.taskHistory.createMany({
+                data: affected.map(t => ({
+                    taskId: t.id,
+                    userId,
+                    field: 'status',
+                    oldValue: t.status,
+                    newValue: status,
+                }))
+            });
+
+            const byProject = new Map<string, typeof affected>();
+            for (const t of affected) {
+                if (!t.projectId) continue;
+                const bucket = byProject.get(t.projectId) || [];
+                bucket.push(t);
+                byProject.set(t.projectId, bucket);
+            }
+
+            for (const [projectId, projectTasks] of byProject) {
+                for (const t of projectTasks) {
+                    AutomationService.evaluateRules(projectId, 'TASK_STATUS_CHANGE', {
+                        taskId: t.id,
+                        projectId,
+                        oldStatus: t.status,
+                        newStatus: status,
+                        taskTitle: t.title,
+                        assigneeEmail: t.assignee?.email || undefined,
+                        assigneeName: t.assignee ? `${t.assignee.firstName} ${t.assignee.lastName}` : undefined,
+                        companyId: req.user!.companyId,
+                        description: t.description || undefined,
+                        creatorName: t.creator ? `${t.creator.firstName} ${t.creator.lastName}` : undefined,
+                        priority: t.priority || undefined,
+                        type: t.type || undefined,
+                    }).catch(err => console.error('Bulk status automation error:', err));
+
+                    NotificationService.emitProjectUpdate(projectId, 'TASK_UPDATED', { id: t.id, status, projectId }, req.user!.companyId);
+                }
+            }
+        }
+
+        res.json({ message: 'Bulk update successful', updated: affected.length });
     } catch (error) {
         console.error("Bulk Update Error:", error);
         res.status(500).json({ error: 'Failed to bulk update tasks' });
@@ -825,24 +959,29 @@ export const addComment = async (req: AuthRequest, res: Response) => {
     try {
         const { id } = req.params; // taskId
 
-        const taskExists = await prisma.task.findFirst({
-            where: { id, OR: [{ project: { companyId: req.user!.companyId } }, { projectId: null, creator: { companyId: req.user!.companyId } }] },
-            select: { id: true }
-        });
-        if (!taskExists) return res.status(404).json({ error: 'Task not found' });
+        const visibleTask = await assertTaskVisible(req, id);
+        if (!visibleTask) return res.status(404).json({ error: 'Task not found' });
 
         const { content, parentId, isInternal } = req.body;
 
-        // Flatten logic: If parentId is provided, ensure it's the absolute root parent
+        // Flatten logic: parent same task ka hi hona chahiye, aur root tak walk karo
         let finalParentId = parentId || null;
         if (finalParentId) {
-            const parentComment = await prisma.taskComment.findUnique({
-                where: { id: finalParentId },
+            let cursor: any = await prisma.taskComment.findFirst({
+                where: { id: finalParentId, taskId: id },
                 select: { parentId: true }
             });
-            // If the parent already has a parent, use that grandparent (or higher)
-            if (parentComment && parentComment.parentId) {
-                finalParentId = parentComment.parentId;
+            if (!cursor) {
+                return res.status(400).json({ error: 'Invalid parent comment' });
+            }
+            let guard = 0;
+            while (cursor.parentId && guard++ < 50) {
+                finalParentId = cursor.parentId;
+                cursor = await prisma.taskComment.findFirst({
+                    where: { id: cursor.parentId, taskId: id },
+                    select: { parentId: true }
+                });
+                if (!cursor) break;
             }
         }
 
@@ -911,11 +1050,8 @@ export const getComments = async (req: AuthRequest, res: Response) => {
     try {
         const { id } = req.params; // taskId
 
-        const taskExists = await prisma.task.findFirst({
-            where: { id, OR: [{ project: { companyId: req.user!.companyId } }, { projectId: null, creator: { companyId: req.user!.companyId } }] },
-            select: { id: true }
-        });
-        if (!taskExists) return res.status(404).json({ error: 'Task not found' });
+        const visibleTask = await assertTaskVisible(req, id);
+        if (!visibleTask) return res.status(404).json({ error: 'Task not found' });
 
         const comments = await prisma.taskComment.findMany({
             where: {
@@ -945,11 +1081,8 @@ export const getTaskHistory = async (req: AuthRequest, res: Response) => {
     try {
         const { id } = req.params;
 
-        const taskExists = await prisma.task.findFirst({
-            where: { id, OR: [{ project: { companyId: req.user!.companyId } }, { projectId: null, creator: { companyId: req.user!.companyId } }] },
-            select: { id: true }
-        });
-        if (!taskExists) return res.status(404).json({ error: 'Task not found' });
+        const visibleTask = await assertTaskVisible(req, id);
+        if (!visibleTask) return res.status(404).json({ error: 'Task not found' });
 
         const history = await prisma.taskHistory.findMany({
             where: { taskId: id },

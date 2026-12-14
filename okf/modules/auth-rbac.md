@@ -17,7 +17,7 @@ isi ke AsyncLocalStorage context se tenant filtering karta hai.
 ## Frontend
 
 - Pages: `/login`, `/register`, `/forgot-password`, `/reset-password`, `/sso-callback` · profile `/profile`
-- `lib/auth.ts`: `auth.login/register/logout`, `useAuth()` (localStorage + `/auth/profile` refresh)
+- `contexts/AuthContext.tsx`: `AuthProvider`, `useAuth()` (ek hi `/auth/profile` fetch per session, token-keyed cache), `auth.login/register/logout`; `lib/auth.ts` sirf re-export barrel hai
 - Token storage: `localStorage.token` + `localStorage.user`; SSO callback `?token=` padhkar store karta hai, phir `/dashboard`
 - Permission UI: `hooks/usePermission.ts` (`can(module, action)`, `getScope`), `components/PermissionGuard.tsx`, `components/AccessDenied.tsx`
 - ⚠️ Profile page save `PUT /auth/profile` call karta hai — aisa route nahi hai (matches `PUT /auth/:id` jo sirf `isActive` handle karta hai); name/phone save asal me kaam nahi karega. Reset link `/auth/forgot-password` par point karta hai (FE page nahi, backend endpoint hai).

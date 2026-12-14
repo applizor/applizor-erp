@@ -7,6 +7,7 @@ import { LayoutDashboard, Filter, Plus, Users, Search, MoreVertical, Star, Calen
 import api from '@/lib/api';
 import ScheduleInterviewModal from '@/components/recruitment/ScheduleInterviewModal';
 import GenerateOfferModal from '@/components/recruitment/GenerateOfferModal';
+import { KanbanMoveSelect } from '@/components/ui/KanbanMoveSelect';
 
 interface Candidate {
     id: string;
@@ -26,6 +27,7 @@ interface KanbanData {
 }
 
 import { useSocket } from '@/contexts/SocketContext';
+import { useTheme } from '@/context/ThemeContext';
 
 const STAGES = ['Applied', 'Screening', 'Interview', 'Offer', 'Hired', 'Rejected'];
 
@@ -46,6 +48,8 @@ const StrictModeDroppable = ({ children, ...props }: any) => {
 };
 
 export default function KanbanBoardPage() {
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
     const [columns, setColumns] = useState<KanbanData>({});
     const [loading, setLoading] = useState(true);
     const [jobFilter, setJobFilter] = useState('');
@@ -141,10 +145,55 @@ export default function KanbanBoardPage() {
         return next;
     }, [columns, jobFilter, searchQuery]);
 
+    const stageOptions = STAGES.map((s) => ({ value: s, label: s }));
+
     const [showInterviewModal, setShowInterviewModal] = useState(false);
     const [showOfferModal, setShowOfferModal] = useState(false);
     const [activeCandidate, setActiveCandidate] = useState<Candidate | null>(null);
     const [dragResult, setDragResult] = useState<DropResult | null>(null);
+
+    // Keyboard alternative to dragging: move a candidate to another stage via the
+    // per-card select. Mirrors onDragEnd, including the Interview/Offer intercepts
+    // so the keyboard path never skips the scheduling/offer modals.
+    const handleMoveCandidate = async (candidateId: string, newStage: string) => {
+        // Look up the candidate and its current stage the same way onDragEnd does.
+        let currentStage: string | undefined;
+        let candidate: Candidate | undefined;
+        for (const stage of STAGES) {
+            const found = (columns[stage] || []).find((c) => c.id === candidateId);
+            if (found) {
+                currentStage = stage;
+                candidate = found;
+                break;
+            }
+        }
+        if (!candidate || currentStage === newStage) return;
+
+        // INTERCEPT: Action stages open their modals instead of a direct stage PUT.
+        if (newStage === 'Interview' && currentStage !== 'Interview') {
+            setActiveCandidate(candidate);
+            setShowInterviewModal(true);
+            return;
+        }
+        if (newStage === 'Offer' && currentStage !== 'Offer') {
+            setActiveCandidate(candidate);
+            setShowOfferModal(true);
+            return;
+        }
+
+        // DEFAULT: update stage for normal moves.
+        try {
+            await api.put(`/recruitment/candidates/${candidateId}/stage`, {
+                stage: newStage,
+                status: newStage === 'Hired' ? 'hired' :
+                    newStage === 'Rejected' ? 'rejected' : 'active'
+            });
+            loadBoard();
+        } catch (error) {
+            console.error('Failed to update stage:', error);
+            loadBoard();
+        }
+    };
 
     const onDragEnd = async (result: DropResult) => {
         const { source, destination, draggableId } = result;
@@ -222,9 +271,9 @@ export default function KanbanBoardPage() {
     if (loading) return <div className="p-8 text-center">Loading Board...</div>;
 
     return (
-        <div className="h-full flex flex-col">
+        <div className={`h-full flex flex-col${isGlass ? ' recruitment-kanban' : ''}`}>
             {/* Page Header omitted for brevity in diff... keep existing */}
-            <div className="flex justify-between items-center bg-slate-50/50 p-4 rounded-md border border-slate-100 mb-6">
+            <div className={`flex justify-between items-center bg-slate-50/50 p-4 rounded-md border border-slate-100 mb-6${isGlass ? ' glass-panel' : ''}`}>
                 <div className="flex items-center gap-3">
                     <div className="w-8 h-8 bg-primary-900 rounded-md flex items-center justify-center shadow-md">
                         <LayoutDashboard size={16} className="text-white" />
@@ -280,7 +329,7 @@ export default function KanbanBoardPage() {
                 <DragDropContext onDragEnd={onDragEnd}>
                     <div className="flex h-full space-x-4">
                         {STAGES.map((stage) => (
-                            <div key={stage} className="flex flex-col w-72 bg-slate-50/50 rounded-[1.5rem] border border-slate-100 h-full max-h-full transition-all hover:bg-slate-50">
+                            <div key={stage} className={`flex flex-col w-72 ${isGlass ? 'glass-panel' : 'bg-slate-50/50 border-slate-100 hover:bg-slate-50'} rounded-[1.5rem] border h-full max-h-full transition-all`}>
                                 <div className="p-4 flex items-center justify-between border-b border-white/50">
                                     <span className="text-[10px] font-black text-slate-900 uppercase tracking-widest">{stage}</span>
                                     <span className="h-5 w-5 rounded-lg bg-white border border-slate-100 flex items-center justify-center text-[10px] font-black text-primary-600 shadow-sm">
@@ -310,6 +359,7 @@ export default function KanbanBoardPage() {
                                                                 bg-white p-3.5 mb-3 rounded-md border border-slate-100 shadow-sm
                                                                 transition-all duration-200 group relative overflow-hidden
                                                                 ${snapshot.isDragging ? 'shadow-2xl ring-2 ring-primary-500/20 scale-[1.02] rotate-1 z-50' : 'hover:shadow-md hover:border-primary-100'}
+                                                                ${isGlass ? 'glass-card' : ''}
                                                             `}
                                                             style={provided.draggableProps.style}
                                                         >
@@ -354,8 +404,12 @@ export default function KanbanBoardPage() {
                                                                             <FileText size={12} />
                                                                         </button>
                                                                     )}
-                                                                    <button className="p-1 text-slate-300 hover:text-slate-600 rounded">
-                                                                        <MoreVertical size={12} />
+                                                                    <button
+                                                                        type="button"
+                                                                        aria-label={`Actions for ${candidate.firstName} ${candidate.lastName}`}
+                                                                        className="p-1 text-slate-300 hover:text-slate-600 rounded"
+                                                                    >
+                                                                        <MoreVertical size={12} aria-hidden="true" />
                                                                     </button>
                                                                 </div>
                                                             </div>
@@ -367,9 +421,19 @@ export default function KanbanBoardPage() {
                                                                 </div>
                                                                 <div className="h-3 w-px bg-slate-100" />
                                                                 <div className="flex items-center gap-1 text-slate-400">
-                                                                    <Calendar size={10} />
+                                                                    <Calendar size={10} aria-hidden="true" />
                                                                     <span className="text-[9px] font-bold">2D AGO</span>
                                                                 </div>
+                                                            </div>
+
+                                                            {/* Keyboard alternative to dragging */}
+                                                            <div className="mb-2">
+                                                                <KanbanMoveSelect
+                                                                    label={`Move ${candidate.firstName} ${candidate.lastName} to another stage`}
+                                                                    value={stage}
+                                                                    options={stageOptions}
+                                                                    onChange={(nextStage) => handleMoveCandidate(candidate.id, nextStage)}
+                                                                />
                                                             </div>
 
                                                             <div className="flex items-center justify-between pt-3 border-t border-slate-50">

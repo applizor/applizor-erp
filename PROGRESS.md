@@ -1,0 +1,111 @@
+# PROGRESS — Applizor ERP (persistent memory)
+
+Last updated: 2026-12-12. Read this first every session, then the active spec (`docs/superpowers/specs/2026-12-12-module-audit-portal-team-design.md`), audit report (`docs/audit/2026-12-12-full-audit-report.md`) aur concerned `okf/modules/*.md`.
+
+## Current State
+
+- Branch `main` @ `83a51cd` (docs setup commit pushed). Iske baad Phase A fixes uncommitted hain — commit sirf user bolne par.
+- **Full audit done (2026-12-12):** 9 parallel subagents — 24 Critical deduped, multi-country matrix (IN aadha / US partial / GB broken / AE galat population / SG broken), performance ranked list, roadmap Phase A/B/C report me hai.
+- **Docker stack chal raha hai** (docker-compose.dev.yml + temp port override gotenberg 8001 / redis 6380 kyunki 8000/6379 dusre project ne pakde hain):
+  backend :5000 healthy, frontend :3000 HTTP 200, gotenberg :8001 up, postgres :5432 healthy, redis :6380.
+- **Remote DB synced locally**: `bash get_remote_backup.sh` se 78MB dump → local `applizor_erp` restore. Verified counts: Company 4, User 25, Employee 20, Client 8. `prisma migrate deploy` = no pending. `isolateCompany.ts` NAHI chalaya (user ne poora data manga tha) — chaahe to baad me chala sakte ho.
+- Live test user (sirf local DB me): `phasea-test@example.com` (register se bana, PhaseA Test Co).
+
+## Phase A Progress (security/money fixes, plan: docs/superpowers/plans/2026-12-12-phase-a-security-fixes.md)
+
+| Task | Status | Evidence |
+|------|--------|----------|
+| T1 Auth hardening (invite/roles/register) | ✅ Done | Tests RED7→GREEN (helper+invite+employee guard), full Jest us time 45/45, docker live: invite Super Admin 400, plain invite 201 bina temp-password |
+| T2 Secrets strip | ✅ Done | company-safe util tests 6/6; live login response me koi *Config key nahi, company name baaki |
+| T3 Unauth surfaces | ✅ Done | Automation triggers POST+platform-admin (live 401/404), portal login limiter, invoice by-id public removed (token route 200 verified), contract sign ownership tests 3/3 |
+| T4a Project scope+masking | ✅ Done | project-scope-guard tests 5/5, full Jest 59/59 at that point |
+| T4b Timers + task comments scope | ✅ Done | Timer ownership 403 (pause/resume/stop), resume accumulation fix, task visibility helper, comment parent same-task root-walk; tests 6/6, full 65/65 at that point |
+| T4c FnF/cycles/interviews/offers/salary-component | ✅ Done | FnF company+permission, cycles permissions, salary-component company filter+whitelist, interview/offer permissions+company filters; tests 6/6, full 71/71 at that point |
+| T4d Quotation/lead company wheres (C-17) | ✅ Done | getScopedWhereClause DMMF companyId injection (Lead/Quotation/Employee/Ticket par; LeaveRequest/company-less par no-op); tests 5/5, full 76/76 at that point. Live: nayi company ko leads/quotations/employees 0 rows |
+| T5 Journal+Contract guards | ✅ Done (QA PASS) | Journal create guards+account ownership, deleteLedgerPostings scoped/posted-only, contract whitelist/lock/companyId, manual system-ref reject. Full gate: 19 suites / 83 tests PASS, build 0 errors. QA re-audit PASS (ses_d9950198dffeqOeaZQ2TnOuIPd) |
+| T6 Payment verify hardening | ✅ Done (QA PASS) | Scoped lookup, amount/currency compare, overpay guards, platform order-binding, rawBody signatures fail-closed. Full gate 20 suites / 92 tests PASS, build 0 errors. QA PASS (ses_d99413e58ffeppwVWbaz2HG1rY) |
+| T7 Leave quick fixes | ✅ Done (QA PASS) | updateLeaveStatus tx+conditional transition+restore, overlap detect, admin-assign target checks, carry-forward permission/client/tx. Tests 8/8. QA PASS (ses_d9938041effeAEloNP03y5XBK0) |
+| T8 Payroll quick fixes (approve journal/PT/toggles) | ✅ Done (QA PASS) | PT object/Infinity/ptState/employer=0, exact toggle codes (CPF safe), config create defaults on, TDS fixed skip, approve journal unified+balanced+company-scoped. 12 new tests. QA PASS (ses_d992e05f3ffe20rgO5XWEo50A9) |
+| T9 Settings write guards | ✅ Done (QA PASS) | Company read/update guards settings/company/SAML/auth routes par; GET /company aur taxes/units read guards jaanbujh kar revert (FE currency + sales forms regression). QA PASS (ses_d993b3cc1ffeeMnLTTzsYBx60r) |
+| T10 Frontend quick fixes | ✅ Done (QA PASS) | LMS hooks split, superadmin gating (6 pages), project matrix manager/lead, socket handler+polling fix, 14 dead files deleted, moment+@react-pdf removed. tsc: 3 pre-existing errors only. next build exit 0. QA PASS (ses_d99323557ffefLbzslamSm2saM) |
+| T11 Query-log prod-off + dead deps | ✅ Done (QA PASS) | client.ts:5 prod-gated log; removed bcrypt/sharp/libreoffice-convert/express-validator (0 imports grep-verified, lock -537 lines). QA scoped PASS + combined full gate PASS |
+| T12 Email atomic claim | ✅ Done (QA PASS) | Atomic claim updateMany, attempts increment, reaper 10-min stuck processing, send timeouts (nodemailer 30/60s, axios 30s) follow-up ke saath. QA PASS (ses_d9932ee64ffesDVSEim5hLVb3o) |
+| T13 Committed dumps cleanup | 🔒 GATED — user decision chahiye (history rewrite vs working-tree removal) | |
+
+Test count trajectory: 33 (docs setup) → 45 (T1) → 51 (T2) → 54 (T3) → 59 (T4a) → 65 (T4b) → 71 (T4c) → 76 (T4d) → 81 (T5+T11 dev) → 83 (T5 QA fix) — sab PASS, backend build clean har baar.
+
+Deferred minor (ledgered, QA ne non-blocking kaha): `updateJournalEntry` sirf purane reference ki system-linkage check karta hai, naya `data.reference` likh deta hai — `REF-001` ko rename karke `INV-...` banaya ja sakta hai (GST grouping pollution). Phase B me fix.
+Non-blocking: `@types/bcrypt` package.json me reh gaya hai jabki `bcrypt` hata diya (bcryptjs use hota hai) — Phase B cleanup.
+
+## Pending / Next Steps (exact)
+
+1. T4b: timer ownership (pause/resume/stop) + resume accumulation fix; task comment parent same-task validation + comments/history visibility helper.
+2. T4c, T4d, phir T5–T12 order me (plan file dekho).
+3. Har task ke baad: targeted tests + full Jest + `npm run build` (backend) — frontend task par `npm run build` bhi. Ledger: `.superpowers/sdd/phase-a-security-fixes/progress.md`.
+4. Phase A ke baad: fresh reviewer subagent (final review), phir user confirmation par commit+push.
+5. Uske baad: Portal Team feature (design spec Phase 2) — P0 prerequisites Phase A ke auth fixes hi hain.
+6. Deploy Ready abhi bhi **NO** — smoke/manual TCs pending (`TASK_TRACKER.md`, `okf/test-cases.md`).
+
+## Architectural Decisions (locked)
+
+- Single source docs = `okf/`; purani docs deleted, binary `archive/` me. Counts hamesha command se.
+- Portal team = full collaboration, audit pehle / portal second order approved.
+- Permission modules asal count **49** (SYSTEM_MODULES parse verified) — 51 wala purana number galat tha, fix ho gaya.
+- Platform admin = naam + `isSystem` flag dono (naam-only trust khatm).
+- `frontend/package-lock.json` +8 lines = recharts redux@5 normalization from npm install (styled-jsx pehle se lock me tha).
+
+## API Contracts Changed (Phase A so far)
+
+- `POST /api/auth/invite`: User/create permission chahiye; role sirf caller-company non-system; response se `temporaryPassword` hata diya (email me jata hai).
+- `POST /api/automation/monthly-accrual|probation-confirmation|quotation-reminders`: ab POST + platform-admin only (pehle bina-auth GET the).
+- `GET /api/invoices/:id/public` aur `/pdf`: routes hata diye — public access sirf `/api/invoices/public/:token*`.
+- `GET /api/contracts/:id/pdf` (staff): ab `authenticate` required.
+- Login/profile/company/public/portal responses: Company configs (email/payment/storage/sso) aur Client password serialize nahi hote.
+- Employee create/update: roleId/departmentId/positionId/candidateId caller-company ke hi hone chahiye, warna 400.
+
+## Night Run (2026-12-12/13) — Liquid Glass themes + smoothness
+Order: N1 theme foundation + N2 backend minors (parallel) -> N3 glass apply + N4 AuthProvider/lazy (parallel) -> N5 QA -> N6 portal plan doc -> N7 final gate. No commits/push (user instruction), T13 stays gated. Plan: docs/superpowers/plans/2026-12-12-night-ui-themes-smoothness.md
+
+## Night Run Status (2026-12-12)
+
+| Task | Status | Evidence |
+|------|--------|----------|
+| N1 Theme foundation (Liquid Glass + Dark) | ✅ Done (QA ke 3 issues fixed) | tokens/provider/switcher/shell/14 primitives; tsc baseline only; next build exit 0; QA fixes: PageHeader+appearance contrast, Sidebar nested blur |
+| N2 Backend minors | ✅ Done | journal reference guard test 2/2; @types/bcrypt removed + lock synced (`npm ci --dry-run` OK); backend gate 25 suites/117 tests PASS |
+| N4 AuthProvider + lazy loading | ✅ Done (QA PASS) | ek hi /auth/profile read; dashboard 3 views, editors 18 sites, SignaturePad 2, TaskDetailModal 4 dynamic; tsc baseline 3 only; QA PASS (ses_d98dca07fffe0VUHNM8QhtpZ3D) |
+| N3 Glass polish pass | ✅ Done (QA REJECT ke 4 fixes applied) | CustomSelect/MultiSelect/ConfirmDialog/Drawer/Dialog + dashboards/lists/forms/kanban/portal/public token pages; QA fixes: dark-chip bg remaps, light muted-on-dark, dark thead, Drawer blur; tsc baseline 3 only, CSS compile OK, next build exit 0 |
+| N5 QA N3 | ✅ Done | QA REJECT → exact 4 fixes applied & grep/compile-verified (fix pass evidence; no second reviewer per fix-pass rule) |
+| N6 Portal team plan doc | ✅ Done | docs/superpowers/plans/2026-12-12-portal-team-feature.md |
+| N7 Final gate + docs | ✅ Done | Backend 25 suites/117 tests PASS, backend build 0 errors, frontend build exit 0, docs links PASS (66); docs duty: ui-rules Theming, frontend-map theme+auth, auth-rbac AuthContext, CHANGELOG entry |
+
+Night deferred minors: AuthContext token-keyed in-flight aur safe error logging FIX ho gaye (2026-12-12). Profile PUT /auth/profile pre-existing broken route (unchanged). Profile PUT /auth/profile pre-existing broken route (unchanged).
+
+## Phase B Bug-Fix Batches (2026-12-12, plan: docs/superpowers/plans/2026-12-12-phase-b-bug-fixes.md)
+
+| Batch | Status | Evidence |
+|-------|--------|----------|
+| B1a Security pack | ✅ QA PASS | crypto PII fail-closed, MS OAuth leak/XSS band, markReconciled scope+RBAC, TaxRate tenant filter, public candidate hardening; 25 new tests, tsc clean. QA PASS (ses_d96cc3e63ffeGd4IvUYSsmXsiz) |
+| B1b Money/auth pack | ✅ QA PASS (fix pass ke baad) | subscription expiry + status gate, pwd-claim revocation (staff+client), email normalization, declaration approval+FY, TDS slabs/std-ded/marginal relief/surcharge. QA REJECT → 3 fixes → re-audit PASS (ses_d96c93194ffe3a0hdfYhev9JmB) |
+| B2a Leave/employer/payroll | ✅ QA PASS (fix pass ke baad) | Canonical seedLeaveBalance, accrual/probation tx, carry-forward prior-year math, employer PF/ESI persist+post (migration), Payroll unique+upsert, N+1 hoist. QA REJECT → 3 fixes → re-audit PASS (ses_d96b0d1eaffeoQ8npnJwUDn6Gs) |
+| B2b-2 Contract/lead/currency | ✅ QA PASS | Sign order guards, legacy lead convert deleted + idempotent tx conversion, currency nearest-prior + loud failure + timeout. 17 targeted tests. QA PASS (ses_d96a94728ffeQbU8JVppEV0z7P) |
+| B2b-1 Invoice integrity | ✅ QA PASS | Inclusive rounding + tax distribution, plug guard (loud), single convert service idempotent, atomic sequence numbering + retry, recurring snapshot clone. 14 new tests. QA PASS (ses_d969ca5f8ffemiRH8kH3LRHCy4) |
+
+Final combined gate (2026-12-12, sab batches ke baad): backend **53 suites / 245 tests PASS**, backend build 0 errors, frontend build exit 0, docs links PASS.
+
+### Phase B3 status
+| Item | Status | Evidence |
+|------|--------|----------|
+| B3-clients shared Prisma client | ✅ QA PASS | Sabhi runtime `new PrismaClient()` src me shared client par; grep 1 hit (base). QA PASS (ses_d96957fefffegvHOraEAOzssv7) |
+| B3-a11y frontend | ✅ QA PASS (fix pass ke baad) | Focus trap (Dialog/Drawer), kanban keyboard move (tasks/projects/leads/recruitment/portal), icon-button labels, Drawer Escape. QA REJECT → 3 fixes → re-audit PASS (ses_d9694c4bcffeRKeXr9tGx3JpxN). Note: QA counted 32 aria-label (dev ne 39 claim kiya tha) |
+| B3-schema cron/email/indexes | ✅ QA PASS | Session-level advisory lock poore job ke liye (15/60min timeouts), CronJobRun records, EmailLog attachments S3 persist, 19 indexes (15 composite + 4 single) + 8 trigram GIN. 4 migrations applied, tsc clean. QA PASS (ses_d969053e8ffeHoMH1r1lTAMO4s) |
+
+## Flow-Fix Batches (2026-12-12, user request: "HRMS aur baki project/task management flows check karo")
+
+| Batch | Status | Notes |
+|-------|--------|-------|
+| HRMS leave flows | ✅ QA REJECT → fix pass done | LOP approval recompute, cross-month/year split, sandwich/half-day, roster precedence, accrual eligibility, probation reset; QA cross-year restore drift fix (cap+redistribute, no migration) |
+| HRMS attendance flows | ✅ QA REJECT → fix pass done | Night-shift checkout, GPS required, duplicate 409 (incl. concurrent P2002), manual marking scope/audit, muster window+precedence, employee pagination, FnF edges, transfer reconcile, Holiday per-company unique; QA fixes: ExitDetail fallback, holiday NULL clash, date-only consistency |
+| Projects/tasks flows | ✅ QA REJECT → fix pass done | checkProjectAccess, bulk events/history, secondary assignees, timer lock+index, timesheet per-entry results, project detail aggregates, automation SSRF/HTML escape, socket events; QA fixes: IPv6-mapped SSRF + DNS + redirects, fallback body escaping, P2002 outside tx + resume lock, email template escaping |
+
+Final gate (2026-12-12): backend **77 suites / 339 tests PASS**, backend build 0 errors, frontend build PASS, docs links PASS.
+Migrations applied to local dev DB: `20261212130000_holiday_company_date_unique`, `20261212140000_active_timer_running_unique`.

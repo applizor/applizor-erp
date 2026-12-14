@@ -1,4 +1,5 @@
 import prisma from '../prisma/client';
+import { seedLeaveBalance, isMonthlyAccrualType, roundLeaveDays } from './leave-balance.service';
 
 export class LeaveAccrualService {
     /**
@@ -16,12 +17,13 @@ export class LeaveAccrualService {
 
         console.log(`[LeaveAccrual] Starting monthly accrual for ${month}/${year}`);
 
-        // Get all leave types that support monthly accrual
-        const accrualLeaveTypes = await prisma.leaveType.findMany({
-            where: {
-                accrualType: 'monthly'
-            }
-        });
+        // Get all leave types that support monthly accrual (consistent case-insensitive match)
+        const allLeaveTypes = await prisma.leaveType.findMany();
+        const accrualLeaveTypes = allLeaveTypes.filter((lt) => isMonthlyAccrualType(lt.accrualType));
+
+        const monthStart = new Date(year, month - 1, 1);
+        const monthEnd = new Date(year, month, 0);
+        const daysInMonth = monthEnd.getDate();
 
         for (const leaveType of accrualLeaveTypes) {
             console.log(`[LeaveAccrual] Processing leave type: ${leaveType.name} (Rate: ${leaveType.accrualRate})`);
@@ -39,6 +41,21 @@ export class LeaveAccrualService {
 
             for (const employee of employees) {
                 try {
+                    // Item 5: eligibility max(dateOfJoining, accrualStartMonth) se.
+                    // Joining ya accrual start ke baad hi, aur partial month par pro-rata.
+                    const joinDate = employee.dateOfJoining ? new Date(employee.dateOfJoining) : null;
+                    const accrualStart = new Date(year, Math.max(0, (Number(leaveType.accrualStartMonth) || 1) - 1), 1);
+                    const eligibleFrom = joinDate && joinDate > accrualStart ? joinDate : accrualStart;
+
+                    if (eligibleFrom > monthEnd) continue;
+
+                    let fraction = 1;
+                    if (eligibleFrom > monthStart) {
+                        const eligibleDays = daysInMonth - (eligibleFrom.getDate() - 1);
+                        fraction = eligibleDays / daysInMonth;
+                    }
+                    if (fraction <= 0) continue;
+
                     // Check if already accrued for this month
                     const existingAccrual = await prisma.leaveAccrual.findUnique({
                         where: {
@@ -75,60 +92,44 @@ export class LeaveAccrualService {
                         continue;
                     }
 
-                    // Adjust rate if it would exceed maxAccrual
-                    let daysToAccrue = leaveType.accrualRate;
+                    // Partial month pro-rata, phir maxAccrual cap
+                    let daysToAccrue = roundLeaveDays(leaveType.accrualRate * fraction);
                     if (leaveType.maxAccrual > 0 && accruedSoFar + daysToAccrue > leaveType.maxAccrual) {
-                        daysToAccrue = leaveType.maxAccrual - accruedSoFar;
+                        daysToAccrue = roundLeaveDays(leaveType.maxAccrual - accruedSoFar);
                     }
 
                     if (daysToAccrue <= 0) continue;
 
-                    // Create accrual record
-                    await prisma.leaveAccrual.create({
-                        data: {
-                            employeeId: employee.id,
-                            leaveTypeId: leaveType.id,
-                            year,
-                            month,
-                            accruedDays: daysToAccrue,
-                            totalAccrued: accruedSoFar + daysToAccrue
-                        }
-                    });
-
-                    // Update EmployeeLeaveBalance
-                    const balance = await prisma.employeeLeaveBalance.findUnique({
-                        where: {
-                            employeeId_leaveTypeId_year: {
-                                employeeId: employee.id,
-                                leaveTypeId: leaveType.id,
-                                year
-                            }
-                        }
-                    });
-
-                    if (balance) {
-                        await prisma.employeeLeaveBalance.update({
-                            where: { id: balance.id },
-                            data: {
-                                allocated: balance.allocated + daysToAccrue
-                            }
-                        });
-                    } else {
-                        // If no balance record exists for this year, create one
-                        await prisma.employeeLeaveBalance.create({
+                    // C-14: accrual row aur balance update ek hi transaction me (crash par dono rollback,
+                    // rerun par duplicate nahi kyunki unique(employee,type,year,month) constraint hai).
+                    await prisma.$transaction(async (tx) => {
+                        await tx.leaveAccrual.create({
                             data: {
                                 employeeId: employee.id,
                                 leaveTypeId: leaveType.id,
                                 year,
-                                allocated: daysToAccrue,
-                                used: 0,
-                                carriedOver: 0
+                                month,
+                                accruedDays: daysToAccrue,
+                                totalAccrued: accruedSoFar + daysToAccrue
                             }
                         });
-                    }
+
+                        // Find-or-create canonical seeding se, phir days add
+                        const balance = await seedLeaveBalance(tx, {
+                            employeeId: employee.id,
+                            leaveType,
+                            year,
+                        });
+                        await tx.employeeLeaveBalance.update({
+                            where: { id: balance.id },
+                            data: { allocated: { increment: daysToAccrue } }
+                        });
+                    });
 
                     console.log(`[LeaveAccrual] Accrued ${daysToAccrue} days for ${employee.email} (${leaveType.name})`);
-                } catch (err) {
+                } catch (err: any) {
+                    // Concurrent run ne pehle hi accrual bana diya -> unique violation, skip
+                    if (err?.code === 'P2002') continue;
                     console.error(`[LeaveAccrual] Error for employee ${employee.email}:`, err);
                 }
             }
@@ -159,65 +160,49 @@ export class LeaveAccrualService {
 
         console.log(`[LeaveAccrual] Found ${completedProbations.length} employees completing probation.`);
 
+        // Find all leave types that have a confirmation bonus
+        const bonusLeaveTypes = await prisma.leaveType.findMany({
+            where: {
+                confirmationBonus: {
+                    gt: 0
+                }
+            }
+        });
+
         for (const employee of completedProbations) {
             try {
-                // Find all leave types that have a confirmation bonus
-                const bonusLeaveTypes = await prisma.leaveType.findMany({
-                    where: {
-                        confirmationBonus: {
-                            gt: 0
-                        }
-                    }
-                });
+                // C-14: bonuses aur probationProcessed flag ek hi transaction me.
+                await prisma.$transaction(async (tx) => {
+                    // Flag pehle claim karo (conditional) taaki concurrent rerun double-bonus na de.
+                    // Agar baad me bonus fail ho to tx rollback flag bhi wapas kar dega.
+                    const claimed = await tx.employee.updateMany({
+                        where: { id: employee.id, probationProcessed: false },
+                        data: { probationProcessed: true }
+                    });
+                    if (claimed.count === 0) return;
 
-                for (const leaveType of bonusLeaveTypes) {
-                    // Check if applicable to this employee (dept/pos)
-                    const deptMatch = leaveType.departmentIds.length === 0 ||
-                        (employee.departmentId && leaveType.departmentIds.includes(employee.departmentId));
-                    const posMatch = leaveType.positionIds.length === 0 ||
-                        (employee.positionId && leaveType.positionIds.includes(employee.positionId));
+                    for (const leaveType of bonusLeaveTypes) {
+                        // Check if applicable to this employee (dept/pos)
+                        const deptMatch = leaveType.departmentIds.length === 0 ||
+                            (employee.departmentId && leaveType.departmentIds.includes(employee.departmentId));
+                        const posMatch = leaveType.positionIds.length === 0 ||
+                            (employee.positionId && leaveType.positionIds.includes(employee.positionId));
 
-                    if (deptMatch && posMatch) {
+                        if (!deptMatch || !posMatch) continue;
+
                         const bonus = leaveType.confirmationBonus;
                         console.log(`[LeaveAccrual] Applying ${bonus} days bonus (${leaveType.name}) to ${employee.email}`);
 
-                        // Find or create balance
-                        const balance = await prisma.employeeLeaveBalance.findUnique({
-                            where: {
-                                employeeId_leaveTypeId_year: {
-                                    employeeId: employee.id,
-                                    leaveTypeId: leaveType.id,
-                                    year
-                                }
-                            }
+                        const balance = await seedLeaveBalance(tx, {
+                            employeeId: employee.id,
+                            leaveType,
+                            year,
                         });
-
-                        if (balance) {
-                            await prisma.employeeLeaveBalance.update({
-                                where: { id: balance.id },
-                                data: {
-                                    allocated: balance.allocated + bonus
-                                }
-                            });
-                        } else {
-                            await prisma.employeeLeaveBalance.create({
-                                data: {
-                                    employeeId: employee.id,
-                                    leaveTypeId: leaveType.id,
-                                    year,
-                                    allocated: bonus,
-                                    used: 0,
-                                    carriedOver: 0
-                                }
-                            });
-                        }
+                        await tx.employeeLeaveBalance.update({
+                            where: { id: balance.id },
+                            data: { allocated: { increment: bonus } }
+                        });
                     }
-                }
-
-                // Mark as processed
-                await prisma.employee.update({
-                    where: { id: employee.id },
-                    data: { probationProcessed: true }
                 });
 
                 console.log(`[LeaveAccrual] Confirmation processed for ${employee.email}`);

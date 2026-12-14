@@ -62,6 +62,16 @@ Root helper scripts: `setup.sh` (env banao + setup), `develop.sh` (hot-reload de
 
 Seed dhyaan se: `backend/prisma/seed.ts` hi wired hai (admin `admin@applizor.com` / `password123`, company "Applizor Softech LLP", system roles Admin+Super Admin, starter trial subscription, Indian COA + statutory defaults, platform books company). Repo me 13 aur seed scripts hain — zyadatar unwired duplicates hain, ek current schema par broken hai (details backend-map me).
 
+## Ek Tunnel Se Chalana (sirf frontend port forward ho)
+
+Agar sirf port 3000 tunnel/forward ho sakta hai to browser ko backend origin dene ke bajaye Next hi proxy karta hai:
+
+1. `frontend/next.config.js` rewrites: `/api/*` aur `/uploads/*` → `API_PROXY_TARGET` (default `http://localhost:5000`; docker compose me `http://backend:5000`).
+2. `frontend/.env` me `NEXT_PUBLIC_API_URL=https://<tunnel-origin>` (bina `/api`) — browser same-origin calls karega, CORS bypass ho jata hai.
+3. Frontend restart zaroori (`NEXT_PUBLIC_*` startup par inline hota hai) aur browser hard-reload.
+4. ⚠️ Realtime (Socket.IO) is mode me kaam nahi karta (verified: `/socket.io` Next proxy se pass nahi hota) — notifications 30s polling fallback se aati hain. Live socket chahiye to 5000 ka alag tunnel forward karo aur socket URL seedha wahan rakho.
+5. Direct backend calls (dusre device, ya CORS issues) ke liye: `FRONTEND_URL=https://<tunnel-origin>` backend env me set karke restart karo (CORS allowlist), aur `NEXT_PUBLIC_API_URL=https://<backend-tunnel>/api`.
+
 ## Docker
 
 Compose files: `docker-compose.yml`, `docker-compose.dev.yml`, `docker-compose.prod.yml`.
