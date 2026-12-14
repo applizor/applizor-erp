@@ -97,6 +97,8 @@ Graceful shutdown: SIGTERM/SIGINT → server.close → prisma disconnect → exi
 
 ## Known Setup Gotchas
 
+- **Default seed credentials** (`admin@applizor.com` / seeded default password) sirf local dev ke liye hain. Production deploy se pehle password badalna hamesha zaroori hai; seed scripts env-based override nahi karte (T13 note). DB dumps/backups aur user uploads ab git-tracked nahi hain (unhe local rakho, migrate/restore ke liye `backend/backups` ya S3 use karo).
+
 - `npm start` path mismatch: package `main/start` = `dist/server.js`, lekin `rootDir: "."` ki wajah se output `dist/src/server.js` banta hai.
 - Swagger generation fail ho to bhi build "pass" ho jata hai (script `;` se chain hai, exit 0) — runtime par `/api/system/docs` 503 de sakta hai.
 - `JWT_SECRET` env na ho to `env.ts` exit karta hai, lekin `utils/jwt.ts` me hardcoded fallback hai — dono jagah dhyaan do.

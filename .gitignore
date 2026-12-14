@@ -44,3 +44,9 @@ logs/
 backups/
 backend/uploads/
 **/uploads/
+
+# DB dumps / backups with real data (T13) - tracked files removed from index, local copies untracked
+backend/backup_*.sql
+archive/*.sql
+*.dump
+*.sql.gz
