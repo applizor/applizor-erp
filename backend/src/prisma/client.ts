@@ -143,7 +143,7 @@ const prisma = basePrisma.$extends({
               let changes: any = null;
               if (args.data) {
                 const dataCopy = JSON.parse(JSON.stringify(args.data));
-                const sensitiveFields = ['password', 'token', 'resetToken', 'tokenExpiry', 'resetTokenExpiry', 'emailConfig', 'paymentConfig', 'storageConfig', 'ssoConfig'];
+                const sensitiveFields = ['password', 'token', 'resetToken', 'tokenExpiry', 'resetTokenExpiry', 'emailConfig', 'paymentConfig', 'storageConfig', 'ssoConfig', 'integrationsConfig'];
                 for (const field of sensitiveFields) {
                   if (field in dataCopy) {
                     dataCopy[field] = '[REDACTED]';

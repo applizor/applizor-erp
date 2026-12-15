@@ -13,7 +13,7 @@ import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext
 import { OnChangePlugin } from '@lexical/react/LexicalOnChangePlugin';
 import { LexicalErrorBoundary } from '@lexical/react/LexicalErrorBoundary';
 import { $generateHtmlFromNodes, $generateNodesFromDOM } from '@lexical/html';
-import { $getRoot, $insertNodes, $getSelection, SELECTION_CHANGE_COMMAND, FORMAT_TEXT_COMMAND, COMMAND_PRIORITY_CRITICAL, FORMAT_ELEMENT_COMMAND, $createParagraphNode, $createTextNode, $isTextNode, LexicalNode } from 'lexical';
+import { $getRoot, $insertNodes, $getSelection, SELECTION_CHANGE_COMMAND, FORMAT_TEXT_COMMAND, COMMAND_PRIORITY_CRITICAL, FORMAT_ELEMENT_COMMAND, $createParagraphNode, $createTextNode, $isTextNode, LexicalNode, $isRangeSelection, KEY_DOWN_COMMAND, COMMAND_PRIORITY_HIGH, TextNode, $applyNodeReplacement, type DOMConversionMap, type DOMExportOutput, type EditorConfig, type NodeKey } from 'lexical';
 import { HeadingNode, QuoteNode, $createHeadingNode, $createQuoteNode } from '@lexical/rich-text';
 import { TableNode, TableCellNode, TableRowNode } from '@lexical/table';
 import { ListItemNode, ListNode } from '@lexical/list';
@@ -63,6 +63,7 @@ import {
     ChevronDown, Type, Palette, Highlighter
 } from 'lucide-react';
 import { $patchStyleText } from '@lexical/selection';
+import { useTheme } from '@/context/ThemeContext';
 
 // --- THEME & NODES ---
 const theme = {
@@ -107,6 +108,279 @@ const EDITOR_NODES = [
     CodeHighlightNode,
     ImageNode,
 ];
+
+// --- MENTIONS ---
+// Backend mention contract (notification.service.ts): the saved HTML must contain
+// class="mention" data-id="<userId>". The node below renders exactly that on export.
+
+export interface MentionUser {
+    id: string;
+    name: string;
+    /** Optional label shown in the picker (e.g. 'staff' | 'client'). */
+    type?: string;
+}
+
+const MENTION_TRIGGER_REGEX = /(?:^|[\s(])@([^\s@]*)$/;
+
+class MentionNode extends TextNode {
+    __mentionId: string;
+
+    constructor(text: string, mentionId: string, key?: NodeKey) {
+        super(text, key);
+        this.__mentionId = mentionId;
+    }
+
+    static getType(): string {
+        return 'mention';
+    }
+
+    static clone(node: MentionNode): MentionNode {
+        return new MentionNode(node.__text, node.__mentionId, node.__key);
+    }
+
+    getMentionId(): string {
+        return this.__mentionId;
+    }
+
+    createDOM(config: EditorConfig): HTMLElement {
+        const dom = super.createDOM(config);
+        dom.setAttribute('data-id', this.__mentionId);
+        dom.classList.add('mention');
+        return dom;
+    }
+
+    updateDOM(prevNode: this, dom: HTMLElement, config: EditorConfig): boolean {
+        if (prevNode.getMentionId() !== this.getMentionId()) return true;
+        return super.updateDOM(prevNode, dom, config);
+    }
+
+    exportDOM(): DOMExportOutput {
+        const element = document.createElement('span');
+        // Attribute order matters for the backend regex: class first, then data-id.
+        element.setAttribute('class', 'mention');
+        element.setAttribute('data-id', this.__mentionId);
+        element.textContent = this.getTextContent();
+        return { element };
+    }
+
+    static importDOM(): DOMConversionMap | null {
+        return {
+            span: (domNode: HTMLElement) => {
+                const mentionId = domNode.getAttribute('data-id');
+                if (!mentionId || !domNode.classList.contains('mention')) return null;
+                return {
+                    conversion: () => ({
+                        node: $createMentionNode(domNode.textContent || '', mentionId),
+                    }),
+                    priority: 2,
+                };
+            },
+        };
+    }
+
+    isTextEntity(): true {
+        return true;
+    }
+}
+
+function $createMentionNode(text: string, mentionId: string): MentionNode {
+    return $applyNodeReplacement(new MentionNode(text, mentionId).setMode('token'));
+}
+
+const filterMentionUsers = (users: MentionUser[], query: string): MentionUser[] => {
+    const q = query.toLowerCase();
+    return users.filter((user) => user.name.toLowerCase().includes(q)).slice(0, 8);
+};
+
+interface MentionsPluginProps {
+    users: MentionUser[];
+    containerRef: React.RefObject<HTMLDivElement>;
+}
+
+function MentionsPlugin({ users, containerRef }: MentionsPluginProps) {
+    const [editor] = useLexicalComposerContext();
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
+    const [picker, setPicker] = useState({ open: false, query: '', index: 0, top: 0, left: 0 });
+    const pickerRef = useRef(picker);
+    pickerRef.current = picker;
+
+    const closePicker = useCallback(() => {
+        setPicker((prev) => (prev.open ? { ...prev, open: false } : prev));
+    }, []);
+
+    const filteredUsers = useMemo(
+        () => filterMentionUsers(users, picker.query),
+        [users, picker.query]
+    );
+
+    // Track the caret: when the text before it ends with `@query`, open the picker
+    // at the caret. Closes as soon as the trigger no longer matches.
+    useEffect(() => {
+        return editor.registerUpdateListener(({ editorState }) => {
+            editorState.read(() => {
+                const selection = $getSelection();
+                if (!$isRangeSelection(selection) || !selection.isCollapsed()) {
+                    closePicker();
+                    return;
+                }
+                const anchor = selection.anchor;
+                const node = anchor.getNode();
+                if (!$isTextNode(node)) {
+                    closePicker();
+                    return;
+                }
+                const beforeCaret = node.getTextContent().slice(0, anchor.offset);
+                const match = MENTION_TRIGGER_REGEX.exec(beforeCaret);
+                if (!match || filterMentionUsers(users, match[1] ?? '').length === 0) {
+                    closePicker();
+                    return;
+                }
+                const query = match[1] ?? '';
+                const position = getPickerPosition(containerRef.current);
+                setPicker((prev) => {
+                    const matches = filterMentionUsers(users, query);
+                    return {
+                        open: true,
+                        query,
+                        index: prev.open && prev.query === query ? Math.min(prev.index, matches.length - 1) : 0,
+                        top: position?.top ?? prev.top,
+                        left: position?.left ?? prev.left,
+                    };
+                });
+            });
+        });
+    }, [editor, users, containerRef, closePicker]);
+
+    const insertMention = useCallback((mentionUser: MentionUser) => {
+        editor.update(() => {
+            const selection = $getSelection();
+            if (!$isRangeSelection(selection)) return;
+            const anchor = selection.anchor;
+            const node = anchor.getNode();
+            if (!$isTextNode(node)) return;
+
+            const text = node.getTextContent();
+            const offset = anchor.offset;
+            const atIndex = text.slice(0, offset).lastIndexOf('@');
+            if (atIndex < 0) return;
+
+            const textAfter = text.slice(offset);
+            node.setTextContent(text.slice(0, atIndex));
+            if (textAfter) {
+                node.insertAfter($createTextNode(textAfter));
+            }
+            const mention = $createMentionNode(`@${mentionUser.name}`, mentionUser.id);
+            node.insertAfter(mention);
+            const space = $createTextNode(' ');
+            mention.insertAfter(space);
+            space.select(1, 1);
+        });
+        closePicker();
+    }, [editor, closePicker]);
+
+    // Arrow keys / Enter / Escape while the picker is open (captured before
+    // the editor's own key handling so Enter picks a user instead of a newline).
+    useEffect(() => {
+        return editor.registerCommand<KeyboardEvent>(
+            KEY_DOWN_COMMAND,
+            (event) => {
+                const state = pickerRef.current;
+                if (!state.open) return false;
+                const matches = filterMentionUsers(users, state.query);
+                if (event.key === 'ArrowDown') {
+                    event.preventDefault();
+                    setPicker((prev) => ({ ...prev, index: matches.length ? (prev.index + 1) % matches.length : 0 }));
+                    return true;
+                }
+                if (event.key === 'ArrowUp') {
+                    event.preventDefault();
+                    setPicker((prev) => ({ ...prev, index: matches.length ? (prev.index - 1 + matches.length) % matches.length : 0 }));
+                    return true;
+                }
+                if (event.key === 'Enter' || event.key === 'Tab') {
+                    const selected = matches[Math.min(state.index, matches.length - 1)];
+                    if (!selected) return false;
+                    event.preventDefault();
+                    insertMention(selected);
+                    return true;
+                }
+                if (event.key === 'Escape') {
+                    event.preventDefault();
+                    closePicker();
+                    return true;
+                }
+                return false;
+            },
+            COMMAND_PRIORITY_HIGH
+        );
+    }, [editor, users, insertMention, closePicker]);
+
+    if (!picker.open || filteredUsers.length === 0) return null;
+
+    return (
+        <div
+            role="listbox"
+            aria-label="Mention a user"
+            className={`absolute z-50 w-64 max-h-56 overflow-y-auto rounded-lg border py-1 shadow-xl${isGlass ? ' glass-overlay' : ' bg-white border-slate-200'}`}
+            style={{ top: picker.top, left: picker.left }}
+        >
+            {filteredUsers.map((mentionUser, index) => {
+                const initials = mentionUser.name
+                    .split(' ')
+                    .map((part) => part[0])
+                    .join('')
+                    .slice(0, 2)
+                    .toUpperCase();
+                const isActive = index === picker.index;
+                return (
+                    <div
+                        key={mentionUser.id}
+                        role="option"
+                        aria-selected={isActive}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => insertMention(mentionUser)}
+                        onMouseEnter={() => setPicker((prev) => ({ ...prev, index }))}
+                        className={`mx-1 flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer text-xs transition-colors ${isActive
+                            ? isGlass
+                                ? 'bg-[color:var(--glass-accent-soft)] text-[color:var(--glass-accent)]'
+                                : 'bg-primary-50 text-primary-800'
+                            : isGlass
+                                ? 'text-[color:var(--glass-text)] hover:bg-[color:var(--glass-accent-soft)]'
+                                : 'text-slate-700 hover:bg-slate-50'
+                            }`}
+                    >
+                        <span className={`w-5 h-5 shrink-0 rounded-full flex items-center justify-center text-[8px] font-black uppercase border ${isGlass ? 'border-[color:var(--glass-border-soft)] bg-[color:var(--glass-input-bg)]' : 'bg-primary-100 text-primary-700 border-primary-200'}`}>
+                            {initials}
+                        </span>
+                        <span className="flex-1 min-w-0 truncate font-semibold">{mentionUser.name}</span>
+                        {mentionUser.type && (
+                            <span className={`text-[8px] font-black uppercase tracking-wider shrink-0 ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-slate-400'}`}>
+                                {mentionUser.type}
+                            </span>
+                        )}
+                    </div>
+                );
+            })}
+        </div>
+    );
+}
+
+/** Viewport caret rect → coordinates relative to the editor body container. */
+function getPickerPosition(container: HTMLElement | null): { top: number; left: number } | null {
+    if (!container) return null;
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0) return null;
+    const range = selection.getRangeAt(0).cloneRange();
+    range.collapse(true);
+    const caretRect = range.getBoundingClientRect();
+    const containerRect = container.getBoundingClientRect();
+    if (!caretRect || (!caretRect.top && !caretRect.left && !caretRect.height)) return null;
+    return {
+        top: caretRect.bottom - containerRect.top + 6,
+        left: Math.max(8, Math.min(caretRect.left - containerRect.left, containerRect.width - 264)),
+    };
+}
 
 // --- TOOLBAR COMPONENT ---
 const Toolbar = ({ onPost }: { onPost?: () => void }) => {
@@ -391,13 +665,22 @@ interface RichTextEditorProps {
      * imperative API (insertContent / getHTML). Additive — plain `ref` unchanged.
      */
     apiRef?: React.Ref<any>;
+    /**
+     * Optional `@` mention candidates (staff users / client team members).
+     * Omitted or empty → the editor behaves exactly as before, no picker.
+     */
+    mentionUsers?: MentionUser[];
 }
 
-const RichTextEditor = forwardRef(({ value, onChange, onPost, placeholder, className, apiRef }: RichTextEditorProps, ref) => {
+const RichTextEditor = forwardRef(({ value, onChange, onPost, placeholder, className, apiRef, mentionUsers }: RichTextEditorProps, ref) => {
+    const editorBodyRef = useRef<HTMLDivElement>(null);
     const initialConfig = {
         namespace: 'ApplizorEditor',
         theme,
-        nodes: EDITOR_NODES,
+        // MentionNode lives below EDITOR_NODES in this file; spread it in here at
+        // render time (module is fully evaluated by now) so existing mention HTML
+        // round-trips even when no picker users are passed.
+        nodes: [...EDITOR_NODES, MentionNode],
         onError: (error: Error) => console.error(error),
         html: {
             import: {
@@ -426,7 +709,7 @@ const RichTextEditor = forwardRef(({ value, onChange, onPost, placeholder, class
         <LexicalComposer initialConfig={initialConfig}>
             <div className={`flex flex-col border border-slate-200 rounded-lg bg-white overflow-hidden shadow-sm hover:border-slate-300 transition-colors group/editor h-full ${className}`}>
                 <Toolbar onPost={onPost} />
-                <div className="relative flex-1 overflow-hidden flex flex-col">
+                <div ref={editorBodyRef} className="relative flex-1 overflow-hidden flex flex-col">
                     <RichTextPlugin
                         contentEditable={
                             <div className="flex-1 overflow-y-auto no-scrollbar scroll-smooth h-full relative">
@@ -446,6 +729,9 @@ const RichTextEditor = forwardRef(({ value, onChange, onPost, placeholder, class
                     <ImagePlugin />
                     <AutoLinkPlugin matchers={MATCHERS} />
                     <EditorRefBridge ref={ref} apiRef={apiRef} />
+                    {mentionUsers && mentionUsers.length > 0 && (
+                        <MentionsPlugin users={mentionUsers} containerRef={editorBodyRef} />
+                    )}
                 </div>
 
                 {onPost && (

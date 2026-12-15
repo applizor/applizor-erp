@@ -1,6 +1,8 @@
 import prisma from '../prisma/client';
 import { sendEmail, notifyTaskAssigned, notifyTaskUpdated, notifyNewTask, notifyMention } from './email.service';
 import { NotificationService } from './notification.service';
+import { TeamsService } from './teams.service';
+import { getMicrosoftGraphToken } from './graph-token.service';
 import axios from 'axios';
 import dns from 'dns';
 import { isIP } from 'net';
@@ -493,7 +495,27 @@ export class AutomationService {
                     throw new Error(`Teams Webhook Error: ${e.message || String(e)}`);
                 }
             } else {
-                throw new Error("No Teams webhook configured");
+                // Graph fallback: project integration me teamId+channelId ho to
+                // company ke Microsoft 365 token se channel message bhejo.
+                const teamsIntegration = await prisma.projectIntegration.findFirst({
+                    where: { projectId: payload.projectId, provider: 'MICROSOFT_TEAMS', isActive: true },
+                    select: { settings: true },
+                });
+                const teamsSettings = (teamsIntegration?.settings as any) || {};
+                const teamId = teamsSettings.teamId;
+                const channelId = teamsSettings.channelId;
+
+                if (!teamId || !channelId) {
+                    throw new Error("No Teams webhook configured");
+                }
+
+                const resolvedBody = this.replaceVariables(
+                    config.body || `${payload.commenterName || 'System'} triggered this automation for **${payload.taskTitle}**`,
+                    payload,
+                    project.name
+                );
+                const accessToken = await getMicrosoftGraphToken(payload.companyId);
+                await TeamsService.sendTeamsChannelMessage(accessToken, teamId, channelId, resolvedBody);
             }
         }
 

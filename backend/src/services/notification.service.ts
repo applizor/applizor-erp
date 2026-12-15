@@ -1,6 +1,62 @@
 import prisma from '../prisma/client';
 import { getIO } from '../socket';
 
+/**
+ * Realtime payload se woh fields hatao jo room listeners ko nahi jaani chahiye:
+ * - MILESTONE_*: money (`amount`) kabhi wire par nahi (FE detail se fetch kare).
+ * - TASK_CREATED/UPDATED: `description` + assignee emails (board handler payload
+ *   ke fields seedha spread karta hai, isliye baaki fields rakhte hain).
+ */
+export const sanitizeProjectEventPayload = (event: string, data: any): any => {
+    if (!data || typeof data !== 'object') return data;
+
+    if (event === 'MILESTONE_CREATED' || event === 'MILESTONE_UPDATED') {
+        const { amount, ...rest } = data;
+        return rest;
+    }
+
+    if (event === 'TASK_CREATED' || event === 'TASK_UPDATED') {
+        const { description, ...rest } = data;
+
+        if (rest.assignee && typeof rest.assignee === 'object') {
+            const { email, ...assignee } = rest.assignee;
+            rest.assignee = assignee;
+        }
+
+        if (Array.isArray(rest.assignees)) {
+            rest.assignees = rest.assignees.map((row: any) => {
+                if (!row || typeof row !== 'object') return row;
+                const { email, ...assigneeRow } = row;
+                if (assigneeRow.user && typeof assigneeRow.user === 'object') {
+                    const { email: userEmail, ...user } = assigneeRow.user;
+                    assigneeRow.user = user;
+                }
+                return assigneeRow;
+            });
+        }
+
+        if (Array.isArray(rest.clientAssignees)) {
+            rest.clientAssignees = rest.clientAssignees.map((row: any) => {
+                if (!row || typeof row !== 'object') return row;
+                const copy = { ...row };
+                if (copy.client && typeof copy.client === 'object') {
+                    const { email, ...client } = copy.client;
+                    copy.client = client;
+                }
+                if (copy.clientTeamMember && typeof copy.clientTeamMember === 'object') {
+                    const { email, ...member } = copy.clientTeamMember;
+                    copy.clientTeamMember = member;
+                }
+                return copy;
+            });
+        }
+
+        return rest;
+    }
+
+    return data;
+};
+
 export class NotificationService {
     /**
      * Creates a notification in the database and emits it via socket
@@ -40,13 +96,19 @@ export class NotificationService {
     /**
      * Emits an event to project room AND company room (for global listeners).
      * Pass companyId to also broadcast company-wide for global pages like the task board.
+     * Internal comments never reach the project room (portal clients listen there).
      */
     static emitProjectUpdate(projectId: string, event: string, data: any, companyId?: string) {
         try {
             const io = getIO();
-            io.to(`project:${projectId}`).emit(event, data);
+            const payload = sanitizeProjectEventPayload(event, data);
+            const isInternalComment = event === 'COMMENT_ADDED' && data?.comment?.isInternal === true;
+
+            if (!isInternalComment) {
+                io.to(`project:${projectId}`).emit(event, payload);
+            }
             if (companyId) {
-                io.to(`company:${companyId}`).emit(event, { ...data, _projectId: projectId });
+                io.to(`company:${companyId}`).emit(event, { ...payload, _projectId: projectId });
             }
         } catch (error) {
             console.error('Error emitting project update:', error);

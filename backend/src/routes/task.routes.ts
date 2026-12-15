@@ -10,6 +10,8 @@ router.use(authenticate);
 // List & Create
 router.get('/', checkPermission('ProjectTask', 'read'), taskController.getTasks);
 router.get('/counts', checkPermission('ProjectTask', 'read'), taskController.getTaskCounts);
+router.get('/export', checkPermission('ProjectTask', 'read'), taskController.exportTasksCsv);
+router.post('/import', checkPermission('ProjectTask', 'create'), upload.single('file'), taskController.importTasksCsv);
 router.get('/analysis/me', taskController.getMyTaskAnalysis);
 router.put('/bulk-update', checkPermission('ProjectTask', 'update'), taskController.bulkUpdateTasks);
 router.post('/', checkPermission('ProjectTask', 'create'), upload.array('files'), taskController.createTask); // Support multiple files
@@ -19,6 +21,15 @@ router.get('/:id', checkPermission('ProjectTask', 'read'), taskController.getTas
 router.put('/:id', checkPermission('ProjectTask', 'update'), taskController.updateTask);
 router.delete('/:id', checkPermission('ProjectTask', 'delete'), taskController.deleteTask);
 router.post('/:id/documents', checkPermission('ProjectTask', 'update'), upload.array('files'), taskController.uploadTaskDocument);
+
+// Dependencies / links (P3a item 1) — permission/visibility same as task read
+router.get('/:id/links', checkPermission('ProjectTask', 'read'), taskController.getTaskLinks);
+router.post('/:id/links', checkPermission('ProjectTask', 'update'), taskController.createTaskLink);
+router.delete('/links/:linkId', checkPermission('ProjectTask', 'update'), taskController.deleteTaskLink);
+
+// Watchers (P3a item 3) — permission/visibility same as task read
+router.post('/:id/watch', checkPermission('ProjectTask', 'read'), taskController.watchTask);
+router.delete('/:id/watch', checkPermission('ProjectTask', 'read'), taskController.unwatchTask);
 
 // Comments
 router.get('/:id/comments', taskController.getComments);

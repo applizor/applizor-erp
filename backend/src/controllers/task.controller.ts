@@ -1,4 +1,5 @@
 import { Response } from 'express';
+import Papa from 'papaparse';
 import { AuthRequest } from '../middleware/auth';
 import prisma from '../prisma/client';
 import { PermissionService } from '../services/permission.service';
@@ -14,6 +15,115 @@ export type TaskStatus = (typeof TASK_STATUSES)[number];
 
 function isValidTaskStatus(status: unknown): status is TaskStatus {
     return typeof status === 'string' && (TASK_STATUSES as readonly string[]).includes(status);
+}
+
+/**
+ * P3a item 2: estimateHours validation (Decimal(6,2) => 0..9999.99, 2dp).
+ * undefined = field absent (no change), null/'' = clear.
+ */
+const MAX_ESTIMATE_HOURS = 9999.99;
+function parseEstimateHours(raw: unknown): { value?: number | null; error?: string } {
+    if (raw === undefined) return {};
+    if (raw === null || raw === '') return { value: null };
+    const num = typeof raw === 'number' ? raw : Number(raw);
+    if (!Number.isFinite(num) || num < 0 || num > MAX_ESTIMATE_HOURS) {
+        return { error: `Invalid estimateHours. Allowed: 0 - ${MAX_ESTIMATE_HOURS}` };
+    }
+    return { value: Math.round(num * 100) / 100 };
+}
+
+/**
+ * P3b: unbounded lists ke liye additive `?limit` cap. Response shape array hi
+ * rehta hai (backward-compatible).
+ */
+function parseListLimit(raw: unknown, fallback: number, max: number): number {
+    const parsed = parseInt(String(raw ?? ''), 10);
+    if (!Number.isFinite(parsed) || parsed <= 0) return fallback;
+    return Math.min(parsed, max);
+}
+
+/** TaskLink relation types (P3a item 1). */
+export const TASK_LINK_RELATION_TYPES = ['blocks', 'blocked_by', 'relates_to', 'duplicates'] as const;
+export type TaskLinkRelationType = (typeof TASK_LINK_RELATION_TYPES)[number];
+
+function isValidLinkRelationType(value: unknown): value is TaskLinkRelationType {
+    return typeof value === 'string' && (TASK_LINK_RELATION_TYPES as readonly string[]).includes(value);
+}
+
+/**
+ * Blocker math (P3a item 1). Link row: sourceId = task in URL, targetId = linked task.
+ * - `blocked_by`: source is blocked by target  -> target is the blocker.
+ * - `blocks`:     source blocks target         -> target is blocked by source.
+ * Blocker sirf tab ginta hai jab blocker task `done` na ho.
+ */
+function computeBlockerCount(linksAsSource: any[] = [], linksAsTarget: any[] = []): number {
+    let count = 0;
+    for (const link of linksAsSource) {
+        if (link?.relationType === 'blocked_by' && link.targetTask?.status !== 'done') count++;
+    }
+    for (const link of linksAsTarget) {
+        if (link?.relationType === 'blocks' && link.sourceTask?.status !== 'done') count++;
+    }
+    return count;
+}
+
+/**
+ * Normalized blocking graph (QA fix): semantic edge a -> b ("a blocks b") exists if
+ *   (sourceId=a, targetId=b, blocks)  OR  (sourceId=b, targetId=a, blocked_by).
+ * BFS from `start`; true agar `goal` reachable hai.
+ */
+async function hasBlockingPath(start: string, goal: string): Promise<boolean> {
+    const seen = new Set<string>([start]);
+    let frontier = [start];
+    while (frontier.length > 0) {
+        const [blockRows, blockedByRows] = await Promise.all([
+            prisma.taskLink.findMany({
+                where: { sourceId: { in: frontier }, relationType: 'blocks' },
+                select: { targetId: true },
+            }),
+            prisma.taskLink.findMany({
+                where: { targetId: { in: frontier }, relationType: 'blocked_by' },
+                select: { sourceId: true },
+            }),
+        ]);
+        const neighbours = [
+            ...blockRows.map(row => row.targetId),
+            ...blockedByRows.map(row => row.sourceId),
+        ];
+        const next: string[] = [];
+        for (const neighbour of neighbours) {
+            if (neighbour === goal) return true;
+            if (!seen.has(neighbour)) {
+                seen.add(neighbour);
+                next.push(neighbour);
+            }
+        }
+        frontier = next;
+    }
+    return false;
+}
+
+/**
+ * Task mutation scope guard (QA fix) — same rules as updateTask: all scopE ya
+ * project manager bypass; warna owned (assignee/standalone) ya added (creator).
+ */
+async function assertTaskUpdateScope(req: AuthRequest, task: any): Promise<string | null> {
+    const scope: any = PermissionService.getPermissionScope(req.user, 'ProjectTask', 'update');
+    const userId = req.user!.id;
+    const isPM = task.projectId ? await PermissionService.isProjectManager(userId, task.projectId) : false;
+    if (scope?.all || isPM) return null;
+
+    const assigneeIds = new Set<string>([
+        ...(task.assignedToId ? [task.assignedToId] : []),
+        ...((task.assignees || []).map((a: any) => a.userId)),
+    ]);
+    const isAssigned = assigneeIds.has(userId);
+    const isCreator = task.createdById === userId;
+
+    const canEditOwned = scope?.owned && (isAssigned || !task.projectId);
+    const canEditAdded = scope?.added && (isCreator || !task.projectId);
+    if (canEditOwned || canEditAdded) return null;
+    return 'Access denied: You do not have permission to update this task';
 }
 
 /** Assignee userIds caller company ke users hi ho sakte hain (FK 500 ki jagah 400). */
@@ -33,12 +143,206 @@ async function validateAssigneeIds(assigneeIds: string[], companyId: string): Pr
     return null;
 }
 
+/**
+ * `clientAssigneeIds` body field (array ya JSON string) ko parse karta hai.
+ * - absent/empty -> undefined (no change)
+ * - invalid shape -> null (caller 400)
+ * - valid -> unique ClientTeamMember ids
+ */
+function parseClientAssigneeIds(raw: unknown): string[] | undefined | null {
+    if (raw === undefined || raw === null || raw === '') return undefined;
+    let value: unknown = raw;
+    if (typeof raw === 'string') {
+        try {
+            value = JSON.parse(raw);
+        } catch {
+            return null;
+        }
+    }
+    if (!Array.isArray(value) || value.some(id => typeof id !== 'string' || id.trim() === '')) {
+        return null;
+    }
+    return Array.from(new Set(value as string[]));
+}
+
+/**
+ * Har client assignee us project ka ProjectClientMember hona chahiye aur
+ * client team member caller company ka (cross-project/cross-tenant reject).
+ */
+async function validateClientAssigneeIds(ids: string[], projectId: string | null, companyId: string): Promise<string | null> {
+    if (ids.length === 0) return null;
+    if (!projectId) return 'Client assignees require a project';
+    const rows = await prisma.projectClientMember.findMany({
+        where: { projectId, clientTeamMemberId: { in: ids }, clientTeamMember: { companyId } },
+        select: { clientTeamMemberId: true },
+    });
+    const found = new Set(rows.map(row => row.clientTeamMemberId));
+    if (!ids.every(id => found.has(id))) {
+        return 'Invalid client assignee: member not found in this project';
+    }
+    return null;
+}
+
+/** Assignee ko bhejne wali info (in-app + email). */
+type TaskAssigneeNotifyInfo = { email?: string; name?: string };
+
+/**
+ * PM-4: assignment par default in-app + email notification — automation rule
+ * ki zaroorat ke bina. Caller sirf *naye* assignees deta hai (dedupe wahan).
+ * Email/notification errors task request ko kabhi fail nahi karte.
+ */
+async function notifyNewTaskAssignees(params: {
+    companyId: string;
+    task: {
+        id: string; title: string; projectId?: string | null;
+        priority?: string | null; status?: string | null;
+        dueDate?: Date | null; description?: string | null;
+    };
+    assignees: Map<string, TaskAssigneeNotifyInfo>;
+}): Promise<void> {
+    const { companyId, task, assignees } = params;
+    if (assignees.size === 0) return;
+
+    try {
+        let project: { id: string; name: string; companyId: string } | null = null;
+        if (task.projectId) {
+            project = await prisma.project.findFirst({
+                where: { id: task.projectId, companyId },
+                select: { id: true, name: true, companyId: true },
+            });
+        }
+
+        const link = task.projectId
+            ? `/projects/${task.projectId}/tasks?taskId=${task.id}`
+            : `/tasks?taskId=${task.id}`;
+
+        // Email service lazy load (standalone task par bhi bhejna hai).
+        const { notifyTaskAssigned } = await import('../services/email.service');
+
+        for (const [userId, info] of assignees) {
+            await NotificationService.createNotification({
+                companyId,
+                userId,
+                title: 'New Task Assigned',
+                message: `You have been assigned to "${task.title}"${project ? ` in ${project.name}` : ''}.`,
+                type: 'task_assigned',
+                link,
+            });
+
+            if (info.email) {
+                // Promise.resolve: agar email service mock/edge par non-promise de
+                // to bhi .catch safe rahe.
+                Promise.resolve(notifyTaskAssigned(
+                    info.email,
+                    {
+                        id: task.id,
+                        title: task.title,
+                        description: task.description || '',
+                        priority: task.priority || 'medium',
+                        status: task.status || 'todo',
+                        dueDate: task.dueDate || null,
+                    },
+                    // Standalone task: project context nahi hota, email template
+                    // empty project id par /tasks?taskId= deep link use karta hai.
+                    project || { id: '', name: 'Task', companyId },
+                )).catch((error: any) => console.error('Task assignment email error:', error));
+            }
+        }
+    } catch (error) {
+        console.error('Task assignment notification error:', error);
+    }
+}
+
 // Basic Teams Webhook Stub
 // In a real app, this would be a proper service capable of sending rich cards
 const notifyTeams = async (webhookUrl: string, message: string) => {
     // console.log(`[Teams Notification] To: ${webhookUrl} | Msg: ${message}`);
     // Implementation would use axios.post(webhookUrl, { text: message });
 };
+
+type TaskRelationInput = {
+    parentId?: unknown;
+    epicId?: unknown;
+    sprintId?: unknown;
+    milestoneId?: unknown;
+};
+
+/**
+ * PM-1: task relations (parent/epic/sprint/milestone) company aur project ke andar
+ * hone chahiye. Parent cycle (naya parent task ka descendant) bhi detect hota hai.
+ * Returns error (400) ya null.
+ */
+async function assertTaskRelationsInScope(
+    companyId: string,
+    projectId: string | null,
+    relations: TaskRelationInput,
+    currentTaskId?: string
+): Promise<{ error: string; status: number } | null> {
+    const asId = (value: unknown): string | null =>
+        typeof value === 'string' && value.trim().length > 0 ? value.trim() : null;
+
+    if (relations.parentId !== undefined && relations.parentId !== null && relations.parentId !== '' && !asId(relations.parentId)) {
+        return { error: 'Invalid parent task', status: 400 };
+    }
+    const parentId = asId(relations.parentId);
+    if (parentId) {
+        const parent = await prisma.task.findFirst({
+            where: { id: parentId },
+            select: {
+                id: true,
+                projectId: true,
+                project: { select: { companyId: true } },
+                creator: { select: { companyId: true } },
+            },
+        });
+        const parentCompanyId = parent?.project?.companyId ?? parent?.creator?.companyId;
+        if (!parent || (parentCompanyId && parentCompanyId !== companyId)) {
+            return { error: 'Invalid parent task', status: 400 };
+        }
+        if (projectId && parent.projectId !== projectId) {
+            return { error: 'Parent task must belong to the same project', status: 400 };
+        }
+        if (currentTaskId) {
+            // BFS up the new parent's chain: agar current task mil jaye to cycle hai.
+            let cursor: string | null = parentId;
+            const seen = new Set<string>();
+            while (cursor) {
+                if (cursor === currentTaskId) {
+                    return { error: 'Parent cycle detected', status: 400 };
+                }
+                if (seen.has(cursor)) break;
+                seen.add(cursor);
+                const row: { parentId: string | null } | null = await prisma.task.findUnique({
+                    where: { id: cursor },
+                    select: { parentId: true },
+                });
+                cursor = row?.parentId ?? null;
+            }
+        }
+    }
+
+    const projectScope = projectId ? { id: projectId, companyId } : { companyId };
+
+    const epicId = asId(relations.epicId);
+    if (epicId) {
+        const epic = await prisma.epic.findFirst({ where: { id: epicId, project: projectScope }, select: { id: true } });
+        if (!epic) return { error: 'Invalid epic', status: 400 };
+    }
+
+    const sprintId = asId(relations.sprintId);
+    if (sprintId) {
+        const sprint = await prisma.sprint.findFirst({ where: { id: sprintId, project: projectScope }, select: { id: true } });
+        if (!sprint) return { error: 'Invalid sprint', status: 400 };
+    }
+
+    const milestoneId = asId(relations.milestoneId);
+    if (milestoneId) {
+        const milestone = await prisma.milestone.findFirst({ where: { id: milestoneId, project: projectScope }, select: { id: true } });
+        if (!milestone) return { error: 'Invalid milestone', status: 400 };
+    }
+
+    return null;
+}
 
 export const uploadTaskDocument = async (req: AuthRequest, res: Response) => {
     try {
@@ -131,12 +435,181 @@ async function assertTaskVisible(req: AuthRequest, taskId: string) {
     return null;
 }
 
+const TASK_LINK_TASK_SELECT = { id: true, title: true, status: true } as const;
+
+/** P3a item 1: GET /api/tasks/:id/links */
+export const getTaskLinks = async (req: AuthRequest, res: Response) => {
+    try {
+        const { id } = req.params;
+        const visibleTask = await assertTaskVisible(req, id);
+        if (!visibleTask) return res.status(404).json({ error: 'Task not found' });
+
+        const links = await prisma.taskLink.findMany({
+            where: { OR: [{ sourceId: id }, { targetId: id }] },
+            include: {
+                sourceTask: { select: TASK_LINK_TASK_SELECT },
+                targetTask: { select: TASK_LINK_TASK_SELECT },
+            },
+            orderBy: { createdAt: 'asc' },
+        });
+        res.json(links);
+    } catch (error) {
+        console.error('Get Task Links Error:', error);
+        res.status(500).json({ error: 'Failed to fetch task links' });
+    }
+};
+
+/** P3a item 1: POST /api/tasks/:id/links {targetId, relationType} */
+export const createTaskLink = async (req: AuthRequest, res: Response) => {
+    try {
+        const { id } = req.params;
+        const { targetId, relationType } = req.body || {};
+
+        const visibleTask = await assertTaskVisible(req, id);
+        if (!visibleTask) return res.status(404).json({ error: 'Task not found' });
+
+        // QA fix: link create bhi task mutation hai — updateTask wala scope guard.
+        const scopeError = await assertTaskUpdateScope(req, visibleTask);
+        if (scopeError) return res.status(403).json({ error: scopeError });
+
+        if (typeof targetId !== 'string' || targetId.trim() === '') {
+            return res.status(400).json({ error: 'Invalid target task' });
+        }
+        if (targetId === id) {
+            return res.status(400).json({ error: 'Cannot link a task to itself' });
+        }
+        if (!isValidLinkRelationType(relationType)) {
+            return res.status(400).json({ error: `Invalid relationType. Allowed: ${TASK_LINK_RELATION_TYPES.join(', ')}` });
+        }
+
+        // Target task caller company ke andar hona chahiye.
+        const target = await prisma.task.findUnique({
+            where: { id: targetId },
+            select: {
+                id: true,
+                projectId: true,
+                project: { select: { companyId: true } },
+                creator: { select: { companyId: true } },
+            },
+        });
+        const targetCompanyId = target?.project?.companyId ?? target?.creator?.companyId;
+        if (!target || (targetCompanyId && targetCompanyId !== req.user!.companyId)) {
+            return res.status(400).json({ error: 'Invalid target task' });
+        }
+
+        // QA fix: target par bhi caller ki task-read visibility (same 400 message,
+        // taaki response existence oracle na bane).
+        const targetVisible = await assertTaskVisible(req, targetId);
+        if (!targetVisible) return res.status(400).json({ error: 'Invalid target task' });
+
+        // Duplicate link idempotent nahi: 409. blocks/blocked_by ek hi semantic
+        // edge ke do representations hain, isliye dono directions check hoti hain.
+        const duplicateCandidates: any[] = [{ sourceId: id, targetId, relationType }];
+        if (relationType === 'blocks') {
+            duplicateCandidates.push({ sourceId: targetId, targetId: id, relationType: 'blocked_by' });
+        } else if (relationType === 'blocked_by') {
+            duplicateCandidates.push({ sourceId: targetId, targetId: id, relationType: 'blocks' });
+        }
+        const existing = await prisma.taskLink.findFirst({
+            where: { OR: duplicateCandidates },
+            select: { id: true },
+        });
+        if (existing) return res.status(409).json({ error: 'Link already exists' });
+
+        // Normalized cycle detection: naya blocks = edge id->targetId, naya
+        // blocked_by = edge targetId->id. Existing path ulta direction me ho to 400.
+        const [cycleStart, cycleGoal] = relationType === 'blocks'
+            ? [targetId, id]
+            : relationType === 'blocked_by'
+                ? [id, targetId]
+                : [null, null];
+        if (cycleStart && cycleGoal && await hasBlockingPath(cycleStart, cycleGoal)) {
+            return res.status(400).json({ error: 'Task link cycle detected' });
+        }
+
+        const link = await prisma.taskLink.create({
+            data: { sourceId: id, targetId, relationType },
+            include: {
+                sourceTask: { select: TASK_LINK_TASK_SELECT },
+                targetTask: { select: TASK_LINK_TASK_SELECT },
+            },
+        });
+        res.status(201).json(link);
+    } catch (error) {
+        console.error('Create Task Link Error:', error);
+        res.status(500).json({ error: 'Failed to create task link' });
+    }
+};
+
+/** P3a item 1: DELETE /api/tasks/links/:linkId */
+export const deleteTaskLink = async (req: AuthRequest, res: Response) => {
+    try {
+        const { linkId } = req.params;
+        const link = await prisma.taskLink.findUnique({
+            where: { id: linkId },
+            select: { id: true, sourceId: true, targetId: true },
+        });
+        if (!link) return res.status(404).json({ error: 'Link not found' });
+
+        // Visibility same as task read: source task dikhna chahiye, warna 404 (leak nahi).
+        const visibleTask = await assertTaskVisible(req, link.sourceId);
+        if (!visibleTask) return res.status(404).json({ error: 'Link not found' });
+
+        // QA fix: delete bhi task mutation hai — updateTask wala scope guard.
+        const scopeError = await assertTaskUpdateScope(req, visibleTask);
+        if (scopeError) return res.status(403).json({ error: scopeError });
+
+        await prisma.taskLink.delete({ where: { id: linkId } });
+        res.json({ message: 'Link deleted' });
+    } catch (error) {
+        console.error('Delete Task Link Error:', error);
+        res.status(500).json({ error: 'Failed to delete task link' });
+    }
+};
+
+/** P3a item 3: POST /api/tasks/:id/watch */
+export const watchTask = async (req: AuthRequest, res: Response) => {
+    try {
+        const { id } = req.params;
+        const visibleTask = await assertTaskVisible(req, id);
+        if (!visibleTask) return res.status(404).json({ error: 'Task not found' });
+
+        await prisma.taskWatcher.upsert({
+            where: { taskId_userId: { taskId: id, userId: req.user!.id } },
+            create: { taskId: id, userId: req.user!.id },
+            update: {},
+        });
+        const watcherCount = await prisma.taskWatcher.count({ where: { taskId: id } });
+        res.json({ watching: true, watcherCount });
+    } catch (error) {
+        console.error('Watch Task Error:', error);
+        res.status(500).json({ error: 'Failed to watch task' });
+    }
+};
+
+/** P3a item 3: DELETE /api/tasks/:id/watch */
+export const unwatchTask = async (req: AuthRequest, res: Response) => {
+    try {
+        const { id } = req.params;
+        const visibleTask = await assertTaskVisible(req, id);
+        if (!visibleTask) return res.status(404).json({ error: 'Task not found' });
+
+        await prisma.taskWatcher.deleteMany({ where: { taskId: id, userId: req.user!.id } });
+        const watcherCount = await prisma.taskWatcher.count({ where: { taskId: id } });
+        res.json({ watching: false, watcherCount });
+    } catch (error) {
+        console.error('Unwatch Task Error:', error);
+        res.status(500).json({ error: 'Failed to unwatch task' });
+    }
+};
+
 export const createTask = async (req: AuthRequest, res: Response) => {
     try {
         const {
             projectId, title, description, status, priority, type, tags,
             assigneeId, assigneeIds, dueDate, milestoneId,
-            storyPoints, parentId, epicId, sprintId, startDate, position
+            storyPoints, parentId, epicId, sprintId, startDate, position,
+            clientAssigneeIds, estimateHours
         } = req.body;
 
         if (status !== undefined && status !== null && status !== '' && !isValidTaskStatus(status)) {
@@ -144,6 +617,9 @@ export const createTask = async (req: AuthRequest, res: Response) => {
                 error: `Invalid status. Allowed: ${TASK_STATUSES.join(', ')}`
             });
         }
+
+        const estimate = parseEstimateHours(estimateHours);
+        if (estimate.error) return res.status(400).json({ error: estimate.error });
 
         const parsedAssigneeIds = typeof assigneeIds === 'string'
             ? (() => { try { return JSON.parse(assigneeIds); } catch { return assigneeIds ? [assigneeIds] : []; } })()
@@ -156,9 +632,28 @@ export const createTask = async (req: AuthRequest, res: Response) => {
         const assigneeError = await validateAssigneeIds(assigneeList, req.user!.companyId);
         if (assigneeError) return res.status(400).json({ error: assigneeError });
 
+        // PM-4: client team assignees (staff task create/update) — parse + project/company scope.
+        const clientAssigneeList = parseClientAssigneeIds(clientAssigneeIds);
+        if (clientAssigneeList === null) {
+            return res.status(400).json({ error: 'Invalid clientAssigneeIds' });
+        }
+        const clientAssigneeError = await validateClientAssigneeIds(
+            clientAssigneeList || [],
+            projectId || null,
+            req.user!.companyId
+        );
+        if (clientAssigneeError) return res.status(400).json({ error: clientAssigneeError });
+
         // Verify Project Access - allow if user has ProjectTask create permission OR project access
         const taskCreateScope = PermissionService.getPermissionScope(req.user, 'ProjectTask', 'create');
         if (projectId) {
+            // PM-1: project company validation har scope par (global create scope bhi).
+            const project = await prisma.project.findFirst({
+                where: { id: projectId, companyId: req.user!.companyId },
+                select: { id: true }
+            });
+            if (!project) return res.status(400).json({ error: 'Invalid project' });
+
             const hasProjectAccess = await PermissionService.checkProjectAccess(req.user!.id, projectId, 'edit');
             if (!taskCreateScope.all && !taskCreateScope.owned && !taskCreateScope.added && !hasProjectAccess) {
                 return res.status(403).json({ error: 'Insufficient permissions' });
@@ -166,6 +661,14 @@ export const createTask = async (req: AuthRequest, res: Response) => {
         } else if (!taskCreateScope.all && !taskCreateScope.owned && !taskCreateScope.added) {
             return res.status(403).json({ error: 'Insufficient permissions' });
         }
+
+        // PM-1: parent/epic/sprint/milestone caller company (aur project) ke andar hone chahiye.
+        const relationError = await assertTaskRelationsInScope(
+            req.user!.companyId,
+            projectId || null,
+            { parentId, epicId, sprintId, milestoneId }
+        );
+        if (relationError) return res.status(relationError.status).json({ error: relationError.error });
 
         const task = await prisma.task.create({
             data: {
@@ -177,6 +680,7 @@ export const createTask = async (req: AuthRequest, res: Response) => {
                 type: type || 'task',
                 tags: tags ? (Array.isArray(tags) ? tags : [tags]) : [],
                 storyPoints: storyPoints ? parseInt(storyPoints) : 0,
+                estimateHours: estimate.value,
                 dueDate: dueDate ? new Date(dueDate) : null,
                 startDate: startDate ? new Date(startDate) : null,
                 position: position ? parseFloat(position) : 0,
@@ -184,6 +688,9 @@ export const createTask = async (req: AuthRequest, res: Response) => {
                 assignedToId: primaryAssigneeId,
                 assignees: assigneeList.length > 0 ? {
                     createMany: { data: assigneeList.map((uid: string) => ({ userId: uid })) }
+                } : undefined,
+                clientAssignees: clientAssigneeList && clientAssigneeList.length > 0 ? {
+                    createMany: { data: clientAssigneeList.map((clientTeamMemberId: string) => ({ clientTeamMemberId })) }
                 } : undefined,
                 milestoneId: milestoneId || null,
                 sprintId: sprintId || null,
@@ -193,6 +700,7 @@ export const createTask = async (req: AuthRequest, res: Response) => {
             include: {
                 assignee: { select: { firstName: true, lastName: true, email: true } },
                 assignees: { include: { user: { select: { id: true, firstName: true, lastName: true, email: true } } } },
+                clientAssignees: { include: { clientTeamMember: { select: { id: true, name: true, email: true } } } },
                 epic: { select: { title: true } },
                 parent: { select: { title: true } }
             }
@@ -265,6 +773,33 @@ export const createTask = async (req: AuthRequest, res: Response) => {
             NotificationService.emitProjectUpdate(task.projectId, 'TASK_CREATED', task, req.user!.companyId);
         }
 
+        // PM-4: assignment notifications (in-app + email) bina automation rule ke.
+        // Same user ek hi baar (primary + join union).
+        const assignedInfo = new Map<string, TaskAssigneeNotifyInfo>();
+        for (const row of ((task as any).assignees || [])) {
+            if (row?.user?.id) {
+                assignedInfo.set(row.user.id, {
+                    email: row.user.email || undefined,
+                    name: `${row.user.firstName || ''} ${row.user.lastName || ''}`.trim() || undefined,
+                });
+            }
+        }
+        if (task.assignedToId && !assignedInfo.has(task.assignedToId)) {
+            assignedInfo.set(task.assignedToId, {
+                email: task.assignee?.email || undefined,
+                name: task.assignee ? `${task.assignee.firstName} ${task.assignee.lastName}` : undefined,
+            });
+        }
+        await notifyNewTaskAssignees({
+            companyId: req.user!.companyId,
+            task: {
+                id: task.id, title: task.title, projectId: task.projectId,
+                priority: task.priority, status: task.status,
+                dueDate: task.dueDate, description: task.description,
+            },
+            assignees: assignedInfo,
+        });
+
         res.status(201).json(task);
     } catch (error) {
         console.error("Create Task Error", error);
@@ -282,7 +817,8 @@ export const updateTask = async (req: AuthRequest, res: Response) => {
         const {
             title, description, status, priority, type, tags,
             assigneeId, assigneeIds, dueDate, milestoneId,
-            storyPoints, parentId, epicId, sprintId, startDate, position
+            storyPoints, parentId, epicId, sprintId, startDate, position,
+            clientAssigneeIds, estimateHours
         } = req.body;
 
         if (status !== undefined && status !== null && !isValidTaskStatus(status)) {
@@ -290,6 +826,9 @@ export const updateTask = async (req: AuthRequest, res: Response) => {
                 error: `Invalid status. Allowed: ${TASK_STATUSES.join(', ')}`
             });
         }
+
+        const estimate = parseEstimateHours(estimateHours);
+        if (estimate.error) return res.status(400).json({ error: estimate.error });
 
         const parsedAssigneeIds = typeof assigneeIds === 'string'
             ? (() => { try { return JSON.parse(assigneeIds); } catch { return assigneeIds ? [assigneeIds] : []; } })()
@@ -305,6 +844,13 @@ export const updateTask = async (req: AuthRequest, res: Response) => {
             if (assigneeError) return res.status(400).json({ error: assigneeError });
         }
 
+        // PM-4: client assignee set replace (undefined = unchanged, [] = clear).
+        const clientAssigneeList = parseClientAssigneeIds(clientAssigneeIds);
+        if (clientAssigneeList === null) {
+            return res.status(400).json({ error: 'Invalid clientAssigneeIds' });
+        }
+        const hasClientAssigneeIds = clientAssigneeList !== undefined;
+
         // Fetch old task to compare changes and check permissions
         const oldTask = await prisma.task.findUnique({
             where: { id },
@@ -319,6 +865,15 @@ export const updateTask = async (req: AuthRequest, res: Response) => {
         });
 
         if (!oldTask) return res.status(404).json({ error: 'Task not found' });
+
+        if (hasClientAssigneeIds) {
+            const clientAssigneeError = await validateClientAssigneeIds(
+                clientAssigneeList || [],
+                oldTask.projectId,
+                req.user!.companyId
+            );
+            if (clientAssigneeError) return res.status(400).json({ error: clientAssigneeError });
+        }
 
         // Permission Scoping
         const scope = PermissionService.getPermissionScope(req.user, 'ProjectTask', 'update');
@@ -341,6 +896,17 @@ export const updateTask = async (req: AuthRequest, res: Response) => {
             }
         }
 
+        // PM-1: relation changes (parent/epic/sprint/milestone) par bhi scope + cycle validation.
+        if (parentId !== undefined || epicId !== undefined || sprintId !== undefined || milestoneId !== undefined) {
+            const relationError = await assertTaskRelationsInScope(
+                req.user!.companyId,
+                oldTask.projectId,
+                { parentId, epicId, sprintId, milestoneId },
+                id
+            );
+            if (relationError) return res.status(relationError.status).json({ error: relationError.error });
+        }
+
         const [task] = await prisma.$transaction(async (tx) => {
             if (hasAssigneeIds) {
                 await tx.taskAssignee.deleteMany({ where: { taskId: id } });
@@ -351,12 +917,23 @@ export const updateTask = async (req: AuthRequest, res: Response) => {
                 }
             }
 
+            // Client assignee set atomically replace (delete + recreate).
+            if (hasClientAssigneeIds) {
+                await tx.taskClientAssignee.deleteMany({ where: { taskId: id } });
+                if (clientAssigneeList.length > 0) {
+                    await tx.taskClientAssignee.createMany({
+                        data: clientAssigneeList.map((clientTeamMemberId: string) => ({ taskId: id, clientTeamMemberId }))
+                    });
+                }
+            }
+
             const updated = await tx.task.update({
                 where: { id },
                 data: {
                     title, description, status, priority, type,
                     tags: tags ? (Array.isArray(tags) ? tags : [tags]) : undefined,
                     storyPoints: storyPoints !== undefined ? parseInt(storyPoints) : undefined,
+                    estimateHours: estimate.value === undefined ? undefined : estimate.value,
                     dueDate: dueDate ? new Date(dueDate) : undefined,
                     startDate: startDate ? new Date(startDate) : undefined,
                     position: position !== undefined ? parseFloat(position) : undefined,
@@ -369,6 +946,7 @@ export const updateTask = async (req: AuthRequest, res: Response) => {
                 include: {
                     assignee: { select: { firstName: true, lastName: true, email: true } },
                     assignees: { include: { user: { select: { id: true, firstName: true, lastName: true, email: true } } } },
+                    clientAssignees: { include: { clientTeamMember: { select: { id: true, name: true, email: true } } } },
                     epic: { select: { title: true } },
                     parent: { select: { title: true } },
                     creator: { select: { firstName: true, lastName: true } }
@@ -400,9 +978,10 @@ export const updateTask = async (req: AuthRequest, res: Response) => {
             }
         }
 
-        // Trigger Automation (Assignee Change) — primary assignee + TaskAssignee join dono.
-        // Union compare karte hain taaki ek hi assignee ke liye duplicate fire na ho.
-        if (oldTask && task.projectId) {
+        // Trigger Automation (Assignee Change) + PM-4 default assignment notifications.
+        // Primary assignee + TaskAssignee join dono ka union compare karte hain
+        // taaki ek hi assignee ke liye duplicate fire na ho.
+        if (oldTask) {
             const oldAssignedIds = new Set<string>([
                 ...(oldTask.assignedToId ? [oldTask.assignedToId] : []),
                 ...(oldTask.assignees || []).map((a: any) => a.userId),
@@ -422,22 +1001,36 @@ export const updateTask = async (req: AuthRequest, res: Response) => {
                     name: task.assignee ? `${task.assignee.firstName} ${task.assignee.lastName}` : undefined
                 });
             }
+            const newlyAssigned = new Map<string, { email?: string; name?: string }>();
             for (const [assigneeId, info] of newAssignees) {
                 if (oldAssignedIds.has(assigneeId)) continue;
-                AutomationService.evaluateRules(task.projectId, 'TASK_ASSIGNED', {
-                    taskId: task.id,
-                    projectId: task.projectId,
-                    taskTitle: task.title,
-                    assigneeId,
-                    assigneeEmail: info.email,
-                    assigneeName: info.name,
-                    companyId: req.user!.companyId,
-                    description: task.description || undefined,
-                    creatorName: task.creator ? `${task.creator.firstName} ${task.creator.lastName}` : undefined,
-                    priority: task.priority || undefined,
-                    type: task.type || undefined
-                }).catch(err => console.error('Assignee change automation error:', err));
+                newlyAssigned.set(assigneeId, info);
+                if (task.projectId) {
+                    AutomationService.evaluateRules(task.projectId, 'TASK_ASSIGNED', {
+                        taskId: task.id,
+                        projectId: task.projectId,
+                        taskTitle: task.title,
+                        assigneeId,
+                        assigneeEmail: info.email,
+                        assigneeName: info.name,
+                        companyId: req.user!.companyId,
+                        description: task.description || undefined,
+                        creatorName: task.creator ? `${task.creator.firstName} ${task.creator.lastName}` : undefined,
+                        priority: task.priority || undefined,
+                        type: task.type || undefined
+                    }).catch(err => console.error('Assignee change automation error:', err));
+                }
             }
+
+            await notifyNewTaskAssignees({
+                companyId: req.user!.companyId,
+                task: {
+                    id: task.id, title: task.title, projectId: task.projectId,
+                    priority: task.priority, status: task.status,
+                    dueDate: task.dueDate, description: task.description,
+                },
+                assignees: newlyAssigned,
+            });
         }
 
         // Real-time Update
@@ -519,9 +1112,8 @@ export const getTaskCounts = async (req: AuthRequest, res: Response) => {
             ]
         };
 
-        if (projectId && projectId !== 'all') {
-            where = { projectId: String(projectId) };
-        } else if (!scope.all) {
+        // PM-1: projectId company/membership filter ko REPLACE nahi karta, AND me judta hai.
+        if (!scope.all) {
             // Non-admin: only tasks from projects they are a member of
             const employee = await prisma.employee.findUnique({ where: { userId } });
             if (!employee) {
@@ -539,6 +1131,10 @@ export const getTaskCounts = async (req: AuthRequest, res: Response) => {
                     ]
                 };
             }
+        }
+
+        if (projectId && projectId !== 'all') {
+            where = { AND: [where, { projectId: String(projectId) }] };
         }
 
         if (sprintId && sprintId !== 'all') where.sprintId = String(sprintId);
@@ -595,124 +1191,138 @@ function buildDateRangeFilter(from?: unknown, to?: unknown): { gte?: Date; lte?:
     return range.gte || range.lte ? range : null;
 }
 
+/**
+ * P3b: list aur CSV export dono ke liye same scope + filters.
+ * `null` = caller ko koi task nahi dikh sakta (empty response).
+ */
+async function buildTaskListWhere(req: AuthRequest, query: any): Promise<{ where: any } | null> {
+    const {
+        projectId, sprintId, assigneeId, type, priority, status, search,
+        updatedFrom, updatedTo, dueFrom, dueTo,
+    } = query;
+
+    const scope = PermissionService.getPermissionScope(req.user, 'ProjectTask', 'read');
+    const userId = req.user!.id;
+    const companyId = req.user!.companyId;
+
+    let where: any = {
+        OR: [
+            { project: { companyId } }, // Tasks belonging to projects within the user's company
+            { projectId: null, creator: { companyId } } // Tasks not tied to a project, but created by someone in the company
+        ]
+    };
+
+    // Apply global filters
+    if (sprintId && sprintId !== 'all') where.sprintId = String(sprintId);
+    if (type && type !== 'all') where.type = String(type);
+    if (priority && priority !== 'all') where.priority = String(priority);
+    if (search) {
+        where.title = { contains: String(search), mode: 'insensitive' };
+    }
+
+    const assigneeFilter = assigneeId && assigneeId !== 'all' ? (
+        assigneeId === 'unassigned'
+            ? { assignedToId: null, assignees: { none: {} } }
+            : { OR: [{ assignedToId: String(assigneeId) }, { assignees: { some: { userId: String(assigneeId) } } }] }
+    ) : null;
+    if (assigneeFilter) {
+        where.AND = [where.AND || {}, assigneeFilter];
+    }
+
+    const updatedAtRange = buildDateRangeFilter(updatedFrom, updatedTo);
+    if (updatedAtRange) where.updatedAt = updatedAtRange;
+    const dueDateRange = buildDateRangeFilter(dueFrom, dueTo);
+    if (dueDateRange) where.dueDate = dueDateRange;
+
+    // Apply status filter if provided (supports comma-separated for export: todo,in-progress,review)
+    if (status && status !== 'all') {
+        const statuses = String(status).split(',').map(s => s.trim()).filter(Boolean);
+        if (statuses.length === 1) {
+            where.status = statuses[0];
+        } else if (statuses.length > 1) {
+            where.status = { in: statuses };
+        }
+    }
+
+    // --- Permission-based project filtering ---
+    // If projectId is specifically requested and not 'all', filter by that project
+    if (projectId && projectId !== 'all') {
+        where.projectId = String(projectId);
+        // Additionally, ensure this specific project is accessible based on scope
+        if (!scope.all) {
+            const employee = await prisma.employee.findUnique({ where: { userId } });
+            if (!employee) return null;
+
+            const memberProject = await prisma.projectMember.findFirst({
+                where: { employeeId: employee.id, projectId: String(projectId) },
+                select: { projectId: true, role: true }
+            });
+
+            if (!memberProject) {
+                // Not a member of this specific project, so no access
+                return null;
+            }
+            // If a member, further task-level permissions (owned/added) will be applied below
+        }
+    } else if (!scope.all) {
+        // For non-admin/non-superadmin users, if 'all projects' or no project specified,
+        // filter tasks by projects they are a member of.
+        const employee = await prisma.employee.findUnique({ where: { userId } });
+        if (!employee) {
+            // If user is not an employee, they can only see tasks they created
+            where.createdById = userId;
+            where.projectId = null; // And only if task is not part of any project
+        } else {
+            const memberProjects = await prisma.projectMember.findMany({
+                where: { employeeId: employee.id },
+                select: { projectId: true }
+            });
+            const accessibleProjectIds = memberProjects.map(m => m.projectId);
+
+            // Allow tasks from accessible projects OR tasks not in a project created by the user
+            where.OR = [
+                { projectId: { in: accessibleProjectIds } },
+                { projectId: null, createdById: userId }
+            ];
+        }
+    }
+    // If scope.all is true, no project-level filtering needed beyond initial companyId
+
+    // Apply task-level permissions (owned/added) if not 'all' access and not filtering by a specific project they manage
+    if (!scope.all && (!projectId || projectId === 'all')) {
+        const orConditions: any[] = [];
+        if (scope.owned) {
+            orConditions.push({ assignedToId: userId });
+            orConditions.push({ assignees: { some: { userId } } });
+            orConditions.push({ assignedToId: null });
+        }
+        if (scope.added) {
+            orConditions.push({ createdById: userId });
+        }
+        if (orConditions.length > 0) {
+            where.AND = [where.AND || {}, { OR: orConditions }];
+        } else if (!scope.all) {
+            // If no conditions match and not all scope, return empty result
+            return null;
+        }
+    }
+
+    return { where };
+}
+
 export const getTasks = async (req: AuthRequest, res: Response) => {
     try {
         console.log('GET /tasks query:', req.query);
-        const {
-            projectId, sprintId, assigneeId, type, priority, status, page, limit, search,
-            updatedFrom, updatedTo, dueFrom, dueTo,
-        } = req.query;
-
-        const scope = PermissionService.getPermissionScope(req.user, 'ProjectTask', 'read');
-        const userId = req.user!.id;
-        const companyId = req.user!.companyId;
+        const { page, limit } = req.query;
 
         const effectivePage = parseInt(page as string) || 1;
         // Cap at 1000 so board export / bulk fetches stay bounded
         const effectiveLimit = Math.min(parseInt(limit as string) || 50, 1000);
         const skip = (effectivePage - 1) * effectiveLimit;
 
-        let where: any = {
-            OR: [
-                { project: { companyId } }, // Tasks belonging to projects within the user's company
-                { projectId: null, creator: { companyId } } // Tasks not tied to a project, but created by someone in the company
-            ]
-        };
-
-        // Apply global filters
-        if (sprintId && sprintId !== 'all') where.sprintId = String(sprintId);
-        if (type && type !== 'all') where.type = String(type);
-        if (priority && priority !== 'all') where.priority = String(priority);
-        if (search) {
-            where.title = { contains: String(search), mode: 'insensitive' };
-        }
-
-        const assigneeFilter = assigneeId && assigneeId !== 'all' ? (
-            assigneeId === 'unassigned'
-                ? { assignedToId: null, assignees: { none: {} } }
-                : { OR: [{ assignedToId: String(assigneeId) }, { assignees: { some: { userId: String(assigneeId) } } }] }
-        ) : null;
-        if (assigneeFilter) {
-            where.AND = [where.AND || {}, assigneeFilter];
-        }
-
-        const updatedAtRange = buildDateRangeFilter(updatedFrom, updatedTo);
-        if (updatedAtRange) where.updatedAt = updatedAtRange;
-        const dueDateRange = buildDateRangeFilter(dueFrom, dueTo);
-        if (dueDateRange) where.dueDate = dueDateRange;
-
-        // Apply status filter if provided (supports comma-separated for export: todo,in-progress,review)
-        if (status && status !== 'all') {
-            const statuses = String(status).split(',').map(s => s.trim()).filter(Boolean);
-            if (statuses.length === 1) {
-                where.status = statuses[0];
-            } else if (statuses.length > 1) {
-                where.status = { in: statuses };
-            }
-        }
-
-        // --- Permission-based project filtering ---
-        // If projectId is specifically requested and not 'all', filter by that project
-        if (projectId && projectId !== 'all') {
-            where.projectId = String(projectId);
-            // Additionally, ensure this specific project is accessible based on scope
-            if (!scope.all) {
-                const employee = await prisma.employee.findUnique({ where: { userId } });
-                if (!employee) return res.json({ tasks: [], pagination: { totalPages: 0, totalTasks: 0 } });
-
-                const memberProject = await prisma.projectMember.findFirst({
-                    where: { employeeId: employee.id, projectId: String(projectId) },
-                    select: { projectId: true, role: true }
-                });
-
-                if (!memberProject) {
-                    // Not a member of this specific project, so no access
-                    return res.json({ tasks: [], pagination: { totalPages: 0, totalTasks: 0 } });
-                }
-                // If a member, further task-level permissions (owned/added) will be applied below
-            }
-        } else if (!scope.all) {
-            // For non-admin/non-superadmin users, if 'all projects' or no project specified,
-            // filter tasks by projects they are a member of.
-            const employee = await prisma.employee.findUnique({ where: { userId } });
-            if (!employee) {
-                // If user is not an employee, they can only see tasks they created
-                where.createdById = userId;
-                where.projectId = null; // And only if task is not part of any project
-            } else {
-                const memberProjects = await prisma.projectMember.findMany({
-                    where: { employeeId: employee.id },
-                    select: { projectId: true }
-                });
-                const accessibleProjectIds = memberProjects.map(m => m.projectId);
-
-                // Allow tasks from accessible projects OR tasks not in a project created by the user
-                where.OR = [
-                    { projectId: { in: accessibleProjectIds } },
-                    { projectId: null, createdById: userId }
-                ];
-            }
-        }
-        // If scope.all is true, no project-level filtering needed beyond initial companyId
-
-        // Apply task-level permissions (owned/added) if not 'all' access and not filtering by a specific project they manage
-        if (!scope.all && (!projectId || projectId === 'all')) {
-            const orConditions: any[] = [];
-            if (scope.owned) {
-                orConditions.push({ assignedToId: userId });
-                orConditions.push({ assignees: { some: { userId } } });
-                orConditions.push({ assignedToId: null });
-            }
-            if (scope.added) {
-                orConditions.push({ createdById: userId });
-            }
-            if (orConditions.length > 0) {
-                where.AND = [where.AND || {}, { OR: orConditions }];
-            } else if (!scope.all) {
-                // If no conditions match and not all scope, return empty result
-                return res.json({ tasks: [], pagination: { totalPages: 0, totalTasks: 0 } });
-            }
-        }
+        const built = await buildTaskListWhere(req, req.query);
+        if (!built) return res.json({ tasks: [], pagination: { totalPages: 0, totalTasks: 0 } });
+        const { where } = built;
 
         // Count total tasks for pagination
         const totalTasks = await prisma.task.count({ where });
@@ -729,21 +1339,38 @@ export const getTasks = async (req: AuthRequest, res: Response) => {
                 sprint: { select: { id: true, name: true } },
                 assignee: { select: { id: true, firstName: true, lastName: true } },
                 assignees: { include: { user: { select: { id: true, firstName: true, lastName: true } } } },
+                clientAssignees: {
+                    include: {
+                        clientTeamMember: { select: { id: true, name: true, email: true } }
+                    }
+                },
                 epic: { select: { id: true, title: true } },
                 _count: { select: { comments: true, documents: true, subtasks: true } },
+                // P3a item 1: blocker info (sirf blocking relation types, minimal fields).
+                linksAsSource: {
+                    where: { relationType: 'blocked_by' },
+                    select: { relationType: true, targetTask: { select: { status: true } } },
+                },
+                linksAsTarget: {
+                    where: { relationType: 'blocks' },
+                    select: { relationType: true, sourceTask: { select: { status: true } } },
+                },
                 comments: {
                     orderBy: { createdAt: 'desc' },
                     take: 1,
-                    select: { clientId: true, userId: true }
+                    select: { clientId: true, clientMemberId: true, userId: true }
                 }
             }
         });
 
         const tasksWithUnansweredComments = tasks.map(task => {
             const lastComment = task.comments[0];
-            const hasUnansweredComment = lastComment ? lastComment.clientId !== null && lastComment.userId === null : false;
-            const { comments, ...rest } = task as any;
-            return { ...rest, hasUnansweredComment };
+            const isClientComment = lastComment
+                ? (lastComment.clientId !== null || lastComment.clientMemberId !== null) && lastComment.userId === null
+                : false;
+            const { comments, linksAsSource, linksAsTarget, ...rest } = task as any;
+            const blockerCount = computeBlockerCount(linksAsSource, linksAsTarget);
+            return { ...rest, hasUnansweredComment: isClientComment, isBlocked: blockerCount > 0, blockerCount };
         });
 
         res.json({
@@ -763,6 +1390,198 @@ export const getTasks = async (req: AuthRequest, res: Response) => {
     }
 };
 
+// --- CSV Export / Import (P3b, audit P3 item 30) ---
+
+const TASK_CSV_COLUMNS = ['id', 'title', 'status', 'priority', 'type', 'assignees', 'estimate', 'dueDate', 'project'];
+
+/** Task CSV export: list ke same scope/filters, sirf safe columns (no description/money). */
+export const exportTasksCsv = async (req: AuthRequest, res: Response) => {
+    try {
+        const built = await buildTaskListWhere(req, req.query);
+        const tasks = built
+            ? await prisma.task.findMany({
+                where: built.where,
+                orderBy: [{ updatedAt: 'desc' }, { position: 'asc' }],
+                take: 5000,
+                include: {
+                    project: { select: { name: true } },
+                    assignee: { select: { email: true } },
+                    assignees: { include: { user: { select: { email: true } } } },
+                },
+            })
+            : [];
+
+        const rows = tasks.map(task => ({
+            id: task.id,
+            title: task.title,
+            status: task.status,
+            priority: task.priority,
+            type: task.type,
+            assignees: Array.from(new Set([
+                task.assignee?.email,
+                ...task.assignees.map(assignee => assignee.user?.email),
+            ].filter(Boolean))).join(';'),
+            estimate: task.storyPoints ?? '',
+            dueDate: task.dueDate ? task.dueDate.toISOString().slice(0, 10) : '',
+            project: task.project?.name ?? '',
+        }));
+        const csv = rows.length > 0 ? Papa.unparse(rows, { columns: TASK_CSV_COLUMNS }) : TASK_CSV_COLUMNS.join(',') + '\n';
+
+        res.setHeader('Content-Type', 'text/csv');
+        res.setHeader('Content-Disposition', 'attachment; filename=tasks_export.csv');
+        return res.send(csv);
+    } catch (error) {
+        res.status(500).json({ error: 'Failed to export tasks' });
+    }
+};
+
+/**
+ * Task CSV import (multipart `file`).
+ * Row rules: title required, status whitelist, project company-check (id ya exact name),
+ * assignee emails company users se resolve hote hain. Har row alag try hoti hai;
+ * failures row number ke saath report hote hain, baaki rows chalte rehte hain.
+ */
+export const importTasksCsv = async (req: AuthRequest, res: Response) => {
+    try {
+        if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+
+        const parsed = Papa.parse(req.file.buffer.toString('utf8'), { header: true, skipEmptyLines: true });
+        const rows = parsed.data as any[];
+        if (rows.length === 0) return res.status(400).json({ error: 'CSV file is empty' });
+        if (rows.length > 1000) return res.status(400).json({ error: 'Too many rows (max 1000)' });
+
+        const headers = parsed.meta.fields || [];
+        if (!headers.includes('title')) return res.status(400).json({ error: 'Missing required CSV column: title' });
+
+        const companyId = req.user!.companyId;
+        const projectIds = Array.from(new Set(rows.map(row => String(row.projectId || '').trim()).filter(Boolean)));
+        const projectNames = Array.from(new Set(rows.map(row => String(row.project || '').trim()).filter(Boolean)));
+        const [projectsById, projectsByName] = await Promise.all([
+            projectIds.length > 0
+                ? prisma.project.findMany({ where: { id: { in: projectIds }, companyId }, select: { id: true, name: true } })
+                : [],
+            projectNames.length > 0
+                ? prisma.project.findMany({ where: { name: { in: projectNames }, companyId }, select: { id: true, name: true } })
+                : [],
+        ]);
+        const projectIdSet = new Set(projectsById.map(project => project.id));
+        const projectIdByName = new Map(projectsByName.map(project => [project.name, project.id]));
+
+        const emails = Array.from(new Set(rows.flatMap(row =>
+            String(row.assignees || row.assigneeEmails || '')
+                .split(/[;,]/).map(email => email.trim().toLowerCase()).filter(Boolean)
+        )));
+        const users = emails.length > 0
+            ? await prisma.user.findMany({ where: { email: { in: emails }, companyId }, select: { id: true, email: true } })
+            : [];
+        const userIdByEmail = new Map(users.map(user => [user.email.toLowerCase(), user.id]));
+
+        const failures: { row: number; error: string }[] = [];
+        let successCount = 0;
+
+        for (let index = 0; index < rows.length; index++) {
+            const row = rows[index];
+            const rowNumber = index + 2; // header = row 1
+
+            const title = typeof row.title === 'string' ? row.title.trim() : '';
+            if (!title) {
+                failures.push({ row: rowNumber, error: 'title is required' });
+                continue;
+            }
+
+            const status = String(row.status || 'todo').trim();
+            if (!isValidTaskStatus(status)) {
+                failures.push({ row: rowNumber, error: `Invalid status '${status}' (allowed: ${TASK_STATUSES.join(', ')})` });
+                continue;
+            }
+
+            let projectId: string | null = null;
+            if (String(row.projectId || '').trim()) {
+                projectId = String(row.projectId).trim();
+                if (!projectIdSet.has(projectId)) {
+                    failures.push({ row: rowNumber, error: 'Project not found in your company' });
+                    continue;
+                }
+            } else if (String(row.project || '').trim()) {
+                projectId = projectIdByName.get(String(row.project).trim()) ?? null;
+                if (!projectId) {
+                    failures.push({ row: rowNumber, error: 'Project not found in your company' });
+                    continue;
+                }
+            }
+
+            const rowEmails = Array.from(new Set(String(row.assignees || row.assigneeEmails || '')
+                .split(/[;,]/).map(email => email.trim().toLowerCase()).filter(Boolean)));
+            const assigneeIds: string[] = [];
+            let assigneeError: string | null = null;
+            for (const email of rowEmails) {
+                const userId = userIdByEmail.get(email);
+                if (!userId) {
+                    assigneeError = `Assignee not found: ${email}`;
+                    break;
+                }
+                assigneeIds.push(userId);
+            }
+            if (assigneeError) {
+                failures.push({ row: rowNumber, error: assigneeError });
+                continue;
+            }
+
+            const estimateRaw = row.estimate ?? row.storyPoints;
+            let storyPoints: number | null = null;
+            if (estimateRaw !== undefined && String(estimateRaw).trim() !== '') {
+                storyPoints = parseInt(String(estimateRaw), 10);
+                if (!Number.isFinite(storyPoints) || storyPoints < 0) {
+                    failures.push({ row: rowNumber, error: 'Invalid estimate' });
+                    continue;
+                }
+            }
+
+            let dueDate: Date | null = null;
+            if (String(row.dueDate || '').trim()) {
+                const parsedDate = new Date(String(row.dueDate).trim());
+                if (Number.isNaN(parsedDate.getTime())) {
+                    failures.push({ row: rowNumber, error: 'Invalid dueDate' });
+                    continue;
+                }
+                dueDate = parsedDate;
+            }
+
+            try {
+                // XOR-safe: scalar fields (unchecked input), phir multi-assignee join rows.
+                const createdTask = await prisma.task.create({
+                    data: {
+                        title,
+                        status,
+                        priority: String(row.priority || 'medium').trim() || 'medium',
+                        type: String(row.type || 'task').trim() || 'task',
+                        projectId,
+                        createdById: req.user!.id,
+                        storyPoints,
+                        dueDate,
+                        assignedToId: assigneeIds[0] ?? null,
+                    },
+                    select: { id: true },
+                });
+                if (assigneeIds.length > 0) {
+                    await prisma.taskAssignee.createMany({
+                        data: assigneeIds.map(userId => ({ taskId: createdTask.id, userId })),
+                        skipDuplicates: true,
+                    });
+                }
+                successCount++;
+            } catch (error) {
+                console.error('Task import row error:', error);
+                failures.push({ row: rowNumber, error: 'Failed to create task' });
+            }
+        }
+
+        res.json({ successCount, failureCount: failures.length, failures });
+    } catch (error) {
+        res.status(500).json({ error: 'Failed to import tasks' });
+    }
+};
+
 export const getTaskById = async (req: AuthRequest, res: Response) => {
     try {
         const { id } = req.params;
@@ -774,6 +1593,11 @@ export const getTaskById = async (req: AuthRequest, res: Response) => {
             include: {
                 assignee: { select: { id: true, firstName: true, lastName: true } },
                 assignees: { include: { user: { select: { id: true, firstName: true, lastName: true, email: true } } } },
+                clientAssignees: {
+                    include: {
+                        clientTeamMember: { select: { id: true, name: true, email: true } }
+                    }
+                },
                 epic: true,
                 subtasks: {
                     include: {
@@ -786,6 +1610,17 @@ export const getTaskById = async (req: AuthRequest, res: Response) => {
                 creator: { select: { id: true, firstName: true, lastName: true } },
                 clientCreator: { select: { id: true, name: true } },
                 documents: true,
+                // P3a item 1: links (blocker flags + normalized response).
+                linksAsSource: {
+                    include: { targetTask: { select: TASK_LINK_TASK_SELECT } },
+                },
+                linksAsTarget: {
+                    include: { sourceTask: { select: TASK_LINK_TASK_SELECT } },
+                },
+                // P3a item 3: watchers (isWatching + count response me).
+                watchers: {
+                    select: { userId: true, user: { select: { id: true, firstName: true, lastName: true } } },
+                },
                 activeTimers: {
                     include: {
                         employee: { select: { firstName: true, lastName: true } }
@@ -793,13 +1628,16 @@ export const getTaskById = async (req: AuthRequest, res: Response) => {
                 },
                 comments: {
                     where: { parentId: null }, // Only get top-level comments
+                    take: parseListLimit(req.query.limit, 100, 200), // P3b: capped
                     include: {
                         user: { select: { firstName: true, lastName: true, email: true } },
                         client: { select: { name: true, email: true } },
+                        clientMember: { select: { name: true, email: true } },
                         replies: {
                             include: {
                                 user: { select: { firstName: true, lastName: true, email: true } },
                                 client: { select: { name: true, email: true } },
+                                clientMember: { select: { name: true, email: true } },
                                 replies: true
                             },
                             orderBy: { createdAt: 'asc' }
@@ -830,6 +1668,19 @@ export const getTaskById = async (req: AuthRequest, res: Response) => {
             }
         }
 
+        // P3a item 2: approved timesheet hours + remaining estimate.
+        const timesheetAggregate = await prisma.timesheet.aggregate({
+            where: { taskId: id, status: 'approved' },
+            _sum: { hours: true },
+        });
+        const loggedHours = Math.round((Number(timesheetAggregate?._sum?.hours) || 0) * 100) / 100;
+        const estimateHoursValue = (task as any).estimateHours === null || (task as any).estimateHours === undefined
+            ? null
+            : Number((task as any).estimateHours);
+        const remainingEstimate = estimateHoursValue === null
+            ? null
+            : Math.round((estimateHoursValue - loggedHours) * 100) / 100;
+
         // Resolve URLs for task attachments (handles S3/local paths dynamically)
         if (task.documents && Array.isArray(task.documents)) {
             for (const doc of task.documents) {
@@ -839,7 +1690,37 @@ export const getTaskById = async (req: AuthRequest, res: Response) => {
             }
         }
 
-        res.json(task);
+        // P3a item 1/3: blocker flags, normalized links, watcher state (raw arrays response me nahi).
+        const { linksAsSource, linksAsTarget, watchers, ...taskRest } = task as any;
+        const blockerCount = computeBlockerCount(linksAsSource, linksAsTarget);
+        const watcherRows = watchers || [];
+        const links = [
+            ...(linksAsSource || []).map((link: any) => ({
+                id: link.id,
+                relationType: link.relationType,
+                direction: 'outgoing',
+                task: link.targetTask,
+                createdAt: link.createdAt,
+            })),
+            ...(linksAsTarget || []).map((link: any) => ({
+                id: link.id,
+                relationType: link.relationType,
+                direction: 'incoming',
+                task: link.sourceTask,
+                createdAt: link.createdAt,
+            })),
+        ];
+
+        res.json({
+            ...taskRest,
+            isBlocked: blockerCount > 0,
+            blockerCount,
+            links,
+            isWatching: watcherRows.some((w: any) => w.userId === userId),
+            watcherCount: watcherRows.length,
+            loggedHours,
+            remainingEstimate,
+        });
     } catch (error) {
         res.status(500).json({ error: 'Failed to fetch task details' });
     }
@@ -1005,7 +1886,8 @@ export const addComment = async (req: AuthRequest, res: Response) => {
                 project: true,
                 assignee: { select: { id: true, email: true, firstName: true } },
                 assignees: { include: { user: { select: { id: true, email: true, firstName: true } } } },
-                creator: { select: { firstName: true, lastName: true } }
+                creator: { select: { firstName: true, lastName: true } },
+                watchers: { select: { userId: true } }
             }
         });
 
@@ -1038,6 +1920,22 @@ export const addComment = async (req: AuthRequest, res: Response) => {
             // Handle Mentions
             const commenterName = `${(req.user as any).firstName} ${(req.user as any).lastName}`;
             NotificationService.handleMentions(content, commenterName, task, task.project ?? undefined, (req.user as any).companyId);
+
+            // P3a item 3: watchers ko in-app notification (commenter ko nahi) — fire-and-forget.
+            const watcherLink = task.projectId
+                ? `/projects/${task.projectId}/tasks?taskId=${id}`
+                : `/tasks?taskId=${id}`;
+            for (const watcher of ((task as any).watchers || [])) {
+                if (!watcher?.userId || watcher.userId === req.user!.id) continue;
+                Promise.resolve(NotificationService.createNotification({
+                    companyId: req.user!.companyId,
+                    userId: watcher.userId,
+                    title: 'New comment on task',
+                    message: `${commenterName} commented on "${task.title}": ${String(content ?? '').slice(0, 140)}`,
+                    type: 'task_update',
+                    link: watcherLink,
+                })).catch(() => {});
+            }
         }
 
         res.status(201).json(comment);
@@ -1059,6 +1957,7 @@ export const getComments = async (req: AuthRequest, res: Response) => {
                 parentId: null // Top-level only
             },
             orderBy: { createdAt: 'asc' },
+            take: parseListLimit(req.query.limit, 100, 200), // P3b: capped
             include: {
                 user: { select: { firstName: true, lastName: true } },
                 client: { select: { name: true } },
@@ -1090,7 +1989,8 @@ export const getTaskHistory = async (req: AuthRequest, res: Response) => {
                 user: { select: { firstName: true, lastName: true } },
                 client: { select: { name: true } }
             },
-            orderBy: { createdAt: 'desc' }
+            orderBy: { createdAt: 'desc' },
+            take: parseListLimit(req.query.limit, 100, 200), // P3b: capped
         });
         res.json(history);
     } catch (error) {
@@ -1144,7 +2044,8 @@ export const getMyTaskAnalysis = async (req: AuthRequest, res: Response) => {
                 ],
                 project: { companyId: req.user!.companyId }
             },
-            include: { project: { select: { name: true } } }
+            include: { project: { select: { name: true } } },
+            take: 500, // P3b: analysis cap
         });
 
         const now = new Date();

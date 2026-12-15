@@ -13,7 +13,7 @@ export const globalSearch = async (req: AuthRequest, res: Response) => {
 
         if (!companyId) return res.status(400).json({ error: 'Company ID is missing' });
 
-        const [employees, clients, invoices, documents, leads] = await Promise.all([
+        const [employees, clients, invoices, documents, leads, projects, tasks, milestones] = await Promise.all([
             prisma.employee.findMany({
                 where: {
                     companyId,
@@ -80,6 +80,43 @@ export const globalSearch = async (req: AuthRequest, res: Response) => {
                 select: { id: true, name: true, company: true, email: true, stage: true },
                 take: 5,
             }),
+
+            prisma.project.findMany({
+                where: {
+                    companyId,
+                    OR: [
+                        { name: { contains: q, mode: 'insensitive' } },
+                        { description: { contains: q, mode: 'insensitive' } },
+                    ],
+                },
+                select: { id: true, name: true, status: true, client: { select: { name: true } } },
+                take: 5,
+            }),
+
+            // Task par companyId nahi hota (standalone task bhi) — project ke through scope.
+            prisma.task.findMany({
+                where: {
+                    project: { companyId },
+                    OR: [
+                        { title: { contains: q, mode: 'insensitive' } },
+                        { description: { contains: q, mode: 'insensitive' } },
+                    ],
+                },
+                select: { id: true, title: true, status: true, priority: true, projectId: true, project: { select: { name: true } } },
+                take: 5,
+            }),
+
+            prisma.milestone.findMany({
+                where: {
+                    project: { companyId },
+                    OR: [
+                        { title: { contains: q, mode: 'insensitive' } },
+                        { description: { contains: q, mode: 'insensitive' } },
+                    ],
+                },
+                select: { id: true, title: true, status: true, projectId: true, project: { select: { name: true } } },
+                take: 5,
+            }),
         ]);
 
         const results = [
@@ -122,6 +159,30 @@ export const globalSearch = async (req: AuthRequest, res: Response) => {
                 subtitle: l.company || '',
                 description: l.stage || l.email,
                 href: `/leads/${l.id}`,
+            })),
+            ...projects.map(p => ({
+                id: p.id,
+                type: 'project',
+                label: p.name,
+                subtitle: p.status || '',
+                description: p.client?.name || '',
+                href: `/projects/${p.id}`,
+            })),
+            ...tasks.map(t => ({
+                id: t.id,
+                type: 'task',
+                label: t.title,
+                subtitle: `${t.project?.name || ''}${t.status ? ` · ${t.status}` : ''}`,
+                description: t.priority || '',
+                href: `/tasks?taskId=${t.id}`,
+            })),
+            ...milestones.map(m => ({
+                id: m.id,
+                type: 'milestone',
+                label: m.title,
+                subtitle: m.project?.name || '',
+                description: m.status || '',
+                href: `/projects/${m.projectId}/milestones`,
             })),
         ];
 

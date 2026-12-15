@@ -7,29 +7,38 @@ import { NotificationService } from '../services/notification.service';
 import { PermissionService } from '../services/permission.service';
 import { StorageService } from '../services/storage.service';
 import { sanitizeCompanyIn } from '../utils/company-safe';
+import { accessibleProjectWhere, getProjectAccess, isMainClient } from '../utils/portal-access';
 import fs from 'fs';
 import path from 'path';
 
 export const getDashboardSummary = async (req: ClientAuthRequest, res: Response) => {
     try {
         const clientId = req.clientId;
+        const actor = req.portalActor!;
+        // Project-scoped widgets actor ke accessible projects se; billing widgets
+        // sirf main client ke liye (member invoice routes requireMainClient hain).
+        const projectScope = { ...accessibleProjectWhere(actor), companyId: actor.companyId };
+        const mainClient = isMainClient(actor);
+        const invoicesPromise: Promise<Array<{ total: unknown; status: string; currency: string | null }>> = mainClient
+            ? prisma.invoice.findMany({
+                where: { clientId },
+                select: { total: true, status: true, currency: true }
+            })
+            : Promise.resolve([]);
 
         // Fetch basic stats and task metrics in parallel
         const [invoices, projects, taskStats, recentComments] = await Promise.all([
-            // 1. Invoices
-            prisma.invoice.findMany({
-                where: { clientId },
-                select: { total: true, status: true, currency: true }
-            }),
+            // 1. Invoices (main client only)
+            invoicesPromise,
             // 2. Active Projects count
             prisma.project.count({
-                where: { clientId, status: 'active' }
+                where: { ...projectScope, status: 'active' }
             }),
             // 3. Task Counts (In Progress & Review)
             prisma.task.groupBy({
                 by: ['status'],
                 where: {
-                    project: { clientId },
+                    project: projectScope,
                     status: { not: 'done' } // generalized check, specific buckets below
                 },
                 _count: { id: true }
@@ -37,7 +46,7 @@ export const getDashboardSummary = async (req: ClientAuthRequest, res: Response)
             // 4. Recent Comments (Activity Feed) - exluding client's own comments
             prisma.taskComment.findMany({
                 where: {
-                    task: { project: { clientId } },
+                    task: { project: projectScope },
                     clientId: { equals: null } // Only show comments by internal users (staff)
                 },
                 orderBy: { createdAt: 'desc' },
@@ -61,16 +70,17 @@ export const getDashboardSummary = async (req: ClientAuthRequest, res: Response)
             }
         });
 
-        // Process Invoices
-        const totalDue = invoices
-            .filter(inv => inv.status !== 'paid' && inv.status !== 'cancelled')
-            .reduce((sum, inv) => sum + Number(inv.total), 0);
+        // Process Invoices — member ke liye compute nahi, 0 (billing surfaces main client only).
+        const pendingInvoices = mainClient
+            ? invoices.filter(inv => inv.status !== 'paid' && inv.status !== 'cancelled')
+            : [];
+        const totalDue = pendingInvoices.reduce((sum, inv) => sum + Number(inv.total), 0);
 
         const currency = req.client?.currency || req.client?.company?.currency || invoices[0]?.currency || 'USD';
 
         res.json({
             activeProjects: projects,
-            pendingInvoicesCount: invoices.filter(inv => inv.status !== 'paid' && inv.status !== 'cancelled').length,
+            pendingInvoicesCount: pendingInvoices.length,
             totalDue,
             currency,
             tasksInReview,
@@ -146,36 +156,57 @@ export const getMyInvoices = async (req: ClientAuthRequest, res: Response) => {
 
 export const getMyProjects = async (req: ClientAuthRequest, res: Response) => {
     try {
-        const clientId = req.clientId;
-        const projects = await prisma.project.findMany({
-            where: { clientId },
-            orderBy: { updatedAt: 'desc' },
-            include: {
-                invoices: {
-                    select: {
-                        id: true,
-                        invoiceNumber: true,
-                        invoiceDate: true,
-                        total: true,
-                        paidAmount: true,
-                        status: true,
-                        subtotal: true,
-                        tax: true
-                    }
+        const actor = req.portalActor!;
+        // Main client => apne client ke projects; member => sirf assigned projects.
+        // companyId AND defense-in-depth (P1 QA note).
+        // PM-1: poora project row kabhi nahi — explicit DTO. Budget/actuals/settings/git
+        // fields select hi nahi hote; invoices sirf main client (billing) ke liye.
+        const isMain = isMainClient(actor);
+
+        const projectSelect: any = {
+            id: true,
+            name: true,
+            description: true,
+            status: true,
+            priority: true,
+            startDate: true,
+            endDate: true,
+            currency: true,
+            isBillable: true,
+            clientId: true,
+            createdAt: true,
+            updatedAt: true,
+            _count: { select: { tasks: true, members: true } },
+            clientMembers: {
+                select: {
+                    id: true,
+                    role: true,
+                    canManageTasks: true,
+                    canReviewMilestones: true,
+                    canViewBudget: true,
+                    clientTeamMember: { select: { id: true, name: true, email: true } },
                 },
-                members: {
-                    include: {
-                        employee: {
-                            select: {
-                                firstName: true,
-                                lastName: true,
-                                email: true,
-                                position: { select: { title: true } }
-                            }
-                        }
-                    }
-                }
-            }
+            },
+        };
+        if (isMain) {
+            projectSelect.invoices = {
+                select: {
+                    id: true,
+                    invoiceNumber: true,
+                    invoiceDate: true,
+                    total: true,
+                    paidAmount: true,
+                    status: true,
+                    subtotal: true,
+                    tax: true,
+                },
+            };
+        }
+
+        const projects = await prisma.project.findMany({
+            where: { ...accessibleProjectWhere(actor), companyId: actor.companyId },
+            orderBy: { updatedAt: 'desc' },
+            select: projectSelect,
         });
         res.json(sanitizeCompanyIn(projects));
     } catch (error) {
@@ -1061,12 +1092,13 @@ export const getContractDetails = async (req: ClientAuthRequest, res: Response) 
 
 export const getDocuments = async (req: ClientAuthRequest, res: Response) => {
     try {
-        const clientId = req.clientId;
+        const actor = req.portalActor!;
         const documents = await prisma.document.findMany({
             where: {
                 OR: [
-                    { clientId },
-                    { project: { clientId } }
+                    { clientId: actor.clientId }, // Directly owned (client-level)
+                    // Project documents sirf accessible projects se; companyId AND defense-in-depth.
+                    { project: { ...accessibleProjectWhere(actor), companyId: actor.companyId } }
                 ]
             },
             orderBy: { createdAt: 'desc' },
@@ -1177,28 +1209,43 @@ export const uploadDocument = async (req: ClientAuthRequest, res: Response) => {
 export const getPortalProjectMilestones = async (req: ClientAuthRequest, res: Response) => {
     try {
         const { id: projectId } = req.params;
-        const clientId = req.clientId;
 
-        // Verify project ownership
-        const project = await prisma.project.findFirst({
-            where: { id: projectId, clientId }
-        });
+        // Main client => apne projects; member => sirf member projects (company-scoped).
+        const access = await getProjectAccess(req.portalActor!, projectId);
 
-        if (!project) {
+        if (!access) {
             return res.status(404).json({ error: 'Project not found' });
         }
 
+        // PM-1: milestone amount sirf main client ya canViewBudget member ko.
+        const canViewBudget = access.isMainClient || !!access.membership?.canViewBudget;
+        const isMainClient = access.isMainClient;
+
         const milestones = await prisma.milestone.findMany({
-            where: { projectId },
+            where: { projectId: access.project.id, project: { companyId: access.project.companyId } },
             orderBy: { order: 'asc' },
             include: {
                 _count: {
                     select: { tasks: true }
-                }
+                },
+                // Invoice link (billing) sirf main client ko.
+                ...(isMainClient ? { invoice: { select: { id: true, invoiceNumber: true } } } : {}),
             }
         });
 
-        res.json(milestones);
+        res.json(milestones.map((m: any) => {
+            const { invoice, ...rest } = m;
+            const row: any = { ...rest };
+            if (isMainClient) {
+                row.invoiceNumber = invoice?.invoiceNumber ?? null;
+            } else {
+                // Member ko invoice fields kabhi nahi (amount masking alag).
+                delete row.invoiceId;
+                delete row.invoiceNumber;
+            }
+            if (!canViewBudget) row.amount = null;
+            return row;
+        }));
     } catch (error) {
         console.error('Get Portal Milestones Error:', error);
         res.status(500).json({ error: 'Failed to fetch milestones' });
@@ -1209,22 +1256,29 @@ export const reviewPortalMilestone = async (req: ClientAuthRequest, res: Respons
     try {
         const { id: milestoneId } = req.params;
         const { action, remarks } = req.body; // action: 'approve' | 'reject'
-        const clientId = req.clientId;
 
         if (!['approve', 'reject'].includes(action)) {
             return res.status(400).json({ error: 'Invalid action' });
         }
 
         const milestone = await prisma.milestone.findFirst({
-            where: {
-                id: milestoneId,
-                project: { clientId }
-            },
+            where: { id: milestoneId },
             include: { project: true }
         });
 
         if (!milestone) {
             return res.status(404).json({ error: 'Milestone not found' });
+        }
+
+        // Project access check (main client => own projects, member => member projects).
+        const access = await getProjectAccess(req.portalActor!, milestone.projectId);
+        if (!access) {
+            return res.status(404).json({ error: 'Milestone not found' });
+        }
+
+        // Review role: main client ya canReviewMilestones wala member.
+        if (!access.isMainClient && !access.membership?.canReviewMilestones) {
+            return res.status(403).json({ error: 'You do not have permission to review milestones' });
         }
 
         const updatedMilestone = await prisma.milestone.update({
@@ -1274,19 +1328,16 @@ export const reviewPortalMilestone = async (req: ClientAuthRequest, res: Respons
 export const getPortalProjectDocuments = async (req: ClientAuthRequest, res: Response) => {
     try {
         const { id: projectId } = req.params;
-        const clientId = req.clientId;
 
-        // Verify project ownership
-        const project = await prisma.project.findFirst({
-            where: { id: projectId, clientId }
-        });
+        // Main client => apne projects; member => sirf member projects (company-scoped).
+        const access = await getProjectAccess(req.portalActor!, projectId);
 
-        if (!project) {
+        if (!access) {
             return res.status(404).json({ error: 'Project not found' });
         }
 
         const documents = await prisma.document.findMany({
-            where: { projectId },
+            where: { projectId: access.project.id },
             orderBy: { createdAt: 'desc' },
             select: {
                 id: true,
@@ -1311,19 +1362,21 @@ export const getPortalProjectDocuments = async (req: ClientAuthRequest, res: Res
 export const downloadPortalDocument = async (req: ClientAuthRequest, res: Response) => {
     try {
         const { id } = req.params;
-        const clientId = req.clientId;
+        const actor = req.portalActor!;
 
-        const document = await prisma.document.findFirst({
-            where: {
-                id,
-                OR: [
-                    { clientId }, // Directly owned
-                    { project: { clientId } } // Part of project owned by client
-                ]
-            }
-        });
+        const document = await prisma.document.findFirst({ where: { id } });
 
         if (!document) {
+            return res.status(404).json({ error: 'Document not found or access denied' });
+        }
+
+        // Project document => actor ka project access; client-level document => client identity.
+        if (document.projectId) {
+            const access = await getProjectAccess(actor, document.projectId);
+            if (!access) {
+                return res.status(404).json({ error: 'Document not found or access denied' });
+            }
+        } else if (document.clientId !== actor.clientId) {
             return res.status(404).json({ error: 'Document not found or access denied' });
         }
 
@@ -1345,19 +1398,21 @@ export const downloadPortalDocument = async (req: ClientAuthRequest, res: Respon
 export const deleteDocument = async (req: ClientAuthRequest, res: Response) => {
     try {
         const { id } = req.params;
-        const clientId = req.clientId;
+        const actor = req.portalActor!;
 
-        const document = await prisma.document.findFirst({
-            where: {
-                id,
-                OR: [
-                    { clientId }, // Directly owned
-                    { project: { clientId } } // Part of project owned by client
-                ]
-            }
-        });
+        const document = await prisma.document.findFirst({ where: { id } });
 
         if (!document) {
+            return res.status(404).json({ error: 'Document not found or access denied' });
+        }
+
+        // Project document => actor ka project access; client-level document => client identity.
+        if (document.projectId) {
+            const access = await getProjectAccess(actor, document.projectId);
+            if (!access) {
+                return res.status(404).json({ error: 'Document not found or access denied' });
+            }
+        } else if (document.clientId !== actor.clientId) {
             return res.status(404).json({ error: 'Document not found or access denied' });
         }
 

@@ -6,6 +6,7 @@ import api from '@/lib/api';
 import PageHeader from '@/components/ui/PageHeader';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { FileText, Download, Filter, Search, ArrowRight } from 'lucide-react';
+import { formatCurrency, formatDate } from '@/lib/format';
 
 export default function PortalQuotations() {
     const [quotations, setQuotations] = useState<any[]>([]);
@@ -149,7 +150,7 @@ export default function PortalQuotations() {
                                             </div>
                                         </td>
                                         <td className="px-4 py-3 whitespace-nowrap text-xs font-bold text-slate-600">
-                                            {new Date(quote.quotationDate).toLocaleDateString()}
+                                            {formatDate(quote.quotationDate)}
                                         </td>
                                         <td className="px-4 py-3 whitespace-nowrap">
                                             <span className={`px-2 py-1 inline-flex text-[9px] font-black uppercase tracking-widest rounded-md border ${quote.status === 'accepted' ? 'bg-emerald-100 text-emerald-700 border-emerald-200' :
@@ -162,7 +163,7 @@ export default function PortalQuotations() {
                                         </td>
                                         <td className="px-4 py-3 whitespace-nowrap text-right">
                                             <div className="text-sm font-black text-slate-900 tracking-tight">
-                                                {new Intl.NumberFormat('en-US', { style: 'currency', currency: quote.currency || 'USD' }).format(Number(quote.total))}
+                                                {formatCurrency(quote.total, quote.currency || 'USD')}
                                             </div>
                                         </td>
                                         <td className="px-4 py-3 whitespace-nowrap text-right">

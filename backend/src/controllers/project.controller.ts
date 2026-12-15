@@ -1,4 +1,5 @@
 import { Response } from 'express';
+import Papa from 'papaparse';
 import { AuthRequest } from '../middleware/auth';
 import prisma from '../prisma/client';
 import { PermissionService } from '../services/permission.service';
@@ -7,6 +8,20 @@ import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import { StorageService } from '../services/storage.service';
 import { userIsPlatformAdmin } from '../utils/role-validation';
+
+/**
+ * P3b: unbounded lists ke liye additive `?limit` cap. Response shape array hi
+ * rehta hai (koi pagination meta nahi) taaki backward-compatible rahe.
+ */
+function parseListLimit(raw: unknown, fallback: number, max: number): number {
+    const parsed = parseInt(String(raw ?? ''), 10);
+    if (!Number.isFinite(parsed) || parsed <= 0) return fallback;
+    return Math.min(parsed, max);
+}
+
+function formatDateOnly(value?: Date | null): string {
+    return value ? value.toISOString().slice(0, 10) : '';
+}
 
 // Phase A (T4a): project sub-resources ke liye shared guards.
 // ProjectNote/Sprint/Epic/Milestone models me companyId nahi hota —
@@ -31,6 +46,22 @@ async function callerCanManageTeam(req: AuthRequest, projectId: string): Promise
     return !!member && (member.canManageTeam || member.role === 'manager' || member.role === 'admin');
 }
 
+// PM-1: project update/delete par basic permission kaafi nahi. Scope `all` nahi to
+// caller us project ka member (manager ya canManageTeam) hona chahiye.
+async function callerCanModifyProject(req: AuthRequest, projectId: string, action: 'update' | 'delete'): Promise<boolean> {
+    if (userIsPlatformAdmin(req.user)) return true;
+    const scope: any = PermissionService.getPermissionScope(req.user, 'Project', action);
+    if (scope?.all) return true;
+    let employeeId: string | undefined = (req.user as any)?.employee?.id;
+    if (!employeeId && req.user?.id) {
+        const emp = await prisma.employee.findUnique({ where: { userId: req.user.id }, select: { id: true } });
+        employeeId = emp?.id;
+    }
+    if (!employeeId) return false;
+    const member = await prisma.projectMember.findFirst({ where: { projectId, employeeId } });
+    return !!member && (member.canManageTeam || member.role === 'manager');
+}
+
 export const createProject = async (req: AuthRequest, res: Response) => {
     try {
         if (!PermissionService.hasBasicPermission(req.user, 'Project', 'create')) {
@@ -48,6 +79,17 @@ export const createProject = async (req: AuthRequest, res: Response) => {
 
         // Check if creator has an employee record
         const employee = await prisma.employee.findUnique({ where: { userId } });
+
+        // PM-1: clientId caller company ka hona chahiye (cross-tenant link band).
+        if (clientId) {
+            const client = await prisma.client.findFirst({
+                where: { id: clientId, companyId },
+                select: { id: true }
+            });
+            if (!client) {
+                return res.status(400).json({ error: 'Invalid client' });
+            }
+        }
 
         const projectData: any = {
             companyId,
@@ -138,12 +180,15 @@ export const getProjects = async (req: AuthRequest, res: Response) => {
             return res.status(403).json({ error: 'Access denied: No read rights for Project' });
         }
 
-        const { status, clientId, q } = req.query;
+        const { status, clientId, q, includeArchived } = req.query;
 
         // 1. Determine Scope
         const scope = PermissionService.getPermissionScope(req.user, 'Project', 'read');
 
         const where: any = { companyId };
+
+        // P3a item 5: soft-archived projects default me hidden, ?includeArchived=true par sab.
+        if (includeArchived !== 'true') where.archivedAt = null;
 
         // 2. Apply Scope Filter
         if (!scope.all) {
@@ -198,6 +243,38 @@ export const getProjects = async (req: AuthRequest, res: Response) => {
 };
 
 // --- 2. Get Project by ID (Standard Detail View) ---
+// PM-4: sirf in invoice statuses ka revenue project financials me ginta hai
+// (draft/cancelled kabhi nahi).
+const INVOICE_REVENUE_STATUSES = ['sent', 'paid', 'partial', 'overdue'];
+
+/**
+ * PM-4: approved timesheet hours x employee.hourlyRate.
+ * `Expense` model me projectId nahi hota, isliye project expenses ka yehi
+ * reliable source hai. Money integer paise me calculate hota hai (float drift band).
+ */
+async function getApprovedTimesheetCost(projectId: string, companyId: string): Promise<number> {
+    const groups = await prisma.timesheet.groupBy({
+        by: ['employeeId'],
+        where: { projectId, status: 'approved' },
+        _sum: { hours: true },
+    });
+    if (groups.length === 0) return 0;
+
+    const employees = await prisma.employee.findMany({
+        where: { id: { in: groups.map(g => g.employeeId) }, companyId },
+        select: { id: true, hourlyRate: true },
+    });
+    const rateById = new Map(employees.map(e => [e.id, e.hourlyRate]));
+
+    const costPaise = groups.reduce((sum, group) => {
+        const hours100 = Math.round(Number(group._sum?.hours || 0) * 100);
+        const rate100 = Math.round(Number(rateById.get(group.employeeId) ?? 0) * 100);
+        return sum + Math.round((hours100 * rate100) / 100);
+    }, 0);
+
+    return costPaise / 100;
+}
+
 export const getProjectById = async (req: AuthRequest, res: Response) => {
     try {
         const { id } = req.params;
@@ -278,10 +355,10 @@ export const getProjectById = async (req: AuthRequest, res: Response) => {
         }
 
         // 3. Bounded aggregates (pehle poore invoices/timesheets/milestone-tasks memory me load hote the)
-        const [invoiceAggregate, timesheetAggregate, milestoneTaskGroups, recentInvoices] = await Promise.all([
+        const [invoiceAggregate, timesheetAggregate, milestoneTaskGroups, recentInvoices, timesheetCost, estimateAggregate] = await Promise.all([
             canViewBudget
                 ? prisma.invoice.aggregate({
-                    where: { projectId: id },
+                    where: { projectId: id, status: { in: INVOICE_REVENUE_STATUSES } },
                     _sum: { total: true, paidAmount: true, subtotal: true, tax: true }
                 })
                 : Promise.resolve(null as any),
@@ -299,6 +376,14 @@ export const getProjectById = async (req: AuthRequest, res: Response) => {
                 select: { id: true, invoiceNumber: true, invoiceDate: true, total: true, paidAmount: true, status: true, subtotal: true, tax: true },
                 orderBy: { invoiceDate: 'desc' },
                 take: 5
+            }),
+            canViewBudget
+                ? getApprovedTimesheetCost(id, req.user!.companyId)
+                : Promise.resolve(0),
+            // P3a item 2: estimated hours total (aggregate, poore tasks load nahi).
+            prisma.task.aggregate({
+                where: { projectId: id },
+                _sum: { estimateHours: true }
             })
         ]);
 
@@ -318,7 +403,7 @@ export const getProjectById = async (req: AuthRequest, res: Response) => {
             const paidAmount = Number(invoiceAggregate?._sum?.paidAmount) || 0;
             const outstanding = revenue - paidAmount;
 
-            const expenses = Number(p.actualExpenses) || 0;
+            const expenses = timesheetCost;
             const netProfit = baseAmount - expenses; // Profit is usually calculated on base amount
             const margin = baseAmount > 0 ? (netProfit / baseAmount) * 100 : 0;
 
@@ -343,6 +428,7 @@ export const getProjectById = async (req: AuthRequest, res: Response) => {
                 paidAmount,
                 outstanding,
                 expenses,
+                expensesBreakdown: { timesheetCost },
                 netProfit,
                 margin: Math.round(margin * 100) / 100,
                 remainingBudget,
@@ -355,6 +441,7 @@ export const getProjectById = async (req: AuthRequest, res: Response) => {
                 baseAmount: 0,
                 taxAmount: 0,
                 expenses: 0,
+                expensesBreakdown: { timesheetCost: 0 },
                 netProfit: 0,
                 margin: 0,
                 remainingBudget: 0,
@@ -479,7 +566,9 @@ export const getProjectById = async (req: AuthRequest, res: Response) => {
             milestones: safeMilestones,
             budget: canViewBudget ? p.budget : 0,
             actualRevenue: canViewBudget ? p.actualRevenue : 0,
-            actualExpenses: canViewBudget ? p.actualExpenses : 0,
+            // Purana stale `Project.actualExpenses` column misleading tha; ab
+            // derived timesheet cost hi source of truth hai.
+            actualExpenses: canViewBudget ? timesheetCost : 0,
             stats: {
                 financials,
                 efficiency: {
@@ -487,6 +576,8 @@ export const getProjectById = async (req: AuthRequest, res: Response) => {
                     completedTasks,
                     completionRate: Math.round(taskCompletionRate),
                     totalLoggedHours: Math.round(totalLoggedHours * 100) / 100,
+                    loggedHours: Math.round(totalLoggedHours * 100) / 100,
+                    estimatedHours: Math.round((Number(estimateAggregate?._sum?.estimateHours) || 0) * 100) / 100,
                     status: efficiencyStatus,
                     statusDistribution,
                     priorityDistribution,
@@ -546,6 +637,11 @@ export const updateProject = async (req: AuthRequest, res: Response) => {
         });
         if (!existing) return res.status(404).json({ error: 'Project not found' });
 
+        // PM-1: scope/membership guard (owned-scope user koi bhi project edit nahi kar sakta).
+        if (!(await callerCanModifyProject(req, id, 'update'))) {
+            return res.status(403).json({ error: 'Access denied: You are not a manager of this project' });
+        }
+
         const project = await prisma.project.update({
             where: { id },
             data
@@ -554,6 +650,33 @@ export const updateProject = async (req: AuthRequest, res: Response) => {
     } catch (error: any) {
         console.error("Update Project Error:", error);
         res.status(500).json({ error: 'Failed to update project' });
+    }
+};
+
+/** P3a item 5: PATCH /api/projects/:id/archive {archived: boolean} */
+export const archiveProject = async (req: AuthRequest, res: Response) => {
+    try {
+        const { id } = req.params;
+        const { archived } = req.body || {};
+        if (typeof archived !== 'boolean') {
+            return res.status(400).json({ error: 'archived must be a boolean' });
+        }
+
+        const existing = await getProjectInCompany(id, req.user!.companyId);
+        if (!existing) return res.status(404).json({ error: 'Project not found' });
+
+        if (!(await callerCanModifyProject(req, id, 'update'))) {
+            return res.status(403).json({ error: 'Access denied: You are not a manager of this project' });
+        }
+
+        const project = await prisma.project.update({
+            where: { id },
+            data: { archivedAt: archived ? new Date() : null },
+        });
+        res.json(project);
+    } catch (error: any) {
+        console.error('Archive Project Error:', error);
+        res.status(500).json({ error: 'Failed to archive project' });
     }
 };
 
@@ -567,6 +690,12 @@ export const deleteProject = async (req: AuthRequest, res: Response) => {
             where: { id, companyId: req.user!.companyId }
         });
         if (!existing) return res.status(404).json({ error: 'Project not found' });
+
+        // PM-1: delete par bhi scope/membership guard.
+        if (!(await callerCanModifyProject(req, id, 'delete'))) {
+            return res.status(403).json({ error: 'Access denied: You are not a manager of this project' });
+        }
+
         await prisma.project.delete({ where: { id } });
         res.json({ message: 'Project deleted' });
     } catch (error: any) {
@@ -675,6 +804,164 @@ export const removeProjectMember = async (req: AuthRequest, res: Response) => {
     }
 };
 
+// --- Client Team Members (portal identities on a project) ---
+
+const CLIENT_MEMBER_ROLES = ['manager', 'member', 'viewer'];
+const CLIENT_MEMBER_FLAGS = [
+    'canManageTasks',
+    'canReviewMilestones',
+    'canUploadDocuments',
+    'canComment',
+    'canViewBudget',
+] as const;
+
+function parseClientMemberFlags(body: any): { data: Record<string, boolean>; error?: string } {
+    const data: Record<string, boolean> = {};
+    for (const flag of CLIENT_MEMBER_FLAGS) {
+        const value = body?.[flag];
+        if (value === undefined) continue;
+        if (typeof value !== 'boolean') return { data, error: `${flag} must be a boolean` };
+        data[flag] = value;
+    }
+    return { data };
+}
+
+export const getProjectClientMembers = async (req: AuthRequest, res: Response) => {
+    try {
+        const { id } = req.params;
+        const project = await getProjectInCompany(id, req.user!.companyId);
+        if (!project) return res.status(404).json({ error: 'Project not found' });
+
+        const members = await prisma.projectClientMember.findMany({
+            where: { projectId: id },
+            include: { clientTeamMember: { select: { id: true, name: true, email: true, status: true } } },
+            orderBy: { joinedAt: 'desc' }
+        });
+        res.json(members);
+    } catch (error) {
+        console.error('Get project client members error:', error);
+        res.status(500).json({ error: 'Failed to get client team members' });
+    }
+};
+
+export const addProjectClientMember = async (req: AuthRequest, res: Response) => {
+    try {
+        const { id } = req.params;
+        const { clientTeamMemberId, role } = req.body || {};
+
+        const project = await getProjectInCompany(id, req.user!.companyId);
+        if (!project) return res.status(404).json({ error: 'Project not found' });
+
+        if (!(await callerCanManageTeam(req, id))) {
+            return res.status(403).json({ error: 'Access denied: Only project managers can manage team members' });
+        }
+
+        if (!clientTeamMemberId || typeof clientTeamMemberId !== 'string') {
+            return res.status(400).json({ error: 'clientTeamMemberId is required' });
+        }
+        if (role !== undefined && !CLIENT_MEMBER_ROLES.includes(role)) {
+            return res.status(400).json({ error: 'Invalid role' });
+        }
+        if (!project.clientId) {
+            return res.status(400).json({ error: 'Project has no client to attach team members to' });
+        }
+
+        // Member usi client ka hona chahiye jiska ye project hai (warna cross-client leak).
+        const member = await prisma.clientTeamMember.findFirst({
+            where: {
+                id: clientTeamMemberId,
+                companyId: req.user!.companyId,
+                clientId: project.clientId,
+            }
+        });
+        if (!member) {
+            return res.status(400).json({ error: "Client team member does not belong to this project's client" });
+        }
+
+        const { data: flags, error: flagError } = parseClientMemberFlags(req.body);
+        if (flagError) return res.status(400).json({ error: flagError });
+
+        const created = await prisma.projectClientMember.create({
+            data: {
+                projectId: id,
+                clientTeamMemberId,
+                role: role || 'member',
+                ...flags,
+            }
+        });
+        res.status(201).json(created);
+    } catch (error: any) {
+        console.error('Add project client member error:', error);
+        if (error?.code === 'P2002') {
+            return res.status(409).json({ error: 'Member already exists in this project.' });
+        }
+        res.status(500).json({ error: 'Failed to add client team member to project.' });
+    }
+};
+
+export const updateProjectClientMember = async (req: AuthRequest, res: Response) => {
+    try {
+        const { id, memberId } = req.params;
+        const { role } = req.body || {};
+
+        const project = await getProjectInCompany(id, req.user!.companyId);
+        if (!project) return res.status(404).json({ error: 'Project not found' });
+
+        if (!(await callerCanManageTeam(req, id))) {
+            return res.status(403).json({ error: 'Access denied: Only project managers can manage team members' });
+        }
+
+        const existing = await prisma.projectClientMember.findFirst({ where: { id: memberId, projectId: id } });
+        if (!existing) return res.status(404).json({ error: 'Client team member not found' });
+
+        const data: any = {};
+        if (role !== undefined) {
+            if (!CLIENT_MEMBER_ROLES.includes(role)) {
+                return res.status(400).json({ error: 'Invalid role' });
+            }
+            data.role = role;
+        }
+        const { data: flags, error: flagError } = parseClientMemberFlags(req.body);
+        if (flagError) return res.status(400).json({ error: flagError });
+        Object.assign(data, flags);
+
+        if (Object.keys(data).length === 0) {
+            return res.status(400).json({ error: 'No fields to update' });
+        }
+
+        const updated = await prisma.projectClientMember.update({
+            where: { id: memberId },
+            data,
+        });
+        res.json(updated);
+    } catch (error) {
+        console.error('Update project client member error:', error);
+        res.status(500).json({ error: 'Failed to update client team member' });
+    }
+};
+
+export const removeProjectClientMember = async (req: AuthRequest, res: Response) => {
+    try {
+        const { id, memberId } = req.params;
+
+        const project = await getProjectInCompany(id, req.user!.companyId);
+        if (!project) return res.status(404).json({ error: 'Project not found' });
+
+        if (!(await callerCanManageTeam(req, id))) {
+            return res.status(403).json({ error: 'Access denied: Only project managers can manage team members' });
+        }
+
+        const existing = await prisma.projectClientMember.findFirst({ where: { id: memberId, projectId: id } });
+        if (!existing) return res.status(404).json({ error: 'Client team member not found' });
+
+        await prisma.projectClientMember.delete({ where: { id: memberId } });
+        res.json({ message: 'Client team member removed' });
+    } catch (error) {
+        console.error('Remove project client member error:', error);
+        res.status(500).json({ error: 'Failed to remove client team member' });
+    }
+};
+
 export const createMilestone = async (req: AuthRequest, res: Response) => {
     try {
         const { id } = req.params; // projectId
@@ -700,6 +987,103 @@ export const createMilestone = async (req: AuthRequest, res: Response) => {
     }
 };
 
+/**
+ * PM-4 item 6: milestone ko invoice me bill karo.
+ * - Project company scope + milestone ka project match zaroori (warna 404).
+ * - Already billed => 409; client/amount missing => 400.
+ * - Invoice draft banta hai (InvoiceService ka default; ledger sirf send par post
+ *   hota hai), phir milestone se link hota hai. Link claim conditional update se
+ *   race-safe hai; link fail ho to invoice cleanup hota hai.
+ */
+export const billMilestone = async (req: AuthRequest, res: Response) => {
+    try {
+        const { id, milestoneId } = req.params;
+        const companyId = req.user!.companyId;
+
+        const project = await getProjectInCompany(id, companyId);
+        if (!project) return res.status(404).json({ error: 'Project not found' });
+
+        // PM-4: company scope ke baad caller ka project-level modify right bhi zaroori
+        // (owned scope se kisi bhi project ka milestone bill na ho sake).
+        if (!(await callerCanModifyProject(req, id, 'update'))) {
+            return res.status(403).json({ error: 'Access denied: You do not have permission to bill this project' });
+        }
+
+        const milestone = await prisma.milestone.findFirst({ where: { id: milestoneId, projectId: id } });
+        if (!milestone) return res.status(404).json({ error: 'Milestone not found' });
+        if (milestone.invoiceId) return res.status(409).json({ error: 'Milestone already billed' });
+        if (!project.clientId) return res.status(400).json({ error: 'Project has no client to bill' });
+
+        const amount = Number(milestone.amount);
+        if (!Number.isFinite(amount) || amount <= 0) {
+            return res.status(400).json({ error: 'Milestone has no billable amount' });
+        }
+
+        const { InvoiceService } = await import('../services/invoice.service');
+        const invoice = await InvoiceService.createInvoice({
+            companyId,
+            clientId: project.clientId,
+            projectId: project.id,
+            invoiceDate: new Date(),
+            dueDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+            items: [{
+                description: milestone.title,
+                quantity: 1,
+                rate: amount,
+                taxRateIds: [],
+                discount: 0,
+            }],
+            currency: milestone.currency || project.currency || 'INR',
+            type: 'invoice',
+            notes: `Milestone billing: ${milestone.title}`,
+        });
+
+        // Race-safe: concurrent bill me sirf ek request link kar sakti hai.
+        const linked = await prisma.milestone.updateMany({
+            where: { id: milestoneId, invoiceId: null },
+            data: { invoiceId: invoice.id },
+        });
+        if (linked.count === 0) {
+            await InvoiceService.deleteInvoice(invoice.id, companyId)
+                .catch((err: any) => console.error('Orphan milestone invoice cleanup failed:', err));
+            return res.status(409).json({ error: 'Milestone already billed' });
+        }
+
+        res.status(201).json(invoice);
+    } catch (error: any) {
+        console.error('Bill Milestone Error:', error);
+        const status = error?.statusCode || 500;
+        res.status(status).json({ error: status === 500 ? 'Failed to bill milestone' : error.message });
+    }
+};
+
+/**
+ * Wave 3A: project ke tasks/milestones ko Outlook Calendar se sync karo.
+ * Company scope + caller ka project modify right zaroori; Graph connected na ho
+ * to 400 clean message, warna sync summary.
+ */
+export const syncProjectCalendarEvents = async (req: AuthRequest, res: Response) => {
+    try {
+        const { id } = req.params;
+        const companyId = req.user!.companyId;
+
+        const project = await getProjectInCompany(id, companyId);
+        if (!project) return res.status(404).json({ error: 'Project not found' });
+
+        if (!(await callerCanModifyProject(req, id, 'update'))) {
+            return res.status(403).json({ error: 'Access denied: You do not have permission to sync this project calendar' });
+        }
+
+        const { syncProjectCalendar } = await import('../services/calendar.service');
+        const summary = await syncProjectCalendar(id, companyId);
+        res.json(summary);
+    } catch (error: any) {
+        console.error('Project calendar sync error:', error);
+        const status = typeof error?.status === 'number' ? error.status : 500;
+        res.status(status).json({ error: status === 500 ? 'Failed to sync project calendar' : error.message });
+    }
+};
+
 // --- Project Notes (Wiki) ---
 
 export const getProjectNotes = async (req: AuthRequest, res: Response) => {
@@ -714,6 +1098,7 @@ export const getProjectNotes = async (req: AuthRequest, res: Response) => {
         const notes = await prisma.projectNote.findMany({
             where: { projectId: id },
             orderBy: { updatedAt: 'desc' },
+            take: parseListLimit(req.query.limit, 200, 500),
             include: { creator: { select: { firstName: true, lastName: true } } }
         });
         res.json(notes);
@@ -814,6 +1199,7 @@ export const getProjectDocuments = async (req: AuthRequest, res: Response) => {
         const documents = await prisma.document.findMany({
             where: { projectId: id },
             orderBy: { createdAt: 'desc' },
+            take: parseListLimit(req.query.limit, 200, 500),
             include: { employee: { select: { firstName: true, lastName: true } } }
         });
         res.json(documents);
@@ -892,6 +1278,7 @@ export const getSprints = async (req: AuthRequest, res: Response) => {
         const sprints = await prisma.sprint.findMany({
             where: { projectId: id },
             orderBy: { createdAt: 'desc' },
+            take: parseListLimit(req.query.limit, 200, 500),
             include: {
                 _count: { select: { tasks: true } }
             }
@@ -994,6 +1381,7 @@ export const getEpics = async (req: AuthRequest, res: Response) => {
         const epics = await prisma.epic.findMany({
             where: { projectId: id },
             orderBy: { createdAt: 'desc' },
+            take: parseListLimit(req.query.limit, 200, 500),
             include: {
                 _count: { select: { tasks: true } }
             }
@@ -1074,6 +1462,212 @@ export const deleteEpic = async (req: AuthRequest, res: Response) => {
         res.json({ message: 'Epic deleted' });
     } catch (error) {
         res.status(500).json({ error: 'Failed to delete epic' });
+    }
+};
+
+// --- Sprint Metrics (P3b: velocity / burndown / capacity) ---
+
+export const getSprintMetrics = async (req: AuthRequest, res: Response) => {
+    try {
+        const { id, sprintId } = req.params;
+        if (!(await getProjectInCompany(id, req.user!.companyId))) {
+            return res.status(404).json({ error: 'Project not found' });
+        }
+        const sprint = await prisma.sprint.findFirst({ where: { id: sprintId, projectId: id } });
+        if (!sprint) return res.status(404).json({ error: 'Sprint not found' });
+
+        const tasks = await prisma.task.findMany({
+            where: { sprintId },
+            select: { id: true, status: true, storyPoints: true, updatedAt: true },
+        });
+
+        const pointsOf = (task: { storyPoints: number | null }) =>
+            typeof task.storyPoints === 'number' && task.storyPoints > 0 ? task.storyPoints : 0;
+        const totalPoints = tasks.reduce((sum, task) => sum + pointsOf(task), 0);
+        const doneTasks = tasks.filter(task => task.status === 'done');
+        const completedPoints = doneTasks.reduce((sum, task) => sum + pointsOf(task), 0);
+
+        // Done date: TaskHistory (status -> done, earliest) se; history na ho to updatedAt fallback.
+        const doneAt = new Map<string, Date>();
+        if (doneTasks.length > 0) {
+            const history = await prisma.taskHistory.findMany({
+                where: { taskId: { in: doneTasks.map(task => task.id) }, field: 'status', newValue: 'done' },
+                select: { taskId: true, createdAt: true },
+                orderBy: { createdAt: 'asc' },
+            });
+            for (const entry of history) {
+                if (!doneAt.has(entry.taskId)) doneAt.set(entry.taskId, entry.createdAt);
+            }
+        }
+        for (const task of doneTasks) {
+            if (!doneAt.has(task.id)) doneAt.set(task.id, task.updatedAt);
+        }
+
+        // Approximate burndown: sprint start se aaj tak, har din
+        // remaining = total points - us din tak done hue tasks ke points.
+        const burndown: { date: string; remainingPoints: number }[] = [];
+        const start = sprint.startDate ?? sprint.createdAt;
+        const now = new Date();
+        const cursor = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate()));
+        const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+        let guard = 0;
+        while (cursor <= today && guard++ < 400) {
+            const endOfDay = new Date(cursor.getTime() + 24 * 60 * 60 * 1000 - 1);
+            const completedByDay = doneTasks.reduce((sum, task) => {
+                const at = doneAt.get(task.id);
+                return at && at <= endOfDay ? sum + pointsOf(task) : sum;
+            }, 0);
+            burndown.push({ date: cursor.toISOString().slice(0, 10), remainingPoints: totalPoints - completedByDay });
+            cursor.setUTCDate(cursor.getUTCDate() + 1);
+        }
+
+        res.json({
+            capacityPoints: totalPoints,
+            completedPoints,
+            velocity: completedPoints,
+            burndown,
+            approximate: true, // dates TaskHistory/updatedAt se approximate hain
+        });
+    } catch (error) {
+        res.status(500).json({ error: 'Failed to fetch sprint metrics' });
+    }
+};
+
+// --- Workload (P3b: per-assignee open load + approved logged hours) ---
+
+export const getProjectWorkload = async (req: AuthRequest, res: Response) => {
+    try {
+        const { id } = req.params;
+        if (!(await getProjectInCompany(id, req.user!.companyId))) {
+            return res.status(404).json({ error: 'Project not found' });
+        }
+
+        const tasks = await prisma.task.findMany({
+            where: { projectId: id },
+            select: {
+                id: true, status: true, storyPoints: true,
+                assignedToId: true, assignees: { select: { userId: true } },
+            },
+        });
+
+        const workload = new Map<string, { userId: string; name: string; openTasks: number; openPoints: number; loggedHours: number }>();
+        for (const task of tasks) {
+            // Multi-assignee aware: legacy assignedToId + TaskAssignee join ka union, per task dedupe.
+            const userIds = new Set<string>();
+            if (task.assignedToId) userIds.add(task.assignedToId);
+            for (const assignee of task.assignees) userIds.add(assignee.userId);
+            const isOpen = task.status !== 'done';
+            for (const userId of userIds) {
+                let entry = workload.get(userId);
+                if (!entry) {
+                    entry = { userId, name: '', openTasks: 0, openPoints: 0, loggedHours: 0 };
+                    workload.set(userId, entry);
+                }
+                if (isOpen) {
+                    entry.openTasks += 1;
+                    entry.openPoints += task.storyPoints ?? 0;
+                }
+            }
+        }
+
+        const userIds = Array.from(workload.keys());
+        const users = userIds.length > 0
+            ? await prisma.user.findMany({
+                where: { id: { in: userIds }, companyId: req.user!.companyId },
+                select: { id: true, firstName: true, lastName: true },
+            })
+            : [];
+        const nameById = new Map(users.map(user => [user.id, `${user.firstName} ${user.lastName}`.trim()]));
+
+        // loggedHours: sirf approved timesheets, employee -> user mapping ke through.
+        const grouped = await prisma.timesheet.groupBy({
+            by: ['employeeId'],
+            where: { projectId: id, status: 'approved', companyId: req.user!.companyId },
+            _sum: { hours: true },
+        });
+        if (grouped.length > 0) {
+            const employees = await prisma.employee.findMany({
+                where: { id: { in: grouped.map(group => group.employeeId) } },
+                select: { id: true, userId: true },
+            });
+            const userIdByEmployee = new Map(employees.map(employee => [employee.id, employee.userId]));
+            for (const group of grouped) {
+                const userId = userIdByEmployee.get(group.employeeId);
+                if (!userId) continue;
+                const entry = workload.get(userId);
+                if (entry) entry.loggedHours += Number(group._sum?.hours ?? 0);
+            }
+        }
+
+        const result = Array.from(workload.values())
+            .filter(entry => nameById.has(entry.userId)) // sirf caller company ke users
+            .map(entry => ({
+                ...entry,
+                name: nameById.get(entry.userId) || '',
+                loggedHours: Math.round(entry.loggedHours * 100) / 100,
+            }))
+            .sort((a, b) => b.openPoints - a.openPoints || a.name.localeCompare(b.name));
+
+        res.json(result);
+    } catch (error) {
+        res.status(500).json({ error: 'Failed to fetch workload' });
+    }
+};
+
+// --- Portfolio CSV Export (P3b) ---
+
+export const exportProjectsCsv = async (req: AuthRequest, res: Response) => {
+    try {
+        if (!PermissionService.hasBasicPermission(req.user, 'Project', 'read')) {
+            return res.status(403).json({ error: 'Access denied: No read rights for Project' });
+        }
+
+        // getProjects ke same scope rules: non-all scope sirf membership wale projects.
+        const scope: any = PermissionService.getPermissionScope(req.user, 'Project', 'read');
+        const where: any = { companyId: req.user!.companyId };
+        let canList = true;
+        if (!scope.all) {
+            const employee = await prisma.employee.findUnique({ where: { userId: req.user!.id }, select: { id: true } });
+            if (!employee) {
+                canList = false;
+            } else {
+                where.members = { some: { employeeId: employee.id } };
+            }
+        }
+
+        const projects = canList
+            ? await prisma.project.findMany({
+                where,
+                take: 5000,
+                orderBy: { updatedAt: 'desc' },
+                include: {
+                    client: { select: { name: true } },
+                    _count: { select: { tasks: true, members: true } },
+                },
+            })
+            : [];
+
+        const columns = ['id', 'name', 'client', 'status', 'priority', 'startDate', 'endDate', 'currency', 'members', 'tasks'];
+        const rows = projects.map(project => ({
+            id: project.id,
+            name: project.name,
+            client: project.client?.name ?? '',
+            status: project.status,
+            priority: project.priority,
+            startDate: formatDateOnly(project.startDate),
+            endDate: formatDateOnly(project.endDate),
+            currency: project.currency,
+            members: project._count?.members ?? 0,
+            tasks: project._count?.tasks ?? 0,
+        }));
+        const csv = rows.length > 0 ? Papa.unparse(rows, { columns }) : columns.join(',') + '\n';
+
+        res.setHeader('Content-Type', 'text/csv');
+        res.setHeader('Content-Disposition', 'attachment; filename=projects_export.csv');
+        return res.send(csv);
+    } catch (error) {
+        console.error('Export projects error:', error);
+        res.status(500).json({ error: 'Failed to export projects' });
     }
 };
 

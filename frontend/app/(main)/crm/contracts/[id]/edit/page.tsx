@@ -25,6 +25,7 @@ export default function EditContractPage({ params }: { params: { id: string } })
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [clients, setClients] = useState<any[]>([]);
+    const [projects, setProjects] = useState<any[]>([]);
 
     // Dialog State
     const [confirmDialog, setConfirmDialog] = useState<{
@@ -68,14 +69,16 @@ export default function EditContractPage({ params }: { params: { id: string } })
 
     const fetchInitialData = async () => {
         try {
-            const [companyRes, clientsRes, contractRes] = await Promise.all([
+            const [companyRes, clientsRes, contractRes, projectsRes] = await Promise.all([
                 api.get('/company'),
                 api.get('/clients?limit=100'),
-                api.get(`/contracts/${params.id}`)
+                api.get(`/contracts/${params.id}`),
+                api.get('/projects')
             ]);
 
             setCompanyData(companyRes.data.company);
             setClients(clientsRes.data.clients || []);
+            setProjects(projectsRes.data || []);
 
             const c = contractRes.data;
             setTitle(c.title);
@@ -189,6 +192,10 @@ export default function EditContractPage({ params }: { params: { id: string } })
     const handleClientChange = (id: string) => {
         setClientId(id);
         const selectedClient = clients.find(c => c.id === id);
+
+        // Project selector client-wise filtered hai; purana mismatched project clear karo.
+        const selectedProject = projects.find(p => p.id === projectId);
+        if (selectedProject && selectedProject.clientId !== id) setProjectId('');
 
         if (selectedClient && baseContent.includes('[')) {
             const newContent = processVariables(baseContent, selectedClient);
@@ -485,14 +492,20 @@ export default function EditContractPage({ params }: { params: { id: string } })
                             />
                         </div>
                         <div className="md:col-span-6 lg:col-span-4 ent-form-group">
-                            <label className="ent-label">Internal Project Link</label>
-                            <input
-                                type="text"
+                            <label className="ent-label">Linked Project <span className="text-slate-300 font-bold">(Optional)</span></label>
+                            <select
                                 value={projectId}
                                 onChange={(e) => setProjectId(e.target.value)}
-                                className="ent-input font-mono text-[10px]"
-                                placeholder="Paste Project ID (Optional)"
-                            />
+                                className="ent-input"
+                            >
+                                <option value="">-- No Project --</option>
+                                {projects
+                                    .filter(p => !clientId || p.clientId === clientId)
+                                    .map(p => (
+                                        <option key={p.id} value={p.id}>{p.name}</option>
+                                    ))}
+                            </select>
+                            <p className="text-[9px] text-slate-400 font-bold mt-1">Contract project ke overview me dikhega.</p>
                         </div>
                     </div>
 

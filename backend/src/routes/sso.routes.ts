@@ -6,7 +6,11 @@ import {
   saveSamlConfig,
   getSamlConfig,
   triggerSamlLogin,
-  handleSamlCallback
+  handleSamlCallback,
+  startMicrosoftLogin,
+  handleMicrosoftCallback,
+  getMicrosoftSsoConfig,
+  saveMicrosoftSsoConfig
 } from '../controllers/sso.controller';
 
 const router = Router();
@@ -22,5 +26,11 @@ router.get('/saml/config', authenticate, checkPermission('Company', 'read'), get
 // SAML SSO Login Lifecycle
 router.get('/saml/login', triggerSamlLogin);
 router.post('/saml/callback', handleSamlCallback);
+
+// Microsoft OAuth SSO (login public, config authenticated)
+router.get('/microsoft', startMicrosoftLogin);
+router.get('/microsoft/callback', handleMicrosoftCallback);
+router.get('/microsoft/config', authenticate, checkPermission('Company', 'read'), getMicrosoftSsoConfig);
+router.post('/microsoft/config', authenticate, checkPermission('Company', 'update'), saveMicrosoftSsoConfig);
 
 export default router;

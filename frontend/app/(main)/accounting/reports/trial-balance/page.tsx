@@ -4,9 +4,11 @@ import { useState, useEffect } from 'react';
 import { accountingApi, LedgerAccount, downloadCsv } from '@/lib/api/accounting';
 import { Scale, Download, ShieldCheck, Activity, Landmark, ArrowRightLeft, RefreshCw, FileSpreadsheet } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
+import { useCurrency } from '@/context/CurrencyContext';
 
 export default function TrialBalancePage() {
     const toast = useToast();
+    const { formatCurrency } = useCurrency();
     const [accounts, setAccounts] = useState<LedgerAccount[]>([]);
     const [isLoading, setIsLoading] = useState(true);
 
@@ -140,7 +142,7 @@ export default function TrialBalancePage() {
                     <div>
                         <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1">Cumulative Debits</p>
                         <h2 className="text-xl font-black font-mono text-gray-900 group-hover:text-primary-600 transition-colors">
-                            {totalDebit.toLocaleString('en-IN', { style: 'currency', currency: 'INR' })}
+                            {formatCurrency(totalDebit)}
                         </h2>
                     </div>
                     <div className="p-3 bg-slate-50 rounded-full text-slate-400 group-hover:bg-primary-50 group-hover:text-primary-600 transition-all">
@@ -152,7 +154,7 @@ export default function TrialBalancePage() {
                     <div>
                         <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1">Cumulative Credits</p>
                         <h2 className="text-xl font-black font-mono text-gray-900 group-hover:text-primary-600 transition-colors">
-                            {totalCredit.toLocaleString('en-IN', { style: 'currency', currency: 'INR' })}
+                            {formatCurrency(totalCredit)}
                         </h2>
                     </div>
                     <div className="p-3 bg-slate-50 rounded-full text-slate-400 group-hover:bg-primary-50 group-hover:text-primary-600 transition-all">
@@ -239,10 +241,10 @@ export default function TrialBalancePage() {
                                                 </div>
                                             </td>
                                             <td className="py-4 px-6 text-right font-mono font-black text-slate-900 text-xs">
-                                                {debit > 0 ? debit.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : <span className="text-slate-200">0.00</span>}
+                                                {debit > 0 ? formatCurrency(debit) : <span className="text-slate-200">0.00</span>}
                                             </td>
                                             <td className="py-4 px-6 text-right font-mono font-black text-slate-900 text-xs">
-                                                {credit > 0 ? credit.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : <span className="text-slate-200">0.00</span>}
+                                                {credit > 0 ? formatCurrency(credit) : <span className="text-slate-200">0.00</span>}
                                             </td>
                                         </tr>
                                     );
@@ -253,10 +255,10 @@ export default function TrialBalancePage() {
                             <tr>
                                 <td colSpan={2} className="px-6 py-5 text-right text-[10px] uppercase tracking-[0.25em] opacity-60">Consolidated Totals</td>
                                 <td className="px-6 py-5 text-right font-mono text-sm tracking-tighter decoration-double underline decoration-primary-400 underline-offset-4">
-                                    {totalDebit.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                    {formatCurrency(totalDebit)}
                                 </td>
                                 <td className="px-6 py-5 text-right font-mono text-sm tracking-tighter decoration-double underline decoration-primary-400 underline-offset-4">
-                                    {totalCredit.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                    {formatCurrency(totalCredit)}
                                 </td>
                             </tr>
                         </tfoot>
@@ -287,7 +289,3 @@ export default function TrialBalancePage() {
         </div>
     );
 }
-
-const formatCurrency = (val: number) => {
-    return val.toLocaleString('en-IN', { style: 'currency', currency: 'INR' });
-};

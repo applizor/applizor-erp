@@ -5,8 +5,7 @@ import Link from 'next/link';
 import api from '@/lib/api';
 import {
     Plus, LayoutGrid, List, Filter, Search, Briefcase, Clock,
-    CheckCircle2, AlertTriangle, ArrowUpRight, Calendar, Users,
-    MoreHorizontal, ChevronRight, BarChart3
+    CheckCircle2, AlertTriangle, Users, ChevronRight
 } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
@@ -52,16 +51,25 @@ export default function ProjectsPage() {
         });
     }, [projects, search, statusFilter]);
 
-    // Metrics
+    // Metrics — everything below is computed from the projects the API returned.
+    // No hardcoded trend percentages or progress bars: `/projects` does not
+    // include task completion data, so any "Avg. Progress" here would be invented.
     const metrics = useMemo(() => {
         const total = projects.length;
         const active = projects.filter(p => p.status === 'active').length;
         const completed = projects.filter(p => p.status === 'completed').length;
+        const planning = projects.filter(p => p.status === 'planning').length;
         const delayed = projects.filter(p => {
             if (!p.endDate || p.status === 'completed') return false;
             return new Date(p.endDate) < new Date();
         }).length;
-        return { total, active, completed, delayed };
+        const onSchedule = projects.filter(p => {
+            if (p.status !== 'active') return false;
+            if (!p.endDate) return true;
+            return new Date(p.endDate) >= new Date();
+        }).length;
+        const completedPercent = total > 0 ? Math.round((completed / total) * 100) : 0;
+        return { total, active, completed, planning, delayed, onSchedule, completedPercent };
     }, [projects]);
 
     const getStatusColor = (status: string) => {
@@ -73,13 +81,6 @@ export default function ProjectsPage() {
             case 'cancelled': return 'bg-rose-50 text-rose-700 border-rose-200';
             default: return 'bg-slate-50 text-slate-600 border-slate-200';
         }
-    };
-
-    const getProgressColor = (percent: number) => {
-        if (percent >= 100) return 'bg-emerald-500';
-        if (percent >= 75) return 'bg-blue-500';
-        if (percent >= 50) return 'bg-amber-500';
-        return 'bg-slate-400';
     };
 
     if (user && !can('Project', 'read')) {
@@ -121,21 +122,21 @@ export default function ProjectsPage() {
                 )}
             </div>
 
-            {/* Metric Cards */}
+            {/* Metric Cards — values derived from the loaded projects */}
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                 <MetricCard
                     label="Active Projects"
                     value={metrics.active}
                     icon={<Briefcase size={18} />}
-                    trend="+2 this month"
+                    detail={`${metrics.planning} in planning · ${metrics.total} total`}
                     color="text-emerald-600"
                     bgColor="bg-emerald-50"
                 />
                 <MetricCard
                     label="On Schedule"
-                    value={metrics.active - metrics.delayed}
+                    value={metrics.onSchedule}
                     icon={<CheckCircle2 size={18} />}
-                    trend="94% Compliance"
+                    detail="Active with end date not passed"
                     color="text-blue-600"
                     bgColor="bg-blue-50"
                 />
@@ -143,15 +144,15 @@ export default function ProjectsPage() {
                     label="Delayed"
                     value={metrics.delayed}
                     icon={<AlertTriangle size={18} />}
-                    trend="Action Required"
+                    detail="Past end date, not completed"
                     color="text-rose-600"
                     bgColor="bg-rose-50"
                 />
                 <MetricCard
-                    label="Avg. Progress"
-                    value="0%"
-                    icon={<BarChart3 size={18} />}
-                    trend="Across all projects"
+                    label="Completed"
+                    value={metrics.completed}
+                    icon={<CheckCircle2 size={18} />}
+                    detail={`${metrics.completedPercent}% of ${metrics.total} projects`}
                     color="text-slate-600"
                     bgColor="bg-slate-50"
                 />
@@ -235,7 +236,6 @@ export default function ProjectsPage() {
                                             <th className="px-6 py-4 text-[9px] font-black text-slate-500 uppercase tracking-widest text-center">Status</th>
                                             <th className="px-6 py-4 text-[9px] font-black text-slate-500 uppercase tracking-widest text-center">Timeline</th>
                                             <th className="px-6 py-4 text-[9px] font-black text-slate-500 uppercase tracking-widest text-center">Team</th>
-                                            <th className="px-6 py-4 text-[9px] font-black text-slate-500 uppercase tracking-widest text-right">Progress</th>
                                             <th className="px-6 py-4 text-[9px] font-black text-slate-500 uppercase tracking-widest"></th>
                                         </tr>
                                     </thead>
@@ -275,30 +275,12 @@ export default function ProjectsPage() {
                                                     </div>
                                                 </td>
                                                 <td className="px-6 py-4 text-center">
-                                                    <div className="flex items-center justify-center -space-x-2">
-                                                        {[...Array(Math.min(3, project._count?.members || 0))].map((_, i) => (
-                                                            <div key={i} className="w-7 h-7 rounded-full bg-slate-200 border-2 border-white flex items-center justify-center text-[9px] font-bold text-slate-500">
-                                                                <Users size={12} />
-                                                            </div>
-                                                        ))}
-                                                        {(project._count?.members || 0) > 3 && (
-                                                            <div className="w-7 h-7 rounded-full bg-slate-100 border-2 border-white flex items-center justify-center text-[9px] font-bold text-slate-500">
-                                                                +{project._count.members - 3}
-                                                            </div>
-                                                        )}
-                                                        {(project._count?.members || 0) === 0 && (
-                                                            <span className="text-[10px] text-slate-400 italic">No members</span>
-                                                        )}
-                                                    </div>
-                                                </td>
-                                                <td className="px-6 py-4 text-right">
-                                                    <div className="w-24 ml-auto">
-                                                        <div className="flex justify-end mb-1">
-                                                            <span className="text-xs font-bold text-slate-700">0%</span>
-                                                        </div>
-                                                        <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                                                            <div className="h-full bg-slate-400 w-[0%]" />
-                                                        </div>
+                                                    <div className="inline-flex items-center gap-1.5 text-[10px] font-bold text-slate-500">
+                                                        <Users size={12} className="text-slate-400" />
+                                                        {project._count?.members || 0}
+                                                        <span className="uppercase tracking-wide">
+                                                            {(project._count?.members || 0) === 1 ? 'member' : 'members'}
+                                                        </span>
                                                     </div>
                                                 </td>
                                                 <td className="px-6 py-4 text-right">
@@ -371,15 +353,13 @@ export default function ProjectsPage() {
     );
 }
 
-function MetricCard({ label, value, icon, trend, color, bgColor }: any) {
+function MetricCard({ label, value, icon, detail, color, bgColor }: any) {
     return (
         <div className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm flex items-start justify-between group hover:border-slate-300 transition-colors">
             <div>
                 <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{label}</p>
                 <h2 className="text-2xl font-black text-slate-900 mt-1">{value}</h2>
-                <p className={`text-[10px] font-bold mt-2 ${color} flex items-center gap-1`}>
-                    <ArrowUpRight size={10} strokeWidth={3} /> {trend}
-                </p>
+                <p className={`text-[10px] font-bold mt-2 ${color}`}>{detail}</p>
             </div>
             <div className={`p-2.5 rounded-lg ${bgColor} ${color} group-hover:scale-110 transition-transform`}>
                 {icon}

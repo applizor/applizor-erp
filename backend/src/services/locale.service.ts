@@ -1,3 +1,5 @@
+import prisma from '../prisma/client';
+
 export interface LocaleConfig {
   code: string;
   label: string;
@@ -101,6 +103,45 @@ const LOCALE_MAP: Record<string, LocaleConfig> = {
 };
 
 export const SUPPORTED_LOCALES = Object.keys(LOCALE_MAP);
+
+// ── Country → company defaults ─────────────────────────────────────────────
+// Multi-country (MC-3): country code se timezone + locale. Currency asal me
+// Country.currency relation se aati hai (controller use fetch karta hai).
+export interface CountryCompanyDefaults {
+  currency: string;
+  timezone: string;
+  locale: string;
+}
+
+const COUNTRY_LOCALE_MAP: Record<string, { timezone: string; locale: string }> = {
+  IN: { timezone: 'Asia/Kolkata', locale: 'en-IN' },
+  US: { timezone: 'America/New_York', locale: 'en-US' },
+  GB: { timezone: 'Europe/London', locale: 'en-GB' },
+  AE: { timezone: 'Asia/Dubai', locale: 'en-AE' },
+  SG: { timezone: 'Asia/Singapore', locale: 'en-SG' },
+};
+
+const DEFAULT_COUNTRY_LOCALE = { timezone: 'UTC', locale: 'en-US' };
+
+/** Country code → { timezone, locale }; unknown/missing → UTC + en-US. */
+export function getCountryLocaleDefaults(countryCode?: string | null): { timezone: string; locale: string } {
+  return COUNTRY_LOCALE_MAP[String(countryCode || '').toUpperCase()] || DEFAULT_COUNTRY_LOCALE;
+}
+
+/**
+ * Country record (currency relation included) → company defaults.
+ * Currency Country.currency se; relation na ho to locale ka default currency.
+ */
+export function getCompanyDefaultsForCountry(
+  country?: { code?: string | null; currency?: { code?: string | null } | null } | null
+): CountryCompanyDefaults {
+  const { timezone, locale } = getCountryLocaleDefaults(country?.code);
+  return {
+    currency: country?.currency?.code || getLocaleConfig(locale).currencyCode,
+    timezone,
+    locale,
+  };
+}
 
 // ── Timezone helpers ────────────────────────────────────────────────────────
 // HRMS attendance IST/company-timezone day keys ke liye. Bina kisi external dep
@@ -234,24 +275,41 @@ export function formatDate(date: Date | string, locale: string): string {
     .replace('a', ampm);
 }
 
+export function formatCurrencyWithCode(amount: number, currencyCode: string, locale: string): string {
+  try {
+    return new Intl.NumberFormat(locale, {
+      style: 'currency',
+      currency: currencyCode,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(amount);
+  } catch {
+    // Invalid currency/locale code → deterministic INR/en-IN fallback.
+    return new Intl.NumberFormat('en-IN', {
+      style: 'currency',
+      currency: 'INR',
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(amount);
+  }
+}
+
 export function formatCurrency(amount: number, locale: string): string {
   const config = getLocaleConfig(locale);
-  const formatted = new Intl.NumberFormat(locale.replace('-', '_'), {
-    style: 'currency',
-    currency: config.currencyCode,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(amount);
-  return formatted;
+  return formatCurrencyWithCode(amount, config.currencyCode, locale);
 }
 
 export function formatNumber(amount: number, locale: string): string {
-  return new Intl.NumberFormat(locale.replace('-', '_')).format(amount);
+  return new Intl.NumberFormat(locale).format(amount);
 }
 
-export function getCompanyTimezone(companyId: string): string {
-  // Default to Asia/Kolkata, actual value from DB is fetched by controller
-  return 'Asia/Kolkata';
+export async function getCompanyTimezone(companyId: string): Promise<string> {
+  const company = await prisma.company.findUnique({
+    where: { id: companyId },
+    select: { timezone: true },
+  });
+  // Company.timezone null/missing company → legacy default Asia/Kolkata.
+  return company?.timezone || DEFAULT_TIMEZONE;
 }
 
 export const TIMEZONES = [

@@ -5,12 +5,20 @@ import { FileText, Folder, UploadCloud, Download, Trash2, Search } from 'lucide-
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { useProjectPermissions } from '@/hooks/useProjectPermissions';
 
 export default function ProjectFiles({ params }: { params: { id: string } }) {
     const toast = useToast();
     const [documents, setDocuments] = useState<any[]>([]);
+    const [project, setProject] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     const [uploading, setUploading] = useState(false);
+
+    // Mutating file UI is gated by the shared project permission source
+    // (module: files) instead of a page-local role check.
+    const { can } = useProjectPermissions(project);
+    const canUpload = can('files', 'create');
+    const canDelete = can('files', 'delete');
 
     // Upload State
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -18,7 +26,17 @@ export default function ProjectFiles({ params }: { params: { id: string } }) {
 
     useEffect(() => {
         fetchDocuments();
+        fetchProject();
     }, [params.id]);
+
+    const fetchProject = async () => {
+        try {
+            const res = await api.get(`/projects/${params.id}`);
+            setProject(res.data);
+        } catch (error) {
+            console.error('Failed to load project permissions', error);
+        }
+    };
 
     const fetchDocuments = async () => {
         try {
@@ -39,7 +57,7 @@ export default function ProjectFiles({ params }: { params: { id: string } }) {
     };
 
     const handleUpload = async () => {
-        if (!selectedFile) return;
+        if (!selectedFile || !canUpload) return;
         setUploading(true);
 
         const formData = new FormData();
@@ -61,6 +79,7 @@ export default function ProjectFiles({ params }: { params: { id: string } }) {
     };
 
     const handleDelete = async (docId: string) => {
+        if (!canDelete) return;
         if (!confirm('Convert to trash?')) return;
         try {
             await api.delete(`/projects/documents/${docId}`);
@@ -91,26 +110,28 @@ export default function ProjectFiles({ params }: { params: { id: string } }) {
                     <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Project Assets & Contracts</p>
                 </div>
 
-                <div className="flex items-center gap-3 bg-white p-2 rounded-lg border border-gray-200 shadow-sm">
-                    <select
-                        className="ent-input py-1 text-xs w-32"
-                        value={category}
-                        onChange={(e) => setCategory(e.target.value)}
-                    >
-                        {categories.map(c => <option key={c} value={c}>{c}</option>)}
-                    </select>
-                    <label className="cursor-pointer btn-secondary flex items-center gap-2">
-                        <input type="file" className="hidden" onChange={handleFileSelect} />
-                        <span className="truncate max-w-[100px]">{selectedFile ? selectedFile.name : 'Select File'}</span>
-                    </label>
-                    <button
-                        onClick={handleUpload}
-                        disabled={!selectedFile || uploading}
-                        className="btn-primary"
-                    >
-                        {uploading ? <LoadingSpinner size="sm" /> : <UploadCloud size={14} />}
-                    </button>
-                </div>
+                {canUpload && (
+                    <div className="flex items-center gap-3 bg-white p-2 rounded-lg border border-gray-200 shadow-sm">
+                        <select
+                            className="ent-input py-1 text-xs w-32"
+                            value={category}
+                            onChange={(e) => setCategory(e.target.value)}
+                        >
+                            {categories.map(c => <option key={c} value={c}>{c}</option>)}
+                        </select>
+                        <label className="cursor-pointer btn-secondary flex items-center gap-2">
+                            <input type="file" className="hidden" onChange={handleFileSelect} />
+                            <span className="truncate max-w-[100px]">{selectedFile ? selectedFile.name : 'Select File'}</span>
+                        </label>
+                        <button
+                            onClick={handleUpload}
+                            disabled={!selectedFile || uploading}
+                            className="btn-primary"
+                        >
+                            {uploading ? <LoadingSpinner size="sm" /> : <UploadCloud size={14} />}
+                        </button>
+                    </div>
+                )}
             </div>
 
             {/* Folder Structure Visualization */}
@@ -161,9 +182,11 @@ export default function ProjectFiles({ params }: { params: { id: string } }) {
                                         <button onClick={() => handleDownload(doc)} className="p-1.5 hover:bg-gray-100 rounded text-gray-500 hover:text-primary-600 transition-colors">
                                             <Download size={14} />
                                         </button>
-                                        <button onClick={() => handleDelete(doc.id)} className="p-1.5 hover:bg-rose-50 rounded text-gray-400 hover:text-rose-500 transition-colors">
-                                            <Trash2 size={14} />
-                                        </button>
+                                        {canDelete && (
+                                            <button onClick={() => handleDelete(doc.id)} className="p-1.5 hover:bg-rose-50 rounded text-gray-400 hover:text-rose-500 transition-colors">
+                                                <Trash2 size={14} />
+                                            </button>
+                                        )}
                                     </td>
                                 </tr>
                             ))}

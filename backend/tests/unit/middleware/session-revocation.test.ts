@@ -52,7 +52,7 @@ describe('B1b-2 password-change token revocation', () => {
         });
 
         it('matching fingerprint allow', async () => {
-            const token = generateToken('user-1', passwordFingerprint('current-hash'));
+            const token = generateToken('user-1', 'staff', passwordFingerprint('current-hash'));
             const res = mockRes();
             const next = jest.fn();
 
@@ -63,7 +63,7 @@ describe('B1b-2 password-change token revocation', () => {
         });
 
         it('mismatch (password change ke baad purana token) 401', async () => {
-            const token = generateToken('user-1', passwordFingerprint('old-hash'));
+            const token = generateToken('user-1', 'staff', passwordFingerprint('old-hash'));
             const res = mockRes();
             const next = jest.fn();
 
@@ -98,7 +98,7 @@ describe('B1b-2 password-change token revocation', () => {
         });
 
         it('matching fingerprint allow', async () => {
-            const token = generateToken('client-1', passwordFingerprint('client-hash'));
+            const token = generateToken('client-1', 'client', passwordFingerprint('client-hash'));
             const res = mockRes();
             const next = jest.fn();
 
@@ -109,7 +109,7 @@ describe('B1b-2 password-change token revocation', () => {
         });
 
         it('mismatch (client password change ke baad purana token) 401', async () => {
-            const token = generateToken('client-1', passwordFingerprint('old-hash'));
+            const token = generateToken('client-1', 'client', passwordFingerprint('old-hash'));
             const res = mockRes();
             const next = jest.fn();
 
@@ -139,7 +139,7 @@ describe('B1b-2 password-change token revocation', () => {
                 portalAccess: true,
                 company: { id: 'comp-1' },
             });
-            const token = generateToken('client-1', 'some-old-fingerprint');
+            const token = generateToken('client-1', 'client', 'some-old-fingerprint');
             const res = mockRes();
             const next = jest.fn();
 

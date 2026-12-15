@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Filter, X, Users, Tag, AlertCircle, Calendar } from 'lucide-react';
 import { format, subDays, addDays } from 'date-fns';
@@ -70,7 +70,33 @@ interface TaskFilterBarProps {
     members: any[];
 }
 
+/** Search refetch spam fix (P0-13): har keystroke par fetch ki jagah 300ms debounce. */
+const SEARCH_DEBOUNCE_MS = 300;
+
 export function TaskFilterBar({ filters, onFilterChange, onClearFilters, members }: TaskFilterBarProps) {
+    const [searchInput, setSearchInput] = useState(filters.search);
+    const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    // Bahar se reset (clear filters / URL change) hone par input sync karo aur
+    // pending debounce cancel karo warna purani query reset ke baad fire ho jati hai.
+    useEffect(() => {
+        setSearchInput(filters.search);
+        if (searchTimer.current) {
+            clearTimeout(searchTimer.current);
+            searchTimer.current = null;
+        }
+    }, [filters.search]);
+
+    useEffect(() => () => {
+        if (searchTimer.current) clearTimeout(searchTimer.current);
+    }, []);
+
+    const handleSearchChange = (value: string) => {
+        setSearchInput(value);
+        if (searchTimer.current) clearTimeout(searchTimer.current);
+        searchTimer.current = setTimeout(() => onFilterChange('search', value), SEARCH_DEBOUNCE_MS);
+    };
+
     const hasActiveFilters =
         filters.assigneeId !== 'all' ||
         filters.type !== 'all' ||
@@ -130,8 +156,9 @@ export function TaskFilterBar({ filters, onFilterChange, onClearFilters, members
                         <input
                             placeholder="Search tasks..."
                             className="ent-input w-full pl-9"
-                            value={filters.search}
-                            onChange={(e) => onFilterChange('search', e.target.value)}
+                            value={searchInput}
+                            onChange={(e) => handleSearchChange(e.target.value)}
+                            aria-label="Search tasks"
                         />
                         <Filter size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                     </div>
@@ -179,7 +206,15 @@ export function TaskFilterBar({ filters, onFilterChange, onClearFilters, members
 
                 {hasActiveFilters && (
                     <button
-                        onClick={onClearFilters}
+                        onClick={() => {
+                            // Pending debounced search ko cancel karo warna reset ke baad purani query fire hoti hai.
+                            if (searchTimer.current) {
+                                clearTimeout(searchTimer.current);
+                                searchTimer.current = null;
+                            }
+                            setSearchInput('');
+                            onClearFilters();
+                        }}
                         className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-[10px] font-black uppercase tracking-widest text-slate-500 rounded-md flex items-center gap-2 transition-all whitespace-nowrap self-start md:self-auto"
                     >
                         <X size={14} />

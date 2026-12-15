@@ -686,6 +686,20 @@
   color: var(--glass-text);
 }
 
+/* Form/modal surfaces (used by payroll structure + overlay consumers) */
+.glass-form,
+.glass-modal {
+  background: var(--glass-bg-strong);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--glass-radius);
+  color: var(--glass-text);
+}
+
+.glass-modal {
+  background: var(--glass-bg-solid);
+  box-shadow: var(--glass-shadow);
+}
+
 .glass-overlay {
   background: var(--glass-bg-solid);
   border: 1px solid var(--glass-border);
@@ -738,6 +752,12 @@
 
 .glass-skeleton {
   background-color: var(--glass-input-bg);
+}
+
+/* LoadingSpinner ring on glass surfaces (scoped by data-theme, no hook needed) */
+[data-theme] .app-spinner {
+  border-color: var(--glass-border-soft);
+  border-top-color: var(--glass-accent);
 }
 
 .glass-skeleton::after {

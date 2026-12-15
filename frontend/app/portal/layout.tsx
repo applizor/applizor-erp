@@ -13,7 +13,8 @@ import {
     Bell,
     User,
     Building2,
-    FileSignature
+    FileSignature,
+    Users
 } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
 
@@ -61,6 +62,10 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
         { name: 'My Contracts', href: '/portal/contracts', icon: FileSignature },
         { name: 'My Projects', href: '/portal/projects', icon: Briefcase },
         { name: 'Documents', href: '/portal/documents', icon: FileText },
+        // Team management sirf main client (client admin) ke liye — members ko nahi.
+        ...(user?.type === 'client' || user?.isMainClient === true
+            ? [{ name: 'Team', href: '/portal/team', icon: Users }]
+            : []),
     ];
 
     return (

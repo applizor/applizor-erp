@@ -1,9 +1,14 @@
-import { Response } from 'express';
+import { Request, Response } from 'express';
+import axios from 'axios';
 import prisma from '../prisma/client';
 import { AuthRequest } from '../middleware/auth';
 import { StorageService } from '../services/storage.service';
+import { getMicrosoftGraphToken } from '../services/graph-token.service';
+import { graphGet } from '../services/graph.client';
 import { sendEmailDirect, resolveEmailConfig } from '../services/email.service';
 import { getPlanFeatures as fetchPlanFeatures } from '../middleware/enforcePlanLimit';
+import { signOAuthState, verifyOAuthState } from '../utils/oauth-state';
+import { decryptPII, encryptPII } from '../utils/crypto.util';
 
 // =====================
 // Tax Rates
@@ -520,6 +525,8 @@ export const getStorageConfig = async (req: AuthRequest, res: Response) => {
             awsRegion: config.awsRegion || 'ap-south-1',
             awsBucketName: config.awsBucketName || '',
             awsEndpoint: config.awsEndpoint || '',
+            driveId: config.driveId || '',
+            folder: config.folder || '',
         };
 
         res.json(masked);
@@ -533,7 +540,11 @@ export const saveStorageConfig = async (req: AuthRequest, res: Response) => {
         const companyId = req.user?.companyId;
         if (!companyId) return res.status(400).json({ error: 'Company ID is missing' });
 
-        const { provider, awsAccessKeyId, awsSecretAccessKey, awsRegion, awsBucketName, awsEndpoint } = req.body;
+        const { provider, awsAccessKeyId, awsSecretAccessKey, awsRegion, awsBucketName, awsEndpoint, driveId, folder } = req.body;
+
+        if (provider !== undefined && provider !== 's3' && provider !== 'microsoft') {
+            return res.status(400).json({ error: 'Invalid storage provider' });
+        }
 
         const company = await prisma.company.findUnique({
             where: { id: companyId },
@@ -552,6 +563,8 @@ export const saveStorageConfig = async (req: AuthRequest, res: Response) => {
                     awsRegion: awsRegion || existing.awsRegion || 'ap-south-1',
                     awsBucketName: awsBucketName || existing.awsBucketName || '',
                     awsEndpoint: awsEndpoint || existing.awsEndpoint || '',
+                    driveId: driveId || existing.driveId || '',
+                    folder: folder || existing.folder || '',
                 }
             }
         });
@@ -567,15 +580,31 @@ export const testStorageConfig = async (req: AuthRequest, res: Response) => {
         const companyId = req.user?.companyId;
         if (!companyId) return res.status(400).json({ error: 'Company ID is missing' });
 
-        const { awsAccessKeyId, awsSecretAccessKey, awsRegion, awsBucketName, awsEndpoint } = req.body;
+        const { provider: bodyProvider, awsAccessKeyId, awsSecretAccessKey, awsRegion, awsBucketName, awsEndpoint } = req.body;
+
+        const company = await prisma.company.findUnique({
+            where: { id: companyId },
+            select: { storageConfig: true }
+        });
+        const existing = (company?.storageConfig as any) || {};
+        const provider = bodyProvider || existing.provider || 's3';
+
+        if (provider === 'microsoft') {
+            try {
+                const token = await getMicrosoftGraphToken(companyId);
+                await graphGet('/me/drive', token);
+                return res.json({ success: true, message: 'Microsoft 365 storage connection verified successfully!' });
+            } catch (error: any) {
+                console.error('Microsoft storage test error:', error?.message || error);
+                return res.status(400).json({
+                    error: 'Microsoft 365 connection test failed',
+                    details: error?.message || 'Unknown error',
+                });
+            }
+        }
 
         let secretKey = awsSecretAccessKey;
         if (secretKey === '************') {
-            const company = await prisma.company.findUnique({
-                where: { id: companyId },
-                select: { storageConfig: true }
-            });
-            const existing = (company?.storageConfig as any) || {};
             secretKey = existing.awsSecretAccessKey;
         }
 
@@ -629,5 +658,522 @@ export const getPlanFeatures = async (req: AuthRequest, res: Response) => {
         res.json({ features });
     } catch (error) {
         res.status(500).json({ error: 'Failed to fetch plan features' });
+    }
+};
+
+// =====================
+// Integrations (Microsoft 365 Graph)
+// =====================
+
+/**
+ * Microsoft Graph delegated scopes for the Microsoft 365 suite (Graph URI form).
+ * Teams: ChannelMessage.Send/Read.All · Mail: Mail.Send · Calendar: Calendars.ReadWrite
+ * OneDrive/SharePoint: Files.ReadWrite.All · Directory: User.Read.All.
+ */
+export const MICROSOFT_GRAPH_SCOPES = [
+    'offline_access',
+    'https://graph.microsoft.com/User.Read',
+    'https://graph.microsoft.com/Mail.Send',
+    'https://graph.microsoft.com/ChannelMessage.Send',
+    'https://graph.microsoft.com/ChannelMessage.Read.All',
+    'https://graph.microsoft.com/Calendars.ReadWrite',
+    'https://graph.microsoft.com/Files.ReadWrite.All',
+    'https://graph.microsoft.com/User.Read.All',
+];
+
+const MICROSOFT_GRAPH_PROVIDER = 'microsoft_graph';
+const DEFAULT_TOKEN_LIFETIME_MS = 55 * 60 * 1000;
+const GRAPH_SCOPE_PREFIX = 'https://graph.microsoft.com/';
+
+/** Stored/displayed scopes short form me (ChannelMessage.Send), authorize URL me full Graph URI. */
+const normalizeGraphScopes = (scopes: string[]): string[] =>
+    scopes
+        .map((scope) => (scope.startsWith(GRAPH_SCOPE_PREFIX) ? scope.slice(GRAPH_SCOPE_PREFIX.length) : scope))
+        .filter(Boolean);
+
+const getMicrosoftGraphRedirectUri = () =>
+    `${process.env.BACKEND_URL || 'http://localhost:5000'}/api/settings/integrations/microsoft/callback`;
+
+const asPlainObject = (value: unknown): Record<string, any> | null =>
+    value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, any>) : null;
+
+const escapeHtmlValue = (value: unknown): string =>
+    String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[ch] as string));
+
+/** Tenant OAuth app: Company.ssoConfig.microsoft (secret encrypted) with env fallback. */
+const resolveMicrosoftGraphOAuthApp = (ssoConfig: unknown) => {
+    const sso = asPlainObject(ssoConfig) || {};
+    const microsoft = asPlainObject(sso.microsoft) || {};
+
+    let storedSecret = '';
+    if (typeof microsoft.clientSecret === 'string' && microsoft.clientSecret) {
+        try {
+            const decrypted = decryptPII(microsoft.clientSecret);
+            if (typeof decrypted === 'string' && decrypted !== '[ENCRYPTED]') storedSecret = decrypted;
+        } catch {
+            // Malformed ciphertext: fall back to env instead of blocking the flow.
+        }
+    }
+
+    return {
+        clientId: microsoft.clientId || process.env.MICROSOFT_CLIENT_ID || '',
+        clientSecret: storedSecret || process.env.MICROSOFT_CLIENT_SECRET || '',
+        tenantId: microsoft.tenantId || process.env.MICROSOFT_TENANT_ID || 'common',
+    };
+};
+
+const GRAPH_SUCCESS_HTML = `
+    <div style="font-family: sans-serif; max-width: 640px; margin: 0 auto; padding: 20px;">
+        <h1 style="color: #107c10;">Microsoft 365 connected</h1>
+        <p>Microsoft 365 connected. You can close this window.</p>
+    </div>`;
+
+/** Generic error page: never includes tokens, client secrets or raw gateway payloads. */
+const renderGraphErrorPage = (detail?: string) => `
+    <div style="font-family: sans-serif; max-width: 640px; margin: 0 auto; padding: 20px;">
+        <h1 style="color: #a4262c;">Microsoft 365 connection failed</h1>
+        <p>The Microsoft 365 account could not be connected. Please close this window and try
+        again from Settings &rarr; Integrations.</p>
+        ${detail ? `<p>Error: ${detail}</p>` : ''}
+    </div>`;
+
+/**
+ * GET /api/settings/integrations
+ * Connection status only: tokens kabhi response me nahi aate.
+ */
+export const getIntegrations = async (req: AuthRequest, res: Response) => {
+    try {
+        const companyId = req.user?.companyId;
+        if (!companyId) return res.status(400).json({ error: 'Company ID is missing' });
+
+        const company = await prisma.company.findUnique({
+            where: { id: companyId },
+            select: { integrationsConfig: true }
+        });
+
+        const config = asPlainObject(company?.integrationsConfig) || {};
+        const microsoft = asPlainObject(config.microsoft) || {};
+        const scopes = Array.isArray(microsoft.scopes)
+            ? microsoft.scopes.filter((scope: unknown) => typeof scope === 'string')
+            : [];
+
+        const slack = asPlainObject(config.slack) || {};
+        const slackScopes = Array.isArray(slack.scopes)
+            ? slack.scopes.filter((scope: unknown) => typeof scope === 'string')
+            : [];
+
+        res.json({
+            microsoft: {
+                connected: Boolean(microsoft.accessToken && microsoft.refreshToken),
+                scopes,
+                ...(typeof microsoft.connectedAt === 'string' ? { connectedAt: microsoft.connectedAt } : {}),
+            },
+            slack: {
+                connected: Boolean(slack.accessToken),
+                ...(typeof slack.teamName === 'string' ? { teamName: slack.teamName } : {}),
+                ...(slackScopes.length > 0 ? { scopes: slackScopes } : {}),
+                ...(typeof slack.installedAt === 'string' ? { installedAt: slack.installedAt } : {}),
+            },
+        });
+    } catch (error) {
+        console.error('getIntegrations error:', error);
+        res.status(500).json({ error: 'Failed to fetch integrations' });
+    }
+};
+
+/**
+ * GET /api/settings/integrations/microsoft/connect
+ * Returns JSON `{ authUrl }` (popup-friendly) with a signed state tying the
+ * public callback to this company.
+ */
+export const getMicrosoftGraphConnectUrl = async (req: AuthRequest, res: Response) => {
+    try {
+        const companyId = req.user?.companyId;
+        if (!companyId) return res.status(400).json({ error: 'Company ID is missing' });
+
+        const company = await prisma.company.findUnique({
+            where: { id: companyId },
+            select: { ssoConfig: true }
+        });
+        if (!company) return res.status(404).json({ error: 'Company not found' });
+
+        const { clientId, tenantId } = resolveMicrosoftGraphOAuthApp(company.ssoConfig);
+        if (!clientId) {
+            return res.status(400).json({ error: 'Microsoft OAuth is not configured for this company' });
+        }
+
+        const state = signOAuthState({ companyId, provider: MICROSOFT_GRAPH_PROVIDER });
+        const query = new URLSearchParams({
+            client_id: clientId,
+            response_type: 'code',
+            redirect_uri: getMicrosoftGraphRedirectUri(),
+            response_mode: 'query',
+            scope: MICROSOFT_GRAPH_SCOPES.join(' '),
+            state,
+        });
+
+        res.json({
+            authUrl: `https://login.microsoftonline.com/${encodeURIComponent(tenantId)}/oauth2/v2.0/authorize?${query.toString()}`,
+        });
+    } catch (error: any) {
+        console.error('[Microsoft Graph OAuth] Failed to build authorization URL:', error?.message || 'unknown error');
+        res.status(500).json({ error: 'Failed to build Microsoft authorization URL' });
+    }
+};
+
+/**
+ * GET /api/settings/integrations/microsoft/callback
+ * Public by necessity (Microsoft redirects the browser here): the signed state
+ * ties the callback to a company. Tokens are encrypted server-side and never
+ * rendered in the HTML response.
+ */
+export const handleMicrosoftGraphCallback = async (req: Request, res: Response) => {
+    const { code, state, error, error_description } = req.query;
+
+    if (error) {
+        const safeError = escapeHtmlValue(error);
+        const safeDescription = escapeHtmlValue(error_description);
+        return res
+            .status(400)
+            .send(renderGraphErrorPage(`${safeError}${safeDescription ? `: ${safeDescription}` : ''}`));
+    }
+
+    let payload: any = null;
+    try {
+        payload = state ? verifyOAuthState(String(state)) : null;
+    } catch {
+        payload = null;
+    }
+    if (!payload || !payload.companyId || payload.provider !== MICROSOFT_GRAPH_PROVIDER || !code) {
+        return res.status(400).send(renderGraphErrorPage());
+    }
+
+    const companyId = String(payload.companyId);
+
+    try {
+        const company = await prisma.company.findUnique({
+            where: { id: companyId },
+            select: { ssoConfig: true, integrationsConfig: true },
+        });
+        if (!company) return res.status(404).send(renderGraphErrorPage());
+
+        const { clientId, clientSecret, tenantId } = resolveMicrosoftGraphOAuthApp(company.ssoConfig);
+        if (!clientId) {
+            console.error('[Microsoft Graph OAuth] Callback received but the Microsoft client id is not configured.');
+            return res.status(500).send(renderGraphErrorPage());
+        }
+
+        const params = new URLSearchParams();
+        params.append('client_id', clientId);
+        params.append('scope', MICROSOFT_GRAPH_SCOPES.join(' '));
+        params.append('code', String(code));
+        params.append('redirect_uri', getMicrosoftGraphRedirectUri());
+        params.append('grant_type', 'authorization_code');
+        // Azure public clients forbid a client secret; confidential clients require it.
+        if (clientSecret) params.append('client_secret', clientSecret);
+
+        const response = await axios.post(
+            `https://login.microsoftonline.com/${encodeURIComponent(tenantId)}/oauth2/v2.0/token`,
+            params,
+            {
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                timeout: 30000,
+            }
+        );
+
+        const accessToken = response.data?.access_token;
+        const refreshToken = response.data?.refresh_token;
+        if (!accessToken || !refreshToken) {
+            throw new Error('Microsoft token response did not include access and refresh tokens');
+        }
+
+        const encryptedAccessToken = encryptPII(accessToken);
+        const encryptedRefreshToken = encryptPII(refreshToken);
+        if (!encryptedAccessToken || !encryptedRefreshToken) {
+            throw new Error('Failed to encrypt Microsoft tokens');
+        }
+
+        const expiresIn = Number(response.data?.expires_in);
+        const expiresAt =
+            Number.isFinite(expiresIn) && expiresIn > 0
+                ? new Date(Date.now() + expiresIn * 1000).toISOString()
+                : new Date(Date.now() + DEFAULT_TOKEN_LIFETIME_MS).toISOString();
+
+        const responseScope = typeof response.data?.scope === 'string' ? response.data.scope.trim() : '';
+        const scopes = normalizeGraphScopes(
+            responseScope ? responseScope.split(/\s+/).filter(Boolean) : MICROSOFT_GRAPH_SCOPES
+        );
+
+        // JSON merge: slack/other provider entries untouched.
+        const existing = asPlainObject(company.integrationsConfig) || {};
+        const existingMicrosoft = asPlainObject(existing.microsoft) || {};
+
+        await prisma.company.update({
+            where: { id: companyId },
+            data: {
+                integrationsConfig: {
+                    ...existing,
+                    microsoft: {
+                        ...existingMicrosoft,
+                        accessToken: encryptedAccessToken,
+                        refreshToken: encryptedRefreshToken,
+                        expiresAt,
+                        scopes,
+                        connectedAt: new Date().toISOString(),
+                    },
+                },
+            },
+        });
+
+        return res.send(GRAPH_SUCCESS_HTML);
+    } catch (error: any) {
+        const gatewayError = error?.response?.data;
+        // Server log: error code/message only, never the gateway payload or tokens.
+        console.error(
+            '[Microsoft Graph OAuth] Token exchange failed:',
+            gatewayError?.error || error?.message || 'unknown error'
+        );
+
+        const description = gatewayError?.error_description || gatewayError?.error;
+        return res
+            .status(500)
+            .send(renderGraphErrorPage(description ? escapeHtmlValue(description) : undefined));
+    }
+};
+
+/** DELETE /api/settings/integrations/microsoft — clears only the microsoft entry. */
+export const disconnectMicrosoftGraph = async (req: AuthRequest, res: Response) => {
+    try {
+        const companyId = req.user?.companyId;
+        if (!companyId) return res.status(400).json({ error: 'Company ID is missing' });
+
+        const company = await prisma.company.findUnique({
+            where: { id: companyId },
+            select: { integrationsConfig: true },
+        });
+        if (!company) return res.status(404).json({ error: 'Company not found' });
+
+        const existing = asPlainObject(company.integrationsConfig) || {};
+        const { microsoft: _microsoft, ...rest } = existing;
+
+        await prisma.company.update({
+            where: { id: companyId },
+            data: { integrationsConfig: rest },
+        });
+
+        res.json({ success: true });
+    } catch (error) {
+        console.error('disconnectMicrosoftGraph error:', error);
+        res.status(500).json({ error: 'Failed to disconnect Microsoft 365' });
+    }
+};
+
+// =====================
+// Integrations (Slack OAuth install)
+// =====================
+
+const SLACK_PROVIDER = 'slack';
+
+/** Slack bot scopes: messages, channels, files aur user lookup. */
+export const SLACK_BOT_SCOPES = [
+    'chat:write',
+    'channels:read',
+    'channels:history',
+    'files:write',
+    'users:read',
+];
+
+const getSlackRedirectUri = () =>
+    `${process.env.BACKEND_URL || 'http://localhost:5000'}/api/settings/integrations/slack/callback`;
+
+/** Tenant OAuth app: Company.ssoConfig.slack (secret encrypted) with env fallback. */
+const resolveSlackOAuthApp = (ssoConfig: unknown) => {
+    const sso = asPlainObject(ssoConfig) || {};
+    const slack = asPlainObject(sso.slack) || {};
+
+    let storedSecret = '';
+    if (typeof slack.clientSecret === 'string' && slack.clientSecret) {
+        try {
+            const decrypted = decryptPII(slack.clientSecret);
+            if (typeof decrypted === 'string' && decrypted !== '[ENCRYPTED]') storedSecret = decrypted;
+        } catch {
+            // Malformed ciphertext: fall back to env instead of blocking the flow.
+        }
+    }
+
+    return {
+        clientId: slack.clientId || process.env.SLACK_CLIENT_ID || '',
+        clientSecret: storedSecret || process.env.SLACK_CLIENT_SECRET || '',
+    };
+};
+
+const SLACK_SUCCESS_HTML = `
+    <div style="font-family: sans-serif; max-width: 640px; margin: 0 auto; padding: 20px;">
+        <h1 style="color: #2eb67d;">Slack connected</h1>
+        <p>Slack connected. You can close this window.</p>
+    </div>`;
+
+/** Generic error page: never includes tokens, client secrets or raw gateway payloads. */
+const renderSlackErrorPage = () => `
+    <div style="font-family: sans-serif; max-width: 640px; margin: 0 auto; padding: 20px;">
+        <h1 style="color: #a4262c;">Slack connection failed</h1>
+        <p>The Slack workspace could not be connected. Please close this window and try
+        again from Settings &rarr; Integrations.</p>
+    </div>`;
+
+/**
+ * GET /api/settings/integrations/slack/connect
+ * Returns JSON `{ authUrl }` with a signed state tying the public callback to this company.
+ */
+export const getSlackConnectUrl = async (req: AuthRequest, res: Response) => {
+    try {
+        const companyId = req.user?.companyId;
+        if (!companyId) return res.status(400).json({ error: 'Company ID is missing' });
+
+        const company = await prisma.company.findUnique({
+            where: { id: companyId },
+            select: { ssoConfig: true },
+        });
+        if (!company) return res.status(404).json({ error: 'Company not found' });
+
+        const { clientId } = resolveSlackOAuthApp(company.ssoConfig);
+        if (!clientId) {
+            return res.status(400).json({ error: 'Slack OAuth is not configured for this company' });
+        }
+
+        const state = signOAuthState({ companyId, provider: SLACK_PROVIDER });
+        const query = new URLSearchParams({
+            client_id: clientId,
+            scope: SLACK_BOT_SCOPES.join(','),
+            state,
+            redirect_uri: getSlackRedirectUri(),
+        });
+
+        res.json({ authUrl: `https://slack.com/oauth/v2/authorize?${query.toString()}` });
+    } catch (error: any) {
+        console.error('[Slack OAuth] Failed to build authorization URL:', error?.message || 'unknown error');
+        res.status(500).json({ error: 'Failed to build Slack authorization URL' });
+    }
+};
+
+/**
+ * GET /api/settings/integrations/slack/callback
+ * Public by necessity (Slack redirects the browser here): the signed state ties the
+ * callback to a company. The bot token is encrypted server-side and never rendered.
+ */
+export const handleSlackCallback = async (req: Request, res: Response) => {
+    const { code, state, error } = req.query;
+
+    if (error) {
+        return res.status(400).send(renderSlackErrorPage());
+    }
+
+    let payload: any = null;
+    try {
+        payload = state ? verifyOAuthState(String(state)) : null;
+    } catch {
+        payload = null;
+    }
+    if (!payload || !payload.companyId || payload.provider !== SLACK_PROVIDER || !code) {
+        return res.status(400).send(renderSlackErrorPage());
+    }
+
+    const companyId = String(payload.companyId);
+
+    try {
+        const company = await prisma.company.findUnique({
+            where: { id: companyId },
+            select: { ssoConfig: true, integrationsConfig: true },
+        });
+        if (!company) return res.status(404).send(renderSlackErrorPage());
+
+        const { clientId, clientSecret } = resolveSlackOAuthApp(company.ssoConfig);
+        if (!clientId || !clientSecret) {
+            console.error('[Slack OAuth] Callback received but the Slack client id/secret is not configured.');
+            return res.status(500).send(renderSlackErrorPage());
+        }
+
+        const params = new URLSearchParams();
+        params.append('client_id', clientId);
+        params.append('client_secret', clientSecret);
+        params.append('code', String(code));
+        params.append('redirect_uri', getSlackRedirectUri());
+
+        const response = await axios.post('https://slack.com/api/oauth.v2.access', params, {
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            timeout: 30000,
+        });
+
+        const data = response.data || {};
+        if (data.ok !== true || typeof data.access_token !== 'string' || !data.access_token) {
+            throw new Error(
+                `Slack token exchange failed: ${typeof data.error === 'string' ? data.error : 'unknown error'}`
+            );
+        }
+
+        const encryptedAccessToken = encryptPII(data.access_token);
+        if (!encryptedAccessToken) throw new Error('Failed to encrypt Slack bot token');
+
+        // Slack bot tokens are generally non-expiring; expires_in is intentionally not stored.
+        const scopeText = typeof data.scope === 'string' && data.scope ? data.scope : SLACK_BOT_SCOPES.join(',');
+        const scopes = scopeText.split(/[,\s]+/).filter(Boolean);
+
+        // JSON merge: microsoft/other provider entries untouched.
+        const existing = asPlainObject(company.integrationsConfig) || {};
+        const existingSlack = asPlainObject(existing.slack) || {};
+
+        await prisma.company.update({
+            where: { id: companyId },
+            data: {
+                integrationsConfig: {
+                    ...existing,
+                    slack: {
+                        ...existingSlack,
+                        accessToken: encryptedAccessToken,
+                        teamId: typeof data.team?.id === 'string' ? data.team.id : existingSlack.teamId,
+                        teamName: typeof data.team?.name === 'string' ? data.team.name : existingSlack.teamName,
+                        botUserId:
+                            typeof data.bot_user_id === 'string' ? data.bot_user_id : existingSlack.botUserId,
+                        scopes,
+                        installedAt: new Date().toISOString(),
+                    },
+                },
+            },
+        });
+
+        return res.send(SLACK_SUCCESS_HTML);
+    } catch (error: any) {
+        // Server log: error code/message only, never the bot token or client secret.
+        console.error('[Slack OAuth] Token exchange failed:', error?.message || 'unknown error');
+        return res.status(500).send(renderSlackErrorPage());
+    }
+};
+
+/** DELETE /api/settings/integrations/slack — clears only the slack entry. */
+export const disconnectSlack = async (req: AuthRequest, res: Response) => {
+    try {
+        const companyId = req.user?.companyId;
+        if (!companyId) return res.status(400).json({ error: 'Company ID is missing' });
+
+        const company = await prisma.company.findUnique({
+            where: { id: companyId },
+            select: { integrationsConfig: true },
+        });
+        if (!company) return res.status(404).json({ error: 'Company not found' });
+
+        const existing = asPlainObject(company.integrationsConfig) || {};
+        const { slack: _slack, ...rest } = existing;
+
+        await prisma.company.update({
+            where: { id: companyId },
+            data: { integrationsConfig: rest },
+        });
+
+        res.json({ success: true });
+    } catch (error) {
+        console.error('disconnectSlack error:', error);
+        res.status(500).json({ error: 'Failed to disconnect Slack' });
     }
 };

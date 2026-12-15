@@ -3,19 +3,28 @@
 import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, Edit, Trash2, Mail, Phone, MapPin, Building2, FileText, Calendar, Check, X, AlertCircle, Download } from 'lucide-react';
+import { ArrowLeft, Edit, Trash2, Mail, Phone, MapPin, Building2, FileText, Calendar, Check, X, AlertCircle, Download, UserPlus, Users } from 'lucide-react';
 import api from '@/lib/api';
 import { getBaseUrl, resolveUrl } from '@/lib/utils/url';
 import { clientsApi } from '@/lib/api/clients';
 import { quotationsApi } from '@/lib/api/quotations';
 import { invoicesApi } from '@/lib/api/invoices';
 import { useToast } from '@/hooks/useToast';
+import { useConfirm } from '@/hooks/useConfirm';
 import { usePermission } from '@/hooks/usePermission';
 import { PermissionGuard } from '@/components/PermissionGuard';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ProfileSkeleton } from '@/components/skeletons/ProfileSkeleton';
 import { useCurrency } from '@/context/CurrencyContext';
 import { ClientQuotationsDialog } from '@/components/clients/ClientQuotationsDialog';
+import {
+    getClientTeam,
+    inviteClientTeamMember,
+    updateClientTeamMember,
+    removeClientTeamMember,
+    type ClientTeamMember,
+    type ClientTeamMemberStatus,
+} from '@/lib/api/portal-team';
 
 // Used getBaseUrl() directly instead of static API_URL
 const SERVER_URL = getBaseUrl();
@@ -25,10 +34,11 @@ export default function ClientDetailPage() {
     const params = useParams();
     const toast = useToast();
     const { can } = usePermission();
+    const { confirm: confirmAction } = useConfirm();
     const { formatCurrency } = useCurrency();
     const [client, setClient] = useState<any>(null);
     const [documents, setDocuments] = useState<any[]>([]);
-    const [activeTab, setActiveTab] = useState('overview'); // overview, documents
+    const [activeTab, setActiveTab] = useState('overview'); // overview, documents, team
     const [stats, setStats] = useState({
         quotationsCount: 0,
         invoicesCount: 0,
@@ -46,12 +56,104 @@ export default function ClientDetailPage() {
     const [rejectReason, setRejectReason] = useState('');
     const [processingDoc, setProcessingDoc] = useState(false);
 
+    // Portal Team (client team members)
+    const [team, setTeam] = useState<ClientTeamMember[]>([]);
+    const [teamLoading, setTeamLoading] = useState(false);
+    const [inviteName, setInviteName] = useState('');
+    const [inviteEmail, setInviteEmail] = useState('');
+    const [inviting, setInviting] = useState(false);
+    const [busyTeamMemberId, setBusyTeamMemberId] = useState<string | null>(null);
+
     useEffect(() => {
         if (params.id) {
             loadClient(params.id as string);
             loadDocuments(params.id as string);
+            loadTeam(params.id as string);
         }
     }, [params.id]);
+
+    const loadTeam = async (clientId: string) => {
+        try {
+            setTeamLoading(true);
+            const members = await getClientTeam(clientId);
+            setTeam(members || []);
+        } catch (error: any) {
+            // Client read permission na ho to tab silently khali rahe — baaki page normal chalta hai.
+            console.error('Failed to load client team', error);
+        } finally {
+            setTeamLoading(false);
+        }
+    };
+
+    const handleInviteTeamMember = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!client || !inviteName.trim() || !inviteEmail.trim()) return;
+
+        try {
+            setInviting(true);
+            await inviteClientTeamMember(client.id, {
+                name: inviteName.trim(),
+                email: inviteEmail.trim(),
+            });
+            toast.success('Portal team member invited');
+            setInviteName('');
+            setInviteEmail('');
+            loadTeam(client.id);
+        } catch (error: any) {
+            toast.error(error.response?.data?.error || 'Failed to invite team member');
+        } finally {
+            setInviting(false);
+        }
+    };
+
+    const handleToggleTeamMember = async (member: ClientTeamMember) => {
+        if (!client) return;
+        const nextStatus: Exclude<ClientTeamMemberStatus, 'invited'> =
+            member.status === 'disabled' ? 'active' : 'disabled';
+
+        if (nextStatus === 'disabled') {
+            const ok = await confirmAction({
+                title: 'Disable portal member',
+                message: `${member.name} portal login band ho jayega. Continue?`,
+                type: 'warning',
+                confirmText: 'Disable',
+            });
+            if (!ok) return;
+        }
+
+        try {
+            setBusyTeamMemberId(member.id);
+            await updateClientTeamMember(client.id, member.id, { status: nextStatus });
+            toast.success(nextStatus === 'active' ? 'Member enabled' : 'Member disabled');
+            loadTeam(client.id);
+        } catch (error: any) {
+            toast.error(error.response?.data?.error || 'Failed to update team member');
+        } finally {
+            setBusyTeamMemberId(null);
+        }
+    };
+
+    const handleRemoveTeamMember = async (member: ClientTeamMember) => {
+        if (!client) return;
+        const ok = await confirmAction({
+            title: 'Remove portal member',
+            message: `Remove ${member.name} from this client's portal team? This cannot be undone.`,
+            type: 'danger',
+            confirmText: 'Remove',
+        });
+        if (!ok) return;
+
+        try {
+            setBusyTeamMemberId(member.id);
+            await removeClientTeamMember(client.id, member.id);
+            toast.success('Team member removed');
+            loadTeam(client.id);
+        } catch (error: any) {
+            toast.error(error.response?.data?.error || 'Failed to remove team member');
+        } finally {
+            setBusyTeamMemberId(null);
+        }
+    };
 
     const loadClient = async (id: string) => {
         try {
@@ -272,6 +374,12 @@ export default function ClientDetailPage() {
                 >
                     Documents ({documents.length})
                 </button>
+                <button
+                    onClick={() => setActiveTab('team')}
+                    className={`pb-3 text-xs font-black uppercase tracking-widest ${activeTab === 'team' ? 'text-primary-600 border-b-2 border-primary-600' : 'text-gray-400 hover:text-gray-600'}`}
+                >
+                    Team ({team.length})
+                </button>
             </div>
 
             {/* Content Grid */}
@@ -448,7 +556,7 @@ export default function ClientDetailPage() {
                         </div>
                     </div>
                 </div>
-            ) : (
+            ) : activeTab === 'documents' ? (
                 // Documents Tab
                 <div className="ent-card overflow-hidden">
                     <div className="overflow-x-auto">
@@ -550,9 +658,145 @@ export default function ClientDetailPage() {
                         </table>
                     </div>
                 </div>
-            )}
+            ) : (
+                // Team Tab — Client Portal Team (portal login identity per client)
+                <div className="space-y-6">
+                    <PermissionGuard module="Client" action="update">
+                        <form onSubmit={handleInviteTeamMember} className="ent-card p-5">
+                            <h2 className="text-sm font-black text-gray-900 mb-4 flex items-center gap-2 uppercase tracking-tight border-b border-gray-100 pb-2">
+                                <UserPlus className="w-4 h-4 text-primary-600" />
+                                Invite Portal Member
+                            </h2>
+                            <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-3 md:items-end">
+                                <div>
+                                    <label className="ent-label block mb-1" htmlFor="client-team-invite-name">Name</label>
+                                    <input
+                                        id="client-team-invite-name"
+                                        type="text"
+                                        className="ent-input w-full"
+                                        placeholder="e.g. Priya Sharma"
+                                        value={inviteName}
+                                        onChange={(e) => setInviteName(e.target.value)}
+                                        maxLength={200}
+                                        required
+                                    />
+                                </div>
+                                <div>
+                                    <label className="ent-label block mb-1" htmlFor="client-team-invite-email">Email</label>
+                                    <input
+                                        id="client-team-invite-email"
+                                        type="email"
+                                        className="ent-input w-full"
+                                        placeholder="name@company.com"
+                                        value={inviteEmail}
+                                        onChange={(e) => setInviteEmail(e.target.value)}
+                                        required
+                                    />
+                                </div>
+                                <button
+                                    type="submit"
+                                    disabled={inviting || !inviteName.trim() || !inviteEmail.trim()}
+                                    className="px-4 py-2 bg-primary-600 text-white rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-primary-700 transition-all disabled:bg-gray-300 disabled:cursor-not-allowed"
+                                >
+                                    {inviting ? 'Sending...' : 'Send Invite'}
+                                </button>
+                            </div>
+                            <p className="text-[10px] text-gray-500 mt-3">
+                                An invite email with a temporary password is sent. Portal access ke saath member
+                                ko project-wise role flags se scope kiya jata hai (Projects → Members → Client team).
+                            </p>
+                        </form>
+                    </PermissionGuard>
 
-            {/* Client Quotations Dialog */}
+                    <div className="ent-card overflow-hidden">
+                        <div className="p-4 border-b border-gray-100 bg-gray-50 flex justify-between items-center">
+                            <h2 className="text-sm font-black text-gray-900 uppercase tracking-widest flex items-center gap-2">
+                                <Users size={14} className="text-primary-600" />
+                                Portal Team ({team.length})
+                            </h2>
+                        </div>
+                        <div className="overflow-x-auto">
+                            <table className="ent-table w-full">
+                                <thead>
+                                    <tr>
+                                        <th className="text-left pl-6">Member</th>
+                                        <th>Status</th>
+                                        <th>Last Login</th>
+                                        <th>Added</th>
+                                        <th className="text-right pr-6">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {teamLoading ? (
+                                        <tr>
+                                            <td colSpan={5} className="text-center py-8 text-slate-500 font-medium">
+                                                Loading portal team...
+                                            </td>
+                                        </tr>
+                                    ) : team.length === 0 ? (
+                                        <tr>
+                                            <td colSpan={5} className="text-center py-8 text-slate-500 font-medium">
+                                                No portal team members yet.
+                                            </td>
+                                        </tr>
+                                    ) : (
+                                        team.map((member) => (
+                                            <tr key={member.id}>
+                                                <td className="pl-6">
+                                                    <div className="flex items-center gap-3">
+                                                        <div className="w-8 h-8 rounded-md bg-white border border-gray-200 text-gray-700 font-black text-xs flex items-center justify-center shadow-sm">
+                                                            {member.name?.charAt(0)?.toUpperCase() || 'M'}
+                                                        </div>
+                                                        <div>
+                                                            <div className="font-bold text-slate-900">{member.name}</div>
+                                                            <div className="text-[10px] text-slate-500">{member.email}</div>
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                                <td>
+                                                    <span className={`ent-badge ${member.status === 'active' ? 'ent-badge-success' : member.status === 'invited' ? 'ent-badge-warning' : 'ent-badge-neutral'}`}>
+                                                        {member.status}
+                                                    </span>
+                                                </td>
+                                                <td className="font-bold text-slate-600 font-mono text-[10px]">
+                                                    {member.lastLogin ? new Date(member.lastLogin).toLocaleDateString() : 'Never'}
+                                                </td>
+                                                <td className="font-bold text-slate-600 font-mono text-[10px]">
+                                                    {new Date(member.createdAt).toLocaleDateString()}
+                                                </td>
+                                                <td className="pr-6 text-right">
+                                                    <div className="flex items-center justify-end gap-2">
+                                                        <PermissionGuard module="Client" action="update">
+                                                            {member.status !== 'invited' && (
+                                                                <button
+                                                                    onClick={() => handleToggleTeamMember(member)}
+                                                                    disabled={busyTeamMemberId === member.id}
+                                                                    className="p-1.5 text-slate-400 hover:text-indigo-600 transition-colors disabled:opacity-50"
+                                                                    title={member.status === 'disabled' ? 'Enable' : 'Disable'}
+                                                                >
+                                                                    {member.status === 'disabled' ? <Check size={16} /> : <X size={16} />}
+                                                                </button>
+                                                            )}
+                                                            <button
+                                                                onClick={() => handleRemoveTeamMember(member)}
+                                                                disabled={busyTeamMemberId === member.id}
+                                                                className="p-1.5 text-slate-400 hover:text-rose-600 transition-colors disabled:opacity-50"
+                                                                title="Remove"
+                                                            >
+                                                                <Trash2 size={16} />
+                                                            </button>
+                                                        </PermissionGuard>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            )}
             <ClientQuotationsDialog
                 isOpen={showQuotationsDialog}
                 onClose={() => setShowQuotationsDialog(false)}

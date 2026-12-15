@@ -14,6 +14,11 @@ import {
 import { format, isValid, parseISO } from 'date-fns';
 import { KanbanMoveSelect, KanbanMoveOption } from '@/components/ui/KanbanMoveSelect';
 
+export interface KanbanClientAssignee {
+    clientTeamMemberId: string;
+    clientTeamMember?: { id: string; name: string; email?: string };
+}
+
 export interface KanbanTask {
     id: string;
     title: string;
@@ -26,6 +31,7 @@ export interface KanbanTask {
     createdAt?: string;
     project?: { id: string; name: string };
     assignee?: { id: string; firstName: string; lastName: string };
+    clientAssignees?: KanbanClientAssignee[];
     hasUnansweredComment?: boolean;
     _count?: { comments: number; documents: number; subtasks: number };
 }
@@ -34,6 +40,13 @@ function parseTaskDate(value?: string | null): Date | null {
     if (!value) return null;
     const d = typeof value === 'string' && value.includes('T') ? parseISO(value) : new Date(value);
     return isValid(d) ? d : null;
+}
+
+/** Avatar initials for a client assignee name (e.g. "Riya Sharma" → "RS"). */
+function clientInitials(name: string): string {
+    const parts = name.trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return '?';
+    return parts.slice(0, 2).map((part) => part[0]).join('').toUpperCase();
 }
 
 /** Compact card datetime, e.g. `5 Aug, 2:30 PM` */
@@ -240,14 +253,27 @@ export function KanbanTaskCardBody({
                     )}
 
                     <div className="flex -space-x-2">
-                        {task.assignee ? (
+                        {task.assignee && (
                             <div
                                 title={`${task.assignee.firstName} ${task.assignee.lastName}`}
                                 className="w-6 h-6 rounded-md bg-indigo-600 text-white flex items-center justify-center text-[9px] font-black border-2 border-white uppercase shadow-sm"
                             >
                                 {task.assignee.firstName[0]}
                             </div>
-                        ) : (
+                        )}
+                        {task.clientAssignees?.map((ca) => {
+                            const name = ca.clientTeamMember?.name || 'Client member';
+                            return (
+                                <div
+                                    key={ca.clientTeamMemberId}
+                                    title={`Client: ${name}`}
+                                    className="w-6 h-6 rounded-md bg-teal-600 text-white flex items-center justify-center text-[9px] font-black border-2 border-white uppercase shadow-sm"
+                                >
+                                    {clientInitials(name)}
+                                </div>
+                            );
+                        })}
+                        {!task.assignee && (task.clientAssignees?.length || 0) === 0 && (
                             <div className="w-6 h-6 rounded-md bg-slate-100 text-slate-300 flex items-center justify-center border-2 border-white shadow-sm">
                                 <Users size={12} />
                             </div>

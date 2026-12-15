@@ -1,8 +1,9 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
 import api from '@/lib/api';
-import { Flag, Calendar, CheckCircle, Plus, MoreHorizontal, ArrowRight, LayoutList, Kanban } from 'lucide-react';
+import { Flag, Calendar, CheckCircle, Plus, ArrowRight, LayoutList, Kanban } from 'lucide-react';
 import { CurrencySelect } from '@/components/ui/CurrencySelect';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
@@ -23,6 +24,7 @@ export default function ProjectMilestones({ params }: { params: { id: string } }
     const [loading, setLoading] = useState(true);
     const [viewMode, setViewMode] = useState<'timeline' | 'list'>('timeline');
     const [showModal, setShowModal] = useState(false);
+    const [billingId, setBillingId] = useState<string | null>(null);
     const [newMilestone, setNewMilestone] = useState({ title: '', dueDate: '', amount: '', currency: 'INR' });
 
     useEffect(() => {
@@ -55,6 +57,46 @@ export default function ProjectMilestones({ params }: { params: { id: string } }
         } catch (error) {
             toast.error('Failed to create milestone');
         }
+    };
+
+    // Milestone → Invoice (H1): backend bill action invoice banata hai aur
+    // milestone par invoiceId set karta hai; response shape par depend nahi, refetch.
+    const handleBill = async (milestone: any) => {
+        if (billingId) return;
+        setBillingId(milestone.id);
+        try {
+            await api.post(`/projects/${params.id}/milestones/${milestone.id}/bill`);
+            toast.success('Milestone billed');
+            fetchMilestones();
+        } catch (error: any) {
+            toast.error(error.response?.data?.error || 'Failed to bill milestone');
+        } finally {
+            setBillingId(null);
+        }
+    };
+
+    const renderBillingAction = (m: any) => {
+        if (m.invoiceId) {
+            return (
+                <Link
+                    href={`/invoices/${m.invoiceId}`}
+                    className="text-[9px] font-black uppercase tracking-widest text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-1 rounded hover:bg-emerald-100 transition-colors no-underline whitespace-nowrap"
+                >
+                    View invoice
+                </Link>
+            );
+        }
+        if (!can('milestones', 'edit')) return null;
+        return (
+            <button
+                type="button"
+                onClick={() => handleBill(m)}
+                disabled={billingId === m.id}
+                className="text-[9px] font-black uppercase tracking-widest text-primary-700 bg-primary-50 border border-primary-100 px-2 py-1 rounded hover:bg-primary-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+            >
+                {billingId === m.id ? 'Billing...' : 'Bill'}
+            </button>
+        );
     };
 
     // --- Gantt Logic ---
@@ -182,6 +224,11 @@ export default function ProjectMilestones({ params }: { params: { id: string } }
                                                     <p className="text-[8px] text-gray-400 font-bold">{new Date(m.dueDate).toLocaleDateString()}</p>
                                                 </div>
                                             </div>
+
+                                            {/* Billing action — tooltip ke bahar rakha hai taaki keyboard se reachable rahe */}
+                                            <div className="absolute right-0 top-1/2 -translate-y-1/2 z-20 flex items-center gap-2">
+                                                {renderBillingAction(m)}
+                                            </div>
                                         </div>
                                     ))}
 
@@ -240,9 +287,9 @@ export default function ProjectMilestones({ params }: { params: { id: string } }
                                             )}
                                         </td>
                                         <td className="py-2 px-4 text-right">
-                                            <button className="text-gray-300 hover:text-primary-600 p-1">
-                                                <MoreHorizontal size={14} />
-                                            </button>
+                                            <div className="flex items-center justify-end">
+                                                {renderBillingAction(m)}
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}

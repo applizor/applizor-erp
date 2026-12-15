@@ -61,3 +61,14 @@ Portal task controller staff task jaise hi automation triggers fire karta hai (c
 
 - [auth-rbac.md](./auth-rbac.md) (token sameness) · [crm-sales.md](./crm-sales.md) (client/quotation/contract creation) · [accounting.md](./accounting.md) (public pay + gateways) · [recruitment.md](./recruitment.md) (careers backend)
 - Test cases: TC-POR-* in `../test-cases.md`
+
+
+## Portal Team (Client sub-users) — 2026-12-14
+
+Main client (portal admin) ab apni team bana sakta hai; members apne login se sirf assigned projects par kaam karte hain.
+
+- **Models:** `ClientTeamMember` (clientId parent, email global unique, status invited/active/disabled), `ProjectClientMember` (project-wise role manager/member/viewer + flags canManageTasks/canReviewMilestones/canUploadDocuments/canComment/canViewBudget), `TaskClientAssignee`; `TaskComment.clientMemberId`, `TaskHistory.clientMemberId`.
+- **Login:** same `/api/portal/login`; pehle main `Client` phir `ClientTeamMember` (active). JWT me optional type claim (`client`/`client_member`); purane claim-less tokens compatible. `authenticateClient` `req.portalActor` set karta hai aur company context chalata hai.
+- **Access resolver:** `backend/src/utils/portal-access.ts` `accessibleProjectWhere(actor)` / `getProjectAccess` — main client ko apne saare projects, member ko sirf assigned. Saare portal handlers isi se chalte hain (direct `project.clientId` checks nahi).
+- **Endpoints:** staff `/api/clients/:id/team` (Client read/update), `/api/projects/:id/client-members` (Project + project manager guard); portal `/api/portal/team*` (main client only) incl. resend-invite aur project role assign.
+- **Rules:** billing (invoices/quotations/contracts) sirf main client ko; member task edit/status ke liye `canManageTasks`, milestone review `canReviewMilestones`, document upload `canUploadDocuments`. In-app member notifications Phase 2.5 hai (abhi email notifications).

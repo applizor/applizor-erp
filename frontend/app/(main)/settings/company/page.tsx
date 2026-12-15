@@ -1,17 +1,27 @@
 'use client';
 
 import { useToast } from '@/hooks/useToast';
-import { useState, useEffect } from 'react';
-import { Building, MapPin, Globe, CreditCard, Save, Upload, Loader2, Link as LinkIcon, Phone, Mail, FileText, Shield, Hash } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import { Building, MapPin, Globe, CreditCard, Save, Upload, Loader2, Link as LinkIcon, Phone, Mail, FileText, Shield, Hash, Check, X } from 'lucide-react';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import PageHeader from '@/components/ui/PageHeader';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import TaxConfiguration from '@/components/settings/TaxConfiguration';
 import UnitConfiguration from '@/components/settings/UnitConfiguration';
 import InvoiceDisplaySettings from '@/components/settings/InvoiceDisplaySettings';
+import { MicrosoftSsoCard } from '@/components/settings/MicrosoftSsoCard';
+import { PermissionGuard } from '@/components/PermissionGuard';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 import api from '@/lib/api';
 import { getBaseUrl, resolveUrl } from '@/lib/utils/url';
+import { getCountryCode, getCountryCurrencyHints, CountryCurrencyHints } from '@/lib/country';
+
+interface CountryOption {
+    id: string;
+    code: string;
+    name: string;
+    currency?: { code?: string | null } | null;
+}
 
 export default function CompanySettingsPage() {
     const toast = useToast();
@@ -35,10 +45,25 @@ export default function CompanySettingsPage() {
 
     const [saving, setSaving] = useState(false);
 
+    // MC-5: country-aware settings
+    const [countries, setCountries] = useState<CountryOption[]>([]);
+    const [suggestedCountryCode, setSuggestedCountryCode] = useState<string | null>(null);
+    const [suggestedDefaults, setSuggestedDefaults] = useState<CountryCurrencyHints | null>(null);
+
 
     useEffect(() => {
         fetchCompany();
+        fetchCountries();
     }, []);
+
+    const fetchCountries = async () => {
+        try {
+            const res = await api.get('/platform/countries');
+            setCountries(res.data || []);
+        } catch (error) {
+            console.error('Failed to load countries', error);
+        }
+    };
 
     const fetchCompany = async () => {
         try {
@@ -197,6 +222,34 @@ export default function CompanySettingsPage() {
         } finally {
             setSaving(false);
         }
+    };
+
+    // MC-5: country selection + suggested currency/timezone/locale defaults.
+    const selectedCountryCode = useMemo(() => {
+        if (!company) return 'IN';
+        const byId = countries.find(c => c.id === company.countryId);
+        if (byId) return byId.code;
+        const raw = String(company.country || '').trim().toUpperCase();
+        const byCode = countries.find(c => c.code === raw);
+        if (byCode) return byCode.code;
+        return getCountryCode(company, countries);
+    }, [company, countries]);
+
+    const isIndia = selectedCountryCode === 'IN';
+
+    const handleCountryChange = (code: string) => {
+        const selected = countries.find(c => c.code === code);
+        if (!selected || !company) return;
+        setCompany({ ...company, country: selected.name, countryId: selected.id });
+        setSuggestedCountryCode(code);
+        setSuggestedDefaults(getCountryCurrencyHints(code));
+    };
+
+    const applySuggestedDefaults = () => {
+        if (!suggestedDefaults || !company) return;
+        setCompany({ ...company, currency: suggestedDefaults.currency });
+        toast.success(`Currency set to ${suggestedDefaults.currency}. Timezone and locale are managed at company provisioning.`);
+        setSuggestedDefaults(null);
     };
 
     if (loading) return (
@@ -515,17 +568,19 @@ export default function CompanySettingsPage() {
                                 <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
                                     <div className="ent-form-group">
                                         <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">
-                                            GSTIN / GST Number
+                                            {isIndia ? 'GSTIN / GST Number' : 'Tax ID'}
                                         </label>
                                         <input
                                             type="text"
                                             value={company.gstin || ''}
                                             onChange={e => setCompany({ ...company, gstin: e.target.value.toUpperCase() })}
                                             className="ent-input w-full font-mono font-bold uppercase"
-                                            placeholder="e.g. 23ACMFA4913C1ZU"
-                                            maxLength={15}
+                                            placeholder={isIndia ? 'e.g. 23ACMFA4913C1ZU' : 'e.g. Company tax identification number'}
+                                            maxLength={isIndia ? 15 : undefined}
                                         />
-                                        <span className="text-[9px] text-gray-400 mt-1 block">15-digit GST Identification Number</span>
+                                        <span className="text-[9px] text-gray-400 mt-1 block">
+                                            {isIndia ? '15-digit GST Identification Number' : 'Company tax identification number'}
+                                        </span>
                                     </div>
 
                                     <div className="ent-form-group">
@@ -686,12 +741,23 @@ export default function CompanySettingsPage() {
                                         </div>
                                         <div className="ent-form-group">
                                             <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Country</label>
-                                            <input
-                                                type="text"
-                                                value={company.country || 'India'}
-                                                onChange={e => setCompany({ ...company, country: e.target.value })}
-                                                className="ent-input w-full"
-                                            />
+                                            {countries.length > 0 ? (
+                                                <CustomSelect
+                                                    options={countries.map(c => ({ label: `${c.name} (${c.code})`, value: c.code }))}
+                                                    value={selectedCountryCode}
+                                                    onChange={handleCountryChange}
+                                                    placeholder={company.country || 'Select country'}
+                                                    className="w-full"
+                                                />
+                                            ) : (
+                                                <input
+                                                    type="text"
+                                                    value={company.country || ''}
+                                                    onChange={e => setCompany({ ...company, country: e.target.value })}
+                                                    className="ent-input w-full"
+                                                    placeholder="e.g. India"
+                                                />
+                                            )}
                                         </div>
                                         <div className="ent-form-group">
                                             <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Base Currency</label>
@@ -712,6 +778,28 @@ export default function CompanySettingsPage() {
                                             />
                                         </div>
                                         <div className="ent-form-group">
+                                            <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Timezone</label>
+                                            <input
+                                                type="text"
+                                                value={company.timezone || ''}
+                                                readOnly
+                                                className="ent-input w-full bg-gray-50 text-gray-500 cursor-not-allowed"
+                                                placeholder="Set at provisioning"
+                                            />
+                                            <span className="text-[9px] text-gray-400 mt-1 block">Managed at company provisioning</span>
+                                        </div>
+                                        <div className="ent-form-group">
+                                            <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Locale</label>
+                                            <input
+                                                type="text"
+                                                value={company.locale || ''}
+                                                readOnly
+                                                className="ent-input w-full bg-gray-50 text-gray-500 cursor-not-allowed"
+                                                placeholder="Set at provisioning"
+                                            />
+                                            <span className="text-[9px] text-gray-400 mt-1 block">Managed at company provisioning</span>
+                                        </div>
+                                        <div className="ent-form-group">
                                             <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Weekly Off Days</label>
                                             <MultiSelect
                                                 options={[
@@ -729,6 +817,40 @@ export default function CompanySettingsPage() {
                                             />
                                         </div>
                                     </div>
+
+                                    {suggestedDefaults && (
+                                        <div className="rounded-md border border-primary-100 bg-primary-50/50 p-4 flex flex-col md:flex-row md:items-center gap-4">
+                                            <div className="flex-1 min-w-0">
+                                                <p className="text-[10px] font-black uppercase tracking-widest text-primary-700 mb-2">
+                                                    Suggested defaults for {countries.find(c => c.code === suggestedCountryCode)?.name || suggestedCountryCode}
+                                                </p>
+                                                <div className="flex flex-wrap gap-x-6 gap-y-1 text-[11px] font-bold text-gray-700">
+                                                    <span>Currency: <span className="font-mono text-primary-700">{suggestedDefaults.currency}</span></span>
+                                                    <span>Timezone: <span className="font-mono text-primary-700">{suggestedDefaults.timezone}</span></span>
+                                                    <span>Locale: <span className="font-mono text-primary-700">{suggestedDefaults.locale}</span></span>
+                                                </div>
+                                                <p className="text-[9px] text-gray-400 mt-1.5">
+                                                    Nothing is overwritten automatically. Currency is applied to this form; timezone &amp; locale are set at company provisioning.
+                                                </p>
+                                            </div>
+                                            <div className="flex items-center gap-2 shrink-0">
+                                                <button
+                                                    type="button"
+                                                    onClick={applySuggestedDefaults}
+                                                    className="px-3 py-2 bg-primary-700 text-white rounded-md text-[9px] font-black uppercase tracking-widest hover:bg-primary-800 transition-colors flex items-center gap-1.5"
+                                                >
+                                                    <Check size={12} /> Apply
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setSuggestedDefaults(null)}
+                                                    className="px-3 py-2 border border-gray-200 text-gray-500 rounded-md text-[9px] font-black uppercase tracking-widest hover:bg-white transition-colors flex items-center gap-1.5"
+                                                >
+                                                    <X size={12} /> Dismiss
+                                                </button>
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
 
@@ -858,6 +980,12 @@ export default function CompanySettingsPage() {
                             </div>
                         </form>
                     </div>
+
+                    <PermissionGuard module="Company" action="update">
+                        <div className="lg:col-span-3">
+                            <MicrosoftSsoCard />
+                        </div>
+                    </PermissionGuard>
                 </div>
             )}
 

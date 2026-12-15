@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { Dialog } from './Dialog';
 import { Button } from './Button';
+import { useTheme } from '@/context/ThemeContext';
 
 interface QuickAddModalProps {
     isOpen: boolean;
@@ -23,6 +24,8 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
 }) => {
     const [name, setName] = useState('');
     const [loading, setLoading] = useState(false);
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -53,7 +56,10 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         placeholder={placeholder}
-                        className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-900 focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all outline-none"
+                        className={`w-full px-4 py-3 rounded-lg text-sm font-bold transition-all outline-none ${isGlass
+                            ? 'glass-input'
+                            : 'bg-slate-50 border border-slate-200 text-slate-900 focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500'
+                            }`}
                     />
                 </div>
 

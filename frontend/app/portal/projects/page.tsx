@@ -7,6 +7,7 @@ import PageHeader from '@/components/ui/PageHeader';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { Briefcase, Calendar, CheckCircle2, AlertCircle } from 'lucide-react';
 import { useTheme } from '@/context/ThemeContext';
+import { formatDate } from '@/lib/format';
 
 export default function PortalProjects() {
     const { theme } = useTheme();
@@ -73,9 +74,9 @@ export default function PortalProjects() {
                                         <span>TIMELINE</span>
                                     </div>
                                     <div className="text-xs font-bold text-slate-700">
-                                        {project.startDate ? new Date(project.startDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'TBD'}
+                                        {project.startDate ? formatDate(project.startDate, { month: 'short', day: 'numeric' }) : 'TBD'}
                                         <span className="text-slate-300 mx-1">→</span>
-                                        {project.endDate ? new Date(project.endDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: '2-digit' }) : 'Ongoing'}
+                                        {project.endDate ? formatDate(project.endDate, { month: 'short', day: 'numeric', year: '2-digit' }) : 'Ongoing'}
                                     </div>
                                 </div>
                             </div>

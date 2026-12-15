@@ -6,6 +6,8 @@ import { CheckCircle2, AlertCircle, Clock, Check, X, MessageSquare } from 'lucid
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useSocket } from '@/contexts/SocketContext';
+import { usePortalPermission } from '@/lib/portal-access';
+import { formatDate } from '@/lib/format';
 
 interface Milestone {
     id: string;
@@ -23,6 +25,9 @@ export default function PortalRoadmap({ projectId }: { projectId: string }) {
     const [remarks, setRemarks] = useState<{ [key: string]: string }>({});
     const toast = useToast();
     const { socket } = useSocket();
+    // Milestone review sirf usi member ke liye jo is project par canReviewMilestones flag rakhta hai
+    // (main client ke liye hook default `true`).
+    const canReviewMilestones = usePortalPermission('reviewMilestones', projectId);
 
     useEffect(() => {
         fetchMilestones();
@@ -124,7 +129,7 @@ export default function PortalRoadmap({ projectId }: { projectId: string }) {
                                     <div className="text-right">
                                         <div className="flex items-center gap-1.5 text-[10px] font-black text-slate-400 uppercase tracking-widest">
                                             <Calendar size={12} />
-                                            {m.dueDate ? new Date(m.dueDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'TBD'}
+                                            {m.dueDate ? formatDate(m.dueDate) : 'TBD'}
                                         </div>
                                     </div>
                                 </div>
@@ -132,7 +137,7 @@ export default function PortalRoadmap({ projectId }: { projectId: string }) {
                                 {/* Approval/Correction Mode */}
                                 {isPendingReview && (
                                     <div className="mt-6 bg-amber-50 rounded-xl p-5 border border-amber-200">
-                                        <div className="flex items-start gap-3 mb-4">
+                                        <div className={`flex items-start gap-3${canReviewMilestones ? ' mb-4' : ''}`}>
                                             <div className="p-2 bg-amber-200 rounded-lg text-amber-700">
                                                 <AlertCircle size={18} />
                                             </div>
@@ -142,30 +147,36 @@ export default function PortalRoadmap({ projectId }: { projectId: string }) {
                                             </div>
                                         </div>
 
-                                        <div className="space-y-3">
-                                            <textarea
-                                                value={remarks[m.id] || ''}
-                                                onChange={(e) => setRemarks({ ...remarks, [m.id]: e.target.value })}
-                                                placeholder="Add comments or correction requests..."
-                                                className="w-full bg-white border border-amber-200 rounded-lg p-3 text-xs focus:ring-2 focus:ring-amber-500/20 outline-none min-h-[80px] text-amber-900 placeholder:text-amber-300"
-                                            />
-                                            <div className="flex gap-2">
-                                                <button
-                                                    disabled={refreshing}
-                                                    onClick={() => handleReview(m.id, 'approve')}
-                                                    className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 transition-all disabled:opacity-50"
-                                                >
-                                                    <Check size={14} /> Approve Milestone
-                                                </button>
-                                                <button
-                                                    disabled={refreshing}
-                                                    onClick={() => handleReview(m.id, 'reject')}
-                                                    className="flex-1 bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 transition-all disabled:opacity-50"
-                                                >
-                                                    <X size={14} /> Request Corrections
-                                                </button>
+                                        {canReviewMilestones ? (
+                                            <div className="space-y-3">
+                                                <textarea
+                                                    value={remarks[m.id] || ''}
+                                                    onChange={(e) => setRemarks({ ...remarks, [m.id]: e.target.value })}
+                                                    placeholder="Add comments or correction requests..."
+                                                    className="w-full bg-white border border-amber-200 rounded-lg p-3 text-xs focus:ring-2 focus:ring-amber-500/20 outline-none min-h-[80px] text-amber-900 placeholder:text-amber-300"
+                                                />
+                                                <div className="flex gap-2">
+                                                    <button
+                                                        disabled={refreshing}
+                                                        onClick={() => handleReview(m.id, 'approve')}
+                                                        className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 transition-all disabled:opacity-50"
+                                                    >
+                                                        <Check size={14} /> Approve Milestone
+                                                    </button>
+                                                    <button
+                                                        disabled={refreshing}
+                                                        onClick={() => handleReview(m.id, 'reject')}
+                                                        className="flex-1 bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 transition-all disabled:opacity-50"
+                                                    >
+                                                        <X size={14} /> Request Corrections
+                                                    </button>
+                                                </div>
                                             </div>
-                                        </div>
+                                        ) : (
+                                            <p className="text-[10px] font-bold text-amber-700/80 uppercase tracking-widest">
+                                                Review is handled by the project manager on your team.
+                                            </p>
+                                        )}
                                     </div>
                                 )}
 

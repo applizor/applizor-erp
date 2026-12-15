@@ -30,7 +30,7 @@ Last updated: 2026-12-12. Read this first every session, then the active spec (`
 | T10 Frontend quick fixes | ✅ Done (QA PASS) | LMS hooks split, superadmin gating (6 pages), project matrix manager/lead, socket handler+polling fix, 14 dead files deleted, moment+@react-pdf removed. tsc: 3 pre-existing errors only. next build exit 0. QA PASS (ses_d99323557ffefLbzslamSm2saM) |
 | T11 Query-log prod-off + dead deps | ✅ Done (QA PASS) | client.ts:5 prod-gated log; removed bcrypt/sharp/libreoffice-convert/express-validator (0 imports grep-verified, lock -537 lines). QA scoped PASS + combined full gate PASS |
 | T12 Email atomic claim | ✅ Done (QA PASS) | Atomic claim updateMany, attempts increment, reaper 10-min stuck processing, send timeouts (nodemailer 30/60s, axios 30s) follow-up ke saath. QA PASS (ses_d9932ee64ffesDVSEim5hLVb3o) |
-| T13 Committed dumps cleanup | 🔒 GATED — user decision chahiye (history rewrite vs working-tree removal) | |
+| T13 Committed dumps cleanup | ✅ Done (a) + rewritten mirror ready (b) | (a) commit 68ec5ca: 4 DB dumps + all tracked uploads removed from index, gitignore added, local copies kept. (b) History-rewritten mirror bana kar verify kiya (0 dump/upload refs, migrations intact) — ADOPT nahi kiya; adoption + force-push baad me user decision. Credentials rotation abhi bhi recommended |
 
 Test count trajectory: 33 (docs setup) → 45 (T1) → 51 (T2) → 54 (T3) → 59 (T4a) → 65 (T4b) → 71 (T4c) → 76 (T4d) → 81 (T5+T11 dev) → 83 (T5 QA fix) — sab PASS, backend build clean har baar.
 
@@ -99,6 +99,11 @@ Final combined gate (2026-12-12, sab batches ke baad): backend **53 suites / 245
 | B3-a11y frontend | ✅ QA PASS (fix pass ke baad) | Focus trap (Dialog/Drawer), kanban keyboard move (tasks/projects/leads/recruitment/portal), icon-button labels, Drawer Escape. QA REJECT → 3 fixes → re-audit PASS (ses_d9694c4bcffeRKeXr9tGx3JpxN). Note: QA counted 32 aria-label (dev ne 39 claim kiya tha) |
 | B3-schema cron/email/indexes | ✅ QA PASS | Session-level advisory lock poore job ke liye (15/60min timeouts), CronJobRun records, EmailLog attachments S3 persist, 19 indexes (15 composite + 4 single) + 8 trigram GIN. 4 migrations applied, tsc clean. QA PASS (ses_d969053e8ffeHoMH1r1lTAMO4s) |
 
+## Project Management Deep Audit (2026-12-14)
+Report: `docs/audit/2026-12-14-project-management-audit.md` (3 explorers: backend engine, frontend UX, cross-module integration). Top gaps: milestone→invoice missing, timesheet→payroll/P&L missing, project financials misleading, portal payload leaks project row, unauth socket rooms, duplicate ~850-line boards, permission matrix drift, silent 50-task caps. Roadmap P1 (trust/safety) → P2 (connected ERP) → P3 (PM depth) → P4 (frontend smoothness). Next: user priority.
+
+## Portal Team Final Gate (2026-12-14): backend **84 suites / 453 tests PASS**, backend build 0 errors, frontend build PASS, docs links PASS.
+
 ## Flow-Fix Batches (2026-12-12, user request: "HRMS aur baki project/task management flows check karo")
 
 | Batch | Status | Notes |
@@ -109,3 +114,65 @@ Final combined gate (2026-12-12, sab batches ke baad): backend **53 suites / 245
 
 Final gate (2026-12-12): backend **77 suites / 339 tests PASS**, backend build 0 errors, frontend build PASS, docs links PASS.
 Migrations applied to local dev DB: `20261212130000_holiday_company_date_unique`, `20261212140000_active_timer_running_unique`.
+
+## Client Portal Team Feature (2026-12-14, plan: docs/superpowers/plans/2026-12-12-portal-team-feature.md)
+
+| Task | Status | Evidence |
+|------|--------|----------|
+| P1 Schema + resolver | ✅ QA PASS | 3 models + member columns, migration `20261214120000_client_portal_team`; portal-access.test 11/11; QA PASS (ses_d8cf2f85dffefmt820BJ5jwvFO) |
+| P2 Login + middleware | ✅ Done (fix pass ke baad) | type claim, Client-or-member login, actor middleware + company context; QA REJECT (role flags, runtime import) → fixes → portal 49 tests green |
+| P3 Project scoping | ✅ QA PASS | Saare portal handlers resolver par, zero `project.clientId` checks left; 46 tests; QA PASS (ses_d8ce8aef3ffetRZ7sSxKGk1j2R) |
+| P4 Task collaboration | ✅ QA PASS | Client assignees (project-validated), comment authorship, canManageTasks gates, staff payload clientAssignees, history client_member; 16 tests; QA PASS (ses_d8cdfe512ffeld7OUobXfs68tu) |
+| P5 Staff team APIs | ✅ Done | /clients/:id/team + /projects/:id/client-members + invite email; QA verification-only reject → orchestrator evidence portal 85 tests PASS, tsc exit 0 |
+| P5b Portal self-service APIs | ✅ Done | /portal/team* + project role assign (main client only); 19 tests; portal total 114 |
+| P5c Resend invite | ✅ Done | POST /portal/team/:memberId/resend-invite (no temp password in response); 5 tests |
+| P6 UI (portal team page + staff tabs) | ✅ Done (QA fixes lag gaye) | QA REJECT (4 items) → fixes: resend UI, milestone gating, task review bar manageTasks, members row merge; tsc baseline only |
+| P7 Email notifications + docs | ✅ Done | Member task-assign emails (sirf naye assignees), 5 tests; portal 109/109 |
+
+## Project Management Improvement Execution (2026-12-14, report: docs/audit/2026-12-14-project-management-audit.md)
+
+| Batch | Status | Evidence |
+|-------|--------|----------|
+| PM-1 Backend authorization fixes | ✅ QA PASS | Timesheet scope, project update/delete guard, task relation validation + parent cycle, task-count company filter, portal billing main-client-only, portal project DTO, milestone amount mask, project clientId validation. QA PASS (ses_d8c9bf6cfffexN1CVOsNGciCrh) |
+| PM-2 Socket authentication + payload filtering | ✅ Done (QA REJECT → fix pass) | Handshake JWT, authorized project/user rooms (company room staff-only), pwd fingerprint + parent-client checks, internal-comment/milestone-amount filtering; FE handshake token + reconnect. Fix verified: socket 23 tests, tsc exit 0 |
+| PM-3 Frontend spine fixes | ✅ QA PASS | Shared socket events hook, single permission source + matrix merge + gating, 1000-limit truncation note, AI UI removed, real portfolio metrics, DOMPurify comments. QA PASS (ses_d8c9efd37ffe0fI1eXAQWqH923) |
+| PM-4 Connected ERP (P2) | 🔄 In progress | Financials truth + search + default assignment notifications + portal→staff notifications + Slack/Teams fixes + milestone→invoice (backend); client assignee UI + contract↔project + financials align (frontend) |
+
+Final full gate (2026-12-14): backend **100 suites / 552 tests PASS**, backend build 0 errors, frontend build PASS, docs links PASS.
+
+## PM Improvement Round 2 (P3 depth + P4 smoothness, 2026-12-14)
+
+| Batch | Status | Evidence |
+|-------|--------|----------|
+| P3a Backend depth (schema) | ✅ QA PASS (fix ke baad) | Task links/dependencies + normalized cycle check, estimate hours + rollups, watchers API, SavedView, project soft archive. QA reject (blocked_by cycle, target visibility, link mutation scope) → fixed |
+| P3b Backend endpoints | ✅ QA PASS (fix ke baad) | Sprint metrics, workload, CSV import/export, approver notifications, list caps. QA reject (email XSS) → escaped |
+| P4a Task surfaces (FE) | ✅ QA PASS (fix ke baad) | TaskDrawer autosave, shared TaskBoard, List view, quick add, bulk edit. QA reject (7 items) → fixed |
+| P4b Global UX (FE) | ✅ QA PASS (fix ke baad) | Timer bar, ⌘K palette, mention picker, shared formatters, confirm dialogs, glass gaps, portal board clone. QA reject (timer race, ARIA) → fixed |
+
+Final gate (2026-12-14): backend **110 suites / 616 tests PASS**, backend build 0 errors, frontend build PASS, docs links PASS.
+
+## Multi-Country Support (2026-12-14, design: docs/superpowers/specs/2026-12-14-multicountry-design.md)
+
+| Batch | Status | Evidence |
+|-------|--------|----------|
+| MC-1 Statutory engine (schema) | ✅ QA PASS (fix ke baad) | wageBaseType/period/slabMode, annualize+marginal slabs, employer tax=0, country-aware TDS dispatcher (IN same, US/GB rule-based), ptState IN-only, seed shapes. QA fixes: IN PF wage-base regression migration + platform rule API fields |
+| MC-2 Posting account roles | ✅ QA PASS (fix ke baad) | PostingAccountMapping + CoaTemplateEntry.role, role resolution invoice/payment/payroll, COA apply roles, seed+backfill. QA fixes: salary_payable 2430 repoint migration, statutory selectors honored |
+| MC-3 Country defaults + timezone + report currency | ✅ QA PASS (fix ke baad) | Country→currency/timezone/locale on register/onboard, real getCompanyTimezone, report PDF company currency/locale, formatNumber Intl bug |
+| MC-4 Compliance framework | ✅ QA PASS | Registry exporters, EPFO stored PF/NCP=LOP/non-draft/dedupe, ESIC stats days+ceiling, country stubs 501, controller headers/400/501 |
+| MC-5 Frontend country UI | ✅ QA PASS (fix ke baad) | Country-aware settings/payroll labels/report currency/compliance buttons, confirm-to-apply defaults. QA fixes: country resolution, hidden field normalization, honest toggles, aria-labels |
+
+Final gate (2026-12-14): backend **123 suites / 690 tests PASS**, backend build 0 errors, frontend build PASS, docs links PASS.
+Known remaining (documented, next rounds): Company.fiscalYearStartMonth + non-IN TDS YTD fiscal window; initializeCompanyDefaults country-gated statutory setup; seed-rules deploy wiring; SG CPF 2025 ceiling; AE/SG nationality/age-band rules; per-country compliance filing formats.
+
+## Microsoft 365 + Slack Integration Suite (2026-12-15, design: docs/superpowers/specs/2026-12-15-microsoft365-slack-integration-design.md)
+
+| Wave | Status | Kya aa gaya |
+|------|--------|-------------|
+| W1 Microsoft SSO | ✅ QA PASS (fix ke baad) | Login page Microsoft button, signed-state OAuth, pre-existing user + domain whitelist, per-tenant config (secret encrypted/masked), GET config Company/read |
+| W1 Email 365 token | ✅ QA PASS | Refresh token server-side encrypted save, rotation, single-flight refresh, generic HTML (no token leak), settings Connect button |
+| W2 Graph foundation + Teams | ✅ QA PASS (fix ke baad) | graph.client + graph-token.service (single-flight, encrypted), Settings → Integrations connect flow, Teams channel messages via Graph, threaded replies |
+| W3 Calendar + Storage | ✅ QA PASS | Outlook Calendar sync (task/milestone due dates, idempotent event id mapping), OneDrive/SharePoint storage provider (s3|microsoft), settings UI |
+| W4 Directory + Slack | ✅ QA PASS | Directory preview/import (company routes), Slack OAuth install + encrypted token, events signature/timestamp verification, bot-token outbound, FE polish (Slack card, Directory modal, Calendar sync, storage provider) |
+
+Final gate (2026-12-15): backend **134 suites / 823 tests PASS**, backend build 0 errors, frontend build PASS, docs links PASS.
+Deferred minors (ledger): Slack install JSON RMW race, directory employeeId race, signing secret needs team_id (tenant-only secret edge), project-level Slack button fixed to backend flow, minor 9px contrast, Directory stale selections on error.

@@ -120,5 +120,13 @@ export const payrollApi = {
     postToAccounting: async (data: { month: number; year: number }) => {
         const response = await api.post('/payroll/run/post-to-accounting', data);
         return response.data;
+    },
+    // GET /payroll/compliance/export?month&year&type=epfo|esic (text/plain | text/csv)
+    exportCompliance: async (month: number, year: number, type: 'epfo' | 'esic') => {
+        const response = await api.get('/payroll/compliance/export', {
+            params: { month, year, type },
+            responseType: 'blob'
+        });
+        return response.data as Blob;
     }
 };

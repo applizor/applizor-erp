@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { accountingApi, downloadCsv } from '@/lib/api/accounting';
 import { FileText, Download, Calendar, ArrowUpRight, ArrowDownLeft, RefreshCw, ShieldCheck, PieChart as PieChartIcon, BarChart as BarChartIcon, FileSpreadsheet } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
+import { useCurrency } from '@/context/CurrencyContext';
 import { startOfMonth } from 'date-fns/startOfMonth';
 import { endOfMonth } from 'date-fns/endOfMonth';
 import { format } from 'date-fns/format';
@@ -37,6 +38,7 @@ interface GstData {
 
 export default function GstSummaryPage() {
     const toast = useToast();
+    const { currency, formatCurrency } = useCurrency();
     const [data, setData] = useState<GstData>({ summary: {}, transactions: [] });
     const [isLoading, setIsLoading] = useState(true);
     const [dateRange, setDateRange] = useState({
@@ -202,7 +204,7 @@ export default function GstSummaryPage() {
                         <div>
                             <p className="text-[9px] font-black uppercase text-gray-500 tracking-widest mb-1">Total Output Tax</p>
                             <h2 className="text-xl font-black font-mono text-gray-900">
-                                {totalOutput.toLocaleString('en-IN', { style: 'currency', currency: 'INR' })}
+                                {formatCurrency(totalOutput)}
                             </h2>
                         </div>
                         <div className="p-2 bg-rose-50 rounded-md group-hover:scale-110 transition-transform">
@@ -217,7 +219,7 @@ export default function GstSummaryPage() {
                         <div>
                             <p className="text-[9px] font-black uppercase text-gray-500 tracking-widest mb-1">Total Input Tax Credit</p>
                             <h2 className="text-xl font-black font-mono text-gray-900">
-                                {totalInput.toLocaleString('en-IN', { style: 'currency', currency: 'INR' })}
+                                {formatCurrency(totalInput)}
                             </h2>
                         </div>
                         <div className="p-2 bg-emerald-50 rounded-md group-hover:scale-110 transition-transform">
@@ -232,7 +234,7 @@ export default function GstSummaryPage() {
                         <div>
                             <p className="text-[9px] font-black uppercase tracking-[0.2em] opacity-50 mb-1">Net GST Payable</p>
                             <h2 className="text-2xl font-black font-mono">
-                                {netPayable.toLocaleString('en-IN', { style: 'currency', currency: 'INR' })}
+                                {formatCurrency(netPayable)}
                             </h2>
                         </div>
                         <div className={`p-2 rounded-md ${netPayable > 0 ? 'bg-amber-400/20' : 'bg-emerald-400/20'}`}>
@@ -263,7 +265,7 @@ export default function GstSummaryPage() {
                                 <YAxis hide />
                                 <Tooltip
                                     contentStyle={{ borderRadius: '8px', border: 'none' }}
-                                    formatter={(v: any) => v.toLocaleString('en-IN')}
+                                    formatter={(v: any) => formatCurrency(Number(v))}
                                 />
                                 <Legend />
                                 <Bar dataKey="Output" fill="#ef4444" radius={[4, 4, 0, 0]} barSize={30} />
@@ -278,7 +280,7 @@ export default function GstSummaryPage() {
                     <div className="ent-table-container">
                     <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center">
                         <h3 className="text-xs font-black uppercase text-gray-900 tracking-widest">Tax Component Summary</h3>
-                        <span className="text-[9px] font-bold text-gray-400 uppercase tracking-widest">INR</span>
+                        <span className="text-[9px] font-bold text-gray-400 uppercase tracking-widest">{currency}</span>
                     </div>
                     <table className="ent-table w-full">
                         <thead>
@@ -297,13 +299,13 @@ export default function GstSummaryPage() {
                                         <div className="text-[9px] text-gray-400 font-medium">Standard GST rate</div>
                                     </td>
                                     <td className="text-right px-6 py-4 font-mono font-bold text-rose-600">
-                                        {values.output.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                        {formatCurrency(values.output)}
                                     </td>
                                     <td className="text-right px-6 py-4 font-mono font-bold text-emerald-600">
-                                        {values.input.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                        {formatCurrency(values.input)}
                                     </td>
                                     <td className={`text-right px-6 py-4 font-mono font-black ${values.output - values.input > 0 ? 'text-gray-900' : 'text-emerald-700'}`}>
-                                        {(values.output - values.input).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                        {formatCurrency(values.output - values.input)}
                                     </td>
                                 </tr>
                             ))}
@@ -360,22 +362,22 @@ export default function GstSummaryPage() {
                                             <div className="text-[9px] text-gray-400 font-mono mt-0.5">GSTIN: {tx.clientGstin}</div>
                                         </td>
                                         <td className="px-6 py-3 text-right font-mono font-medium text-gray-600">
-                                            {tx.taxableValue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                            {formatCurrency(tx.taxableValue)}
                                         </td>
                                         <td className="px-6 py-3 text-right font-mono text-gray-400">
-                                            {tx.cgst > 0 ? tx.cgst.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '-'}
+                                            {tx.cgst > 0 ? formatCurrency(tx.cgst) : '-'}
                                         </td>
                                         <td className="px-6 py-3 text-right font-mono text-gray-400">
-                                            {tx.sgst > 0 ? tx.sgst.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '-'}
+                                            {tx.sgst > 0 ? formatCurrency(tx.sgst) : '-'}
                                         </td>
                                         <td className="px-6 py-3 text-right font-mono text-gray-400">
-                                            {tx.igst > 0 ? tx.igst.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '-'}
+                                            {tx.igst > 0 ? formatCurrency(tx.igst) : '-'}
                                         </td>
                                         <td className="px-6 py-3 text-right font-mono font-bold text-rose-600">
-                                            {tx.totalTax.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                            {formatCurrency(tx.totalTax)}
                                         </td>
                                         <td className="px-6 py-3 text-right font-mono font-black text-gray-900 group-hover:text-primary-700">
-                                            {tx.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                            {formatCurrency(tx.totalAmount)}
                                         </td>
                                     </tr>
                                 ))
@@ -386,22 +388,22 @@ export default function GstSummaryPage() {
                                 <tr>
                                     <td colSpan={3} className="px-6 py-4 text-right uppercase text-[10px] tracking-widest text-gray-500">Totals</td>
                                     <td className="px-6 py-4 text-right font-mono">
-                                        {data.transactions.reduce((sum, t) => sum + t.taxableValue, 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                        {formatCurrency(data.transactions.reduce((sum, t) => sum + t.taxableValue, 0))}
                                     </td>
                                     <td className="px-6 py-4 text-right font-mono text-gray-500">
-                                        {data.transactions.reduce((sum, t) => sum + t.cgst, 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                        {formatCurrency(data.transactions.reduce((sum, t) => sum + t.cgst, 0))}
                                     </td>
                                     <td className="px-6 py-4 text-right font-mono text-gray-500">
-                                        {data.transactions.reduce((sum, t) => sum + t.sgst, 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                        {formatCurrency(data.transactions.reduce((sum, t) => sum + t.sgst, 0))}
                                     </td>
                                     <td className="px-6 py-4 text-right font-mono text-gray-500">
-                                        {data.transactions.reduce((sum, t) => sum + t.igst, 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                        {formatCurrency(data.transactions.reduce((sum, t) => sum + t.igst, 0))}
                                     </td>
                                     <td className="px-6 py-4 text-right font-mono text-rose-600">
-                                        {data.transactions.reduce((sum, t) => sum + t.totalTax, 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                        {formatCurrency(data.transactions.reduce((sum, t) => sum + t.totalTax, 0))}
                                     </td>
                                     <td className="px-6 py-4 text-right font-mono font-black text-gray-900">
-                                        {data.transactions.reduce((sum, t) => sum + t.totalAmount, 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                        {formatCurrency(data.transactions.reduce((sum, t) => sum + t.totalAmount, 0))}
                                     </td>
                                 </tr>
                             )}

@@ -5,6 +5,7 @@ import { useParams, useSearchParams } from 'next/navigation';
 import { accountingApi } from '@/lib/api/accounting';
 import { BookOpen, Download, Calendar, ArrowLeft } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
+import { useCurrency } from '@/context/CurrencyContext';
 import { startOfMonth } from 'date-fns/startOfMonth';
 import { endOfMonth } from 'date-fns/endOfMonth';
 import { format } from 'date-fns/format';
@@ -15,6 +16,7 @@ export default function GeneralLedgerPage() {
     const searchParams = useSearchParams();
     const accountId = params.accountId as string;
     const toast = useToast();
+    const { formatCurrency } = useCurrency();
 
     const [entries, setEntries] = useState<any[]>([]);
     const [account, setAccount] = useState<any>(null);
@@ -161,13 +163,13 @@ export default function GeneralLedgerPage() {
                                     <td className="font-bold text-primary-700">{line.journalEntry.reference}</td>
                                     <td className="text-gray-600 italic">{line.journalEntry.description}</td>
                                     <td className="text-right font-mono text-gray-900">
-                                        {debit > 0 ? debit.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '-'}
+                                        {debit > 0 ? formatCurrency(debit) : '-'}
                                     </td>
                                     <td className="text-right font-mono text-gray-900">
-                                        {credit > 0 ? credit.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '-'}
+                                        {credit > 0 ? formatCurrency(credit) : '-'}
                                     </td>
                                     <td className="text-right font-mono font-black text-gray-900">
-                                        {runningBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                        {formatCurrency(runningBalance)}
                                     </td>
                                 </tr>
                             );

@@ -6,6 +6,114 @@ import path from 'path';
 import { Readable } from 'stream';
 import prisma from '../prisma/client';
 import { getCompanyIdFromContext } from '../utils/context';
+import { getMicrosoftGraphToken } from './graph-token.service';
+import { graphDelete, graphGetBinary, graphPost, graphPut } from './graph.client';
+
+export type StorageProviderName = 's3' | 'microsoft';
+
+export interface StorageProviderSettings {
+    provider: StorageProviderName;
+    driveId?: string;
+    folder?: string;
+}
+
+export const MICROSOFT_STORAGE_KEY_PREFIX = 'microsoft://';
+export const MICROSOFT_STORAGE_COMPANY_ID_ERROR = 'companyId required for Microsoft storage';
+
+/**
+ * Resolve a company's storage provider from `Company.storageConfig`.
+ * Missing/unknown provider → 's3' (default, backward compatible).
+ */
+export const getStorageProvider = async (companyId?: string): Promise<StorageProviderSettings> => {
+    const resolvedCompanyId = companyId || getCompanyIdFromContext();
+    if (!resolvedCompanyId) return { provider: 's3' };
+
+    const company = await prisma.company.findUnique({
+        where: { id: resolvedCompanyId },
+        select: { storageConfig: true }
+    });
+
+    const config = (company?.storageConfig as Record<string, any>) || {};
+    if (config.provider === 'microsoft') {
+        return {
+            provider: 'microsoft',
+            driveId: typeof config.driveId === 'string' && config.driveId.trim() ? config.driveId.trim() : undefined,
+            folder: typeof config.folder === 'string' && config.folder.trim() ? config.folder.trim() : undefined,
+        };
+    }
+
+    return { provider: 's3' };
+};
+
+const requireMicrosoftCompanyId = (companyId?: string): string => {
+    if (typeof companyId !== 'string' || !companyId.trim()) {
+        throw new Error(MICROSOFT_STORAGE_COMPANY_ID_ERROR);
+    }
+    return companyId;
+};
+
+const getMicrosoftDriveRoot = (driveId?: string): string =>
+    driveId ? `/drives/${encodeURIComponent(driveId)}` : '/me/drive';
+
+const encodeGraphItemPath = (itemPath: string): string =>
+    itemPath.split('/').map((segment) => encodeURIComponent(segment)).join('/');
+
+const buildMicrosoftItemPath = (fileName: string, folder?: string): string => {
+    const segments = [folder, fileName]
+        .filter((part): part is string => typeof part === 'string' && part.length > 0)
+        .join('/')
+        .split('/')
+        .map((segment) => segment.trim())
+        .filter((segment) => segment && segment !== '.' && segment !== '..');
+
+    if (segments.length === 0) {
+        throw new Error('File name is required for Microsoft storage');
+    }
+    return segments.join('/');
+};
+
+const parseMicrosoftKey = (fileKey: string): string =>
+    fileKey.startsWith(MICROSOFT_STORAGE_KEY_PREFIX)
+        ? fileKey.slice(MICROSOFT_STORAGE_KEY_PREFIX.length)
+        : fileKey;
+
+const resolveStorageProviderForFile = async (
+    companyId: string | undefined,
+    fileKey: string
+): Promise<StorageProviderSettings> => {
+    const settings = await getStorageProvider(companyId);
+    // Self-describing key: a microsoft:// key always addresses the Graph drive.
+    if (fileKey.startsWith(MICROSOFT_STORAGE_KEY_PREFIX)) {
+        return { ...settings, provider: 'microsoft' };
+    }
+    return settings;
+};
+
+const uploadToMicrosoftDrive = async (
+    fileBuffer: Buffer,
+    fileName: string,
+    mimeType: string,
+    companyId: string | undefined,
+    settings: StorageProviderSettings
+): Promise<string> => {
+    const resolvedCompanyId = requireMicrosoftCompanyId(companyId);
+    const itemPath = buildMicrosoftItemPath(fileName, settings.folder);
+    const token = await getMicrosoftGraphToken(resolvedCompanyId);
+
+    try {
+        await graphPut(
+            `${getMicrosoftDriveRoot(settings.driveId)}/root:/${encodeGraphItemPath(itemPath)}:/content`,
+            token,
+            fileBuffer,
+            mimeType || 'application/octet-stream'
+        );
+        return `${MICROSOFT_STORAGE_KEY_PREFIX}${itemPath}`;
+    } catch (error: any) {
+        console.error('[StorageService] Microsoft Graph Upload Error:', error?.message || error);
+        throw new Error(`Failed to upload file to Microsoft storage: ${error?.message || 'unknown error'}`);
+    }
+};
+
 
 // Resolver to dynamically build S3 client and configurations per tenant
 const getS3Config = async (companyId?: string) => {
@@ -100,8 +208,14 @@ export class StorageService {
      * @returns The direct static S3 URL
      */
     static async uploadFile(fileBuffer: Buffer, fileName: string, mimeType: string, companyId?: string): Promise<string> {
-        // Enforce prefix segregation inside the bucket
         const resolvedCompanyId = companyId || getCompanyIdFromContext();
+        const storageProvider = await getStorageProvider(resolvedCompanyId);
+
+        if (storageProvider.provider === 'microsoft') {
+            return uploadToMicrosoftDrive(fileBuffer, fileName, mimeType, resolvedCompanyId, storageProvider);
+        }
+
+        // Enforce prefix segregation inside the bucket
         const s3Conf = await getS3Config(resolvedCompanyId);
         const prefixName = resolvedCompanyId ? `${resolvedCompanyId}/${fileName}` : fileName;
 
@@ -132,6 +246,24 @@ export class StorageService {
         if (!fileKey) return;
 
         const resolvedCompanyId = companyId || getCompanyIdFromContext();
+        const storageProvider = await resolveStorageProviderForFile(resolvedCompanyId, fileKey);
+
+        if (storageProvider.provider === 'microsoft') {
+            const resolved = requireMicrosoftCompanyId(resolvedCompanyId);
+            const itemPath = parseMicrosoftKey(fileKey);
+            const token = await getMicrosoftGraphToken(resolved);
+
+            try {
+                await graphDelete(
+                    `${getMicrosoftDriveRoot(storageProvider.driveId)}/root:/${encodeGraphItemPath(itemPath)}`,
+                    token
+                );
+            } catch (error: any) {
+                console.error('[StorageService] Microsoft Graph Delete Error:', error?.message || error);
+            }
+            return;
+        }
+
         const s3Conf = await getS3Config(resolvedCompanyId);
 
         try {
@@ -153,6 +285,26 @@ export class StorageService {
         if (!fileKey) return null;
 
         const resolvedCompanyId = companyId || getCompanyIdFromContext();
+        const storageProvider = await resolveStorageProviderForFile(resolvedCompanyId, fileKey);
+
+        if (storageProvider.provider === 'microsoft') {
+            const resolved = requireMicrosoftCompanyId(resolvedCompanyId);
+            const itemPath = parseMicrosoftKey(fileKey);
+            const token = await getMicrosoftGraphToken(resolved);
+
+            try {
+                const data = await graphGetBinary<ArrayBuffer | Buffer>(
+                    `${getMicrosoftDriveRoot(storageProvider.driveId)}/root:/${encodeGraphItemPath(itemPath)}:/content`,
+                    token,
+                    'arraybuffer'
+                );
+                return Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer);
+            } catch (error: any) {
+                console.error('[StorageService] Microsoft Graph Get Error:', error?.message || error);
+                return null;
+            }
+        }
+
         const s3Conf = await getS3Config(resolvedCompanyId);
 
         try {
@@ -183,6 +335,26 @@ export class StorageService {
         if (!fileKey) return null;
 
         const resolvedCompanyId = companyId || getCompanyIdFromContext();
+        const storageProvider = await resolveStorageProviderForFile(resolvedCompanyId, fileKey);
+
+        if (storageProvider.provider === 'microsoft') {
+            const resolved = requireMicrosoftCompanyId(resolvedCompanyId);
+            const itemPath = parseMicrosoftKey(fileKey);
+            const token = await getMicrosoftGraphToken(resolved);
+
+            try {
+                const stream = await graphGetBinary<Readable>(
+                    `${getMicrosoftDriveRoot(storageProvider.driveId)}/root:/${encodeGraphItemPath(itemPath)}:/content`,
+                    token,
+                    'stream'
+                );
+                return stream;
+            } catch (error: any) {
+                console.error('[StorageService] Microsoft Graph Stream Error:', error?.message || error);
+                return null;
+            }
+        }
+
         const s3Conf = await getS3Config(resolvedCompanyId);
 
         try {
@@ -208,6 +380,20 @@ export class StorageService {
         if (fileKey.startsWith('/uploads/')) return fileKey;
 
         const resolvedCompanyId = companyId || getCompanyIdFromContext();
+        const storageProvider = await resolveStorageProviderForFile(resolvedCompanyId, fileKey);
+
+        if (storageProvider.provider === 'microsoft') {
+            const resolved = requireMicrosoftCompanyId(resolvedCompanyId);
+            const itemPath = parseMicrosoftKey(fileKey);
+            const token = await getMicrosoftGraphToken(resolved);
+            const response = await graphPost<{ link?: { webUrl?: string } }>(
+                `${getMicrosoftDriveRoot(storageProvider.driveId)}/root:/${encodeGraphItemPath(itemPath)}:/createLink`,
+                token,
+                { type: 'view' }
+            );
+            return response?.link?.webUrl || '';
+        }
+
         const s3Conf = await getS3Config(resolvedCompanyId);
 
         // Return direct static S3 URL format

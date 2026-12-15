@@ -47,6 +47,7 @@ model User {
   company            Company?        @relation(fields: [companyId], references: [id])
   roles              UserRole[]
   notifications      Notification[]
+  savedViews         SavedView[]
 
   @@index([email])
   @@index([companyId])
@@ -147,6 +148,8 @@ model Company {
   paymentConfig      Json?
   storageConfig      Json?
   ssoConfig          Json?
+  /// Per-tenant integration credentials (Microsoft 365 Graph / Slack), secrets encrypted.
+  integrationsConfig Json?
   invoiceSettings    Json?
   samlConfig         SamlConfig?
   assets             Asset[]
@@ -156,6 +159,7 @@ model Company {
   branches           Branch[]
   candidates         Candidate[]
   clients            Client[]
+  clientTeamMembers  ClientTeamMember[]
   clientCategories   ClientCategory[]
   contracts          Contract[]
   contractTemplates  ContractTemplate[]
@@ -205,6 +209,8 @@ model Company {
   exams                 Exam[]
   statutoryRules        StatutoryRule[]
   employeeTeams         EmployeeTeam[]
+  savedViews            SavedView[]
+  postingAccountMappings PostingAccountMapping[]
 
   @@index([isPlatform])
 }
@@ -280,12 +286,37 @@ model Client {
   createdTasks         Task[]             @relation("ClientTaskCreator")
   taskComments         TaskComment[]
   taskHistory          TaskHistory[]
+  teamMembers          ClientTeamMember[]
 
   @@index([companyId])
   @@index([email])
   @@index([status])
   @@index([categoryId])
   @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "Client_name_trgm_idx")
+}
+
+// Portal sub-identity: a client's own team member (invited by the main Client).
+// Email is globally unique so portal login stays deterministic (main Client first, then member).
+model ClientTeamMember {
+  id              String   @id @default(uuid())
+  companyId       String
+  clientId        String
+  name            String
+  email           String   @unique
+  password        String?
+  status          String   @default("invited") // invited | active | disabled
+  invitedBy       String?  // main Client.id
+  lastLogin       DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  client          Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  projectMembers  ProjectClientMember[]
+  taskAssignments TaskClientAssignee[]
+  comments        TaskComment[]
+  history         TaskHistory[]
+
+  @@index([companyId, clientId])
 }
 
 model ClientCategory {
@@ -539,6 +570,7 @@ model Project {
   status          String           @default("planning")
   startDate       DateTime?
   endDate         DateTime?
+  archivedAt      DateTime?
   budget          Decimal?         @db.Decimal(12, 2)
   isBillable      Boolean          @default(true)
   createdAt       DateTime         @default(now())
@@ -561,6 +593,7 @@ model Project {
   client          Client?          @relation(fields: [clientId], references: [id])
   company         Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
   members         ProjectMember[]
+  clientMembers   ProjectClientMember[]
   notes           ProjectNote[]
   activeTimers    ActiveTimer[]
   epics           Epic[]
@@ -644,10 +677,12 @@ model Task {
   sprintId        String?
   startDate       DateTime?
   storyPoints     Int?          @default(0)
+  estimateHours   Decimal?      @db.Decimal(6, 2)
   externalId        String?
   externalProvider  String?
   externalThreadId  String?
   externalChannelId String?
+  outlookEventId    String?
   lastReminderAt    DateTime?
   documents       Document[]
   assignee        User?         @relation("TaskAssignee", fields: [assignedToId], references: [id])
@@ -665,6 +700,7 @@ model Task {
   linksAsTarget   TaskLink[]    @relation("TargetTask")
   watchers        TaskWatcher[]
   assignees       TaskAssignee[]
+  clientAssignees TaskClientAssignee[]
   timesheets      Timesheet[]
   activeTimers    ActiveTimer[]
   @@index([projectId])
@@ -691,9 +727,11 @@ model TaskComment {
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
   clientId  String?
+  clientMemberId String?
   parentId  String?
   isInternal Boolean       @default(false)
   client    Client?       @relation(fields: [clientId], references: [id])
+  clientMember ClientTeamMember? @relation(fields: [clientMemberId], references: [id])
   parent    TaskComment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
   replies   TaskComment[] @relation("CommentReplies")
   task      Task          @relation(fields: [taskId], references: [id], onDelete: Cascade)
@@ -710,11 +748,13 @@ model TaskHistory {
   taskId    String
   userId    String?
   clientId  String?
+  clientMemberId String?
   field     String
   oldValue  String?
   newValue  String?
   createdAt DateTime @default(now())
   client    Client?  @relation(fields: [clientId], references: [id])
+  clientMember ClientTeamMember? @relation(fields: [clientMemberId], references: [id])
   task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
   user      User?    @relation(fields: [userId], references: [id])
 
@@ -815,6 +855,16 @@ model TaskAssignee {
   @@index([userId])
 }
 
+model TaskClientAssignee {
+  id                 String @id @default(uuid())
+  taskId             String
+  clientTeamMemberId String
+  task               Task   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  clientTeamMember   ClientTeamMember @relation(fields: [clientTeamMemberId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, clientTeamMemberId])
+}
+
 model TaskLink {
   id           String   @id @default(uuid())
   sourceId     String
@@ -826,6 +876,23 @@ model TaskLink {
 
   @@index([sourceId])
   @@index([targetId])
+}
+
+/// Per-user saved filter/view for PM list surfaces (own + shared company views).
+model SavedView {
+  id        String   @id @default(uuid())
+  companyId String
+  userId    String
+  entity    String   @default("tasks")
+  name      String
+  filters   Json
+  isShared  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, userId, entity])
 }
 
 model ProjectMember {
@@ -845,6 +912,23 @@ model ProjectMember {
   @@index([employeeId])
 }
 
+model ProjectClientMember {
+  id                  String  @id @default(uuid())
+  projectId           String
+  clientTeamMemberId  String
+  role                String  @default("member") // manager | member | viewer
+  canManageTasks      Boolean @default(false)
+  canReviewMilestones Boolean @default(false)
+  canUploadDocuments  Boolean @default(false)
+  canComment          Boolean @default(true)
+  canViewBudget       Boolean @default(false)
+  joinedAt            DateTime @default(now())
+  project             Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  clientTeamMember    ClientTeamMember @relation(fields: [clientTeamMemberId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, clientTeamMemberId])
+}
+
 model Milestone {
   id           String    @id @default(uuid())
   projectId    String
@@ -858,8 +942,11 @@ model Milestone {
   updatedAt    DateTime  @updatedAt
   currency     String    @default("INR")
   reviewStatus String    @default("none")
+  invoiceId    String?   @unique
+  outlookEventId String?
   project      Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
   tasks        Task[]
+  invoice      Invoice?  @relation("MilestoneInvoice", fields: [invoiceId], references: [id])
 
   @@index([projectId])
 }
@@ -1477,6 +1564,7 @@ model Invoice {
   client             Client            @relation(fields: [clientId], references: [id])
   company            Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
   project            Project?          @relation(fields: [projectId], references: [id])
+  milestone          Milestone?        @relation("MilestoneInvoice")
   activities         InvoiceActivity[]
   items              InvoiceItem[]
   payments           Payment[]
@@ -1873,9 +1961,26 @@ model LedgerAccount {
   updatedAt    DateTime           @updatedAt
   journalLines     JournalEntryLine[]
   salaryComponents SalaryComponent[]
+  postingAccountMappings PostingAccountMapping[]
   company          Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@unique([companyId, code])
+  @@index([companyId])
+}
+
+// MC-2: role -> LedgerAccount mapping per company. Posting code role se account
+// resolve karta hai (Debtor, Tax Payable, Bank, Sales...); hardcoded codes khatm.
+model PostingAccountMapping {
+  id              String        @id @default(uuid())
+  companyId       String
+  role            String
+  ledgerAccountId String
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  company         Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  ledgerAccount   LedgerAccount @relation(fields: [ledgerAccountId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, role])
   @@index([companyId])
 }
 
@@ -2602,6 +2707,9 @@ model StatutoryRule {
   employerRate    Decimal?  @db.Decimal(5, 2)
   wageCeiling     Decimal?  @db.Decimal(12, 2)
   slabData        Json?     // Array of { min, max, amount } or { min, max, rate }
+  wageBaseType    String?   @default("gross") // MC-1: 'gross' | 'basic'
+  period          String?   @default("monthly") // MC-1: 'monthly' | 'annual'
+  slabMode        String?   @default("flat") // MC-1: 'flat' | 'marginal'
   effectiveFrom   DateTime
   effectiveTo     DateTime?
   isActive        Boolean   @default(true)
@@ -2640,6 +2748,7 @@ model CoaTemplateEntry {
   type        String      // asset, liability, income, expense, equity
   parentCode  String?     // e.g. "1000" for hierarchical grouping
   description String?
+  role        String?     // MC-2 posting role (debtor, tax_output_cgst, bank...)
   isActive    Boolean     @default(true)
   template    CoaTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
 

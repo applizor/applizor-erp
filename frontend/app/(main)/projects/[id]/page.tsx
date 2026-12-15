@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import api from '@/lib/api';
 import { useProjectPermissions } from '@/hooks/useProjectPermissions';
+import { usePermission } from '@/hooks/usePermission';
 import { useSocket } from '@/contexts/SocketContext';
 import { MemberManagementModal } from '@/components/projects/MemberManagementModal';
 import {
@@ -18,6 +19,7 @@ import {
     Legend
 } from 'recharts';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 
 const STATUS_COLORS: any = {
     todo: '#64748b',
@@ -39,10 +41,14 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
     const [project, setProject] = useState<any>(null);
     const [stats, setStats] = useState<any>(null);
     const [activityFeed, setActivityFeed] = useState<any[]>([]);
+    const [contracts, setContracts] = useState<any[]>([]);
+    const [contractsLoading, setContractsLoading] = useState(false);
     const [loading, setLoading] = useState(true);
     const [isMemberModalOpen, setIsMemberModalOpen] = useState(false);
 
     const { can } = useProjectPermissions(project);
+    const { can: canGlobal } = usePermission();
+    const canReadContracts = canGlobal('Contract', 'read');
     const { socket } = useSocket();
 
     const fetchData = useCallback(async () => {
@@ -61,6 +67,22 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
     useEffect(() => {
         fetchData();
     }, [fetchData]);
+
+    // Contracts linked to this project (M6). Contract read permission ho tabhi fetch;
+    // `/contracts` projectId filter support nahi karta, isliye client-side filter.
+    useEffect(() => {
+        if (!canReadContracts) return;
+        let cancelled = false;
+        setContractsLoading(true);
+        api.get('/contracts')
+            .then(res => {
+                if (cancelled) return;
+                setContracts((res.data || []).filter((c: any) => c.projectId === params.id));
+            })
+            .catch(() => { if (!cancelled) setContracts([]); })
+            .finally(() => { if (!cancelled) setContractsLoading(false); });
+        return () => { cancelled = true; };
+    }, [canReadContracts, params.id]);
 
     useEffect(() => {
         if (!socket || !params.id) return;
@@ -231,6 +253,63 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
                             ))}
                         </div>
                     </div>
+
+                    {/* Linked Contracts (M6) */}
+                    {canReadContracts && (
+                        <div className="ent-card p-6 bg-white overflow-hidden">
+                            <div className="flex justify-between items-center mb-6">
+                                <h3 className="text-xs font-black text-slate-900 uppercase tracking-widest flex items-center gap-2">
+                                    <FileText size={14} className="text-primary-600" /> Contracts
+                                </h3>
+                                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                                    {contracts.length} Linked
+                                </span>
+                            </div>
+                            {contractsLoading ? (
+                                <div className="space-y-2 animate-pulse" aria-hidden="true">
+                                    <div className="h-12 bg-slate-100 rounded-lg" />
+                                    <div className="h-12 bg-slate-100 rounded-lg" />
+                                </div>
+                            ) : contracts.length === 0 ? (
+                                <div className="text-center py-8">
+                                    <FileText size={28} className="mx-auto mb-3 text-slate-200" />
+                                    <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">No contracts linked to this project</p>
+                                    <p className="text-[9px] text-slate-400 mt-1">Contract create/edit form me project select karo.</p>
+                                </div>
+                            ) : (
+                                <div className="space-y-2">
+                                    {contracts.map((contract: any) => (
+                                        <Link
+                                            key={contract.id}
+                                            href={`/crm/contracts/${contract.id}`}
+                                            className="flex items-center justify-between gap-4 p-3 rounded-lg border border-slate-100 bg-slate-50 hover:bg-primary-50 hover:border-primary-100 transition-all no-underline group"
+                                        >
+                                            <div className="min-w-0 flex items-center gap-3">
+                                                <div className="w-8 h-8 rounded bg-primary-900 text-white flex items-center justify-center shrink-0">
+                                                    <FileText size={14} />
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <p className="text-xs font-bold text-slate-900 truncate">{contract.title}</p>
+                                                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest truncate">
+                                                        {contract.client?.name || 'No client'} • {contract.validUntil ? new Date(contract.validUntil).toLocaleDateString() : 'No expiry'}
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            <div className="flex items-center gap-3 shrink-0">
+                                                {contract.contractValue ? (
+                                                    <span className="text-[10px] font-black text-slate-700 tabular-nums">
+                                                        {new Intl.NumberFormat(undefined, { style: 'currency', currency: contract.currency || 'INR', maximumFractionDigits: 0 }).format(Number(contract.contractValue))}
+                                                    </span>
+                                                ) : null}
+                                                <span className={contractBadgeClass(contract.status)}>{contract.status}</span>
+                                                <ArrowUpRight size={12} className="text-slate-300 group-hover:text-primary-600 transition-colors" />
+                                            </div>
+                                        </Link>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    )}
                 </div>
 
                 {/* Right Column: Activity & Financials */}
@@ -358,6 +437,17 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
             />
         </div>
     );
+}
+
+function contractBadgeClass(status: string): string {
+    switch (status) {
+        case 'signed': return 'ent-badge ent-badge-success';
+        case 'sent': return 'ent-badge ent-badge-info';
+        case 'viewed': return 'ent-badge ent-badge-warning';
+        case 'expired': return 'ent-badge ent-badge-danger';
+        case 'cancelled': return 'ent-badge bg-slate-100 text-slate-400 border-slate-200';
+        default: return 'ent-badge ent-badge-neutral';
+    }
 }
 
 function MetricTile({ title, value, icon, color, trend, subValue }: any) {

@@ -1,7 +1,189 @@
 import { Server as SocketIOServer } from 'socket.io';
 import { Server as HttpServer } from 'http';
+import prisma from './prisma/client';
+import { passwordFingerprint, TokenPayload, verifyToken } from './utils/jwt';
 
 let io: SocketIOServer;
+
+type Ack = (response?: any) => void;
+
+/** Minimal socket surface jo room/auth helpers ko chahiye (tests me fake socket). */
+type SocketLike = {
+    handshake: any;
+    data: any;
+    join: (room: string) => void;
+};
+
+/**
+ * Authenticated socket actor. Handshake auth ke baad `socket.data` me yahi
+ * shape rehti hai; room joins isi par authorize hote hain.
+ */
+export type SocketActor =
+    | { actorType: 'staff'; userId: string; companyId: string | null }
+    | { actorType: 'client'; clientId: string; companyId: string }
+    | { actorType: 'client_member'; memberId: string; clientId: string; companyId: string };
+
+/** Token `handshake.auth.token` ya `Authorization: Bearer <token>` header se. */
+export const extractHandshakeToken = (handshake: any): string | null => {
+    const authToken = handshake?.auth?.token;
+    if (typeof authToken === 'string' && authToken.trim()) {
+        return authToken.trim();
+    }
+
+    const header = handshake?.headers?.authorization;
+    if (typeof header === 'string' && header.trim()) {
+        const value = header.trim();
+        return value.startsWith('Bearer ') ? value.slice('Bearer '.length).trim() : value;
+    }
+
+    return null;
+};
+
+/**
+ * Token payload ko actor me resolve karta hai.
+ * - `type` claim ho to wahi actor (staff/client/client_member).
+ * - Legacy claim-less token: pehle User, phir Client, phir ClientTeamMember.
+ * Koi match na mile / inactive ho to null.
+ */
+export const resolveSocketActor = async (payload: TokenPayload): Promise<SocketActor | null> => {
+    if (!payload?.userId) return null;
+
+    const resolveStaff = async (): Promise<SocketActor | null> => {
+        const user = await prisma.user.findUnique({
+            where: { id: payload.userId },
+            select: { id: true, isActive: true, companyId: true, password: true },
+        });
+        if (!user || !user.isActive) return null;
+        // Password change par purana socket token bhi revoke (HTTP auth jaisa).
+        if (payload.pwd && payload.pwd !== passwordFingerprint(user.password)) return null;
+        return { actorType: 'staff', userId: user.id, companyId: user.companyId };
+    };
+
+    const resolveClient = async (): Promise<SocketActor | null> => {
+        const client = await prisma.client.findFirst({
+            where: { id: payload.userId, status: 'active', portalAccess: true },
+            select: { id: true, companyId: true, password: true },
+        });
+        if (!client) return null;
+        if (payload.pwd && client.password && payload.pwd !== passwordFingerprint(client.password)) return null;
+        return { actorType: 'client', clientId: client.id, companyId: client.companyId };
+    };
+
+    const resolveMember = async (): Promise<SocketActor | null> => {
+        const member = await prisma.clientTeamMember.findFirst({
+            where: { id: payload.userId, status: 'active' },
+            include: { client: { select: { id: true, status: true, portalAccess: true } } },
+        });
+        if (!member) return null;
+        // Parent client revoke/inactive ho to member bhi block (HTTP client middleware jaisa).
+        if (member.client.status !== 'active' || !member.client.portalAccess) return null;
+        if (payload.pwd && member.password && payload.pwd !== passwordFingerprint(member.password)) return null;
+        return {
+            actorType: 'client_member',
+            memberId: member.id,
+            clientId: member.client?.id ?? member.clientId,
+            companyId: member.companyId,
+        };
+    };
+
+    if (payload.type === 'staff') return resolveStaff();
+    if (payload.type === 'client') return resolveClient();
+    if (payload.type === 'client_member') return resolveMember();
+
+    return (await resolveStaff()) || (await resolveClient()) || (await resolveMember());
+};
+
+/** Socket.io handshake middleware: bina valid actor ke connection reject. */
+export const authenticateSocket = async (socket: SocketLike, next: (err?: Error) => void) => {
+    const token = extractHandshakeToken(socket.handshake);
+    if (!token) {
+        return next(new Error('Authentication required'));
+    }
+
+    let payload: TokenPayload;
+    try {
+        payload = verifyToken(token);
+    } catch {
+        return next(new Error('Invalid token'));
+    }
+
+    try {
+        const actor = await resolveSocketActor(payload);
+        if (!actor) {
+            return next(new Error('Invalid token'));
+        }
+        (socket as any).data = { ...((socket as any).data || {}), ...actor };
+        next();
+    } catch (error) {
+        console.error('Socket authentication error:', error);
+        return next(new Error('Authentication failed'));
+    }
+};
+
+/**
+ * Company room sirf staff ke liye: yahan internal COMMENT_ADDED aur saare
+ * project events broadcast hote hain, portal client/member ko ye nahi milna
+ * chahiye (wo apne authorized project rooms hi join karte hain).
+ */
+export const handleJoinCompany = (socket: SocketLike, companyId: string, ack?: Ack): boolean => {
+    const actor = (socket as any).data as SocketActor | undefined;
+    if (actor?.actorType !== 'staff' || !actor.companyId || !companyId || companyId !== actor.companyId) {
+        ack?.({ error: 'Not allowed' });
+        return false;
+    }
+    socket.join(`company:${companyId}`);
+    return true;
+};
+
+/**
+ * Project room sirf tab jab project usi company ka ho aur:
+ * - staff: company match kaafi hai
+ * - client: project.clientId === actor.clientId
+ * - member: ProjectClientMember membership ho
+ */
+export const handleJoinProject = async (socket: SocketLike, projectId: string, ack?: Ack): Promise<boolean> => {
+    const actor = (socket as any).data as SocketActor | undefined;
+    if (!projectId || !actor?.companyId) {
+        ack?.({ error: 'Not allowed' });
+        return false;
+    }
+
+    const where: any = { id: projectId, companyId: actor.companyId };
+    if (actor.actorType === 'client') {
+        where.clientId = actor.clientId;
+    } else if (actor.actorType === 'client_member') {
+        where.clientMembers = { some: { clientTeamMemberId: actor.memberId } };
+    }
+
+    const project = await prisma.project.findFirst({ where, select: { id: true } });
+    if (!project) {
+        ack?.({ error: 'Not allowed' });
+        return false;
+    }
+
+    socket.join(`project:${projectId}`);
+    return true;
+};
+
+/** User room sirf apna: staff userId, client clientId, member memberId. */
+export const handleJoinUser = (socket: SocketLike, userId: string, ack?: Ack): boolean => {
+    const actor = (socket as any).data as SocketActor | undefined;
+    const ownId =
+        actor?.actorType === 'staff'
+            ? actor.userId
+            : actor?.actorType === 'client'
+                ? actor.clientId
+                : actor?.actorType === 'client_member'
+                    ? actor.memberId
+                    : undefined;
+
+    if (!userId || !ownId || userId !== ownId) {
+        ack?.({ error: 'Not allowed' });
+        return false;
+    }
+    socket.join(`user:${userId}`);
+    return true;
+};
 
 export const initSocket = (server: HttpServer) => {
     io = new SocketIOServer(server, {
@@ -37,22 +219,25 @@ export const initSocket = (server: HttpServer) => {
         }
     });
 
+    // Har connection se pehle JWT handshake auth.
+    io.use(authenticateSocket);
+
     io.on('connection', (socket) => {
         console.log('User connected:', socket.id);
 
-        socket.on('join-company', (companyId: string) => {
-            socket.join(`company:${companyId}`);
-            console.log(`Socket ${socket.id} joined company room: ${companyId}`);
+        socket.on('join-company', (companyId: string, ack?: Ack) => {
+            handleJoinCompany(socket, companyId, ack);
         });
 
-        socket.on('join-project', (projectId: string) => {
-            socket.join(`project:${projectId}`);
-            console.log(`Socket ${socket.id} joined project room: ${projectId}`);
+        socket.on('join-project', (projectId: string, ack?: Ack) => {
+            handleJoinProject(socket, projectId, ack).catch((error) => {
+                console.error('join-project error:', error);
+                ack?.({ error: 'Not allowed' });
+            });
         });
 
-        socket.on('join-user', (userId: string) => {
-            socket.join(`user:${userId}`);
-            console.log(`Socket ${socket.id} joined user room: ${userId}`);
+        socket.on('join-user', (userId: string, ack?: Ack) => {
+            handleJoinUser(socket, userId, ack);
         });
 
         socket.on('disconnect', () => {

@@ -7,6 +7,9 @@ jest.mock('@/prisma/client', () => ({
     statutoryConfig: { findUnique: jest.fn() },
     taxDeclaration: { findFirst: jest.fn() },
     payroll: { findMany: jest.fn() },
+    company: { findUnique: jest.fn() },
+    country: { findUnique: jest.fn() },
+    statutoryRule: { findMany: jest.fn() },
 }));
 
 const NEW_STD = 75000;
@@ -37,6 +40,10 @@ describe('B1b payroll TDS', () => {
         (prisma.statutoryConfig.findUnique as jest.Mock).mockResolvedValue({ tdsEnabled: true });
         (prisma.taxDeclaration.findFirst as jest.Mock).mockResolvedValue(null);
         (prisma.payroll.findMany as jest.Mock).mockResolvedValue([]);
+        // MC-1: country resolve IN par (Indian slab calculation hi chalti hai).
+        (prisma.company.findUnique as jest.Mock).mockResolvedValue({ countryId: 'country-in' });
+        (prisma.country.findUnique as jest.Mock).mockResolvedValue({ code: 'IN' });
+        (prisma.statutoryRule.findMany as jest.Mock).mockResolvedValue([]);
     });
 
     describe('old-regime slab continuity (±₹1 at 9L/12L/15L)', () => {

@@ -2,6 +2,7 @@
 
 import { useRef } from 'react';
 import SignatureCanvas from 'react-signature-canvas';
+import { useTheme } from '@/context/ThemeContext';
 
 interface SignaturePadProps {
     onSave: (signature: string) => void;
@@ -10,6 +11,8 @@ interface SignaturePadProps {
 
 export default function SignaturePad({ onSave, disabled = false }: SignaturePadProps) {
     const sigCanvas = useRef<SignatureCanvas>(null);
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
 
     const clear = () => {
         sigCanvas.current?.clear();
@@ -28,7 +31,7 @@ export default function SignaturePad({ onSave, disabled = false }: SignaturePadP
 
     return (
         <div className="space-y-3">
-            <div className="border-2 border-gray-300 rounded-lg overflow-hidden bg-white">
+            <div className={`border-2 rounded-lg overflow-hidden ${isGlass ? 'border-[color:var(--glass-border-soft)] bg-[color:var(--glass-bg-strong)]' : 'border-gray-300 bg-white'}`}>
                 <SignatureCanvas
                     ref={sigCanvas}
                     onEnd={handleEnd}
@@ -40,12 +43,12 @@ export default function SignaturePad({ onSave, disabled = false }: SignaturePadP
                 />
             </div>
             <div className="flex justify-between items-center">
-                <p className="text-xs text-gray-500">Sign above using your mouse or touch screen</p>
+                <p className={`text-xs ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-gray-500'}`}>Sign above using your mouse or touch screen</p>
                 <button
                     type="button"
                     onClick={clear}
                     disabled={disabled}
-                    className="text-sm text-gray-600 hover:text-gray-900 underline disabled:opacity-50"
+                    className={`text-sm underline disabled:opacity-50 ${isGlass ? 'text-[color:var(--glass-text-muted)] hover:text-[color:var(--glass-accent)]' : 'text-gray-600 hover:text-gray-900'}`}
                 >
                     Clear
                 </button>

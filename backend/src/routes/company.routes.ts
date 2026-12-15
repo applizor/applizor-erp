@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { getCompany, updateCompany, uploadLetterhead, updateSignature, updateLogo, updateLetterheadAsset } from '../controllers/company.controller';
+import { importDirectoryUsersFromGraph, previewDirectoryUsers } from '../controllers/directory.controller';
 import { uploadLogo as uploadLogoUtils, uploadSignature, uploadLetterheadAsset } from '../utils/upload';
 import { authenticate, checkPermission } from '../middleware/auth';
 
@@ -15,5 +16,7 @@ router.put('/signature', authenticate, checkPermission('Company', 'update'), upl
 router.put('/letterhead-asset', authenticate, checkPermission('Company', 'update'), uploadLetterheadAsset.single('letterhead'), updateLetterheadAsset);
 router.put('/continuation-sheet-asset', authenticate, checkPermission('Company', 'update'), uploadLetterheadAsset.single('continuationSheet'), updateLetterheadAsset);
 router.put('/company/profile', authenticate, checkPermission('Company', 'update'), updateCompany); // Allow updating profile directly
+router.get('/directory/preview', authenticate, checkPermission('Company', 'update'), previewDirectoryUsers);
+router.post('/directory/import', authenticate, checkPermission('Company', 'update'), importDirectoryUsersFromGraph);
 
 export default router;

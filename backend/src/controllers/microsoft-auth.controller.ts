@@ -1,13 +1,9 @@
 import { Request, Response } from 'express';
 import axios from 'axios';
-import crypto from 'crypto';
-
-function base64URLEncode(buffer: Buffer): string {
-    return buffer.toString('base64')
-        .replace(/\+/g, '-')
-        .replace(/\//g, '_')
-        .replace(/=/g, '');
-}
+import { AuthRequest } from '../middleware/auth';
+import prisma from '../prisma/client';
+import { decryptPII, encryptPII } from '../utils/crypto.util';
+import { signOAuthState, verifyOAuthState } from '../utils/oauth-state';
 
 function escapeHtml(value: unknown): string {
     return String(value ?? '')
@@ -18,124 +14,208 @@ function escapeHtml(value: unknown): string {
         .replace(/'/g, '&#39;');
 }
 
-/** Never show a full token anywhere user-visible; server logs only, masked. */
-function maskToken(token: string): string {
-    if (!token || token.length <= 12) return '***';
-    return `${token.slice(0, 4)}...${token.slice(-4)}`;
+// Microsoft Graph scope for sending mail (short form: Mail.Send) + offline_access for a
+// refresh token + User.Read to identify the connected mailbox.
+const MICROSOFT_GRAPH_SCOPES = 'https://graph.microsoft.com/Mail.Send offline_access User.Read';
+
+const getRedirectUri = () =>
+    process.env.MICROSOFT_REDIRECT_URI ||
+    `${process.env.BACKEND_URL || 'http://localhost:5000'}/api/automation/microsoft/callback`;
+
+const getTenantBase = (tenantId: string) =>
+    `https://login.microsoftonline.com/${encodeURIComponent(tenantId)}`;
+
+const SUCCESS_HTML = `
+    <div style="font-family: sans-serif; max-width: 640px; margin: 0 auto; padding: 20px;">
+        <h1 style="color: #107c10;">Microsoft 365 connected</h1>
+        <p>Microsoft 365 connected. You can close this window.</p>
+    </div>`;
+
+/** Generic error page: never includes tokens, client secrets or raw gateway payloads. */
+const renderErrorPage = (detail?: string) => `
+    <div style="font-family: sans-serif; max-width: 640px; margin: 0 auto; padding: 20px;">
+        <h1 style="color: #a4262c;">Microsoft 365 connection failed</h1>
+        <p>The Microsoft 365 account could not be connected. Please close this window and try
+        again from Settings &rarr; Email.</p>
+        ${detail ? `<p>Error: ${detail}</p>` : ''}
+    </div>`;
+
+interface MicrosoftOAuthCredentials {
+    clientId: string;
+    clientSecret: string;
+    tenantId: string;
 }
 
-// Microsoft Graph API Endpoints
-const TENANT_ID = process.env.MICROSOFT_TENANT_ID || 'common';
-const TOKEN_ENDPOINT = `https://login.microsoftonline.com/${TENANT_ID}/oauth2/v2.0/token`;
-const AUTH_ENDPOINT = `https://login.microsoftonline.com/${TENANT_ID}/oauth2/v2.0/authorize`;
+/**
+ * Per-tenant credentials live in Company.ssoConfig.microsoft (secret encrypted with
+ * encryptPII); environment variables stay as fallback for old deployments.
+ */
+const resolveMicrosoftOAuthCredentials = (ssoConfig: unknown): MicrosoftOAuthCredentials => {
+    const microsoft =
+        ssoConfig && typeof ssoConfig === 'object' ? (ssoConfig as Record<string, any>).microsoft : null;
+    const stored = microsoft && typeof microsoft === 'object' ? microsoft : {};
 
-// Scopes required for sending email
-// offline_access is needed for refresh_token
-const SCOPES = 'https://graph.microsoft.com/Mail.Send offline_access User.Read';
-
-export const getAuthUrl = (req: Request, res: Response) => {
-    const clientId = process.env.MICROSOFT_CLIENT_ID;
-    const backendUrl = process.env.BACKEND_URL || 'http://localhost:5000';
-    const redirectUri = process.env.MICROSOFT_REDIRECT_URI || `${backendUrl}/api/automation/microsoft/callback`;
-
-    if (!clientId) {
-        return res.status(500).send('Error: MICROSOFT_CLIENT_ID is not defined in .env');
+    let storedSecret = '';
+    if (stored.clientSecret) {
+        try {
+            const decrypted = decryptPII(stored.clientSecret);
+            if (typeof decrypted === 'string' && decrypted !== '[ENCRYPTED]') storedSecret = decrypted;
+        } catch {
+            console.warn('[Microsoft OAuth] Stored client secret could not be decrypted; falling back to environment.');
+        }
     }
 
-    const verifierBuffer = crypto.randomBytes(32);
-    const verifier = base64URLEncode(verifierBuffer);
-    const challenge = base64URLEncode(crypto.createHash('sha256').update(verifier).digest());
-
-    const authUrl = `${AUTH_ENDPOINT}?client_id=${clientId}&response_type=code&redirect_uri=${encodeURIComponent(redirectUri)}&response_mode=query&scope=${encodeURIComponent(SCOPES)}&state=${verifier}&code_challenge=${challenge}&code_challenge_method=S256`;
-
-    res.send(`
-        <h1>Microsoft Email Integration Setup</h1>
-        <p>Click the link below to authorize this application to send emails on your behalf.</p>
-        <a href="${authUrl}" style="background-color: #0078d4; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px; font-family: sans-serif;">Authorize with Microsoft</a>
-    `);
+    return {
+        clientId: stored.clientId || process.env.MICROSOFT_CLIENT_ID || '',
+        clientSecret: storedSecret || process.env.MICROSOFT_CLIENT_SECRET || '',
+        tenantId: stored.tenantId || process.env.MICROSOFT_TENANT_ID || 'common',
+    };
 };
 
+/**
+ * GET /api/automation/microsoft/auth-url
+ * Returns JSON `{ authUrl }` instead of a 302: the settings page opens it in a popup,
+ * and a fetch() redirect to Microsoft would be blocked by CORS.
+ * Requires authenticate + Company.update (wired in automation.routes.ts).
+ */
+export const getAuthUrl = async (req: AuthRequest, res: Response) => {
+    try {
+        const companyId = req.user?.companyId;
+        if (!companyId) {
+            return res.status(401).json({ error: 'Authentication required' });
+        }
+
+        const company = await prisma.company.findUnique({
+            where: { id: companyId },
+            select: { ssoConfig: true },
+        });
+        if (!company) {
+            return res.status(404).json({ error: 'Company not found' });
+        }
+
+        const { clientId, tenantId } = resolveMicrosoftOAuthCredentials(company.ssoConfig);
+        if (!clientId) {
+            return res.status(500).json({ error: 'Microsoft OAuth is not configured for this company' });
+        }
+
+        const state = signOAuthState({ companyId, provider: 'microsoft_email' });
+        const query = [
+            `client_id=${encodeURIComponent(clientId)}`,
+            'response_type=code',
+            `redirect_uri=${encodeURIComponent(getRedirectUri())}`,
+            'response_mode=query',
+            `scope=${encodeURIComponent(MICROSOFT_GRAPH_SCOPES)}`,
+            `state=${encodeURIComponent(state)}`,
+        ].join('&');
+
+        res.json({ authUrl: `${getTenantBase(tenantId)}/oauth2/v2.0/authorize?${query}` });
+    } catch (error: any) {
+        console.error('[Microsoft OAuth] Failed to build authorization URL:', error?.message || 'unknown error');
+        res.status(500).json({ error: 'Failed to build Microsoft authorization URL' });
+    }
+};
+
+/**
+ * GET /api/automation/microsoft/callback
+ * Public by necessity (Microsoft redirects the browser here), but the signed state ties
+ * the callback to a company. The refresh token is encrypted and stored server-side only;
+ * it is never rendered in the HTML response or logged.
+ */
 export const handleCallback = async (req: Request, res: Response) => {
     const { code, state, error, error_description } = req.query;
-    const clientId = process.env.MICROSOFT_CLIENT_ID;
-    const clientSecret = process.env.MICROSOFT_CLIENT_SECRET;
-    const backendUrl = process.env.BACKEND_URL || 'http://localhost:5000';
-    const redirectUri = process.env.MICROSOFT_REDIRECT_URI || `${backendUrl}/api/automation/microsoft/callback`;
 
     if (error) {
         const safeError = escapeHtml(error);
         const safeDescription = escapeHtml(error_description);
-        return res.status(400).send(
-            `<h1>Authorization Error</h1><p>${safeError}${safeDescription ? `: ${safeDescription}` : ''}</p>`
-        );
+        return res
+            .status(400)
+            .send(renderErrorPage(`${safeError}${safeDescription ? `: ${safeDescription}` : ''}`));
     }
 
+    let payload: any = null;
+    try {
+        payload = state ? verifyOAuthState(String(state)) : null;
+    } catch {
+        payload = null;
+    }
+    if (!payload || !payload.companyId || payload.provider !== 'microsoft_email') {
+        return res.status(400).send(renderErrorPage());
+    }
     if (!code) {
-        return res.status(400).send('Error: No code provided');
+        return res.status(400).send(renderErrorPage());
     }
 
-    if (!state) {
-        return res.status(400).send('Error: State parameter missing (needed for PKCE code verifier)');
-    }
-
-    if (!clientId) {
-        return res.status(500).send('Error: MICROSOFT_CLIENT_ID not configured in .env');
-    }
+    const companyId = String(payload.companyId);
 
     try {
+        const company = await prisma.company.findUnique({
+            where: { id: companyId },
+            select: { ssoConfig: true, emailConfig: true },
+        });
+        if (!company) {
+            return res.status(404).send(renderErrorPage());
+        }
+
+        const { clientId, clientSecret, tenantId } = resolveMicrosoftOAuthCredentials(company.ssoConfig);
+        if (!clientId) {
+            console.error('[Microsoft OAuth] Callback received but the Microsoft client id is not configured.');
+            return res.status(500).send(renderErrorPage());
+        }
+
         const params = new URLSearchParams();
         params.append('client_id', clientId);
-        params.append('scope', SCOPES);
-        params.append('code', code as string);
-        params.append('redirect_uri', redirectUri);
+        params.append('scope', MICROSOFT_GRAPH_SCOPES);
+        params.append('code', String(code));
+        params.append('redirect_uri', getRedirectUri());
         params.append('grant_type', 'authorization_code');
-        // Azure AD Public Clients (SPA/Native) strictly forbid client_secret.
-        // We only append it if explicitly configured as a confidential client.
-        if (clientSecret) {
-            params.append('client_secret', clientSecret);
-        }
-        params.append('code_verifier', state as string);
+        // Azure public clients forbid a client secret; confidential clients require it.
+        if (clientSecret) params.append('client_secret', clientSecret);
 
-        const response = await axios.post(TOKEN_ENDPOINT, params, {
-            headers: {
-                'Content-Type': 'application/x-www-form-urlencoded'
-            }
+        const response = await axios.post(`${getTenantBase(tenantId)}/oauth2/v2.0/token`, params, {
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            timeout: 30000,
         });
 
-        const { refresh_token } = response.data;
-
-        // Never expose the token in the HTTP response. Server-side log only, masked.
-        if (refresh_token) {
-            console.log(
-                `[Microsoft OAuth] Refresh token generated (masked: ${maskToken(refresh_token)}). ` +
-                'Store it as MICROSOFT_REFRESH_TOKEN in the server environment.'
-            );
-        } else {
-            console.warn('[Microsoft OAuth] Token response did not include a refresh token.');
+        const refreshToken = response.data?.refresh_token;
+        if (!refreshToken) {
+            throw new Error('Microsoft token response did not include a refresh token');
         }
 
-        res.send(`
-            <div style="font-family: sans-serif; max-width: 640px; margin: 0 auto; padding: 20px;">
-                <h1 style="color: #107c10;">Authorization Successful</h1>
-                <p>Refresh token successfully generated and recorded server-side.</p>
-                <p>You can close this window. If Microsoft email sending is not configured yet, set
-                <code>MICROSOFT_REFRESH_TOKEN</code> in the server environment (the token is never shown on this page).</p>
-            </div>
-        `);
+        const encryptedRefreshToken = encryptPII(refreshToken);
+        if (!encryptedRefreshToken) {
+            throw new Error('Failed to encrypt the Microsoft refresh token');
+        }
 
+        // JSON merge: keep every other provider/department setting untouched.
+        const existingEmailConfig =
+            company.emailConfig && typeof company.emailConfig === 'object' && !Array.isArray(company.emailConfig)
+                ? (company.emailConfig as Record<string, any>)
+                : {};
+        const existingDefault =
+            existingEmailConfig.default && typeof existingEmailConfig.default === 'object'
+                ? existingEmailConfig.default
+                : {};
+
+        await prisma.company.update({
+            where: { id: companyId },
+            data: {
+                emailConfig: {
+                    ...existingEmailConfig,
+                    default: { ...existingDefault, microsoftRefreshToken: encryptedRefreshToken },
+                },
+            },
+        });
+
+        return res.send(SUCCESS_HTML);
     } catch (error: any) {
         const gatewayError = error?.response?.data;
-        // Server log: error code/message only, never the full gateway payload or tokens.
+        // Server log: error code/message only, never the gateway payload or tokens.
         console.error(
             '[Microsoft OAuth] Token exchange failed:',
             gatewayError?.error || error?.message || 'unknown error'
         );
 
-        const description =
-            gatewayError?.error_description || gatewayError?.error || error?.message || 'Unknown error';
-        res.status(500).send(`
-            <h1>Authorization Failed</h1>
-            <p>Error: ${escapeHtml(description)}</p>
-        `);
+        const description = gatewayError?.error_description || gatewayError?.error;
+        return res.status(500).send(renderErrorPage(description ? escapeHtml(description) : undefined));
     }
 };

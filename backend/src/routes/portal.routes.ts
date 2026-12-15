@@ -21,7 +21,7 @@ import {
     downloadPortalDocument
 } from '../controllers/portal.controller';
 import { uploadEditorAsset } from '../controllers/upload.controller';
-import { authenticateClient } from '../middleware/client.auth';
+import { authenticateClient, requireMainClient } from '../middleware/client.auth';
 import { authLimiter } from '../middleware/rateLimiter';
 
 const router = express.Router();
@@ -31,23 +31,23 @@ router.post('/login', authLimiter, login);
 
 // Protected routes
 router.get('/dashboard', authenticateClient, getDashboardSummary);
-// Quotations
-router.get('/quotations', authenticateClient, getMyQuotations);
-router.get('/quotations/:id', authenticateClient, getQuotationDetails);
-router.get('/quotations/:id/pdf', authenticateClient, getQuotationPdf);
-router.post('/quotations/:id/accept', authenticateClient, acceptQuotation);
-router.post('/quotations/:id/reject', authenticateClient, rejectQuotation);
+// Quotations (billing → main client only)
+router.get('/quotations', authenticateClient, requireMainClient, getMyQuotations);
+router.get('/quotations/:id', authenticateClient, requireMainClient, getQuotationDetails);
+router.get('/quotations/:id/pdf', authenticateClient, requireMainClient, getQuotationPdf);
+router.post('/quotations/:id/accept', authenticateClient, requireMainClient, acceptQuotation);
+router.post('/quotations/:id/reject', authenticateClient, requireMainClient, rejectQuotation);
 
-// Contracts
-router.get('/contracts', authenticateClient, getMyContracts);
-router.get('/contracts/:id', authenticateClient, getContractDetails);
-router.get('/contracts/:id/pdf', authenticateClient, getContractPdf);
+// Contracts (billing → main client only)
+router.get('/contracts', authenticateClient, requireMainClient, getMyContracts);
+router.get('/contracts/:id', authenticateClient, requireMainClient, getContractDetails);
+router.get('/contracts/:id/pdf', authenticateClient, requireMainClient, getContractPdf);
 
 // Projects & Invoices
-router.get('/invoices', authenticateClient, getMyInvoices);
-router.get('/invoices/export', authenticateClient, exportInvoices);
-router.get('/invoices/:id', authenticateClient, getInvoiceDetails);
-router.get('/invoices/:id/pdf', authenticateClient, getInvoicePdf);
+router.get('/invoices', authenticateClient, requireMainClient, getMyInvoices);
+router.get('/invoices/export', authenticateClient, requireMainClient, exportInvoices);
+router.get('/invoices/:id', authenticateClient, requireMainClient, getInvoiceDetails);
+router.get('/invoices/:id/pdf', authenticateClient, requireMainClient, getInvoicePdf);
 router.get('/projects', authenticateClient, getMyProjects);
 router.get('/projects/:id/milestones', authenticateClient, getPortalProjectMilestones);
 router.post('/milestones/:id/review', authenticateClient, reviewPortalMilestone);
@@ -77,5 +77,19 @@ import { getDocuments, uploadDocument, deleteDocument } from '../controllers/por
 router.get('/documents', authenticateClient, getDocuments);
 router.post('/documents', authenticateClient, upload.single('file'), uploadDocument);
 router.delete('/documents/:id', authenticateClient, deleteDocument);
+
+// Portal Team (P5b): sirf main client apni team manage karta hai
+import * as portalTeamController from '../controllers/portal-team.controller';
+
+router.get('/team', authenticateClient, portalTeamController.getMyTeam);
+router.post('/team', authenticateClient, portalTeamController.inviteTeamMember);
+router.get('/team/projects', authenticateClient, portalTeamController.getMyProjectsWithTeam);
+router.get('/team/projects/:projectId/members', authenticateClient, portalTeamController.getProjectTeamMembers);
+router.post('/team/projects/:projectId/members', authenticateClient, portalTeamController.addProjectTeamMember);
+router.put('/team/projects/:projectId/members/:memberId', authenticateClient, portalTeamController.updateProjectTeamMember);
+router.delete('/team/projects/:projectId/members/:memberId', authenticateClient, portalTeamController.removeProjectTeamMember);
+router.put('/team/:memberId', authenticateClient, portalTeamController.updateTeamMember);
+router.post('/team/:memberId/resend-invite', authenticateClient, portalTeamController.resendTeamInvite);
+router.delete('/team/:memberId', authenticateClient, portalTeamController.removeTeamMember);
 
 export default router;

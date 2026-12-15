@@ -18,7 +18,7 @@ jo task events par email/notification/webhook bhejte hain.
 
 - Projects (14): portfolio list, new (client + news_cms subscription plan select), [id] layout tabs (permission-filtered: Overview/Roadmap/Backlog/Board/Milestones/Members/Files/Wiki/Financials/Timesheets/Automation/Settings), overview stats, tasks board (828 lines), backlog (sprint DnD), roadmap (epic timeline — `/tasks?type=epic` use karta hai ⚠️), milestones, members/teams, files, wiki notes, financials (masked agr no access), timesheets, automation page+logs, settings (incl. Slack/Teams integration config).
 - Global tasks board (805 lines, project board ka near-duplicate) aur operations shell (`/operations/projects` cards + SOW download + `/operations/timesheets/approvals` cross-project queue) — dono same APIs par dusre shells hain.
-- Components: `tasks/` (KanbanTaskCard, TaskDetailModal — **FE ka akela timer caller**, FilterBar, ExportButton, CommentItem), `projects/` (Edit/Member/Sprint/AutomationRule/WebhookGuide modals), `portal/` task board portal-public me.
+- Components: `tasks/` (KanbanTaskCard, TaskBoard (shared board+list), TaskDrawer (task view/edit + timer caller; purana TaskDetailModal ab thin wrapper), TaskCommentsPanel/TaskHistoryPanel/TaskAttachmentsPanel, FilterBar, ExportButton, CommentItem), `projects/` (Edit/Member/Sprint/AutomationRule/WebhookGuide modals), `portal/` task board portal-public me.
 - ⚠️ `components/crm/KanbanBoard.tsx` unused hai (leads page inline DnD hai); `kanban.controller.ts` backend me recruitment ka hai, projects ka nahi (naam par mat jao).
 
 ## Backend
@@ -69,3 +69,8 @@ Filters: triggerConfig.priority/type (`*` = any).
 
 - [hrms.md](./hrms.md) (timesheets employee side, teams) · [crm-sales.md](./crm-sales.md) (contract project link) · [portal-public.md](./portal-public.md) (portal tasks) · [platform-services.md](./platform-services.md) (automation actions ke email/Teams/Slack transports, scheduler)
 - Test cases: TC-PRJ-* in `../test-cases.md`
+
+
+## Client Team Members on Projects (2026-12-14)
+
+`ProjectClientMember` (client portal team member + flags) alag model hai — `ProjectMember` (employees) untouched rehta hai. Staff `/api/projects/:id/client-members` se add/edit/remove hota hai (project manager guard). Task assignees me client members `TaskClientAssignee` join se aate hain aur staff task payload me `clientAssignees` (additive) dikhte hain. `TaskComment.clientMemberId` / `TaskHistory.clientMemberId` member authorship ke liye hain (actorType `'client_member'`).

@@ -71,36 +71,60 @@ export class StatutoryRuleService {
     employerRate?: number | string | null;
     wageCeiling?: number | string | null;
     slabData?: any;
+    wageBaseType?: string | null;
+    period?: string | null;
+    slabMode?: string | null;
   }, gross: number, basic: number, context?: { month?: number; ptState?: string | null }): DeductionResult {
     const code = (rule.code || '').toLowerCase();
     const category = (rule.category || '').toLowerCase();
 
-    // Determine the wage base: PF/Retirement uses basic; ESI/PT/Tax uses gross
+    // Wage base: explicit rule.wageBaseType jeetta hai. Legacy (null) par purana
+    // code-name matching: PF/Retirement basic, baaki gross.
     const isPFRule = code.includes('pf') || category === 'retirement';
-    const wageBase = isPFRule ? (basic || gross) : gross;
+    const wageBase = rule.wageBaseType === 'basic'
+      ? (basic || gross)
+      : rule.wageBaseType === 'gross'
+        ? gross
+        : (isPFRule ? (basic || gross) : gross);
 
-    // ESI Limit check: if gross exceeds the wage ceiling, contribution is 0
-    if (code.includes('esi') && rule.wageCeiling && gross > Number(rule.wageCeiling)) {
+    const ceiling = rule.wageCeiling !== null && rule.wageCeiling !== undefined && rule.wageCeiling !== ''
+      ? Number(rule.wageCeiling)
+      : null;
+    const isHealthCeilingRule = code.includes('esi') || category === 'health';
+
+    // ESI/health limit check: gross ceiling se upar ho to contribution 0 (existing behaviour).
+    if (ceiling !== null && isHealthCeilingRule && gross > ceiling) {
       return { employee: 0, employer: 0, total: 0 };
     }
 
-    const wage = rule.wageCeiling && !code.includes('esi')
-      ? Math.min(wageBase, Number(rule.wageCeiling))
-      : wageBase;
+    // Period: annual rules annual wage par slab bounds/ceiling compare karte hain,
+    // phir computed amount /12 (monthly deduction).
+    const isAnnual = rule.period === 'annual';
+    const periodWage = isAnnual ? wageBase * 12 : wageBase;
 
+    // Ceiling sirf set hone par cap karta hai; ESI/health ka cut upar ho chuka hai.
+    const wage = ceiling !== null && !isHealthCeilingRule
+      ? Math.min(periodWage, ceiling)
+      : periodWage;
+
+    let result: DeductionResult;
     if (rule.ruleType === 'percentage') {
-      return this.evaluatePercentage(wage, rule);
+      result = this.evaluatePercentage(wage, rule);
+    } else if (rule.ruleType === 'slab') {
+      result = this.evaluateSlab(wage, rule, context?.month, context?.ptState ?? undefined);
+    } else if (rule.ruleType === 'fixed') {
+      result = this.evaluateFixed(rule);
+    } else {
+      result = { employee: 0, employer: 0, total: 0 };
     }
 
-    if (rule.ruleType === 'slab') {
-      return this.evaluateSlab(wage, rule, context?.month, context?.ptState ?? undefined);
+    if (isAnnual) {
+      const employee = Math.floor(result.employee / 12);
+      const employer = Math.floor(result.employer / 12);
+      return { employee, employer, total: employee + employer };
     }
 
-    if (rule.ruleType === 'fixed') {
-      return this.evaluateFixed(rule);
-    }
-
-    return { employee: 0, employer: 0, total: 0 };
+    return result;
   }
 
   private static evaluatePercentage(wage: number, rule: {
@@ -115,6 +139,9 @@ export class StatutoryRuleService {
   private static evaluateSlab(gross: number, rule: {
     slabData?: any;
     employeeRate?: number | string | null;
+    slabMode?: string | null;
+    code?: string;
+    category?: string;
   }, targetMonth?: number, ptState?: string): DeductionResult {
     // slabData array-form (legacy) ya state-keyed object-form (seed: { Maharashtra: [...], default: [...] }) ho sakta hai.
     let rawSlabs: any[] = [];
@@ -140,22 +167,46 @@ export class StatutoryRuleService {
     });
 
     const month = targetMonth || (new Date().getMonth() + 1);
+    const code = (rule.code || '').toLowerCase();
+    const category = (rule.category || '').toLowerCase();
+    // Tax rules (PT/income tax) me employee hi tax deta hai - fictitious employer share 0.
+    // Baaki slab rules (social/slab-based contributions) me employer share = employee share.
+    const isTaxRule = category === 'tax' || ['pt', 'federal_tax', 'paye', 'state_tax'].includes(code);
 
-    for (const slab of slabs) {
-      if (gross >= slab.min && gross <= slab.max) {
-        if (slab.amount !== undefined) {
-          const amount = slab.exceptionMonth && slab.exceptionMonth === month && slab.exceptionAmount
-            ? Number(slab.exceptionAmount) : Number(slab.amount);
-          // Slab rules tax slabs hain (PT/income tax) - fictitious employer contribution band.
-          return { employee: amount, employer: 0, total: amount };
-        }
+    let employee = 0;
+
+    if (rule.slabMode === 'marginal') {
+      // Progressive bands: har band ka sirf utna hissa jitna wage us band me aaya.
+      for (const slab of slabs) {
+        const portion = Math.max(0, Math.min(gross, slab.max) - slab.min);
+        if (portion <= 0) continue;
         if (slab.rate !== undefined) {
-          const amount = Math.floor(gross * (Number(slab.rate) / 100));
-          return { employee: amount, employer: 0, total: amount };
+          employee += portion * (Number(slab.rate) / 100);
+        } else if (slab.amount !== undefined) {
+          employee += slab.exceptionMonth && slab.exceptionMonth === month && slab.exceptionAmount
+            ? Number(slab.exceptionAmount)
+            : Number(slab.amount);
+        }
+      }
+      employee = Math.floor(employee);
+    } else {
+      for (const slab of slabs) {
+        if (gross >= slab.min && gross <= slab.max) {
+          if (slab.amount !== undefined) {
+            employee = slab.exceptionMonth && slab.exceptionMonth === month && slab.exceptionAmount
+              ? Number(slab.exceptionAmount) : Number(slab.amount);
+            break;
+          }
+          if (slab.rate !== undefined) {
+            employee = Math.floor(gross * (Number(slab.rate) / 100));
+            break;
+          }
         }
       }
     }
-    return { employee: 0, employer: 0, total: 0 };
+
+    const employer = isTaxRule ? 0 : employee;
+    return { employee, employer, total: employee + employer };
   }
 
   private static evaluateFixed(rule: { employeeRate?: number | string | null }): DeductionResult {
@@ -196,6 +247,9 @@ export class StatutoryRuleService {
         employerRate: rule.employerRate ? Number(rule.employerRate) : null,
         wageCeiling: rule.wageCeiling ? Number(rule.wageCeiling) : null,
         slabData: rule.slabData,
+        wageBaseType: rule.wageBaseType ?? null,
+        period: rule.period ?? null,
+        slabMode: rule.slabMode ?? null,
       }, employee.grossSalary, employee.basicSalary, { month, ptState: employee.ptState ?? undefined });
       if (result.employee > 0 || result.employer > 0) {
         deductions[rule.code] = result.employee;

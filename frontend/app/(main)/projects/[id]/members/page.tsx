@@ -1,13 +1,47 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Search, UserPlus, Trash2, Shield, User, Users as UsersIcon } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import { Search, UserPlus, Trash2, Shield, User, Users as UsersIcon, Building2 } from 'lucide-react';
 import { employeesApi } from '@/lib/api/employees';
 import { teamsApi } from '@/lib/api/teams';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { useProjectPermissions } from '@/hooks/useProjectPermissions';
+import {
+    getClientTeam,
+    getProjectClientMembers,
+    addProjectClientMember,
+    updateProjectClientMember,
+    removeProjectClientMember,
+    type ClientTeamMember,
+    type ProjectClientMember,
+    type ProjectClientMemberFlags,
+    type ProjectClientMemberRole,
+} from '@/lib/api/portal-team';
+
+const CLIENT_ROLE_OPTIONS: { value: ProjectClientMemberRole; label: string }[] = [
+    { value: 'manager', label: 'Client Manager' },
+    { value: 'member', label: 'Client Member' },
+    { value: 'viewer', label: 'Client Viewer' },
+];
+
+const CLIENT_FLAG_FIELDS: { key: keyof ProjectClientMemberFlags; label: string }[] = [
+    { key: 'canManageTasks', label: 'Manage tasks' },
+    { key: 'canReviewMilestones', label: 'Review milestones' },
+    { key: 'canUploadDocuments', label: 'Upload documents' },
+    { key: 'canComment', label: 'Comment' },
+    { key: 'canViewBudget', label: 'View budget' },
+];
+
+const CLIENT_DEFAULT_FLAGS: ProjectClientMemberFlags = {
+    canManageTasks: false,
+    canReviewMilestones: false,
+    canUploadDocuments: false,
+    canComment: true,
+    canViewBudget: false,
+};
 
 export default function ProjectMembersPage({ params }: { params: { id: string } }) {
     const toast = useToast();
@@ -24,6 +58,21 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
     const [searchLoading, setSearchLoading] = useState(false);
     const [roleToAssign, setRoleToAssign] = useState('member');
 
+    // Mutating team UI (add / role change / remove / client access) is gated by
+    // the shared project permission source (module: team).
+    const { can } = useProjectPermissions(project);
+    const canManageTeam = can('team', 'edit');
+
+    // Client team (portal) section
+    const [clientMembers, setClientMembers] = useState<ProjectClientMember[]>([]);
+    const [clientTeam, setClientTeam] = useState<ClientTeamMember[]>([]);
+    const [clientMembersLoading, setClientMembersLoading] = useState(false);
+    const [selectedClientMemberId, setSelectedClientMemberId] = useState('');
+    const [clientRoleToAssign, setClientRoleToAssign] = useState<ProjectClientMemberRole>('member');
+    const [clientFlagsToAssign, setClientFlagsToAssign] = useState<ProjectClientMemberFlags>(CLIENT_DEFAULT_FLAGS);
+    const [addingClientMember, setAddingClientMember] = useState(false);
+    const [busyClientMemberId, setBusyClientMemberId] = useState<string | null>(null);
+
     useEffect(() => {
         fetchProject();
         fetchTeams();
@@ -33,11 +82,14 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
         try {
             const [projRes, tasksRes] = await Promise.all([
                 api.get(`/projects/${params.id}`),
-                api.get(`/tasks?projectId=${params.id}`)
+                // limit=1000 = backend cap (task.controller.ts); default 50 silently
+                // truncated the workload numbers.
+                api.get(`/tasks?projectId=${params.id}&limit=1000&page=1`)
             ]);
             setProject(projRes.data);
             setMembers(projRes.data.members || []);
             setTasks(tasksRes.data?.tasks || tasksRes.data || []);
+            fetchClientTeam(projRes.data.clientId);
         } catch (error) {
             console.error(error);
             toast.error('Failed to load project team data');
@@ -45,6 +97,121 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
             setLoading(false);
         }
     };
+
+    const fetchClientTeam = async (clientId?: string | null) => {
+        try {
+            setClientMembersLoading(true);
+            const membersPromise = getProjectClientMembers(params.id);
+
+            if (!clientId) {
+                setClientTeam([]);
+                setClientMembers(await membersPromise);
+                return;
+            }
+
+            const [projectClientMembers, team] = await Promise.all([
+                membersPromise,
+                getClientTeam(clientId).catch(() => [] as ClientTeamMember[]),
+            ]);
+            setClientMembers(projectClientMembers);
+            setClientTeam(team);
+        } catch (error) {
+            console.error('Failed to load client team', error);
+        } finally {
+            setClientMembersLoading(false);
+        }
+    };
+
+    const handleAddClientMember = async () => {
+        if (!canManageTeam || !selectedClientMemberId) return;
+        try {
+            setAddingClientMember(true);
+            await addProjectClientMember(params.id, {
+                clientTeamMemberId: selectedClientMemberId,
+                role: clientRoleToAssign,
+                ...clientFlagsToAssign,
+            });
+            toast.success('Client team member added to project');
+            setSelectedClientMemberId('');
+            setClientFlagsToAssign(CLIENT_DEFAULT_FLAGS);
+            fetchClientTeam(project?.clientId);
+        } catch (error: any) {
+            toast.error(error.response?.data?.error || 'Failed to add client team member');
+        } finally {
+            setAddingClientMember(false);
+        }
+    };
+
+    const handleClientMemberFlagChange = async (
+        member: ProjectClientMember,
+        flag: keyof ProjectClientMemberFlags,
+        value: boolean
+    ) => {
+        if (!canManageTeam) return;
+        try {
+            setBusyClientMemberId(member.id);
+            const updated = await updateProjectClientMember(params.id, member.id, { [flag]: value });
+            // Merge karo (replace nahi): update response me `clientTeamMember` relation nahi aata,
+            // replace karne se row ka name/email kho jata hai.
+            setClientMembers((prev) =>
+                prev.map((row) =>
+                    row.id === member.id
+                        ? { ...row, ...updated, clientTeamMember: row.clientTeamMember ?? updated.clientTeamMember }
+                        : row
+                )
+            );
+            toast.success('Client access updated');
+        } catch (error: any) {
+            toast.error(error.response?.data?.error || 'Failed to update client access');
+        } finally {
+            setBusyClientMemberId(null);
+        }
+    };
+
+    const handleClientMemberRoleChange = async (
+        member: ProjectClientMember,
+        role: ProjectClientMemberRole
+    ) => {
+        if (!canManageTeam) return;
+        try {
+            setBusyClientMemberId(member.id);
+            const updated = await updateProjectClientMember(params.id, member.id, { role });
+            // Merge karo (replace nahi): warna `clientTeamMember` (name/email) ud jata hai.
+            setClientMembers((prev) =>
+                prev.map((row) =>
+                    row.id === member.id
+                        ? { ...row, ...updated, clientTeamMember: row.clientTeamMember ?? updated.clientTeamMember }
+                        : row
+                )
+            );
+            toast.success('Client role updated');
+        } catch (error: any) {
+            toast.error(error.response?.data?.error || 'Failed to update client role');
+        } finally {
+            setBusyClientMemberId(null);
+        }
+    };
+
+    const handleRemoveClientMember = async (member: ProjectClientMember) => {
+        if (!canManageTeam) return;
+        try {
+            setBusyClientMemberId(member.id);
+            await removeProjectClientMember(params.id, member.id);
+            toast.success('Client team member removed from project');
+            fetchClientTeam(project?.clientId);
+        } catch (error: any) {
+            toast.error(error.response?.data?.error || 'Failed to remove client team member');
+        } finally {
+            setBusyClientMemberId(null);
+        }
+    };
+
+    const assignableClientTeam = useMemo(() => {
+        const assigned = new Set(clientMembers.map((row) => row.clientTeamMemberId));
+        return clientTeam.filter(
+            (member) => member.status === 'active' && !assigned.has(member.id)
+        );
+    }, [clientTeam, clientMembers]);
 
     const fetchTeams = async () => {
         try {
@@ -56,6 +223,10 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
     };
 
     const handleAssignTeam = async () => {
+        if (!canManageTeam) {
+            toast.error('You do not have permission to manage this project team');
+            return;
+        }
         if (!selectedTeam) return;
         try {
             await api.post(`/projects/${params.id}/members`, { teamId: selectedTeam, role: roleToAssign });
@@ -98,6 +269,10 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
     };
 
     const handleAddMember = async (employeeId: string) => {
+        if (!canManageTeam) {
+            toast.error('You do not have permission to manage this project team');
+            return;
+        }
         try {
             await api.post(`/projects/${params.id}/members`, { employeeId, role: roleToAssign });
             toast.success('Member added successfully');
@@ -172,10 +347,12 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
                                                     {member.employee.position?.title || 'No Position'}
                                                 </span>
                                                 <span className="text-gray-300">|</span>
-                                                <select
+                                                 <select
                                                      value={member.role}
                                                      onChange={(e) => handleRoleChange(member.id, e.target.value)}
-                                                     className={`text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded border border-gray-200 cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary-500 ${member.role === 'manager' ? 'bg-primary-50 text-primary-700 border-primary-100' : 'bg-gray-50 text-gray-600 border-gray-200'}`}
+                                                     disabled={!canManageTeam}
+                                                     aria-label={`Role for ${member.employee.firstName} ${member.employee.lastName}`}
+                                                     className={`text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded border border-gray-200 cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary-500 disabled:opacity-60 disabled:cursor-not-allowed ${member.role === 'manager' ? 'bg-primary-50 text-primary-700 border-primary-100' : 'bg-gray-50 text-gray-600 border-gray-200'}`}
                                                  >
                                                      <option value="member">Team Member</option>
                                                      <option value="lead">Team Lead</option>
@@ -217,13 +394,15 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
                                             </div>
                                         </div>
                                     </div>
-                                    <button
-                                        onClick={() => setMemberToDelete(member.id)}
-                                        className="p-2 text-gray-300 hover:text-rose-500 hover:bg-rose-50 rounded transition-all opacity-0 group-hover:opacity-100"
-                                        title="Remove from project"
-                                    >
-                                        <Trash2 size={16} />
-                                    </button>
+                                    {canManageTeam && (
+                                        <button
+                                            onClick={() => setMemberToDelete(member.id)}
+                                            className="p-2 text-gray-300 hover:text-rose-500 hover:bg-rose-50 rounded transition-all opacity-0 group-hover:opacity-100"
+                                            title="Remove from project"
+                                        >
+                                            <Trash2 size={16} />
+                                        </button>
+                                    )}
                                 </div>
                             ))}
                         </div>
@@ -232,6 +411,7 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
 
                 {/* Right: Add Member */}
                 < div className="space-y-6" >
+                    {canManageTeam ? (
                     <div className="ent-card p-6 border-t-4 border-t-primary-600">
                         <h3 className="text-sm font-black text-gray-900 uppercase tracking-widest mb-4 flex items-center gap-2">
                             <UserPlus size={14} className="text-primary-600" />
@@ -315,6 +495,17 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
                             )}
                         </div>
                     </div>
+                    ) : (
+                    <div className="ent-card p-6">
+                        <h3 className="text-sm font-black text-gray-900 uppercase tracking-widest mb-2 flex items-center gap-2">
+                            <Shield size={14} className="text-primary-600" />
+                            Team is read-only for your role
+                        </h3>
+                        <p className="text-[10px] text-gray-500 leading-relaxed">
+                            Your project role cannot add, remove or change members. Ask a project manager to update the team.
+                        </p>
+                    </div>
+                    )}
 
                     <div className="bg-blue-50 border border-blue-100 p-4 rounded-md">
                         <h4 className="text-xs font-black text-blue-800 uppercase tracking-widest mb-2 flex items-center gap-2">
@@ -326,6 +517,166 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
                     </div>
                 </div >
             </div >
+
+            {/* Client Team (Portal Team) */}
+            <div className="ent-card p-0 overflow-hidden max-w-6xl mx-auto mt-6">
+                <div className="p-4 border-b border-gray-100 bg-gray-50 flex justify-between items-center">
+                    <h3 className="text-sm font-black text-gray-900 uppercase tracking-widest flex items-center gap-2">
+                        <Building2 size={14} className="text-primary-600" />
+                        Client Team ({clientMembers.length})
+                    </h3>
+                </div>
+
+                {!project?.clientId ? (
+                    <div className="p-8 text-center text-gray-400 text-xs italic">
+                        This project has no client linked, so client portal members cannot be added.
+                    </div>
+                ) : (
+                    <>
+                        {/* Grant access (team.edit only) */}
+                        {canManageTeam && (
+                        <div className="p-4 border-b border-gray-100 bg-white">
+                            <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-3 md:items-end">
+                                <div>
+                                    <label className="ent-label block mb-1">Client team member</label>
+                                    <CustomSelect
+                                        options={assignableClientTeam.map((member) => ({
+                                            value: member.id,
+                                            label: member.name,
+                                            description: member.email,
+                                        }))}
+                                        value={selectedClientMemberId}
+                                        onChange={setSelectedClientMemberId}
+                                        placeholder="Search or select a member..."
+                                    />
+                                </div>
+                                <div>
+                                    <label className="ent-label block mb-1">Role</label>
+                                    <CustomSelect
+                                        options={CLIENT_ROLE_OPTIONS}
+                                        value={clientRoleToAssign}
+                                        onChange={(value) => setClientRoleToAssign(value as ProjectClientMemberRole)}
+                                        searchable={false}
+                                    />
+                                </div>
+                                <button
+                                    onClick={handleAddClientMember}
+                                    disabled={!selectedClientMemberId || addingClientMember}
+                                    className="px-4 py-2 bg-primary-600 text-white rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-primary-700 transition-all disabled:bg-gray-300 disabled:cursor-not-allowed"
+                                >
+                                    {addingClientMember ? 'Adding...' : 'Add to Project'}
+                                </button>
+                            </div>
+
+                            <div className="flex flex-wrap gap-x-4 gap-y-2 mt-3">
+                                {CLIENT_FLAG_FIELDS.map((field) => (
+                                    <label
+                                        key={field.key}
+                                        className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-gray-600 cursor-pointer"
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            className="accent-primary-600 h-3.5 w-3.5"
+                                            checked={clientFlagsToAssign[field.key]}
+                                            onChange={(e) =>
+                                                setClientFlagsToAssign((prev) => ({ ...prev, [field.key]: e.target.checked }))
+                                            }
+                                        />
+                                        {field.label}
+                                    </label>
+                                ))}
+                            </div>
+                        </div>
+                        )}
+
+                        {/* Current client members */}
+                        {clientMembersLoading ? (
+                            <div className="p-8 flex justify-center">
+                                <LoadingSpinner />
+                            </div>
+                        ) : clientMembers.length === 0 ? (
+                            <div className="p-8 text-center text-gray-400 text-xs italic">
+                                No client team members have access to this project yet.
+                            </div>
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <table className="ent-table w-full">
+                                    <thead>
+                                        <tr>
+                                            <th className="text-left pl-4">Member</th>
+                                            <th>Role</th>
+                                            {CLIENT_FLAG_FIELDS.map((field) => (
+                                                <th key={field.key} className="text-center">
+                                                    {field.label}
+                                                </th>
+                                            ))}
+                                            <th className="text-right pr-4">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {clientMembers.map((member) => (
+                                            <tr key={member.id}>
+                                                <td className="pl-4">
+                                                    <div className="font-bold text-gray-900">
+                                                        {member.clientTeamMember?.name || 'Client member'}
+                                                    </div>
+                                                    <div className="text-[10px] text-gray-400">
+                                                        {member.clientTeamMember?.email || ''}
+                                                    </div>
+                                                </td>
+                                                <td>
+                                                    <select
+                                                        value={member.role}
+                                                        onChange={(e) =>
+                                                            handleClientMemberRoleChange(member, e.target.value as ProjectClientMemberRole)
+                                                        }
+                                                        disabled={!canManageTeam || busyClientMemberId === member.id}
+                                                        className="text-[9px] font-black uppercase tracking-widest px-2 py-1 rounded border border-gray-200 bg-white cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary-500 disabled:opacity-50"
+                                                        aria-label={`Role for ${member.clientTeamMember?.name || 'client member'}`}
+                                                    >
+                                                        {CLIENT_ROLE_OPTIONS.map((option) => (
+                                                            <option key={option.value} value={option.value}>
+                                                                {option.label}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </td>
+                                                {CLIENT_FLAG_FIELDS.map((field) => (
+                                                    <td key={field.key} className="text-center">
+                                                        <input
+                                                            type="checkbox"
+                                                            className="accent-primary-600 h-3.5 w-3.5"
+                                                            checked={member.flags[field.key]}
+                                                            onChange={(e) =>
+                                                                handleClientMemberFlagChange(member, field.key, e.target.checked)
+                                                            }
+                                                            disabled={!canManageTeam || busyClientMemberId === member.id}
+                                                            aria-label={`${field.label} for ${member.clientTeamMember?.name || 'client member'}`}
+                                                        />
+                                                    </td>
+                                                ))}
+                                                <td className="text-right pr-4">
+                                                    {canManageTeam && (
+                                                        <button
+                                                            onClick={() => handleRemoveClientMember(member)}
+                                                            disabled={busyClientMemberId === member.id}
+                                                            className="p-1.5 text-gray-300 hover:text-rose-500 hover:bg-rose-50 rounded transition-all disabled:opacity-50"
+                                                            title="Remove from project"
+                                                            aria-label={`Remove ${member.clientTeamMember?.name || 'client member'} from project`}
+                                                        >
+                                                            <Trash2 size={14} />
+                                                        </button>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </>
+                )}
+            </div>
 
             {/* Delete Confirmation Modal */}
             {

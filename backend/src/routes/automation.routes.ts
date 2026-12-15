@@ -5,7 +5,7 @@ import {
     triggerQuotationReminders
 } from '../controllers/automation.controller';
 import { getAuthUrl, handleCallback } from '../controllers/microsoft-auth.controller';
-import { authenticate } from '../middleware/auth';
+import { authenticate, checkPermission } from '../middleware/auth';
 import { requireSuperAdmin } from '../middleware/superadmin';
 
 const router = Router();
@@ -17,8 +17,12 @@ router.post('/monthly-accrual', authenticate, requireSuperAdmin, triggerMonthlyA
 router.post('/probation-confirmation', authenticate, requireSuperAdmin, triggerProbationConfirmation);
 router.post('/quotation-reminders', authenticate, requireSuperAdmin, triggerQuotationReminders);
 
-// Microsoft Auth (email OAuth helper — callback public hota hai by design)
-router.get('/microsoft/auth-url', getAuthUrl);
+// Microsoft Auth (email OAuth helper)
+// auth-url: staff-only, Company.update permission (it hands out a Microsoft consent URL
+// bound to the caller's company via the signed state).
+// callback: public by necessity (Microsoft redirects the browser here) — the signed,
+// verified state ties the token to the right company.
+router.get('/microsoft/auth-url', authenticate, checkPermission('Company', 'update'), getAuthUrl);
 router.get('/microsoft/callback', handleCallback);
 
 export default router;

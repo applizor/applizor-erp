@@ -1,5 +1,6 @@
 import prisma from '../prisma/client';
-import { createJournalEntry, ensureAccount } from './accounting.service';
+import { createJournalEntry } from './accounting.service';
+import { getPostingAccount, POSTING_ROLES } from './posting-account.service';
 
 export class PayrollAccountingService {
     /**
@@ -36,42 +37,19 @@ export class PayrollAccountingService {
             throw new Error(`Payroll for ${month}/${year} has already been posted to accounting (Journal: ${existingEntry.id}).`);
         }
 
-        // 2. Fetch Mappings & Ensure Accounts (with robust fallback)
-        const [components, statutoryConfig] = await Promise.all([
-            prisma.salaryComponent.findMany({
-                where: { companyId, isActive: true },
-                select: { id: true, name: true, type: true, ledgerAccountId: true } as any
-            }),
-            prisma.statutoryConfig.findUnique({
-                where: { companyId }
-            })
-        ]);
+        // 2. Fetch salary components + resolve posting accounts (MC-2 role mapping)
+        const components = await prisma.salaryComponent.findMany({
+            where: { companyId, isActive: true },
+            select: { id: true, name: true, type: true, ledgerAccountId: true } as any
+        });
 
-        const salaryPayableAcct = statutoryConfig?.salaryPayableAccountId
-            ? await prisma.ledgerAccount.findUnique({ where: { id: statutoryConfig.salaryPayableAccountId } })
-            || await ensureAccount(companyId, '2100', 'Salaries Payable', 'liability')
-            : await ensureAccount(companyId, '2100', 'Salaries Payable', 'liability');
-
-        const pfPayableAcct = statutoryConfig?.pfPayableAccountId
-            ? await prisma.ledgerAccount.findUnique({ where: { id: statutoryConfig.pfPayableAccountId } })
-            || await ensureAccount(companyId, '2400', 'PF Payable', 'liability')
-            : await ensureAccount(companyId, '2400', 'PF Payable', 'liability');
-
-        const esiPayableAcct = await ensureAccount(companyId, '2410', 'ESI Payable', 'liability');
-
-        const ptPayableAcct = statutoryConfig?.ptPayableAccountId
-            ? await prisma.ledgerAccount.findUnique({ where: { id: statutoryConfig.ptPayableAccountId } })
-            || await ensureAccount(companyId, '2420', 'Professional Tax Payable', 'liability')
-            : await ensureAccount(companyId, '2420', 'Professional Tax Payable', 'liability');
-
-        const tdsPayableAcct = statutoryConfig?.tdsPayableAccountId
-            ? await prisma.ledgerAccount.findUnique({ where: { id: statutoryConfig.tdsPayableAccountId } })
-            || await ensureAccount(companyId, '2300', 'TDS Payable', 'liability')
-            : await ensureAccount(companyId, '2300', 'TDS Payable', 'liability');
-
-        // F11: employer statutory expense (5010; na bane to 5000 fallback)
-        const employerExpenseAcct = await ensureAccount(companyId, '5010', 'Employer Statutory Expense', 'expense')
-            .catch(() => ensureAccount(companyId, '5000', 'Salary Expense', 'expense'));
+        const salaryPayableAcct = await getPostingAccount(companyId, POSTING_ROLES.SALARY_PAYABLE);
+        const pfPayableAcct = await getPostingAccount(companyId, POSTING_ROLES.PF_PAYABLE);
+        const esiPayableAcct = await getPostingAccount(companyId, POSTING_ROLES.ESI_PAYABLE);
+        const ptPayableAcct = await getPostingAccount(companyId, POSTING_ROLES.PT_PAYABLE);
+        const tdsPayableAcct = await getPostingAccount(companyId, POSTING_ROLES.TDS_PAYABLE);
+        const salaryExpenseAcct = await getPostingAccount(companyId, POSTING_ROLES.SALARY_EXPENSE);
+        const employerExpenseAcct = await getPostingAccount(companyId, POSTING_ROLES.EMPLOYER_STATUTORY_EXPENSE);
 
         // 3. Aggregate Amounts
         const accountAmounts: Record<string, { debit: number; credit: number }> = {};
@@ -102,8 +80,7 @@ export class PayrollAccountingService {
                 if (comp && (comp as any).ledgerAccountId) {
                     addAmount((comp as any).ledgerAccountId, amount, true);
                 } else {
-                    const salaryExpenseAcc = await ensureAccount(companyId, '5000', 'Salary Expense', 'expense');
-                    addAmount(salaryExpenseAcc.id, amount, true);
+                    addAmount(salaryExpenseAcct.id, amount, true);
                 }
             }
 

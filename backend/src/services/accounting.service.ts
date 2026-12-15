@@ -2,6 +2,8 @@ import prisma from '../prisma/client';
 import { Prisma } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
 import { PDFService } from './pdf.service';
+import { formatCurrencyWithCode, getLocaleConfig } from './locale.service';
+import { getPostingAccount, POSTING_ROLES } from './posting-account.service';
 
 export type AccountType = 'asset' | 'liability' | 'equity' | 'income' | 'expense';
 
@@ -1052,13 +1054,10 @@ export const postInvoiceToLedger = async (invoiceId: string, companyId?: string,
 
     const ownerCompanyId = invoice.companyId;
 
-    // Resolve IDs for common accounts
-    const debtorsAcc = await ensureAccount(ownerCompanyId, '1200', 'Sundry Debtors', 'asset', tx);
-    const salesAcc = await ensureAccount(ownerCompanyId, '4000', 'Sales Revenue', 'income', tx);
-    const cgstAcc = await ensureAccount(ownerCompanyId, '2200', 'Output CGST', 'liability', tx);
-    const sgstAcc = await ensureAccount(ownerCompanyId, '2201', 'Output SGST', 'liability', tx);
-    const igstAcc = await ensureAccount(ownerCompanyId, '2202', 'Output IGST', 'liability', tx);
-    const discountAcc = await ensureAccount(ownerCompanyId, '5201', 'Discount Allowed', 'expense', tx);
+    // MC-2: accounts role mapping se (per-company COA template), hardcoded codes nahi.
+    const debtorsAcc = await getPostingAccount(ownerCompanyId, POSTING_ROLES.DEBTOR, tx);
+    const salesAcc = await getPostingAccount(ownerCompanyId, POSTING_ROLES.SALES, tx);
+    const discountAcc = await getPostingAccount(ownerCompanyId, POSTING_ROLES.DISCOUNT_ALLOWED, tx);
 
     const lines: JournalLineInput[] = [];
 
@@ -1086,16 +1085,26 @@ export const postInvoiceToLedger = async (invoiceId: string, companyId?: string,
         });
     });
 
+    // Tax name -> role. GST specific roles; VAT/GST/unknown naam country default par.
+    const taxRoleForName = (name: string) => {
+        const n = name.toUpperCase();
+        if (n.includes('CGST')) return POSTING_ROLES.TAX_OUTPUT_CGST;
+        if (n.includes('SGST')) return POSTING_ROLES.TAX_OUTPUT_SGST;
+        if (n.includes('IGST')) return POSTING_ROLES.TAX_OUTPUT_IGST;
+        return POSTING_ROLES.TAX_OUTPUT_DEFAULT;
+    };
+    const taxAccountByRole: Record<string, any> = {};
+
     for (const [taxName, amount] of Object.entries(taxMap)) {
         if (amount <= 0) continue;
 
-        let accId = cgstAcc.id; // Default
-        if (taxName.includes('SGST')) accId = sgstAcc.id;
-        else if (taxName.includes('IGST')) accId = igstAcc.id;
-        else if (taxName.includes('CGST')) accId = cgstAcc.id;
+        const role = taxRoleForName(taxName);
+        if (!taxAccountByRole[role]) {
+            taxAccountByRole[role] = await getPostingAccount(ownerCompanyId, role, tx);
+        }
 
         lines.push({
-            accountId: accId,
+            accountId: taxAccountByRole[role].id,
             credit: amount
         });
     }
@@ -1157,11 +1166,11 @@ export const postPaymentToLedger = async (paymentId: string, companyId?: string,
     // Integrity: Delete any previous postings for this payment
     await deleteLedgerPostings(reference, companyId ?? payment.invoice.companyId, tx);
 
-    // Resolve accounts
+    // Resolve accounts (MC-2 role mapping)
     const ownerCompanyId = payment.invoice.companyId;
-    const bankAcc = await ensureAccount(ownerCompanyId, '1001', 'Bank Account', 'asset', tx);
-    const cashAcc = await ensureAccount(ownerCompanyId, '1000', 'Cash', 'asset', tx);
-    const debtorsAcc = await ensureAccount(ownerCompanyId, '1200', 'Sundry Debtors', 'asset', tx);
+    const bankAcc = await getPostingAccount(ownerCompanyId, POSTING_ROLES.BANK, tx);
+    const cashAcc = await getPostingAccount(ownerCompanyId, POSTING_ROLES.CASH, tx);
+    const debtorsAcc = await getPostingAccount(ownerCompanyId, POSTING_ROLES.DEBTOR, tx);
 
     const method = payment.paymentMethod?.toLowerCase() || 'bank';
     const receivingAcc = (method === 'cash') ? cashAcc : bankAcc;
@@ -1300,20 +1309,18 @@ export const generateReportPDF = async (
 
     if (!company) throw new Error('Company not found');
 
+    // MC-3: reports company currency/locale me (fallback INR/en-IN).
+    const reportLocale = getLocaleConfig(company.locale || 'en-IN').code;
+    const reportCurrency = company.currency || 'INR';
+
     // 2. Fetch Data & Build HTML Content
     let title = '';
     let contentHtml = '';
     const period = startDate && endDate
-        ? `${startDate.toLocaleDateString('en-IN')} - ${endDate.toLocaleDateString('en-IN')}`
-        : `As of ${new Date().toLocaleDateString('en-IN')}`;
+        ? `${startDate.toLocaleDateString(reportLocale)} - ${endDate.toLocaleDateString(reportLocale)}`
+        : `As of ${new Date().toLocaleDateString(reportLocale)}`;
 
-    const formatCurrency = (amount: number) => {
-        return new Intl.NumberFormat('en-IN', {
-            style: 'currency',
-            currency: 'INR',
-            minimumFractionDigits: 2
-        }).format(amount);
-    };
+    const formatCurrency = (amount: number) => formatCurrencyWithCode(amount, reportCurrency, reportLocale);
 
     if (type === 'TRIAL_BALANCE') {
         title = 'Trial Balance';
@@ -1492,7 +1499,7 @@ export const generateReportPDF = async (
                 <tbody>
                     ${gstData.b2bTransactions.length > 0 ? gstData.b2bTransactions.map((tx: any) => `
                         <tr>
-                            <td>${new Date(tx.date).toLocaleDateString()}</td>
+                            <td>${new Date(tx.date).toLocaleDateString(reportLocale)}</td>
                             <td>${tx.invoiceNumber}</td>
                             <td>${tx.clientName}</td>
                             <td>${tx.clientGstin}</td>
@@ -1519,7 +1526,7 @@ export const generateReportPDF = async (
                 <tbody>
                     ${gstData.b2cTransactions.length > 0 ? gstData.b2cTransactions.map((tx: any) => `
                         <tr>
-                            <td>${new Date(tx.date).toLocaleDateString()}</td>
+                            <td>${new Date(tx.date).toLocaleDateString(reportLocale)}</td>
                             <td>${tx.invoiceNumber}</td>
                             <td>${tx.clientName}</td>
                             <td class="amount">${formatCurrency(tx.taxableValue)}</td>
@@ -1555,11 +1562,11 @@ export const generateReportPDF = async (
             <div class="header">
                 <div class="company-name">${company.name}</div>
                 <div class="report-title">${title}</div>
-                <div class="period">${startDate ? startDate.toLocaleDateString() : ''} - ${endDate ? endDate.toLocaleDateString() : ''}</div>
+                <div class="period">${period}</div>
             </div>
             ${contentHtml}
             <div style="margin-top: 50px; text-align: center; font-size: 10px; color: #888;">
-                Generated by Applizor ERP on ${new Date().toLocaleString()}
+                Generated by Applizor ERP on ${new Date().toLocaleString(reportLocale)}
             </div>
         </body>
         </html>

@@ -1,11 +1,14 @@
-import { Bell, LogOut, Search, User, Settings, HelpCircle, ChevronDown, Clock, Menu, Building2, Sun, Droplets, MoonStar, Check } from 'lucide-react';
+import { Bell, LogOut, Search, User, Settings, HelpCircle, ChevronDown, Clock, Menu, Building2, Sun, Droplets, MoonStar, Check, Pause, Play, Square, Timer } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import NotificationCenter from './NotificationCenter';
 import { useTheme, AppTheme } from '@/context/ThemeContext';
+import { useSocket } from '@/contexts/SocketContext';
+import { CommandPalette } from './ui/CommandPalette';
+import { formatTime, formatDuration } from '@/lib/format';
 
 const THEME_OPTIONS: { value: AppTheme; label: string; icon: typeof Sun }[] = [
     { value: 'default', label: 'Live', icon: Sun },
@@ -115,18 +118,111 @@ export default function TopHeader() {
         }
     };
 
-    // ⌘K global search shortcut
-    useEffect(() => {
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
-                e.preventDefault();
-                const input = document.querySelector<HTMLInputElement>('input[placeholder*="Global search"]');
-                input?.focus();
+    // ── Global timer bar ────────────────────────────────────────────────────
+    // Active timer comes from GET /timesheets/timer/active (includes task title
+    // and project name). Any failure (401/404/...) silently hides the bar.
+    const { socket } = useSocket();
+    const [activeTimer, setActiveTimer] = useState<any>(null);
+    const [timerNow, setTimerNow] = useState(() => Date.now());
+    const [serverOffset, setServerOffset] = useState(0);
+    const [timerBusy, setTimerBusy] = useState(false);
+    // Paused timers aren't returned by GET /timer/active (running only), so the
+    // socket refresh must not hide a timer the user just paused locally.
+    const activeTimerRef = useRef<any>(null);
+    useEffect(() => { activeTimerRef.current = activeTimer; }, [activeTimer]);
+    // Set synchronously BEFORE the pause request resolves: the backend emits
+    // TIMER_UPDATED before the HTTP response, so the state ref would be stale.
+    const pausedLocallyRef = useRef(false);
+
+    const fetchActiveTimer = useCallback(async () => {
+        try {
+            const res = await api.get('/timesheets/timer/active');
+            const timer = res.data || null;
+            if (!timer && pausedLocallyRef.current) {
+                // The endpoint only returns running timers: keep the locally paused
+                // one (merge so task/project relations are never lost).
+                setActiveTimer((prev: any) => {
+                    const current = prev ?? activeTimerRef.current;
+                    return current ? { ...current } : null;
+                });
+                return;
             }
-        };
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
+            setActiveTimer(timer);
+            if (timer?.serverTime) {
+                setServerOffset(new Date(timer.serverTime).getTime() - Date.now());
+            }
+        } catch (error: any) {
+            // 401/404 (no permission / no timer) stay silent; only real failures are logged.
+            const status = error?.response?.status;
+            if (!status || status >= 500) {
+                console.error('Failed to fetch active timer', error);
+            }
+            setActiveTimer(null);
+        }
     }, []);
+
+    useEffect(() => {
+        if (user) fetchActiveTimer();
+    }, [user, fetchActiveTimer]);
+
+    // Realtime refresh: the backend emits TIMER_UPDATED to the project room.
+    useEffect(() => {
+        if (!socket) return;
+        const handleTimerUpdated = () => {
+            // A pause emits TIMER_UPDATED before its HTTP response lands; the
+            // synchronous flag prevents the stale refetch from wiping the bar.
+            if (pausedLocallyRef.current) return;
+            fetchActiveTimer();
+        };
+        socket.on('TIMER_UPDATED', handleTimerUpdated);
+        return () => { socket.off('TIMER_UPDATED', handleTimerUpdated); };
+    }, [socket, fetchActiveTimer]);
+
+    // Tick once a second while the timer is running (paused timers don't move).
+    useEffect(() => {
+        if (!activeTimer || activeTimer.isPaused) return;
+        const interval = setInterval(() => setTimerNow(Date.now()), 1000);
+        return () => clearInterval(interval);
+    }, [activeTimer]);
+
+    const elapsedSeconds = useMemo(() => {
+        if (!activeTimer) return 0;
+        const accumulated = activeTimer.accumulatedTime || 0;
+        if (activeTimer.isPaused) return accumulated;
+        const startedAt = new Date(activeTimer.startTime).getTime();
+        return accumulated + Math.max(0, Math.floor(((timerNow + serverOffset) - startedAt) / 1000));
+    }, [activeTimer, timerNow, serverOffset]);
+
+    const handleTimerAction = async (action: 'pause' | 'resume' | 'stop') => {
+        if (!activeTimer || timerBusy) return;
+        setTimerBusy(true);
+        // Flip synchronously BEFORE the request: the backend emits TIMER_UPDATED
+        // ahead of the HTTP response, so this must not wait on state.
+        pausedLocallyRef.current = action === 'pause';
+        try {
+            if (action === 'stop') {
+                const res = await api.post(`/timesheets/timer/stop/${activeTimer.id}`);
+                setActiveTimer(null);
+                const hours = res.data?.durationHours;
+                toast.success(hours ? `Work logged: ${hours} h` : 'Timer stopped');
+            } else {
+                const res = await api.post(`/timesheets/timer/${action}/${activeTimer.id}`);
+                if (action === 'pause') {
+                    // Keep the paused timer visible so it can be resumed from the bar
+                    // (the active endpoint only returns running timers).
+                    setActiveTimer((prev: any) => ({ ...prev, ...res.data, isPaused: true }));
+                } else {
+                    await fetchActiveTimer();
+                }
+            }
+        } catch (error: any) {
+            // Restore the pre-action paused state on failure.
+            pausedLocallyRef.current = !!activeTimer.isPaused;
+            toast.error(error?.response?.data?.error || `Failed to ${action} timer`);
+        } finally {
+            setTimerBusy(false);
+        }
+    };
 
     const handleOpenMenu = () => {
         window.dispatchEvent(new CustomEvent('open-mobile-menu'));
@@ -160,6 +256,7 @@ export default function TopHeader() {
                     placeholder="Global search... (⌘K)"
                     aria-label="Global search"
                     className="app-search"
+                    onClick={() => window.dispatchEvent(new CustomEvent('open-command-palette'))}
                     onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                             const query = (e.target as HTMLInputElement).value.trim();
@@ -177,12 +274,72 @@ export default function TopHeader() {
             {/* Right Side Actions */}
             <div className="flex items-center gap-1.5 md:gap-3">
 
+                {/* Active timer (global) */}
+                {activeTimer && (
+                    <div
+                        role="group"
+                        aria-label="Active timer"
+                        className={`flex items-center gap-1 sm:gap-2 px-1.5 sm:px-2.5 py-1.5 rounded-lg border transition-colors ${activeTimer.isPaused
+                            ? 'bg-amber-50 border-amber-200'
+                            : 'bg-white border-slate-200'
+                            }${isGlass ? ' glass-panel' : ''}`}
+                    >
+                        <Timer
+                            size={14}
+                            aria-hidden="true"
+                            className={`hidden sm:block shrink-0 ${activeTimer.isPaused ? 'text-amber-600' : 'text-primary-600'}`}
+                        />
+                        <div className="hidden sm:flex flex-col leading-none min-w-0 max-w-[150px]">
+                            <Link
+                                href={activeTimer.taskId ? `/tasks?taskId=${activeTimer.taskId}` : `/projects/${activeTimer.projectId}`}
+                                className="text-[10px] font-bold text-slate-700 hover:text-primary-700 truncate"
+                                title={activeTimer.task?.title || activeTimer.project?.name || 'Timer'}
+                            >
+                                {activeTimer.task?.title || activeTimer.project?.name || 'Timer'}
+                            </Link>
+                            {activeTimer.task?.title && activeTimer.project?.name && (
+                                <span className="text-[9px] font-semibold text-slate-400 truncate mt-0.5">
+                                    {activeTimer.project.name}
+                                </span>
+                            )}
+                        </div>
+                        <span
+                            className={`text-[11px] font-mono font-bold tabular-nums ${activeTimer.isPaused ? 'text-amber-700' : 'text-slate-700'}`}
+                            aria-label={`Elapsed ${formatDuration(elapsedSeconds)}`}
+                        >
+                            {formatDuration(elapsedSeconds)}
+                        </span>
+                        <div className="flex items-center gap-0.5">
+                            <button
+                                type="button"
+                                onClick={() => handleTimerAction(activeTimer.isPaused ? 'resume' : 'pause')}
+                                disabled={timerBusy}
+                                aria-label={activeTimer.isPaused ? 'Resume timer' : 'Pause timer'}
+                                title={activeTimer.isPaused ? 'Resume timer' : 'Pause timer'}
+                                className="p-1.5 rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors disabled:opacity-50"
+                            >
+                                {activeTimer.isPaused ? <Play size={12} aria-hidden="true" /> : <Pause size={12} aria-hidden="true" />}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => handleTimerAction('stop')}
+                                disabled={timerBusy}
+                                aria-label="Stop timer"
+                                title="Stop timer"
+                                className="p-1.5 rounded text-rose-500 hover:bg-rose-50 hover:text-rose-700 transition-colors disabled:opacity-50"
+                            >
+                                <Square size={11} aria-hidden="true" />
+                            </button>
+                        </div>
+                    </div>
+                )}
+
                 {/* Attendance Button */}
                 {statusFetched && !checkedOut && !isAdmin && (
                     <div className="flex items-center gap-2">
                         {checkInTime && (
                             <span className="text-[10px] font-bold text-slate-500 uppercase tracking-tight hidden md:inline-block">
-                                In: {new Date(checkInTime).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })}
+                                In: {formatTime(checkInTime)}
                             </span>
                         )}
                         <button
@@ -207,10 +364,10 @@ export default function TopHeader() {
                     <div className="hidden md:flex items-center gap-3 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-400 cursor-default">
                         <div className="flex flex-col items-end leading-none gap-0.5">
                             <span className="text-[9px] font-bold">
-                                IN: {checkInTime ? new Date(checkInTime).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }) : '--'}
+                                IN: {checkInTime ? formatTime(checkInTime) : '--'}
                             </span>
                             <span className="text-[9px] font-bold">
-                                OUT: {checkOutTime ? new Date(checkOutTime).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }) : '--'}
+                                OUT: {checkOutTime ? formatTime(checkOutTime) : '--'}
                             </span>
                         </div>
                         <div className="h-6 w-px bg-slate-200"></div>
@@ -317,6 +474,9 @@ export default function TopHeader() {
                     )}
                 </div>
             </div>
+
+            {/* Global ⌘K command palette */}
+            <CommandPalette />
         </header>
     );
 }

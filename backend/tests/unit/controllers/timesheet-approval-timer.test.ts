@@ -57,6 +57,8 @@ describe('timesheet approve/reject results', () => {
     });
 
     it('approve: updateMany status:submitted condition use karta hai', async () => {
+        // PM-1: global approval sirf scope.all par (basic permission kaafi nahi)
+        (PermissionService.getPermissionScope as jest.Mock).mockReturnValue({ all: true });
         (prisma.timesheet.findMany as jest.Mock).mockResolvedValue([ts({ id: 'ts1' })]);
 
         const res = mockRes();
@@ -98,6 +100,8 @@ describe('timesheet approve/reject results', () => {
     });
 
     it('reject: self-approval denied aur status guard', async () => {
+        // PM-1: global reject sirf scope.all par
+        (PermissionService.getPermissionScope as jest.Mock).mockReturnValue({ all: true });
         (prisma.timesheet.findMany as jest.Mock).mockResolvedValue([
             ts({ id: 'ts-self', employeeId: 'emp-caller' }),
             ts({ id: 'ts-ok', employeeId: 'emp-2' }),
@@ -116,6 +120,8 @@ describe('timesheet approve/reject results', () => {
     });
 
     it('approve/reject project socket event emit karte hain', async () => {
+        // PM-1: global approval sirf scope.all par
+        (PermissionService.getPermissionScope as jest.Mock).mockReturnValue({ all: true });
         (prisma.timesheet.findMany as jest.Mock).mockResolvedValue([ts({ id: 'ts1' })]);
         const res = mockRes();
         await approveTimesheets(req({}, { ids: ['ts1'] }), res);

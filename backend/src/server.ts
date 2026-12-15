@@ -61,7 +61,11 @@ app.use(express.json({
     limit: '50mb',
     verify: (req, _res, buf) => {
         const p = (req as any).originalUrl || req.url;
-        if (p.startsWith('/api/payments/webhook') || p.startsWith('/api/platform/subscribe/webhook')) {
+        if (
+            p.startsWith('/api/payments/webhook') ||
+            p.startsWith('/api/platform/subscribe/webhook') ||
+            p.startsWith('/api/integrations/slack/webhook')
+        ) {
             (req as any).rawBody = Buffer.from(buf);
         }
     },
@@ -228,6 +232,8 @@ import exitRoutes from './routes/exit.routes';
 import onboardingRoutes from './routes/onboarding.routes';
 app.use('/api/projects', projectRoutes);
 app.use('/api/tasks', taskRoutes);
+import savedViewRoutes from './routes/saved-view.routes';
+app.use('/api/saved-views', savedViewRoutes);
 app.use('/api/timesheets', timesheetRoutes);
 app.use('/api/expenses', expenseRoutes);
 app.use('/api/exit', exitRoutes);

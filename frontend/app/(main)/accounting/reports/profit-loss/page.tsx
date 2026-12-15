@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { accountingApi, LedgerAccount, downloadCsv } from '@/lib/api/accounting';
 import { LineChart, Download, Calendar, TrendingUp, TrendingDown, RefreshCw, PieChart as PieChartIcon, BarChart as BarChartIcon, FileSpreadsheet } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
+import { useCurrency } from '@/context/CurrencyContext';
 import { startOfMonth } from 'date-fns/startOfMonth';
 import { endOfMonth } from 'date-fns/endOfMonth';
 import { format } from 'date-fns/format';
@@ -22,6 +23,7 @@ import {
 
 export default function ProfitLossPage() {
     const toast = useToast();
+    const { formatCurrency } = useCurrency();
     const [data, setData] = useState<{
         revenue: LedgerAccount[];
         costOfGoodsSold: LedgerAccount[];
@@ -189,7 +191,7 @@ export default function ProfitLossPage() {
                                 <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest">{stat.title}</p>
                                 <h3 className="text-sm font-black text-gray-900">
                                     {typeof stat.value === 'number'
-                                        ? stat.value.toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 })
+                                        ? formatCurrency(stat.value)
                                         : stat.value
                                     }
                                 </h3>
@@ -218,7 +220,7 @@ export default function ProfitLossPage() {
                                         {acc.name}
                                     </a>
                                     <span className="font-mono font-black text-gray-900">
-                                        {Number(acc.balance).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                        {formatCurrency(Number(acc.balance))}
                                     </span>
                                 </div>
                             ))}
@@ -241,7 +243,7 @@ export default function ProfitLossPage() {
                                         {acc.name}
                                     </a>
                                     <span className="font-mono font-black text-gray-900">
-                                        {Number(acc.balance).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                        {formatCurrency(Number(acc.balance))}
                                     </span>
                                 </div>
                             ))}
@@ -252,7 +254,7 @@ export default function ProfitLossPage() {
                     <div className="bg-gray-900 text-white p-4 rounded-md flex justify-between items-center mx-3 border shadow-lg">
                         <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">Gross Profit</span>
                         <span className="text-sm font-black font-mono">
-                            {grossProfit.toLocaleString('en-IN', { style: 'currency', currency: 'INR' })}
+                            {formatCurrency(grossProfit)}
                         </span>
                     </div>
 
@@ -272,7 +274,7 @@ export default function ProfitLossPage() {
                                         {acc.name}
                                     </a>
                                     <span className="font-mono font-black text-gray-900">
-                                        {Number(acc.balance).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                        {formatCurrency(Number(acc.balance))}
                                     </span>
                                 </div>
                             ))}
@@ -295,7 +297,7 @@ export default function ProfitLossPage() {
                                         {acc.name}
                                     </a>
                                     <span className="font-mono font-black text-gray-900">
-                                        {Number(acc.balance).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                        {formatCurrency(Number(acc.balance))}
                                     </span>
                                 </div>
                             ))}
@@ -314,7 +316,7 @@ export default function ProfitLossPage() {
                             </p>
                         </div>
                         <span className={`text-xl font-black font-mono ${netIncome >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-                            {netIncome.toLocaleString('en-IN', { style: 'currency', currency: 'INR' })}
+                            {formatCurrency(netIncome)}
                         </span>
                     </div>
                 </div>
@@ -338,7 +340,7 @@ export default function ProfitLossPage() {
                                     <YAxis hide />
                                     <Tooltip
                                         contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
-                                        formatter={(val: any) => [val.toLocaleString('en-IN', { style: 'currency', currency: 'INR' }), '']}
+                                        formatter={(val: any) => [formatCurrency(Number(val)), '']}
                                     />
                                     <Bar dataKey="value" radius={[4, 4, 0, 0]} barSize={40}>
                                         <Cell fill="#10b981" />

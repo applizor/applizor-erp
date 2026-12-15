@@ -4,12 +4,13 @@ import React, { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
+import { useProjectPermissions } from '@/hooks/useProjectPermissions';
 import { Layout, Calendar, ChevronRight, ChevronLeft, Search, Plus, ListFilter } from 'lucide-react';
 
 import dynamic from 'next/dynamic';
 
 // Heavy component — lazy-loaded client-side (bundle + first paint).
-const TaskDetailModal = dynamic(() => import('@/components/tasks/TaskDetailModal'), {
+const TaskDrawer = dynamic(() => import('@/components/tasks/TaskDrawer'), {
   ssr: false,
   loading: () => (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/20">
@@ -33,7 +34,16 @@ export default function RoadmapPage() {
     const [loading, setLoading] = useState(true);
     const [selectedEpic, setSelectedEpic] = useState<string | null>(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
+    const [project, setProject] = useState<Record<string, any> | null>(null);
     const toast = useToast();
+    const { can } = useProjectPermissions(project);
+
+    useEffect(() => {
+        if (!projectId) return;
+        api.get(`/projects/${projectId}`)
+            .then((res) => setProject(res.data))
+            .catch(() => setProject(null));
+    }, [projectId]);
 
     // Timeline settings
     const [viewDate, setViewDate] = useState(new Date()); // Current month view
@@ -108,15 +118,17 @@ export default function RoadmapPage() {
                     }}>
                         <ChevronRight size={16} />
                     </button>
-                    <button
-                        onClick={() => {
-                            setSelectedEpic('new');
-                            setIsModalOpen(true);
-                        }}
-                        className="flex items-center gap-2 bg-gray-900 text-white px-4 py-2 rounded text-[10px] font-black uppercase tracking-widest hover:bg-gray-800 transition-all"
-                    >
-                        <Plus size={14} /> Create Epic
-                    </button>
+                    {can('tasks', 'create') && (
+                        <button
+                            onClick={() => {
+                                setSelectedEpic('new');
+                                setIsModalOpen(true);
+                            }}
+                            className="flex items-center gap-2 bg-gray-900 text-white px-4 py-2 rounded text-[10px] font-black uppercase tracking-widest hover:bg-gray-800 transition-all"
+                        >
+                            <Plus size={14} /> Create Epic
+                        </button>
+                    )}
                 </div>
             </div>
 
@@ -223,14 +235,16 @@ export default function RoadmapPage() {
             </div>
 
             {isModalOpen && selectedEpic && (
-                <TaskDetailModal
+                <TaskDrawer
                     taskId={selectedEpic}
                     projectId={projectId as string}
-                    onClose={() => setIsModalOpen(false)}
-                    onUpdate={() => {
-                        fetchEpics();
+                    canUpdate={can('tasks', 'edit')}
+                    canCreate={can('tasks', 'create')}
+                    onClose={() => {
                         setIsModalOpen(false);
+                        fetchEpics();
                     }}
+                    onUpdate={() => {}}
                 />
             )}
         </div>

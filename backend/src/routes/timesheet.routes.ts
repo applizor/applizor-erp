@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { createTimeEntry, bulkCreateTimeEntries, getTimesheets, updateTimeEntry, deleteTimeEntry, startTimer, stopTimer, getActiveTimer, pauseTimer, resumeTimer, getTaskTimers, submitTimesheets, approveTimesheets, rejectTimesheets } from '../controllers/timesheet.controller';
+import { createTimeEntry, bulkCreateTimeEntries, getTimesheets, exportTimesheetsCsv, updateTimeEntry, deleteTimeEntry, startTimer, stopTimer, getActiveTimer, pauseTimer, resumeTimer, getTaskTimers, submitTimesheets, approveTimesheets, rejectTimesheets } from '../controllers/timesheet.controller';
 import { authenticate, checkPermission } from '../middleware/auth';
 
 const router = Router();
@@ -14,6 +14,7 @@ router.post('/timer/pause/:id', checkPermission('Timesheet', 'create'), pauseTim
 router.post('/timer/resume/:id', checkPermission('Timesheet', 'create'), resumeTimer);
 router.get('/timer/active', checkPermission('Timesheet', 'read'), getActiveTimer);
 router.get('/timer/task/:taskId', checkPermission('Timesheet', 'read'), getTaskTimers);
+router.get('/export', checkPermission('Timesheet', 'read'), exportTimesheetsCsv);
 router.get('/', checkPermission('Timesheet', 'read'), getTimesheets);
 router.patch('/:id', checkPermission('Timesheet', 'update'), updateTimeEntry);
 router.delete('/:id', checkPermission('Timesheet', 'delete'), deleteTimeEntry);

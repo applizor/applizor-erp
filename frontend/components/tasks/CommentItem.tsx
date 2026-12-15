@@ -2,6 +2,45 @@
 
 import React, { useState, useEffect } from 'react';
 import { MessageSquare, Reply, Trash2, Lock, MoreHorizontal, Check, X } from 'lucide-react';
+import DOMPurify from 'dompurify';
+
+// Comment bodies are rich text (Lexical) rendered as HTML. Only the tags the
+// editor can produce are kept; everything else (scripts, event handlers,
+// iframes, javascript: URLs) is stripped before it reaches the DOM.
+const COMMENT_ALLOWED_TAGS = ['p', 'br', 'strong', 'em', 'u', 'a', 'ul', 'ol', 'li', 'span', 'code', 'pre', 'blockquote'];
+const COMMENT_ALLOWED_ATTR = ['href', 'target', 'rel', 'class', 'data-id'];
+
+// Links must never get window.opener access or a referrer.
+if (typeof window !== 'undefined') {
+    DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+        if (node.tagName === 'A') {
+            node.setAttribute('target', '_blank');
+            node.setAttribute('rel', 'noopener noreferrer');
+        }
+    });
+}
+
+const escapeHtml = (value: string) =>
+    value
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
+/**
+ * Sanitise comment HTML before `dangerouslySetInnerHTML`.
+ * During SSR DOMPurify has no DOM (it would return the input untouched), so the
+ * server fallback strips tags and escapes the remainder instead.
+ */
+const sanitizeCommentHtml = (html: string): string => {
+    if (!html) return '';
+    if (typeof window === 'undefined') return escapeHtml(html.replace(/<[^>]*>/g, ''));
+    return DOMPurify.sanitize(html, {
+        ALLOWED_TAGS: COMMENT_ALLOWED_TAGS,
+        ALLOWED_ATTR: COMMENT_ALLOWED_ATTR,
+    });
+};
 
 interface CommentItemProps {
     comment: any;
@@ -99,7 +138,9 @@ export default function CommentItem({ comment, onReply, onDelete, currentUserId,
                     {/* Body */}
                     <div
                         className="text-[13px] text-slate-700 leading-relaxed mt-0.5"
-                        dangerouslySetInnerHTML={{ __html: isGuestComment ? comment.content.replace(/^\[[^\]]+\]\s*/, '') : comment.content }}
+                        dangerouslySetInnerHTML={{
+                            __html: sanitizeCommentHtml(isGuestComment ? comment.content.replace(/^\[[^\]]+\]\s*/, '') : comment.content),
+                        }}
                     />
 
                     {/* Actions */}

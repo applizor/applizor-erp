@@ -2,25 +2,72 @@
 
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Clock, FileText, CheckCircle, Activity, Briefcase, ChevronRight, LayoutGrid, DollarSign } from 'lucide-react';
+import { Clock, FileText, CheckCircle, Activity, Briefcase, ChevronRight, LayoutGrid, DollarSign, Download, ShieldCheck } from 'lucide-react';
 import { usePermission } from '@/hooks/usePermission';
 import AccessDenied from '@/components/AccessDenied';
 import { payrollApi } from '@/lib/api/payroll';
 import { PermissionGuard } from '@/components/PermissionGuard';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { useCurrency } from '@/context/CurrencyContext';
+import { getCountryCode } from '@/lib/country';
+import api from '@/lib/api';
 
 export default function RunPayrollPage() {
     const toast = useToast();
     const router = useRouter();
     const { can, user } = usePermission();
+    const { formatCurrency } = useCurrency();
 
     const [month, setMonth] = useState(new Date().getMonth() + 1);
     const [year, setYear] = useState(new Date().getFullYear());
     const [loading, setLoading] = useState(false);
     const [posting, setPosting] = useState(false);
     const [result, setResult] = useState<any>(null);
+    const [countryCode, setCountryCode] = useState('IN');
+    const [exporting, setExporting] = useState<'epfo' | 'esic' | null>(null);
+
+    useEffect(() => {
+        const loadCountry = async () => {
+            try {
+                // GET /company country is a name ("India") + countryId; resolve the
+                // code through the countries list like settings/company does.
+                const [companyRes, countriesRes] = await Promise.all([
+                    api.get('/company'),
+                    api.get('/platform/countries'),
+                ]);
+                const countries = (countriesRes.data || []) as Array<{ id: string; code: string }>;
+                setCountryCode(getCountryCode(companyRes.data?.company, countries));
+            } catch (error) {
+                console.error('Failed to load company country:', error);
+            }
+        };
+        loadCountry();
+    }, []);
+
+    const isIndia = countryCode === 'IN';
+
+    const handleComplianceExport = async (type: 'epfo' | 'esic') => {
+        try {
+            setExporting(type);
+            const blob = await payrollApi.exportCompliance(month, year, type);
+            const url = window.URL.createObjectURL(new Blob([blob]));
+            const link = document.createElement('a');
+            link.href = url;
+            link.setAttribute('download', type === 'epfo' ? `EPF_ECR_${month}_${year}.txt` : `ESI_Return_${month}_${year}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.URL.revokeObjectURL(url);
+            toast.success(`${type === 'epfo' ? 'EPFO ECR' : 'ESIC Return'} exported`);
+        } catch (error) {
+            console.error(error);
+            toast.error(`${type === 'epfo' ? 'EPFO' : 'ESIC'} export failed`);
+        } finally {
+            setExporting(null);
+        }
+    };
 
     if (user && !can('Payroll', 'create')) {
         return <AccessDenied />;
@@ -136,6 +183,36 @@ export default function RunPayrollPage() {
                             </PermissionGuard>
                         </div>
                     </div>
+
+                    {/* MC-5: country-aware compliance exports (IN: EPFO/ESIC; others Phase later) */}
+                    <div className="mt-5 pt-5 border-t border-gray-100 flex flex-wrap items-center gap-3">
+                        <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-1.5">
+                            <ShieldCheck size={12} className="text-primary-600" />
+                            Compliance Exports
+                        </span>
+                        {(['epfo', 'esic'] as const).map((type) => (
+                            <span key={type} title={isIndia ? `Download ${type === 'epfo' ? 'EPFO ECR' : 'ESIC Return'} for ${month}/${year}` : 'Phase later'}>
+                                <button
+                                    type="button"
+                                    onClick={() => handleComplianceExport(type)}
+                                    disabled={!isIndia || exporting !== null}
+                                    className={`inline-flex items-center gap-2 px-3 py-2 rounded-md text-[9px] font-black uppercase tracking-widest border transition-all ${
+                                        isIndia
+                                            ? 'bg-white border-primary-200 text-primary-700 hover:bg-primary-50 active:scale-95'
+                                            : 'bg-slate-50 border-slate-200 text-slate-400 cursor-not-allowed'
+                                    } disabled:opacity-60`}
+                                >
+                                    {exporting === type ? <LoadingSpinner size="sm" /> : <Download size={12} />}
+                                    {type === 'epfo' ? 'EPFO ECR' : 'ESIC Return'}
+                                </button>
+                            </span>
+                        ))}
+                        {!isIndia && (
+                            <span className="text-[9px] font-bold text-gray-400 uppercase tracking-widest">
+                                {countryCode} statutory exports: Phase later
+                            </span>
+                        )}
+                    </div>
                 </div>
             </div>
 
@@ -206,17 +283,17 @@ export default function RunPayrollPage() {
                                             </td>
                                             <td>
                                                 <div className="text-[11px] font-black text-gray-900">
-                                                    {new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Number(payroll.grossSalary))}
+                                                    {formatCurrency(Number(payroll.grossSalary))}
                                                 </div>
                                             </td>
                                             <td>
                                                 <div className="text-[10px] font-black text-rose-500 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-100 inline-block uppercase">
-                                                    -{new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Number(payroll.deductions))}
+                                                    -{formatCurrency(Number(payroll.deductions))}
                                                 </div>
                                             </td>
                                             <td>
                                                 <div className="text-[12px] font-black text-primary-600 tracking-tight">
-                                                    {new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Number(payroll.netSalary))}
+                                                    {formatCurrency(Number(payroll.netSalary))}
                                                 </div>
                                             </td>
                                         </tr>

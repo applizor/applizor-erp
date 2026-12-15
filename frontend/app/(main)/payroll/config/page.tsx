@@ -4,9 +4,11 @@ import { useEffect, useState } from 'react';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import api from '@/lib/api';
-import { ShieldCheck, Save, Percent, IndianRupee, Info, AlertTriangle, Activity, CreditCard } from 'lucide-react';
+import { ShieldCheck, Save, Percent, Banknote, Info, AlertTriangle, Activity, CreditCard, Globe } from 'lucide-react';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import PTSlabsConfig, { PTSlab } from './PTSlabsConfig';
+import { useCurrency } from '@/context/CurrencyContext';
+import { getCountryCode, getStatutoryFields, getStatutoryLabels } from '@/lib/country';
 
 interface StatutoryConfigState {
     pfEnabled: boolean;
@@ -55,10 +57,40 @@ export default function StatutoryConfigPage() {
     });
     const [accounts, setAccounts] = useState<Account[]>([]);
 
+    // MC-5: country-aware statutory labels/fields (company country from GET /company)
+    const { currency } = useCurrency();
+    const [countryCode, setCountryCode] = useState('IN');
+    const labels = getStatutoryLabels(countryCode);
+    const fields = getStatutoryFields(countryCode);
+    // Backend only enforces pf/epf/esi/esic toggles; non-IN statutory rates come from rules.
+    const canToggleStatutory = countryCode === 'IN';
+    const statutoryManagedNote = !canToggleStatutory ? (
+        <div className="p-3 bg-slate-50 border border-slate-200 rounded-md text-[9px] font-bold text-slate-500 uppercase tracking-tight flex items-center gap-2">
+            <Info size={12} className="shrink-0" />
+            Rates are managed via country Statutory Rules (Superadmin → Statutory Rules).
+        </div>
+    ) : null;
+
     useEffect(() => {
         loadConfig();
         loadAccounts();
+        loadCompanyCountry();
     }, []);
+
+    const loadCompanyCountry = async () => {
+        try {
+            // GET /company country is a name ("India") + countryId; resolve the
+            // code through the countries list like settings/company does.
+            const [companyRes, countriesRes] = await Promise.all([
+                api.get('/company'),
+                api.get('/platform/countries'),
+            ]);
+            const countries = (countriesRes.data || []) as Array<{ id: string; code: string }>;
+            setCountryCode(getCountryCode(companyRes.data?.company, countries));
+        } catch (error) {
+            console.error('Failed to load company country:', error);
+        }
+    };
 
     const loadAccounts = async () => {
         try {
@@ -131,7 +163,18 @@ export default function StatutoryConfigPage() {
                 ptSlabs: sanitizedSlabs
             };
 
-            await api.post('/payroll/statutory-config', sanitized);
+            // MC-5: never persist stale values for statutory groups this country doesn't use.
+            const normalized = {
+                ...sanitized,
+                esiEnabled: fields.esi ? sanitized.esiEnabled : false,
+                professionalTaxEnabled: fields.pt ? sanitized.professionalTaxEnabled : false,
+                tdsEnabled: fields.tds ? sanitized.tdsEnabled : false,
+                ptSlabs: fields.pt ? sanitized.ptSlabs : {},
+                ptPayableAccountId: fields.pt ? sanitized.ptPayableAccountId : undefined,
+                tdsPayableAccountId: fields.tds ? sanitized.tdsPayableAccountId : undefined,
+            };
+
+            await api.post('/payroll/statutory-config', normalized);
             toast.success('Compliance Registry Updated');
         } catch (error) {
             console.error(error);
@@ -160,6 +203,7 @@ export default function StatutoryConfigPage() {
                         <h2 className="text-lg font-black text-gray-900 tracking-tight uppercase leading-none">Statutory Configuration</h2>
                         <p className="text-[10px] text-gray-500 font-bold mt-1.5 uppercase tracking-widest flex items-center gap-2">
                             FinOps Registry <Percent size={10} className="text-primary-600" /> Compliance Parameters
+                            <Globe size={10} className="text-primary-600" /> {countryCode} Statutory Profile
                         </p>
                     </div>
                 </div>
@@ -187,18 +231,23 @@ export default function StatutoryConfigPage() {
                                 <Percent size={14} className="text-primary-600" />
                             </div>
                             <div>
-                                <h3 className="text-xs font-black text-slate-900 uppercase tracking-widest">Provident Fund (EPF)</h3>
+                                <h3 className="text-xs font-black text-slate-900 uppercase tracking-widest">{labels.pf}</h3>
                                 <p className="text-[9px] text-slate-400 font-bold uppercase">{config.pfEnabled ? 'Status: Active (Calculated)' : 'Status: Disabled (No Deduction)'}</p>
                             </div>
                         </div>
                         <button
                             type="button"
                             onClick={() => setConfig({ ...config, pfEnabled: !config.pfEnabled })}
-                            className={`w-12 h-6 rounded-full transition-all relative ${config.pfEnabled ? 'bg-primary-900' : 'bg-slate-300'}`}
+                            aria-pressed={config.pfEnabled}
+                            aria-label={`${labels.pf} enabled`}
+                            disabled={!canToggleStatutory}
+                            className={`w-12 h-6 rounded-full transition-all relative ${config.pfEnabled ? 'bg-primary-900' : 'bg-slate-300'} ${!canToggleStatutory ? 'opacity-50 cursor-not-allowed' : ''}`}
                         >
                             <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${config.pfEnabled ? 'right-1' : 'left-1'}`} />
                         </button>
                     </div>
+
+                    {statutoryManagedNote}
 
                     <div className={`grid grid-cols-2 gap-6 transition-all ${!config.pfEnabled ? 'opacity-40 pointer-events-none' : ''}`}>
                         <div className="ent-form-group">
@@ -222,9 +271,9 @@ export default function StatutoryConfigPage() {
                     </div>
 
                     <div className={`ent-form-group transition-all ${!config.pfEnabled ? 'opacity-40 pointer-events-none' : ''}`}>
-                        <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-1.5 block">Statutory Basic Cap (INR)</label>
+                        <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-1.5 block">Statutory Basic Cap ({currency})</label>
                         <div className="relative">
-                            <IndianRupee size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-300" />
+                            <Banknote size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-300" />
                             <input
                                 type="number"
                                 value={config.pfBasicLimit}
@@ -232,11 +281,16 @@ export default function StatutoryConfigPage() {
                                 className="ent-input w-full pl-8"
                             />
                         </div>
-                        <p className="text-[9px] text-slate-400 mt-2 italic">Typically ₹15,000 as per Indian labor law standards.</p>
+                        <p className="text-[9px] text-slate-400 mt-2 italic">
+                            {countryCode === 'IN'
+                                ? 'Typically ₹15,000 as per Indian labor law standards.'
+                                : `Wage ceiling for ${labels.pf}; set as per your country's statutory policy.`}
+                        </p>
                     </div>
                 </div>
 
                 {/* ESI Configuration */}
+                {fields.esi && (
                 <div className="bg-white p-8 rounded-md border border-slate-200 shadow-sm space-y-6">
                     <div className="flex items-center justify-between border-b border-slate-100 pb-4">
                         <div className="flex items-center gap-3">
@@ -244,18 +298,23 @@ export default function StatutoryConfigPage() {
                                 <Activity size={14} className="text-emerald-600" />
                             </div>
                             <div>
-                                <h3 className="text-xs font-black text-slate-900 uppercase tracking-widest">ESIC Parameters</h3>
+                                <h3 className="text-xs font-black text-slate-900 uppercase tracking-widest">{labels.esi} Parameters</h3>
                                 <p className="text-[9px] text-slate-400 font-bold uppercase">{config.esiEnabled ? 'Status: Active (Calculated)' : 'Status: Disabled (No Deduction)'}</p>
                             </div>
                         </div>
                         <button
                             type="button"
                             onClick={() => setConfig({ ...config, esiEnabled: !config.esiEnabled })}
-                            className={`w-12 h-6 rounded-full transition-all relative ${config.esiEnabled ? 'bg-emerald-600' : 'bg-slate-300'}`}
+                            aria-pressed={config.esiEnabled}
+                            aria-label={`${labels.esi} enabled`}
+                            disabled={!canToggleStatutory}
+                            className={`w-12 h-6 rounded-full transition-all relative ${config.esiEnabled ? 'bg-emerald-600' : 'bg-slate-300'} ${!canToggleStatutory ? 'opacity-50 cursor-not-allowed' : ''}`}
                         >
                             <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${config.esiEnabled ? 'right-1' : 'left-1'}`} />
                         </button>
                     </div>
+
+                    {statutoryManagedNote}
 
                     <div className={`grid grid-cols-2 gap-6 transition-all ${!config.esiEnabled ? 'opacity-40 pointer-events-none' : ''}`}>
                         <div className="ent-form-group">
@@ -281,9 +340,9 @@ export default function StatutoryConfigPage() {
                     </div>
 
                     <div className={`ent-form-group transition-all ${!config.esiEnabled ? 'opacity-40 pointer-events-none' : ''}`}>
-                        <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-1.5 block">Gross Salary Threshold (INR)</label>
+                        <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-1.5 block">Gross Salary Threshold ({currency})</label>
                         <div className="relative">
-                            <IndianRupee size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-300" />
+                            <Banknote size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-300" />
                             <input
                                 type="number"
                                 value={config.esiGrossLimit}
@@ -291,9 +350,14 @@ export default function StatutoryConfigPage() {
                                 className="ent-input w-full pl-8"
                             />
                         </div>
-                        <p className="text-[9px] text-slate-400 mt-2 italic">Standard threshold ₹21,000 for ESIC eligibility.</p>
+                        <p className="text-[9px] text-slate-400 mt-2 italic">
+                            {countryCode === 'IN'
+                                ? 'Standard threshold ₹21,000 for ESIC eligibility.'
+                                : `Gross wage threshold for ${labels.esi}; set as per your country's statutory policy.`}
+                        </p>
                     </div>
                 </div>
+                )}
 
                 {/* Tax & PT Controls */}
                 <div className="bg-white p-8 rounded-md border border-slate-200 shadow-sm md:col-span-2 space-y-6">
@@ -304,62 +368,82 @@ export default function StatutoryConfigPage() {
                         <h3 className="text-xs font-black text-slate-900 uppercase tracking-widest">Global Governance Toggles</h3>
                     </div>
 
+                    {statutoryManagedNote}
+
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div className="flex items-center justify-between p-4 bg-slate-50 rounded-md">
                             <div>
-                                <p className="text-[11px] font-black text-slate-900 uppercase tracking-tight">Provident Fund (PF)</p>
-                                <p className="text-[9px] text-slate-500 uppercase tracking-widest mt-0.5">Toggle PF deduction for company</p>
+                                <p className="text-[11px] font-black text-slate-900 uppercase tracking-tight">{labels.pf}</p>
+                                <p className="text-[9px] text-slate-500 uppercase tracking-widest mt-0.5">Toggle {labels.pf} deduction for company</p>
                             </div>
                             <button
                                 type="button"
                                 onClick={() => setConfig({ ...config, pfEnabled: !config.pfEnabled })}
-                                className={`w-12 h-6 rounded-full transition-all relative ${config.pfEnabled ? 'bg-primary-900' : 'bg-slate-300'}`}
+                                aria-pressed={config.pfEnabled}
+                                aria-label={`${labels.pf} enabled`}
+                                disabled={!canToggleStatutory}
+                                className={`w-12 h-6 rounded-full transition-all relative ${config.pfEnabled ? 'bg-primary-900' : 'bg-slate-300'} ${!canToggleStatutory ? 'opacity-50 cursor-not-allowed' : ''}`}
                             >
                                 <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${config.pfEnabled ? 'right-1' : 'left-1'}`} />
                             </button>
                         </div>
 
+                        {fields.esi && (
                         <div className="flex items-center justify-between p-4 bg-slate-50 rounded-md">
                             <div>
-                                <p className="text-[11px] font-black text-slate-900 uppercase tracking-tight">ESIC Parameters</p>
-                                <p className="text-[9px] text-slate-500 uppercase tracking-widest mt-0.5">Toggle ESI deduction for company</p>
+                                <p className="text-[11px] font-black text-slate-900 uppercase tracking-tight">{labels.esi} Parameters</p>
+                                <p className="text-[9px] text-slate-500 uppercase tracking-widest mt-0.5">Toggle {labels.esi} deduction for company</p>
                             </div>
                             <button
                                 type="button"
                                 onClick={() => setConfig({ ...config, esiEnabled: !config.esiEnabled })}
-                                className={`w-12 h-6 rounded-full transition-all relative ${config.esiEnabled ? 'bg-emerald-600' : 'bg-slate-300'}`}
+                                aria-pressed={config.esiEnabled}
+                                aria-label={`${labels.esi} enabled`}
+                                disabled={!canToggleStatutory}
+                                className={`w-12 h-6 rounded-full transition-all relative ${config.esiEnabled ? 'bg-emerald-600' : 'bg-slate-300'} ${!canToggleStatutory ? 'opacity-50 cursor-not-allowed' : ''}`}
                             >
                                 <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${config.esiEnabled ? 'right-1' : 'left-1'}`} />
                             </button>
                         </div>
+                        )}
 
+                        {fields.pt && (
                         <div className="flex items-center justify-between p-4 bg-slate-50 rounded-md">
                             <div>
-                                <p className="text-[11px] font-black text-slate-900 uppercase tracking-tight">Professional Tax (PT) Logic</p>
+                                <p className="text-[11px] font-black text-slate-900 uppercase tracking-tight">{labels.pt} Logic</p>
                                 <p className="text-[9px] text-slate-500 uppercase tracking-widest mt-0.5">Automate state-specific PT deductions</p>
                             </div>
                             <button
                                 type="button"
                                 onClick={() => setConfig({ ...config, professionalTaxEnabled: !config.professionalTaxEnabled })}
-                                className={`w-12 h-6 rounded-full transition-all relative ${config.professionalTaxEnabled ? 'bg-primary-900' : 'bg-slate-300'}`}
+                                aria-pressed={config.professionalTaxEnabled}
+                                aria-label={`${labels.pt} enabled`}
+                                disabled={!canToggleStatutory}
+                                className={`w-12 h-6 rounded-full transition-all relative ${config.professionalTaxEnabled ? 'bg-primary-900' : 'bg-slate-300'} ${!canToggleStatutory ? 'opacity-50 cursor-not-allowed' : ''}`}
                             >
                                 <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${config.professionalTaxEnabled ? 'right-1' : 'left-1'}`} />
                             </button>
                         </div>
+                        )}
 
+                        {fields.tds && (
                         <div className="flex items-center justify-between p-4 bg-slate-50 rounded-md">
                             <div>
-                                <p className="text-[11px] font-black text-slate-900 uppercase tracking-tight">Income Tax (TDS) Estimates</p>
-                                <p className="text-[9px] text-slate-500 uppercase tracking-widest mt-0.5">Enable automated TDS slab calculations</p>
+                                <p className="text-[11px] font-black text-slate-900 uppercase tracking-tight">{labels.tds} Estimates</p>
+                                <p className="text-[9px] text-slate-500 uppercase tracking-widest mt-0.5">Enable automated {labels.tds} slab calculations</p>
                             </div>
                             <button
                                 type="button"
                                 onClick={() => setConfig({ ...config, tdsEnabled: !config.tdsEnabled })}
-                                className={`w-12 h-6 rounded-full transition-all relative ${config.tdsEnabled ? 'bg-primary-900' : 'bg-slate-300'}`}
+                                aria-pressed={config.tdsEnabled}
+                                aria-label={`${labels.tds} enabled`}
+                                disabled={!canToggleStatutory}
+                                className={`w-12 h-6 rounded-full transition-all relative ${config.tdsEnabled ? 'bg-primary-900' : 'bg-slate-300'} ${!canToggleStatutory ? 'opacity-50 cursor-not-allowed' : ''}`}
                             >
                                 <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${config.tdsEnabled ? 'right-1' : 'left-1'}`} />
                             </button>
                         </div>
+                        )}
                     </div>
 
                     <div className="p-4 bg-amber-50 border border-amber-100 rounded-md">
@@ -390,7 +474,7 @@ export default function StatutoryConfigPage() {
                             />
                         </div>
                         <div className="ent-form-group">
-                            <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-1.5 block">PF Liability Account</label>
+                            <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-1.5 block">{labels.pf} Liability Account</label>
                             <CustomSelect
                                 options={accounts.map(a => ({ value: a.id, label: `${a.code} - ${a.name}` }))}
                                 value={config.pfPayableAccountId || ''}
@@ -398,8 +482,9 @@ export default function StatutoryConfigPage() {
                                 placeholder="Select Account"
                             />
                         </div>
+                        {fields.pt && (
                         <div className="ent-form-group">
-                            <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-1.5 block">PT Liability Account</label>
+                            <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-1.5 block">{labels.pt} Liability Account</label>
                             <CustomSelect
                                 options={accounts.map(a => ({ value: a.id, label: `${a.code} - ${a.name}` }))}
                                 value={config.ptPayableAccountId || ''}
@@ -407,8 +492,10 @@ export default function StatutoryConfigPage() {
                                 placeholder="Select Account"
                             />
                         </div>
+                        )}
+                        {fields.tds && (
                         <div className="ent-form-group">
-                            <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-1.5 block">TDS Liability Account</label>
+                            <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-1.5 block">{labels.tds} Liability Account</label>
                             <CustomSelect
                                 options={accounts.map(a => ({ value: a.id, label: `${a.code} - ${a.name}` }))}
                                 value={config.tdsPayableAccountId || ''}
@@ -416,15 +503,18 @@ export default function StatutoryConfigPage() {
                                 placeholder="Select Account"
                             />
                         </div>
+                        )}
                     </div>
                 </div>
 
                 {/* PT Slabs Config (New) */}
-                <PTSlabsConfig
-                    slabs={config.ptSlabs}
-                    onChange={(slabs) => setConfig({ ...config, ptSlabs: slabs })}
-                    enabled={config.professionalTaxEnabled}
-                />
+                {fields.pt && (
+                    <PTSlabsConfig
+                        slabs={config.ptSlabs}
+                        onChange={(slabs) => setConfig({ ...config, ptSlabs: slabs })}
+                        enabled={config.professionalTaxEnabled}
+                    />
+                )}
             </div>
         </div>
     );

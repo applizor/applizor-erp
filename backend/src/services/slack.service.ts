@@ -1,5 +1,17 @@
 import prisma from '../prisma/client';
 import axios from 'axios';
+import { decryptPII } from '../utils/crypto.util';
+
+/** integrationsConfig.slack.accessToken (encrypted) safe tarike se decrypt karta hai. */
+const decryptStoredSlackToken = (value: unknown): string | undefined => {
+    if (typeof value !== 'string' || !value) return undefined;
+    try {
+        const decrypted = decryptPII(value);
+        return typeof decrypted === 'string' && decrypted !== '[ENCRYPTED]' ? decrypted : undefined;
+    } catch {
+        return undefined; // Malformed ciphertext: project integration token fallback.
+    }
+};
 
 export class SlackService {
     static async processMessage(event: any) {
@@ -25,15 +37,29 @@ export class SlackService {
         }
     }
 
+    /**
+     * Slack events me actor user chahiye. `Project` par ownerId/createdById field
+     * hi nahi hai, isliye project manager/admin member ka linked user use karte hain.
+     */
+    private static async resolveProjectActorUserId(projectId: string): Promise<string | undefined> {
+        const manager = await prisma.projectMember.findFirst({
+            where: { projectId, role: { in: ['manager', 'admin'] } },
+            include: { employee: { select: { userId: true } } },
+        });
+        return manager?.employee?.userId || undefined;
+    }
+
     private static async createTaskFromSlack(event: any, integration: any) {
+        const actorUserId = await this.resolveProjectActorUserId(integration.projectId);
         const task = await prisma.task.create({
             data: {
                 projectId: integration.projectId,
                 title: event.text.substring(0, 200),
                 description: event.text,
-                status: 'TODO',
-                priority: 'MEDIUM',
-                createdById: integration.project.ownerId,
+                // Task status/priority vocabulary lowercase hai (staff create wahi validate karta hai).
+                status: 'todo',
+                priority: 'medium',
+                createdById: actorUserId,
                 externalId: event.ts,
                 externalProvider: 'SLACK',
                 externalThreadId: event.ts,
@@ -55,21 +81,41 @@ export class SlackService {
 
         if (!task) return;
 
+        const actorUserId = await this.resolveProjectActorUserId(integration.projectId);
+
         await prisma.taskComment.create({
             data: {
                 taskId: task.id,
                 content: event.text,
-                userId: integration.project.ownerId
+                userId: actorUserId
             }
         });
     }
 
     static async postMessage(channel: string, text: string, thread_ts?: string) {
         const integration = await prisma.projectIntegration.findFirst({
-            where: { externalChannelId: channel, provider: 'SLACK' }
+            where: { externalChannelId: channel, provider: 'SLACK' },
+            include: { project: { select: { companyId: true } } },
         });
 
-        if (!integration?.accessToken) return;
+        // Priority: company bot token (OAuth install) > project integration token.
+        let accessToken: string | undefined = integration?.accessToken || undefined;
+
+        const companyId = integration?.project?.companyId;
+        if (companyId) {
+            const company = await prisma.company.findUnique({
+                where: { id: companyId },
+                select: { integrationsConfig: true },
+            });
+            const config =
+                company?.integrationsConfig && typeof company.integrationsConfig === 'object'
+                    ? (company.integrationsConfig as Record<string, any>)
+                    : {};
+            const slack = config.slack && typeof config.slack === 'object' ? config.slack : {};
+            accessToken = decryptStoredSlackToken(slack.accessToken) || accessToken;
+        }
+
+        if (!accessToken) return;
 
         try {
             const response = await axios.post('https://slack.com/api/chat.postMessage', {
@@ -78,7 +124,7 @@ export class SlackService {
                 thread_ts
             }, {
                 headers: {
-                    'Authorization': `Bearer ${integration.accessToken}`,
+                    'Authorization': `Bearer ${accessToken}`,
                     'Content-Type': 'application/json'
                 }
             });

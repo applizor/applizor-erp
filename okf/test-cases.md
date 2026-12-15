@@ -173,6 +173,15 @@ Backend Jest: **8 suites, 33 tests** — existing 10 (payroll.service 5, account
 | TC-SVC-05 | Socket room join bina auth | Manual | **Known issue (security)**: koi bhi socket kisi room me join kar sakta hai |
 | TC-SVC-06 | Scheduler jobs registered | Manual (logs) | Startup par 9 jobs init, advisory lock ke saath |
 
+## Portal Team (`modules/portal-public.md`)
+
+| TC | Scenario | Type | Expected |
+|----|----------|------|----------|
+| TC-POR-05 | Client team member login | Manual | Member apne projects me pravesh kare, billing pages na dikhein; disabled member 401 |
+| TC-POR-06 | Project isolation (member) | Manual | Member project A ka task/document dekh le, project B ka 404 mile |
+| TC-POR-07 | Billing deny (member) | Manual | Member invoices/quotations/contracts endpoints par 403/404; main client ko same flow chalta rahe |
+| TC-POR-08 | Invite duplicate + resend | Manual | Existing email par 409; resend-invite response me temp password nahi, email jaye |
+
 ## Gate Kaise Judge Hoga
 
 - **Auto**: preflight me Jest suite FAIL = gate FAIL (koi exception nahi; pehle 3 PF/ESI failures mock-fix se theek hue the — asar tracker me recorded hai).

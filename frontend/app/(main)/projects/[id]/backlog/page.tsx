@@ -11,12 +11,13 @@ import {
 } from 'lucide-react';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
 import SprintEditModal from '@/components/projects/SprintEditModal';
-import { useSocket } from '@/contexts/SocketContext';
+import { useProjectEvents } from '@/hooks/useProjectEvents';
+import { useProjectPermissions } from '@/hooks/useProjectPermissions';
 
 import dynamic from 'next/dynamic';
 
 // Heavy component — lazy-loaded client-side (bundle + first paint).
-const TaskDetailModal = dynamic(() => import('@/components/tasks/TaskDetailModal'), {
+const TaskDrawer = dynamic(() => import('@/components/tasks/TaskDrawer'), {
   ssr: false,
   loading: () => (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/20">
@@ -50,8 +51,10 @@ interface Sprint {
 
 export default function BacklogPage() {
     const { id: projectId } = useParams();
+    const [project, setProject] = useState<any>(null);
     const [sprints, setSprints] = useState<Sprint[]>([]);
     const [backlogTasks, setBacklogTasks] = useState<Task[]>([]);
+    const [taskTotal, setTaskTotal] = useState(0);
     const [loading, setLoading] = useState(true);
     const [selectedTask, setSelectedTask] = useState<string | null>(null);
     const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
@@ -60,20 +63,27 @@ export default function BacklogPage() {
     const [isSprintModalOpen, setIsSprintModalOpen] = useState(false);
     const [selectedSprint, setSelectedSprint] = useState<Sprint | null>(null);
     const toast = useToast();
-    const { socket } = useSocket();
+    const { can } = useProjectPermissions(project);
 
     const fetchData = useCallback(async () => {
         if (!projectId) return;
 
         try {
             setLoading(true);
-            console.log('Fetching backlog data for project:', projectId);
-            const [sprintsRes, tasksRes] = await Promise.all([
+            // limit=1000 = backend ka maximum (task.controller.ts caps at 1000).
+            // Bina limit ke controller default 50 deta hai — tasks chupchap gayab ho jate the.
+            const [sprintsRes, tasksRes, projectRes] = await Promise.all([
                 api.get(`/projects/${projectId}/sprints`),
-                api.get(`/tasks?projectId=${projectId}`)
+                api.get(`/tasks?projectId=${projectId}&limit=1000&page=1`),
+                api.get(`/projects/${projectId}`)
             ]);
 
-            const allTasks = Array.isArray(tasksRes.data) ? tasksRes.data : (tasksRes.data?.tasks || []);
+            const tasksPayload = tasksRes.data;
+            const allTasks = Array.isArray(tasksPayload) ? tasksPayload : (tasksPayload?.tasks || []);
+            // pagination.totalTasks batata hai server par *kitne* tasks hain (cap ke baad bhi).
+            setTaskTotal(Number(tasksPayload?.pagination?.totalTasks ?? allTasks.length) || 0);
+            setProject(projectRes.data);
+
             const sprintsData = (Array.isArray(sprintsRes.data) ? sprintsRes.data : []).map((s: any) => ({
                 ...s,
                 tasks: allTasks.filter((t: any) => t.sprintId === s.id)
@@ -93,54 +103,35 @@ export default function BacklogPage() {
         if (projectId) fetchData();
     }, [projectId, fetchData]);
 
-    useEffect(() => {
-        if (!socket || !projectId) return;
-
-        const onConnect = () => {
-            console.log('Socket connected/reconnected, joining project room:', projectId);
-            socket.emit('join-project', projectId);
-        };
-
-        // Join immediately if already connected
-        if (socket.connected) {
-            onConnect();
-        }
-
-        socket.on('connect', onConnect);
-        socket.on('TASK_CREATED', (data) => {
+    useProjectEvents(projectId as string, {
+        TASK_CREATED: (data) => {
             if (data.projectId === projectId) fetchData();
-        });
-        socket.on('TASK_UPDATED', (data) => {
+        },
+        TASK_UPDATED: (data) => {
             if (data.projectId === projectId) fetchData();
-        });
-        socket.on('TASK_DELETED', (data) => {
+        },
+        TASK_DELETED: (data) => {
             if (data.projectId === projectId) fetchData();
-        });
-        socket.on('SPRINT_CREATED', (data) => {
+        },
+        SPRINT_CREATED: (data) => {
             if (data.projectId === projectId) fetchData();
-        });
-        socket.on('SPRINT_UPDATED', (data) => {
+        },
+        SPRINT_UPDATED: (data) => {
             if (data.projectId === projectId) fetchData();
-        });
-        socket.on('SPRINT_DELETED', (data) => {
+        },
+        SPRINT_DELETED: (data) => {
             if (data.projectId === projectId) fetchData();
-        });
-
-        return () => {
-            socket.off('connect', onConnect);
-            socket.off('TASK_CREATED');
-            socket.off('TASK_UPDATED');
-            socket.off('TASK_DELETED');
-            socket.off('SPRINT_CREATED');
-            socket.off('SPRINT_UPDATED');
-            socket.off('SPRINT_DELETED');
-        };
-    }, [socket, projectId, fetchData]);
+        },
+    });
 
     const onDragEnd = async (result: DropResult) => {
         const { source, destination, draggableId } = result;
         if (!destination) return;
         if (source.droppableId === destination.droppableId && source.index === destination.index) return;
+        if (!can('tasks', 'edit')) {
+            toast.error('You do not have permission to move tasks in this project');
+            return;
+        }
 
         const newSprintId = destination.droppableId === 'backlog' ? null : destination.droppableId;
 
@@ -153,6 +144,10 @@ export default function BacklogPage() {
     };
 
     const createSprint = async () => {
+        if (!can('tasks', 'create')) {
+            toast.error('You do not have permission to create sprints in this project');
+            return;
+        }
         try {
             const name = `Sprint ${sprints.length + 1}`;
             await api.post(`/projects/${projectId}/sprints`, { name });
@@ -164,6 +159,10 @@ export default function BacklogPage() {
     };
 
     const deleteSprint = async (sprintId: string) => {
+        if (!can('tasks', 'delete')) {
+            toast.error('You do not have permission to delete sprints in this project');
+            return;
+        }
         if (!confirm('Are you sure you want to delete this sprint? Tasks will be moved to backlog.')) return;
         try {
             await api.delete(`/projects/sprints/${sprintId}`);
@@ -175,6 +174,10 @@ export default function BacklogPage() {
     };
 
     const updateSprintStatus = async (sprintId: string, status: string) => {
+        if (!can('tasks', 'edit')) {
+            toast.error('You do not have permission to change sprint status in this project');
+            return;
+        }
         try {
             await api.put(`/projects/sprints/${sprintId}`, { status });
             toast.success(`Sprint ${status}`);
@@ -191,6 +194,10 @@ export default function BacklogPage() {
 
     const handleQuickCreate = async (e: React.KeyboardEvent, sprintId: string | null) => {
         if (e.key === 'Enter' && newTaskTitle.trim()) {
+            if (!can('tasks', 'create')) {
+                toast.error('You do not have permission to create tasks in this project');
+                return;
+            }
             try {
                 await api.post('/tasks', {
                     projectId,
@@ -215,6 +222,11 @@ export default function BacklogPage() {
 
     if (loading) return <div className="p-8 text-center text-gray-500 font-bold uppercase tracking-widest text-xs animate-pulse">Loading Backlog...</div>;
 
+    const loadedTaskCount = sprints.reduce((total, sprint) => total + sprint.tasks.length, 0) + backlogTasks.length;
+    const canCreateTasks = can('tasks', 'create');
+    const canEditTasks = can('tasks', 'edit');
+    const canDeleteTasks = can('tasks', 'delete');
+
     return (
         <div className="space-y-8">
             <div className="flex justify-between items-center mb-6">
@@ -222,13 +234,21 @@ export default function BacklogPage() {
                     <h2 className="text-xl font-black text-gray-900 tracking-tight">Backlog</h2>
                     <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">Plan your sprints and manage your backlog</p>
                 </div>
-                <button
-                    onClick={createSprint}
-                    className="flex items-center gap-2 bg-gray-900 text-white px-4 py-2 rounded text-[10px] font-black uppercase tracking-widest hover:bg-gray-800 transition-all"
-                >
-                    <Plus size={14} /> Create Sprint
-                </button>
+                {canCreateTasks && (
+                    <button
+                        onClick={createSprint}
+                        className="flex items-center gap-2 bg-gray-900 text-white px-4 py-2 rounded text-[10px] font-black uppercase tracking-widest hover:bg-gray-800 transition-all"
+                    >
+                        <Plus size={14} /> Create Sprint
+                    </button>
+                )}
             </div>
+
+            {taskTotal > loadedTaskCount && (
+                <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-[10px] font-bold uppercase tracking-widest text-amber-800">
+                    Showing first {loadedTaskCount} of {taskTotal} tasks (backend limit 1000). Older tasks stay available on the Tasks board.
+                </div>
+            )}
 
             <DragDropContext onDragEnd={onDragEnd}>
                 <div className="space-y-6">
@@ -247,30 +267,36 @@ export default function BacklogPage() {
                                     )}
                                 </div>
                                 <div className="flex items-center gap-4">
-                                    <button
-                                        onClick={() => updateSprintStatus(sprint.id, sprint.status === 'active' ? 'completed' : 'active')}
-                                        className={`text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded transition-all flex items-center gap-2 ${sprint.status === 'active' ? 'bg-amber-100 text-amber-700 hover:bg-amber-200' : 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200'}`}
-                                    >
-                                        {sprint.status === 'active' ? <CheckCircle2 size={12} /> : <Play size={12} />}
-                                        {sprint.status === 'active' ? 'Complete' : 'Start'}
-                                    </button>
-                                    <button
-                                        onClick={() => {
-                                            setSelectedSprint(sprint);
-                                            setIsSprintModalOpen(true);
-                                        }}
-                                        className="text-gray-400 hover:text-indigo-600 p-1"
-                                        title="Edit Sprint Settings"
-                                    >
-                                        <Settings size={16} />
-                                    </button>
-                                    <button
-                                        onClick={() => deleteSprint(sprint.id)}
-                                        className="text-gray-400 hover:text-rose-600 p-1"
-                                        title="Delete Sprint"
-                                    >
-                                        <Trash2 size={16} />
-                                    </button>
+                                    {canEditTasks && (
+                                        <button
+                                            onClick={() => updateSprintStatus(sprint.id, sprint.status === 'active' ? 'completed' : 'active')}
+                                            className={`text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded transition-all flex items-center gap-2 ${sprint.status === 'active' ? 'bg-amber-100 text-amber-700 hover:bg-amber-200' : 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200'}`}
+                                        >
+                                            {sprint.status === 'active' ? <CheckCircle2 size={12} /> : <Play size={12} />}
+                                            {sprint.status === 'active' ? 'Complete' : 'Start'}
+                                        </button>
+                                    )}
+                                    {canEditTasks && (
+                                        <button
+                                            onClick={() => {
+                                                setSelectedSprint(sprint);
+                                                setIsSprintModalOpen(true);
+                                            }}
+                                            className="text-gray-400 hover:text-indigo-600 p-1"
+                                            title="Edit Sprint Settings"
+                                        >
+                                            <Settings size={16} />
+                                        </button>
+                                    )}
+                                    {canDeleteTasks && (
+                                        <button
+                                            onClick={() => deleteSprint(sprint.id)}
+                                            className="text-gray-400 hover:text-rose-600 p-1"
+                                            title="Delete Sprint"
+                                        >
+                                            <Trash2 size={16} />
+                                        </button>
+                                    )}
                                 </div>
                             </div>
 
@@ -318,14 +344,14 @@ export default function BacklogPage() {
                                         placeholder="What needs to be done?"
                                         className="w-full text-[12px] font-bold text-gray-900 border border-indigo-200 rounded px-3 py-2 focus:ring-2 focus:ring-indigo-100 focus:outline-none shadow-sm"
                                     />
-                                ) : (
+                                ) : canCreateTasks ? (
                                     <button
                                         onClick={() => setCreatingIn(sprint.id)}
                                         className="w-full text-left px-3 py-2 text-[10px] font-bold text-gray-400 hover:text-gray-900 hover:bg-white rounded transition-all flex items-center gap-2"
                                     >
                                         <Plus size={14} /> Create Issue
                                     </button>
-                                )}
+                                ) : null}
                             </div>
                         </div>
                     ))}
@@ -368,14 +394,14 @@ export default function BacklogPage() {
                                         placeholder="What needs to be done?"
                                         className="w-full text-[12px] font-bold text-gray-900 border border-indigo-200 rounded px-3 py-2 focus:ring-2 focus:ring-indigo-100 focus:outline-none shadow-sm"
                                     />
-                                ) : (
+                                ) : canCreateTasks ? (
                                     <button
                                         onClick={() => setCreatingIn('backlog')}
                                         className="w-full text-left px-3 py-2 text-[10px] font-bold text-gray-400 hover:text-gray-900 hover:bg-white rounded transition-all flex items-center gap-2"
                                     >
                                         <Plus size={14} /> Create Issue
                                     </button>
-                                )}
+                                ) : null}
                             </div>
                         </div>
                     </div>
@@ -383,14 +409,19 @@ export default function BacklogPage() {
             </DragDropContext>
 
             {isTaskModalOpen && selectedTask && projectId && (
-                <TaskDetailModal
+                <TaskDrawer
                     taskId={selectedTask}
                     projectId={projectId as string}
-                    onClose={() => setIsTaskModalOpen(false)}
-                    onUpdate={() => {
-                        fetchData();
+                    canUpdate={can('tasks', 'edit')}
+                    canCreate={can('tasks', 'create')}
+                    onClose={() => {
                         setIsTaskModalOpen(false);
+                        // Inline autosave ke baad ek hi refresh: band karte waqt.
+                        fetchData();
                     }}
+                    // Autosave refresh full backlog reload karta hai jo drawer unmount kar deta
+                    // (loading early-return) — isliye close par refresh.
+                    onUpdate={() => {}}
                 />
             )}
 

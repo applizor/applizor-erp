@@ -1,4 +1,5 @@
 import { Response } from 'express';
+import Papa from 'papaparse';
 import { AuthRequest } from '../middleware/auth';
 import prisma from '../prisma/client';
 import { PermissionService } from '../services/permission.service';
@@ -187,86 +188,105 @@ export const bulkCreateTimeEntries = async (req: AuthRequest, res: Response) => 
     }
 };
 
+type TimesheetListWhere = { where: any } | 'forbidden' | 'empty';
+
+/**
+ * P3b: timesheet list aur CSV export dono ke liye same scope + filters.
+ * `forbidden` = no read permission, `empty` = scope me kuch nahi.
+ */
+async function buildTimesheetListWhere(req: AuthRequest): Promise<TimesheetListWhere> {
+    const user = req.user;
+
+    // ✅ Check read permission
+    if (!PermissionService.hasBasicPermission(user, 'Timesheet', 'read')) {
+        return 'forbidden';
+    }
+
+    const scope = PermissionService.getPermissionScope(user, 'Timesheet', 'read');
+    const where: any = { companyId: user.companyId };
+    let managedProjectIds: string[] = [];
+
+    if (scope.all) {
+        // view all
+    } else if (scope.owned || scope.added) {
+        // Own entries + timesheets on projects where user is manager/admin (for approvals)
+        if (!user.employee) return 'empty';
+        const memberships = await prisma.projectMember.findMany({
+            where: {
+                employeeId: user.employee.id,
+                role: { in: ['manager', 'admin'] }
+            },
+            select: { projectId: true }
+        });
+        managedProjectIds = memberships.map(m => m.projectId);
+        if (managedProjectIds.length > 0) {
+            where.OR = [
+                { employeeId: user.employee.id },
+                { projectId: { in: managedProjectIds } }
+            ];
+        } else {
+            where.employeeId = user.employee.id;
+        }
+    } else {
+        // none
+        return 'empty';
+    }
+
+    const { projectId, taskId, startDate, endDate, employeeId, search } = req.query;
+
+    if (projectId) where.projectId = String(projectId);
+    if (taskId) where.taskId = String(taskId);
+    if (req.query.status) where.status = String(req.query.status);
+    // Allow employee filter for global scope, or managers within their projects
+    if (employeeId) {
+        if (scope.all || managedProjectIds.length > 0) {
+            where.employeeId = String(employeeId);
+        }
+    }
+
+    if (startDate || endDate) {
+        where.date = {};
+        if (startDate) {
+            const start = new Date(String(startDate));
+            start.setHours(0, 0, 0, 0);
+            where.date.gte = start;
+        }
+        if (endDate) {
+            const end = new Date(String(endDate));
+            end.setHours(23, 59, 59, 999);
+            where.date.lte = end;
+        }
+    }
+
+    const searchTerm = typeof search === 'string' ? search.trim() : '';
+    if (searchTerm) {
+        where.AND = [
+            ...(where.AND || []),
+            {
+                OR: [
+                    { description: { contains: searchTerm, mode: 'insensitive' } },
+                    { project: { name: { contains: searchTerm, mode: 'insensitive' } } },
+                    { task: { title: { contains: searchTerm, mode: 'insensitive' } } },
+                    { employee: { firstName: { contains: searchTerm, mode: 'insensitive' } } },
+                    { employee: { lastName: { contains: searchTerm, mode: 'insensitive' } } },
+                ]
+            }
+        ];
+    }
+
+    return { where };
+}
+
 export const getTimesheets = async (req: AuthRequest, res: Response) => {
     try {
-        const user = req.user;
-
-        // ✅ Check read permission
-        if (!PermissionService.hasBasicPermission(user, 'Timesheet', 'read')) {
+        const built = await buildTimesheetListWhere(req);
+        if (built === 'forbidden') {
             return res.status(403).json({ error: 'Access denied: No read rights for Timesheet' });
         }
+        if (built === 'empty') return res.json([]);
+        const { where } = built;
 
-        const scope = PermissionService.getPermissionScope(user, 'Timesheet', 'read');
-        let where: any = { companyId: user.companyId };
-        let managedProjectIds: string[] = [];
-
-        if (scope.all) {
-            // view all
-        } else if (scope.owned || scope.added) {
-            // Own entries + timesheets on projects where user is manager/admin (for approvals)
-            if (!user.employee) return res.json([]);
-            const memberships = await prisma.projectMember.findMany({
-                where: {
-                    employeeId: user.employee.id,
-                    role: { in: ['manager', 'admin'] }
-                },
-                select: { projectId: true }
-            });
-            managedProjectIds = memberships.map(m => m.projectId);
-            if (managedProjectIds.length > 0) {
-                where.OR = [
-                    { employeeId: user.employee.id },
-                    { projectId: { in: managedProjectIds } }
-                ];
-            } else {
-                where.employeeId = user.employee.id;
-            }
-        } else {
-            // none
-            return res.json([]);
-        }
-
-        const { projectId, taskId, startDate, endDate, employeeId, page, limit, search, sort } = req.query;
-
-        if (projectId) where.projectId = String(projectId);
-        if (taskId) where.taskId = String(taskId);
-        if (req.query.status) where.status = String(req.query.status);
-        // Allow employee filter for global scope, or managers within their projects
-        if (employeeId) {
-            if (scope.all || managedProjectIds.length > 0) {
-                where.employeeId = String(employeeId);
-            }
-        }
-
-        if (startDate || endDate) {
-            where.date = {};
-            if (startDate) {
-                const start = new Date(String(startDate));
-                start.setHours(0, 0, 0, 0);
-                where.date.gte = start;
-            }
-            if (endDate) {
-                const end = new Date(String(endDate));
-                end.setHours(23, 59, 59, 999);
-                where.date.lte = end;
-            }
-        }
-
-        const searchTerm = typeof search === 'string' ? search.trim() : '';
-        if (searchTerm) {
-            where.AND = [
-                ...(where.AND || []),
-                {
-                    OR: [
-                        { description: { contains: searchTerm, mode: 'insensitive' } },
-                        { project: { name: { contains: searchTerm, mode: 'insensitive' } } },
-                        { task: { title: { contains: searchTerm, mode: 'insensitive' } } },
-                        { employee: { firstName: { contains: searchTerm, mode: 'insensitive' } } },
-                        { employee: { lastName: { contains: searchTerm, mode: 'insensitive' } } },
-                    ]
-                }
-            ];
-        }
+        const { page, limit, sort } = req.query;
 
         const p = page ? parseInt(page as string) : 1;
         const l = limit ? Math.min(500, parseInt(limit as string)) : 50;
@@ -306,6 +326,50 @@ export const getTimesheets = async (req: AuthRequest, res: Response) => {
     } catch (error) {
         console.error(error);
         res.status(500).json({ error: 'Failed to fetch timesheets' });
+    }
+};
+
+/**
+ * P3b (audit P3 item 30): timesheet CSV export.
+ * Same scope + filters as getTimesheets (`?status=` yahan bhi lagta hai), sirf safe columns.
+ */
+export const exportTimesheetsCsv = async (req: AuthRequest, res: Response) => {
+    try {
+        const built = await buildTimesheetListWhere(req);
+        if (built === 'forbidden') {
+            return res.status(403).json({ error: 'Access denied: No read rights for Timesheet' });
+        }
+
+        const timesheets = built === 'empty' ? [] : await prisma.timesheet.findMany({
+            where: built.where,
+            include: {
+                project: { select: { name: true } },
+                task: { select: { title: true } },
+                employee: { select: { firstName: true, lastName: true, email: true } },
+            },
+            orderBy: [{ date: 'desc' }, { updatedAt: 'desc' }],
+            take: 5000,
+        });
+
+        const columns = ['id', 'date', 'employee', 'email', 'project', 'task', 'hours', 'billable', 'status'];
+        const rows = timesheets.map(entry => ({
+            id: entry.id,
+            date: entry.date.toISOString().slice(0, 10),
+            employee: `${entry.employee?.firstName || ''} ${entry.employee?.lastName || ''}`.trim(),
+            email: entry.employee?.email || '',
+            project: entry.project?.name || '',
+            task: entry.task?.title || '',
+            hours: Number(entry.hours),
+            billable: entry.isBillable,
+            status: entry.status,
+        }));
+        const csv = rows.length > 0 ? Papa.unparse(rows, { columns }) : columns.join(',') + '\n';
+
+        res.setHeader('Content-Type', 'text/csv');
+        res.setHeader('Content-Disposition', 'attachment; filename=timesheets_export.csv');
+        return res.send(csv);
+    } catch (error) {
+        res.status(500).json({ error: 'Failed to export timesheets' });
     }
 };
 
@@ -833,6 +897,109 @@ function emitTimesheetEvents(
     }
 }
 
+/**
+ * P3b QA fix: email HTML me user-supplied values (employee/project names) escape
+ * hote hain. email.service ka escapeHtml exported nahi hai, isliye same convention
+ * yahan local helper ke roop me.
+ */
+function escapeHtml(value: unknown): string {
+    return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[ch] as string));
+}
+
+/**
+ * P3b: timesheet submit hone par project managers/admins ko in-app
+ * notification + email. Email fire-and-forget hai; poora helper
+ * best-effort hai taaki submission kabhi fail na ho.
+ */
+async function notifyTimesheetApprovers(
+    entries: { id: string; projectId: string | null }[],
+    submitter: AuthRequest['user'],
+    companyId: string,
+): Promise<void> {
+    try {
+        const projectIds = Array.from(new Set(
+            entries.map(entry => entry.projectId).filter((id): id is string => !!id)
+        ));
+        if (projectIds.length === 0) return;
+
+        const [members, projects] = await Promise.all([
+            prisma.projectMember.findMany({
+                where: { projectId: { in: projectIds }, role: { in: ['manager', 'admin'] } },
+                select: {
+                    projectId: true,
+                    employee: { select: { userId: true, email: true, firstName: true, lastName: true } },
+                },
+            }),
+            prisma.project.findMany({
+                where: { id: { in: projectIds } },
+                select: { id: true, name: true },
+            }),
+        ]);
+
+        const projectName = new Map(projects.map(project => [project.id, project.name]));
+        const employee = (submitter as any)?.employee;
+        const submitterName = employee
+            ? `${employee.firstName || ''} ${employee.lastName || ''}`.trim()
+            : 'An employee';
+
+        const seen = new Set<string>();
+        const emailTargets = new Map<string, { email: string; name: string; projectNames: Set<string> }>();
+
+        for (const member of members) {
+            const userId = member.employee?.userId;
+            if (!userId) continue;
+            const key = `${userId}:${member.projectId}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+
+            const projectLabel = projectName.get(member.projectId) || 'a project';
+            await NotificationService.createNotification({
+                companyId,
+                userId,
+                title: 'Timesheet submitted for approval',
+                message: `${submitterName || 'An employee'} submitted timesheets for ${projectLabel}.`,
+                type: 'info',
+                link: `/projects/${member.projectId}/timesheets`,
+            });
+
+            if (member.employee?.email) {
+                const target = emailTargets.get(userId) || {
+                    email: member.employee.email,
+                    name: `${member.employee.firstName || ''} ${member.employee.lastName || ''}`.trim(),
+                    projectNames: new Set<string>(),
+                };
+                target.projectNames.add(projectLabel);
+                emailTargets.set(userId, target);
+            }
+        }
+
+        if (emailTargets.size === 0) return;
+        const { sendEmail } = await import('../services/email.service');
+        const frontendUrl = process.env.FRONTEND_URL || '';
+        for (const target of emailTargets.values()) {
+            const projectList = Array.from(target.projectNames).join(', ');
+            const html = `
+                <p>Hi ${escapeHtml(target.name) || 'there'},</p>
+                <p><strong>${escapeHtml(submitterName) || 'An employee'}</strong> submitted timesheets for
+                <strong>${escapeHtml(projectList)}</strong> that need your approval.</p>
+                <p><a href="${escapeHtml(frontendUrl)}/projects">Review in Applizor ERP</a></p>
+            `;
+            sendEmail(
+                target.email,
+                'Timesheet submitted for approval',
+                html,
+                [], undefined, undefined, undefined, true,
+                companyId,
+                'projects',
+            ).catch(error => console.error('Timesheet approver email failed:', error));
+        }
+    } catch (error) {
+        console.error('Timesheet approver notification failed:', error);
+    }
+}
+
 export const submitTimesheets = async (req: AuthRequest, res: Response) => {
     try {
         const user = req.user;
@@ -841,6 +1008,17 @@ export const submitTimesheets = async (req: AuthRequest, res: Response) => {
         if (!Array.isArray(ids) || ids.length === 0) {
             return res.status(400).json({ error: 'No timesheets selected for submission' });
         }
+
+        // Notification ke liye sirf wahi entries jo is submit me draft -> submitted jayengi.
+        const submittedEntries = await prisma.timesheet.findMany({
+            where: {
+                id: { in: ids },
+                employeeId: user.employee?.id, // Can only submit own
+                status: 'draft', // Can only submit drafts
+                companyId: user.companyId
+            },
+            select: { id: true, projectId: true },
+        });
 
         // Update status to 'submitted'
         const result = await prisma.timesheet.updateMany({
@@ -855,6 +1033,10 @@ export const submitTimesheets = async (req: AuthRequest, res: Response) => {
                 submittedAt: new Date()
             }
         });
+
+        if (result.count > 0 && submittedEntries.length > 0) {
+            await notifyTimesheetApprovers(submittedEntries, user, user.companyId);
+        }
 
         res.json({ message: 'Timesheets submitted successfully', count: result.count });
     } catch (error) {
@@ -871,7 +1053,9 @@ export const approveTimesheets = async (req: AuthRequest, res: Response) => {
             return res.status(400).json({ error: 'No timesheets selected' });
         }
 
-        const hasGlobalApprovePermission = PermissionService.hasBasicPermission(user, 'Timesheet', 'update');
+        // PM-1: basic permission ka matlab global nahi. Company-wide approval sirf
+        // tab jab effective scope `all` ho; warna per-entry project manager/admin check.
+        const hasGlobalApprovePermission = !!PermissionService.getPermissionScope(user, 'Timesheet', 'update').all;
         const { entries, actionable, denied, ignored } = await classifyTimesheetDecisions(req, ids, hasGlobalApprovePermission);
 
         if (actionable.length > 0) {
@@ -906,7 +1090,8 @@ export const rejectTimesheets = async (req: AuthRequest, res: Response) => {
             return res.status(400).json({ error: 'No timesheets selected' });
         }
 
-        const hasGlobalRejectPermission = PermissionService.hasBasicPermission(user, 'Timesheet', 'update');
+        // PM-1: basic permission ka matlab global nahi (approve ke same reason).
+        const hasGlobalRejectPermission = !!PermissionService.getPermissionScope(user, 'Timesheet', 'update').all;
         const { entries, actionable, denied, ignored } = await classifyTimesheetDecisions(req, ids, hasGlobalRejectPermission);
 
         if (actionable.length > 0) {

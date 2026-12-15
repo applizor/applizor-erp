@@ -4,6 +4,15 @@ import crypto from 'crypto';
 export const JWT_SECRET = process.env.JWT_SECRET || 'your-super-secret-jwt-key-change-in-production';
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
 
+/** Token actor type. Claim-less (legacy) tokens resolve by id lookup in middleware. */
+export type TokenType = 'staff' | 'client' | 'client_member';
+
+export interface TokenPayload {
+  userId: string;
+  type?: TokenType;
+  pwd?: string;
+}
+
 /**
  * Short fingerprint of a password hash. Token me `pwd` claim ke roop me jata hai:
  * password badalne par fingerprint badal jata hai aur purana token reject ho jata hai.
@@ -14,14 +23,24 @@ export const passwordFingerprint = (passwordHash: string | null | undefined): st
   return crypto.createHash('sha256').update(`${passwordHash}${JWT_SECRET}`).digest('hex').slice(0, 8);
 };
 
-export const generateToken = (userId: string, pwdVersion?: string): string => {
+/**
+ * JWT banata hai: `{ userId, type?, pwd? }`.
+ * - `type` optional hai taaki purane (claim-less) tokens bhi valid rahein.
+ * - `pwdVersion` password fingerprint hai (password change par token revoke).
+ */
+export const generateToken = (
+  userId: string,
+  type?: TokenType,
+  pwdVersion?: string,
+): string => {
   const payload: Record<string, any> = { userId };
+  if (type) payload.type = type;
   if (pwdVersion) payload.pwd = pwdVersion;
   return jwt.sign(payload, JWT_SECRET, {
     expiresIn: JWT_EXPIRES_IN,
   } as jwt.SignOptions);
 };
 
-export const verifyToken = (token: string): { userId: string } => {
-  return jwt.verify(token, JWT_SECRET) as { userId: string };
+export const verifyToken = (token: string): TokenPayload => {
+  return jwt.verify(token, JWT_SECRET) as TokenPayload;
 };

@@ -6,6 +6,8 @@ import paymentService from '../services/payment.service';
 import { hashPassword } from '../utils/password';
 import { sendEmail } from '../services/email.service';
 import { runWithoutCompanyContext } from '../utils/context';
+import { getCompanyDefaultsForCountry } from '../services/locale.service';
+import { seedDefaultPostingMappings } from '../services/posting-account.service';
 import {
     getOrCreatePlatformCompany,
     getPlatformAccounts,
@@ -224,6 +226,10 @@ export async function initializeCompanyDefaults(companyId: string, countryId: st
                 tdsPayableAccountId: tdsAcc?.id || null,
             }
         });
+
+        // MC-2: role-based posting account mappings (StatutoryConfig selectors ->
+        // template roles -> legacy code heuristic). Config ke baad hi chalta hai.
+        await seedDefaultPostingMappings(companyId);
 
         // 3. Create default Salary Components
         const defaultComponents = [
@@ -461,6 +467,19 @@ export const onboardTenant = async (req: AuthRequest, res: Response) => {
             });
         }
 
+        // Country-driven defaults (MC-3): explicit body values > country defaults > legacy IN.
+        let countryDefaults: { currency: string; timezone: string; locale: string } | null = null;
+        if (countryId) {
+            const country = await prisma.country.findFirst({
+                where: { id: String(countryId) },
+                include: { currency: true },
+            });
+            if (!country) {
+                return res.status(400).json({ error: 'Invalid country' });
+            }
+            countryDefaults = getCompanyDefaultsForCountry(country);
+        }
+
         const { plan: resolvedPlan, code: resolvedPlanCode, isTrial } = await resolveOnboardPlan(planCode);
         if (!resolvedPlan) {
             return res.status(400).json({
@@ -492,9 +511,9 @@ export const onboardTenant = async (req: AuthRequest, res: Response) => {
                     city: city || null,
                     countryId: countryId || null,
                     stateId: stateId || null,
-                    timezone: timezone || 'Asia/Kolkata',
-                    locale: locale || 'en-IN',
-                    currency: currency || 'INR',
+                    timezone: timezone || countryDefaults?.timezone || 'Asia/Kolkata',
+                    locale: locale || countryDefaults?.locale || 'en-IN',
+                    currency: currency || countryDefaults?.currency || 'INR',
                     isActive: true,
                     offDays: 'Saturday, Sunday',
                     enabledModules: enabledModules ?? undefined,
@@ -1184,13 +1203,32 @@ export const listStatutoryRules = async (req: AuthRequest, res: Response) => {
     }
 };
 
+// MC-1: StatutoryRule country-semantics fields - API boundary par enum validate.
+const STATUTORY_RULE_ENUMS: Record<string, string[]> = {
+    wageBaseType: ['gross', 'basic'],
+    period: ['monthly', 'annual'],
+    slabMode: ['flat', 'marginal'],
+};
+
+function invalidStatutoryRuleField(body: any): string | null {
+    for (const [field, allowed] of Object.entries(STATUTORY_RULE_ENUMS)) {
+        const value = body?.[field];
+        if (value !== undefined && value !== null && !allowed.includes(value)) {
+            return `Invalid ${field}: must be one of ${allowed.join(', ')}`;
+        }
+    }
+    return null;
+}
+
 export const createStatutoryRule = async (req: AuthRequest, res: Response) => {
     try {
-        const { countryId, code, name, category, ruleType, employeeRate, employerRate, wageCeiling, slabData, effectiveFrom, effectiveTo } = req.body;
+        const { countryId, code, name, category, ruleType, employeeRate, employerRate, wageCeiling, slabData, wageBaseType, period, slabMode, effectiveFrom, effectiveTo } = req.body;
 
         if (!countryId || !code || !name || !category || !ruleType || !effectiveFrom) {
             return res.status(400).json({ error: 'Missing required fields: countryId, code, name, category, ruleType, effectiveFrom' });
         }
+        const invalidField = invalidStatutoryRuleField(req.body);
+        if (invalidField) return res.status(400).json({ error: invalidField });
 
         const rule = await prisma.statutoryRule.create({
             data: {
@@ -1203,6 +1241,10 @@ export const createStatutoryRule = async (req: AuthRequest, res: Response) => {
                 employerRate: employerRate ?? null,
                 wageCeiling: wageCeiling ?? null,
                 slabData: slabData ?? null,
+                // MC-1: country semantics - undefined par schema defaults lagte hain.
+                wageBaseType: wageBaseType ?? undefined,
+                period: period ?? undefined,
+                slabMode: slabMode ?? undefined,
                 effectiveFrom: new Date(effectiveFrom),
                 effectiveTo: effectiveTo ? new Date(effectiveTo) : null,
             },
@@ -1218,7 +1260,10 @@ export const createStatutoryRule = async (req: AuthRequest, res: Response) => {
 export const updateStatutoryRule = async (req: AuthRequest, res: Response) => {
     try {
         const { id } = req.params;
-        const { code, name, category, ruleType, employeeRate, employerRate, wageCeiling, slabData, effectiveFrom, effectiveTo, isActive } = req.body;
+        const { code, name, category, ruleType, employeeRate, employerRate, wageCeiling, slabData, wageBaseType, period, slabMode, effectiveFrom, effectiveTo, isActive } = req.body;
+
+        const invalidField = invalidStatutoryRuleField(req.body);
+        if (invalidField) return res.status(400).json({ error: invalidField });
 
         const data: any = {};
         if (code !== undefined) data.code = code;
@@ -1229,6 +1274,9 @@ export const updateStatutoryRule = async (req: AuthRequest, res: Response) => {
         if (employerRate !== undefined) data.employerRate = employerRate;
         if (wageCeiling !== undefined) data.wageCeiling = wageCeiling;
         if (slabData !== undefined) data.slabData = slabData;
+        if (wageBaseType !== undefined) data.wageBaseType = wageBaseType;
+        if (period !== undefined) data.period = period;
+        if (slabMode !== undefined) data.slabMode = slabMode;
         if (effectiveFrom !== undefined) data.effectiveFrom = new Date(effectiveFrom);
         if (effectiveTo !== undefined) data.effectiveTo = effectiveTo ? new Date(effectiveTo) : null;
         if (isActive !== undefined) data.isActive = isActive;
@@ -1295,6 +1343,9 @@ export const applyGlobalRulesToCompany = async (req: AuthRequest, res: Response)
                         employerRate: rule.employerRate,
                         wageCeiling: rule.wageCeiling,
                         slabData: rule.slabData as any,
+                        wageBaseType: rule.wageBaseType,
+                        period: rule.period,
+                        slabMode: rule.slabMode,
                         effectiveFrom: rule.effectiveFrom,
                         effectiveTo: rule.effectiveTo,
                         isActive: true
@@ -1313,6 +1364,9 @@ export const applyGlobalRulesToCompany = async (req: AuthRequest, res: Response)
                         employerRate: rule.employerRate,
                         wageCeiling: rule.wageCeiling,
                         slabData: rule.slabData as any,
+                        wageBaseType: rule.wageBaseType,
+                        period: rule.period,
+                        slabMode: rule.slabMode,
                         effectiveFrom: rule.effectiveFrom,
                         effectiveTo: rule.effectiveTo,
                         isActive: true
@@ -1350,11 +1404,13 @@ export const createCompanyStatutoryRule = async (req: AuthRequest, res: Response
         const { companyId } = req.user;
         if (!companyId) return res.status(400).json({ error: 'User must belong to a company' });
 
-        const { countryId, code, name, category, ruleType, employeeRate, employerRate, wageCeiling, slabData, effectiveFrom, effectiveTo } = req.body;
+        const { countryId, code, name, category, ruleType, employeeRate, employerRate, wageCeiling, slabData, wageBaseType, period, slabMode, effectiveFrom, effectiveTo } = req.body;
 
         if (!countryId || !code || !name || !category || !ruleType || !effectiveFrom) {
             return res.status(400).json({ error: 'Missing required fields: countryId, code, name, category, ruleType, effectiveFrom' });
         }
+        const invalidField = invalidStatutoryRuleField(req.body);
+        if (invalidField) return res.status(400).json({ error: invalidField });
 
         const rule = await prisma.statutoryRule.create({
             data: {
@@ -1368,6 +1424,9 @@ export const createCompanyStatutoryRule = async (req: AuthRequest, res: Response
                 employerRate: employerRate ?? null,
                 wageCeiling: wageCeiling ?? null,
                 slabData: slabData ?? null,
+                wageBaseType: wageBaseType ?? undefined,
+                period: period ?? undefined,
+                slabMode: slabMode ?? undefined,
                 effectiveFrom: new Date(effectiveFrom),
                 effectiveTo: effectiveTo ? new Date(effectiveTo) : null,
             },
@@ -1386,7 +1445,10 @@ export const updateCompanyStatutoryRule = async (req: AuthRequest, res: Response
         if (!companyId) return res.status(400).json({ error: 'User must belong to a company' });
 
         const { id } = req.params;
-        const { code, name, category, ruleType, employeeRate, employerRate, wageCeiling, slabData, effectiveFrom, effectiveTo, isActive } = req.body;
+        const { code, name, category, ruleType, employeeRate, employerRate, wageCeiling, slabData, wageBaseType, period, slabMode, effectiveFrom, effectiveTo, isActive } = req.body;
+
+        const invalidField = invalidStatutoryRuleField(req.body);
+        if (invalidField) return res.status(400).json({ error: invalidField });
 
         // Verify ownership
         const existing = await prisma.statutoryRule.findFirst({
@@ -1403,6 +1465,9 @@ export const updateCompanyStatutoryRule = async (req: AuthRequest, res: Response
         if (employerRate !== undefined) data.employerRate = employerRate;
         if (wageCeiling !== undefined) data.wageCeiling = wageCeiling;
         if (slabData !== undefined) data.slabData = slabData;
+        if (wageBaseType !== undefined) data.wageBaseType = wageBaseType;
+        if (period !== undefined) data.period = period;
+        if (slabMode !== undefined) data.slabMode = slabMode;
         if (effectiveFrom !== undefined) data.effectiveFrom = new Date(effectiveFrom);
         if (effectiveTo !== undefined) data.effectiveTo = effectiveTo ? new Date(effectiveTo) : null;
         if (isActive !== undefined) data.isActive = isActive;

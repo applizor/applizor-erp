@@ -1,9 +1,19 @@
 import axios from 'axios';
+import prisma from '@/prisma/client';
 import { handleCallback } from '@/controllers/microsoft-auth.controller';
+import { verifyOAuthState } from '@/utils/oauth-state';
+import { encryptPII } from '@/utils/crypto.util';
 
 // B1a-2: Microsoft OAuth callback response me client secret / refresh token / raw gateway JSON
 // kabhi print na ho; error text HTML-escaped ho.
-jest.mock('axios', () => ({ post: jest.fn() }));
+// Wave 1: callback ab signed state verify karke Company.emailConfig me token save karta hai.
+jest.mock('axios', () => ({ __esModule: true, default: { post: jest.fn() } }));
+jest.mock('@/prisma/client', () => ({
+    __esModule: true,
+    default: { company: { findUnique: jest.fn(), update: jest.fn() } },
+}));
+jest.mock('@/utils/oauth-state', () => ({ signOAuthState: jest.fn(), verifyOAuthState: jest.fn() }));
+jest.mock('@/utils/crypto.util', () => ({ encryptPII: jest.fn(), decryptPII: jest.fn() }));
 
 const CLIENT_SECRET = 'client-secret-SHOULD-NOT-LEAK';
 const REFRESH_TOKEN = 'M.C5_BAY.0.U.-refresh-token-SHOULD-NOT-LEAK';
@@ -26,6 +36,12 @@ describe('B1a-2 Microsoft OAuth callback response hardening', () => {
     beforeEach(() => {
         process.env.MICROSOFT_CLIENT_ID = 'client-id';
         process.env.MICROSOFT_CLIENT_SECRET = CLIENT_SECRET;
+        (encryptPII as jest.Mock).mockImplementation((value: any) =>
+            value ? `enc:${Buffer.from(String(value)).toString('hex')}` : value
+        );
+        (prisma.company.findUnique as jest.Mock).mockResolvedValue({ ssoConfig: null, emailConfig: null });
+        (prisma.company.update as jest.Mock).mockResolvedValue({});
+        (verifyOAuthState as jest.Mock).mockReturnValue({ companyId: 'company-1', provider: 'microsoft_email' });
         (axios.post as jest.Mock).mockResolvedValue({
             data: { refresh_token: REFRESH_TOKEN, access_token: ACCESS_TOKEN },
         });
@@ -40,14 +56,14 @@ describe('B1a-2 Microsoft OAuth callback response hardening', () => {
 
     it('success HTML me refresh/access token ya client secret kabhi print nahi hota', async () => {
         const res = mockRes();
-        await handleCallback(mockReq({ code: 'code-1', state: 'verifier-1' }), res);
+        await handleCallback(mockReq({ code: 'code-1', state: 'signed-state' }), res);
 
         const html = (res.send as jest.Mock).mock.calls[0][0] as string;
         expect(html).not.toContain(REFRESH_TOKEN);
         expect(html).not.toContain(ACCESS_TOKEN);
         expect(html).not.toContain(CLIENT_SECRET);
         expect(html).not.toContain('MICROSOFT_REFRESH_TOKEN=');
-        expect(html.toLowerCase()).toContain('server-side');
+        expect(html).toContain('Microsoft 365 connected. You can close this window.');
     });
 
     it('error query param HTML-escaped (<script> inject nahi hota)', async () => {
@@ -77,7 +93,7 @@ describe('B1a-2 Microsoft OAuth callback response hardening', () => {
         });
 
         const res = mockRes();
-        await handleCallback(mockReq({ code: 'code-1', state: 'verifier-1' }), res);
+        await handleCallback(mockReq({ code: 'code-1', state: 'signed-state' }), res);
 
         const html = (res.send as jest.Mock).mock.calls[0][0] as string;
         expect(html).not.toContain('<script>');

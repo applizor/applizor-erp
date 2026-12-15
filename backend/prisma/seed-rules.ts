@@ -2,6 +2,20 @@ import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
+/**
+ * MC-1: multi-country statutory rule shapes.
+ *
+ * Har rule row me teen country-semantics fields explicitly hote hain:
+ *   - wageBaseType: 'gross' | 'basic'   -> kis wage par rule lagta hai
+ *   - period:       'monthly' | 'annual' -> annual rules annual wage par slab/ceiling compare karte hain,
+ *                                          phir amount /12 (monthly deduction)
+ *   - slabMode:     'flat' | 'marginal'  -> marginal = progressive bands (har band ka sirf andar aaya hissa)
+ *
+ * Effective-dated behaviour: `getActiveRules` per code sabse naya `effectiveFrom` rakhta hai
+ * (company override uske upar). Ye seed sirf missing rows insert karta hai - existing DB row ko
+ * kabhi rewrite nahi karta; shape badalne par nayi effective date ke saath row add hoti hai.
+ */
+
 async function seedIndiaRules() {
   const india = await prisma.country.findUnique({ where: { code: 'IN' } });
   if (!india) { console.log('⚠ India not found, skipping'); return; }
@@ -15,6 +29,10 @@ async function seedIndiaRules() {
       employeeRate: 12,
       employerRate: 12,
       wageCeiling: 15000,
+      // PF basic par, monthly, statutory ceiling ke saath.
+      wageBaseType: 'basic',
+      period: 'monthly',
+      slabMode: 'flat',
       effectiveFrom: new Date('2024-04-01'),
     },
     {
@@ -25,6 +43,10 @@ async function seedIndiaRules() {
       employeeRate: 0.75,
       employerRate: 3.25,
       wageCeiling: 21000,
+      // ESI gross par, monthly; gross > ceiling ho to contribution 0 (health ceiling rule).
+      wageBaseType: 'gross',
+      period: 'monthly',
+      slabMode: 'flat',
       effectiveFrom: new Date('2024-04-01'),
     },
     {
@@ -60,6 +82,10 @@ async function seedIndiaRules() {
           { min: 25001, max: Infinity, amount: 200 },
         ],
       },
+      // PT gross par, monthly, flat state-keyed slabs (ptState se array unwrap hota hai).
+      wageBaseType: 'gross',
+      period: 'monthly',
+      slabMode: 'flat',
       effectiveFrom: new Date('2024-04-01'),
     },
   ];
@@ -89,7 +115,11 @@ async function seedUSRules() {
       ruleType: 'percentage',
       employeeRate: 6.2,
       employerRate: 6.2,
-      wageCeiling: 168600,
+      // 2025 Social Security wage base (annual ceiling).
+      wageCeiling: 176100,
+      wageBaseType: 'gross',
+      period: 'annual',
+      slabMode: 'flat',
       effectiveFrom: new Date('2025-01-01'),
     },
     {
@@ -99,6 +129,10 @@ async function seedUSRules() {
       ruleType: 'percentage',
       employeeRate: 1.45,
       employerRate: 1.45,
+      // Medicare gross par, monthly, koi wage ceiling nahi.
+      wageBaseType: 'gross',
+      period: 'monthly',
+      slabMode: 'flat',
       effectiveFrom: new Date('2025-01-01'),
     },
     {
@@ -106,15 +140,20 @@ async function seedUSRules() {
       name: 'Federal Income Tax',
       category: 'tax',
       ruleType: 'slab',
+      // 2025 single filer brackets, standard deduction $15,000 ko 0% band ke roop me.
       slabData: [
-        { min: 0, max: 11600, rate: 10 },
-        { min: 11601, max: 47150, rate: 12 },
-        { min: 47151, max: 100525, rate: 22 },
-        { min: 100526, max: 191950, rate: 24 },
-        { min: 191951, max: 243725, rate: 32 },
-        { min: 243726, max: 609350, rate: 35 },
-        { min: 609351, max: Infinity, rate: 37 },
+        { min: 0, max: 15000, rate: 0 },
+        { min: 15000, max: 26925, rate: 10 },
+        { min: 26925, max: 63475, rate: 12 },
+        { min: 63475, max: 118350, rate: 22 },
+        { min: 118350, max: 212300, rate: 24 },
+        { min: 212300, max: 265525, rate: 32 },
+        { min: 265525, max: 641350, rate: 35 },
+        { min: 641350, max: Infinity, rate: 37 },
       ],
+      wageBaseType: 'gross',
+      period: 'annual',
+      slabMode: 'marginal',
       effectiveFrom: new Date('2025-01-01'),
     },
   ];
@@ -141,10 +180,16 @@ async function seedUKRules() {
       code: 'nic',
       name: 'National Insurance Contributions',
       category: 'social',
-      ruleType: 'percentage',
-      employeeRate: 8,
-      employerRate: 13.8,
-      wageCeiling: 50000,
+      ruleType: 'slab',
+      // 2025-26 employee NIC: primary threshold £1,048/mo, 8% band, 2% above UEL £4,189/mo.
+      slabData: [
+        { min: 0, max: 1048, rate: 0 },
+        { min: 1048, max: 4189, rate: 8 },
+        { min: 4189, max: Infinity, rate: 2 },
+      ],
+      wageBaseType: 'gross',
+      period: 'monthly',
+      slabMode: 'marginal',
       effectiveFrom: new Date('2025-04-06'),
     },
     {
@@ -152,12 +197,16 @@ async function seedUKRules() {
       name: 'Pay As You Earn',
       category: 'tax',
       ruleType: 'slab',
+      // PAYE annual bands (personal allowance 0% band samet), progressive.
       slabData: [
         { min: 0, max: 12570, rate: 0 },
-        { min: 12571, max: 50270, rate: 20 },
-        { min: 50271, max: 125140, rate: 40 },
-        { min: 125141, max: Infinity, rate: 45 },
+        { min: 12570, max: 50270, rate: 20 },
+        { min: 50270, max: 125140, rate: 40 },
+        { min: 125140, max: Infinity, rate: 45 },
       ],
+      wageBaseType: 'gross',
+      period: 'annual',
+      slabMode: 'marginal',
       effectiveFrom: new Date('2025-04-06'),
     },
   ];
@@ -187,6 +236,10 @@ async function seedUAERules() {
       ruleType: 'percentage',
       employeeRate: 5,
       employerRate: 12.5,
+      // NOTE: nationality filter (sirf UAE nationals) Phase later - abhi har employee par lagta hai.
+      wageBaseType: 'gross',
+      period: 'monthly',
+      slabMode: 'flat',
       effectiveFrom: new Date('2025-01-01'),
     },
   ];
@@ -216,7 +269,12 @@ async function seedSGRules() {
       ruleType: 'percentage',
       employeeRate: 20,
       employerRate: 17,
+      // Ordinary wage ceiling $6,000/mo; CPF gross base par.
+      // NOTE: age-band rates (55+ etc.) Phase later - abhi flat 20%/17%.
       wageCeiling: 6000,
+      wageBaseType: 'gross',
+      period: 'monthly',
+      slabMode: 'flat',
       effectiveFrom: new Date('2025-01-01'),
     },
   ];

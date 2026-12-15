@@ -2,6 +2,13 @@
 
 import { useCallback } from 'react';
 
+/**
+ * @deprecated Stateless INR-default formatter kept only for its existing consumers
+ * (sales/targets, crm, operations/projects pages). New code should use the shared
+ * formatters in `lib/format.ts`, or `useCurrency()` from `context/CurrencyContext`
+ * inside the authenticated shell for company-currency formatting.
+ * Removal is tracked with the consumer migration (P4a).
+ */
 export const useCurrency = () => {
     const formatCurrency = useCallback((amount: number | string | undefined | null, currency: string = 'INR') => {
         if (amount === undefined || amount === null) return '-';

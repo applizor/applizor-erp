@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { format } from 'date-fns';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { useSocket } from '@/contexts/SocketContext';
+import { useProjectEvents } from '@/hooks/useProjectEvents';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { usePermission } from '@/hooks/usePermission';
 import TimesheetDetailModal from '@/components/hrms/timesheets/TimesheetDetailModal';
@@ -29,8 +29,6 @@ export default function ProjectTimesheetPage({ params }: { params: { id: string 
     const [filterEndDate, setFilterEndDate] = useState('');
     const [filterStatus, setFilterStatus] = useState('');
     const [employees, setEmployees] = useState<any[]>([]);
-
-    const { socket } = useSocket();
 
     useEffect(() => {
         fetchTimesheets();
@@ -59,18 +57,16 @@ export default function ProjectTimesheetPage({ params }: { params: { id: string 
         }
     };
 
-    useEffect(() => {
-        if (!socket) return;
-        socket.on('TASK_UPDATED', (data: any) => {
+    // Shared socket: subscribe with a named handler via the hook so cleanup
+    // never wipes TASK_UPDATED listeners registered by other mounted screens.
+    useProjectEvents(params.id, {
+        TASK_UPDATED: (data: any) => {
             // Refresh if update is in this project
             if (data.projectId === params.id) {
                 fetchTimesheets();
             }
-        });
-        return () => {
-            socket.off('TASK_UPDATED');
-        };
-    }, [socket, params.id]);
+        },
+    });
 
     const fetchTimesheets = async () => {
         try {

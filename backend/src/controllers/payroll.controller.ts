@@ -2,7 +2,8 @@ import { Response } from 'express';
 import prisma from '../prisma/client';
 import { AuthRequest } from '../middleware/auth';
 import { PDFService } from '../services/pdf.service';
-import { ensureAccount, createJournalEntry } from '../services/accounting.service';
+import { createJournalEntry } from '../services/accounting.service';
+import { getPostingAccount, POSTING_ROLES } from '../services/posting-account.service';
 import { PermissionService } from '../services/permission.service';
 import { PayrollService } from '../services/payroll.service';
 import { ComplianceService } from '../services/compliance.service';
@@ -386,6 +387,11 @@ export const processPayroll = async (req: AuthRequest, res: Response) => {
         if (!countryId) {
             countryId = (await prisma.country.findFirst({ where: { code: 'IN' } }))?.id ?? null;
         }
+        // MC-1: ptState sirf IN ke liye pass hota hai; baaki countries me undefined.
+        const country = countryId
+            ? await prisma.country.findUnique({ where: { id: countryId }, select: { code: true } })
+            : null;
+        const countryCode = (country?.code || 'IN').toUpperCase();
         const activeRules = countryId ? await StatutoryRuleService.getActiveRules(countryId, companyId) : [];
         const activeRuleCodes = new Set(activeRules.map(r => r.code.toUpperCase()));
         const statutoryConfig = await PayrollService.getStatutoryConfig(companyId);
@@ -464,7 +470,8 @@ export const processPayroll = async (req: AuthRequest, res: Response) => {
 
             // --- Statutory Calculations ---
             const basicAmount = (Object.entries(earningsBreakdown).find(([name]) => PayrollService.isBasic(name))?.[1] as number) || 0;
-            const statutory = await PayrollService.calculateStatutoryDeductions(req.user!.companyId, basicAmount, grossEarned, emp.ptState || 'Maharashtra', Number(month), Number(year), { config: statutoryConfig, activeRules, countryId });
+            const ptState = countryCode === 'IN' ? (emp.ptState || 'Maharashtra') : undefined;
+            const statutory = await PayrollService.calculateStatutoryDeductions(req.user!.companyId, basicAmount, grossEarned, ptState, Number(month), Number(year), { config: statutoryConfig, activeRules, countryId });
 
             // Integrate dynamic statutory rules from rule engine (PF, ESI, PT, Social Security, Medicare, FICA, CPF, etc.)
             if (statutory.breakdown) {
@@ -482,7 +489,7 @@ export const processPayroll = async (req: AuthRequest, res: Response) => {
             }
 
             // Integrate TDS (Advanced Tax)
-            const tdsAmount = await PayrollService.calculateTDS(emp.id, req.user!.companyId, grossEarned, Number(month), Number(year), { config: statutoryConfig, declaration: declarationByEmployee.get(emp.id) ?? null });
+            const tdsAmount = await PayrollService.calculateTDS(emp.id, req.user!.companyId, grossEarned, Number(month), Number(year), { config: statutoryConfig, declaration: declarationByEmployee.get(emp.id) ?? null, countryId, countryCode });
             if (tdsAmount > 0) {
                 const tdsLabel = structure.components.find(c => PayrollService.isTDS(c.component.name))?.component.name || 'TDS';
                 deductionsBreakdown[tdsLabel] = tdsAmount;
@@ -626,18 +633,12 @@ export const disbursePayroll = async (req: AuthRequest, res: Response) => {
 
         const totalNetSalary = payrolls.reduce((sum, p) => sum + Number(p.netSalary), 0);
 
-        // Fetch Accounts
-        const statutoryConfig = await prisma.statutoryConfig.findUnique({ where: { companyId } });
-        const { ensureAccount, createJournalEntry } = await import('../services/accounting.service');
-        
-        const salaryPayableAcct = statutoryConfig?.salaryPayableAccountId
-            ? await prisma.ledgerAccount.findUnique({ where: { id: statutoryConfig.salaryPayableAccountId } })
-            || await ensureAccount(companyId, '2100', 'Salaries Payable', 'liability')
-            : await ensureAccount(companyId, '2100', 'Salaries Payable', 'liability');
+        // Fetch Accounts (MC-2 role mapping)
+        const salaryPayableAcct = await getPostingAccount(companyId, POSTING_ROLES.SALARY_PAYABLE);
 
-        const bankAcc = bankAccountId 
+        const bankAcc = bankAccountId
             ? await prisma.ledgerAccount.findUnique({ where: { id: bankAccountId } })
-            : await ensureAccount(companyId, '1001', 'Bank Account', 'asset');
+            : await getPostingAccount(companyId, POSTING_ROLES.BANK);
 
         // Create Disbursement Journal Entry
         const entry = await createJournalEntry(
@@ -768,29 +769,14 @@ export const approvePayroll = async (req: AuthRequest, res: Response) => {
         if (!payroll) return res.status(404).json({ error: 'Payroll not found' });
         if (payroll.status !== 'processed') return res.status(400).json({ error: 'Payroll must be in processed status to approve' });
 
-        // 2. Accounts: bulk posting path (payroll-accounting.service) jaisa hi codes/mappings
-        const statutoryConfig = await prisma.statutoryConfig.findUnique({ where: { companyId } });
-        const salaryExpenseAcct = await ensureAccount(companyId, '5000', 'Salary Expense', 'expense');
-        const salaryPayableAcct = statutoryConfig?.salaryPayableAccountId
-            ? await prisma.ledgerAccount.findUnique({ where: { id: statutoryConfig.salaryPayableAccountId } })
-            || await ensureAccount(companyId, '2100', 'Salaries Payable', 'liability')
-            : await ensureAccount(companyId, '2100', 'Salaries Payable', 'liability');
-        const pfPayableAcct = statutoryConfig?.pfPayableAccountId
-            ? await prisma.ledgerAccount.findUnique({ where: { id: statutoryConfig.pfPayableAccountId } })
-            || await ensureAccount(companyId, '2400', 'PF Payable', 'liability')
-            : await ensureAccount(companyId, '2400', 'PF Payable', 'liability');
-        const esiPayableAcct = await ensureAccount(companyId, '2410', 'ESI Payable', 'liability');
-        const ptPayableAcct = statutoryConfig?.ptPayableAccountId
-            ? await prisma.ledgerAccount.findUnique({ where: { id: statutoryConfig.ptPayableAccountId } })
-            || await ensureAccount(companyId, '2420', 'Professional Tax Payable', 'liability')
-            : await ensureAccount(companyId, '2420', 'Professional Tax Payable', 'liability');
-        const tdsPayableAcct = statutoryConfig?.tdsPayableAccountId
-            ? await prisma.ledgerAccount.findUnique({ where: { id: statutoryConfig.tdsPayableAccountId } })
-            || await ensureAccount(companyId, '2300', 'TDS Payable', 'liability')
-            : await ensureAccount(companyId, '2300', 'TDS Payable', 'liability');
-        // F11: employer statutory expense (5010; na bane to 5000 fallback)
-        const employerExpenseAcct = await ensureAccount(companyId, '5010', 'Employer Statutory Expense', 'expense')
-            .catch(() => ensureAccount(companyId, '5000', 'Salary Expense', 'expense'));
+        // 2. Accounts: MC-2 role mapping (hardcoded codes nahi)
+        const salaryExpenseAcct = await getPostingAccount(companyId, POSTING_ROLES.SALARY_EXPENSE);
+        const salaryPayableAcct = await getPostingAccount(companyId, POSTING_ROLES.SALARY_PAYABLE);
+        const pfPayableAcct = await getPostingAccount(companyId, POSTING_ROLES.PF_PAYABLE);
+        const esiPayableAcct = await getPostingAccount(companyId, POSTING_ROLES.ESI_PAYABLE);
+        const ptPayableAcct = await getPostingAccount(companyId, POSTING_ROLES.PT_PAYABLE);
+        const tdsPayableAcct = await getPostingAccount(companyId, POSTING_ROLES.TDS_PAYABLE);
+        const employerExpenseAcct = await getPostingAccount(companyId, POSTING_ROLES.EMPLOYER_STATUTORY_EXPENSE);
 
         // 3. Journal lines: bulk builder jaisa. Cents arithmetic se Dr == Cr hamesha guaranteed.
         const salaryComponentRows = await prisma.salaryComponent.findMany({
@@ -1261,24 +1247,48 @@ export const previewTemplateStructure = async (req: AuthRequest, res: Response) 
 };
 
 export const exportCompliance = async (req: AuthRequest, res: Response) => {
-    try {
-        const { month, year, type } = req.query;
-        const companyId = req.user!.companyId;
+    const { month, year, type } = req.query;
+    const companyId = req.user!.companyId;
+    const queryCountry = typeof req.query.country === 'string' && req.query.country.trim()
+        ? req.query.country.trim().toUpperCase()
+        : undefined;
+    let countryCode = queryCountry;
 
-        if (type === 'epfo') {
-            const data = await ComplianceService.generateEPFO_ECR(Number(month), Number(year), companyId);
-            res.setHeader('Content-Type', 'text/plain');
-            res.setHeader('Content-Disposition', `attachment; filename=EPF_ECR_${month}_${year}.txt`);
-            return res.send(data);
-        } else if (type === 'esic') {
-            const data = await ComplianceService.generateESIC_Return(Number(month), Number(year), companyId);
-            res.setHeader('Content-Type', 'text/csv');
-            res.setHeader('Content-Disposition', `attachment; filename=ESI_Return_${month}_${year}.csv`);
-            return res.send(data);
+    try {
+        const monthNum = Number(month);
+        const yearNum = Number(year);
+
+        if (typeof type !== 'string' || !type
+            || !Number.isInteger(monthNum) || monthNum < 1 || monthNum > 12
+            || !Number.isInteger(yearNum) || yearNum < 2000 || yearNum > 2100) {
+            return res.status(400).json({ error: 'Invalid compliance export parameters' });
         }
 
-        res.status(400).json({ error: 'Invalid compliance type' });
-    } catch (error) {
+        const companyCountry = await ComplianceService.getCompanyCountryCode(companyId);
+        countryCode = queryCountry || companyCountry;
+
+        // Export company ki apni payroll data se banta hai; dusre country ka file
+        // bina jhooth bolay nahi bana sakte, isliye override mismatch par 501.
+        if (queryCountry && queryCountry !== companyCountry) {
+            return res.status(501).json({
+                error: `Compliance export '${type}' is not supported for your country`,
+                supported: ComplianceService.supportedTypes(queryCountry),
+            });
+        }
+
+        const file = await ComplianceService.exportCompliance(type, monthNum, yearNum, companyId);
+        res.setHeader('Content-Type', file.contentType);
+        res.setHeader('Content-Disposition', `attachment; filename=${file.fileName}`);
+        return res.send(file.content);
+    } catch (error: any) {
+        const message = typeof error?.message === 'string' ? error.message : 'Export failed';
+        if (message.includes('not supported for your country') || message.includes('Phase later')) {
+            return res.status(501).json({
+                error: message,
+                supported: ComplianceService.supportedTypes(countryCode),
+            });
+        }
+        console.error('Compliance export error:', error);
         res.status(500).json({ error: 'Export failed' });
     }
 };

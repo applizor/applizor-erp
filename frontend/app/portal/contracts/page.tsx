@@ -7,6 +7,7 @@ import PageHeader from '@/components/ui/PageHeader';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { FileSignature, Download, Eye, CheckCircle, Clock, FileText, Search } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
+import { formatDate } from '@/lib/format';
 
 export default function PortalContracts() {
     const [contracts, setContracts] = useState<any[]>([]);
@@ -138,7 +139,7 @@ export default function PortalContracts() {
                                                     {contract.title}
                                                 </h3>
                                                 <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider mt-0.5">
-                                                    Created {new Date(contract.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
+                                                    Created {formatDate(contract.createdAt)}
                                                 </p>
                                             </div>
                                         </div>
@@ -148,7 +149,7 @@ export default function PortalContracts() {
 
                                             {contract.signedAt && (
                                                 <span className="text-[10px] text-slate-500 font-bold">
-                                                    Signed on {new Date(contract.signedAt).toLocaleDateString()}
+                                                    Signed on {formatDate(contract.signedAt)}
                                                 </span>
                                             )}
                                         </div>

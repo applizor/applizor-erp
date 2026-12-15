@@ -19,11 +19,25 @@ import {
     getStorageConfig,
     saveStorageConfig,
     testStorageConfig,
-    getPlanFeatures
+    getPlanFeatures,
+    getIntegrations,
+    getMicrosoftGraphConnectUrl,
+    handleMicrosoftGraphCallback,
+    disconnectMicrosoftGraph,
+    getSlackConnectUrl,
+    handleSlackCallback,
+    disconnectSlack
 } from '../controllers/settings.controller';
 import { requireFeature } from '../middleware/enforcePlanLimit';
 
 const router = express.Router();
+
+// Public: Microsoft redirects the browser here (no bearer token). The signed
+// OAuth state ties the callback to the right company.
+router.get('/integrations/microsoft/callback', handleMicrosoftGraphCallback);
+
+// Public: Slack redirects the browser here (no bearer token). Same signed state pattern.
+router.get('/integrations/slack/callback', handleSlackCallback);
 
 router.use(authenticate);
 
@@ -61,5 +75,14 @@ router.get('/plan-features', checkPermission('Company', 'read'), getPlanFeatures
 router.get('/storage', checkPermission('Company', 'read'), getStorageConfig);
 router.post('/storage', checkPermission('Company', 'update'), saveStorageConfig);
 router.post('/storage/test', checkPermission('Company', 'update'), testStorageConfig);
+
+// Integrations (Microsoft 365 Graph connect/disconnect, status)
+router.get('/integrations', checkPermission('Company', 'read'), getIntegrations);
+router.get('/integrations/microsoft/connect', checkPermission('Company', 'update'), getMicrosoftGraphConnectUrl);
+router.delete('/integrations/microsoft', checkPermission('Company', 'update'), disconnectMicrosoftGraph);
+
+// Slack OAuth install (tenant app from ssoConfig.slack or env)
+router.get('/integrations/slack/connect', checkPermission('Company', 'update'), getSlackConnectUrl);
+router.delete('/integrations/slack', checkPermission('Company', 'update'), disconnectSlack);
 
 export default router;

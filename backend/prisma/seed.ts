@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import { seedDefaultPostingMappings } from '../src/services/posting-account.service';
 
 const prisma = new PrismaClient();
 
@@ -130,21 +131,21 @@ const INDIAN_COA = {
   name: 'Indian GAAP (Schedule III)',
   version: '1.0',
   entries: [
-    { code: '1000', name: 'Cash in Hand', type: 'asset' },
-    { code: '1001', name: 'Bank Account', type: 'asset' },
-    { code: '1200', name: 'Sundry Debtors', type: 'asset' },
-    { code: '2000', name: 'Sundry Creditors', type: 'liability' },
+    { code: '1000', name: 'Cash in Hand', type: 'asset', role: 'cash' },
+    { code: '1001', name: 'Bank Account', type: 'asset', role: 'bank' },
+    { code: '1200', name: 'Sundry Debtors', type: 'asset', role: 'debtor' },
+    { code: '2000', name: 'Sundry Creditors', type: 'liability', role: 'creditor' },
     { code: '2100', name: 'Capital Account', type: 'equity' },
-    { code: '2300', name: 'TDS Payable', type: 'liability' },
-    { code: '2400', name: 'PF Payable', type: 'liability' },
-    { code: '2410', name: 'ESI Payable', type: 'liability' },
-    { code: '2420', name: 'Professional Tax Payable', type: 'liability' },
-    { code: '2430', name: 'Net Salary Payable', type: 'liability' },
-    { code: '4000', name: 'Sales Revenue', type: 'income' },
-    { code: '5000', name: 'Salary Expenses', type: 'expense' },
+    { code: '2300', name: 'TDS Payable', type: 'liability', role: 'tds_payable' },
+    { code: '2400', name: 'PF Payable', type: 'liability', role: 'pf_payable' },
+    { code: '2410', name: 'ESI Payable', type: 'liability', role: 'esi_payable' },
+    { code: '2420', name: 'Professional Tax Payable', type: 'liability', role: 'pt_payable' },
+    { code: '2430', name: 'Net Salary Payable', type: 'liability', role: 'salary_payable' },
+    { code: '4000', name: 'Sales Revenue', type: 'income', role: 'sales' },
+    { code: '5000', name: 'Salary Expenses', type: 'expense', role: 'salary_expense' },
     { code: '5100', name: 'Rent Expenses', type: 'expense' },
     { code: '5200', name: 'Office Expenses', type: 'expense' },
-    { code: '5400', name: 'PF Employer Contribution', type: 'expense' },
+    { code: '5400', name: 'PF Employer Contribution', type: 'expense', role: 'employer_statutory_expense' },
     { code: '5500', name: 'ESI Employer Contribution', type: 'expense' },
   ],
 };
@@ -189,6 +190,10 @@ async function seedStatutoryRules() {
       employeeRate: 12,
       employerRate: 12,
       wageCeiling: 15000,
+      // MC-1: PF basic par, monthly (statutory ceiling ke saath).
+      wageBaseType: 'basic',
+      period: 'monthly',
+      slabMode: 'flat',
       effectiveFrom: new Date('2024-04-01'),
     },
     {
@@ -435,6 +440,10 @@ async function main() {
       }
     });
     console.log(`✓ Configured Statutory Config for ${company.name}`);
+
+    // MC-2: COA template roles + legacy code heuristic se posting account mappings
+    await seedDefaultPostingMappings(company.id, prisma);
+    console.log(`✓ Seeded Posting Account Mappings for ${company.name}`);
 
     // Seed default Salary Components
     const defaultComponents = [

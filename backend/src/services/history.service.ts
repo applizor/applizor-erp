@@ -8,14 +8,16 @@ export class HistoryService {
      * @param oldTask Previous task state (must include status, priority, assigneeId, etc.)
      * @param newTask New task data
      * @param actorId User ID or Client ID acting
-     * @param actorType 'user' | 'client'
+     * @param actorType 'user' | 'client' | 'client_member'
+     * @param memberId ClientTeamMember id (only for actorType 'client_member')
      */
     static async recordTaskChanges(
         taskId: string,
         oldTask: any,
         newTask: any,
         actorId: string,
-        actorType: 'user' | 'client'
+        actorType: 'user' | 'client' | 'client_member',
+        memberId?: string
     ) {
         if (!oldTask) return;
 
@@ -53,12 +55,14 @@ export class HistoryService {
         // Batch create history
         const userId = actorType === 'user' ? actorId : null;
         const clientId = actorType === 'client' ? actorId : null;
+        const clientMemberId = actorType === 'client_member' ? memberId ?? null : null;
 
         await prisma.taskHistory.createMany({
             data: changes.map(change => ({
                 taskId,
                 userId,
                 clientId,
+                clientMemberId,
                 field: change.field,
                 oldValue: change.oldValue,
                 newValue: change.newValue

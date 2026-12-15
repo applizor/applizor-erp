@@ -22,9 +22,11 @@ const MOVE_OPTIONS = COLUMNS.map(({ id, title }) => ({ value: id, label: title }
 interface PortalTaskBoardProps {
     tasks: any[];
     onTaskClick: (task: any) => void;
+    /** Portal Team role flag (canManageTasks). False par drag/move controls hide hote hain. */
+    canManage?: boolean;
 }
 
-export default function PortalTaskBoard({ tasks: initialTasks, onTaskClick }: PortalTaskBoardProps) {
+export default function PortalTaskBoard({ tasks: initialTasks, onTaskClick, canManage = true }: PortalTaskBoardProps) {
     const { theme } = useTheme();
     const isGlass = theme !== 'default';
     const [tasks, setTasks] = useState<any[]>(initialTasks);
@@ -82,11 +84,12 @@ export default function PortalTaskBoard({ tasks: initialTasks, onTaskClick }: Po
 
     const onDragEnd = useCallback(async (result: DropResult) => {
         const { source, destination, draggableId } = result;
+        if (!canManage) return;
         if (!destination) return;
         if (source.droppableId === destination.droppableId && source.index === destination.index) return;
 
         await moveTask(draggableId, destination.droppableId, destination.index);
-    }, [moveTask]);
+    }, [moveTask, canManage]);
 
     // Keyboard alternative to dragging: no drop index from a select, so append to the
     // end of the destination column (same position math, same endpoint/payload).
@@ -109,6 +112,77 @@ export default function PortalTaskBoard({ tasks: initialTasks, onTaskClick }: Po
         }));
         return groups;
     }, [tasks]);
+
+    // Shared card body: rendered inside the normal Draggable and inside the
+    // drag preview clone, so the clone can never drift from the real card.
+    const renderCardContent = (task: any, columnId: string, isClone = false) => (
+        <>
+            <div className="flex justify-between items-start mb-2">
+                <div className="flex gap-1.5 flex-wrap">
+                    {task.type === 'bug' && (
+                        <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-600 text-[9px] font-black uppercase tracking-wider border border-rose-100">
+                            BUG
+                        </span>
+                    )}
+                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider border ${priorityBadgeClass(task.priority)}`}>
+                        {task.priority}
+                    </span>
+                </div>
+            </div>
+
+            <h4 className="text-xs font-bold text-slate-800 leading-relaxed mb-3 line-clamp-2">
+                {task.title}
+            </h4>
+
+            {/* Keyboard alternative to drag-and-drop: move this task to another column */}
+            {canManage && !isClone && (
+                <div className="mb-2">
+                    <KanbanMoveSelect
+                        label={`Move "${task.title}" to another stage`}
+                        value={columnId}
+                        options={MOVE_OPTIONS}
+                        onChange={(nextStatus) => handleMoveTask(task.id, nextStatus)}
+                    />
+                </div>
+            )}
+
+            <div className="flex items-center justify-between pt-2.5 border-t border-slate-50 mt-2 gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-[9px] font-mono text-slate-400 shrink-0">
+                        #{String(task.id).split('-')[0].toUpperCase()}
+                    </span>
+                    {task.updatedAt && (
+                        <div
+                            className="flex items-center gap-1 text-[9px] font-semibold text-slate-400 truncate"
+                            title={`Updated ${formatTaskDateFull(task.updatedAt)}`}
+                        >
+                            <Clock size={10} className="shrink-0" />
+                            <span className="truncate">{formatTaskDateTime(task.updatedAt)}</span>
+                        </div>
+                    )}
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                    {(task._count?.comments > 0 || task.comments?.length > 0) && (
+                        <div className="flex items-center gap-1 text-[9px] font-bold text-slate-400">
+                            <MessageSquare size={10} />
+                            <span>{task._count?.comments || task.comments?.length}</span>
+                        </div>
+                    )}
+
+                    {task.assignee ? (
+                        <div className="w-5 h-5 rounded-full bg-primary-100 text-primary-700 border border-primary-200 flex items-center justify-center text-[8px] font-black uppercase shadow-sm" title={`Assigned to ${task.assignee.firstName}`}>
+                            {task.assignee.firstName[0]}
+                        </div>
+                    ) : (
+                        <div className="w-5 h-5 rounded-full bg-slate-100 text-slate-300 border border-slate-200 flex items-center justify-center">
+                            <UserIcon size={10} />
+                        </div>
+                    )}
+                </div>
+            </div>
+        </>
+    );
 
     return (
         <DragDropContext
@@ -134,7 +208,28 @@ export default function PortalTaskBoard({ tasks: initialTasks, onTaskClick }: Po
                                 </span>
                             </div>
 
-                            <StrictModeDroppable droppableId={col.id}>
+                            <StrictModeDroppable
+                                droppableId={col.id}
+                                // Custom drag preview: without renderClone the browser drag
+                                // image is offset from the pointer (mobile especially).
+                                renderClone={(provided, snapshot, rubric) => {
+                                    const task = groupedTasks[rubric.source.droppableId]?.[rubric.source.index];
+                                    if (!task) return null;
+                                    return (
+                                        <div
+                                            ref={provided.innerRef}
+                                            {...provided.draggableProps}
+                                            {...provided.dragHandleProps}
+                                            className={[
+                                                'group bg-white p-3.5 rounded-lg border border-slate-200 shadow-xl ring-2 ring-primary-500/25 z-50 opacity-95 cursor-grabbing select-none relative overflow-hidden',
+                                                isGlass ? 'kanban-card is-dragging' : '',
+                                            ].join(' ')}
+                                        >
+                                            {renderCardContent(task, rubric.source.droppableId, true)}
+                                        </div>
+                                    );
+                                }}
+                            >
                                 {(provided, snapshot) => (
                                     <div
                                         ref={provided.innerRef}
@@ -153,7 +248,7 @@ export default function PortalTaskBoard({ tasks: initialTasks, onTaskClick }: Po
                                         )}
 
                                         {colTasks.map((task, index) => (
-                                            <Draggable key={task.id} draggableId={task.id} index={index}>
+                                            <Draggable key={task.id} draggableId={task.id} index={index} isDragDisabled={!canManage}>
                                                 {(provided, snapshot) => (
                                                     <div
                                                         ref={provided.innerRef}
@@ -175,68 +270,7 @@ export default function PortalTaskBoard({ tasks: initialTasks, onTaskClick }: Po
                                                             isGlass ? 'kanban-card' : '',
                                                         ].join(' ')}
                                                     >
-                                                        <div className="flex justify-between items-start mb-2">
-                                                            <div className="flex gap-1.5 flex-wrap">
-                                                                {task.type === 'bug' && (
-                                                                    <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-600 text-[9px] font-black uppercase tracking-wider border border-rose-100">
-                                                                        BUG
-                                                                    </span>
-                                                                )}
-                                                                <span className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider border ${priorityBadgeClass(task.priority)}`}>
-                                                                    {task.priority}
-                                                                </span>
-                                                            </div>
-                                                        </div>
-
-                                                        <h4 className="text-xs font-bold text-slate-800 leading-relaxed mb-3 line-clamp-2">
-                                                            {task.title}
-                                                        </h4>
-
-                                                        {/* Keyboard alternative to drag-and-drop: move this task to another column */}
-                                                        <div className="mb-2">
-                                                            <KanbanMoveSelect
-                                                                label={`Move "${task.title}" to another stage`}
-                                                                value={col.id}
-                                                                options={MOVE_OPTIONS}
-                                                                onChange={(nextStatus) => handleMoveTask(task.id, nextStatus)}
-                                                            />
-                                                        </div>
-
-                                                        <div className="flex items-center justify-between pt-2.5 border-t border-slate-50 mt-2 gap-2">
-                                                            <div className="flex items-center gap-2 min-w-0">
-                                                                <span className="text-[9px] font-mono text-slate-400 shrink-0">
-                                                                    #{String(task.id).split('-')[0].toUpperCase()}
-                                                                </span>
-                                                                {task.updatedAt && (
-                                                                    <div
-                                                                        className="flex items-center gap-1 text-[9px] font-semibold text-slate-400 truncate"
-                                                                        title={`Updated ${formatTaskDateFull(task.updatedAt)}`}
-                                                                    >
-                                                                        <Clock size={10} className="shrink-0" />
-                                                                        <span className="truncate">{formatTaskDateTime(task.updatedAt)}</span>
-                                                                    </div>
-                                                                )}
-                                                            </div>
-
-                                                            <div className="flex items-center gap-2 shrink-0">
-                                                                {(task._count?.comments > 0 || task.comments?.length > 0) && (
-                                                                    <div className="flex items-center gap-1 text-[9px] font-bold text-slate-400">
-                                                                        <MessageSquare size={10} />
-                                                                        <span>{task._count?.comments || task.comments?.length}</span>
-                                                                    </div>
-                                                                )}
-
-                                                                {task.assignee ? (
-                                                                    <div className="w-5 h-5 rounded-full bg-primary-100 text-primary-700 border border-primary-200 flex items-center justify-center text-[8px] font-black uppercase shadow-sm" title={`Assigned to ${task.assignee.firstName}`}>
-                                                                        {task.assignee.firstName[0]}
-                                                                    </div>
-                                                                ) : (
-                                                                    <div className="w-5 h-5 rounded-full bg-slate-100 text-slate-300 border border-slate-200 flex items-center justify-center">
-                                                                        <UserIcon size={10} />
-                                                                    </div>
-                                                                )}
-                                                            </div>
-                                                        </div>
+                                                        {renderCardContent(task, col.id)}
                                                     </div>
                                                 )}
                                             </Draggable>

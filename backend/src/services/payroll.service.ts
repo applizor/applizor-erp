@@ -137,7 +137,7 @@ export class PayrollService {
         companyId: string,
         basic: number,
         gross: number,
-        ptState: string = 'Maharashtra',
+        ptState?: string,
         month?: number,
         year?: number,
         preloaded?: { config?: any; activeRules?: any[]; countryId?: string | null }
@@ -370,7 +370,9 @@ export class PayrollService {
         };
     }
     /**
-     * Calculate monthly TDS based on annual projections and investment declarations
+     * Calculate monthly TDS based on annual projections and investment declarations.
+     * MC-1: country-aware skeleton - IN apna corrected slab calculation chalata hai,
+     * non-IN countries seeded income-tax rules se marginal annual tax evaluate karte hain.
      */
     static async calculateTDS(
         employeeId: string,
@@ -378,12 +380,48 @@ export class PayrollService {
         monthlyGross: number,
         month: number,
         year: number,
-        preloaded?: { config?: any; declaration?: any }
+        preloaded?: { config?: any; declaration?: any; countryId?: string | null; countryCode?: string | null }
     ) {
         // F15: preloaded config/declaration ho to dobara DB nahi padhta.
         const config = preloaded?.config !== undefined ? preloaded.config : await this.getStatutoryConfig(companyId);
         if (config && config.tdsEnabled === false) return 0;
 
+        // MC-1: country pehle resolve karo (Company.countryId -> Country.code); na mile to IN.
+        const country = preloaded?.countryCode
+            ? { id: preloaded.countryId ?? null, code: String(preloaded.countryCode).toUpperCase() }
+            : await this.resolveCompanyCountry(companyId);
+
+        if (country.code === 'IN') {
+            return this.calculateIndiaTDS(employeeId, companyId, monthlyGross, month, year, preloaded);
+        }
+        return this.calculateRuleBasedIncomeTax(employeeId, companyId, monthlyGross, month, year, country.id);
+    }
+
+    /**
+     * Company ka country resolve karo. Country assign na ho to IN default (existing behaviour).
+     */
+    private static async resolveCompanyCountry(companyId: string): Promise<{ id: string | null; code: string }> {
+        const countryId = await StatutoryRuleService.getCountryForCompany(companyId);
+        if (!countryId) return { id: null, code: 'IN' };
+        const country = await prisma.country.findUnique({
+            where: { id: countryId },
+            select: { code: true },
+        });
+        return { id: countryId, code: (country?.code || 'IN').toUpperCase() };
+    }
+
+    /**
+     * India TDS (existing, corrected slabs): FY 2025-26 slabs, regime-wise standard deduction,
+     * 87A rebate, marginal relief, surcharge, 4% cess, YTD-adjusted monthly split.
+     */
+    private static async calculateIndiaTDS(
+        employeeId: string,
+        companyId: string,
+        monthlyGross: number,
+        month: number,
+        year: number,
+        preloaded?: { declaration?: any }
+    ) {
         // 1. Financial Year (Apr-Mar) pehle determine karo, phir sirf current FY ki
         // approved declaration padho (purani FY ki declaration hamesha ke liye lagu na ho).
         const fyYear = month <= 3 ? year - 1 : year;
@@ -456,6 +494,70 @@ export class PayrollService {
         annualTax = Math.floor(annualTax * 1.04);
 
         // 8. Fetch YTD already deducted TDS
+        const alreadyDeducted = await this.getYtdTds(employeeId, year, month);
+
+        // 8. Calculate remaining months (inclusive)
+        const remainingMonths = 12 - month + 1;
+        if (remainingMonths <= 0) return 0;
+
+        // 9. Monthly TDS = (TotalTax - AlreadyDeducted) / RemainingMonths
+        const monthlyTDS = Math.max(0, Math.floor((annualTax - alreadyDeducted) / remainingMonths));
+
+        return monthlyTDS;
+    }
+
+    /**
+     * Non-IN income tax: seeded income-tax rules (federal_tax/paye/income_tax/state_tax)
+     * ko annual gross par marginal evaluate karo (standard deduction seed ke 0% band se),
+     * phir monthly /12 - YTD same logic jo IN me hai.
+     */
+    private static async calculateRuleBasedIncomeTax(
+        employeeId: string,
+        companyId: string,
+        monthlyGross: number,
+        month: number,
+        year: number,
+        countryId: string | null,
+    ): Promise<number> {
+        // Indian TDS kisi aur country par mat chalao: country ke tax rules hi base hain.
+        if (!countryId) return 0;
+
+        const rules = await StatutoryRuleService.getActiveRules(countryId, companyId);
+        const incomeTaxCodes = ['federal_tax', 'paye', 'income_tax', 'state_tax'];
+        const taxRules = rules.filter((r: any) => incomeTaxCodes.includes(String(r.code || '').toLowerCase()));
+        if (taxRules.length === 0) return 0;
+
+        // Annual space me evaluate: engine ka period adjustment skip (period 'monthly')
+        // kyunki wage yahan already annual hai; income tax hamesha progressive (marginal).
+        const annualGross = monthlyGross * 12;
+        let annualTax = 0;
+        for (const rule of taxRules) {
+            const result = StatutoryRuleService.evaluateRule({
+                code: rule.code,
+                category: rule.category,
+                ruleType: rule.ruleType,
+                employeeRate: rule.employeeRate != null ? Number(rule.employeeRate) : null,
+                employerRate: rule.employerRate != null ? Number(rule.employerRate) : null,
+                wageCeiling: rule.wageCeiling != null ? Number(rule.wageCeiling) : null,
+                slabData: rule.slabData,
+                wageBaseType: rule.wageBaseType ?? 'gross',
+                period: 'monthly',
+                slabMode: 'marginal',
+            }, annualGross, annualGross, { month });
+            annualTax += result.employee;
+        }
+
+        const alreadyDeducted = await this.getYtdTds(employeeId, year, month);
+        const remainingMonths = 12 - month + 1;
+        if (remainingMonths <= 0) return 0;
+
+        return Math.max(0, Math.floor((annualTax - alreadyDeducted) / remainingMonths));
+    }
+
+    /**
+     * YTD already deducted TDS (same logic IN/non-IN dono ke liye).
+     */
+    private static async getYtdTds(employeeId: string, year: number, month: number): Promise<number> {
         const previousPayrolls = await prisma.payroll.findMany({
             where: {
                 employeeId,
@@ -475,15 +577,7 @@ export class PayrollService {
                 }
             }
         }
-
-        // 8. Calculate remaining months (inclusive)
-        const remainingMonths = 12 - month + 1;
-        if (remainingMonths <= 0) return 0;
-
-        // 9. Monthly TDS = (TotalTax - AlreadyDeducted) / RemainingMonths
-        const monthlyTDS = Math.max(0, Math.floor((annualTax - alreadyDeducted) / remainingMonths));
-
-        return monthlyTDS;
+        return alreadyDeducted;
     }
 
     /**

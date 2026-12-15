@@ -4,13 +4,13 @@ import { getProjectById } from '@/controllers/project.controller';
 // Flow-fix batch: project detail unbounded loads → aggregates + bounded recent items.
 jest.mock('@/prisma/client', () => ({
     project: { findFirst: jest.fn(), findMany: jest.fn() },
-    employee: { findFirst: jest.fn() },
-    task: { groupBy: jest.fn(), findMany: jest.fn() },
+    employee: { findFirst: jest.fn(), findMany: jest.fn() },
+    task: { groupBy: jest.fn(), findMany: jest.fn(), aggregate: jest.fn() },
     taskHistory: { findMany: jest.fn() },
     taskComment: { findMany: jest.fn() },
     milestone: { findMany: jest.fn() },
     invoice: { aggregate: jest.fn(), findMany: jest.fn() },
-    timesheet: { aggregate: jest.fn() },
+    timesheet: { aggregate: jest.fn(), groupBy: jest.fn() },
 }));
 jest.mock('@/services/permission.service', () => ({
     PermissionService: { hasBasicPermission: jest.fn().mockReturnValue(true), getPermissionScope: jest.fn() },
@@ -34,12 +34,15 @@ const PROJECT = {
 
 beforeEach(() => {
     jest.clearAllMocks();
+    (prisma.task.aggregate as jest.Mock).mockResolvedValue({ _sum: { estimateHours: 0 } });
     (prisma.project.findFirst as jest.Mock).mockResolvedValue({ ...PROJECT });
     (prisma.employee.findFirst as jest.Mock).mockResolvedValue({ id: 'emp-1' });
+    (prisma.employee.findMany as jest.Mock).mockResolvedValue([]);
     (prisma.invoice.aggregate as jest.Mock).mockResolvedValue({
         _sum: { total: 1000, paidAmount: 400, subtotal: 900, tax: 100 },
     });
     (prisma.timesheet.aggregate as jest.Mock).mockResolvedValue({ _sum: { hours: 12.5 } });
+    (prisma.timesheet.groupBy as jest.Mock).mockResolvedValue([]);
     (prisma.task.groupBy as jest.Mock).mockImplementation(async ({ by }: any) => {
         if (by[0] === 'status') return [{ status: 'done', _count: { id: 2 } }];
         if (by[0] === 'priority') return [{ priority: 'high', _count: { id: 1 } }];
@@ -60,7 +63,9 @@ describe('getProjectById performance', () => {
         const res = mockRes();
         await getProjectById({ params: { id: 'p1' }, user: { id: 'u1', companyId: 'comp-1', roles: [] } } as any, res);
 
-        expect(prisma.invoice.aggregate).toHaveBeenCalledWith(expect.objectContaining({ where: { projectId: 'p1' } }));
+        expect(prisma.invoice.aggregate).toHaveBeenCalledWith(expect.objectContaining({
+            where: { projectId: 'p1', status: { in: ['sent', 'paid', 'partial', 'overdue'] } },
+        }));
         expect(prisma.timesheet.aggregate).toHaveBeenCalledWith(expect.objectContaining({
             where: { projectId: 'p1', status: 'approved' }, _sum: { hours: true },
         }));

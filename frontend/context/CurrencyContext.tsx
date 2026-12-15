@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import api from '@/lib/api';
+import { formatCurrency as formatCurrencyValue } from '@/lib/format';
 
 interface CurrencyContextType {
     currency: string;
@@ -39,17 +40,9 @@ export const CurrencyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     const symbol = currency === 'INR' ? '₹' : '$';
 
-    const formatCurrency = (amount: number | string | null | undefined) => {
-        if (amount === null || amount === undefined || amount === '') return `${symbol}0.00`;
-        const num = Number(amount);
-        if (isNaN(num)) return `${symbol}0.00`;
-
-        return new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en-US', {
-            style: 'currency',
-            currency: currency,
-            minimumFractionDigits: 2
-        }).format(num);
-    };
+    // Delegates to the shared formatter so every surface formats money the same way.
+    const formatCurrency = (amount: number | string | null | undefined) =>
+        formatCurrencyValue(amount, currency);
 
     return (
         <CurrencyContext.Provider value={{ currency, symbol, formatCurrency, refreshCurrency, loading }}>

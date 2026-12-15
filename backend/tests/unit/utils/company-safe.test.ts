@@ -7,6 +7,7 @@ const company = {
     paymentConfig: { razorpayKeySecret: 'y' },
     storageConfig: { awsSecretAccessKey: 'z' },
     ssoConfig: { restrictToDomains: ['acme.com'] },
+    integrationsConfig: { microsoft: { accessToken: 'enc:aa', refreshToken: 'enc:bb' } },
 };
 
 describe('stripCompanySecrets', () => {
@@ -17,6 +18,7 @@ describe('stripCompanySecrets', () => {
         expect((out as any).paymentConfig).toBeUndefined();
         expect((out as any).storageConfig).toBeUndefined();
         expect((out as any).ssoConfig).toBeUndefined();
+        expect((out as any).integrationsConfig).toBeUndefined();
     });
 
     it('original object mutate nahi hota', () => {

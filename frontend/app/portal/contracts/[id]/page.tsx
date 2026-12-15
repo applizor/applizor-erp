@@ -9,6 +9,7 @@ import { FileSignature, Download, CheckCircle, AlertCircle, ArrowLeft } from 'lu
 import { useToast } from '@/hooks/useToast';
 import Link from 'next/link';
 import SignatureCanvas from 'react-signature-canvas';
+import { formatDate, formatDateTime } from '@/lib/format';
 
 export default function ContractDetailPage() {
     const params = useParams();
@@ -125,7 +126,7 @@ export default function ContractDetailPage() {
         <div className="animate-fade-in space-y-6">
             <PageHeader
                 title={contract.title}
-                subtitle={`Created on ${new Date(contract.createdAt).toLocaleDateString()}`}
+                subtitle={`Created on ${formatDate(contract.createdAt)}`}
                 icon={FileSignature}
                 actions={
                     <div className="flex gap-2">
@@ -157,7 +158,7 @@ export default function ContractDetailPage() {
                     <div>
                         <p className="text-sm font-black text-emerald-900">Contract Signed</p>
                         <p className="text-xs text-emerald-700 mt-0.5">
-                            Signed on {new Date(contract.signedAt).toLocaleString()} from IP {contract.signerIp}
+                            Signed on {formatDateTime(contract.signedAt)} from IP {contract.signerIp}
                         </p>
                     </div>
                 </div>

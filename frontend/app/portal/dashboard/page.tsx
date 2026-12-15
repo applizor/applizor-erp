@@ -19,6 +19,7 @@ import {
 import { formatDistanceToNow } from 'date-fns';
 import Link from 'next/link';
 import { useTheme } from '@/context/ThemeContext';
+import { formatCurrency } from '@/lib/format';
 
 export default function PortalDashboard() {
     const { theme } = useTheme();
@@ -87,9 +88,8 @@ export default function PortalDashboard() {
                     <div className="relative">
                         <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Total Outstanding</h3>
                         <div className="flex items-baseline gap-1">
-                            <span className="text-sm font-medium text-slate-500">{stats.currency || 'USD'}</span>
                             <span className="text-2xl font-black text-slate-900 tracking-tight">
-                                {Number(stats.totalDue).toLocaleString()}
+                                {formatCurrency(stats.totalDue, stats.currency || 'USD')}
                             </span>
                         </div>
                         <div className="mt-3 text-[10px] font-bold text-rose-500 flex items-center gap-1">

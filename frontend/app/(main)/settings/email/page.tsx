@@ -5,6 +5,8 @@ import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
+import { MicrosoftLogo } from '@/components/ui/MicrosoftLogo';
+import { PermissionGuard } from '@/components/PermissionGuard';
 import {
   Mail, Send, Loader2, CheckCircle, XCircle, AlertTriangle, RefreshCw, Plus, Trash2,
   MailCheck, MailX, Clock, ChevronLeft, ChevronRight, Search, Eye, EyeOff,
@@ -113,6 +115,7 @@ export default function EmailSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState<string | null>(null); // which dept or 'default'
   const [testResult, setTestResult] = useState<{ success: boolean; message: string; dept: string } | null>(null);
+  const [connectingMicrosoft, setConnectingMicrosoft] = useState(false);
 
   // Config state
   const [defaultConfig, setDefaultConfig] = useState<ProviderConfig>({ ...EMPTY_CONFIG });
@@ -185,6 +188,22 @@ export default function EmailSettingsPage() {
     finally { setTesting(null); }
   };
 
+  // ── Connect Microsoft 365 (OAuth) ──
+  const handleConnectMicrosoft = async () => {
+    try {
+      setConnectingMicrosoft(true);
+      const res = await api.get('/automation/microsoft/auth-url');
+      const authUrl = res.data?.authUrl;
+      if (typeof authUrl !== 'string' || !authUrl) {
+        throw new Error('Microsoft authorization URL missing');
+      }
+      window.location.href = authUrl;
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || 'Failed to start Microsoft 365 connection');
+      setConnectingMicrosoft(false);
+    }
+  };
+
   // ── Load logs ──
   const loadLogs = useCallback(async (page = 1) => {
     try {
@@ -242,6 +261,8 @@ export default function EmailSettingsPage() {
     const p = config.provider;
     const toggleSecret = (key: string) => setShowSecrets(s => ({ ...s, [key]: !s[key] }));
     const isDept = prefix.startsWith('dept-');
+    // The OAuth connection lives on the default config; departments inherit it.
+    const microsoftConnected = Boolean(defaultConfig.microsoftRefreshToken);
 
     return (
       <div className="space-y-4 mt-4">
@@ -298,6 +319,39 @@ export default function EmailSettingsPage() {
         {/* Microsoft Graph fields */}
         {p === 'microsoft' && (
           <div className="space-y-4">
+            {/* OAuth connection status (default config only; depts inherit it) */}
+            {!isDept && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-200 bg-slate-50 px-3 py-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`h-2 w-2 rounded-full ${microsoftConnected ? 'bg-emerald-500' : 'bg-slate-300'}`}
+                    aria-hidden="true"
+                  />
+                  <span className="text-[10px] font-black uppercase tracking-widest text-slate-600">
+                    {microsoftConnected ? 'Microsoft 365 connected' : 'Microsoft 365 not connected'}
+                  </span>
+                  <span className="text-[9px] font-bold uppercase tracking-wide text-slate-500">
+                    {microsoftConnected ? 'Refresh token stored (masked)' : 'OAuth consent required to send email'}
+                  </span>
+                </div>
+                <PermissionGuard module="Company" action="update">
+                  <button
+                    type="button"
+                    onClick={handleConnectMicrosoft}
+                    disabled={connectingMicrosoft}
+                    className="btn-secondary px-3 py-1.5 text-[10px] flex items-center gap-1.5"
+                  >
+                    {connectingMicrosoft ? <Loader2 size={12} className="animate-spin" /> : <MicrosoftLogo className="w-3.5 h-3.5" />}
+                    Connect Microsoft 365
+                  </button>
+                </PermissionGuard>
+              </div>
+            )}
+            {isDept && (
+              <p className="text-[9px] font-bold uppercase tracking-wide text-slate-500">
+                Microsoft 365 OAuth is managed from the default provider above; this department inherits it when credentials are blank.
+              </p>
+            )}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-1">
                 <label className="text-[10px] font-black text-slate-500 uppercase tracking-wide">Tenant ID</label>

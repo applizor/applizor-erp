@@ -6,6 +6,7 @@ import api from '@/lib/api';
 import AlertDialog from '@/components/ui/AlertDialog';
 import { CheckCircle2, FileText, ArrowLeft, Download, Info, ShieldCheck, XCircle } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
+import { formatCurrency, formatDate } from '@/lib/format';
 
 import dynamic from 'next/dynamic';
 
@@ -19,6 +20,8 @@ export default function QuotationDetails({ params }: { params: { id: string } })
     const router = useRouter();
     const toast = useToast();
     const [quotation, setQuotation] = useState<any>(null);
+    // Record currency wins; USD is the backend default for quotations without one.
+    const money = (value: number | string | null | undefined) => formatCurrency(value, quotation?.currency || 'USD');
     const [loading, setLoading] = useState(true);
     const [submitting, setSubmitting] = useState(false);
 
@@ -162,7 +165,7 @@ export default function QuotationDetails({ params }: { params: { id: string } })
                         <CheckCircle2 className="w-5 h-5 mr-3 text-emerald-500" />
                         <div>
                             <p className="font-bold text-sm">Quotation Accepted</p>
-                            <p className="text-xs text-emerald-700 mt-0.5">Accepted on {new Date(quotation.clientAcceptedAt).toLocaleDateString()}</p>
+                            <p className="text-xs text-emerald-700 mt-0.5">Accepted on {formatDate(quotation.clientAcceptedAt)}</p>
                         </div>
                     </div>
                 </div>
@@ -173,7 +176,7 @@ export default function QuotationDetails({ params }: { params: { id: string } })
                     <XCircle className="w-5 h-5 mr-3 text-rose-500" />
                     <div>
                         <p className="font-bold text-sm">Quotation Declined</p>
-                        <p className="text-xs text-rose-700 mt-0.5">Declined on {new Date(quotation.clientRejectedAt).toLocaleDateString()}</p>
+                        <p className="text-xs text-rose-700 mt-0.5">Declined on {formatDate(quotation.clientRejectedAt)}</p>
                     </div>
                 </div>
             )}
@@ -213,12 +216,12 @@ export default function QuotationDetails({ params }: { params: { id: string } })
                                 <h3 className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1.5 leading-none">Dates</h3>
                                 <p className="text-[11px] font-bold text-slate-700">
                                     <span className="text-slate-400 mr-2 uppercase text-[9px]">Date:</span>
-                                    {new Date(quotation.quotationDate).toLocaleDateString()}
+                                    {formatDate(quotation.quotationDate)}
                                 </p>
                                 {quotation.validUntil && (
                                     <p className="text-[11px] font-bold text-slate-700 mt-1">
                                         <span className="text-slate-400 mr-2 uppercase text-[9px]">Valid Until:</span>
-                                        {new Date(quotation.validUntil).toLocaleDateString()}
+                                        {formatDate(quotation.validUntil)}
                                     </p>
                                 )}
                             </div>
@@ -249,7 +252,7 @@ export default function QuotationDetails({ params }: { params: { id: string } })
                                             <td className="px-4 py-4 text-center text-slate-600 font-bold">{Number(item.quantity)}</td>
                                             <td className="px-4 py-4 text-center text-slate-500 font-bold uppercase">{item.unit || '-'}</td>
                                             <td className="px-6 py-4 text-right font-bold text-slate-600">
-                                                {new Intl.NumberFormat(quotation.currency === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency: quotation.currency || 'USD' }).format(Number(item.unitPrice))}
+                                                {money(Number(item.unitPrice))}
                                             </td>
                                             <td className="px-4 py-4 text-center font-black text-rose-500 italic">
                                                 {Number(item.discount) > 0 ? `${Number(item.discount)}%` : '-'}
@@ -268,7 +271,7 @@ export default function QuotationDetails({ params }: { params: { id: string } })
                                                 </div>
                                             </td>
                                             <td className="px-6 py-4 text-right font-black text-slate-900">
-                                                {new Intl.NumberFormat(quotation.currency === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency: quotation.currency || 'USD' }).format(Number(item.quantity) * Number(item.unitPrice) * (1 - Number(item.discount || 0) / 100))}
+                                                {money(Number(item.quantity) * Number(item.unitPrice) * (1 - Number(item.discount || 0) / 100))}
                                             </td>
                                         </tr>
                                     ))}
@@ -282,12 +285,11 @@ export default function QuotationDetails({ params }: { params: { id: string } })
                                 <div className="w-full sm:w-64 space-y-2">
                                     <div className="flex justify-between items-center text-sm">
                                         <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none">Gross Subtotal:</span>
-                                        <span className="text-xs font-black text-slate-900">{new Intl.NumberFormat(quotation.currency === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency: quotation.currency || 'USD' }).format(Number(quotation.subtotal))}</span>
+                                        <span className="text-xs font-black text-slate-900">{money(Number(quotation.subtotal))}</span>
                                     </div>
 
                                     {(() => {
-                                        const formatter = new Intl.NumberFormat(quotation.currency === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency: quotation.currency || 'USD' });
-                                        const itemDiscounts = (quotation.items || []).reduce((acc: number, item: any) => {
+                                                                                const itemDiscounts = (quotation.items || []).reduce((acc: number, item: any) => {
                                             const gross = Number(item.quantity) * Number(item.unitPrice);
                                             return acc + (gross * (Number(item.discount || 0) / 100));
                                         }, 0);
@@ -297,11 +299,11 @@ export default function QuotationDetails({ params }: { params: { id: string } })
                                                 <>
                                                     <div className="flex justify-between items-center text-sm pt-1">
                                                         <span className="text-[9px] font-black text-rose-400 uppercase tracking-widest leading-none">Item Discounts:</span>
-                                                        <span className="text-xs font-black text-rose-600">-{formatter.format(itemDiscounts)}</span>
+                                                        <span className="text-xs font-black text-rose-600">-{money(itemDiscounts)}</span>
                                                     </div>
                                                     <div className="flex justify-between items-center text-sm pt-1 border-t border-dashed border-slate-200 mt-1 pb-1">
                                                         <span className="text-[9px] font-black text-slate-900 uppercase tracking-widest leading-none">Taxable Amount:</span>
-                                                        <span className="text-xs font-black text-slate-900">{formatter.format(Number(quotation.subtotal) - itemDiscounts)}</span>
+                                                        <span className="text-xs font-black text-slate-900">{money(Number(quotation.subtotal) - itemDiscounts)}</span>
                                                     </div>
                                                 </>
                                             );
@@ -333,13 +335,13 @@ export default function QuotationDetails({ params }: { params: { id: string } })
                                             <>
                                                 <div className="flex justify-between items-center text-sm pt-1 border-t border-slate-100">
                                                     <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none">Total Tax:</span>
-                                                    <span className="text-xs font-black text-slate-900">{new Intl.NumberFormat(quotation.currency === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency: quotation.currency || 'USD' }).format(Number(quotation.tax))}</span>
+                                                    <span className="text-xs font-black text-slate-900">{money(Number(quotation.tax))}</span>
                                                 </div>
                                                 {Object.entries(taxBreakdown).map(([key, amount]) => (
                                                     <div key={key} className="flex justify-between items-center text-[10px] pl-3 border-l-2 border-slate-100 ml-1">
                                                         <span className="text-slate-500 font-bold uppercase tracking-tight text-[8px] italic">{key}:</span>
                                                         <span className="font-bold text-slate-600 italic">
-                                                            {new Intl.NumberFormat(quotation.currency === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency: quotation.currency || 'USD' }).format(amount as number)}
+                                                            {money(amount as number)}
                                                         </span>
                                                     </div>
                                                 ))}
@@ -350,13 +352,13 @@ export default function QuotationDetails({ params }: { params: { id: string } })
                                     {Number(quotation.discount) > 0 && (
                                         <div className="flex justify-between items-center text-sm pt-1 border-t border-slate-100">
                                             <span className="text-[9px] font-black text-rose-400 uppercase tracking-widest leading-none">Total Discount:</span>
-                                            <span className="text-xs font-black text-rose-600">-{new Intl.NumberFormat(quotation.currency === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency: quotation.currency || 'USD' }).format(Number(quotation.discount))}</span>
+                                            <span className="text-xs font-black text-rose-600">-{money(Number(quotation.discount))}</span>
                                         </div>
                                     )}
 
                                     <div className="flex justify-between items-center text-base pt-3 border-t-2 border-slate-900">
                                         <span className="text-xs font-black text-slate-900 uppercase tracking-widest">Total:</span>
-                                        <span className="font-black text-emerald-600">{new Intl.NumberFormat(quotation.currency === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency: quotation.currency || 'USD' }).format(Number(quotation.total))}</span>
+                                        <span className="font-black text-emerald-600">{money(Number(quotation.total))}</span>
                                     </div>
                                 </div>
                             </div>

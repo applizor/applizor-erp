@@ -23,6 +23,60 @@ Full audit (`docs/audit/2026-12-12-full-audit-report.md`, 9 parallel subagents) 
 - LMS courses hooks-violation crash fixed, superadmin pages client-gated, project permission matrix manager/lead, notification socket leak + polling fix, 14 dead files deleted, `moment`/`@react-pdf/renderer` removed, calendar date-fns localizer.
 - Single-tunnel support: Next rewrites `/api` + `/uploads` to backend (`API_PROXY_TARGET`), `NEXT_PUBLIC_API_URL` tunnel origin; Socket.IO single-tunnel me nahi (polling fallback).
 
+## 2026-12-15 (Microsoft 365 + Slack) — integrations suite
+
+- **Microsoft SSO login**: signed-state OAuth, per-tenant config (encrypted/masked), domain whitelist, login page button.
+- **Microsoft 365 email**: server-side encrypted refresh token, rotation + single-flight refresh, settings connect flow (no more `.env` token copy).
+- **Graph foundation + Teams**: shared Graph client/token service, Teams channel messages and threaded replies via Graph, Settings → Integrations connect/disconnect.
+- **Outlook Calendar sync**: project task/milestone due dates → calendar events with idempotent event-id mapping.
+- **OneDrive/SharePoint storage**: `s3 | microsoft` storage provider abstraction with Graph upload/download/delete/URL and provider-aware settings/test.
+- **Directory sync**: Microsoft 365 users preview and import into Employees.
+- **Slack**: OAuth install with encrypted bot token, events webhook signature + replay verification, bot-token outbound, frontend Slack card and directory/calendar/storage UI polish.
+
+### Verification
+- Backend Jest: **823 tests / 134 suites PASS** · Backend build: 0 TS errors · Frontend build: PASS · Docs links: PASS.
+
+## 2026-12-14 (Multi-Country) — statutory engine, posting roles, country defaults, compliance framework
+
+- **Statutory engine**: `StatutoryRule.wageBaseType/period/slabMode` (migration), annualized marginal slab evaluation, tax employer share 0, country-aware payroll TDS dispatcher (India path preserved; US/GB rule-based), `ptState` India-only, seed shapes for IN/US/GB/AE/SG.
+- **Posting account roles**: `PostingAccountMapping` + `CoaTemplateEntry.role`, invoice/payment/payroll posting role-resolved (hardcoded account codes removed), COA templates assign roles, backfill + `salary_payable` repoint migration.
+- **Country-driven defaults**: register/onboard derive currency/timezone/locale from country; real `getCompanyTimezone`; report PDFs in company currency/locale.
+- **Compliance framework**: exporter registry (EPFO/ESIC corrected: stored PF, NCP = LOP, non-draft, dedupe, ESIC stats days + ceiling); US/GB/AE/SG country hooks return clear 501 instead of fake data.
+- **Frontend**: country-aware settings/payroll config/report currency/compliance export buttons with confirm-to-apply defaults.
+
+### Verification
+- Backend Jest: **690 tests / 123 suites PASS** · Backend build: 0 TS errors · Frontend build: PASS · Docs links: PASS.
+
+## 2026-12-14 (PM Round 2) — P3 depth + P4 smoothness
+
+- **Backend depth**: task links/dependencies (normalized blocks/blocked_by cycle detection, isBlocked/blockerCount), task estimate hours + logged/remaining rollups, watchers API + comment notifications, SavedView model + API, project soft archive, sprint metrics (velocity/burndown approximate), workload endpoint, CSV import/export (tasks/projects/timesheets), approver notifications on timesheet submit, list caps.
+- **Frontend smoothness**: TaskDrawer with debounced partial autosave, shared TaskBoard (single implementation for project + global boards), Board/List view with server pagination, per-column quick add, expanded bulk edit, global timer bar, ⌘K command palette, Lexical mention picker (backend-compatible mention HTML), shared formatCurrency/formatDate utilities, portal confirm dialogs, glass-theme gaps, portal kanban drag clone.
+- QA-driven fixes: blocked_by inverse cycle + target visibility + link mutation scope (backend), email HTML escaping, timer pause race + ARIA listbox (frontend), bulk-assignee safety, sprint filter reset, autosave flush/stale-response guards, Dialog-based bulk overlay, read-only field gating, PageHeader (frontend).
+
+### Verification
+- Backend Jest: **616 tests / 110 suites PASS** · Backend build: 0 TS errors · Frontend build: PASS · Docs links: PASS.
+
+## 2026-12-14 (Project Management Improvements) — audit se P1/P2 batches
+
+- **Authorization**: timesheet decision scope, project update/delete scope, task relation validation + parent cycle, task-count company filter, portal billing main-client-only, portal project payload DTO, milestone amount masking, project clientId validation.
+- **Socket security**: handshake JWT auth, authorized room joins (company room staff-only), password fingerprint + parent-client checks, internal-comment/milestone-amount/description filtering; FE handshake token + reconnect.
+- **Frontend spine**: shared project socket events hook, single permission source + merged matrix + gated mutating UI, 1000-limit truncation notes, broken AI calls removed, real portfolio metrics, DOMPurify comment rendering.
+- **Connected ERP**: project financials truth (invoice status filter, timesheet cost, masking), search includes projects/tasks/milestones, default assignment notifications (all assignees), portal issue → staff notifications, Slack/Teams fixes + integration token handling, **milestone → invoice billing** (migration `20261214130000_milestone_invoice_link`), client assignee UI, contract↔project UI, financials alignment, milestone billing UI, filter debounce.
+
+### Verification
+- Backend Jest: **552 tests / 100 suites PASS** · Backend build: 0 TS errors · Frontend build: PASS · Docs links: PASS.
+
+## 2026-12-14 (Portal Team) — Client sub-users + project collaboration
+
+- Naye models `ClientTeamMember`, `ProjectClientMember`, `TaskClientAssignee` + comment/history member authorship (migration `20261214120000_client_portal_team`).
+- Portal login ab Client ya member (type claim, legacy tokens compatible); `authenticateClient` actor-aware + company context.
+- Saare portal handlers `accessibleProjectWhere` resolver par; main client sab projects, member sirf assigned.
+- Task collaboration: client assignees (project-validated), member comments/history, role flags (manageTasks/reviewMilestones/uploadDocuments/comment), staff payloads me `clientAssignees`, member task-assign emails.
+- Staff UI (client Team tab, project Client team section) + portal Team page (main client admin), resend invite.
+
+### Verification
+- Backend Jest: **453 tests / 84 suites PASS** · Backend build: 0 TS errors · Frontend build: PASS · Docs links: PASS.
+
 ## 2026-12-12 (Flow-fix) — HRMS + project/task management flows
 
 - **HRMS leave**: approval-time LOP recompute, cross-month/year limits aur balance split, single day-walk helper (preview = actual), sandwich sirf interstitial, half-day validation, roster→shift→offDays precedence, accrual eligibility (DOJ/accrualStartMonth pro-rata), probation canonical seeding + reset on extension; cross-year restore drift fix.

@@ -22,6 +22,18 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
     const { user } = useAuth();
     const [socket, setSocket] = useState<Socket | null>(null);
     const [isConnected, setIsConnected] = useState(false);
+    // Handshake auth token. Staff and the client portal both persist it under 'token'.
+    const [token, setToken] = useState<string | null>(null);
+
+    // localStorage is not reactive: re-read the token whenever the session user
+    // changes (login/logout) or another tab changes it, so the socket effect below
+    // tears down the old connection and reconnects with the fresh token.
+    useEffect(() => {
+        const syncToken = () => setToken(localStorage.getItem('token'));
+        syncToken();
+        window.addEventListener('storage', syncToken);
+        return () => window.removeEventListener('storage', syncToken);
+    }, [user]);
 
     const playPing = () => {
         try {
@@ -45,7 +57,7 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
     const toast = useToast();
 
     useEffect(() => {
-        if (!user) return;
+        if (!user || !token) return;
 
         const socketUrl = getBaseUrl();
         console.log(`[Socket] Connecting to: ${socketUrl}`);
@@ -55,7 +67,9 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
             reconnectionDelay: 1000,
             autoConnect: true,
             transports: ['polling', 'websocket'],
-            path: '/socket.io/'
+            path: '/socket.io/',
+            // Backend verifies this token on the handshake and authorizes room joins.
+            auth: { token },
         });
 
         newSocket.on('connect', () => {
@@ -85,7 +99,7 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
         return () => {
             newSocket.disconnect();
         };
-    }, [user]);
+    }, [user, token]);
 
     return (
         <SocketContext.Provider value={{ socket, isConnected }}>

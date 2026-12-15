@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { accountingApi, LedgerAccount, downloadCsv } from '@/lib/api/accounting';
 import { Building2, Download, ShieldCheck, Wallet, Landmark, RefreshCw, PieChart as PieChartIcon, FileSpreadsheet } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
+import { useCurrency } from '@/context/CurrencyContext';
 import {
     PieChart,
     Pie,
@@ -17,6 +18,7 @@ const COLORS = ['#001C30', '#0ea5e9', '#f59e0b', '#ef4444', '#10b981'];
 
 export default function BalanceSheetPage() {
     const toast = useToast();
+    const { formatCurrency } = useCurrency();
     const [accounts, setAccounts] = useState<LedgerAccount[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [showZeroBalances, setShowZeroBalances] = useState(false);
@@ -161,7 +163,7 @@ export default function BalanceSheetPage() {
                             <div>
                                 <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest">{stat.title}</p>
                                 <h3 className="text-sm font-black text-gray-900">
-                                    {stat.value.toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 })}
+                                    {formatCurrency(stat.value)}
                                 </h3>
                             </div>
                         </div>
@@ -189,7 +191,7 @@ export default function BalanceSheetPage() {
                                         {acc.name}
                                     </a>
                                     <span className="font-mono font-black text-gray-900">
-                                        {Number(acc.balance).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                        {formatCurrency(Number(acc.balance))}
                                     </span>
                                 </div>
                             ))}
@@ -197,7 +199,7 @@ export default function BalanceSheetPage() {
                         <div className="mt-8 pt-4 border-t-2 border-slate-100 flex justify-between items-center">
                             <span className="text-[9px] font-black uppercase text-slate-400">Net Assets</span>
                             <span className="text-sm font-black text-emerald-700 font-mono">
-                                {totalAssets.toLocaleString('en-IN', { style: 'currency', currency: 'INR' })}
+                                {formatCurrency(totalAssets)}
                             </span>
                         </div>
                     </div>
@@ -221,7 +223,7 @@ export default function BalanceSheetPage() {
                                             {acc.name}
                                         </a>
                                         <span className="font-mono font-black text-gray-900">
-                                            {Number(acc.balance).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                            {formatCurrency(Number(acc.balance))}
                                         </span>
                                     </div>
                                 ))}
@@ -254,7 +256,7 @@ export default function BalanceSheetPage() {
                                             </a>
                                         )}
                                         <span className="font-mono font-black text-gray-900">
-                                            {Number(acc.balance).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                            {formatCurrency(Number(acc.balance))}
                                         </span>
                                     </div>
                                 ))}
@@ -265,7 +267,7 @@ export default function BalanceSheetPage() {
                         <div className="pt-4 border-t-2 border-slate-100 flex justify-between items-center">
                             <span className="text-[9px] font-black uppercase text-slate-400">Total Capital & Lias</span>
                             <span className="text-sm font-black text-rose-700 font-mono">
-                                {totalLiabilitiesEquity.toLocaleString('en-IN', { style: 'currency', currency: 'INR' })}
+                                {formatCurrency(totalLiabilitiesEquity)}
                             </span>
                         </div>
                     </div>
@@ -296,7 +298,7 @@ export default function BalanceSheetPage() {
                                     </Pie>
                                     <Tooltip
                                         contentStyle={{ borderRadius: '8px', border: 'none' }}
-                                        formatter={(val: any) => val.toLocaleString('en-IN')}
+                                        formatter={(val: any) => formatCurrency(Number(val))}
                                     />
                                     <Legend
                                         verticalAlign="bottom"

@@ -4,9 +4,20 @@ import { useState, useEffect } from 'react';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { Save, AlertTriangle, Shield, Archive, Trash2, Bell, Briefcase, Calendar, DollarSign, Zap } from 'lucide-react';
+import { Save, AlertTriangle, Shield, Archive, Trash2, Bell, Briefcase, Calendar, CalendarDays, DollarSign, RefreshCw, Zap } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useProjectPermissions } from '@/hooks/useProjectPermissions';
+import { PermissionGuard } from '@/components/PermissionGuard';
+import { MicrosoftLogo } from '@/components/ui/MicrosoftLogo';
+import {
+    PROJECT_PERMISSION_MODULES,
+    PROJECT_ROLES,
+    mergeProjectPermissions,
+    type ProjectPermissionAction,
+    type ProjectPermissionMatrix,
+    type ProjectPermissionModule,
+    type ProjectRole,
+} from '@/lib/project-permissions';
 import AccessDenied from '@/components/AccessDenied';
 
 export default function ProjectSettingsPage({ params }: { params: { id: string } }) {
@@ -19,6 +30,9 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
     const [generalSaving, setGeneralSaving] = useState(false);
     const [integrations, setIntegrations] = useState<any[]>([]);
     const [loadingIntegrations, setLoadingIntegrations] = useState(true);
+    const [calendarSyncing, setCalendarSyncing] = useState(false);
+    const [calendarSyncError, setCalendarSyncError] = useState('');
+    const [calendarSummary, setCalendarSummary] = useState<string>('');
 
     // Form Data for General Config
     const [formData, setFormData] = useState({
@@ -30,33 +44,9 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
         description: ''
     });
 
-    // Default Permissions Matrix Structure
-    const [permissions, setPermissions] = useState<any>({
-        manager: {
-            tasks: { view: true, create: true, edit: true, delete: true },
-            milestones: { view: true, create: true, edit: true, delete: true },
-            financials: { view: true },
-            settings: { view: true, edit: true }
-        },
-        lead: {
-            tasks: { view: true, create: true, edit: true, delete: false },
-            milestones: { view: true, create: true, edit: true, delete: false },
-            financials: { view: true },
-            settings: { view: true, edit: false }
-        },
-        member: {
-            tasks: { view: true, create: true, edit: true, delete: false },
-            milestones: { view: true, create: false, edit: false, delete: false },
-            financials: { view: false },
-            settings: { view: false, edit: false }
-        },
-        viewer: {
-            tasks: { view: true, create: false, edit: false, delete: false },
-            milestones: { view: true, create: false, edit: false, delete: false },
-            financials: { view: false },
-            settings: { view: false, edit: false }
-        }
-    });
+    // Permissions matrix — schema + defaults come from lib/project-permissions.ts
+    // (same source the hook uses), so the editor can never drift from the gates.
+    const [permissions, setPermissions] = useState<ProjectPermissionMatrix>(() => mergeProjectPermissions());
 
     useEffect(() => {
         fetchSettings();
@@ -88,7 +78,9 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
             });
 
             if (res.data.settings?.permissions) {
-                setPermissions(res.data.settings.permissions);
+                // Merge over defaults: older projects lack team/files/wiki/automation
+                // keys; merging keeps them present (and saved) instead of dropping them.
+                setPermissions(mergeProjectPermissions(res.data.settings.permissions));
             }
         } catch (error) {
             console.error(error);
@@ -118,12 +110,19 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
     const handleSavePermissions = async () => {
         setSaving(true);
         try {
+            // MERGE (not replace): sending the full merged matrix keeps every
+            // module — including ones this screen does not render — and all
+            // other project settings intact.
+            const nextPermissions = mergeProjectPermissions(permissions);
+            const nextSettings = {
+                ...(project.settings || {}),
+                permissions: nextPermissions,
+            };
             await api.put(`/projects/${params.id}`, {
-                settings: {
-                    ...project.settings,
-                    permissions
-                }
+                settings: nextSettings
             });
+            setPermissions(nextPermissions);
+            setProject((prev: any) => (prev ? { ...prev, settings: nextSettings } : prev));
             toast.success('Permissions updated successfully');
         } catch (error) {
             console.error(error);
@@ -133,21 +132,32 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
         }
     };
 
-    const togglePermission = (role: string, module: string, action: string) => {
-        setPermissions((prev: any) => ({
+    const togglePermission = (role: ProjectRole, module: ProjectPermissionModule, action: ProjectPermissionAction) => {
+        setPermissions((prev) => ({
             ...prev,
             [role]: {
                 ...prev[role],
                 [module]: {
-                    ...prev[role][module],
-                    [action]: !prev[role][module][action]
-                }
-            }
+                    ...prev[role]?.[module],
+                    [action]: !prev[role]?.[module]?.[action],
+                },
+            },
         }));
     };
 
     const handleConnectSlack = async () => {
-        window.location.href = `https://slack.com/oauth/v2/authorize?client_id=${process.env.NEXT_PUBLIC_SLACK_CLIENT_ID}&scope=channels:history,chat:write,commands&redirect_uri=${window.location.origin}/api/integrations/slack/callback&state=${params.id}`;
+        // Backend signed-state OAuth flow (callback unsigned state reject karta hai).
+        try {
+            const res = await api.get('/settings/integrations/slack/connect');
+            const authUrl = res.data?.authUrl;
+            if (typeof authUrl === 'string' && authUrl.startsWith('https://slack.com/')) {
+                window.location.href = authUrl;
+            } else {
+                toast.error('Slack connect URL unavailable');
+            }
+        } catch (error: any) {
+            toast.error(error?.response?.data?.error || 'Failed to start Slack connection');
+        }
     };
 
     const handleSaveIntegration = async () => {
@@ -187,6 +197,30 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
             router.push('/projects');
         } catch (error) {
             toast.error("Failed to delete project");
+        }
+    }
+
+    // POST /projects/:id/calendar/sync → { synced, updated, removed, failed }
+    const handleSyncCalendar = async () => {
+        setCalendarSyncing(true);
+        setCalendarSyncError('');
+        setCalendarSummary('');
+        try {
+            const res = await api.post(`/projects/${params.id}/calendar/sync`);
+            const summary = res.data || {};
+            const text = `${summary.synced ?? 0} created · ${summary.updated ?? 0} updated · ${summary.removed ?? 0} removed · ${summary.failed ?? 0} failed`;
+            setCalendarSummary(text);
+            toast.success(`Outlook Calendar sync complete: ${text}`);
+        } catch (error: any) {
+            const status = error.response?.status;
+            const message = error.response?.data?.error;
+            const friendly = status === 400
+                ? `${message || 'Microsoft 365 is not connected.'} Connect Microsoft 365 in Settings → Integrations, then retry.`
+                : message || 'Failed to sync project calendar';
+            setCalendarSyncError(friendly);
+            toast.error(friendly);
+        } finally {
+            setCalendarSyncing(false);
         }
     }
 
@@ -395,6 +429,55 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                             </div>
                         </div>
                     </div>
+
+                    {/* Microsoft 365 calendar sync */}
+                    <div className="ent-card p-6">
+                        <h3 className="text-sm font-black text-gray-900 uppercase tracking-widest mb-4 flex items-center gap-2">
+                            <MicrosoftLogo className="w-4 h-4" />
+                            Microsoft 365
+                        </h3>
+                        <p className="text-xs text-gray-500 mb-4 leading-relaxed">
+                            Push task due dates and milestones from this project to the connected Outlook calendar.
+                        </p>
+                        <PermissionGuard
+                            module="Project"
+                            action="update"
+                            fallback={
+                                <p className="text-[9px] text-gray-500 font-bold uppercase tracking-widest">
+                                    Project update permission required to sync calendars
+                                </p>
+                            }
+                        >
+                            <button
+                                type="button"
+                                onClick={handleSyncCalendar}
+                                disabled={calendarSyncing}
+                                className="btn-primary w-full flex items-center justify-center gap-2 disabled:opacity-50"
+                            >
+                                {calendarSyncing ? <LoadingSpinner size="sm" /> : <CalendarDays size={14} />}
+                                {calendarSyncing ? 'Syncing…' : 'Sync tasks to Outlook Calendar'}
+                            </button>
+                        </PermissionGuard>
+                        {calendarSummary && (
+                            <p
+                                role="status"
+                                aria-live="polite"
+                                className="mt-3 text-[10px] font-bold uppercase tracking-widest text-slate-600 flex items-center gap-1.5"
+                            >
+                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 flex-shrink-0" aria-hidden="true" />
+                                <RefreshCw size={11} aria-hidden="true" />
+                                {calendarSummary}
+                            </p>
+                        )}
+                        {calendarSyncError && (
+                            <p
+                                role="alert"
+                                className="mt-3 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-bold text-rose-700 leading-relaxed"
+                            >
+                                {calendarSyncError}
+                            </p>
+                        )}
+                    </div>
                 </div>
             </div>
 
@@ -425,44 +508,34 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                         <thead>
                             <tr className="bg-gray-50 border-b border-gray-100">
                                 <th className="p-4 text-[10px] font-black text-gray-400 uppercase tracking-widest w-[20%]">Module</th>
-                                {['manager', 'lead', 'member', 'viewer'].map(role => (
-                                    <th key={role} className="p-4 text-[10px] font-black text-gray-400 uppercase tracking-widest text-center">
-                                        {role}
+                                {PROJECT_ROLES.map(role => (
+                                    <th key={role.id} className="p-4 text-[10px] font-black text-gray-400 uppercase tracking-widest text-center">
+                                        {role.label}
                                     </th>
                                 ))}
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-50 text-xs font-bold text-gray-700">
-                            {[
-                                { id: 'tasks', label: 'Tasks & Issues', sub: 'Manage project deliverables', actions: ['view', 'create', 'edit', 'delete'] },
-                                { id: 'milestones', label: 'Milestones', sub: 'Timeline & Critical Path', actions: ['view', 'create', 'edit', 'delete'] },
-                                { id: 'financials', label: 'Financials', sub: 'Budget, Revenue, Expenses', actions: ['view'] },
-                                { id: 'settings', label: 'Project Settings', sub: 'Edit details, Manage team', actions: ['view', 'edit'] },
-                            ].map(module => (
+                            {PROJECT_PERMISSION_MODULES.map(module => (
                                 <tr key={module.id} className="hover:bg-gray-50/50 transition-colors">
                                     <td className="p-4">
                                         <div className="font-bold text-gray-900">{module.label}</div>
-                                        <p className="text-[9px] text-gray-400 mt-0.5 font-normal">{module.sub}</p>
+                                        <p className="text-[9px] text-gray-400 mt-0.5 font-normal">{module.description}</p>
                                     </td>
-                                    {['manager', 'lead', 'member', 'viewer'].map(role => (
-                                        <td key={role} className="p-4">
+                                    {PROJECT_ROLES.map(role => (
+                                        <td key={role.id} className="p-4">
                                             <div className="flex flex-col gap-2 items-center">
-                                                {module.actions.map(action => {
-                                                    const isRestricted = (role === 'viewer' && module.id === 'settings');
-                                                    if (isRestricted) return <span key={action} className="text-[8px] uppercase tracking-widest italic opacity-30">Restricted</span>;
-
-                                                    return (
-                                                        <div key={action} className="flex items-center gap-2">
-                                                            <input
-                                                                type="checkbox"
-                                                                checked={permissions[role]?.[module.id]?.[action] || false}
-                                                                onChange={() => togglePermission(role, module.id, action)}
-                                                                className="rounded border-gray-300 text-primary-600 focus:ring-primary-500 w-3.5 h-3.5"
-                                                            />
-                                                            <span className="text-[10px] uppercase tracking-wide">{action === 'view' && module.id === 'financials' ? 'View Layer' : action}</span>
-                                                        </div>
-                                                    );
-                                                })}
+                                                {module.actions.map(action => (
+                                                    <div key={action} className="flex items-center gap-2">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={permissions[role.id]?.[module.id]?.[action] ?? false}
+                                                            onChange={() => togglePermission(role.id, module.id, action)}
+                                                            className="rounded border-gray-300 text-primary-600 focus:ring-primary-500 w-3.5 h-3.5"
+                                                        />
+                                                        <span className="text-[10px] uppercase tracking-wide">{action}</span>
+                                                    </div>
+                                                ))}
                                             </div>
                                         </td>
                                     ))}

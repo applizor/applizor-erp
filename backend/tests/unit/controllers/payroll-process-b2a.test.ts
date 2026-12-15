@@ -18,7 +18,7 @@ jest.mock('@/prisma/client', () => ({
     statutoryConfig: { findUnique: jest.fn(), create: jest.fn() },
     statutoryRule: { findMany: jest.fn() },
     taxDeclaration: { findMany: jest.fn(), findFirst: jest.fn() },
-    country: { findFirst: jest.fn() },
+    country: { findFirst: jest.fn(), findUnique: jest.fn() },
 }));
 
 jest.mock('@/services/permission.service', () => ({
@@ -81,6 +81,8 @@ beforeEach(() => {
     mockTx.payroll.upsert.mockImplementation(async ({ create }: any) => ({ id: `pr-${create.employeeId}`, ...create }));
 
     (prisma.company.findUnique as jest.Mock).mockResolvedValue({ offDays: null, countryId: 'country-in' });
+    (prisma.country.findFirst as jest.Mock).mockResolvedValue({ id: 'country-in', code: 'IN' });
+    (prisma.country.findUnique as jest.Mock).mockResolvedValue({ code: 'IN' });
     (prisma.holiday.findMany as jest.Mock).mockResolvedValue([]);
     (prisma.employee.findMany as jest.Mock).mockResolvedValue([employeeFixture('emp-1'), employeeFixture('emp-2')]);
     (prisma.journalEntry.findFirst as jest.Mock).mockResolvedValue(null);

@@ -6,6 +6,33 @@ import { auth, useAuth } from '@/lib/auth';
 import { getBaseUrl } from '@/lib/utils/url';
 import { Chrome, ShieldAlert, KeyRound, Building2 } from 'lucide-react';
 import { Dialog } from '@/components/ui/Dialog';
+import { MicrosoftLogo } from '@/components/ui/MicrosoftLogo';
+
+// Backend redirects here with ?error=<code>. Known Microsoft SSO codes get a
+// friendly message; unknown snake_case codes are humanized instead of being
+// shown raw. Google/SAML flows already pass human-readable messages.
+const SSO_ERROR_MESSAGES: Record<string, string> = {
+  microsoft_sso_not_configured:
+    'Microsoft sign-in is not configured for this workspace. Contact your administrator.',
+  invalid_state: 'Your Microsoft sign-in session expired. Please try again.',
+  microsoft_sso_failed: 'Microsoft sign-in failed. Please try again.',
+  microsoft_sso_user_not_registered:
+    'No Applizor account matches your Microsoft email. Contact your administrator.',
+  microsoft_sso_user_inactive: 'Your account is inactive. Contact your administrator.',
+  microsoft_sso_domain_not_allowed:
+    'Your Microsoft account domain is not allowed to sign in to this workspace.',
+  access_denied: 'Microsoft sign-in was cancelled.',
+};
+
+function formatSsoError(raw: string): string {
+  const message = SSO_ERROR_MESSAGES[raw];
+  if (message) return message;
+  if (/^[a-z0-9]+(_[a-z0-9]+)+$/.test(raw)) {
+    const text = raw.replace(/_/g, ' ');
+    return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+  }
+  return raw;
+}
 
 function LoginContent() {
   const router = useRouter();
@@ -23,7 +50,7 @@ function LoginContent() {
   useEffect(() => {
     const errParam = searchParams.get('error');
     if (errParam) {
-      setError(decodeURIComponent(errParam));
+      setError(formatSsoError(decodeURIComponent(errParam)));
     }
   }, [searchParams]);
 
@@ -48,6 +75,11 @@ function LoginContent() {
   const handleGoogleLogin = () => {
     const backendUrl = getBaseUrl();
     window.location.href = `${backendUrl}/api/auth/sso/google`;
+  };
+
+  const handleMicrosoftLogin = () => {
+    const backendUrl = getBaseUrl();
+    window.location.href = `${backendUrl}/api/auth/sso/microsoft`;
   };
 
   const handleSamlSubmit = (e: React.FormEvent) => {
@@ -131,23 +163,33 @@ function LoginContent() {
           </div>
 
           {/* SSO Buttons */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-3">
             <button
               type="button"
-              onClick={handleGoogleLogin}
-              className="flex items-center justify-center gap-2 py-2 px-4 border border-gray-200 rounded-md shadow-sm text-[10px] font-black uppercase tracking-widest text-gray-700 bg-white hover:bg-gray-50 transition-all"
+              onClick={handleMicrosoftLogin}
+              className="w-full flex items-center justify-center gap-2 py-2 px-4 border border-gray-200 rounded-md shadow-sm text-[10px] font-black uppercase tracking-widest text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 transition-all"
             >
-              <Chrome className="w-4 h-4 text-rose-500" />
-              Google SSO
+              <MicrosoftLogo className="w-4 h-4" />
+              Sign in with Microsoft
             </button>
-            <button
-              type="button"
-              onClick={() => setShowSamlModal(true)}
-              className="flex items-center justify-center gap-2 py-2 px-4 border border-gray-200 rounded-md shadow-sm text-[10px] font-black uppercase tracking-widest text-gray-700 bg-white hover:bg-gray-50 transition-all"
-            >
-              <Building2 className="w-4 h-4 text-primary-500" />
-              SAML SSO
-            </button>
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={handleGoogleLogin}
+                className="flex items-center justify-center gap-2 py-2 px-4 border border-gray-200 rounded-md shadow-sm text-[10px] font-black uppercase tracking-widest text-gray-700 bg-white hover:bg-gray-50 transition-all"
+              >
+                <Chrome className="w-4 h-4 text-rose-500" />
+                Google SSO
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowSamlModal(true)}
+                className="flex items-center justify-center gap-2 py-2 px-4 border border-gray-200 rounded-md shadow-sm text-[10px] font-black uppercase tracking-widest text-gray-700 bg-white hover:bg-gray-50 transition-all"
+              >
+                <Building2 className="w-4 h-4 text-primary-500" />
+                SAML SSO
+              </button>
+            </div>
           </div>
 
           <div className="text-center">

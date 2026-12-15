@@ -42,11 +42,11 @@ export const createTemplate = async (req: AuthRequest, res: Response) => {
 
 export const addEntry = async (req: AuthRequest, res: Response) => {
   try {
-    const { code, name, type, parentCode, description } = req.body;
+    const { code, name, type, parentCode, description, role } = req.body;
     if (!code || !name || !type) {
       return res.status(400).json({ error: 'code, name, and type are required' });
     }
-    const entry = await CoaTemplateService.addEntry(req.params.id, { code, name, type, parentCode, description });
+    const entry = await CoaTemplateService.addEntry(req.params.id, { code, name, type, parentCode, description, role });
     res.status(201).json(entry);
   } catch (error) {
     res.status(500).json({ error: 'Failed to add entry' });

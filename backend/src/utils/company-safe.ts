@@ -5,7 +5,7 @@
  * Client row par portal password hash rehta hai.
  */
 
-const COMPANY_SECRET_KEYS = ['emailConfig', 'paymentConfig', 'storageConfig', 'ssoConfig'] as const;
+const COMPANY_SECRET_KEYS = ['emailConfig', 'paymentConfig', 'storageConfig', 'ssoConfig', 'integrationsConfig'] as const;
 
 export function stripCompanySecrets<T>(company: T): T {
     if (!company || typeof company !== 'object') return company;

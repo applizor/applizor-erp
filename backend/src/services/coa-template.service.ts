@@ -18,7 +18,7 @@ export class CoaTemplateService {
     });
   }
 
-  static async createTemplate(data: { countryId: string; name: string; version: string; entries?: { code: string; name: string; type: string; parentCode?: string; description?: string }[] }) {
+  static async createTemplate(data: { countryId: string; name: string; version: string; entries?: { code: string; name: string; type: string; parentCode?: string; description?: string; role?: string }[] }) {
     const template = await prisma.coaTemplate.create({
       data: {
         countryId: data.countryId,
@@ -31,7 +31,7 @@ export class CoaTemplateService {
     return template;
   }
 
-  static async addEntry(templateId: string, data: { code: string; name: string; type: string; parentCode?: string; description?: string }) {
+  static async addEntry(templateId: string, data: { code: string; name: string; type: string; parentCode?: string; description?: string; role?: string }) {
     const entry = await prisma.coaTemplateEntry.create({
       data: { templateId, ...data },
     });
@@ -61,23 +61,34 @@ export class CoaTemplateService {
         where: { companyId, code: entry.code },
       });
 
+      let ledgerAccountId = existing?.id;
+
       if (existing) {
         results.skipped++;
-        continue;
+      } else {
+        try {
+          const created = await prisma.ledgerAccount.create({
+            data: {
+              companyId,
+              code: entry.code,
+              name: entry.name,
+              type: entry.type,
+            },
+          });
+          ledgerAccountId = created.id;
+          results.created++;
+        } catch (error: any) {
+          results.errors.push(`${entry.code} ${entry.name}: ${error.message}`);
+        }
       }
 
-      try {
-        await prisma.ledgerAccount.create({
-          data: {
-            companyId,
-            code: entry.code,
-            name: entry.name,
-            type: entry.type,
-          },
+      // MC-2: template role -> posting account mapping (explicit apply overrides).
+      if (entry.role && ledgerAccountId) {
+        await prisma.postingAccountMapping.upsert({
+          where: { companyId_role: { companyId, role: entry.role } },
+          update: { ledgerAccountId },
+          create: { companyId, role: entry.role, ledgerAccountId },
         });
-        results.created++;
-      } catch (error: any) {
-        results.errors.push(`${entry.code} ${entry.name}: ${error.message}`);
       }
     }
 

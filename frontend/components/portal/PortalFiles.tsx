@@ -10,6 +10,8 @@ import {
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { Button } from '@/components/ui/Button';
+import { usePortalPermission } from '@/lib/portal-access';
+import { formatDate } from '@/lib/format';
 
 interface ProjectDocument {
     id: string;
@@ -28,6 +30,9 @@ export default function PortalFiles({ projectId }: { projectId: string }) {
     const [uploading, setUploading] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const toast = useToast();
+    // Portal Team role flag: upload sirf tab dikhe jab member ke paas canUploadDocuments ho
+    // (main client ke liye helper hamesha true deta hai).
+    const canUpload = usePortalPermission('uploadDocuments', projectId);
 
     useEffect(() => {
         fetchDocuments();
@@ -106,18 +111,20 @@ export default function PortalFiles({ projectId }: { projectId: string }) {
                 </div>
 
                 <div className="flex items-center gap-2 w-full md:w-auto">
-                    <label className="flex-1 md:flex-none">
-                        <input
-                            type="file"
-                            className="hidden"
-                            onChange={handleFileUpload}
-                            disabled={uploading}
-                        />
-                        <div className={`px-4 py-2.5 bg-primary-900 text-white rounded-lg text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 cursor-pointer hover:bg-primary-800 transition-all ${uploading ? 'opacity-50 cursor-not-allowed' : ''}`}>
-                            {uploading ? <LoadingSpinner size="sm" /> : <Upload size={14} />}
-                            Upload New
-                        </div>
-                    </label>
+                    {canUpload && (
+                        <label className="flex-1 md:flex-none">
+                            <input
+                                type="file"
+                                className="hidden"
+                                onChange={handleFileUpload}
+                                disabled={uploading}
+                            />
+                            <div className={`px-4 py-2.5 bg-primary-900 text-white rounded-lg text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 cursor-pointer hover:bg-primary-800 transition-all ${uploading ? 'opacity-50 cursor-not-allowed' : ''}`}>
+                                {uploading ? <LoadingSpinner size="sm" /> : <Upload size={14} />}
+                                Upload New
+                            </div>
+                        </label>
+                    )}
                 </div>
             </div>
 
@@ -145,7 +152,7 @@ export default function PortalFiles({ projectId }: { projectId: string }) {
                                         </span>
                                         <div className="w-1 h-1 rounded-full bg-slate-200" />
                                         <span className="text-[10px] font-bold text-slate-400 uppercase tracking-tight">
-                                            {new Date(doc.createdAt).toLocaleDateString()}
+                                            {formatDate(doc.createdAt)}
                                         </span>
                                     </div>
                                     <div className="mt-3 flex items-center justify-between">

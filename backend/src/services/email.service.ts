@@ -7,6 +7,7 @@ import prisma from '../prisma/client';
 import { getCompanyIdFromContext, runWithoutCompanyContext } from '../utils/context';
 import { QueueService } from './queue.service';
 import { StorageService } from './storage.service';
+import { decryptPII, encryptPII } from '../utils/crypto.util';
 
 // --- Email Template Resolver Helpers ---
 const getDbTemplate = async (companyId: string, type: string) => {
@@ -37,7 +38,51 @@ const escapeHtml = (value: unknown): string =>
 
 // --- Token Refresh Helpers ---
 
-const getMicrosoftAccessToken = async (clientId: string, clientSecret: string, refreshToken: string, tenantId: string = 'common') => {
+// Single-flight per company: concurrent sends share one Microsoft refresh call.
+const microsoftTokenRefreshInFlight = new Map<string, Promise<string>>();
+
+/**
+ * Persists a rotated Microsoft refresh token (encrypted) back into
+ * Company.emailConfig.default, preserving the rest of the JSON config.
+ * Best effort: a valid access token must not make the send fail because this write failed.
+ */
+const persistRotatedMicrosoftRefreshToken = async (companyId: string, refreshToken: string) => {
+    try {
+        const company = await prisma.company.findUnique({
+            where: { id: companyId },
+            select: { emailConfig: true },
+        });
+        const existing =
+            company?.emailConfig && typeof company.emailConfig === 'object' && !Array.isArray(company.emailConfig)
+                ? (company.emailConfig as Record<string, any>)
+                : {};
+        const existingDefault =
+            existing.default && typeof existing.default === 'object' ? existing.default : {};
+        const encrypted = encryptPII(refreshToken);
+        if (!encrypted) return;
+
+        await prisma.company.update({
+            where: { id: companyId },
+            data: {
+                emailConfig: {
+                    ...existing,
+                    default: { ...existingDefault, microsoftRefreshToken: encrypted },
+                },
+            },
+        });
+    } catch (error: any) {
+        // Never log the token itself.
+        console.warn('[EmailService] Could not persist rotated Microsoft refresh token:', error?.message || 'unknown error');
+    }
+};
+
+const getMicrosoftAccessToken = async (
+    clientId: string,
+    clientSecret: string,
+    refreshToken: string,
+    tenantId: string = 'common',
+    companyId?: string
+): Promise<string> => {
     try {
         const params = new URLSearchParams();
         params.append('client_id', clientId);
@@ -53,11 +98,44 @@ const getMicrosoftAccessToken = async (clientId: string, clientSecret: string, r
             timeout: 30000
         });
 
-        return response.data.access_token;
+        const accessToken = response.data?.access_token;
+        if (!accessToken) {
+            throw new Error('Microsoft token endpoint returned no access token');
+        }
+
+        // Microsoft rotates refresh tokens: persist the new one so the next send works.
+        const rotatedRefreshToken = response.data?.refresh_token;
+        if (rotatedRefreshToken && companyId) {
+            await persistRotatedMicrosoftRefreshToken(companyId, rotatedRefreshToken);
+        }
+
+        return accessToken;
     } catch (error: any) {
-        console.error('❌ Failed to refresh Microsoft Token:', error.response?.data || error.message);
-        return null;
+        // Log only the gateway error code/message, never the payload or tokens.
+        const gatewayError = error.response?.data?.error;
+        console.error('❌ Failed to refresh Microsoft Token:', gatewayError || error.message);
+        throw new Error(`Microsoft token refresh failed: ${gatewayError || error.message || 'unknown error'}`);
     }
+};
+
+/** Single-flight wrapper so parallel sends for one company reuse the same refresh promise. */
+const getMicrosoftAccessTokenSingleFlight = (
+    clientId: string,
+    clientSecret: string,
+    refreshToken: string,
+    tenantId: string,
+    companyId?: string
+): Promise<string> => {
+    const key = companyId || `platform:${tenantId}`;
+    const inFlight = microsoftTokenRefreshInFlight.get(key);
+    if (inFlight) return inFlight;
+
+    const request = getMicrosoftAccessToken(clientId, clientSecret, refreshToken, tenantId, companyId)
+        .finally(() => {
+            microsoftTokenRefreshInFlight.delete(key);
+        });
+    microsoftTokenRefreshInFlight.set(key, request);
+    return request;
 };
 
 const getGoogleAccessToken = async (clientId: string, clientSecret: string, refreshToken: string) => {
@@ -100,11 +178,14 @@ const sendViaMicrosoftGraphDirect = async (
     cc?: string | string[], 
     bcc?: string | string[]
 ) => {
-    const { microsoftClientId, microsoftClientSecret, microsoftRefreshToken, microsoftTenantId, defaultFrom } = config;
-    const accessToken = await getMicrosoftAccessToken(microsoftClientId, microsoftClientSecret, microsoftRefreshToken, microsoftTenantId || 'common');
-    if (!accessToken) {
-        throw new Error('Could not retrieve access token for Microsoft Graph');
-    }
+    const { microsoftClientId, microsoftClientSecret, microsoftRefreshToken, microsoftTenantId, defaultFrom, companyId } = config;
+    const accessToken = await getMicrosoftAccessTokenSingleFlight(
+        microsoftClientId,
+        microsoftClientSecret,
+        microsoftRefreshToken,
+        microsoftTenantId || 'common',
+        companyId
+    );
 
     const fromAddress = defaultFrom;
     const graphAttachments = attachments.map(att => ({
@@ -352,11 +433,67 @@ const sendViaSMTPDirect = async (
 
 // --- Dynamic Config Resolver ---
 
+/**
+ * Microsoft provider config resolution:
+ * - refresh token: stored (encrypted in Company.emailConfig) wins; env MICROSOFT_REFRESH_TOKEN
+ *   stays as fallback for old deployments;
+ * - client credentials: tenant SSO config (Company.ssoConfig.microsoft) then env.
+ * Returns a copy so the Company JSON object is never mutated.
+ */
+const resolveMicrosoftEmailConfig = (
+    rawConfig: Record<string, any>,
+    ssoConfig: unknown,
+    companyId?: string
+): Record<string, any> => {
+    const config = { ...rawConfig };
+    if (config.provider !== 'microsoft') return config;
+
+    const microsoft =
+        ssoConfig && typeof ssoConfig === 'object' ? (ssoConfig as Record<string, any>).microsoft : null;
+    const ssoMicrosoft = microsoft && typeof microsoft === 'object' ? microsoft : {};
+
+    if (!config.microsoftClientId) {
+        config.microsoftClientId = ssoMicrosoft.clientId || process.env.MICROSOFT_CLIENT_ID || '';
+    }
+    if (!config.microsoftClientSecret) {
+        let storedSecret = '';
+        if (ssoMicrosoft.clientSecret) {
+            try {
+                const decrypted = decryptPII(ssoMicrosoft.clientSecret);
+                if (typeof decrypted === 'string' && decrypted !== '[ENCRYPTED]') storedSecret = decrypted;
+            } catch {
+                console.warn('[EmailService] Stored Microsoft client secret could not be decrypted; falling back to environment.');
+            }
+        }
+        config.microsoftClientSecret = storedSecret || process.env.MICROSOFT_CLIENT_SECRET || '';
+    }
+    if (!config.microsoftTenantId) {
+        config.microsoftTenantId = ssoMicrosoft.tenantId || process.env.MICROSOFT_TENANT_ID || 'common';
+    }
+
+    let storedRefreshToken = '';
+    if (config.microsoftRefreshToken) {
+        try {
+            const decrypted = decryptPII(config.microsoftRefreshToken) as string;
+            // Sentinel (ENCRYPTION_KEY missing/invalid) ko valid token mat samjho — env fallback chalta rahe.
+            if (decrypted && decrypted !== '[ENCRYPTED]' && decrypted !== '[DECRYPTION_FAILED]') {
+                storedRefreshToken = decrypted;
+            }
+        } catch {
+            console.warn('[EmailService] Stored Microsoft refresh token could not be decrypted.');
+        }
+    }
+    config.microsoftRefreshToken = storedRefreshToken || process.env.MICROSOFT_REFRESH_TOKEN || '';
+
+    if (companyId) config.companyId = companyId;
+    return config;
+};
+
 export const resolveEmailConfig = async (companyId?: string, department?: string): Promise<any> => {
     if (companyId) {
         const company = await prisma.company.findUnique({
             where: { id: companyId },
-            select: { emailConfig: true }
+            select: { emailConfig: true, ssoConfig: true }
         });
 
         if (company?.emailConfig) {
@@ -373,13 +510,13 @@ export const resolveEmailConfig = async (companyId?: string, department?: string
                             merged[key] = deptConfig[key];
                         }
                     }
-                    return merged;
+                    return resolveMicrosoftEmailConfig(merged, company.ssoConfig, companyId);
                 }
             }
 
             // Fallback to tenant default
             if (config.default && config.default.provider) {
-                return config.default;
+                return resolveMicrosoftEmailConfig(config.default, company.ssoConfig, companyId);
             }
         }
     }
@@ -1336,7 +1473,10 @@ export const notifyTaskAssigned = async (to: string, task: any, project: any) =>
     const companyEmail = await getCompanyEmail(project.companyId);
     const subject = `You've been assigned: ${task.title} — ${companyName}`;
     const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
-    const taskUrl = `${frontendUrl}/projects/${project.id}/tasks?taskId=${task.id}`;
+    // Project ke bina (standalone task) bhi valid deep link.
+    const taskUrl = project.id
+        ? `${frontendUrl}/projects/${project.id}/tasks?taskId=${task.id}`
+        : `${frontendUrl}/tasks?taskId=${task.id}`;
 
     const content = `
         <div style="padding-top: 24px;">
@@ -1552,6 +1692,72 @@ export const sendInterviewInvite = async (
         heroSub: `Round ${details.round} Interview`
     });
     return sendEmail(to, subject, html, [], undefined, undefined, undefined, true, details.companyId, 'careers');
+};
+
+// Client Portal Team member invitation (P5): temp password sirf is email me jata hai.
+export const sendPortalTeamInvite = async (details: {
+    to: string;
+    name: string;
+    clientName: string;
+    temporaryPassword: string;
+    companyId?: string;
+    portalUrl?: string;
+}) => {
+    const companyName = await getCompanyName(details.companyId);
+    const subject = `You're invited to the ${details.clientName} Client Portal — ${companyName}`;
+
+    const content = `
+        <div style="padding-top: 24px;">
+          <p class="greeting">Dear <strong>${escapeHtml(details.name)}</strong>,</p>
+          <p class="greeting"><strong>${escapeHtml(details.clientName)}</strong> has invited you to their client portal on <strong>${escapeHtml(companyName)}</strong>. Use the credentials below to sign in for the first time.</p>
+        </div>
+        <div class="data-card">
+          <div class="data-card-header" style="background: #F0F9FF; color: #0369A1;">Portal Access</div>
+          <div class="data-row"><span class="data-key">Portal</span><span class="data-val">${escapeHtml(details.clientName)}</span></div>
+          <div class="data-row"><span class="data-key">Email</span><span class="data-val">${escapeHtml(details.to)}</span></div>
+          <div class="data-row"><span class="data-key">Temp Password</span><span class="data-val" style="font-family: monospace; font-weight: 800;">${escapeHtml(details.temporaryPassword)}</span></div>
+        </div>
+        <p style="font-size: 13px; color: #64748B;">Please sign in and change your password after your first login. If you were not expecting this invitation, you can safely ignore this email.</p>
+    `;
+
+    const html = getBaseTemplate('Client Portal Invitation', content, companyName, details.portalUrl ? 'Open Client Portal' : undefined, details.portalUrl, {
+        themeKey: 'task',
+        heroLabel: 'Client Portal',
+        heroSub: details.clientName
+    });
+    return sendEmail(details.to, subject, html, [], undefined, undefined, undefined, true, details.companyId, 'default');
+};
+
+// Client Portal Team member ko task assignment notification (P7).
+export const sendClientMemberTaskAssigned = async (
+    member: { name: string; email: string },
+    data: { taskTitle: string; projectName: string; assignedByName: string; projectId: string; companyId?: string }
+) => {
+    const companyName = await getCompanyName(data.companyId);
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+    const taskUrl = `${frontendUrl}/portal/projects/${data.projectId}`;
+    const subject = `New task assigned: ${data.taskTitle} — ${companyName}`;
+
+    const content = `
+        <div style="padding-top: 24px;">
+          <p class="greeting">Dear <strong>${escapeHtml(member.name)}</strong>,</p>
+          <p class="greeting"><strong>${escapeHtml(data.assignedByName)}</strong> assigned you a task on the client portal. Please review the details below.</p>
+        </div>
+        <div class="data-card">
+          <div class="data-card-header" style="background: #F0F9FF; color: #0369A1;">Task Details</div>
+          <div class="data-row"><span class="data-key">Task</span><span class="data-val">${escapeHtml(data.taskTitle)}</span></div>
+          <div class="data-row"><span class="data-key">Project</span><span class="data-val">${escapeHtml(data.projectName)}</span></div>
+          <div class="data-row"><span class="data-key">Assigned By</span><span class="data-val">${escapeHtml(data.assignedByName)}</span></div>
+        </div>
+        <p style="font-size: 13px; color: #64748B;">Open the client portal to view the task, add comments or upload documents.</p>
+    `;
+
+    const html = getBaseTemplate('New Task Assigned', content, companyName, 'View Task', taskUrl, {
+        themeKey: 'task',
+        heroLabel: 'Client Portal',
+        heroSub: data.projectName
+    });
+    return sendEmail(member.email, subject, html, [], undefined, undefined, undefined, true, data.companyId, 'projects');
 };
 
 // Send Payslip Email

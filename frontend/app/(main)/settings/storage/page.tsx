@@ -15,6 +15,8 @@ export default function StorageSettingsPage() {
     awsRegion: 'ap-south-1',
     awsBucketName: '',
     awsEndpoint: '',
+    driveId: '',
+    folder: '',
   });
 
   const [loading, setLoading] = useState(true);
@@ -39,6 +41,8 @@ export default function StorageSettingsPage() {
           awsRegion: res.data.awsRegion || 'ap-south-1',
           awsBucketName: res.data.awsBucketName || '',
           awsEndpoint: res.data.awsEndpoint || '',
+          driveId: res.data.driveId || '',
+          folder: res.data.folder || '',
         });
       }
     } catch (error) {
@@ -72,22 +76,23 @@ export default function StorageSettingsPage() {
   };
 
   const handleTestConnection = async () => {
+    const providerLabel = formData.provider === 'microsoft' ? 'Microsoft 365' : 'S3';
     try {
       setTesting(true);
       setTestResult({ status: null, message: '' });
       const res = await api.post('/settings/storage/test', formData);
       setTestResult({
         status: 'success',
-        message: res.data.message || 'Connection established successfully!',
+        message: res.data.message || `${providerLabel} connection established successfully!`,
       });
-      toast.success('S3 Connection verified!');
+      toast.success(res.data.message || `${providerLabel} Connection verified!`);
     } catch (error: any) {
-      const errMsg = error.response?.data?.details || error.response?.data?.error || 'S3 validation failed';
+      const errMsg = error.response?.data?.details || error.response?.data?.error || 'Connection validation failed';
       setTestResult({
         status: 'failed',
         message: errMsg,
       });
-      toast.error('S3 Connection test failed');
+      toast.error(`${providerLabel} Connection test failed`);
     } finally {
       setTesting(false);
     }
@@ -110,9 +115,9 @@ export default function StorageSettingsPage() {
             <Database className="w-6 h-6 text-white" />
           </div>
           <div>
-            <h1 className="text-lg font-black text-gray-900 uppercase font-sans">S3 Cloud Storage</h1>
+            <h1 className="text-lg font-black text-gray-900 uppercase font-sans">Cloud Storage</h1>
             <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest mt-1">
-              Configure custom tenant AWS S3 buckets to isolate your employee documents, contracts, and logos
+              Configure tenant storage for employee documents, contracts and logos: AWS S3 or Microsoft 365 OneDrive/SharePoint
             </p>
           </div>
         </div>
@@ -123,10 +128,76 @@ export default function StorageSettingsPage() {
         <form onSubmit={handleSave} className="lg:col-span-2 space-y-6">
           <Card className="bg-white border border-slate-200">
             <CardHeader>
-              <CardTitle>AWS S3 Connection Parameters</CardTitle>
-              <CardDescription>Enter details of your private AWS S3 bucket or compatible S3 object storage</CardDescription>
+              <CardTitle>Storage Connection Parameters</CardTitle>
+              <CardDescription>Choose AWS S3 (or S3-compatible) or Microsoft 365 OneDrive/SharePoint</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
+              {/* Provider select: switches between S3 and Microsoft 365 fields */}
+              <div className="space-y-1">
+                <label htmlFor="storage-provider" className="ent-label">
+                  Storage Provider
+                </label>
+                <select
+                  id="storage-provider"
+                  name="provider"
+                  value={formData.provider}
+                  onChange={handleChange}
+                  className="ent-input"
+                  aria-describedby="storage-provider-help"
+                >
+                  <option value="s3">AWS S3 (or S3-compatible)</option>
+                  <option value="microsoft">Microsoft 365 (OneDrive / SharePoint)</option>
+                </select>
+                <p id="storage-provider-help" className="text-[10px] text-slate-500 font-medium">
+                  {formData.provider === 'microsoft'
+                    ? 'Files are stored in the connected Microsoft 365 drive.'
+                    : 'Files are stored in your private S3 bucket.'}
+                </p>
+              </div>
+
+              {formData.provider === 'microsoft' ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Drive ID */}
+                  <div className="space-y-1">
+                    <label htmlFor="storage-drive-id" className="ent-label">
+                      Drive ID (Optional)
+                    </label>
+                    <input
+                      id="storage-drive-id"
+                      type="text"
+                      name="driveId"
+                      value={formData.driveId}
+                      onChange={handleChange}
+                      className="ent-input"
+                      placeholder="b!abc123..."
+                      aria-describedby="storage-drive-id-help"
+                    />
+                    <p id="storage-drive-id-help" className="text-[10px] text-slate-500 font-medium">
+                      Leave blank to use the default OneDrive (/me/drive).
+                    </p>
+                  </div>
+
+                  {/* Folder */}
+                  <div className="space-y-1">
+                    <label htmlFor="storage-folder" className="ent-label">
+                      Folder (Optional)
+                    </label>
+                    <input
+                      id="storage-folder"
+                      type="text"
+                      name="folder"
+                      value={formData.folder}
+                      onChange={handleChange}
+                      className="ent-input"
+                      placeholder="Applizor ERP"
+                      aria-describedby="storage-folder-help"
+                    />
+                    <p id="storage-folder-help" className="text-[10px] text-slate-500 font-medium">
+                      Folder path inside the drive where files are stored.
+                    </p>
+                  </div>
+                </div>
+              ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* Access Key */}
                 <div className="space-y-1">
@@ -207,6 +278,7 @@ export default function StorageSettingsPage() {
                   />
                 </div>
               </div>
+              )}
 
               {/* Action Buttons */}
               <div className="flex justify-between items-center pt-4 border-t border-slate-100">

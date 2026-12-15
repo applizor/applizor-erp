@@ -3,12 +3,15 @@
 import React, { useState, useEffect } from 'react';
 import { X, Paperclip, Send, Clock, CheckCircle2, User, MessageSquare, Loader2, Plus, Edit2, Check, Trash2 } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
+import { useConfirm } from '@/hooks/useConfirm';
 import api from '@/lib/api';
 import { getBaseUrl } from '@/lib/utils/url';
 import Portal from '@/components/ui/Portal';
 import CommentItem from '@/components/tasks/CommentItem';
 import { useSocket } from '@/contexts/SocketContext';
 import { formatDistanceToNow } from 'date-fns';
+import { usePortalPermission } from '@/lib/portal-access';
+import { formatDate } from '@/lib/format';
 
 import dynamic from 'next/dynamic';
 
@@ -33,6 +36,7 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
     const [replyTo, setReplyTo] = useState<any>(null);
     const [isLoading, setIsLoading] = useState(true);
     const toast = useToast();
+    const { confirm } = useConfirm();
     const [sprints, setSprints] = useState<any[]>([]);
     const [epics, setEpics] = useState<any[]>([]);
     const [isRejecting, setIsRejecting] = useState(false);
@@ -47,6 +51,12 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
     const [members, setMembers] = useState<any[]>([]);
     // const [isRejecting, setIsRejecting] = useState(false); // Duplicate, removed
     // const [rejectionReason, setRejectionReason] = useState(''); // Duplicate, removed
+
+    // Portal Team role flags (project-wise). Main client ke liye hooks true dete hain.
+    // Task approve/reject backend `canManageTasks` maangta hai (review bar isi par gated hai).
+    const canManageTasks = usePortalPermission('manageTasks', task?.projectId);
+    const canUpload = usePortalPermission('uploadDocuments', task?.projectId);
+    const canComment = usePortalPermission('comment', task?.projectId);
 
     useEffect(() => {
         if (taskId) {
@@ -168,7 +178,13 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
     };
 
     const handleDeleteAttachment = async (docId: string) => {
-        if (!window.confirm('Are you sure you want to delete this attachment?')) return;
+        const ok = await confirm({
+            title: 'Delete attachment',
+            message: 'Are you sure you want to delete this attachment?',
+            type: 'danger',
+            confirmText: 'Delete',
+        });
+        if (!ok) return;
         try {
             await api.delete(`/portal/documents/${docId}`);
             toast.success('Attachment deleted');
@@ -294,7 +310,7 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                                         <h2 className="text-base md:text-lg font-black text-slate-900 leading-tight tracking-tight break-words">
                                             {task?.title}
                                         </h2>
-                                        {task?.status === 'todo' && (
+                                        {task?.status === 'todo' && canManageTasks && (
                                             <button 
                                                 onClick={() => {
                                                     setEditedTitle(task.title);
@@ -311,7 +327,7 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                                 <div className="flex items-center gap-4 mt-4 text-xs text-slate-500 font-medium">
                                     <span className="flex items-center gap-1.5">
                                         <Clock size={12} className="text-slate-400" />
-                                        Created {new Date(task?.createdAt).toLocaleDateString()}
+                                        Created {formatDate(task?.createdAt)}
                                     </span>
                                     {task?.assignee && (
                                         <div className="flex items-center gap-1.5 bg-slate-50 px-2 py-0.5 rounded border border-slate-100">
@@ -326,7 +342,7 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                             <div className="mb-10 group">
                                 <div className="flex items-center justify-between mb-3">
                                     <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Description</h4>
-                                    {!isEditingDesc && task?.status === 'todo' && (
+                                    {!isEditingDesc && task?.status === 'todo' && canManageTasks && (
                                         <button 
                                             onClick={() => {
                                                 setEditedTitle(task.title); // Sync current title
@@ -399,7 +415,7 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                                                         <p className="text-[9px] font-bold text-slate-400 uppercase">{(doc.fileSize / 1024).toFixed(0)} KB</p>
                                                     </div>
                                                 </button>
-                                                {task?.status === 'todo' && (
+                                                {task?.status === 'todo' && canManageTasks && (
                                                     <button
                                                         onClick={(e) => {
                                                             e.stopPropagation();
@@ -413,7 +429,7 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                                             </div>
                                         ))}
 
-                                         {task?.status === 'todo' && (
+                                         {task?.status === 'todo' && canUpload && (
                                             <div className="relative flex items-center gap-2 px-3 py-2 bg-slate-50 border border-dashed border-slate-300 rounded-md hover:border-primary-300 hover:bg-primary-50/50 cursor-pointer overflow-hidden group">
                                                 <input
                                                     type="file"
@@ -443,7 +459,7 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                                     <div className="flex gap-3 flex-wrap">
                                         <p className="text-[10px] text-slate-400 italic">No attachments yet.</p>
                                         
-                                        {task?.status === 'todo' && (
+                                        {task?.status === 'todo' && canUpload && (
                                             <div className="relative flex items-center gap-2 px-3 py-2 bg-slate-50 border border-dashed border-slate-300 rounded-md hover:border-primary-300 hover:bg-primary-50/50 cursor-pointer overflow-hidden group">
                                                 <input
                                                     type="file"
@@ -490,49 +506,51 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                                     ))}
                                 </div>
 
-                                {/* Comment Input */}
-                                <div id="portal-comment-editor" className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm transition-all focus-within:ring-4 focus-within:ring-primary-500/10 focus-within:border-primary-500/50">
-                                    {replyTo && (
-                                        <div className="bg-primary-50 px-4 py-2 border-b border-primary-100 flex items-center justify-between">
-                                            <span className="text-[10px] font-black text-primary-700 uppercase tracking-widest flex items-center gap-2">
-                                                <Send size={10} className="rotate-180" /> Replying to {replyTo.user ? `${replyTo.user.firstName}` : replyTo.client?.name}
-                                            </span>
+                                {/* Comment Input (role flag: canComment) */}
+                                {canComment && (
+                                    <div id="portal-comment-editor" className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm transition-all focus-within:ring-4 focus-within:ring-primary-500/10 focus-within:border-primary-500/50">
+                                        {replyTo && (
+                                            <div className="bg-primary-50 px-4 py-2 border-b border-primary-100 flex items-center justify-between">
+                                                <span className="text-[10px] font-black text-primary-700 uppercase tracking-widest flex items-center gap-2">
+                                                    <Send size={10} className="rotate-180" /> Replying to {replyTo.user ? `${replyTo.user.firstName}` : replyTo.client?.name}
+                                                </span>
+                                                <button
+                                                    onClick={() => setReplyTo(null)}
+                                                    className="text-primary-400 hover:text-primary-600 transition-colors"
+                                                >
+                                                    <X size={12} />
+                                                </button>
+                                            </div>
+                                        )}
+                                        <div className="p-1">
+                                            <RichTextEditor
+                                                value={newComment}
+                                                onChange={setNewComment}
+                                                onPost={postComment}
+                                                placeholder={replyTo ? "Type your reply..." : "Add a comment..."}
+                                                className="min-h-[100px] border-none"
+                                            />
+                                        </div>
+                                        <div className="bg-slate-50/80 px-4 py-2.5 flex justify-between items-center border-t border-slate-100">
+                                            <div className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">
+                                                Start with @ to mention
+                                            </div>
                                             <button
-                                                onClick={() => setReplyTo(null)}
-                                                className="text-primary-400 hover:text-primary-600 transition-colors"
+                                                onClick={postComment}
+                                                disabled={!newComment.trim()}
+                                                className="bg-primary-900 text-white px-5 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest hover:bg-primary-800 transition-all disabled:opacity-50 shadow-md flex items-center gap-2"
                                             >
-                                                <X size={12} />
+                                                {replyTo ? 'Post Reply' : 'Send'} <Send size={12} />
                                             </button>
                                         </div>
-                                    )}
-                                    <div className="p-1">
-                                        <RichTextEditor
-                                            value={newComment}
-                                            onChange={setNewComment}
-                                            onPost={postComment}
-                                            placeholder={replyTo ? "Type your reply..." : "Add a comment..."}
-                                            className="min-h-[100px] border-none"
-                                        />
                                     </div>
-                                    <div className="bg-slate-50/80 px-4 py-2.5 flex justify-between items-center border-t border-slate-100">
-                                        <div className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">
-                                            Start with @ to mention
-                                        </div>
-                                        <button
-                                            onClick={postComment}
-                                            disabled={!newComment.trim()}
-                                            className="bg-primary-900 text-white px-5 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest hover:bg-primary-800 transition-all disabled:opacity-50 shadow-md flex items-center gap-2"
-                                        >
-                                            {replyTo ? 'Post Reply' : 'Send'} <Send size={12} />
-                                        </button>
-                                    </div>
-                                </div>
+                                )}
                             </div>
 
                         </div>
 
-                        {/* Review Action Bar (Sticky Bottom) */}
-                        {task?.status === 'review' && (
+                        {/* Review Action Bar (Sticky Bottom) — gated on canManageTasks */}
+                        {task?.status === 'review' && canManageTasks && (
                             <div className="p-4 bg-amber-50 border-t border-amber-100 z-20 shadow-[0_-5px_15px_-5px_rgba(0,0,0,0.05)]">
                                 <div className="flex flex-col gap-3">
                                     {!isRejecting ? (

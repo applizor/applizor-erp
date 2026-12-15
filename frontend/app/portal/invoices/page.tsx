@@ -7,6 +7,7 @@ import PageHeader from '@/components/ui/PageHeader';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { FileText, Download, Filter, Search } from 'lucide-react';
+import { formatCurrency, formatDate } from '@/lib/format';
 
 export default function PortalInvoices() {
     const [invoices, setInvoices] = useState<any[]>([]);
@@ -200,7 +201,7 @@ export default function PortalInvoices() {
                                             </div>
                                         </td>
                                         <td className="px-4 py-3 whitespace-nowrap text-xs font-bold text-slate-600">
-                                            {new Date(inv.invoiceDate).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
+                                            {formatDate(inv.invoiceDate)}
                                         </td>
                                         <td className="px-4 py-3 whitespace-nowrap">
                                             <span className={`px-2 py-1 inline-flex text-[9px] font-black uppercase tracking-widest rounded-md border ${inv.status === 'paid'
@@ -214,7 +215,7 @@ export default function PortalInvoices() {
                                         </td>
                                         <td className="px-4 py-3 whitespace-nowrap text-right">
                                             <div className="text-sm font-black text-slate-900 tracking-tight">
-                                                {new Intl.NumberFormat('en-US', { style: 'currency', currency: inv.currency || 'USD' }).format(Number(inv.total))}
+                                                {formatCurrency(inv.total, inv.currency || 'USD')}
                                             </div>
                                         </td>
                                         <td className="px-4 py-3 whitespace-nowrap text-right">

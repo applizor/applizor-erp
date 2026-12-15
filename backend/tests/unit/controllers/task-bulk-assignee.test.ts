@@ -12,6 +12,7 @@ jest.mock('@/prisma/client', () => ({
     taskHistory: { createMany: jest.fn() },
     user: { findMany: jest.fn() },
     employee: { findUnique: jest.fn() },
+    project: { findFirst: jest.fn() },
 }));
 jest.mock('@/services/permission.service', () => ({
     PermissionService: {
@@ -28,6 +29,7 @@ jest.mock('@/services/notification.service', () => ({
     NotificationService: { emitProjectUpdate: jest.fn(), handleMentions: jest.fn(), createNotification: jest.fn() },
 }));
 jest.mock('@/services/storage.service', () => ({ StorageService: {} }));
+jest.mock('@/services/email.service', () => ({ notifyTaskAssigned: jest.fn().mockResolvedValue(undefined) }));
 
 const mockRes = () => {
     const res: any = {};
@@ -54,6 +56,7 @@ beforeEach(() => {
     (PermissionService.isProjectManager as jest.Mock).mockResolvedValue(false);
     (PermissionService.checkProjectAccess as jest.Mock).mockResolvedValue(true);
     (AutomationService.evaluateRules as jest.Mock).mockResolvedValue(undefined);
+    (prisma.project.findFirst as jest.Mock).mockResolvedValue(null);
     (prisma.taskHistory.createMany as jest.Mock).mockResolvedValue({ count: 0 });
 });
 

@@ -5,13 +5,16 @@ import api from '@/lib/api';
 import { getBaseUrl } from '@/lib/utils/url';
 import { Package, Download, Upload, Check, X, Clock, AlertCircle, FileText, Trash2 } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
+import { useConfirm } from '@/hooks/useConfirm';
 import { useTheme } from '@/context/ThemeContext';
+import { formatDate } from '@/lib/format';
 
 // Used getBaseUrl() directly instead of static constants
 const SERVER_URL = getBaseUrl();
 
 export default function PortalDocumentsPage() {
     const toast = useToast();
+    const { confirm } = useConfirm();
     const { theme } = useTheme();
     const isGlass = theme !== 'default';
     const [documents, setDocuments] = useState<any[]>([]);
@@ -77,7 +80,13 @@ export default function PortalDocumentsPage() {
     };
 
     const handleDelete = async (docId: string, docName: string) => {
-        if (!confirm(`Are you sure you want to delete ${docName}?`)) return;
+        const ok = await confirm({
+            title: 'Delete document',
+            message: `Are you sure you want to delete ${docName}?`,
+            type: 'danger',
+            confirmText: 'Delete',
+        });
+        if (!ok) return;
 
         try {
             await api.delete(`/portal/documents/${docId}`);
@@ -165,7 +174,7 @@ export default function PortalDocumentsPage() {
                                         </td>
                                         <td className="px-6 py-4 text-xs font-semibold text-slate-500">{doc.type}</td>
                                         <td className="px-6 py-4 text-xs font-bold text-slate-600">
-                                            {new Date(doc.createdAt).toLocaleDateString()}
+                                            {formatDate(doc.createdAt)}
                                         </td>
                                         <td className="px-6 py-4">
                                             {getStatusBadge(doc.status)}

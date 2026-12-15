@@ -4,20 +4,143 @@ import prisma from '../prisma/client';
 import { NotificationService } from '../services/notification.service';
 import { AutomationService } from '../services/automation.service';
 import { StorageService } from '../services/storage.service';
+import { getProjectAccess, ProjectAccess } from '../utils/portal-access';
+import { sendClientMemberTaskAssigned } from '../services/email.service';
+
+type ParsedClientAssigneeIds = { ok: true; ids?: string[] } | { ok: false };
+
+/** P3b: unbounded list cap (additive `?limit`, array response unchanged). */
+const parseListLimit = (raw: unknown, fallback: number, max: number): number => {
+    const parsed = parseInt(String(raw ?? ''), 10);
+    if (!Number.isFinite(parsed) || parsed <= 0) return fallback;
+    return Math.min(parsed, max);
+};
+
+/**
+ * `clientAssigneeIds` body field ko validate karta hai.
+ * - absent        -> { ok: true } (no change)
+ * - invalid shape -> { ok: false } (caller 400)
+ * - valid         -> { ok: true, ids: unique ids }
+ */
+const parseClientAssigneeIds = (raw: unknown): ParsedClientAssigneeIds => {
+    if (raw === undefined) return { ok: true };
+    if (!Array.isArray(raw) || raw.some((id) => typeof id !== 'string' || id.trim() === '')) {
+        return { ok: false };
+    }
+    return { ok: true, ids: Array.from(new Set(raw as string[])) };
+};
+
+/** Har id us project ka ProjectClientMember hona chahiye (cross-project assign reject). */
+const allClientAssigneesInProject = async (projectId: string, ids: string[]): Promise<boolean> => {
+    if (ids.length === 0) return true;
+    const rows = await prisma.projectClientMember.findMany({
+        where: { projectId, clientTeamMemberId: { in: ids } },
+        select: { clientTeamMemberId: true },
+    });
+    const found = new Set(rows.map((row) => row.clientTeamMemberId));
+    return ids.every((id) => found.has(id));
+};
+
+/** Client assignee set manage karne ki permission: main client ya canManageTasks wala member. */
+const canManageClientAssignees = (access: ProjectAccess): boolean =>
+    access.isMainClient || !!access.membership?.canManageTasks;
+
+/** Email me dikhne wala assigner name (main client ya member). */
+const assignedByNameFor = (req: ClientAuthRequest): string =>
+    req.portalActor!.actorType === 'client_member'
+        ? (req.clientTeamMember?.name || 'Client Team Member')
+        : (req.client?.name || 'Client');
+
+/**
+ * Naye assigned client members ko assignment email (P7).
+ * Fire-and-forget: email send request ko kabhi block ya fail nahi karta.
+ */
+const notifyNewClientAssignees = async (
+    ids: string[],
+    task: { id: string; title: string },
+    project: { id: string; name: string },
+    assignedByName: string,
+    companyId?: string,
+): Promise<void> => {
+    if (ids.length === 0) return;
+    const members = await prisma.clientTeamMember.findMany({
+        where: { id: { in: ids }, ...(companyId ? { companyId } : {}) },
+        select: { name: true, email: true },
+    });
+    for (const member of members) {
+        sendClientMemberTaskAssigned(
+            { name: member.name, email: member.email },
+            {
+                taskTitle: task.title,
+                projectName: project.name,
+                assignedByName: assignedByName,
+                projectId: project.id,
+                companyId,
+            },
+        ).catch(console.error);
+    }
+};
+
+/**
+ * PM-4: portal issue create hone par project managers/admins ko in-app
+ * notification (socket emit `NotificationService.createNotification` ke andar).
+ * Same user ek hi baar; notification error issue creation ko fail nahi karta.
+ */
+const notifyProjectStaffOfPortalIssue = async (
+    project: { id: string; name: string; companyId: string },
+    task: { id: string; title: string; priority?: string | null },
+): Promise<void> => {
+    try {
+        const members = await prisma.projectMember.findMany({
+            where: { projectId: project.id, role: { in: ['manager', 'admin'] } },
+            select: { employee: { select: { userId: true } } },
+        });
+        const userIds = Array.from(new Set(
+            members
+                .map((m) => m.employee?.userId)
+                .filter((id): id is string => typeof id === 'string' && id.length > 0),
+        ));
+
+        for (const userId of userIds) {
+            await NotificationService.createNotification({
+                companyId: project.companyId,
+                userId,
+                title: 'New client issue',
+                message: `"${task.title}" (${task.priority || 'medium'}) was reported by the client in ${project.name}.`,
+                type: 'warning',
+                link: `/projects/${project.id}/tasks?taskId=${task.id}`,
+            });
+        }
+    } catch (error) {
+        console.error('Portal issue staff notification error:', error);
+    }
+};
 
 export const createPortalTask = async (req: ClientAuthRequest, res: Response) => {
     try {
-        const { projectId, title, description, priority, type, tags } = req.body;
+        const { projectId, title, description, priority, type, tags, clientAssigneeIds } = req.body;
         const clientId = req.clientId!;
 
-        // 1. Verify Project Access: Project must belong to this client
-        const project = await prisma.project.findUnique({
-            where: { id: projectId },
-            select: { clientId: true, name: true, settings: true }
-        });
+        // 1. Verify Project Access: main client => own project, member => member project
+        const access = await getProjectAccess(req.portalActor!, typeof projectId === 'string' ? projectId : '');
 
-        if (!project || project.clientId !== clientId) {
+        if (!access) {
             return res.status(403).json({ error: 'Access denied to this project' });
+        }
+
+        // 1b. Optional client team assignees (sirf is project ke members)
+        const parsedAssigneeIds = parseClientAssigneeIds(clientAssigneeIds);
+        if (!parsedAssigneeIds.ok) {
+            return res.status(400).json({ error: 'clientAssigneeIds must be an array of member ids' });
+        }
+        const assigneeIds = parsedAssigneeIds.ids ?? [];
+        if (assigneeIds.length > 0) {
+            if (req.portalActor!.actorType === 'client_member' && !access.membership?.canManageTasks) {
+                return res.status(403).json({ error: 'You do not have permission to assign client team members' });
+            }
+            if (!(await allClientAssigneesInProject(access.project.id, assigneeIds))) {
+                return res.status(400).json({ error: 'One or more client assignees are not members of this project' });
+            }
         }
 
         // 2. Create Task
@@ -35,11 +158,23 @@ export const createPortalTask = async (req: ClientAuthRequest, res: Response) =>
                 tags: tags ? (Array.isArray(tags) ? tags : [tags]) : [],
                 createdClientId: clientId, // Use the new field
                 // createdById is optional now
+                ...(assigneeIds.length > 0 && {
+                    clientAssignees: {
+                        create: assigneeIds.map((clientTeamMemberId) => ({ clientTeamMemberId })),
+                    },
+                }),
             }
         });
 
         // Real-time Update
         NotificationService.emitProjectUpdate(projectId, 'TASK_CREATED', task);
+
+        // PM-4: project managers/admins ko staff notification (title/priority/link).
+        await notifyProjectStaffOfPortalIssue(access.project, task);
+
+        // Naye client assignees ko assignment email (fire-and-forget, request block nahi hota).
+        notifyNewClientAssignees(assigneeIds, task, access.project, assignedByNameFor(req), access.project.companyId)
+            .catch((err) => console.error('Portal assignment email error:', err));
 
         // 3. Handle Attachments
         if (req.files && Array.isArray(req.files)) {
@@ -87,26 +222,25 @@ export const createPortalTask = async (req: ClientAuthRequest, res: Response) =>
 export const getPortalTasks = async (req: ClientAuthRequest, res: Response) => {
     try {
         const { projectId } = req.query;
-        const clientId = req.clientId!;
 
         if (!projectId) return res.status(400).json({ error: 'Project ID required' });
 
-        // Verify Access — must belong to this client AND exist
-        const project = await prisma.project.findFirst({
-            where: { id: String(projectId), clientId }
-        });
-        if (!project) {
+        // Verify Access — main client => own project, member => member project (company-scoped)
+        const access = await getProjectAccess(req.portalActor!, String(projectId));
+        if (!access) {
             return res.status(403).json({ error: 'Access denied' });
         }
 
         const tasks = await prisma.task.findMany({
-            where: { projectId: String(projectId) },
+            // projectId already access-checked; companyId AND defense-in-depth (P1 QA note).
+            where: { projectId: access.project.id, project: { companyId: access.project.companyId } },
             include: {
                 assignee: { select: { firstName: true } },
                 assignees: { include: { user: { select: { id: true, firstName: true, lastName: true } } } },
                 _count: { select: { comments: true, documents: true } }
             },
-            orderBy: { createdAt: 'desc' }
+            orderBy: { createdAt: 'desc' },
+            take: parseListLimit(req.query.limit, 100, 500),
         });
 
         res.json(tasks);
@@ -118,8 +252,7 @@ export const getPortalTasks = async (req: ClientAuthRequest, res: Response) => {
 export const updatePortalTask = async (req: ClientAuthRequest, res: Response) => {
     try {
         const { id: taskId } = req.params;
-        const clientId = req.clientId!;
-        const { title, description, status, position } = req.body;
+        const { title, description, status, position, clientAssigneeIds } = req.body;
 
         const PORTAL_TASK_STATUSES = ['todo', 'in-progress', 'done'] as const;
         if (status !== undefined && status !== null && !(PORTAL_TASK_STATUSES as readonly string[]).includes(status)) {
@@ -128,13 +261,33 @@ export const updatePortalTask = async (req: ClientAuthRequest, res: Response) =>
             });
         }
 
+        const parsedAssigneeIds = parseClientAssigneeIds(clientAssigneeIds);
+        if (!parsedAssigneeIds.ok) {
+            return res.status(400).json({ error: 'clientAssigneeIds must be an array of member ids' });
+        }
+
         const task = await prisma.task.findUnique({
             where: { id: taskId },
             include: { project: true }
         });
 
-        if (!task || !task.project || task.project!.clientId !== clientId) {
+        if (!task || !task.project) {
             return res.status(403).json({ error: 'Access denied' });
+        }
+
+        const access = await getProjectAccess(req.portalActor!, task.projectId || '');
+        if (!access) {
+            return res.status(403).json({ error: 'Access denied' });
+        }
+
+        // Assignee set replace sirf main client ya canManageTasks wala member kar sakta hai.
+        if (parsedAssigneeIds.ids !== undefined) {
+            if (!canManageClientAssignees(access)) {
+                return res.status(403).json({ error: 'You do not have permission to manage task assignees' });
+            }
+            if (!(await allClientAssigneesInProject(access.project.id, parsedAssigneeIds.ids))) {
+                return res.status(400).json({ error: 'One or more client assignees are not members of this project' });
+            }
         }
 
         // Status/position moves are allowed from the portal board; title/description edits stay todo-only
@@ -153,8 +306,42 @@ export const updatePortalTask = async (req: ClientAuthRequest, res: Response) =>
             }
         });
 
+        // Replace the client assignee set atomically (delete + recreate in one transaction).
+        // Sirf naye add hue members ko email jayega (old set vs new set diff).
+        let newlyAssignedIds: string[] = [];
+        if (parsedAssigneeIds.ids !== undefined) {
+            const existing = await prisma.taskClientAssignee.findMany({
+                where: { taskId },
+                select: { clientTeamMemberId: true },
+            });
+            const existingIds = new Set(existing.map((row) => row.clientTeamMemberId));
+            newlyAssignedIds = parsedAssigneeIds.ids.filter((id) => !existingIds.has(id));
+
+            const operations: any[] = [
+                prisma.taskClientAssignee.deleteMany({ where: { taskId } }),
+            ];
+            if (parsedAssigneeIds.ids.length > 0) {
+                operations.push(
+                    prisma.taskClientAssignee.createMany({
+                        data: parsedAssigneeIds.ids.map((clientTeamMemberId) => ({ taskId, clientTeamMemberId })),
+                    })
+                );
+            }
+            await prisma.$transaction(operations);
+        }
+
         // Notify Team
         NotificationService.emitProjectUpdate(task.projectId!, 'TASK_UPDATED', updated);
+
+        // Sirf naye assigned members ko email (fire-and-forget).
+        notifyNewClientAssignees(
+            newlyAssignedIds,
+            { id: taskId, title: title !== undefined ? title : task.title },
+            access.project,
+            assignedByNameFor(req),
+            access.project.companyId,
+        ).catch((err) => console.error('Portal assignment email error:', err));
+
         res.json(updated);
     } catch (error) {
         console.error("Portal: Update Task Error", error);
@@ -165,17 +352,14 @@ export const updatePortalTask = async (req: ClientAuthRequest, res: Response) =>
 export const getPortalProjectMembers = async (req: ClientAuthRequest, res: Response) => {
     try {
         const { projectId } = req.params;
-        const clientId = req.clientId!;
 
-        // Verify Access
-        const project = await prisma.project.findFirst({
-            where: { id: projectId, clientId }
-        });
+        // Verify Access — main client => own project, member => member project
+        const access = await getProjectAccess(req.portalActor!, projectId);
 
-        if (!project) return res.status(403).json({ error: 'Access denied' });
+        if (!access) return res.status(403).json({ error: 'Access denied' });
 
         const members = await prisma.projectMember.findMany({
-            where: { projectId },
+            where: { projectId: access.project.id },
             include: {
                 employee: {
                     select: { id: true, userId: true, firstName: true, lastName: true, email: true }
@@ -210,7 +394,12 @@ export const uploadPortalTaskDocument = async (req: ClientAuthRequest, res: Resp
             include: { project: true }
         });
 
-        if (!task || task.project!.clientId !== clientId) {
+        if (!task) {
+            return res.status(403).json({ error: 'Access denied' });
+        }
+
+        const access = await getProjectAccess(req.portalActor!, task.projectId || '');
+        if (!access) {
             return res.status(403).json({ error: 'Access denied' });
         }
 
@@ -249,7 +438,6 @@ export const uploadPortalTaskDocument = async (req: ClientAuthRequest, res: Resp
 export const getPortalTaskDetails = async (req: ClientAuthRequest, res: Response) => {
     try {
         const { id } = req.params;
-        const clientId = req.clientId!;
 
         const task = await prisma.task.findUnique({
             where: { id },
@@ -272,8 +460,9 @@ export const getPortalTaskDetails = async (req: ClientAuthRequest, res: Response
 
         if (!task) return res.status(404).json({ error: 'Task not found' });
 
-        // Security Check: Task must belong to a project assigned to this client
-        if (task.project!.clientId !== clientId) {
+        // Security Check: project access (main client => own, member => member project)
+        const access = await getProjectAccess(req.portalActor!, task.projectId || '');
+        if (!access) {
             return res.status(403).json({ error: 'Access denied' });
         }
 
@@ -289,6 +478,8 @@ export const addPortalComment = async (req: ClientAuthRequest, res: Response) =>
         const { id } = req.params; // taskId
         const { content, parentId } = req.body;
         const clientId = req.clientId!;
+        const actor = req.portalActor!;
+        const isMember = actor.actorType === 'client_member';
 
         // Verify Task Access via Project
         const task = await prisma.task.findUnique({
@@ -296,19 +487,34 @@ export const addPortalComment = async (req: ClientAuthRequest, res: Response) =>
             include: { project: true }
         });
 
-        if (!task || task.project!.clientId !== clientId) {
+        if (!task) {
             return res.status(403).json({ error: 'Access denied' });
         }
 
-        // Flatten logic: If parentId is provided, ensure it's the absolute root parent
+        const access = await getProjectAccess(req.portalActor!, task.projectId || '');
+        if (!access) {
+            return res.status(403).json({ error: 'Access denied' });
+        }
+
+        // Flatten logic: parent same task ka hi hona chahiye, aur root tak walk karo
+        // (staff addComment wala validation, portal me bhi same).
         let finalParentId = parentId || null;
         if (finalParentId) {
-            const parentComment = await prisma.taskComment.findUnique({
-                where: { id: finalParentId },
+            let cursor: any = await prisma.taskComment.findFirst({
+                where: { id: finalParentId, taskId: id },
                 select: { parentId: true }
             });
-            if (parentComment && parentComment.parentId) {
-                finalParentId = parentComment.parentId;
+            if (!cursor) {
+                return res.status(400).json({ error: 'Invalid parent comment' });
+            }
+            let guard = 0;
+            while (cursor.parentId && guard++ < 50) {
+                finalParentId = cursor.parentId;
+                cursor = await prisma.taskComment.findFirst({
+                    where: { id: cursor.parentId, taskId: id },
+                    select: { parentId: true }
+                });
+                if (!cursor) break;
             }
         }
 
@@ -317,11 +523,14 @@ export const addPortalComment = async (req: ClientAuthRequest, res: Response) =>
                 taskId: id,
                 content,
                 parentId: finalParentId,
-                clientId: clientId,
+                // Member authorship alag column me (clientId sirf main client ke liye).
+                clientId: isMember ? null : clientId,
+                clientMemberId: isMember ? actor.memberId ?? null : null,
                 isInternal: false // Client comments are never internal
             },
             include: {
                 client: { select: { name: true } },
+                clientMember: { select: { name: true } },
                 user: { select: { firstName: true, lastName: true } }
             }
         });
@@ -330,7 +539,9 @@ export const addPortalComment = async (req: ClientAuthRequest, res: Response) =>
         NotificationService.emitProjectUpdate(task.projectId!, 'COMMENT_ADDED', { taskId: id, comment });
 
         // Handle Mentions (Client mentioning Team)
-        const commenterName = `${req.client!.name} (Client)`;
+        const commenterName = isMember
+            ? `${req.clientTeamMember?.name || 'Client Team Member'} (Client)`
+            : `${req.client!.name} (Client)`;
         NotificationService.handleMentions(content, commenterName, task, task.project, task.project!.companyId);
 
         res.status(201).json(comment);
@@ -342,7 +553,6 @@ export const addPortalComment = async (req: ClientAuthRequest, res: Response) =>
 export const getPortalComments = async (req: ClientAuthRequest, res: Response) => {
     try {
         const { id } = req.params; // taskId
-        const clientId = req.clientId!;
 
         // Verify Task Access
         const task = await prisma.task.findUnique({
@@ -350,13 +560,20 @@ export const getPortalComments = async (req: ClientAuthRequest, res: Response) =
             include: { project: true }
         });
 
-        if (!task || task.project!.clientId !== clientId) {
+        if (!task) {
+            return res.status(403).json({ error: 'Access denied' });
+        }
+
+        const access = await getProjectAccess(req.portalActor!, task.projectId || '');
+        if (!access) {
             return res.status(403).json({ error: 'Access denied' });
         }
 
         const comments = await prisma.taskComment.findMany({
             where: {
                 taskId: id,
+                // companyId AND defense-in-depth (P1 QA note).
+                task: { project: { companyId: access.project.companyId } },
                 parentId: null, // Only get top-level
                 isInternal: false // Hide internal comments from clients
             },
@@ -390,6 +607,8 @@ export const updatePortalTaskStatus = async (req: ClientAuthRequest, res: Respon
         const { id } = req.params;
         const { action, reason } = req.body; // action: 'approve' | 'reject'
         const clientId = req.clientId!;
+        const actor = req.portalActor!;
+        const isMember = actor.actorType === 'client_member';
 
         const task = await prisma.task.findUnique({
             where: { id },
@@ -399,8 +618,18 @@ export const updatePortalTaskStatus = async (req: ClientAuthRequest, res: Respon
             }
         });
 
-        if (!task || task.project!.clientId !== clientId) {
+        if (!task) {
             return res.status(403).json({ error: 'Access denied' });
+        }
+
+        const access = await getProjectAccess(req.portalActor!, task.projectId || '');
+        if (!access) {
+            return res.status(403).json({ error: 'Access denied' });
+        }
+
+        // Approve/reject sirf main client ya canManageTasks wala member.
+        if (!canManageClientAssignees(access)) {
+            return res.status(403).json({ error: 'You do not have permission to approve or reject tasks' });
         }
 
         if (action === 'approve') {
@@ -417,7 +646,8 @@ export const updatePortalTaskStatus = async (req: ClientAuthRequest, res: Respon
                 data: {
                     taskId: id,
                     content: `<strong>Changes Requested:</strong> ${reason}`,
-                    clientId: clientId,
+                    clientId: isMember ? null : clientId,
+                    clientMemberId: isMember ? actor.memberId ?? null : null,
                     isInternal: false
                 }
             });
@@ -454,7 +684,8 @@ export const updatePortalTaskStatus = async (req: ClientAuthRequest, res: Respon
                 task,
                 { ...task, status: newStatus },
                 req.clientId!,
-                'client'
+                isMember ? 'client_member' : 'client',
+                isMember ? actor.memberId : undefined
             );
         }
 
@@ -468,7 +699,6 @@ export const updatePortalTaskStatus = async (req: ClientAuthRequest, res: Respon
 export const getPortalTaskHistory = async (req: ClientAuthRequest, res: Response) => {
     try {
         const { id } = req.params;
-        const clientId = req.clientId!;
 
         // Verify Access
         const task = await prisma.task.findUnique({
@@ -476,12 +706,21 @@ export const getPortalTaskHistory = async (req: ClientAuthRequest, res: Response
             include: { project: true }
         });
 
-        if (!task || task.project!.clientId !== clientId) {
+        if (!task) {
+            return res.status(403).json({ error: 'Access denied' });
+        }
+
+        const access = await getProjectAccess(req.portalActor!, task.projectId || '');
+        if (!access) {
             return res.status(403).json({ error: 'Access denied' });
         }
 
         const history = await prisma.taskHistory.findMany({
-            where: { taskId: id },
+            where: {
+                taskId: id,
+                // companyId AND defense-in-depth (P1 QA note).
+                task: { project: { companyId: access.project.companyId } }
+            },
             include: {
                 user: { select: { firstName: true } },
                 client: { select: { name: true } }

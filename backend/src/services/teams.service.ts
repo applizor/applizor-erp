@@ -1,5 +1,7 @@
 import prisma from '../prisma/client';
 import axios from 'axios';
+import { graphPost } from './graph.client';
+import { getMicrosoftGraphToken } from './graph-token.service';
 
 export class TeamsService {
     // Normalize message from both Power Automate and native Teams formats
@@ -119,6 +121,66 @@ export class TeamsService {
         console.log(`[Teams] Comment added to task: ${task.id} from: ${msg.senderName}`);
     }
 
+    /**
+     * Sends an HTML message to a Teams channel via Microsoft Graph.
+     * Uses the shared graph.client (fixed host, timeout, retry, normalized errors).
+     * `replyToMessageId` diya ho to us message ke thread me reply jata hai
+     * (`/messages/{id}/replies`), warna naya top-level channel message
+     * (`/messages`).
+     */
+    static async sendTeamsChannelMessage(
+        accessToken: string,
+        teamId: string,
+        channelId: string,
+        htmlContent: string,
+        replyToMessageId?: string
+    ) {
+        if (typeof teamId !== 'string' || !teamId.trim()) throw new Error('teamId is required');
+        if (typeof channelId !== 'string' || !channelId.trim()) throw new Error('channelId is required');
+        if (typeof htmlContent !== 'string' || !htmlContent.trim()) throw new Error('htmlContent is required');
+        if (replyToMessageId !== undefined && (typeof replyToMessageId !== 'string' || !replyToMessageId.trim())) {
+            throw new Error('replyToMessageId must be a non-empty string');
+        }
+
+        const messagesPath = `/teams/${encodeURIComponent(teamId)}/channels/${encodeURIComponent(channelId)}/messages`;
+        const path = replyToMessageId
+            ? `${messagesPath}/${encodeURIComponent(replyToMessageId)}/replies`
+            : messagesPath;
+
+        return graphPost(path, accessToken, { body: { contentType: 'html', content: htmlContent } });
+    }
+
+    /**
+     * Per-tenant Graph path: jab ProjectIntegration.settings me teamId+channelId
+     * hain aur company ka Microsoft 365 connected hai. `replyToMessageId` present
+     * ho to threaded reply, warna channel message. Fail ho to false return karta
+     * hai taaki purana webhook path chalta rahe.
+     */
+    private static async tryGraphChannelMessage(
+        integration: any,
+        channelId: string | undefined,
+        htmlContent: string,
+        replyToMessageId?: string
+    ): Promise<boolean> {
+        const settings = integration.settings as any;
+        const teamId = settings?.teamId;
+        const targetChannelId = settings?.channelId || channelId;
+        const companyId = integration.project?.companyId;
+
+        if (!teamId || !targetChannelId || !companyId) return false;
+
+        try {
+            const accessToken = await getMicrosoftGraphToken(companyId);
+            await this.sendTeamsChannelMessage(accessToken, teamId, targetChannelId, htmlContent, replyToMessageId);
+            console.log(`[Teams] Message posted via Graph to channel ${targetChannelId}`);
+            return true;
+        } catch (error: any) {
+            // Token not connected / Graph failure: fall back to webhook/legacy path.
+            console.warn(`[Teams] Graph send failed, falling back: ${error?.message || 'unknown error'}`);
+            return false;
+        }
+    }
+
     static async postMessage(threadId: string, channelId: string, comment: any) {
         const integration = await prisma.projectIntegration.findFirst({
             where: {
@@ -126,7 +188,7 @@ export class TeamsService {
                 externalChannelId: channelId,
                 isActive: true
             },
-            include: { project: true }
+            include: { project: { select: { companyId: true } } }
         });
 
         if (!integration) {
@@ -139,6 +201,17 @@ export class TeamsService {
             : comment.client?.name || 'ERP';
 
         const messageText = `**${senderName}:** ${comment.content.replace(/<[^>]+>/g, '').replace(/\n/g, ' ')}`;
+
+        // threadId Teams message id (non-empty) ho to usi thread ka reply banate
+        // hain (Graph /messages/{id}/replies); warna channel me naya top-level
+        // message jata hai (Graph /messages).
+        const threadReplyId =
+            typeof threadId === 'string' && threadId.trim() && typeof channelId === 'string' && channelId.trim()
+                ? threadId
+                : undefined;
+
+        // Method 0: per-tenant Microsoft 365 Graph token (teamId+channelId configured)
+        if (await this.tryGraphChannelMessage(integration, channelId, messageText, threadReplyId)) return;
 
         // Method 1: Try webhook URL (Power Automate)
         const settings = integration.settings as any;
@@ -180,7 +253,60 @@ export class TeamsService {
         console.log(`[Teams] Could not post comment - no webhook URL or access token configured`);
     }
 
-    static async replyToMessage(messageId: string, text: string) {
-        throw new Error('Teams reply implementation pending');
+    /**
+     * Reply to a Teams message: Microsoft 365 connected + teamId/channelId ho to
+     * Graph threaded reply (`/messages/{messageId}/replies`), warna webhook,
+     * warna legacy Graph replies path (integration accessToken).
+     */
+    static async replyToMessage(messageId: string, text: string, channelId?: string) {
+        if (typeof messageId !== 'string' || !messageId.trim() || typeof text !== 'string' || !text.trim()) {
+            throw new Error('messageId and text are required');
+        }
+
+        const integration = await prisma.projectIntegration.findFirst({
+            where: {
+                provider: 'MICROSOFT_TEAMS',
+                isActive: true,
+                ...(channelId ? { externalChannelId: channelId } : {}),
+            },
+            include: { project: { select: { companyId: true } } },
+        });
+
+        if (!integration) {
+            console.log(`[Teams] No integration found for reply ${messageId}`);
+            return;
+        }
+
+        // Method 0: per-tenant Microsoft 365 Graph token (teamId+channelId configured)
+        // messageId ke saath: threaded reply, top-level channel message nahi.
+        if (await this.tryGraphChannelMessage(integration, channelId, text, messageId)) return;
+
+        const settings = integration.settings as any;
+
+        // Method 1: Power Automate webhook
+        if (settings?.webhookUrl) {
+            await axios.post(settings.webhookUrl, { text });
+            return;
+        }
+
+        // Method 2: Graph API reply
+        const teamId = settings?.teamId;
+        if (teamId && integration.accessToken && channelId) {
+            const graphUrl = `https://graph.microsoft.com/v1.0/teams/${teamId}/channels/${channelId}/messages/${messageId}/replies`;
+            await axios.post(graphUrl, {
+                body: {
+                    contentType: 'html',
+                    content: text
+                }
+            }, {
+                headers: {
+                    'Authorization': `Bearer ${integration.accessToken}`,
+                    'Content-Type': 'application/json'
+                }
+            });
+            return;
+        }
+
+        console.log(`[Teams] Could not reply - no webhook URL or Graph credentials`);
     }
 }

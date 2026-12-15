@@ -100,7 +100,7 @@ export default function ProjectAutomationPage({ params }: { params: { id: string
 
     if (loading) return <div className="p-12 flex justify-center"><LoadingSpinner /></div>;
 
-    if (!projectPerms.can('settings', 'edit')) {
+    if (!projectPerms.can('automation', 'edit')) {
         return <AccessDenied />;
     }
 

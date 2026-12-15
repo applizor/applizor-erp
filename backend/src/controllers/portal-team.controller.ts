@@ -1,0 +1,436 @@
+import { Response } from 'express';
+import crypto from 'crypto';
+import prisma from '../prisma/client';
+import { ClientAuthRequest } from '../middleware/client.auth';
+import { getProjectAccess, isMainClient } from '../utils/portal-access';
+import { hashPassword } from '../utils/password';
+import { sendPortalTeamInvite } from '../services/email.service';
+
+/**
+ * Client Portal Team (P5b): main client apni portal team manage karta hai.
+ *
+ * Sirf main client (`actorType === 'client'`) allowed hai. Har query parent
+ * client + company scoped hoti hai. Password kabhi response me nahi jata
+ * (temp password sirf invite email me) — T1 rule.
+ */
+
+const MEMBER_STATUSES = ['active', 'disabled'] as const;
+const PROJECT_ROLES = ['manager', 'member', 'viewer'] as const;
+const CLIENT_MEMBER_FLAGS = [
+    'canManageTasks',
+    'canReviewMilestones',
+    'canUploadDocuments',
+    'canComment',
+    'canViewBudget',
+] as const;
+
+const MEMBER_PUBLIC_SELECT = {
+    id: true,
+    companyId: true,
+    clientId: true,
+    name: true,
+    email: true,
+    status: true,
+    invitedBy: true,
+    lastLogin: true,
+    createdAt: true,
+    updatedAt: true,
+} as const;
+
+const MEMBER_IDENTITY_SELECT = { id: true, name: true, email: true, status: true } as const;
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const normalizeEmail = (value: unknown): string => String(value ?? '').trim().toLowerCase();
+
+const parseName = (value: unknown): string | null => {
+    const name = String(value ?? '').trim();
+    if (!name || name.length > 200) return null;
+    return name;
+};
+
+/** Sirf main client; member ko 403. */
+const requireMainClient = (req: ClientAuthRequest, res: Response): boolean => {
+    if (!req.portalActor || !isMainClient(req.portalActor)) {
+        res.status(403).json({ error: 'Only the client admin can manage the team' });
+        return false;
+    }
+    return true;
+};
+
+/** Role/flags body se whitelist karke nikalta hai. */
+const parseRolePayload = (
+    body: any,
+    { requireMember }: { requireMember: boolean },
+): { data: any; error?: string } => {
+    const data: any = {};
+
+    if (requireMember) {
+        if (!body?.clientTeamMemberId || typeof body.clientTeamMemberId !== 'string') {
+            return { data, error: 'clientTeamMemberId is required' };
+        }
+        data.clientTeamMemberId = body.clientTeamMemberId;
+    }
+
+    if (body?.role !== undefined) {
+        if (!PROJECT_ROLES.includes(body.role)) {
+            return { data, error: 'Role must be manager, member or viewer' };
+        }
+        data.role = body.role;
+    }
+
+    for (const flag of CLIENT_MEMBER_FLAGS) {
+        const value = body?.[flag];
+        if (value === undefined) continue;
+        if (typeof value !== 'boolean') return { data, error: `${flag} must be a boolean` };
+        data[flag] = value;
+    }
+
+    return { data };
+};
+
+// ─── Team members ───────────────────────────────────────────────────────────
+
+export const getMyTeam = async (req: ClientAuthRequest, res: Response) => {
+    try {
+        if (!requireMainClient(req, res)) return;
+        const actor = req.portalActor!;
+
+        const members = await prisma.clientTeamMember.findMany({
+            where: { clientId: actor.clientId, companyId: actor.companyId },
+            select: MEMBER_PUBLIC_SELECT,
+            orderBy: { createdAt: 'desc' },
+        });
+
+        res.json(members);
+    } catch (error) {
+        console.error('Get portal team error:', error);
+        res.status(500).json({ error: 'Failed to get team' });
+    }
+};
+
+export const inviteTeamMember = async (req: ClientAuthRequest, res: Response) => {
+    try {
+        if (!requireMainClient(req, res)) return;
+        const actor = req.portalActor!;
+        const { name: rawName, email: rawEmail } = req.body || {};
+
+        const name = parseName(rawName);
+        if (!name) return res.status(400).json({ error: 'Name is required (max 200 characters)' });
+
+        const email = normalizeEmail(rawEmail);
+        if (!EMAIL_RE.test(email) || email.length > 254) {
+            return res.status(400).json({ error: 'A valid email is required' });
+        }
+
+        // Global uniqueness (locked decision): wahi email kisi bhi company ke main
+        // Client ya kisi ClientTeamMember me pehle se ho to invite reject.
+        const [existingClient, existingMember] = await Promise.all([
+            prisma.client.findFirst({ where: { email: { equals: email, mode: 'insensitive' } } }),
+            prisma.clientTeamMember.findFirst({ where: { email: { equals: email, mode: 'insensitive' } } }),
+        ]);
+        if (existingClient || existingMember) {
+            return res.status(409).json({ error: 'A portal user with this email already exists' });
+        }
+
+        const temporaryPassword = crypto.randomBytes(8).toString('hex');
+        const hashedPassword = await hashPassword(temporaryPassword);
+
+        const member = await prisma.clientTeamMember.create({
+            data: {
+                companyId: actor.companyId,
+                clientId: actor.clientId,
+                name,
+                email,
+                password: hashedPassword,
+                status: 'invited',
+            },
+            select: MEMBER_PUBLIC_SELECT,
+        });
+
+        // Temp password sirf email me jata hai — response me kabhi nahi (T1 rule).
+        try {
+            const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
+            await sendPortalTeamInvite({
+                to: email,
+                name,
+                clientName: req.client?.name || 'Client Portal',
+                temporaryPassword,
+                companyId: actor.companyId,
+                portalUrl: `${frontendUrl}/portal/login`,
+            });
+        } catch (emailErr) {
+            console.error('Portal team invite email failed:', emailErr);
+        }
+
+        res.status(201).json({ message: 'Team member invited', member });
+    } catch (error: any) {
+        if (error?.code === 'P2002') {
+            return res.status(409).json({ error: 'A portal user with this email already exists' });
+        }
+        console.error('Invite portal team member error:', error);
+        res.status(500).json({ error: 'Failed to invite team member' });
+    }
+};
+
+export const updateTeamMember = async (req: ClientAuthRequest, res: Response) => {
+    try {
+        if (!requireMainClient(req, res)) return;
+        const actor = req.portalActor!;
+        const { memberId } = req.params;
+        const { status } = req.body || {};
+
+        if (!MEMBER_STATUSES.includes(status)) {
+            return res.status(400).json({ error: "Status must be 'active' or 'disabled'" });
+        }
+
+        const member = await prisma.clientTeamMember.findFirst({
+            where: { id: memberId, clientId: actor.clientId, companyId: actor.companyId },
+        });
+        if (!member) return res.status(404).json({ error: 'Team member not found' });
+
+        const updated = await prisma.clientTeamMember.update({
+            where: { id: memberId },
+            data: { status },
+            select: MEMBER_PUBLIC_SELECT,
+        });
+
+        res.json(updated);
+    } catch (error) {
+        console.error('Update portal team member error:', error);
+        res.status(500).json({ error: 'Failed to update team member' });
+    }
+};
+
+export const removeTeamMember = async (req: ClientAuthRequest, res: Response) => {
+    try {
+        if (!requireMainClient(req, res)) return;
+        const actor = req.portalActor!;
+        const { memberId } = req.params;
+
+        const member = await prisma.clientTeamMember.findFirst({
+            where: { id: memberId, clientId: actor.clientId, companyId: actor.companyId },
+        });
+        if (!member) return res.status(404).json({ error: 'Team member not found' });
+
+        await prisma.clientTeamMember.delete({ where: { id: memberId } });
+
+        res.json({ message: 'Team member removed' });
+    } catch (error) {
+        console.error('Remove portal team member error:', error);
+        res.status(500).json({ error: 'Failed to remove team member' });
+    }
+};
+
+export const resendTeamInvite = async (req: ClientAuthRequest, res: Response) => {
+    try {
+        if (!requireMainClient(req, res)) return;
+        const actor = req.portalActor!;
+        const { memberId } = req.params;
+
+        // `id: undefined` Prisma me filter drop kar deta hai, isliye pehle validate.
+        if (!memberId || typeof memberId !== 'string') {
+            return res.status(400).json({ error: 'Member id is required' });
+        }
+
+        const member = await prisma.clientTeamMember.findFirst({
+            where: { id: memberId, clientId: actor.clientId, companyId: actor.companyId },
+        });
+        if (!member) return res.status(404).json({ error: 'Team member not found' });
+        if (member.status === 'active') {
+            return res.status(400).json({ error: 'Member already active' });
+        }
+
+        const temporaryPassword = crypto.randomBytes(8).toString('hex');
+        const hashedPassword = await hashPassword(temporaryPassword);
+
+        await prisma.clientTeamMember.update({
+            where: { id: member.id },
+            data: { password: hashedPassword },
+        });
+
+        // Temp password sirf email me jata hai — response me kabhi nahi (T1 rule).
+        try {
+            const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
+            await sendPortalTeamInvite({
+                to: member.email,
+                name: member.name,
+                clientName: req.client?.name || 'Client Portal',
+                temporaryPassword,
+                companyId: actor.companyId,
+                portalUrl: `${frontendUrl}/portal/login`,
+            });
+        } catch (emailErr) {
+            console.error('Portal team invite email failed:', emailErr);
+        }
+
+        res.json({ message: 'Invitation resent' });
+    } catch (error) {
+        console.error('Resend portal team invite error:', error);
+        res.status(500).json({ error: 'Failed to resend invitation' });
+    }
+};
+
+// ─── Project roles ─────────────────────────────────────────────────────────
+
+export const getMyProjectsWithTeam = async (req: ClientAuthRequest, res: Response) => {
+    try {
+        if (!requireMainClient(req, res)) return;
+        const actor = req.portalActor!;
+
+        const projects = await prisma.project.findMany({
+            where: { companyId: actor.companyId, clientId: actor.clientId },
+            select: {
+                id: true,
+                name: true,
+                status: true,
+                clientMembers: {
+                    include: { clientTeamMember: { select: MEMBER_IDENTITY_SELECT } },
+                    orderBy: { joinedAt: 'desc' },
+                },
+            },
+            orderBy: { name: 'asc' },
+        });
+
+        // Main client ke paas har project par full access hota hai; UI ke liye
+        // role flags bhi bhejte hain taaki member rows ke saath render ho sake.
+        res.json(
+            projects.map((project) => ({
+                projectId: project.id,
+                name: project.name,
+                status: project.status,
+                role: 'manager',
+                canManageTasks: true,
+                canReviewMilestones: true,
+                canUploadDocuments: true,
+                canComment: true,
+                canViewBudget: true,
+                clientMembers: project.clientMembers,
+            })),
+        );
+    } catch (error) {
+        console.error('Get portal team projects error:', error);
+        res.status(500).json({ error: 'Failed to get projects' });
+    }
+};
+
+export const getProjectTeamMembers = async (req: ClientAuthRequest, res: Response) => {
+    try {
+        if (!requireMainClient(req, res)) return;
+        const { projectId } = req.params;
+
+        const access = await getProjectAccess(req.portalActor!, projectId);
+        if (!access) return res.status(404).json({ error: 'Project not found' });
+
+        const members = await prisma.projectClientMember.findMany({
+            where: { projectId },
+            include: { clientTeamMember: { select: MEMBER_IDENTITY_SELECT } },
+            orderBy: { joinedAt: 'desc' },
+        });
+
+        res.json(members);
+    } catch (error) {
+        console.error('Get portal project team error:', error);
+        res.status(500).json({ error: 'Failed to get project team' });
+    }
+};
+
+export const addProjectTeamMember = async (req: ClientAuthRequest, res: Response) => {
+    try {
+        if (!requireMainClient(req, res)) return;
+        const actor = req.portalActor!;
+        const { projectId } = req.params;
+
+        const access = await getProjectAccess(actor, projectId);
+        if (!access) return res.status(404).json({ error: 'Project not found' });
+
+        const { data, error } = parseRolePayload(req.body, { requireMember: true });
+        if (error) return res.status(400).json({ error });
+
+        // Member usi client (parent) ka hona chahiye jiska ye project hai.
+        const member = await prisma.clientTeamMember.findFirst({
+            where: { id: data.clientTeamMemberId, companyId: actor.companyId, clientId: actor.clientId },
+        });
+        if (!member) {
+            return res.status(400).json({ error: 'Client team member does not belong to your team' });
+        }
+
+        const existing = await prisma.projectClientMember.findFirst({
+            where: { projectId, clientTeamMemberId: data.clientTeamMemberId },
+        });
+        if (existing) {
+            return res.status(409).json({ error: 'Member already exists in this project' });
+        }
+
+        const created = await prisma.projectClientMember.create({
+            data: {
+                projectId,
+                ...data,
+                role: data.role || 'member',
+            },
+            include: { clientTeamMember: { select: MEMBER_IDENTITY_SELECT } },
+        });
+
+        res.status(201).json(created);
+    } catch (error: any) {
+        if (error?.code === 'P2002') {
+            return res.status(409).json({ error: 'Member already exists in this project' });
+        }
+        console.error('Add portal project team member error:', error);
+        res.status(500).json({ error: 'Failed to add team member to project' });
+    }
+};
+
+export const updateProjectTeamMember = async (req: ClientAuthRequest, res: Response) => {
+    try {
+        if (!requireMainClient(req, res)) return;
+        const { projectId, memberId } = req.params;
+
+        const access = await getProjectAccess(req.portalActor!, projectId);
+        if (!access) return res.status(404).json({ error: 'Project not found' });
+
+        const existing = await prisma.projectClientMember.findFirst({
+            where: { id: memberId, projectId },
+        });
+        if (!existing) return res.status(404).json({ error: 'Client team member not found' });
+
+        const { data, error } = parseRolePayload(req.body, { requireMember: false });
+        if (error) return res.status(400).json({ error });
+        if (Object.keys(data).length === 0) {
+            return res.status(400).json({ error: 'No fields to update' });
+        }
+
+        const updated = await prisma.projectClientMember.update({
+            where: { id: memberId },
+            data,
+            include: { clientTeamMember: { select: MEMBER_IDENTITY_SELECT } },
+        });
+
+        res.json(updated);
+    } catch (error) {
+        console.error('Update portal project team member error:', error);
+        res.status(500).json({ error: 'Failed to update team member' });
+    }
+};
+
+export const removeProjectTeamMember = async (req: ClientAuthRequest, res: Response) => {
+    try {
+        if (!requireMainClient(req, res)) return;
+        const { projectId, memberId } = req.params;
+
+        const access = await getProjectAccess(req.portalActor!, projectId);
+        if (!access) return res.status(404).json({ error: 'Project not found' });
+
+        const existing = await prisma.projectClientMember.findFirst({
+            where: { id: memberId, projectId },
+        });
+        if (!existing) return res.status(404).json({ error: 'Client team member not found' });
+
+        await prisma.projectClientMember.delete({ where: { id: memberId } });
+
+        res.json({ message: 'Client team member removed' });
+    } catch (error) {
+        console.error('Remove portal project team member error:', error);
+        res.status(500).json({ error: 'Failed to remove team member' });
+    }
+};

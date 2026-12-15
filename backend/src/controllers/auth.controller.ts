@@ -10,6 +10,7 @@ import { PermissionService } from '../services/permission.service';
 import { stripCompanySecrets } from '../utils/company-safe';
 import { userIsPlatformAdmin } from '../utils/role-validation';
 import { initializeCompanyDefaults } from './platform.controller';
+import { getCompanyDefaultsForCountry } from '../services/locale.service';
 
 export const listUsers = async (req: AuthRequest, res: Response) => {
     try {
@@ -151,7 +152,7 @@ export const inviteUser = async (req: AuthRequest, res: Response) => {
 
 export const register = async (req: Request, res: Response) => {
   try {
-    const { email, password, firstName, lastName, phone, companyName } = req.body;
+    const { email, password, firstName, lastName, phone, companyName, countryId, countryCode } = req.body;
 
     // Validation
     if (!email || !password || !firstName || !lastName) {
@@ -160,6 +161,21 @@ export const register = async (req: Request, res: Response) => {
 
     // Email canonical form: trim + lowercase (unique column case-sensitive hai)
     const loginEmail = String(email).trim().toLowerCase();
+
+    // Country-driven defaults (MC-3): countryId/countryCode diya to usi Country se
+    // currency/timezone/locale. Na diya jaye to purana behaviour (IN/INR/Kolkata/en-IN).
+    const requestedCountryId = countryId ? String(countryId).trim() : '';
+    const requestedCountryCode = countryCode ? String(countryCode).trim().toUpperCase() : '';
+    let selectedCountry: { id: string; code: string; currency: { code: string } | null } | null = null;
+    if (companyName && (requestedCountryId || requestedCountryCode)) {
+      selectedCountry = await prisma.country.findFirst({
+        where: requestedCountryId ? { id: requestedCountryId } : { code: requestedCountryCode },
+        include: { currency: true },
+      });
+      if (!selectedCountry) {
+        return res.status(400).json({ error: 'Invalid country' });
+      }
+    }
 
     // Check if user exists
     const existingUser = await prisma.user.findUnique({
@@ -178,17 +194,22 @@ export const register = async (req: Request, res: Response) => {
       // Create company if provided
       let company = null;
       if (companyName) {
-        // Find default country
-        const defaultCountry = await tx.country.findFirst({ where: { code: 'IN' } }) || await tx.country.findFirst();
+        // Default country sirf tab jab body me country na diya ho (backward compatible)
+        const defaultCountry = selectedCountry
+          ? null
+          : await tx.country.findFirst({ where: { code: 'IN' } }) || await tx.country.findFirst();
+        const companyDefaults = selectedCountry
+          ? getCompanyDefaultsForCountry(selectedCountry)
+          : { currency: 'INR', timezone: 'Asia/Kolkata', locale: 'en-IN' };
 
         company = await tx.company.create({
           data: {
             name: companyName,
             isActive: true,
-            countryId: defaultCountry?.id || null,
-            currency: 'INR',
-            timezone: 'Asia/Kolkata',
-            locale: 'en-IN',
+            countryId: selectedCountry?.id || defaultCountry?.id || null,
+            currency: companyDefaults.currency,
+            timezone: companyDefaults.timezone,
+            locale: companyDefaults.locale,
             offDays: 'Saturday, Sunday',
           },
         });
@@ -259,7 +280,7 @@ export const register = async (req: Request, res: Response) => {
     }
 
     // Generate token (pwd claim = password fingerprint; password change par revoke)
-    const token = generateToken(result.user.id, passwordFingerprint(result.user.password));
+    const token = generateToken(result.user.id, 'staff', passwordFingerprint(result.user.password));
 
     // Audit Log
     await logAction(req, {
@@ -346,7 +367,7 @@ export const login = async (req: Request, res: Response) => {
     });
 
     // Generate token (pwd claim = password fingerprint; password change par revoke)
-    const token = generateToken(user.id, passwordFingerprint(user.password));
+    const token = generateToken(user.id, 'staff', passwordFingerprint(user.password));
 
     // Log login
     logAction(req, {

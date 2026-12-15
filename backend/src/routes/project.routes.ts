@@ -14,21 +14,34 @@ router.use(requireModule('projects'));
 
 // List & Create
 router.get('/', checkPermission('Project', 'read'), projectController.getProjects);
+router.get('/export', checkPermission('Project', 'read'), projectController.exportProjectsCsv);
 router.post('/', checkPermission('Project', 'create'), projectController.createProject);
 
 // Single Project Operations
 router.get('/:id', checkPermission('Project', 'read'), projectController.getProjectById);
+router.get('/:id/workload', checkPermission('Project', 'read'), projectController.getProjectWorkload);
 router.put('/:id', checkPermission('Project', 'update'), projectController.updateProject);
+router.patch('/:id/archive', checkPermission('Project', 'update'), projectController.archiveProject);
 router.delete('/:id', checkPermission('Project', 'delete'), projectController.deleteProject);
 router.get('/:id/sow', checkPermission('Project', 'read'), projectController.generateSOW);
+
+// Calendar (Microsoft 365 Outlook sync)
+router.post('/:id/calendar/sync', checkPermission('Project', 'update'), projectController.syncProjectCalendarEvents);
 
 // Members
 router.post('/:id/members', checkPermission('Project', 'update'), projectController.addProjectMember);
 router.put('/:id/members/:memberId', checkPermission('Project', 'update'), projectController.updateProjectMember);
 router.delete('/:id/members/:memberId', checkPermission('Project', 'update'), projectController.removeProjectMember);
 
+// Client Team Members (portal identities)
+router.get('/:id/client-members', checkPermission('Project', 'read'), projectController.getProjectClientMembers);
+router.post('/:id/client-members', checkPermission('Project', 'update'), projectController.addProjectClientMember);
+router.put('/:id/client-members/:memberId', checkPermission('Project', 'update'), projectController.updateProjectClientMember);
+router.delete('/:id/client-members/:memberId', checkPermission('Project', 'update'), projectController.removeProjectClientMember);
+
 // Milestones
 router.post('/:id/milestones', checkPermission('Project', 'update'), projectController.createMilestone);
+router.post('/:id/milestones/:milestoneId/bill', checkPermission('Project', 'update'), projectController.billMilestone);
 
 // Notes (Wiki)
 router.get('/:id/notes', checkPermission('Project', 'read'), projectController.getProjectNotes);
@@ -43,6 +56,7 @@ router.delete('/documents/:docId', checkPermission('Project', 'update'), project
 
 // Sprints
 router.get('/:id/sprints', checkPermission('Project', 'read'), projectController.getSprints);
+router.get('/:id/sprints/:sprintId/metrics', checkPermission('Project', 'read'), projectController.getSprintMetrics);
 router.post('/:id/sprints', checkPermission('Project', 'update'), projectController.createSprint);
 router.put('/sprints/:sprintId', checkPermission('Project', 'update'), projectController.updateSprint);
 router.delete('/sprints/:sprintId', checkPermission('Project', 'update'), projectController.deleteSprint);

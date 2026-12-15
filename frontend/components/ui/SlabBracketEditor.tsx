@@ -1,6 +1,7 @@
 'use client';
 
 import { Plus, Trash2, AlertCircle } from 'lucide-react';
+import { useTheme } from '@/context/ThemeContext';
 
 export interface SlabRow {
     min: number;
@@ -17,6 +18,8 @@ interface SlabBracketEditorProps {
 }
 
 export default function SlabBracketEditor({ value, onChange, ruleType, valueType }: SlabBracketEditorProps) {
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
     // Normalize incoming legacy data (from -> min, to -> max, tax -> amount)
     const slabs: SlabRow[] = (Array.isArray(value) ? value : []).map((row: any) => {
         const min = row.min !== undefined ? row.min : (row.from !== undefined ? row.from : 0);
@@ -100,7 +103,7 @@ export default function SlabBracketEditor({ value, onChange, ruleType, valueType
     if (ruleType !== 'slab') return null;
 
     return (
-        <div className="bg-slate-50/50 rounded-xl border border-slate-200/60 p-4 space-y-4 animate-in fade-in-50 duration-200">
+        <div className={`rounded-xl border p-4 space-y-4 animate-in fade-in-50 duration-200 ${isGlass ? 'glass-panel' : 'bg-slate-50/50 border-slate-200/60'}`}>
             <div className="flex items-center justify-between">
                 <div>
                     <h4 className="text-[10px] font-black text-slate-900 uppercase tracking-widest">Slab Bracket Editor</h4>
@@ -115,7 +118,7 @@ export default function SlabBracketEditor({ value, onChange, ruleType, valueType
                 </button>
             </div>
 
-            <div className="overflow-x-auto rounded-lg border border-slate-100 bg-white">
+            <div className={`overflow-x-auto rounded-lg border ${isGlass ? 'glass-table border-[color:var(--glass-border-soft)]' : 'border-slate-100 bg-white'}`}>
                 <table className="ent-table w-full text-left">
                     <thead>
                         <tr className="bg-slate-50 border-b border-slate-100">
@@ -222,9 +225,9 @@ export default function SlabBracketEditor({ value, onChange, ruleType, valueType
                 </table>
             </div>
 
-            <div className="flex items-start gap-2 p-3 bg-blue-50/50 rounded-lg border border-blue-100/50">
-                <AlertCircle size={14} className="text-blue-600 mt-0.5 flex-shrink-0" />
-                <p className="text-[9px] text-blue-900 leading-normal font-bold uppercase tracking-wider">
+            <div className={`flex items-start gap-2 p-3 rounded-lg border ${isGlass ? 'bg-[color:var(--glass-input-bg)] border-[color:var(--glass-border-soft)]' : 'bg-blue-50/50 border-blue-100/50'}`}>
+                <AlertCircle size={14} className={`mt-0.5 flex-shrink-0 ${isGlass ? 'text-[color:var(--glass-accent)]' : 'text-blue-600'}`} />
+                <p className={`text-[9px] leading-normal font-bold uppercase tracking-wider ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-blue-900'}`}>
                     Be sure that range bounds do not overlap. The final range should end at "Infinity" to catch all exceeding values.
                 </p>
             </div>

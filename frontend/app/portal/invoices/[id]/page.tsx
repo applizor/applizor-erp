@@ -6,13 +6,19 @@ import api from '@/lib/api';
 import PageHeader from '@/components/ui/PageHeader';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { FileText, ArrowLeft, Download, CheckCircle2, Clock, Send, Calendar, CreditCard } from 'lucide-react';
+import { useToast } from '@/hooks/useToast';
+import { formatCurrency, formatDate, formatDateTime } from '@/lib/format';
 
 export default function InvoiceDetails({ params }: { params: { id: string } }) {
     const router = useRouter();
+    const toast = useToast();
     const [invoice, setInvoice] = useState<any>(null);
     const [timeline, setTimeline] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [paying, setPaying] = useState(false);
+
+    // Record currency wins; USD is the backend default for invoices without one.
+    const money = (value: number | string | null | undefined) => formatCurrency(value, invoice?.currency || 'USD');
 
     useEffect(() => {
         // Portal uses the authenticated route that returns timeline and extra details
@@ -54,7 +60,7 @@ export default function InvoiceDetails({ params }: { params: { id: string } }) {
                 window.open(res.data.paymentLink.short_url, '_blank');
             }
         } catch (err: any) {
-            alert(err.response?.data?.error || 'Failed to initiate payment. Please try again.');
+            toast.error(err.response?.data?.error || 'Failed to initiate payment. Please try again.');
         } finally {
             setPaying(false);
         }
@@ -126,11 +132,11 @@ export default function InvoiceDetails({ params }: { params: { id: string } }) {
                                 <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">Dates</h3>
                                 <p className="text-sm text-slate-700">
                                     <span className="text-slate-400 mr-2">Issue Date:</span>
-                                    {new Date(invoice.invoiceDate).toLocaleDateString()}
+                                    {formatDate(invoice.invoiceDate)}
                                 </p>
                                 <p className="text-sm text-slate-700">
                                     <span className="text-slate-400 mr-2">Due Date:</span>
-                                    {new Date(invoice.dueDate).toLocaleDateString()}
+                                    {formatDate(invoice.dueDate)}
                                 </p>
                             </div>
                         </div>
@@ -162,7 +168,7 @@ export default function InvoiceDetails({ params }: { params: { id: string } }) {
                                             <td className="px-4 py-4 text-center text-slate-600 font-bold">{item.quantity}</td>
                                             <td className="px-4 py-4 text-center text-slate-500 text-xs uppercase">{item.unit || '-'}</td>
                                             <td className="px-6 py-4 text-right text-slate-600">
-                                                {new Intl.NumberFormat(invoice.currency === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency: invoice.currency || 'USD' }).format(Number(item.rate))}
+                                                {money(Number(item.rate))}
                                             </td>
                                             <td className="px-4 py-4 text-center font-bold text-rose-500">
                                                 {Number(item.discount) > 0 ? `${Number(item.discount)}%` : '-'}
@@ -181,7 +187,7 @@ export default function InvoiceDetails({ params }: { params: { id: string } }) {
                                                 </div>
                                             </td>
                                             <td className="px-6 py-4 text-right font-bold text-slate-900">
-                                                {new Intl.NumberFormat(invoice.currency === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency: invoice.currency || 'USD' }).format(Number(item.amount))}
+                                                {money(Number(item.amount))}
                                             </td>
                                         </tr>
                                     ))}
@@ -195,12 +201,11 @@ export default function InvoiceDetails({ params }: { params: { id: string } }) {
                                 <div className="w-64 space-y-2">
                                     <div className="flex justify-between text-sm text-slate-600">
                                         <span className="font-bold text-slate-400 uppercase tracking-widest text-[9px]">Gross Subtotal:</span>
-                                        <span className="font-bold">{new Intl.NumberFormat(invoice.currency === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency: invoice.currency || 'USD' }).format(Number(invoice.subtotal))}</span>
+                                        <span className="font-bold">{money(Number(invoice.subtotal))}</span>
                                     </div>
 
                                     {(() => {
-                                        const formatter = new Intl.NumberFormat(invoice.currency === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency: invoice.currency || 'USD' });
-                                        const itemDiscounts = (invoice.items || []).reduce((acc: number, item: any) => {
+                                                                                const itemDiscounts = (invoice.items || []).reduce((acc: number, item: any) => {
                                             const gross = Number(item.quantity) * Number(item.rate);
                                             return acc + (gross * (Number(item.discount || 0) / 100));
                                         }, 0);
@@ -210,11 +215,11 @@ export default function InvoiceDetails({ params }: { params: { id: string } }) {
                                                 <>
                                                     <div className="flex justify-between text-sm text-rose-600">
                                                         <span className="font-bold uppercase tracking-widest text-[9px]">Item Discounts:</span>
-                                                        <span className="font-bold">-{formatter.format(itemDiscounts)}</span>
+                                                        <span className="font-bold">-{money(itemDiscounts)}</span>
                                                     </div>
                                                     <div className="flex justify-between text-sm text-slate-900 border-t border-dashed border-slate-200 pt-1 mt-1 pb-1">
                                                         <span className="font-black uppercase tracking-widest text-[9px]">Taxable Amount:</span>
-                                                        <span className="font-black">{formatter.format(Number(invoice.subtotal) - itemDiscounts)}</span>
+                                                        <span className="font-black">{money(Number(invoice.subtotal) - itemDiscounts)}</span>
                                                     </div>
                                                 </>
                                             );
@@ -246,13 +251,13 @@ export default function InvoiceDetails({ params }: { params: { id: string } }) {
                                             <>
                                                 <div className="flex justify-between text-sm text-slate-600">
                                                     <span>Total Tax:</span>
-                                                    <span>{new Intl.NumberFormat(invoice.currency === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency: invoice.currency || 'USD' }).format(Number(invoice.tax))}</span>
+                                                    <span>{money(Number(invoice.tax))}</span>
                                                 </div>
                                                 {Object.entries(taxBreakdown).map(([key, amount]) => (
                                                     <div key={key} className="flex justify-between text-[11px] text-slate-500 pl-4 border-l-2 border-slate-100 ml-1">
                                                         <span>{key}:</span>
                                                         <span>
-                                                            {new Intl.NumberFormat(invoice.currency === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency: invoice.currency || 'USD' }).format(amount as number)}
+                                                            {money(amount as number)}
                                                         </span>
                                                     </div>
                                                 ))}
@@ -263,20 +268,20 @@ export default function InvoiceDetails({ params }: { params: { id: string } }) {
                                     {Number(invoice.discount) > 0 && (
                                         <div className="flex justify-between text-sm text-rose-600">
                                             <span className="font-bold uppercase tracking-widest text-[9px]">Total Discount:</span>
-                                            <span className="font-bold">-{new Intl.NumberFormat(invoice.currency === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency: invoice.currency || 'USD' }).format(Number(invoice.discount))}</span>
+                                            <span className="font-bold">-{money(Number(invoice.discount))}</span>
                                         </div>
                                     )}
                                     <div className="flex justify-between text-base font-black text-slate-900 pt-2 border-t border-slate-200">
                                         <span>Total:</span>
-                                        <span>{new Intl.NumberFormat(invoice.currency === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency: invoice.currency || 'USD' }).format(Number(invoice.total))}</span>
+                                        <span>{money(Number(invoice.total))}</span>
                                     </div>
                                     <div className="flex justify-between text-xs text-emerald-600 font-bold pt-1">
                                         <span>Paid:</span>
-                                        <span>{new Intl.NumberFormat(invoice.currency === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency: invoice.currency || 'USD' }).format(Number(invoice.paidAmount))}</span>
+                                        <span>{money(Number(invoice.paidAmount))}</span>
                                     </div>
                                     <div className="flex justify-between text-sm font-black text-rose-600 pt-2 border-t border-slate-100">
                                         <span>Balance Due:</span>
-                                        <span>{new Intl.NumberFormat(invoice.currency === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency: invoice.currency || 'USD' }).format(Number(invoice.total - invoice.paidAmount))}</span>
+                                        <span>{money(Number(invoice.total - invoice.paidAmount))}</span>
                                     </div>
                                 </div>
                             </div>
@@ -298,10 +303,10 @@ export default function InvoiceDetails({ params }: { params: { id: string } }) {
                                         <tbody className="divide-y divide-slate-100">
                                             {invoice.payments.map((p: any) => (
                                                 <tr key={p.id}>
-                                                    <td className="py-2 font-medium text-slate-900">{new Date(p.paymentDate).toLocaleDateString()}</td>
+                                                    <td className="py-2 font-medium text-slate-900">{formatDate(p.paymentDate)}</td>
                                                     <td className="py-2 text-slate-600 uppercase">{p.paymentMethod?.replace('-', ' ')}</td>
                                                     <td className="py-2 text-right font-bold text-emerald-600">
-                                                        {new Intl.NumberFormat('en-US', { style: 'currency', currency: invoice.currency || 'USD' }).format(Number(p.amount))}
+                                                        {money(Number(p.amount))}
                                                     </td>
                                                 </tr>
                                             ))}
@@ -358,7 +363,7 @@ export default function InvoiceDetails({ params }: { params: { id: string } }) {
                                             Invoice {event.status}
                                         </p>
                                         <p className="text-xs text-slate-500">
-                                            {event.date ? new Date(event.date).toLocaleString() : 'Pending'}
+                                            {event.date ? formatDateTime(event.date) : 'Pending'}
                                         </p>
                                     </div>
                                 </div>
