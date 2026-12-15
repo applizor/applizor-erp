@@ -15,6 +15,8 @@ jest.mock('@/prisma/client', () => ({
     projectMember: { findFirst: jest.fn() },
     project: { findFirst: jest.fn() },
     task: { create: jest.fn() },
+    // Custom workflows: slack/teams task create default status resolve karta hai.
+    projectStatus: { findMany: jest.fn().mockResolvedValue([]) },
 }));
 // Route permission assertions: middleware ko tag karke route stack me verify karte hain.
 jest.mock('@/middleware/auth', () => ({
@@ -40,6 +42,8 @@ beforeEach(() => {
     jest.clearAllMocks();
     (mockedAxios.post as jest.Mock).mockResolvedValue({ data: { ok: true } });
     (prisma.project.findFirst as jest.Mock).mockResolvedValue({ id: 'p1' });
+    // resetMocks:true ki wajah se har test me dobara set karna padta hai.
+    (prisma.projectStatus.findMany as jest.Mock).mockResolvedValue([]);
 });
 
 describe('Slack inbound task creation', () => {

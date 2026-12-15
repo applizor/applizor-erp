@@ -10,6 +10,7 @@ jest.mock('@/prisma/client', () => ({
     task: { findMany: jest.fn(), findFirst: jest.fn() },
     taskHistory: { findMany: jest.fn() },
     project: { findFirst: jest.fn() },
+    projectStatus: { findMany: jest.fn() },
     projectNote: { findMany: jest.fn() },
     employee: { findUnique: jest.fn() },
 }));
@@ -57,6 +58,7 @@ beforeEach(() => {
         membership: null,
     });
     (prisma.task.findMany as jest.Mock).mockResolvedValue([]);
+    (prisma.projectStatus.findMany as jest.Mock).mockResolvedValue([]);
     (prisma.taskHistory.findMany as jest.Mock).mockResolvedValue([]);
     (prisma.project.findFirst as jest.Mock).mockResolvedValue({ id: 'p1', companyId: 'comp-1' });
     (prisma.projectNote.findMany as jest.Mock).mockResolvedValue([]);

@@ -21,6 +21,7 @@ jest.mock('@/prisma/client', () => ({
     taskClientAssignee: { findMany: jest.fn(), deleteMany: jest.fn(), createMany: jest.fn() },
     projectClientMember: { findMany: jest.fn() },
     projectMember: { findMany: jest.fn() },
+    projectStatus: { findMany: jest.fn() },
     clientTeamMember: { findMany: jest.fn() },
     $transaction: jest.fn(),
 }));
@@ -71,7 +72,7 @@ const members = [
     { id: 'tm-c', companyId: 'co-1', name: 'Carol Member', email: 'carol@client.example' },
 ];
 
-const tasks = [{ id: 't-open', projectId: 'p-1', title: 'Open task', status: 'todo' }];
+const tasks = [{ id: 't-open', projectId: 'p-1', title: 'Open task', status: 'todo', visibility: 'client' }];
 
 const mainClient: PortalActor = { actorType: 'client', clientId: 'client-1', companyId: 'co-1' };
 
@@ -102,6 +103,7 @@ describe('client member task assignment emails (P7)', () => {
 
     beforeEach(() => {
         assigneeRows = [];
+        (prisma.projectStatus.findMany as jest.Mock).mockResolvedValue([]);
         (sendClientMemberTaskAssigned as jest.Mock).mockReset().mockResolvedValue(undefined);
         (AutomationService.evaluateRules as jest.Mock).mockResolvedValue(undefined);
         (prisma.projectMember.findMany as jest.Mock).mockResolvedValue([]);

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import PageHeader from '@/components/ui/PageHeader';
 import { PermissionGuard } from '@/components/PermissionGuard';
 import { DirectoryImportDialog } from '@/components/settings/DirectoryImportDialog';
+import { SlackAppCredentialsCard } from '@/components/settings/SlackAppCredentialsCard';
 import { MicrosoftLogo } from '@/components/ui/MicrosoftLogo';
 import { Skeleton } from '@/components/ui/Skeleton';
 import api from '@/lib/api';
@@ -557,6 +558,8 @@ export default function IntegrationsSettingsPage() {
             </p>
           </div>
         )}
+
+        <SlackAppCredentialsCard />
       </section>
 
       <DirectoryImportDialog isOpen={directoryOpen} onClose={() => setDirectoryOpen(false)} />

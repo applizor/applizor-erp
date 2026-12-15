@@ -7,6 +7,7 @@ jest.mock('@/prisma/client', () => ({
     task: { findMany: jest.fn(), create: jest.fn() },
     taskAssignee: { createMany: jest.fn() },
     project: { findMany: jest.fn() },
+    projectStatus: { findMany: jest.fn() },
     user: { findMany: jest.fn() },
     employee: { findUnique: jest.fn() },
 }));
@@ -96,6 +97,7 @@ describe('P3b item 30: task CSV import', () => {
             if (where.id) return where.id.in.includes('p1') ? [{ id: 'p1', name: 'Alpha' }] : [];
             return [];
         });
+        (prisma.projectStatus.findMany as jest.Mock).mockResolvedValue([]);
         (prisma.user.findMany as jest.Mock).mockResolvedValue([
             { id: 'u1', email: 'a@x.com' },
             { id: 'u2', email: 'b@x.com' },
@@ -144,5 +146,59 @@ describe('P3b item 30: task CSV import', () => {
         await importTasksCsv(req({}, {}, {}, { file: { buffer: Buffer.from('status,priority\ntodo,high') } }), res);
         expect(res.status).toHaveBeenCalledWith(400);
         expect((res.json as jest.Mock).mock.calls[0][0]).toEqual({ error: 'Missing required CSV column: title' });
+    });
+
+    // Custom workflows: project resolve hone ke baad validation ProjectStatus.key se.
+    describe('custom project statuses', () => {
+        const projectStatuses = [
+            { projectId: 'p1', key: 'todo', category: 'todo', isDefault: true },
+            { projectId: 'p1', key: 'qa-review', category: 'review', isDefault: false },
+            { projectId: 'p1', key: 'done', category: 'done', isDefault: false },
+        ];
+
+        beforeEach(() => {
+            (prisma.projectStatus.findMany as jest.Mock).mockResolvedValue(projectStatuses);
+        });
+
+        it('project ke custom key (qa-review) wali row import hoti hai', async () => {
+            const csv = ['title,status,projectId', 'QA pass,qa-review,p1'].join('\n');
+            const res = mockRes();
+            await importTasksCsv(req({}, {}, {}, { file: { buffer: Buffer.from(csv) } }), res);
+
+            const payload = (res.json as jest.Mock).mock.calls[0][0];
+            expect(payload).toEqual({ successCount: 1, failureCount: 0, failures: [] });
+            expect(prisma.task.create).toHaveBeenCalledWith(expect.objectContaining({
+                data: expect.objectContaining({ title: 'QA pass', status: 'qa-review', projectId: 'p1' }),
+            }));
+        });
+
+        it('invalid status failure me project ki allowed keys aati hain', async () => {
+            const csv = ['title,status,projectId', 'Bad row,blocked,p1'].join('\n');
+            const res = mockRes();
+            await importTasksCsv(req({}, {}, {}, { file: { buffer: Buffer.from(csv) } }), res);
+
+            const payload = (res.json as jest.Mock).mock.calls[0][0];
+            expect(payload.failureCount).toBe(1);
+            expect(payload.failures).toEqual([
+                { row: 2, error: "Invalid status 'blocked' (allowed: todo, qa-review, done)" },
+            ]);
+            expect(prisma.task.create).not.toHaveBeenCalled();
+        });
+
+        it('status column khaali ho to project ka default status use hota hai', async () => {
+            (prisma.projectStatus.findMany as jest.Mock).mockResolvedValue([
+                { projectId: 'p1', key: 'backlog', category: 'todo', isDefault: false },
+                { projectId: 'p1', key: 'qa-review', category: 'review', isDefault: true },
+            ]);
+            const csv = ['title,status,projectId', 'Default row,,p1'].join('\n');
+            const res = mockRes();
+            await importTasksCsv(req({}, {}, {}, { file: { buffer: Buffer.from(csv) } }), res);
+
+            const payload = (res.json as jest.Mock).mock.calls[0][0];
+            expect(payload.successCount).toBe(1);
+            expect(prisma.task.create).toHaveBeenCalledWith(expect.objectContaining({
+                data: expect.objectContaining({ status: 'qa-review' }),
+            }));
+        });
     });
 });

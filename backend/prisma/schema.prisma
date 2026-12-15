@@ -598,6 +598,8 @@ model Project {
   activeTimers    ActiveTimer[]
   epics           Epic[]
   sprints         Sprint[]
+  statuses        ProjectStatus[]
+  activities      ProjectActivity[]
   tasks           Task[]
   timesheets      Timesheet[]
 
@@ -607,6 +609,41 @@ model Project {
   @@index([createdAt])
   @@index([startDate])
   @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "Project_name_trgm_idx")
+}
+
+/// Per-project task workflow (custom statuses). Task.status ise key se match karta hai.
+model ProjectStatus {
+  id            String   @id @default(uuid())
+  projectId     String
+  name          String
+  key           String
+  category      String   @default("todo") // todo | in_progress | review | done
+  color         String   @default("#64748b")
+  order         Int      @default(0)
+  isDefault     Boolean  @default(false)
+  portalVisible Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  project       Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, key])
+  @@index([projectId])
+}
+
+/// Project activity trail (audit feed). userId/taskId plain strings hain taaki
+/// user ya task delete hone par bhi activity record bacha rahe.
+model ProjectActivity {
+  id        String   @id @default(uuid())
+  projectId String
+  userId    String?
+  taskId    String?
+  type      String
+  message   String
+  metadata  Json?
+  createdAt DateTime @default(now())
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
 }
 
 model AutomationRule {
@@ -684,6 +721,8 @@ model Task {
   externalChannelId String?
   outlookEventId    String?
   lastReminderAt    DateTime?
+  /// Portal dikhne ki task visibility: internal (default) | client.
+  visibility        String        @default("internal")
   documents       Document[]
   assignee        User?         @relation("TaskAssignee", fields: [assignedToId], references: [id])
   creator         User?         @relation("TaskCreator", fields: [createdById], references: [id])

@@ -13,6 +13,7 @@ jest.mock('@/prisma/client', () => ({
     taskHistory: { findMany: jest.fn() },
     taskComment: { findMany: jest.fn() },
     milestone: { findMany: jest.fn() },
+    projectActivity: { findMany: jest.fn() },
     invoice: { aggregate: jest.fn(), findMany: jest.fn() },
     timesheet: { aggregate: jest.fn(), groupBy: jest.fn() },
 }));

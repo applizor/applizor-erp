@@ -5,6 +5,8 @@ import { NotificationService } from '../services/notification.service';
 import { AutomationService } from '../services/automation.service';
 import { StorageService } from '../services/storage.service';
 import { getProjectAccess, ProjectAccess } from '../utils/portal-access';
+import { resolveDefaultProjectStatusKey } from '../utils/project-status';
+import { isTaskVisibleToPortal, portalTaskVisibilityWhere } from '../utils/task-visibility';
 import { sendClientMemberTaskAssigned } from '../services/email.service';
 
 type ParsedClientAssigneeIds = { ok: true; ids?: string[] } | { ok: false };
@@ -44,6 +46,56 @@ const allClientAssigneesInProject = async (projectId: string, ids: string[]): Pr
 /** Client assignee set manage karne ki permission: main client ya canManageTasks wala member. */
 const canManageClientAssignees = (access: ProjectAccess): boolean =>
     access.isMainClient || !!access.membership?.canManageTasks;
+
+/** Portal board status -> project workflow category (portal me sirf 3 columns). */
+const PORTAL_STATUS_CATEGORY: Record<string, string> = {
+    'todo': 'todo',
+    'in-progress': 'in_progress',
+    'done': 'done',
+};
+
+/**
+ * Portal status ko project ke ProjectStatus.key me map karta hai:
+ * pehla *portal-visible* status (category match, order asc); visible na mile to
+ * usi category ka pehla status; project ke zero status rows ho (legacy) to raw
+ * portal status hi save hota hai.
+ */
+const mapPortalStatusToProjectStatus = async (projectId: string, portalStatus: string): Promise<string> => {
+    const category = PORTAL_STATUS_CATEGORY[portalStatus];
+    if (!category) return portalStatus;
+
+    const visible = await prisma.projectStatus.findFirst({
+        where: { projectId, category, portalVisible: true },
+        orderBy: [{ order: 'asc' }, { createdAt: 'asc' }],
+        select: { key: true },
+    });
+    if (visible) return visible.key;
+
+    // Visible row nahi mili: ya sab hidden hain, ya project legacy hai.
+    const statuses = await prisma.projectStatus.findMany({
+        where: { projectId },
+        orderBy: [{ order: 'asc' }, { createdAt: 'asc' }],
+        select: { key: true, category: true },
+    });
+    if (statuses.length === 0) return portalStatus;
+    return statuses.find((status) => status.category === category)?.key ?? portalStatus;
+};
+
+/**
+ * Board list wala hi rule detail/comments/history par: hidden status ke task par
+ * portal 404 deta hai. Legacy status (ProjectStatus row nahi) visible rehta hai.
+ */
+const isTaskStatusHiddenFromPortal = async (
+    projectId: string,
+    status: string | null | undefined,
+): Promise<boolean> => {
+    if (!status) return false;
+    const row = await prisma.projectStatus.findFirst({
+        where: { projectId, key: status },
+        select: { portalVisible: true },
+    });
+    return row ? !row.portalVisible : false;
+};
 
 /** Email me dikhne wala assigner name (main client ya member). */
 const assignedByNameFor = (req: ClientAuthRequest): string =>
@@ -152,7 +204,7 @@ export const createPortalTask = async (req: ClientAuthRequest, res: Response) =>
                 projectId,
                 title,
                 description,
-                status: 'todo', // Always start as todo
+                status: await resolveDefaultProjectStatusKey(access.project.id), // project default (isDefault ?? todo category ?? 'todo')
                 priority: priority || 'medium',
                 type: taskType,
                 tags: tags ? (Array.isArray(tags) ? tags : [tags]) : [],
@@ -231,9 +283,22 @@ export const getPortalTasks = async (req: ClientAuthRequest, res: Response) => {
             return res.status(403).json({ error: 'Access denied' });
         }
 
+        // Portal-safe workflow: portalVisible=false statuses ke tasks board par nahi.
+        const statuses = await prisma.projectStatus.findMany({
+            where: { projectId: access.project.id },
+            select: { key: true, portalVisible: true },
+        });
+        const hiddenStatusKeys = statuses.filter((s) => !s.portalVisible).map((s) => s.key);
+
         const tasks = await prisma.task.findMany({
             // projectId already access-checked; companyId AND defense-in-depth (P1 QA note).
-            where: { projectId: access.project.id, project: { companyId: access.project.companyId } },
+            where: {
+                projectId: access.project.id,
+                project: { companyId: access.project.companyId },
+                ...(hiddenStatusKeys.length > 0 ? { status: { notIn: hiddenStatusKeys } } : {}),
+                // Sirf client-visible ya client-created tasks (internal tasks portal par nahi).
+                ...portalTaskVisibilityWhere(),
+            },
             include: {
                 assignee: { select: { firstName: true } },
                 assignees: { include: { user: { select: { id: true, firstName: true, lastName: true } } } },
@@ -280,6 +345,11 @@ export const updatePortalTask = async (req: ClientAuthRequest, res: Response) =>
             return res.status(403).json({ error: 'Access denied' });
         }
 
+        // Internal task portal par nahi (read paths wala hi visibility rule).
+        if (!isTaskVisibleToPortal(task)) {
+            return res.status(404).json({ error: 'Task not found' });
+        }
+
         // Assignee set replace sirf main client ya canManageTasks wala member kar sakta hai.
         if (parsedAssigneeIds.ids !== undefined) {
             if (!canManageClientAssignees(access)) {
@@ -296,12 +366,18 @@ export const updatePortalTask = async (req: ClientAuthRequest, res: Response) =>
             return res.status(400).json({ error: 'Tasks can only be modified when in to do status' });
         }
 
+        // Portal status (todo/in-progress/done) -> project workflow status key.
+        let mappedStatus: string | undefined;
+        if (status !== undefined && status !== null) {
+            mappedStatus = await mapPortalStatusToProjectStatus(task.projectId!, status);
+        }
+
         const updated = await prisma.task.update({
             where: { id: taskId },
             data: {
                 title: title !== undefined ? title : undefined,
                 description: description !== undefined ? description : undefined,
-                status: status !== undefined ? status : undefined,
+                status: mappedStatus,
                 position: position !== undefined ? parseFloat(position) : undefined,
             }
         });
@@ -403,6 +479,11 @@ export const uploadPortalTaskDocument = async (req: ClientAuthRequest, res: Resp
             return res.status(403).json({ error: 'Access denied' });
         }
 
+        // Internal task portal par nahi (read paths wala hi visibility rule).
+        if (!isTaskVisibleToPortal(task)) {
+            return res.status(404).json({ error: 'Task not found' });
+        }
+
         const files = req.files as Express.Multer.File[];
         const uploadedDocuments = await Promise.all(files.map(async (file) => {
             const fileName = `tasks/${task.id}/${Date.now()}_${file.originalname.replace(/[^a-zA-Z0-9-_\.]/g, '_')}`;
@@ -466,6 +547,16 @@ export const getPortalTaskDetails = async (req: ClientAuthRequest, res: Response
             return res.status(403).json({ error: 'Access denied' });
         }
 
+        // Board list wala hi visibility rule: hidden status ka task by id bhi 404.
+        if (await isTaskStatusHiddenFromPortal(access.project.id, task.status)) {
+            return res.status(404).json({ error: 'Task not found' });
+        }
+
+        // Internal task portal par nahi (client-created task exception ke saath).
+        if (!isTaskVisibleToPortal(task)) {
+            return res.status(404).json({ error: 'Task not found' });
+        }
+
         res.json(task);
     } catch (error) {
         console.error("Portal: Get Task Details Error", error);
@@ -494,6 +585,11 @@ export const addPortalComment = async (req: ClientAuthRequest, res: Response) =>
         const access = await getProjectAccess(req.portalActor!, task.projectId || '');
         if (!access) {
             return res.status(403).json({ error: 'Access denied' });
+        }
+
+        // Internal task portal par nahi (read paths wala hi visibility rule).
+        if (!isTaskVisibleToPortal(task)) {
+            return res.status(404).json({ error: 'Task not found' });
         }
 
         // Flatten logic: parent same task ka hi hona chahiye, aur root tak walk karo
@@ -569,6 +665,15 @@ export const getPortalComments = async (req: ClientAuthRequest, res: Response) =
             return res.status(403).json({ error: 'Access denied' });
         }
 
+        // Hidden workflow status ke task ke comments bhi 404 (board parity).
+        if (await isTaskStatusHiddenFromPortal(access.project.id, task.status)) {
+            return res.status(404).json({ error: 'Task not found' });
+        }
+
+        if (!isTaskVisibleToPortal(task)) {
+            return res.status(404).json({ error: 'Task not found' });
+        }
+
         const comments = await prisma.taskComment.findMany({
             where: {
                 taskId: id,
@@ -627,15 +732,22 @@ export const updatePortalTaskStatus = async (req: ClientAuthRequest, res: Respon
             return res.status(403).json({ error: 'Access denied' });
         }
 
+        // Internal task portal par nahi (read paths wala hi visibility rule).
+        if (!isTaskVisibleToPortal(task)) {
+            return res.status(404).json({ error: 'Task not found' });
+        }
+
         // Approve/reject sirf main client ya canManageTasks wala member.
         if (!canManageClientAssignees(access)) {
             return res.status(403).json({ error: 'You do not have permission to approve or reject tasks' });
         }
 
+        let newStatus: string;
         if (action === 'approve') {
+            newStatus = await mapPortalStatusToProjectStatus(task.projectId!, 'done');
             await prisma.task.update({
                 where: { id },
-                data: { status: 'done' }
+                data: { status: newStatus }
             });
             // Optional: Notify team
         } else if (action === 'reject') {
@@ -652,16 +764,15 @@ export const updatePortalTaskStatus = async (req: ClientAuthRequest, res: Respon
                 }
             });
 
-            // 2. Set status back to in-progress
+            // 2. Set status back to in-progress (project workflow mapping ke saath)
+            newStatus = await mapPortalStatusToProjectStatus(task.projectId!, 'in-progress');
             await prisma.task.update({
                 where: { id },
-                data: { status: 'in-progress' }
+                data: { status: newStatus }
             });
         } else {
             return res.status(400).json({ error: 'Invalid action' });
         }
-
-        const newStatus = action === 'approve' ? 'done' : 'in-progress';
 
         // Real-time Update
         NotificationService.emitProjectUpdate(task.projectId!, 'TASK_UPDATED', { ...task, status: newStatus });
@@ -713,6 +824,15 @@ export const getPortalTaskHistory = async (req: ClientAuthRequest, res: Response
         const access = await getProjectAccess(req.portalActor!, task.projectId || '');
         if (!access) {
             return res.status(403).json({ error: 'Access denied' });
+        }
+
+        // Hidden workflow status ke task ki history bhi 404 (board parity).
+        if (await isTaskStatusHiddenFromPortal(access.project.id, task.status)) {
+            return res.status(404).json({ error: 'Task not found' });
+        }
+
+        if (!isTaskVisibleToPortal(task)) {
+            return res.status(404).json({ error: 'Task not found' });
         }
 
         const history = await prisma.taskHistory.findMany({

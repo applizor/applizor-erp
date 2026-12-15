@@ -8,6 +8,7 @@ import { PermissionService } from '../services/permission.service';
 import { StorageService } from '../services/storage.service';
 import { sanitizeCompanyIn } from '../utils/company-safe';
 import { accessibleProjectWhere, getProjectAccess, isMainClient } from '../utils/portal-access';
+import { portalTaskVisibilityWhere } from '../utils/task-visibility';
 import fs from 'fs';
 import path from 'path';
 
@@ -39,6 +40,8 @@ export const getDashboardSummary = async (req: ClientAuthRequest, res: Response)
                 by: ['status'],
                 where: {
                     project: projectScope,
+                    // Sirf client-visible ya client-created tasks (internal tasks portal par nahi).
+                    ...portalTaskVisibilityWhere(),
                     status: { not: 'done' } // generalized check, specific buckets below
                 },
                 _count: { id: true }

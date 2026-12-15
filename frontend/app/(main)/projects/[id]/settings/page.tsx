@@ -1,10 +1,14 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { Fragment, useCallback, useState, useEffect } from 'react';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
+import { useConfirm } from '@/hooks/useConfirm';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { Save, AlertTriangle, Shield, Archive, Trash2, Bell, Briefcase, Calendar, CalendarDays, DollarSign, RefreshCw, Zap } from 'lucide-react';
+import {
+    Save, AlertTriangle, Shield, Archive, Trash2, Bell, Briefcase, Calendar, CalendarDays, DollarSign,
+    RefreshCw, Zap, ArrowDown, ArrowUp, Check, Download, Eye, EyeOff, List, Pencil, Plus, X,
+} from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useProjectPermissions } from '@/hooks/useProjectPermissions';
 import { PermissionGuard } from '@/components/PermissionGuard';
@@ -18,7 +22,32 @@ import {
     type ProjectPermissionModule,
     type ProjectRole,
 } from '@/lib/project-permissions';
+import {
+    PROJECT_STATUS_CATEGORIES,
+    projectStatusesApi,
+    type ProjectStatusCategory,
+    type ProjectStatusRecord,
+} from '@/lib/api/project-statuses';
 import AccessDenied from '@/components/AccessDenied';
+
+const STATUS_COLOR_PATTERN = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
+/** Native color inputs only accept 6-digit hex. */
+const colorPickerValue = (value: string): string =>
+    /^#[0-9a-fA-F]{6}$/.test(value) ? value : '#64748b';
+
+const CATEGORY_BADGE: Record<string, { label: string; className: string }> = {
+    todo: { label: 'To Do', className: 'bg-slate-100 text-slate-600 border-slate-200' },
+    in_progress: { label: 'In Progress', className: 'bg-blue-50 text-blue-700 border-blue-200' },
+    review: { label: 'Review', className: 'bg-purple-50 text-purple-700 border-purple-200' },
+    done: { label: 'Done', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+};
+
+const sortStatuses = (list: ProjectStatusRecord[]): ProjectStatusRecord[] =>
+    [...list].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+
+const apiErrorMessage = (error: any, fallback: string): string =>
+    error?.response?.data?.error || fallback;
 
 export default function ProjectSettingsPage({ params }: { params: { id: string } }) {
     const toast = useToast();
@@ -33,6 +62,36 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
     const [calendarSyncing, setCalendarSyncing] = useState(false);
     const [calendarSyncError, setCalendarSyncError] = useState('');
     const [calendarSummary, setCalendarSummary] = useState<string>('');
+    const [calendarDownloading, setCalendarDownloading] = useState(false);
+    const { confirm: confirmAction } = useConfirm();
+
+    // --- Workflow statuses (custom per-project task columns) ---------------
+    const [workflowStatuses, setWorkflowStatuses] = useState<ProjectStatusRecord[]>([]);
+    const [workflowLoading, setWorkflowLoading] = useState(true);
+    const [workflowError, setWorkflowError] = useState('');
+    const [newStatus, setNewStatus] = useState<{ name: string; category: ProjectStatusCategory; color: string }>({
+        name: '',
+        category: 'todo',
+        color: '#64748b',
+    });
+    const [newStatusErrors, setNewStatusErrors] = useState<{ name?: string; color?: string; general?: string }>({});
+    const [creatingStatus, setCreatingStatus] = useState(false);
+    const [editingStatusId, setEditingStatusId] = useState<string | null>(null);
+    const [editDraft, setEditDraft] = useState<{ name: string; category: ProjectStatusCategory; color: string; portalVisible: boolean }>({
+        name: '',
+        category: 'todo',
+        color: '#64748b',
+        portalVisible: true,
+    });
+    const [editStatusError, setEditStatusError] = useState('');
+    const [savingStatusId, setSavingStatusId] = useState<string | null>(null);
+    const [statusRowErrors, setStatusRowErrors] = useState<Record<string, string>>({});
+    const [reorderingStatuses, setReorderingStatuses] = useState(false);
+    const [deletingStatusId, setDeletingStatusId] = useState<string | null>(null);
+
+    const projectId = project?.id as string | undefined;
+    const canViewSettings = projectPerms.can('settings', 'view');
+    const canEditSettings = projectPerms.can('settings', 'edit');
 
     // Form Data for General Config
     const [formData, setFormData] = useState({
@@ -90,6 +149,25 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
         }
     };
 
+    const fetchStatuses = useCallback(async () => {
+        setWorkflowLoading(true);
+        setWorkflowError('');
+        try {
+            const list = await projectStatusesApi.list(params.id);
+            setWorkflowStatuses(Array.isArray(list) ? sortStatuses(list) : []);
+        } catch (error) {
+            setWorkflowError(apiErrorMessage(error, 'Failed to load workflow statuses'));
+        } finally {
+            setWorkflowLoading(false);
+        }
+    }, [params.id]);
+
+    // Statuses need the project's permission matrix, so wait until it loads.
+    useEffect(() => {
+        if (!projectId || !canViewSettings) return;
+        void fetchStatuses();
+    }, [projectId, canViewSettings, fetchStatuses]);
+
     const handleSaveGeneral = async (e: React.FormEvent) => {
         e.preventDefault();
         setGeneralSaving(true);
@@ -143,6 +221,171 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                 },
             },
         }));
+    };
+
+    // --- Workflow status handlers -----------------------------------------
+    const handleCreateStatus = async (e: React.FormEvent) => {
+        e.preventDefault();
+        const errors: typeof newStatusErrors = {};
+        const name = newStatus.name.trim();
+        if (!name) errors.name = 'Name is required';
+        if (!STATUS_COLOR_PATTERN.test(newStatus.color.trim())) errors.color = 'Use a hex color like #64748b';
+        if (errors.name || errors.color) {
+            setNewStatusErrors(errors);
+            return;
+        }
+        setCreatingStatus(true);
+        setNewStatusErrors({});
+        try {
+            const created = await projectStatusesApi.create(params.id, {
+                name,
+                category: newStatus.category,
+                color: newStatus.color.trim(),
+            });
+            setWorkflowStatuses((prev) => sortStatuses([...prev, created]));
+            setNewStatus({ name: '', category: 'todo', color: '#64748b' });
+            toast.success('Workflow status added');
+        } catch (error) {
+            setNewStatusErrors({ general: apiErrorMessage(error, 'Failed to create status') });
+        } finally {
+            setCreatingStatus(false);
+        }
+    };
+
+    const startEditStatus = (status: ProjectStatusRecord) => {
+        setEditingStatusId(status.id);
+        setEditDraft({
+            name: status.name,
+            category: status.category as ProjectStatusCategory,
+            color: status.color,
+            portalVisible: status.portalVisible,
+        });
+        setEditStatusError('');
+        setStatusRowErrors((prev) => {
+            const next = { ...prev };
+            delete next[status.id];
+            return next;
+        });
+    };
+
+    const cancelEditStatus = () => {
+        setEditingStatusId(null);
+        setEditStatusError('');
+    };
+
+    const handleSaveStatus = async (statusId: string) => {
+        const name = editDraft.name.trim();
+        if (!name) {
+            setEditStatusError('Name is required');
+            return;
+        }
+        if (!STATUS_COLOR_PATTERN.test(editDraft.color.trim())) {
+            setEditStatusError('Use a hex color like #64748b');
+            return;
+        }
+        setSavingStatusId(statusId);
+        setEditStatusError('');
+        try {
+            const updated = await projectStatusesApi.update(statusId, {
+                name,
+                category: editDraft.category,
+                color: editDraft.color.trim(),
+                portalVisible: editDraft.portalVisible,
+            });
+            setWorkflowStatuses((prev) => sortStatuses(prev.map((status) => (status.id === statusId ? updated : status))));
+            setEditingStatusId(null);
+            toast.success('Workflow status updated');
+        } catch (error) {
+            setEditStatusError(apiErrorMessage(error, 'Failed to update status'));
+        } finally {
+            setSavingStatusId(null);
+        }
+    };
+
+    const handleMoveStatus = async (statusId: string, direction: -1 | 1) => {
+        if (reorderingStatuses) return;
+        const ordered = sortStatuses(workflowStatuses);
+        const index = ordered.findIndex((status) => status.id === statusId);
+        const target = index + direction;
+        if (index < 0 || target < 0 || target >= ordered.length) return;
+        const next = [...ordered];
+        const [moved] = next.splice(index, 1);
+        next.splice(target, 0, moved);
+        setReorderingStatuses(true);
+        setStatusRowErrors((prev) => {
+            const copy = { ...prev };
+            delete copy[statusId];
+            return copy;
+        });
+        try {
+            const reordered = await projectStatusesApi.reorder(params.id, next.map((status) => status.id));
+            setWorkflowStatuses(sortStatuses(Array.isArray(reordered) ? reordered : next));
+        } catch (error) {
+            setStatusRowErrors((prev) => ({ ...prev, [statusId]: apiErrorMessage(error, 'Failed to reorder statuses') }));
+        } finally {
+            setReorderingStatuses(false);
+        }
+    };
+
+    const handleDeleteStatus = async (status: ProjectStatusRecord) => {
+        const confirmed = await confirmAction({
+            title: 'Delete workflow status',
+            message: `Delete "${status.name}"? Tasks must not be using it, and at least one done status must remain.`,
+            type: 'danger',
+            confirmText: 'Delete',
+        });
+        if (!confirmed) return;
+        setDeletingStatusId(status.id);
+        setStatusRowErrors((prev) => {
+            const next = { ...prev };
+            delete next[status.id];
+            return next;
+        });
+        try {
+            await projectStatusesApi.remove(status.id);
+            setWorkflowStatuses((prev) => prev.filter((row) => row.id !== status.id));
+            if (editingStatusId === status.id) cancelEditStatus();
+            toast.success('Workflow status deleted');
+        } catch (error) {
+            // e.g. 400 "Status is in use by 3 tasks" / "At least one done status is required"
+            setStatusRowErrors((prev) => ({ ...prev, [status.id]: apiErrorMessage(error, 'Failed to delete status') }));
+        } finally {
+            setDeletingStatusId(null);
+        }
+    };
+
+    // GET /projects/:id/calendar.ics → blob download (iCal feed of due dates).
+    const handleDownloadCalendar = async () => {
+        setCalendarDownloading(true);
+        try {
+            const res = await api.get(`/projects/${params.id}/calendar.ics`, { responseType: 'blob' });
+            const blob = new Blob([res.data], { type: 'text/calendar;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `${(project?.name || 'project')
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-|-$/g, '') || 'project'}-calendar.ics`;
+            link.click();
+            URL.revokeObjectURL(url);
+            toast.success('Calendar file downloaded');
+        } catch (error: any) {
+            let message = apiErrorMessage(error, 'Failed to download calendar');
+            const data = error?.response?.data;
+            // Blob response type: the JSON error body arrives as a Blob.
+            if (data instanceof Blob) {
+                try {
+                    const parsed = JSON.parse(await data.text());
+                    if (parsed?.error) message = parsed.error;
+                } catch {
+                    /* keep the fallback message */
+                }
+            }
+            toast.error(message);
+        } finally {
+            setCalendarDownloading(false);
+        }
     };
 
     const handleConnectSlack = async () => {
@@ -458,6 +701,15 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                 {calendarSyncing ? 'Syncing…' : 'Sync tasks to Outlook Calendar'}
                             </button>
                         </PermissionGuard>
+                        <button
+                            type="button"
+                            onClick={handleDownloadCalendar}
+                            disabled={calendarDownloading}
+                            className="mt-2 w-full flex items-center justify-center gap-2 rounded-md border border-gray-200 bg-white px-3 py-2 text-[10px] font-black uppercase tracking-widest text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors"
+                        >
+                            {calendarDownloading ? <LoadingSpinner size="sm" /> : <Download size={14} aria-hidden="true" />}
+                            {calendarDownloading ? 'Preparing…' : 'Download calendar (.ics)'}
+                        </button>
                         {calendarSummary && (
                             <p
                                 role="status"
@@ -481,7 +733,358 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                 </div>
             </div>
 
-            {/* 2. Role Permissions Matrix */}
+            {/* 2. Workflow Statuses (custom task columns) */}
+            <div className="ent-card p-0 overflow-hidden">
+                <div className="p-6 border-b border-gray-100 flex justify-between items-start gap-4 bg-gray-50/50">
+                    <div>
+                        <h3 className="text-sm font-black text-gray-900 uppercase tracking-widest flex items-center gap-2">
+                            <List size={14} className="text-primary-600" />
+                            Workflow Statuses
+                        </h3>
+                        <p className="text-[10px] text-gray-500 mt-1 uppercase tracking-wide">
+                            Board columns, task statuses and portal visibility for this project
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => void fetchStatuses()}
+                        disabled={workflowLoading}
+                        className="btn-secondary flex items-center gap-2 disabled:opacity-50"
+                    >
+                        <RefreshCw size={14} className={workflowLoading ? 'animate-spin' : undefined} aria-hidden="true" />
+                        Refresh
+                    </button>
+                </div>
+
+                <div className="p-6 space-y-6">
+                    {!canEditSettings && (
+                        <p className="text-[10px] font-bold uppercase tracking-widest text-gray-500">
+                            Project settings edit permission is required to change workflow statuses
+                        </p>
+                    )}
+
+                    {/* Add status */}
+                    <form onSubmit={handleCreateStatus} className="rounded-lg border border-gray-200 bg-gray-50/60 p-4" aria-label="Add workflow status">
+                        <h4 className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-3">Add status</h4>
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start">
+                            <div className="md:col-span-5">
+                                <label htmlFor="new-status-name" className="ent-label">Name</label>
+                                <input
+                                    id="new-status-name"
+                                    className="ent-input w-full"
+                                    value={newStatus.name}
+                                    onChange={(e) => setNewStatus((prev) => ({ ...prev, name: e.target.value }))}
+                                    aria-invalid={Boolean(newStatusErrors.name)}
+                                    aria-describedby={newStatusErrors.name ? 'new-status-name-error' : undefined}
+                                    placeholder="e.g. QA Verification"
+                                    maxLength={80}
+                                    disabled={!canEditSettings || creatingStatus}
+                                />
+                                {newStatusErrors.name && (
+                                    <p id="new-status-name-error" role="alert" className="mt-1 text-[10px] font-bold text-rose-600">
+                                        {newStatusErrors.name}
+                                    </p>
+                                )}
+                            </div>
+                            <div className="md:col-span-3">
+                                <label htmlFor="new-status-category" className="ent-label">Category</label>
+                                <select
+                                    id="new-status-category"
+                                    className="ent-input w-full"
+                                    value={newStatus.category}
+                                    onChange={(e) => setNewStatus((prev) => ({ ...prev, category: e.target.value as ProjectStatusCategory }))}
+                                    disabled={!canEditSettings || creatingStatus}
+                                >
+                                    {PROJECT_STATUS_CATEGORIES.map((category) => (
+                                        <option key={category.value} value={category.value}>{category.label}</option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div className="md:col-span-3">
+                                <label htmlFor="new-status-color" className="ent-label">Color</label>
+                                <div className="flex items-center gap-2">
+                                    <input
+                                        type="color"
+                                        aria-label="Pick status color"
+                                        value={colorPickerValue(newStatus.color)}
+                                        onChange={(e) => setNewStatus((prev) => ({ ...prev, color: e.target.value }))}
+                                        disabled={!canEditSettings || creatingStatus}
+                                        className="h-9 w-10 shrink-0 rounded border border-gray-200 bg-white p-0.5"
+                                    />
+                                    <input
+                                        id="new-status-color"
+                                        className="ent-input w-full font-mono"
+                                        value={newStatus.color}
+                                        onChange={(e) => setNewStatus((prev) => ({ ...prev, color: e.target.value }))}
+                                        aria-invalid={Boolean(newStatusErrors.color)}
+                                        aria-describedby={newStatusErrors.color ? 'new-status-color-error' : undefined}
+                                        placeholder="#64748b"
+                                        disabled={!canEditSettings || creatingStatus}
+                                    />
+                                </div>
+                                {newStatusErrors.color && (
+                                    <p id="new-status-color-error" role="alert" className="mt-1 text-[10px] font-bold text-rose-600">
+                                        {newStatusErrors.color}
+                                    </p>
+                                )}
+                            </div>
+                            <div className="md:col-span-1 flex md:items-end md:h-full">
+                                <button
+                                    type="submit"
+                                    disabled={!canEditSettings || creatingStatus}
+                                    aria-label="Add status"
+                                    title="Add status"
+                                    className="btn-primary w-full flex items-center justify-center disabled:opacity-50"
+                                >
+                                    {creatingStatus ? <LoadingSpinner size="sm" /> : <Plus size={14} aria-hidden="true" />}
+                                </button>
+                            </div>
+                        </div>
+                        {newStatusErrors.general && (
+                            <p role="alert" className="mt-3 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-bold text-rose-700">
+                                {newStatusErrors.general}
+                            </p>
+                        )}
+                    </form>
+
+                    {/* Status list */}
+                    {workflowLoading ? (
+                        <div className="space-y-2" aria-busy="true" aria-label="Loading workflow statuses">
+                            {Array.from({ length: 4 }).map((_, index) => (
+                                <div key={index} className="h-10 w-full shimmer rounded" aria-hidden="true" />
+                            ))}
+                        </div>
+                    ) : workflowError ? (
+                        <div role="alert" className="flex items-center justify-between gap-3 rounded-md border border-rose-200 bg-rose-50 px-4 py-3">
+                            <p className="text-[11px] font-bold text-rose-700">{workflowError}</p>
+                            <button
+                                type="button"
+                                onClick={() => void fetchStatuses()}
+                                className="text-[10px] font-black uppercase tracking-widest text-rose-700 underline"
+                            >
+                                Retry
+                            </button>
+                        </div>
+                    ) : workflowStatuses.length === 0 ? (
+                        <div className="py-10 text-center rounded-md border-2 border-dashed border-gray-200">
+                            <List className="mx-auto h-8 w-8 text-gray-200" aria-hidden="true" />
+                            <p className="mt-2 text-sm font-bold text-gray-900">No workflow statuses yet</p>
+                            <p className="mt-1 text-xs text-gray-500 max-w-sm mx-auto">
+                                The task board falls back to the default To Do / In Progress / Review / Done columns until you add one.
+                            </p>
+                        </div>
+                    ) : (
+                        <div className="overflow-x-auto">
+                            <table className="ent-table">
+                                <caption className="sr-only">Workflow statuses for this project</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col" className="w-10 text-right">#</th>
+                                        <th scope="col">Status</th>
+                                        <th scope="col">Category</th>
+                                        <th scope="col">Color</th>
+                                        <th scope="col">Portal</th>
+                                        <th scope="col" className="text-right">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {workflowStatuses.map((status, index) => {
+                                        const isEditing = editingStatusId === status.id;
+                                        const category = CATEGORY_BADGE[status.category];
+                                        return (
+                                            <Fragment key={status.id}>
+                                                <tr>
+                                                    <td className="text-right tabular-nums text-[10px] font-black text-gray-400">
+                                                        {index + 1}
+                                                    </td>
+                                                    <td>
+                                                        {isEditing ? (
+                                                            <input
+                                                                className="ent-input w-full min-w-[10rem]"
+                                                                value={editDraft.name}
+                                                                aria-label={`Status name for ${status.name}`}
+                                                                maxLength={80}
+                                                                onChange={(e) => setEditDraft((prev) => ({ ...prev, name: e.target.value }))}
+                                                                onKeyDown={(e) => {
+                                                                    if (e.key === 'Enter') { e.preventDefault(); void handleSaveStatus(status.id); }
+                                                                    if (e.key === 'Escape') cancelEditStatus();
+                                                                }}
+                                                                disabled={savingStatusId === status.id}
+                                                            />
+                                                        ) : (
+                                                            <div className="flex items-center gap-2 min-w-0">
+                                                                <span className="text-xs font-bold text-gray-900 truncate">{status.name}</span>
+                                                                <span className="font-mono text-[9px] text-gray-400">{status.key}</span>
+                                                                {status.isDefault && (
+                                                                    <span className="ent-badge bg-purple-50 text-purple-700 border-purple-200">Default</span>
+                                                                )}
+                                                            </div>
+                                                        )}
+                                                    </td>
+                                                    <td>
+                                                        {isEditing ? (
+                                                            <select
+                                                                className="ent-input"
+                                                                value={editDraft.category}
+                                                                aria-label={`Category for ${status.name}`}
+                                                                onChange={(e) => setEditDraft((prev) => ({ ...prev, category: e.target.value as ProjectStatusCategory }))}
+                                                                disabled={savingStatusId === status.id}
+                                                            >
+                                                                {PROJECT_STATUS_CATEGORIES.map((option) => (
+                                                                    <option key={option.value} value={option.value}>{option.label}</option>
+                                                                ))}
+                                                            </select>
+                                                        ) : (
+                                                            <span className={`ent-badge ${category?.className || 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+                                                                {category?.label || status.category}
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                    <td>
+                                                        <div className="flex items-center gap-2">
+                                                            <span
+                                                                className="h-4 w-4 rounded-full border border-black/10 shrink-0"
+                                                                style={{ backgroundColor: isEditing ? editDraft.color : status.color }}
+                                                                aria-hidden="true"
+                                                            />
+                                                            {isEditing ? (
+                                                                <span className="flex items-center gap-1">
+                                                                    <input
+                                                                        type="color"
+                                                                        aria-label={`Pick status color for ${status.name}`}
+                                                                        value={colorPickerValue(editDraft.color)}
+                                                                        onChange={(e) => setEditDraft((prev) => ({ ...prev, color: e.target.value }))}
+                                                                        disabled={savingStatusId === status.id}
+                                                                        className="h-7 w-8 rounded border border-gray-200 bg-white p-0.5"
+                                                                    />
+                                                                    <input
+                                                                        className="ent-input w-24 font-mono"
+                                                                        value={editDraft.color}
+                                                                        aria-label={`Hex color for ${status.name}`}
+                                                                        onChange={(e) => setEditDraft((prev) => ({ ...prev, color: e.target.value }))}
+                                                                        disabled={savingStatusId === status.id}
+                                                                    />
+                                                                </span>
+                                                            ) : (
+                                                                <span className="font-mono text-[10px] text-gray-500">{status.color}</span>
+                                                            )}
+                                                        </div>
+                                                    </td>
+                                                    <td>
+                                                        {isEditing ? (
+                                                            <label className="inline-flex items-center gap-2 text-[10px] font-bold text-gray-600">
+                                                                <input
+                                                                    type="checkbox"
+                                                                    checked={editDraft.portalVisible}
+                                                                    onChange={(e) => setEditDraft((prev) => ({ ...prev, portalVisible: e.target.checked }))}
+                                                                    disabled={savingStatusId === status.id}
+                                                                />
+                                                                Visible
+                                                            </label>
+                                                        ) : status.portalVisible ? (
+                                                            <span className="ent-badge bg-emerald-50 text-emerald-700 border-emerald-200 inline-flex items-center gap-1">
+                                                                <Eye size={10} aria-hidden="true" /> Portal
+                                                            </span>
+                                                        ) : (
+                                                            <span className="ent-badge bg-gray-100 text-gray-500 border-gray-200 inline-flex items-center gap-1">
+                                                                <EyeOff size={10} aria-hidden="true" /> Hidden
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                    <td>
+                                                        <div className="flex items-center justify-end gap-1">
+                                                            {isEditing ? (
+                                                                <>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => void handleSaveStatus(status.id)}
+                                                                        disabled={savingStatusId === status.id}
+                                                                        aria-label={`Save ${status.name}`}
+                                                                        title="Save"
+                                                                        className="p-1.5 rounded text-emerald-600 hover:bg-emerald-50 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                                                                    >
+                                                                        {savingStatusId === status.id ? <LoadingSpinner size="sm" /> : <Check size={14} aria-hidden="true" />}
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={cancelEditStatus}
+                                                                        aria-label={`Cancel editing ${status.name}`}
+                                                                        title="Cancel"
+                                                                        className="p-1.5 rounded text-gray-400 hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                                                                    >
+                                                                        <X size={14} aria-hidden="true" />
+                                                                    </button>
+                                                                </>
+                                                            ) : (
+                                                                <>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => void handleMoveStatus(status.id, -1)}
+                                                                        disabled={!canEditSettings || reorderingStatuses || index === 0}
+                                                                        aria-label={`Move ${status.name} up`}
+                                                                        title="Move up"
+                                                                        className="p-1.5 rounded text-gray-400 hover:text-primary-600 hover:bg-primary-50 disabled:opacity-30 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                                                                    >
+                                                                        <ArrowUp size={14} aria-hidden="true" />
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => void handleMoveStatus(status.id, 1)}
+                                                                        disabled={!canEditSettings || reorderingStatuses || index === workflowStatuses.length - 1}
+                                                                        aria-label={`Move ${status.name} down`}
+                                                                        title="Move down"
+                                                                        className="p-1.5 rounded text-gray-400 hover:text-primary-600 hover:bg-primary-50 disabled:opacity-30 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                                                                    >
+                                                                        <ArrowDown size={14} aria-hidden="true" />
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => startEditStatus(status)}
+                                                                        disabled={!canEditSettings}
+                                                                        aria-label={`Edit ${status.name}`}
+                                                                        title="Edit"
+                                                                        className="p-1.5 rounded text-gray-400 hover:text-primary-600 hover:bg-primary-50 disabled:opacity-30 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                                                                    >
+                                                                        <Pencil size={14} aria-hidden="true" />
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => void handleDeleteStatus(status)}
+                                                                        disabled={!canEditSettings || status.isDefault || deletingStatusId === status.id}
+                                                                        aria-label={`Delete ${status.name}`}
+                                                                        title={status.isDefault ? 'Default status cannot be deleted' : 'Delete'}
+                                                                        className="p-1.5 rounded text-gray-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-30 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                                                                    >
+                                                                        {deletingStatusId === status.id ? <LoadingSpinner size="sm" /> : <Trash2 size={14} aria-hidden="true" />}
+                                                                    </button>
+                                                                </>
+                                                            )}
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                                {(statusRowErrors[status.id] || (isEditing && editStatusError)) && (
+                                                    <tr>
+                                                        <td colSpan={6} className="bg-rose-50/40">
+                                                            {statusRowErrors[status.id] && (
+                                                                <p role="alert" className="text-[10px] font-bold text-rose-600">{statusRowErrors[status.id]}</p>
+                                                            )}
+                                                            {isEditing && editStatusError && (
+                                                                <p role="alert" className="text-[10px] font-bold text-rose-600">{editStatusError}</p>
+                                                            )}
+                                                        </td>
+                                                    </tr>
+                                                )}
+                                            </Fragment>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </div>
+            </div>
+
+            {/* 3. Role Permissions Matrix */}
             <div className="ent-card p-0 overflow-hidden">
                 <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
                     <div>

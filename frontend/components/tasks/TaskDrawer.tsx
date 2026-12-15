@@ -22,6 +22,9 @@ import { useSocket } from '@/contexts/SocketContext';
 import api from '@/lib/api';
 import { getProjectClientMembers, type ProjectClientMember } from '@/lib/api/portal-team';
 import { tasksApi, type TaskPatch, type TaskRecord } from '@/lib/api/tasks';
+import {
+    fallbackStatusLabel, projectStatusesApi, type ProjectStatusRecord,
+} from '@/lib/api/project-statuses';
 import TaskCommentsPanel from '@/components/tasks/TaskCommentsPanel';
 import TaskHistoryPanel from '@/components/tasks/TaskHistoryPanel';
 import TaskAttachmentsPanel from '@/components/tasks/TaskAttachmentsPanel';
@@ -169,6 +172,7 @@ export default function TaskDrawer({
     const [clientMembers, setClientMembers] = useState<ProjectClientMember[]>([]);
     const [sprints, setSprints] = useState<{ id: string; name: string; status: string }[]>([]);
     const [epics, setEpics] = useState<{ id: string; title: string }[]>([]);
+    const [projectStatuses, setProjectStatuses] = useState<ProjectStatusRecord[]>([]);
     const [globalProjects, setGlobalProjects] = useState<{ id: string; name: string }[]>([]);
 
     // --- Autosave plumbing -------------------------------------------------
@@ -393,6 +397,7 @@ export default function TaskDrawer({
             setSprints([]);
             setEpics([]);
             setClientMembers([]);
+            setProjectStatuses([]);
         } else {
             api.get(`/projects/${activeProjectId}`)
                 .then((res) => {
@@ -423,10 +428,29 @@ export default function TaskDrawer({
             getProjectClientMembers(activeProjectId)
                 .then((members) => { if (!cancelled) setClientMembers(members); })
                 .catch(() => { if (!cancelled) setClientMembers([]); });
+
+            // Project workflow statuses drive the Status dropdown (legacy
+            // options remain the fallback when the project has none).
+            projectStatusesApi.list(activeProjectId)
+                .then((list) => { if (!cancelled) setProjectStatuses(Array.isArray(list) ? list : []); })
+                .catch(() => { if (!cancelled) setProjectStatuses([]); });
         }
 
         return () => { cancelled = true; };
     }, [activeProjectId, isOpen]);
+
+    // New tasks in a project with a custom workflow must start on a valid key:
+    // the backend validates the submitted status against the project's statuses.
+    useEffect(() => {
+        if (!isNew || projectStatuses.length === 0) return;
+        setForm((prev) => {
+            if (projectStatuses.some((status) => status.key === prev.status)) return prev;
+            const fallback = projectStatuses.find((status) => status.isDefault)?.key
+                ?? projectStatuses.find((status) => status.category === 'todo')?.key
+                ?? projectStatuses[0].key;
+            return { ...prev, status: fallback };
+        });
+    }, [isNew, projectStatuses]);
 
     // Close if the task is deleted elsewhere.
     useEffect(() => {
@@ -608,6 +632,22 @@ export default function TaskDrawer({
         () => [{ label: 'No project', value: '' }, ...globalProjects.map((p) => ({ label: p.name, value: p.id }))],
         [globalProjects]
     );
+
+    // Project workflow statuses (order sorted) when the task belongs to a
+    // project; legacy board options otherwise. The current value is kept as an
+    // option even if the workflow no longer defines it, so the select never
+    // silently hides the task's real status.
+    const statusOptions = useMemo(() => {
+        const base = projectStatuses.length > 0
+            ? [...projectStatuses]
+                .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
+                .map((status) => ({ label: status.name, value: status.key }))
+            : STATUS_OPTIONS;
+        if (form.status && !base.some((option) => option.value === form.status)) {
+            return [{ label: fallbackStatusLabel(form.status), value: form.status }, ...base];
+        }
+        return base;
+    }, [projectStatuses, form.status]);
 
     const saveLabel = saveState === 'saving'
         ? 'Saving…'
@@ -924,7 +964,7 @@ export default function TaskDrawer({
                                         setField('status', value);
                                         if (!isNew) queuePatch({ status: value });
                                     }}
-                                    options={STATUS_OPTIONS}
+                                    options={statusOptions}
                                     className="w-full"
                                     disabled={fieldsReadOnly}
                                 />

@@ -1151,6 +1151,101 @@ export const handleSlackCallback = async (req: Request, res: Response) => {
     }
 };
 
+// =====================
+// Integrations (Slack app credentials)
+// =====================
+
+/**
+ * GET /api/settings/integrations/slack/config
+ * Masked view of the tenant Slack app credentials. Raw secrets (stored ya env
+ * fallback) kabhi response me nahi aate.
+ */
+export const getSlackConfig = async (req: AuthRequest, res: Response) => {
+    try {
+        const companyId = req.user?.companyId;
+        if (!companyId) return res.status(400).json({ error: 'Company ID is missing' });
+
+        const company = await prisma.company.findUnique({
+            where: { id: companyId },
+            select: { ssoConfig: true },
+        });
+        if (!company) return res.status(404).json({ error: 'Company not found' });
+
+        const sso = asPlainObject(company.ssoConfig) || {};
+        const slack = asPlainObject(sso.slack) || {};
+
+        const storedClientId = typeof slack.clientId === 'string' ? slack.clientId : '';
+        const hasClientSecret =
+            (typeof slack.clientSecret === 'string' && slack.clientSecret !== '') ||
+            Boolean(process.env.SLACK_CLIENT_SECRET);
+        const hasSigningSecret =
+            (typeof slack.signingSecret === 'string' && slack.signingSecret !== '') ||
+            Boolean(process.env.SLACK_SIGNING_SECRET);
+
+        res.json({
+            clientId: storedClientId || process.env.SLACK_CLIENT_ID || '',
+            clientSecret: hasClientSecret ? MASK : '',
+            signingSecret: hasSigningSecret ? MASK : '',
+        });
+    } catch (error) {
+        console.error('getSlackConfig error:', error);
+        res.status(500).json({ error: 'Failed to fetch Slack config' });
+    }
+};
+
+/**
+ * POST /api/settings/integrations/slack/config
+ * Merge-only save: sirf ssoConfig.slack update hota hai (google/microsoft/saml/
+ * restrictToDomains preserve). Secrets encryptPII se store hote hain; masked ya
+ * missing values existing ko preserve karte hain.
+ */
+export const saveSlackConfig = async (req: AuthRequest, res: Response) => {
+    try {
+        const companyId = req.user?.companyId;
+        if (!companyId) return res.status(400).json({ error: 'Company ID is missing' });
+
+        const { clientId, clientSecret, signingSecret } = req.body || {};
+
+        if (clientId !== undefined && (typeof clientId !== 'string' || clientId.trim().length > 200)) {
+            return res.status(400).json({ error: 'clientId must be a string (max 200 chars)' });
+        }
+        if (clientSecret !== undefined && typeof clientSecret !== 'string') {
+            return res.status(400).json({ error: 'clientSecret must be a string' });
+        }
+        if (signingSecret !== undefined && typeof signingSecret !== 'string') {
+            return res.status(400).json({ error: 'signingSecret must be a string' });
+        }
+
+        const company = await prisma.company.findUnique({
+            where: { id: companyId },
+            select: { ssoConfig: true },
+        });
+        const ssoConfig = asPlainObject(company?.ssoConfig) || {};
+        const existing = asPlainObject(ssoConfig.slack) || {};
+
+        const nextSlack: Record<string, any> = { ...existing };
+        if (clientId !== undefined) nextSlack.clientId = clientId.trim();
+
+        // Empty/masked secret = existing preserved. Naya secret encryptPII se encrypt hota hai.
+        if (clientSecret !== undefined && clientSecret !== '' && clientSecret !== MASK) {
+            nextSlack.clientSecret = encryptPII(clientSecret) as string;
+        }
+        if (signingSecret !== undefined && signingSecret !== '' && signingSecret !== MASK) {
+            nextSlack.signingSecret = encryptPII(signingSecret) as string;
+        }
+
+        await prisma.company.update({
+            where: { id: companyId },
+            data: { ssoConfig: { ...ssoConfig, slack: nextSlack } },
+        });
+
+        res.json({ success: true });
+    } catch (error) {
+        console.error('saveSlackConfig error:', error);
+        res.status(500).json({ error: 'Failed to save Slack config' });
+    }
+};
+
 /** DELETE /api/settings/integrations/slack — clears only the slack entry. */
 export const disconnectSlack = async (req: AuthRequest, res: Response) => {
     try {

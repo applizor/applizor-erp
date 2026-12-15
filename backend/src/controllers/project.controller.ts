@@ -7,7 +7,9 @@ import fs from 'fs';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import { StorageService } from '../services/storage.service';
+import { recordProjectActivity } from '../services/project-activity.service';
 import { userIsPlatformAdmin } from '../utils/role-validation';
+import { DEFAULT_PROJECT_STATUSES } from '../utils/project-status';
 
 /**
  * P3b: unbounded lists ke liye additive `?limit` cap. Response shape array hi
@@ -27,7 +29,7 @@ function formatDateOnly(value?: Date | null): string {
 // ProjectNote/Sprint/Epic/Milestone models me companyId nahi hota —
 // Prisma extension inhe scope nahi karta, isliye har handler khud
 // project ki company ownership verify karega.
-async function getProjectInCompany(projectId: string, companyId?: string | null) {
+export async function getProjectInCompany(projectId: string, companyId?: string | null) {
     if (!projectId || !companyId) return null;
     return prisma.project.findFirst({ where: { id: projectId, companyId } });
 }
@@ -48,7 +50,7 @@ async function callerCanManageTeam(req: AuthRequest, projectId: string): Promise
 
 // PM-1: project update/delete par basic permission kaafi nahi. Scope `all` nahi to
 // caller us project ka member (manager ya canManageTeam) hona chahiye.
-async function callerCanModifyProject(req: AuthRequest, projectId: string, action: 'update' | 'delete'): Promise<boolean> {
+export async function callerCanModifyProject(req: AuthRequest, projectId: string, action: 'update' | 'delete'): Promise<boolean> {
     if (userIsPlatformAdmin(req.user)) return true;
     const scope: any = PermissionService.getPermissionScope(req.user, 'Project', action);
     if (scope?.all) return true;
@@ -120,8 +122,19 @@ export const createProject = async (req: AuthRequest, res: Response) => {
             };
         }
 
-        const project = await prisma.project.create({
-            data: projectData
+        // Project + default workflow ek transaction me (workflow ke bina project adhura na rahe).
+        const project = await prisma.$transaction(async (tx) => {
+            const created = await tx.project.create({
+                data: projectData
+            });
+
+            // Custom workflow: har naye project ke liye default statuses seed.
+            // (Migration purane projects ka backfill karti hai.)
+            await tx.projectStatus.createMany({
+                data: DEFAULT_PROJECT_STATUSES.map((status) => ({ projectId: created.id, ...status })),
+            });
+
+            return created;
         });
 
         // --- Subscription & Billing Logic for News Projects ---
@@ -479,57 +492,12 @@ export const getProjectById = async (req: AuthRequest, res: Response) => {
             }
         });
 
-        // 5. Recent Activity Feed (Compiled from History, Comments, Milestones)
-        const [history, comments, recentMilestones] = await Promise.all([
-            prisma.taskHistory.findMany({
-                where: { task: { projectId: id } },
-                orderBy: { createdAt: 'desc' },
-                take: 10,
-                include: { user: { select: { firstName: true, lastName: true } }, task: { select: { title: true } } }
-            }),
-            prisma.taskComment.findMany({
-                where: { task: { projectId: id } },
-                orderBy: { createdAt: 'desc' },
-                take: 10,
-                include: { user: { select: { firstName: true, lastName: true } }, task: { select: { title: true } } }
-            }),
-            prisma.milestone.findMany({
-                where: { projectId: id },
-                orderBy: { updatedAt: 'desc' },
-                take: 5
-            })
-        ]);
-
-        const activityFeed = [
-            ...history.map(h => ({
-                id: h.id,
-                type: 'history',
-                user: h.user ? `${h.user.firstName} ${h.user.lastName} ` : 'System',
-                action: `updated ${h.field} `,
-                taskTitle: h.task.title,
-                taskId: h.taskId,
-                oldValue: h.oldValue,
-                newValue: h.newValue,
-                createdAt: h.createdAt
-            })),
-            ...comments.map(c => ({
-                id: c.id,
-                type: 'comment',
-                user: c.user ? `${c.user.firstName} ${c.user.lastName} ` : 'External',
-                action: 'commented on',
-                taskTitle: c.task.title,
-                taskId: c.taskId,
-                createdAt: c.createdAt
-            })),
-            ...recentMilestones.map(m => ({
-                id: m.id,
-                type: 'milestone',
-                user: 'System',
-                action: `milestone ${m.status} `,
-                milestoneTitle: m.title,
-                createdAt: m.updatedAt
-            }))
-        ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 15);
+        // 5. Recent Activity Feed (ProjectActivity trail se recent 15)
+        const activityFeed = await prisma.projectActivity.findMany({
+            where: { projectId: id },
+            orderBy: { createdAt: 'desc' },
+            take: 15
+        });
 
         // 6. Efficiency Metrics & Health
         const completedTasks = (statusDistribution['done'] || 0) + (statusDistribution['completed'] || 0);
@@ -594,6 +562,39 @@ export const getProjectById = async (req: AuthRequest, res: Response) => {
     } catch (error: any) {
         console.error("Get Project Details Error:", error);
         res.status(500).json({ error: 'Failed to fetch project details' });
+    }
+};
+
+/**
+ * GET /api/projects/:id/activity?page&limit
+ * Project activity trail (ProjectActivity), newest first, paginated.
+ */
+export const getProjectActivity = async (req: AuthRequest, res: Response) => {
+    try {
+        const { id } = req.params;
+        const project = await getProjectInCompany(id, req.user!.companyId);
+        if (!project) return res.status(404).json({ error: 'Project not found' });
+
+        const parsedPage = parseInt(String(req.query.page ?? ''), 10);
+        const parsedLimit = parseInt(String(req.query.limit ?? ''), 10);
+        const page = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+        const limit = Number.isFinite(parsedLimit) && parsedLimit > 0 ? Math.min(parsedLimit, 100) : 20;
+
+        const where = { projectId: id };
+        const [activities, total] = await Promise.all([
+            prisma.projectActivity.findMany({
+                where,
+                orderBy: { createdAt: 'desc' },
+                skip: (page - 1) * limit,
+                take: limit,
+            }),
+            prisma.projectActivity.count({ where }),
+        ]);
+
+        res.json({ activities, total, pages: Math.ceil(total / limit) });
+    } catch (error) {
+        console.error('Get Project Activity Error:', error);
+        res.status(500).json({ error: 'Failed to fetch project activity' });
     }
 };
 
@@ -733,6 +734,12 @@ export const addProjectMember = async (req: AuthRequest, res: Response) => {
             // Real-time Update
             const { NotificationService } = await import('../services/notification.service');
             NotificationService.emitProjectUpdate(id, 'MEMBER_ADDED', member, req.user!.companyId);
+            recordProjectActivity(id, {
+                userId: req.user!.id,
+                type: 'member_added',
+                message: 'Member added to project',
+                metadata: { memberId: member.id, employeeId },
+            });
             return res.status(201).json(member);
         }
 
@@ -766,6 +773,13 @@ export const addProjectMember = async (req: AuthRequest, res: Response) => {
                 employeeIds: dataToCreate.map(d => d.employeeId)
             }, req.user!.companyId);
 
+            recordProjectActivity(id, {
+                userId: req.user!.id,
+                type: 'member_added',
+                message: `${result.count} team member(s) added to project`,
+                metadata: { count: result.count, employeeIds: dataToCreate.map(d => d.employeeId), teamId: String(teamId) },
+            });
+
             return res.status(201).json({
                 message: `${result.count} members added to the project.`,
                 count: result.count
@@ -797,6 +811,13 @@ export const removeProjectMember = async (req: AuthRequest, res: Response) => {
         // Real-time Update
         const { NotificationService } = await import('../services/notification.service');
         NotificationService.emitProjectUpdate(id, 'MEMBER_REMOVED', { id: memberId, employeeId: member.employeeId }, req.user!.companyId);
+
+        recordProjectActivity(id, {
+            userId: req.user!.id,
+            type: 'member_removed',
+            message: 'Member removed from project',
+            metadata: { memberId, employeeId: member.employeeId },
+        });
 
         res.json({ message: 'Member removed' });
     } catch (error) {
@@ -981,6 +1002,13 @@ export const createMilestone = async (req: AuthRequest, res: Response) => {
         const { NotificationService } = await import('../services/notification.service');
         NotificationService.emitProjectUpdate(id, 'MILESTONE_CREATED', milestone);
 
+        recordProjectActivity(id, {
+            userId: req.user!.id,
+            type: 'milestone_created',
+            message: `Milestone "${milestone.title}" created`,
+            metadata: { milestoneId: milestone.id },
+        });
+
         res.status(201).json(milestone);
     } catch (error) {
         res.status(500).json({ error: 'Failed to create milestone' });
@@ -1081,6 +1109,158 @@ export const syncProjectCalendarEvents = async (req: AuthRequest, res: Response)
         console.error('Project calendar sync error:', error);
         const status = typeof error?.status === 'number' ? error.status : 500;
         res.status(status).json({ error: status === 500 ? 'Failed to sync project calendar' : error.message });
+    }
+};
+
+// --- iCal feed (GET /:id/calendar.ics) ---
+
+const ICS_DONE_TASK_STATUSES = ['done', 'completed'];
+const ICS_COMPLETED_MILESTONE_STATUS = 'completed';
+const ICS_DAY_MS = 24 * 60 * 60 * 1000;
+const ICS_MAX_LINE_OCTETS = 75;
+
+/** RFC 5545 TEXT escaping: backslash, semicolon, comma, newline. */
+function escapeIcsText(value: string): string {
+    return String(value ?? '')
+        .replace(/\\/g, '\\\\')
+        .replace(/;/g, '\\;')
+        .replace(/,/g, '\\,')
+        .replace(/\r\n|\n|\r/g, '\\n');
+}
+
+/**
+ * RFC 5545 §3.1 line folding: har physical line max 75 octets. Continuation
+ * lines ek leading space se start hoti hain, isliye unka content 74 octets.
+ * UTF-8 characters kabhi split nahi hote (octet count per char).
+ */
+function foldIcsLine(line: string): string {
+    const chunks: string[] = [];
+    let current = '';
+    let currentOctets = 0;
+    let limit = ICS_MAX_LINE_OCTETS;
+    for (const char of line) {
+        const octets = Buffer.byteLength(char, 'utf8');
+        if (currentOctets + octets > limit) {
+            chunks.push(current);
+            current = char;
+            currentOctets = octets;
+            limit = ICS_MAX_LINE_OCTETS - 1;
+        } else {
+            current += char;
+            currentOctets += octets;
+        }
+    }
+    chunks.push(current);
+    return chunks.join('\r\n ');
+}
+
+/** All-day date value: UTC calendar din (YYYYMMDD). */
+function formatIcsDateOnly(value: Date): string {
+    return value.toISOString().slice(0, 10).replace(/-/g, '');
+}
+
+/** UTC timestamp: YYYYMMDDTHHMMSSZ. */
+function formatIcsStamp(value: Date): string {
+    return value.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+}
+
+function buildIcsEvent(params: {
+    uid: string;
+    title: string;
+    projectName: string;
+    description: string;
+    dueDate: Date;
+    dtstamp: string;
+}): string[] {
+    return [
+        'BEGIN:VEVENT',
+        `UID:${params.uid}`,
+        `DTSTAMP:${params.dtstamp}`,
+        `DTSTART;VALUE=DATE:${formatIcsDateOnly(params.dueDate)}`,
+        `DTEND;VALUE=DATE:${formatIcsDateOnly(new Date(params.dueDate.getTime() + ICS_DAY_MS))}`,
+        `SUMMARY:${escapeIcsText(`[${params.projectName}] ${params.title}`)}`,
+        `DESCRIPTION:${escapeIcsText(params.description)}`,
+        'STATUS:CONFIRMED',
+        'END:VEVENT',
+    ];
+}
+
+/**
+ * Project ka iCal feed (calendar subscribe): active tasks (dueDate set, done
+ * nahi) + milestones (dueDate set, completed nahi) VEVENTs. Company-scoped
+ * project; foreign project par 404. Done = project ke done-category status
+ * keys + legacy done/completed values (status drift tolerant).
+ */
+export const getProjectCalendarFeed = async (req: AuthRequest, res: Response) => {
+    try {
+        const { id } = req.params;
+        const project = await getProjectInCompany(id, req.user!.companyId);
+        if (!project) return res.status(404).json({ error: 'Project not found' });
+
+        const [statuses, tasks, milestones] = await Promise.all([
+            prisma.projectStatus.findMany({
+                where: { projectId: id },
+                select: { key: true, category: true },
+            }),
+            prisma.task.findMany({
+                where: { projectId: id, dueDate: { not: null } },
+                select: { id: true, title: true, status: true, dueDate: true },
+                orderBy: [{ dueDate: 'asc' }, { position: 'asc' }],
+            }),
+            prisma.milestone.findMany({
+                where: { projectId: id, dueDate: { not: null } },
+                select: { id: true, title: true, status: true, dueDate: true },
+                orderBy: [{ dueDate: 'asc' }, { order: 'asc' }],
+            }),
+        ]);
+
+        const doneTaskStatuses = new Set<string>([
+            ...ICS_DONE_TASK_STATUSES,
+            ...statuses.filter(status => status.category === 'done').map(status => status.key),
+        ]);
+        const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
+        const projectUrl = `${frontendUrl}/projects/${project.id}`;
+        const dtstamp = formatIcsStamp(new Date());
+
+        const lines: string[] = [
+            'BEGIN:VCALENDAR',
+            'PRODID:-//Applizor//ERP//EN',
+            'VERSION:2.0',
+            'CALSCALE:GREGORIAN',
+            `X-WR-CALNAME:${escapeIcsText(project.name)}`,
+        ];
+
+        for (const task of tasks) {
+            if (!task.dueDate || doneTaskStatuses.has(task.status)) continue;
+            lines.push(...buildIcsEvent({
+                uid: `task-${task.id}@applizor`,
+                title: task.title,
+                projectName: project.name,
+                description: projectUrl,
+                dueDate: task.dueDate,
+                dtstamp,
+            }));
+        }
+
+        for (const milestone of milestones) {
+            if (!milestone.dueDate || milestone.status === ICS_COMPLETED_MILESTONE_STATUS) continue;
+            lines.push(...buildIcsEvent({
+                uid: `milestone-${milestone.id}@applizor`,
+                title: milestone.title,
+                projectName: project.name,
+                description: projectUrl,
+                dueDate: milestone.dueDate,
+                dtstamp,
+            }));
+        }
+
+        lines.push('END:VCALENDAR');
+
+        res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+        return res.send(lines.map(foldIcsLine).join('\r\n') + '\r\n');
+    } catch (error) {
+        console.error('Project calendar feed error:', error);
+        res.status(500).json({ error: 'Failed to generate project calendar feed' });
     }
 };
 
@@ -1309,6 +1489,13 @@ export const createSprint = async (req: AuthRequest, res: Response) => {
         const { NotificationService } = await import('../services/notification.service');
         NotificationService.emitProjectUpdate(id, 'SPRINT_CREATED', sprint);
 
+        recordProjectActivity(id, {
+            userId: req.user!.id,
+            type: 'sprint_created',
+            message: `Sprint "${sprint.name}" created`,
+            metadata: { sprintId: sprint.id },
+        });
+
         res.status(201).json(sprint);
     } catch (error) {
         res.status(500).json({ error: 'Failed to create sprint' });
@@ -1338,6 +1525,13 @@ export const updateSprint = async (req: AuthRequest, res: Response) => {
         const { NotificationService } = await import('../services/notification.service');
         NotificationService.emitProjectUpdate(sprint.projectId, 'SPRINT_UPDATED', sprint);
 
+        recordProjectActivity(sprint.projectId, {
+            userId: req.user!.id,
+            type: 'sprint_updated',
+            message: `Sprint "${sprint.name}" updated`,
+            metadata: { sprintId: sprint.id, status: sprint.status },
+        });
+
         res.json(sprint);
     } catch (error) {
         res.status(500).json({ error: 'Failed to update sprint' });
@@ -1364,6 +1558,13 @@ export const deleteSprint = async (req: AuthRequest, res: Response) => {
         // Real-time Update
         const { NotificationService } = await import('../services/notification.service');
         NotificationService.emitProjectUpdate(sprint.projectId, 'SPRINT_DELETED', { id: sprintId, projectId: sprint.projectId });
+
+        recordProjectActivity(sprint.projectId, {
+            userId: req.user!.id,
+            type: 'sprint_deleted',
+            message: `Sprint "${sprint.name}" deleted`,
+            metadata: { sprintId },
+        });
 
         res.json({ message: 'Sprint deleted' });
     } catch (error) {
@@ -1410,6 +1611,13 @@ export const createEpic = async (req: AuthRequest, res: Response) => {
         const { NotificationService } = await import('../services/notification.service');
         NotificationService.emitProjectUpdate(id, 'EPIC_CREATED', epic);
 
+        recordProjectActivity(id, {
+            userId: req.user!.id,
+            type: 'epic_created',
+            message: `Epic "${epic.title}" created`,
+            metadata: { epicId: epic.id },
+        });
+
         res.status(201).json(epic);
     } catch (error) {
         res.status(500).json({ error: 'Failed to create epic' });
@@ -1432,6 +1640,13 @@ export const updateEpic = async (req: AuthRequest, res: Response) => {
         // Real-time Update
         const { NotificationService } = await import('../services/notification.service');
         NotificationService.emitProjectUpdate(epic.projectId, 'EPIC_UPDATED', epic);
+
+        recordProjectActivity(epic.projectId, {
+            userId: req.user!.id,
+            type: 'epic_updated',
+            message: `Epic "${epic.title}" updated`,
+            metadata: { epicId: epic.id, status: epic.status },
+        });
 
         res.json(epic);
     } catch (error) {
@@ -1458,6 +1673,13 @@ export const deleteEpic = async (req: AuthRequest, res: Response) => {
         // Real-time Update
         const { NotificationService } = await import('../services/notification.service');
         NotificationService.emitProjectUpdate(epic.projectId, 'EPIC_DELETED', { id: epicId, projectId: epic.projectId });
+
+        recordProjectActivity(epic.projectId, {
+            userId: req.user!.id,
+            type: 'epic_deleted',
+            message: `Epic "${epic.title}" deleted`,
+            metadata: { epicId },
+        });
 
         res.json({ message: 'Epic deleted' });
     } catch (error) {
@@ -1812,6 +2034,13 @@ export const updateProjectMember = async (req: AuthRequest, res: Response) => {
         // Real-time Update
         const { NotificationService } = await import('../services/notification.service');
         NotificationService.emitProjectUpdate(id, 'MEMBER_UPDATED', updated, req.user!.companyId);
+
+        recordProjectActivity(id, {
+            userId: req.user!.id,
+            type: 'member_updated',
+            message: 'Project member updated',
+            metadata: { memberId, role: updated.role },
+        });
 
         res.json(updated);
     } catch (error) {

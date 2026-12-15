@@ -12,6 +12,7 @@ jest.mock('@/prisma/client', () => ({
     projectClientMember: { findMany: jest.fn() },
     user: { findMany: jest.fn() },
     project: { findFirst: jest.fn() },
+    projectStatus: { findMany: jest.fn() },
     employee: { findUnique: jest.fn() },
 }));
 jest.mock('@/services/permission.service', () => ({
@@ -45,6 +46,7 @@ const req = (params: any, body: any = {}) => ({
 
 beforeEach(() => {
     jest.clearAllMocks();
+    (prisma.projectStatus.findMany as jest.Mock).mockResolvedValue([]);
     (PermissionService.getPermissionScope as jest.Mock).mockReturnValue({ all: true });
     (PermissionService.checkProjectAccess as jest.Mock).mockResolvedValue(true);
     (prisma.project.findFirst as jest.Mock).mockResolvedValue({ id: 'p1' });

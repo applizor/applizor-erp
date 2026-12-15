@@ -15,6 +15,7 @@ jest.mock('@/prisma/client', () => ({
     user: { findMany: jest.fn() },
     employee: { findUnique: jest.fn() },
     project: { findFirst: jest.fn() },
+    projectStatus: { findMany: jest.fn() },
 }));
 jest.mock('@/services/permission.service', () => ({
     PermissionService: {
@@ -56,6 +57,7 @@ const visibleTask = () => ({
 
 beforeEach(() => {
     jest.clearAllMocks();
+    (prisma.projectStatus.findMany as jest.Mock).mockResolvedValue([]);
     (NotificationService.createNotification as jest.Mock).mockResolvedValue({ id: 'n1' });
     (AutomationService.evaluateRules as jest.Mock).mockResolvedValue(undefined);
     (PermissionService.getPermissionScope as jest.Mock).mockReturnValue({ all: true });

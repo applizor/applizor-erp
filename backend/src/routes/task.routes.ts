@@ -21,6 +21,7 @@ router.get('/:id', checkPermission('ProjectTask', 'read'), taskController.getTas
 router.put('/:id', checkPermission('ProjectTask', 'update'), taskController.updateTask);
 router.delete('/:id', checkPermission('ProjectTask', 'delete'), taskController.deleteTask);
 router.post('/:id/documents', checkPermission('ProjectTask', 'update'), upload.array('files'), taskController.uploadTaskDocument);
+router.post('/:id/documents/:docId/replace', checkPermission('ProjectTask', 'update'), upload.single('file'), taskController.replaceTaskDocument);
 
 // Dependencies / links (P3a item 1) — permission/visibility same as task read
 router.get('/:id/links', checkPermission('ProjectTask', 'read'), taskController.getTaskLinks);

@@ -1,7 +1,7 @@
 ---
 type: Index
 title: Applizor ERP — Knowledge Bundle (Fresh, Code-Verified)
-description: Single source of truth — 123 DB models, 68 route files, 81 controllers, 33 services, 167 frontend pages, 101 components. Har module ki file isI bundle me hai.
+description: Single source of truth — 130 DB models, 68 route files, 81 controllers, 33 services, 167 frontend pages, 101 components. Har module ki file isI bundle me hai.
 tags: [erp, hrms, payroll, accounting, crm, lms, projects, recruitment, saas]
 timestamp: 2026-12-11T00:00:00Z
 ---
@@ -37,7 +37,7 @@ okf/
 ├── index.md                    ← You are here (master module map)
 ├── setup-architecture.md       ← Stack, env, run/deploy, preflight gate
 ├── routing-map.md              ← Frontend routes + backend API mounts poori list
-├── backend-map.md              ← 123 models, controllers/services map
+├── backend-map.md              ← 130 models, controllers/services map
 ├── frontend-map.md             ← Pages, components, API clients, contexts/hooks
 ├── test-cases.md               ← Har module ke test cases + pass criteria (Task 9)
 └── modules/
@@ -84,14 +84,14 @@ Root par aur files: `AGENTS.md` (agent loader + task routing) · `HANDOFF.md` (c
 
 Totals ka cross-check: routes 3+4+3+13+4+8+8+4+1+6+4+1+2+7 = **68** ✓ · models domain-wise
 backend-map me (Auth 4, Company 2, HRMS 19, Payroll 9, Accounting 11, CRM 23, Projects 17,
-Recruitment 7, LMS 11, Documents 4, Helpdesk 3, Platform 10, Misc 3 = **123**) ✓
+Recruitment 7, LMS 11, Documents 4, Helpdesk 3, Platform 10, Misc 3 = **123**) ✓ · plus 7 naye models (2026-12 Phase A/B + integrations): `CronJobRun, SavedView, PostingAccountMapping, ClientTeamMember, ProjectClientMember, TaskClientAssignee, ProjectStatus` → **130**
 
 ## Quick Reference
 
 | Area | Key fact (verified) |
 |------|---------------------|
 | DB | PostgreSQL via Prisma; **0 enums** — status sab free strings; soft-delete nahi (`isActive` disable flag 35 models par) |
-| Tenancy | 59/123 models par `companyId`; enforcement Prisma extension se (DB RLS nahi); 4 models plain companyId bina FK (ActiveTimer, Timesheet, Notification, Estimate) |
+| Tenancy | 59/130 models par `companyId` (naye models ke saath ab ~63); enforcement Prisma extension se (DB RLS nahi); 4 models plain companyId bina FK (ActiveTimer, Timesheet, Notification, Estimate) |
 | Auth | Staff JWT (`User`) aur portal JWT (`Client`) **same token format, bina type claim** — middleware alag hai; refresh token/cookies nahi |
 | RBAC | 49 modules (`SYSTEM_MODULES` role.controller.ts), levels none/all/added/owned/added_owned; bypass lists inconsistent hain — dekho auth-rbac Gotchas |
 | Payroll | Amounts `StatutoryRule` DB rows se; TDS slabs **code me hardcoded**; PT wiring tooti hui hai (payroll Gotchas dekho) |

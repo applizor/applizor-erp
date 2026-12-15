@@ -8,6 +8,9 @@ import { HistoryService } from '../services/history.service';
 import { NotificationService } from '../services/notification.service';
 import { StorageService } from '../services/storage.service';
 import { TeamsService } from '../services/teams.service';
+import { recordProjectActivity } from '../services/project-activity.service';
+import { resolveDefaultProjectStatusKey } from '../utils/project-status';
+import { parseTaskVisibility } from '../utils/task-visibility';
 
 /** Allowed kanban / board statuses for ProjectTask */
 export const TASK_STATUSES = ['todo', 'in-progress', 'review', 'done'] as const;
@@ -15,6 +18,41 @@ export type TaskStatus = (typeof TASK_STATUSES)[number];
 
 function isValidTaskStatus(status: unknown): status is TaskStatus {
     return typeof status === 'string' && (TASK_STATUSES as readonly string[]).includes(status);
+}
+
+/**
+ * Custom workflow: project task ka status us project ke ProjectStatus.key me
+ * hona chahiye. Project ke paas koi status row na ho (legacy) ya task standalone
+ * ho (projectId null) to purana TASK_STATUSES fallback.
+ */
+async function getProjectStatusKeys(projectId: string): Promise<string[]> {
+    const rows = await prisma.projectStatus.findMany({
+        where: { projectId },
+        orderBy: [{ order: 'asc' }],
+        select: { key: true },
+    });
+    return rows.map((row) => row.key);
+}
+
+async function validateTaskStatusInScope(
+    projectId: string | null | undefined,
+    status: unknown
+): Promise<{ error?: string; status?: string }> {
+    if (status === undefined || status === null) return {};
+    if (typeof status !== 'string' || status === '') {
+        return { error: `Invalid status. Allowed: ${TASK_STATUSES.join(', ')}` };
+    }
+    if (projectId) {
+        const keys = await getProjectStatusKeys(projectId);
+        if (keys.length > 0) {
+            return keys.includes(status)
+                ? { status }
+                : { error: `Invalid status. Allowed: ${keys.join(', ')}` };
+        }
+    }
+    return isValidTaskStatus(status)
+        ? { status }
+        : { error: `Invalid status. Allowed: ${TASK_STATUSES.join(', ')}` };
 }
 
 /**
@@ -405,6 +443,85 @@ export const uploadTaskDocument = async (req: AuthRequest, res: Response) => {
     }
 };
 
+/**
+ * POST /api/tasks/:id/documents/:docId/replace
+ * Attachment versioning: naya file upload hota hai, purana file storage me
+ * rehta hai (delete nahi), same Document row update hoti hai:
+ * filePath/fileSize/mimeType + version increment + metadata.versions me purani entry.
+ */
+export const replaceTaskDocument = async (req: AuthRequest, res: Response) => {
+    try {
+        const { id, docId } = req.params;
+        if (!req.file) return res.status(400).json({ error: 'No file provided' });
+
+        const task = await prisma.task.findFirst({
+            where: {
+                id,
+                OR: [
+                    { project: { companyId: req.user!.companyId } },
+                    { projectId: null, creator: { companyId: req.user!.companyId } }
+                ]
+            },
+            select: { id: true, projectId: true }
+        });
+        if (!task) return res.status(404).json({ error: 'Task not found' });
+
+        const scope = PermissionService.getPermissionScope(req.user, 'ProjectTask', 'update');
+        if (!scope.all && !scope.owned && !scope.added) {
+            return res.status(403).json({ error: 'Access denied: You do not have permission to update this task' });
+        }
+
+        // Document isi task aur caller company ka hona chahiye (foreign doc 404).
+        const document = await prisma.document.findFirst({
+            where: { id: docId, taskId: task.id, companyId: req.user!.companyId }
+        });
+        if (!document) return res.status(404).json({ error: 'Document not found' });
+
+        const file = req.file;
+        const fileName = `tasks/${task.id}/${Date.now()}_${file.originalname.replace(/[^a-zA-Z0-9-_\.]/g, '_')}`;
+        const fileUrl = await StorageService.uploadFile(file.buffer, fileName, file.mimetype);
+
+        const previousMetadata = document.metadata && typeof document.metadata === 'object' && !Array.isArray(document.metadata)
+            ? (document.metadata as Record<string, any>)
+            : {};
+        const previousVersions = Array.isArray(previousMetadata.versions) ? previousMetadata.versions : [];
+
+        // Purana file storage me hi rehta hai (delete nahi) taaki version history download ho sake.
+        const updated = await prisma.document.update({
+            where: { id: document.id },
+            data: {
+                filePath: fileUrl,
+                fileSize: file.size,
+                mimeType: file.mimetype,
+                version: { increment: 1 },
+                metadata: {
+                    ...previousMetadata,
+                    versions: [
+                        ...previousVersions,
+                        {
+                            version: document.version,
+                            filePath: document.filePath,
+                            fileSize: document.fileSize,
+                            mimeType: document.mimeType,
+                            replacedAt: new Date().toISOString(),
+                            replacedById: req.user!.id,
+                        }
+                    ]
+                }
+            }
+        });
+
+        if (task.projectId) {
+            NotificationService.emitProjectUpdate(task.projectId, 'TASK_UPDATED', { id: task.id, projectId: task.projectId }, req.user!.companyId);
+        }
+
+        res.json(updated);
+    } catch (error) {
+        console.error('Replace Task Document Error:', error);
+        res.status(500).json({ error: 'Failed to replace document' });
+    }
+};
+
 // Phase A (T4b): task visibility — comments/history par company check ke saath membership/ownership bhi.
 // Scope-all users company ke saare tasks dekh sakte hain; baaki sirf creator/assignee/watcher/project-member.
 async function assertTaskVisible(req: AuthRequest, taskId: string) {
@@ -609,17 +726,14 @@ export const createTask = async (req: AuthRequest, res: Response) => {
             projectId, title, description, status, priority, type, tags,
             assigneeId, assigneeIds, dueDate, milestoneId,
             storyPoints, parentId, epicId, sprintId, startDate, position,
-            clientAssigneeIds, estimateHours
+            clientAssigneeIds, estimateHours, visibility
         } = req.body;
-
-        if (status !== undefined && status !== null && status !== '' && !isValidTaskStatus(status)) {
-            return res.status(400).json({
-                error: `Invalid status. Allowed: ${TASK_STATUSES.join(', ')}`
-            });
-        }
 
         const estimate = parseEstimateHours(estimateHours);
         if (estimate.error) return res.status(400).json({ error: estimate.error });
+
+        const parsedVisibility = parseTaskVisibility(visibility);
+        if (parsedVisibility.error) return res.status(400).json({ error: parsedVisibility.error });
 
         const parsedAssigneeIds = typeof assigneeIds === 'string'
             ? (() => { try { return JSON.parse(assigneeIds); } catch { return assigneeIds ? [assigneeIds] : []; } })()
@@ -662,6 +776,10 @@ export const createTask = async (req: AuthRequest, res: Response) => {
             return res.status(403).json({ error: 'Insufficient permissions' });
         }
 
+        // Custom workflow: project status validation (standalone par TASK_STATUSES).
+        const statusValidation = await validateTaskStatusInScope(projectId || null, status);
+        if (statusValidation.error) return res.status(400).json({ error: statusValidation.error });
+
         // PM-1: parent/epic/sprint/milestone caller company (aur project) ke andar hone chahiye.
         const relationError = await assertTaskRelationsInScope(
             req.user!.companyId,
@@ -670,12 +788,15 @@ export const createTask = async (req: AuthRequest, res: Response) => {
         );
         if (relationError) return res.status(relationError.status).json({ error: relationError.error });
 
+        // Project ka default status (isDefault ?? first todo-category ?? 'todo').
+        const defaultStatus = projectId ? await resolveDefaultProjectStatusKey(projectId) : 'todo';
+
         const task = await prisma.task.create({
             data: {
                 projectId: projectId || null,
                 title,
                 description,
-                status: status || 'todo',
+                status: status || defaultStatus,
                 priority: priority || 'medium',
                 type: type || 'task',
                 tags: tags ? (Array.isArray(tags) ? tags : [tags]) : [],
@@ -686,6 +807,7 @@ export const createTask = async (req: AuthRequest, res: Response) => {
                 position: position ? parseFloat(position) : 0,
                 createdById: req.user!.id,
                 assignedToId: primaryAssigneeId,
+                visibility: parsedVisibility.value,
                 assignees: assigneeList.length > 0 ? {
                     createMany: { data: assigneeList.map((uid: string) => ({ userId: uid })) }
                 } : undefined,
@@ -735,6 +857,14 @@ export const createTask = async (req: AuthRequest, res: Response) => {
 
         // Evaluate Automation Rules
         if (task.projectId) {
+            recordProjectActivity(task.projectId, {
+                userId: req.user!.id,
+                taskId: task.id,
+                type: 'task_created',
+                message: `Task "${task.title}" created`,
+                metadata: { status: task.status, priority: task.priority, visibility: task.visibility ?? 'internal' },
+            });
+
             AutomationService.evaluateRules(task.projectId, 'TASK_CREATED', {
                 taskId: task.id,
                 projectId: task.projectId,
@@ -818,17 +948,14 @@ export const updateTask = async (req: AuthRequest, res: Response) => {
             title, description, status, priority, type, tags,
             assigneeId, assigneeIds, dueDate, milestoneId,
             storyPoints, parentId, epicId, sprintId, startDate, position,
-            clientAssigneeIds, estimateHours
+            clientAssigneeIds, estimateHours, visibility
         } = req.body;
-
-        if (status !== undefined && status !== null && !isValidTaskStatus(status)) {
-            return res.status(400).json({
-                error: `Invalid status. Allowed: ${TASK_STATUSES.join(', ')}`
-            });
-        }
 
         const estimate = parseEstimateHours(estimateHours);
         if (estimate.error) return res.status(400).json({ error: estimate.error });
+
+        const parsedVisibility = parseTaskVisibility(visibility);
+        if (parsedVisibility.error) return res.status(400).json({ error: parsedVisibility.error });
 
         const parsedAssigneeIds = typeof assigneeIds === 'string'
             ? (() => { try { return JSON.parse(assigneeIds); } catch { return assigneeIds ? [assigneeIds] : []; } })()
@@ -865,6 +992,10 @@ export const updateTask = async (req: AuthRequest, res: Response) => {
         });
 
         if (!oldTask) return res.status(404).json({ error: 'Task not found' });
+
+        // Custom workflow: project status validation (standalone par TASK_STATUSES).
+        const statusValidation = await validateTaskStatusInScope(oldTask.projectId, status);
+        if (statusValidation.error) return res.status(400).json({ error: statusValidation.error });
 
         if (hasClientAssigneeIds) {
             const clientAssigneeError = await validateClientAssigneeIds(
@@ -938,6 +1069,7 @@ export const updateTask = async (req: AuthRequest, res: Response) => {
                     startDate: startDate ? new Date(startDate) : undefined,
                     position: position !== undefined ? parseFloat(position) : undefined,
                     assignedToId: primaryAssigneeId,
+                    visibility: parsedVisibility.value,
                     milestoneId: milestoneId !== undefined ? (milestoneId || null) : undefined,
                     sprintId: sprintId !== undefined ? (sprintId || null) : undefined,
                     parentId: parentId !== undefined ? (parentId || null) : undefined,
@@ -956,7 +1088,16 @@ export const updateTask = async (req: AuthRequest, res: Response) => {
             return [updated];
         });
 
-
+        // Project activity trail (fire-and-forget)
+        if (task.projectId) {
+            recordProjectActivity(task.projectId, {
+                userId: req.user!.id,
+                taskId: task.id,
+                type: 'task_updated',
+                message: `Task "${task.title}" updated`,
+                metadata: { status: task.status, previousStatus: oldTask?.status ?? null },
+            });
+        }
 
         // Trigger Automation (Status Change)
         if (oldTask && oldTask.status !== task.status) {
@@ -1055,7 +1196,7 @@ export const deleteTask = async (req: AuthRequest, res: Response) => {
         const task = await prisma.task.findUnique({
             where: { id },
             select: {
-                id: true, projectId: true, assignedToId: true, createdById: true,
+                id: true, title: true, projectId: true, assignedToId: true, createdById: true,
                 assignees: { select: { userId: true } }
             }
         });
@@ -1085,6 +1226,16 @@ export const deleteTask = async (req: AuthRequest, res: Response) => {
         }
 
         await prisma.task.delete({ where: { id } });
+
+        // Project activity trail (fire-and-forget)
+        if (task.projectId) {
+            recordProjectActivity(task.projectId, {
+                userId: req.user!.id,
+                taskId: task.id,
+                type: 'task_deleted',
+                message: `Task "${task.title}" deleted`,
+            });
+        }
 
         // Real-time Update
         if (task.projectId) {
@@ -1437,8 +1588,10 @@ export const exportTasksCsv = async (req: AuthRequest, res: Response) => {
 
 /**
  * Task CSV import (multipart `file`).
- * Row rules: title required, status whitelist, project company-check (id ya exact name),
- * assignee emails company users se resolve hote hain. Har row alag try hoti hai;
+ * Row rules: title required, project company-check (id ya exact name), status
+ * project ke ProjectStatus.key whitelist se (legacy/standalone rows par
+ * TASK_STATUSES fallback; khaali status = project default), assignee emails
+ * company users se resolve hote hain. Har row alag try hoti hai;
  * failures row number ke saath report hote hain, baaki rows chalte rehte hain.
  */
 export const importTasksCsv = async (req: AuthRequest, res: Response) => {
@@ -1467,6 +1620,35 @@ export const importTasksCsv = async (req: AuthRequest, res: Response) => {
         const projectIdSet = new Set(projectsById.map(project => project.id));
         const projectIdByName = new Map(projectsByName.map(project => [project.name, project.id]));
 
+        // Custom workflow: resolved projects ke status keys/default ek hi query me
+        // (TASK_STATUSES fallback sirf legacy/standalone rows ke liye).
+        const resolvedProjectIds = Array.from(new Set([...projectIdSet, ...Array.from(projectIdByName.values())]));
+        const projectStatusRows = resolvedProjectIds.length > 0
+            ? await prisma.projectStatus.findMany({
+                where: { projectId: { in: resolvedProjectIds } },
+                orderBy: [{ order: 'asc' }, { createdAt: 'asc' }],
+                select: { projectId: true, key: true, category: true, isDefault: true },
+            })
+            : [];
+        const statusRowsByProject = new Map<string, { key: string; category: string; isDefault: boolean }[]>();
+        for (const statusRow of projectStatusRows) {
+            const list = statusRowsByProject.get(statusRow.projectId) ?? [];
+            list.push(statusRow);
+            statusRowsByProject.set(statusRow.projectId, list);
+        }
+        const statusKeysByProject = new Map<string, string[]>();
+        const defaultStatusByProject = new Map<string, string>();
+        for (const [projectId, rows] of statusRowsByProject) {
+            statusKeysByProject.set(projectId, rows.map(statusRow => statusRow.key));
+            // Same rule as resolveDefaultProjectStatusKey: isDefault ?? first todo category ?? 'todo'.
+            defaultStatusByProject.set(
+                projectId,
+                rows.find(statusRow => statusRow.isDefault)?.key
+                    ?? rows.find(statusRow => statusRow.category === 'todo')?.key
+                    ?? 'todo'
+            );
+        }
+
         const emails = Array.from(new Set(rows.flatMap(row =>
             String(row.assignees || row.assigneeEmails || '')
                 .split(/[;,]/).map(email => email.trim().toLowerCase()).filter(Boolean)
@@ -1489,12 +1671,6 @@ export const importTasksCsv = async (req: AuthRequest, res: Response) => {
                 continue;
             }
 
-            const status = String(row.status || 'todo').trim();
-            if (!isValidTaskStatus(status)) {
-                failures.push({ row: rowNumber, error: `Invalid status '${status}' (allowed: ${TASK_STATUSES.join(', ')})` });
-                continue;
-            }
-
             let projectId: string | null = null;
             if (String(row.projectId || '').trim()) {
                 projectId = String(row.projectId).trim();
@@ -1508,6 +1684,17 @@ export const importTasksCsv = async (req: AuthRequest, res: Response) => {
                     failures.push({ row: rowNumber, error: 'Project not found in your company' });
                     continue;
                 }
+            }
+
+            // Custom workflow: project resolve hone ke baad uske status keys se validate.
+            // Standalone / legacy project (koi status row nahi) par TASK_STATUSES.
+            const projectStatusKeys = projectId ? (statusKeysByProject.get(projectId) ?? []) : [];
+            const allowedStatuses: readonly string[] = projectStatusKeys.length > 0 ? projectStatusKeys : TASK_STATUSES;
+            const status = String(row.status || '').trim()
+                || (projectId ? (defaultStatusByProject.get(projectId) ?? 'todo') : 'todo');
+            if (!allowedStatuses.includes(status)) {
+                failures.push({ row: rowNumber, error: `Invalid status '${status}' (allowed: ${allowedStatuses.join(', ')})` });
+                continue;
             }
 
             const rowEmails = Array.from(new Set(String(row.assignees || row.assigneeEmails || '')
@@ -1733,10 +1920,8 @@ export const bulkUpdateTasks = async (req: AuthRequest, res: Response) => {
             return res.status(400).json({ error: 'Invalid task IDs' });
         }
         if (!status) return res.status(400).json({ error: 'Status required' });
-        if (!isValidTaskStatus(status)) {
-            return res.status(400).json({
-                error: `Invalid status. Allowed: ${TASK_STATUSES.join(', ')}`
-            });
+        if (typeof status !== 'string' || status.trim() === '') {
+            return res.status(400).json({ error: 'Status required' });
         }
 
         const uniqueIds = Array.from(new Set(taskIds.map(String)));
@@ -1759,6 +1944,19 @@ export const bulkUpdateTasks = async (req: AuthRequest, res: Response) => {
 
         if (tasks.length !== uniqueIds.length) {
             return res.status(404).json({ error: 'One or more tasks were not found' });
+        }
+
+        // Custom workflow: har project ke apne status keys (standalone TASK_STATUSES).
+        const statusKeysByProject = new Map<string, string[]>();
+        for (const projectId of Array.from(new Set(tasks.map(t => t.projectId).filter((id): id is string => !!id)))) {
+            statusKeysByProject.set(projectId, await getProjectStatusKeys(projectId));
+        }
+        for (const task of tasks) {
+            const projectKeys = task.projectId ? statusKeysByProject.get(task.projectId) : undefined;
+            const allowed = projectKeys && projectKeys.length > 0 ? projectKeys : [...TASK_STATUSES];
+            if (!allowed.includes(status)) {
+                return res.status(400).json({ error: `Invalid status. Allowed: ${allowed.join(', ')}` });
+            }
         }
 
         const scope = PermissionService.getPermissionScope(req.user, 'ProjectTask', 'update');
@@ -1826,6 +2024,13 @@ export const bulkUpdateTasks = async (req: AuthRequest, res: Response) => {
 
                     NotificationService.emitProjectUpdate(projectId, 'TASK_UPDATED', { id: t.id, status, projectId }, req.user!.companyId);
                 }
+
+                recordProjectActivity(projectId, {
+                    userId,
+                    type: 'tasks_bulk_status_updated',
+                    message: `Bulk status update to "${status}" (${projectTasks.length} task${projectTasks.length === 1 ? '' : 's'})`,
+                    metadata: { status, taskIds: projectTasks.map((t) => t.id), count: projectTasks.length },
+                });
             }
         }
 

@@ -39,6 +39,9 @@ import { useToast } from '@/hooks/useToast';
 import { useConfirm } from '@/hooks/useConfirm';
 import api from '@/lib/api';
 import { tasksApi, type TaskListParams } from '@/lib/api/tasks';
+import {
+    fallbackStatusLabel, projectStatusesApi, type ProjectStatusRecord,
+} from '@/lib/api/project-statuses';
 
 // Heavy surface — lazy-loaded until the user opens a task.
 const TaskDrawer = dynamic(() => import('@/components/tasks/TaskDrawer'), {
@@ -80,9 +83,19 @@ const COLUMNS = {
 
 type ColumnId = keyof typeof COLUMNS;
 
-const STATUS_IDS: ColumnId[] = ['todo', 'in-progress', 'review', 'done'];
+const LEGACY_COLUMN_IDS: ColumnId[] = ['todo', 'in-progress', 'review', 'done'];
 
-const MOVE_OPTIONS = STATUS_IDS.map((value) => ({ value, label: COLUMNS[value].title }));
+/** One board column: a legacy default status or a project-defined workflow status. */
+export interface BoardColumn {
+    /** Task status value (`ProjectStatus.key` for custom workflows). */
+    id: string;
+    title: string;
+    /** Project-defined hex color — rendered via inline style (workflow config data). */
+    color?: string;
+    category?: string;
+}
+
+const LEGACY_COLUMNS: BoardColumn[] = LEGACY_COLUMN_IDS.map((id) => ({ id, title: COLUMNS[id].title }));
 
 const STATUS_BADGE: Record<string, { label: string; className: string; dot: string }> = {
     'todo': { label: 'To Do', className: 'bg-slate-100 text-slate-600 border-slate-200', dot: 'bg-slate-400' },
@@ -102,8 +115,8 @@ const PAGE_SIZE = 50;
 
 type PaginationMap = Record<string, { page: number; hasMore: boolean; loading: boolean }>;
 
-function initialPagination(): PaginationMap {
-    return STATUS_IDS.reduce((acc, status) => {
+function initialPagination(ids: readonly string[]): PaginationMap {
+    return ids.reduce((acc, status) => {
         acc[status] = { page: 1, hasMore: true, loading: false };
         return acc;
     }, {} as PaginationMap);
@@ -117,16 +130,21 @@ function sortByUpdatedAtDesc<T extends { updatedAt?: string }>(tasks: T[]): T[] 
     });
 }
 
-export function TaskStatusBadge({ status }: { status: string }) {
+export function TaskStatusBadge({ status, definition }: { status: string; definition?: BoardColumn }) {
     const meta = STATUS_BADGE[status] || {
-        label: status || 'Unknown',
         className: 'bg-slate-100 text-slate-600 border-slate-200',
         dot: 'bg-slate-400',
     };
+    // Project workflow name wins; unknown keys fall back to a humanised key.
+    const label = definition?.title || fallbackStatusLabel(status);
     return (
         <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[9px] font-black uppercase tracking-wider ${meta.className}`}>
-            <span className={`w-1.5 h-1.5 rounded-full ${meta.dot}`} aria-hidden="true" />
-            {meta.label}
+            <span
+                className={`w-1.5 h-1.5 rounded-full ${definition?.color ? '' : meta.dot}`}
+                style={definition?.color ? { backgroundColor: definition.color } : undefined}
+                aria-hidden="true"
+            />
+            {label}
         </span>
     );
 }
@@ -243,9 +261,57 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
         todo: [], 'in-progress': [], review: [], done: [],
     });
     const [taskCounts, setTaskCounts] = useState<Record<string, number>>({});
-    const [colPagination, setColPagination] = useState<PaginationMap>(initialPagination);
+    const [colPagination, setColPagination] = useState<PaginationMap>(() => initialPagination(LEGACY_COLUMN_IDS));
     const columnsRef = useRef(columns);
     useEffect(() => { columnsRef.current = columns; }, [columns]);
+
+    // --- Workflow statuses (project scope only) ----------------------------
+    // `null` = still loading; `[]` = loaded but empty (legacy columns fallback).
+    const [workflowStatuses, setWorkflowStatuses] = useState<ProjectStatusRecord[] | null>(null);
+
+    useEffect(() => {
+        if (!projectId) {
+            setWorkflowStatuses(null);
+            return;
+        }
+        let cancelled = false;
+        setWorkflowStatuses(null);
+        projectStatusesApi.list(projectId)
+            .then((list) => { if (!cancelled) setWorkflowStatuses(Array.isArray(list) ? list : []); })
+            // A failed workflow fetch must not block the board: legacy columns.
+            .catch(() => { if (!cancelled) setWorkflowStatuses([]); });
+        return () => { cancelled = true; };
+    }, [projectId]);
+
+    const workflowReady = !projectId || workflowStatuses !== null;
+
+    // Project-defined statuses (order sorted) become the columns; the global
+    // board and projects without statuses keep the legacy four columns.
+    const columnDefs = useMemo<BoardColumn[]>(() => {
+        const statuses = projectId && workflowStatuses && workflowStatuses.length > 0
+            ? [...workflowStatuses].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
+            : null;
+        if (!statuses) return LEGACY_COLUMNS;
+        return statuses.map((status) => ({
+            id: status.key,
+            title: status.name,
+            color: status.color,
+            category: status.category,
+        }));
+    }, [projectId, workflowStatuses]);
+
+    const columnIds = useMemo(() => columnDefs.map((column) => column.id), [columnDefs]);
+    const columnById = useMemo(
+        () => columnDefs.reduce<Record<string, BoardColumn>>((acc, column) => {
+            acc[column.id] = column;
+            return acc;
+        }, {}),
+        [columnDefs]
+    );
+    const moveOptions = useMemo(
+        () => columnDefs.map((column) => ({ value: column.id, label: column.title })),
+        [columnDefs]
+    );
 
     // --- List state --------------------------------------------------------
     const [listTasks, setListTasks] = useState<BoardTask[]>([]);
@@ -339,10 +405,10 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
 
     const fetchAllColumns = useCallback(async () => {
         requestGenerationRef.current += 1;
-        setColPagination(initialPagination());
-        await Promise.all(STATUS_IDS.map((status) => fetchColumnTasks(status, 1, false)));
+        setColPagination(initialPagination(columnIds));
+        await Promise.all(columnIds.map((status) => fetchColumnTasks(status, 1, false)));
         void fetchTaskCounts();
-    }, [fetchColumnTasks, fetchTaskCounts]);
+    }, [columnIds, fetchColumnTasks, fetchTaskCounts]);
 
     const loadMoreTasks = useCallback((status: string) => {
         const col = colPagination[status];
@@ -437,8 +503,8 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
     // Refresh board when filters/scope change (list view fetches its own page).
     useEffect(() => {
         setSelectedTaskIds([]);
-        if (view === 'board') void fetchAllColumns();
-    }, [fetchAllColumns, view]);
+        if (view === 'board' && workflowReady) void fetchAllColumns();
+    }, [fetchAllColumns, view, workflowReady]);
 
     // Refresh list when it is visible and filters/scope change.
     useEffect(() => {
@@ -499,14 +565,14 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
         // Project board ignores events from other projects (same strict filter
         // as before the extraction); the global board listens to everything.
         if (projectId && data?.projectId !== projectId) return;
-        const validStatus = (s: any): s is ColumnId => s in COLUMNS;
+        const validStatus = (s: any): s is string => typeof s === 'string' && columnIds.includes(s);
 
         if (type === 'TASK_CREATED') {
             if (validStatus(data.status)) {
                 const created = { ...data, updatedAt: data.updatedAt || new Date().toISOString() } as BoardTask;
                 setColumns((prev) => ({
                     ...prev,
-                    [data.status]: sortByUpdatedAtDesc([created, ...prev[data.status].filter((t) => t.id !== created.id)]),
+                    [data.status]: sortByUpdatedAtDesc([created, ...(prev[data.status] ?? []).filter((t) => t.id !== created.id)]),
                 }));
                 setTaskCounts((prev) => ({ ...prev, [data.status]: (prev[data.status] ?? 0) + 1 }));
             } else {
@@ -518,7 +584,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
         if (type === 'TASK_UPDATED') {
             if (!data.id) { void fetchAllColumns(); return; }
             const current = columnsRef.current;
-            const srcStatus = STATUS_IDS.find((col) => current[col]?.some((t) => t.id === data.id));
+            const srcStatus = columnIds.find((col) => current[col]?.some((t) => t.id === data.id));
             const patched = { ...data, updatedAt: data.updatedAt || new Date().toISOString() } as BoardTask;
 
             if (srcStatus && validStatus(data.status) && data.status !== srcStatus) {
@@ -527,8 +593,8 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                     if (!task) return prev;
                     return {
                         ...prev,
-                        [srcStatus]: prev[srcStatus].filter((t) => t.id !== data.id),
-                        [data.status]: sortByUpdatedAtDesc([{ ...task, ...patched }, ...prev[data.status].filter((t) => t.id !== data.id)]),
+                        [srcStatus]: (prev[srcStatus] ?? []).filter((t) => t.id !== data.id),
+                        [data.status]: sortByUpdatedAtDesc([{ ...task, ...patched }, ...(prev[data.status] ?? []).filter((t) => t.id !== data.id)]),
                     };
                 });
                 setTaskCounts((prev) => ({
@@ -539,12 +605,12 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
             } else if (srcStatus) {
                 setColumns((prev) => ({
                     ...prev,
-                    [srcStatus]: sortByUpdatedAtDesc(prev[srcStatus].map((t) => (t.id === data.id ? { ...t, ...patched } : t))),
+                    [srcStatus]: sortByUpdatedAtDesc((prev[srcStatus] ?? []).map((t) => (t.id === data.id ? { ...t, ...patched } : t))),
                 }));
             } else if (validStatus(data.status)) {
                 setColumns((prev) => ({
                     ...prev,
-                    [data.status]: sortByUpdatedAtDesc([patched, ...prev[data.status].filter((t) => t.id !== patched.id)]),
+                    [data.status]: sortByUpdatedAtDesc([patched, ...(prev[data.status] ?? []).filter((t) => t.id !== patched.id)]),
                 }));
                 setTaskCounts((prev) => ({ ...prev, [data.status]: (prev[data.status] ?? 0) + 1 }));
             }
@@ -554,9 +620,9 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
         if (type === 'TASK_DELETED') {
             if (!data.id) { void fetchAllColumns(); return; }
             const current = columnsRef.current;
-            const col = STATUS_IDS.find((c) => current[c]?.some((t) => t.id === data.id));
+            const col = columnIds.find((c) => current[c]?.some((t) => t.id === data.id));
             if (col) {
-                setColumns((prev) => ({ ...prev, [col]: prev[col].filter((t) => t.id !== data.id) }));
+                setColumns((prev) => ({ ...prev, [col]: (prev[col] ?? []).filter((t) => t.id !== data.id) }));
                 setTaskCounts((prev) => ({ ...prev, [col]: Math.max(0, (prev[col] ?? 0) - 1) }));
             }
             return;
@@ -566,7 +632,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
             if (!data.taskId) { void fetchAllColumns(); return; }
             setColumns((prev) => {
                 const next: Record<string, BoardTask[]> = { ...prev };
-                for (const col of STATUS_IDS) {
+                for (const col of Object.keys(next)) {
                     next[col] = next[col].map((t) => t.id === data.taskId
                         ? { ...t, _count: t._count ? { ...t._count, comments: Math.max(0, (t._count.comments ?? 0) - 1) } : t._count }
                         : t);
@@ -574,7 +640,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                 return next;
             });
         }
-    }, [projectId, fetchAllColumns]);
+    }, [projectId, fetchAllColumns, columnIds]);
 
     useEffect(() => {
         if (!socket) return;
@@ -772,7 +838,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
             projectId: projectId || (selectedProjectId !== 'all' ? selectedProjectId : undefined),
         } as BoardTask;
 
-        setColumns((prev) => ({ ...prev, [status]: sortByUpdatedAtDesc([optimistic, ...prev[status]]) }));
+        setColumns((prev) => ({ ...prev, [status]: sortByUpdatedAtDesc([optimistic, ...(prev[status] ?? [])]) }));
         setTaskCounts((prev) => ({ ...prev, [status]: (prev[status] ?? 0) + 1 }));
 
         try {
@@ -787,14 +853,14 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
             });
             setColumns((prev) => ({
                 ...prev,
-                [status]: prev[status]
+                [status]: (prev[status] ?? [])
                     .filter((t) => t.id !== created.id)
                     .map((t) => (t.id === tempId ? (created as BoardTask) : t)),
             }));
             toast.success('Task created');
             void fetchTaskCounts();
         } catch (error: any) {
-            setColumns((prev) => ({ ...prev, [status]: prev[status].filter((t) => t.id !== tempId) }));
+            setColumns((prev) => ({ ...prev, [status]: (prev[status] ?? []).filter((t) => t.id !== tempId) }));
             setTaskCounts((prev) => ({ ...prev, [status]: Math.max(0, (prev[status] ?? 0) - 1) }));
             toast.error(error?.response?.data?.error || 'Failed to create task');
         }
@@ -1108,15 +1174,15 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
             >
                 {shownBulkDialog === 'status' && (
                     <div className="space-y-2">
-                        {STATUS_IDS.map((status) => (
+                        {columnDefs.map((column) => (
                             <button
-                                key={status}
+                                key={column.id}
                                 type="button"
-                                onClick={() => handleBulkStatus(status)}
+                                onClick={() => handleBulkStatus(column.id)}
                                 disabled={isBulkApplying}
                                 className="w-full text-left px-3 py-2 text-xs font-bold hover:bg-slate-50 rounded transition-colors disabled:opacity-50"
                             >
-                                {COLUMNS[status].title}
+                                {column.title}
                             </button>
                         ))}
                     </div>
@@ -1195,7 +1261,21 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
             </Dialog>
 
             {/* Board / List */}
-            {view === 'board' ? (
+            {view === 'board' && !workflowReady ? (
+                <div
+                    className="flex-1 flex gap-4 overflow-x-auto pb-4"
+                    aria-busy="true"
+                    aria-label="Loading workflow statuses"
+                >
+                    {LEGACY_COLUMN_IDS.map((id) => (
+                        <div key={id} className="kanban-column flex-shrink-0 w-80 flex flex-col gap-3 rounded-xl bg-slate-50/50 border border-slate-200/60 p-4">
+                            <div className="h-4 w-24 shimmer rounded" aria-hidden="true" />
+                            <TaskCardSkeleton />
+                            <TaskCardSkeleton />
+                        </div>
+                    ))}
+                </div>
+            ) : view === 'board' ? (
                 <DragDropContext
                     onDragStart={() => setIsBoardDragging(true)}
                     onDragEnd={(result) => {
@@ -1204,8 +1284,13 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                     }}
                 >
                     <div className={`kanban-board flex-1 flex gap-4 overflow-x-auto pb-4 custom-scrollbar ${isBoardDragging ? 'is-dragging-board' : ''}`}>
-                        {STATUS_IDS.map((colId) => {
-                            const colDef = COLUMNS[colId];
+                        {columnDefs.map((colDef) => {
+                            const colId = colDef.id;
+                            // Legacy columns keep their token classes; project-defined
+                            // statuses render their configured hex via inline style.
+                            const legacy = colDef.color ? undefined : COLUMNS[colId as ColumnId];
+                            const borderClass = legacy ? legacy.color.split(' ').filter((c) => c.startsWith('border')).join(' ') : '';
+                            const textClass = legacy ? legacy.color.split(' ').filter((c) => c.startsWith('text')).join(' ') : 'text-slate-700';
                             const colTasks = columns[colId] || [];
                             return (
                                 <section
@@ -1213,8 +1298,11 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                                     aria-label={colDef.title}
                                     className="kanban-column flex-shrink-0 w-80 flex flex-col h-full rounded-xl bg-slate-50/50 border border-slate-200/60"
                                 >
-                                    <div className={`p-4 border-b ${colDef.color.split(' ').filter((c) => c.startsWith('border')).join(' ')} flex justify-between items-center bg-white/50 backdrop-blur-sm rounded-t-xl`}>
-                                        <div className="flex items-center gap-2">
+                                    <div
+                                        className={`p-4 border-b ${borderClass} flex justify-between items-center bg-white/50 backdrop-blur-sm rounded-t-xl`}
+                                        style={colDef.color ? { borderBottomColor: colDef.color } : undefined}
+                                    >
+                                        <div className="flex items-center gap-2 min-w-0">
                                             <input
                                                 type="checkbox"
                                                 className="cursor-pointer"
@@ -1222,7 +1310,14 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                                                 checked={colTasks.length > 0 && colTasks.every((t) => selectedTaskIds.includes(t.id))}
                                                 onChange={(e) => toggleColumnSelection(colId, e.target.checked)}
                                             />
-                                            <h3 className={`font-black text-[11px] uppercase tracking-widest ${colDef.color.split(' ').filter((c) => c.startsWith('text')).join(' ')}`}>
+                                            {colDef.color && (
+                                                <span
+                                                    className="h-2 w-2 rounded-full shrink-0"
+                                                    style={{ backgroundColor: colDef.color }}
+                                                    aria-hidden="true"
+                                                />
+                                            )}
+                                            <h3 className={`font-black text-[11px] uppercase tracking-widest ${textClass}`}>
                                                 {colDef.title}
                                             </h3>
                                             <KanbanCountBadge count={taskCounts[colId] ?? colTasks.length} />
@@ -1284,7 +1379,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                                                         onOpen={openTask}
                                                         onMenuToggle={handleMenuToggle}
                                                         onQuickLog={handleQuickLog}
-                                                        moveOptions={MOVE_OPTIONS}
+                                                        moveOptions={moveOptions}
                                                         onMove={canUpdate ? handleMoveTask : undefined}
                                                     />
                                                 ))}
@@ -1381,7 +1476,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                                                 )}
                                             </div>
                                         </td>
-                                        <td><TaskStatusBadge status={task.status} /></td>
+                                        <td><TaskStatusBadge status={task.status} definition={columnById[task.status]} /></td>
                                         <td>
                                             <span className={`text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded border ${priorityBadgeClass(task.priority)}`}>
                                                 {task.priority}

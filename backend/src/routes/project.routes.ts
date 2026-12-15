@@ -4,6 +4,7 @@ import { authenticate, checkPermission } from '../middleware/auth';
 import { requireModule } from '../middleware/enforcePlanLimit';
 import { upload } from '../middleware/upload';
 import * as projectController from '../controllers/project.controller';
+import * as projectStatusController from '../controllers/project-status.controller';
 import * as automationController from '../controllers/automation.controller';
 
 const router = Router();
@@ -19,14 +20,24 @@ router.post('/', checkPermission('Project', 'create'), projectController.createP
 
 // Single Project Operations
 router.get('/:id', checkPermission('Project', 'read'), projectController.getProjectById);
+router.get('/:id/activity', checkPermission('Project', 'read'), projectController.getProjectActivity);
 router.get('/:id/workload', checkPermission('Project', 'read'), projectController.getProjectWorkload);
 router.put('/:id', checkPermission('Project', 'update'), projectController.updateProject);
 router.patch('/:id/archive', checkPermission('Project', 'update'), projectController.archiveProject);
 router.delete('/:id', checkPermission('Project', 'delete'), projectController.deleteProject);
 router.get('/:id/sow', checkPermission('Project', 'read'), projectController.generateSOW);
 
+// Custom workflow statuses (per project)
+router.get('/:id/statuses', checkPermission('Project', 'read'), projectStatusController.getProjectStatuses);
+router.post('/:id/statuses', checkPermission('Project', 'update'), projectStatusController.createProjectStatus);
+router.put('/:id/statuses/reorder', checkPermission('Project', 'update'), projectStatusController.reorderProjectStatuses);
+router.put('/statuses/:statusId', checkPermission('Project', 'update'), projectStatusController.updateProjectStatus);
+router.delete('/statuses/:statusId', checkPermission('Project', 'update'), projectStatusController.deleteProjectStatus);
+
 // Calendar (Microsoft 365 Outlook sync)
 router.post('/:id/calendar/sync', checkPermission('Project', 'update'), projectController.syncProjectCalendarEvents);
+// Calendar feed (iCal subscribe)
+router.get('/:id/calendar.ics', checkPermission('Project', 'read'), projectController.getProjectCalendarFeed);
 
 // Members
 router.post('/:id/members', checkPermission('Project', 'update'), projectController.addProjectMember);

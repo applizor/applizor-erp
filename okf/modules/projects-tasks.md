@@ -74,3 +74,8 @@ Filters: triggerConfig.priority/type (`*` = any).
 ## Client Team Members on Projects (2026-12-14)
 
 `ProjectClientMember` (client portal team member + flags) alag model hai — `ProjectMember` (employees) untouched rehta hai. Staff `/api/projects/:id/client-members` se add/edit/remove hota hai (project manager guard). Task assignees me client members `TaskClientAssignee` join se aate hain aur staff task payload me `clientAssignees` (additive) dikhte hain. `TaskComment.clientMemberId` / `TaskHistory.clientMemberId` member authorship ke liye hain (actorType `'client_member'`).
+
+
+## Custom Workflows (2026-12-15)
+
+`ProjectStatus` per project: `name, key (unique per project), category (todo|in_progress|review|done), color, order, isDefault, portalVisible`. Har project create par 4 defaults seed hote hain (todo/in-progress/review/done) ek transaction me. Routes `/api/projects/:id/statuses` (GET Project read; POST/PUT/DELETE/reorder Project update + project manager guard). Task create/update/bulk status ko project ke keys se validate karte hain (standalone/legacy tasks par purana `TASK_STATUSES` fallback); default status = `isDefault` ?? pehla todo category. Portal: `portalVisible=false` statuses board aur by-id detail/comments/history se hidden (404); portal ke todo/in-progress/done category-match se project status key par map hote hain. In-use status delete 400, last done status aur isDefault status protected.

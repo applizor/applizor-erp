@@ -10,6 +10,7 @@ jest.mock('@/prisma/client', () => ({
     task: { findMany: jest.fn(), updateMany: jest.fn(), findUnique: jest.fn(), update: jest.fn(), create: jest.fn(), delete: jest.fn(), findFirst: jest.fn() },
     taskAssignee: { deleteMany: jest.fn(), createMany: jest.fn(), findFirst: jest.fn() },
     taskHistory: { createMany: jest.fn() },
+    projectStatus: { findMany: jest.fn() },
     user: { findMany: jest.fn() },
     employee: { findUnique: jest.fn() },
     project: { findFirst: jest.fn() },
@@ -57,6 +58,7 @@ beforeEach(() => {
     (PermissionService.checkProjectAccess as jest.Mock).mockResolvedValue(true);
     (AutomationService.evaluateRules as jest.Mock).mockResolvedValue(undefined);
     (prisma.project.findFirst as jest.Mock).mockResolvedValue(null);
+    (prisma.projectStatus.findMany as jest.Mock).mockResolvedValue([]);
     (prisma.taskHistory.createMany as jest.Mock).mockResolvedValue({ count: 0 });
 });
 
@@ -95,6 +97,7 @@ describe('bulkUpdateTasks side effects', () => {
     });
 
     it('invalid status par 400 aur koi update nahi', async () => {
+        (prisma.task.findMany as jest.Mock).mockResolvedValue([taskRow({ id: 't1', projectId: 'p1' })]);
         const res = mockRes();
         await bulkUpdateTasks(req({}, { taskIds: ['t1'], status: 'completed' }), res);
         expect(res.status).toHaveBeenCalledWith(400);

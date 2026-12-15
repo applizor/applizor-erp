@@ -10,6 +10,7 @@ jest.mock('@/prisma/client', () => ({
     project: { findFirst: jest.fn() },
     task: { create: jest.fn() },
     projectMember: { findMany: jest.fn() },
+    projectStatus: { findMany: jest.fn() },
     document: { create: jest.fn() },
 }));
 jest.mock('@/services/notification.service', () => ({
@@ -49,6 +50,7 @@ const reqFor = (actor: PortalActor, overrides: any = {}) => ({
 
 beforeEach(() => {
     jest.clearAllMocks();
+    (prisma.projectStatus.findMany as jest.Mock).mockResolvedValue([]);
     (NotificationService.createNotification as jest.Mock).mockResolvedValue({ id: 'n1' });
     (AutomationService.evaluateRules as jest.Mock).mockResolvedValue(undefined);
     (prisma.project.findFirst as jest.Mock).mockResolvedValue({ ...PROJECT });

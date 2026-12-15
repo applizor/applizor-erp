@@ -5,11 +5,14 @@ import { updateProject, deleteProject, createProject } from '@/controllers/proje
 // PM-1 fix 2: project update/delete basic permission ke saath scope/membership bhi check karte hain.
 // PM-1 fix 8: project create par clientId caller company ka hona chahiye.
 jest.mock('@/prisma/client', () => ({
+    $transaction: jest.fn(),
     project: { findFirst: jest.fn(), update: jest.fn(), delete: jest.fn(), create: jest.fn() },
     projectMember: { findFirst: jest.fn() },
     employee: { findUnique: jest.fn() },
     client: { findFirst: jest.fn() },
     subscriptionPlan: { findFirst: jest.fn() },
+    // Custom workflows: createProject default statuses seed karta hai.
+    projectStatus: { createMany: jest.fn() },
 }));
 jest.mock('@/services/permission.service', () => ({
     PermissionService: { hasBasicPermission: jest.fn(), getPermissionScope: jest.fn() },
@@ -36,6 +39,11 @@ beforeEach(() => {
     jest.clearAllMocks();
     (PermissionService.hasBasicPermission as jest.Mock).mockReturnValue(true);
     (PermissionService.getPermissionScope as jest.Mock).mockReturnValue({ all: false, owned: true });
+    // Callback-style transaction: mock tx = prisma.
+    (prisma.$transaction as jest.Mock).mockImplementation(async (arg: any) => {
+        if (typeof arg === 'function') return arg(prisma);
+        return Promise.all(arg);
+    });
     (prisma.project.findFirst as jest.Mock).mockImplementation(async ({ where }: any) => {
         if (where.companyId && where.companyId !== 'comp-1') return null;
         if (where.id === PROJECT.id) return { ...PROJECT };

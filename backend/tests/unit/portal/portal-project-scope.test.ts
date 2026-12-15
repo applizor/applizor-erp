@@ -14,6 +14,7 @@ import type { PortalActor } from '@/utils/portal-access';
 jest.mock('@/prisma/client', () => ({
     project: { findFirst: jest.fn(), findMany: jest.fn() },
     projectMember: { findMany: jest.fn() },
+    projectStatus: { findFirst: jest.fn(), findMany: jest.fn() },
     task: { findUnique: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn() },
     milestone: { findMany: jest.fn() },
     document: { findMany: jest.fn() },
@@ -93,8 +94,8 @@ const projects: ProjectFixture[] = [
 ];
 
 const tasks = [
-    { id: 't-main-1', projectId: 'p-main-1', title: 'Task main 1', status: 'todo' },
-    { id: 't-main-2', projectId: 'p-main-2', title: 'Task main 2', status: 'todo' },
+    { id: 't-main-1', projectId: 'p-main-1', title: 'Task main 1', status: 'todo', visibility: 'client' },
+    { id: 't-main-2', projectId: 'p-main-2', title: 'Task main 2', status: 'todo', visibility: 'client' },
     { id: 't-other-company', projectId: 'p-other-company', title: 'Other company task', status: 'todo' },
 ];
 
@@ -190,6 +191,9 @@ describe('portal project scoping (P3)', () => {
     beforeEach(() => {
         (AutomationService.evaluateRules as jest.Mock).mockResolvedValue(undefined);
         (prisma.projectMember.findMany as jest.Mock).mockResolvedValue([]);
+        // Custom workflow: koi ProjectStatus row nahi -> legacy portal behavior.
+        (prisma.projectStatus.findFirst as jest.Mock).mockResolvedValue(null);
+        (prisma.projectStatus.findMany as jest.Mock).mockResolvedValue([]);
         (prisma.project.findFirst as jest.Mock).mockImplementation(async (args: any) => {
             const found = projects.find((p) => projectMatches(p, args?.where ?? {}));
             if (!found) return null;

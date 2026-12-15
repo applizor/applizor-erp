@@ -33,6 +33,7 @@ jest.mock('@/prisma/client', () => ({
     projectMember: { findMany: jest.fn() },
     taskComment: { findUnique: jest.fn(), findFirst: jest.fn(), create: jest.fn() },
     taskHistory: { createMany: jest.fn() },
+    projectStatus: { findFirst: jest.fn(), findMany: jest.fn() },
     milestone: { findFirst: jest.fn(), update: jest.fn() },
     timesheet: { aggregate: jest.fn() },
     $transaction: jest.fn(),
@@ -113,6 +114,7 @@ const tasks = [
         projectId: 'p-1',
         title: 'Approve me',
         status: 'review',
+        visibility: 'client',
         assignedToId: null,
         createdById: null,
         assignee: { email: 'staff@example.com' },
@@ -122,6 +124,7 @@ const tasks = [
         projectId: 'p-1',
         title: 'Open task',
         status: 'todo',
+        visibility: 'client',
         assignedToId: null,
         createdById: null,
     },
@@ -235,6 +238,9 @@ describe('portal task members (P4)', () => {
     beforeEach(() => {
         (AutomationService.evaluateRules as jest.Mock).mockResolvedValue(undefined);
         (prisma.projectMember.findMany as jest.Mock).mockResolvedValue([]);
+        // Custom workflow: koi ProjectStatus row nahi -> legacy portal status fallback.
+        (prisma.projectStatus.findFirst as jest.Mock).mockResolvedValue(null);
+        (prisma.projectStatus.findMany as jest.Mock).mockResolvedValue([]);
         // P3a: getTaskById approved timesheet hours aggregate karta hai.
         (prisma.timesheet.aggregate as jest.Mock).mockResolvedValue({ _sum: { hours: 0 } });
 

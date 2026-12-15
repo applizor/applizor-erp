@@ -2,6 +2,7 @@ import prisma from '../prisma/client';
 import axios from 'axios';
 import { graphPost } from './graph.client';
 import { getMicrosoftGraphToken } from './graph-token.service';
+import { resolveDefaultProjectStatusKey } from '../utils/project-status';
 
 export class TeamsService {
     // Normalize message from both Power Automate and native Teams formats
@@ -66,7 +67,7 @@ export class TeamsService {
                 projectId: integration.projectId,
                 title: msg.text.replace(/<[^>]+>/g, '').substring(0, 200), // strip HTML
                 description: msg.text.replace(/<[^>]+>/g, ''),
-                status: 'todo',
+                status: await resolveDefaultProjectStatusKey(integration.projectId),
                 priority: 'medium',
                 createdById: undefined,
                 externalId: msg.messageId,

@@ -23,6 +23,19 @@ Full audit (`docs/audit/2026-12-12-full-audit-report.md`, 9 parallel subagents) 
 - LMS courses hooks-violation crash fixed, superadmin pages client-gated, project permission matrix manager/lead, notification socket leak + polling fix, 14 dead files deleted, `moment`/`@react-pdf/renderer` removed, calendar date-fns localizer.
 - Single-tunnel support: Next rewrites `/api` + `/uploads` to backend (`API_PROXY_TARGET`), `NEXT_PUBLIC_API_URL` tunnel origin; Socket.IO single-tunnel me nahi (polling fallback).
 
+## 2026-12-15 (Custom workflows + Slack credentials)
+
+- **Per-project custom task workflows**: `ProjectStatus` model (category todo/in_progress/review/done, portalVisible, default), CRUD/reorder endpoints with manager guard, task status validation against project workflow (legacy fallback), portal-safe status mapping and hidden-status 404s, default-status resolution across task/portal/Slack/Teams creation, transactional project create+seed.
+- **Slack app credentials**: per-company Slack client id/secret/signing secret settings API (masked read, encrypted merge-only save) + Integrations UI card with redirect/events URLs.
+- **Task visibility**: `Task.visibility` (internal|client) with portal read+write parity and dashboard stats filtering.
+- **Attachment versioning**: task document replace endpoint (version history in metadata, old file retained).
+- **Project activity trail**: `ProjectActivity` model, recorder on task/milestone/sprint/epic/member/status mutations, paginated activity endpoint, project detail feed.
+- **CSV custom statuses + iCal**: task import validates project workflow keys; `GET /projects/:id/calendar.ics` RFC-compliant feed.
+- **Workflow UI**: project settings status editor, dynamic board columns, drawer status options, iCal download.
+
+### Verification
+- Backend Jest: **870 tests / 136 suites PASS** · Backend build: 0 TS errors · Frontend build: PASS · Docs links: PASS.
+
 ## 2026-12-15 (Microsoft 365 + Slack) — integrations suite
 
 - **Microsoft SSO login**: signed-state OAuth, per-tenant config (encrypted/masked), domain whitelist, login page button.

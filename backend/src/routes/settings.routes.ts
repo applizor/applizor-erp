@@ -26,7 +26,9 @@ import {
     disconnectMicrosoftGraph,
     getSlackConnectUrl,
     handleSlackCallback,
-    disconnectSlack
+    disconnectSlack,
+    getSlackConfig,
+    saveSlackConfig
 } from '../controllers/settings.controller';
 import { requireFeature } from '../middleware/enforcePlanLimit';
 
@@ -84,5 +86,9 @@ router.delete('/integrations/microsoft', checkPermission('Company', 'update'), d
 // Slack OAuth install (tenant app from ssoConfig.slack or env)
 router.get('/integrations/slack/connect', checkPermission('Company', 'update'), getSlackConnectUrl);
 router.delete('/integrations/slack', checkPermission('Company', 'update'), disconnectSlack);
+
+// Slack app credentials (client id/secret, signing secret) from ssoConfig.slack
+router.get('/integrations/slack/config', checkPermission('Company', 'read'), getSlackConfig);
+router.post('/integrations/slack/config', checkPermission('Company', 'update'), saveSlackConfig);
 
 export default router;

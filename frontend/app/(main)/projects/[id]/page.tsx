@@ -36,11 +36,35 @@ const PRIORITY_COLORS: any = {
     urgent: '#7f1d1d'
 };
 
+// GET /projects/:id activityFeed shape (ProjectActivity rows). Legacy merged-feed
+// fields (action/user/taskTitle/milestoneTitle) optional defensive fallback ke liye.
+interface ProjectActivityItem {
+    id?: string;
+    type: string;
+    message?: string;
+    createdAt: string;
+    userId?: string | null;
+    taskId?: string | null;
+    metadata?: Record<string, unknown> | null;
+    action?: string;
+    user?: { firstName?: string; lastName?: string } | string | null;
+    taskTitle?: string;
+    milestoneTitle?: string;
+}
+
+interface ProjectMemberLike {
+    employee?: {
+        userId?: string;
+        firstName?: string;
+        lastName?: string;
+    };
+}
+
 export default function ProjectDashboard({ params }: { params: { id: string } }) {
     const router = useRouter();
     const [project, setProject] = useState<any>(null);
     const [stats, setStats] = useState<any>(null);
-    const [activityFeed, setActivityFeed] = useState<any[]>([]);
+    const [activityFeed, setActivityFeed] = useState<ProjectActivityItem[]>([]);
     const [contracts, setContracts] = useState<any[]>([]);
     const [contractsLoading, setContractsLoading] = useState(false);
     const [loading, setLoading] = useState(true);
@@ -331,22 +355,18 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
                                     </div>
                                     <div className="pb-4">
                                         <div className="flex items-center gap-2 mb-1">
-                                            <span className="text-[9px] font-black text-primary-400 uppercase">{activity.user}</span>
+                                            <span className="text-[9px] font-black text-primary-400 uppercase">{activityActorName(activity, project.members || [])}</span>
                                             <span className="text-[8px] font-bold text-slate-500 uppercase">{activity.type}</span>
                                         </div>
                                         <p className="text-[11px] leading-snug">
-                                            {activity.action} <span className="font-black text-white">{activity.taskTitle || activity.milestoneTitle}</span>
+                                            {activity.action || activity.message}
+                                            {(activity.taskTitle || activity.milestoneTitle) && (
+                                                <span className="font-black text-white"> {activity.taskTitle || activity.milestoneTitle}</span>
+                                            )}
                                         </p>
                                         <div className="mt-2 flex items-center gap-3">
                                             <span className="text-[8px] text-slate-600 font-bold uppercase">
-                                                {new Date(activity.createdAt).toLocaleString('en-US', { 
-                                                    month: 'short', 
-                                                    day: 'numeric', 
-                                                    year: 'numeric', 
-                                                    hour: 'numeric', 
-                                                    minute: '2-digit', 
-                                                    hour12: true 
-                                                })}
+                                                {formatRelativeTime(activity.createdAt)}
                                             </span>
                                             {activity.taskId && (
                                                 <button
@@ -448,6 +468,39 @@ function contractBadgeClass(status: string): string {
         case 'cancelled': return 'ent-badge bg-slate-100 text-slate-400 border-slate-200';
         default: return 'ent-badge ent-badge-neutral';
     }
+}
+
+// ProjectActivity.userId -> project member ka naam; legacy feed ke liye activity.user fallback.
+function activityActorName(activity: ProjectActivityItem, members: ProjectMemberLike[]): string {
+    if (activity.userId) {
+        const member = members.find((m) => m.employee?.userId === activity.userId);
+        if (member?.employee) {
+            const name = `${member.employee.firstName || ''} ${member.employee.lastName || ''}`.trim();
+            if (name) return name;
+        }
+        return 'System';
+    }
+    if (typeof activity.user === 'string' && activity.user) return activity.user;
+    if (activity.user && typeof activity.user === 'object') {
+        const name = `${activity.user.firstName || ''} ${activity.user.lastName || ''}`.trim();
+        if (name) return name;
+    }
+    return 'System';
+}
+
+function formatRelativeTime(value: string): string {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    const minutes = Math.floor((Date.now() - date.getTime()) / 60000);
+    if (minutes < 1) return 'Just now';
+    if (minutes < 60) return `${minutes}m ago`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours}h ago`;
+    const days = Math.floor(hours / 24);
+    if (days < 30) return `${days}d ago`;
+    const months = Math.floor(days / 30);
+    if (months < 12) return `${months}mo ago`;
+    return `${Math.floor(months / 12)}y ago`;
 }
 
 function MetricTile({ title, value, icon, color, trend, subValue }: any) {

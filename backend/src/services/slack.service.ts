@@ -1,6 +1,7 @@
 import prisma from '../prisma/client';
 import axios from 'axios';
 import { decryptPII } from '../utils/crypto.util';
+import { resolveDefaultProjectStatusKey } from '../utils/project-status';
 
 /** integrationsConfig.slack.accessToken (encrypted) safe tarike se decrypt karta hai. */
 const decryptStoredSlackToken = (value: unknown): string | undefined => {
@@ -57,7 +58,7 @@ export class SlackService {
                 title: event.text.substring(0, 200),
                 description: event.text,
                 // Task status/priority vocabulary lowercase hai (staff create wahi validate karta hai).
-                status: 'todo',
+                status: await resolveDefaultProjectStatusKey(integration.projectId),
                 priority: 'medium',
                 createdById: actorUserId,
                 externalId: event.ts,

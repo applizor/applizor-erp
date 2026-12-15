@@ -9,6 +9,7 @@ jest.mock('@/prisma/client', () => ({
     taskHistory: { findMany: jest.fn() },
     taskComment: { findMany: jest.fn() },
     milestone: { findMany: jest.fn() },
+    projectActivity: { findMany: jest.fn() },
     invoice: { aggregate: jest.fn(), findMany: jest.fn() },
     timesheet: { aggregate: jest.fn(), groupBy: jest.fn() },
 }));
@@ -53,6 +54,9 @@ beforeEach(() => {
     (prisma.taskHistory.findMany as jest.Mock).mockResolvedValue([]);
     (prisma.taskComment.findMany as jest.Mock).mockResolvedValue([]);
     (prisma.milestone.findMany as jest.Mock).mockResolvedValue([{ id: 'm1', title: 'M1', status: 'pending', updatedAt: new Date() }]);
+    (prisma.projectActivity.findMany as jest.Mock).mockResolvedValue([
+        { id: 'a1', projectId: 'p1', type: 'task_created', message: 'Task "X" created', createdAt: new Date('2026-12-15T10:00:00Z') },
+    ]);
     (prisma.invoice.findMany as jest.Mock).mockResolvedValue([
         { id: 'inv1', invoiceNumber: 'INV-1', invoiceDate: new Date(), total: 1000, paidAmount: 400, status: 'sent', subtotal: 900, tax: 100 },
     ]);
@@ -91,5 +95,24 @@ describe('getProjectById performance', () => {
         const body = (res.json as jest.Mock).mock.calls[0][0];
         expect(body.milestones[0].taskCount).toBe(4);
         expect(body.stats.financials.recentTransactions).toHaveLength(1);
+    });
+
+    it('activityFeed ProjectActivity table se recent 15 aata hai (purana history/comment/milestone merge nahi)', async () => {
+        const res = mockRes();
+        await getProjectById({ params: { id: 'p1' }, user: { id: 'u1', companyId: 'comp-1', roles: [] } } as any, res);
+
+        expect(prisma.projectActivity.findMany).toHaveBeenCalledWith({
+            where: { projectId: 'p1' },
+            orderBy: { createdAt: 'desc' },
+            take: 15,
+        });
+        expect(prisma.taskHistory.findMany).not.toHaveBeenCalled();
+        expect(prisma.taskComment.findMany).not.toHaveBeenCalled();
+        expect(prisma.milestone.findMany).not.toHaveBeenCalled();
+
+        const body = (res.json as jest.Mock).mock.calls[0][0];
+        expect(body.activityFeed).toEqual([
+            expect.objectContaining({ id: 'a1', type: 'task_created' }),
+        ]);
     });
 });
