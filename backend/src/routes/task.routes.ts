@@ -32,6 +32,12 @@ router.delete('/links/:linkId', checkPermission('ProjectTask', 'update'), taskCo
 router.post('/:id/watch', checkPermission('ProjectTask', 'read'), taskController.watchTask);
 router.delete('/:id/watch', checkPermission('ProjectTask', 'read'), taskController.unwatchTask);
 
+// Checklists (P3 item 27) — ProjectTask update; handler andar task scope bhi check karta hai
+router.post('/:id/checklist', checkPermission('ProjectTask', 'update'), taskController.addChecklistItem);
+router.put('/:id/checklist/reorder', checkPermission('ProjectTask', 'update'), taskController.reorderChecklistItems);
+router.put('/checklist/:itemId', checkPermission('ProjectTask', 'update'), taskController.updateChecklistItem);
+router.delete('/checklist/:itemId', checkPermission('ProjectTask', 'update'), taskController.deleteChecklistItem);
+
 // Comments
 router.get('/:id/comments', taskController.getComments);
 router.post('/:id/comments', taskController.addComment);

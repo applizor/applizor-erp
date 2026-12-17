@@ -5,6 +5,7 @@ import prisma from '../prisma/client';
 import { AuthRequest } from '../middleware/auth';
 import { PermissionService } from '../services/permission.service';
 import { isAssignableRole, userIsPlatformAdmin } from '../utils/role-validation';
+import { validatePasswordPolicy } from '../utils/password-policy';
 import { encryptPII, decryptPII } from '../utils/crypto.util';
 import { seedLeaveBalance, reconcileLeaveBalancesForEmployee } from '../services/leave-balance.service';
 
@@ -59,6 +60,11 @@ export const createEmployee = async (req: AuthRequest, res: Response) => {
 
         if (!firstName || !lastName || !email || !dateOfJoining) {
             return res.status(400).json({ error: 'Missing required fields' });
+        }
+
+        if (password) {
+            const passwordPolicyError = validatePasswordPolicy(password);
+            if (passwordPolicyError) return res.status(400).json({ error: passwordPolicyError });
         }
 
         // Reference ownership guards: supplied refs caller ki company ke hi hone chahiye
@@ -293,6 +299,11 @@ export const updateEmployee = async (req: AuthRequest, res: Response) => {
         if (!callerCompanyId) return res.status(400).json({ error: 'User does not belong to a company' });
         const existingEmployee = await prisma.employee.findFirst({ where: { id, companyId: callerCompanyId } });
         if (!existingEmployee) return res.status(404).json({ error: 'Employee not found' });
+
+        if (password) {
+            const passwordPolicyError = validatePasswordPolicy(password);
+            if (passwordPolicyError) return res.status(400).json({ error: passwordPolicyError });
+        }
 
         // probationEndDate future me set/re-set ho to probationProcessed reset karo taaki
         // probation confirmation bonus dobara fire ho sake (path-dependence hatano).

@@ -44,114 +44,6 @@ export const getMyPayrolls = async (req: AuthRequest, res: Response) => {
     }
 };
 
-export const getSalaryComponents = async (req: AuthRequest, res: Response) => {
-    try {
-        const userId = req.userId;
-        if (!userId) return res.status(401).json({ error: 'Unauthorized' });
-
-        // Basic Read on Payroll (Components are metadata)
-        if (!PermissionService.hasBasicPermission(req.user, 'Payroll', 'read')) {
-            return res.status(403).json({ error: 'Access denied' });
-        }
-
-        const companyId = req.user?.companyId;
-        const components = await prisma.salaryComponent.findMany({
-            where: { companyId, isActive: true },
-            orderBy: { createdAt: 'asc' }
-        });
-
-        const seenNames = new Set<string>();
-        const uniqueComponents = components.filter(c => {
-            const normalized = c.name.trim().toLowerCase();
-            if (seenNames.has(normalized)) return false;
-            seenNames.add(normalized);
-            return true;
-        });
-
-        res.json(uniqueComponents);
-    } catch (error) {
-        res.status(500).json({ error: 'Failed to fetch salary components' });
-    }
-};
-
-export const createSalaryComponent = async (req: AuthRequest, res: Response) => {
-    try {
-        const userId = req.userId;
-        if (!userId) return res.status(401).json({ error: 'Unauthorized' });
-
-        // Components are Config. Require Create on SalaryComponent.
-        if (!PermissionService.hasBasicPermission(req.user, 'SalaryComponent', 'create')) {
-            return res.status(403).json({ error: 'Access denied: No create rights for SalaryComponent' });
-        }
-
-        const companyId = req.user?.companyId;
-        const { name, type, calculationType, defaultValue } = req.body;
-
-        const component = await prisma.salaryComponent.create({
-            data: {
-                companyId: companyId!,
-                name,
-                type,
-                calculationType,
-                defaultValue: defaultValue || 0
-            }
-        });
-        res.json(component);
-    } catch (error) {
-        res.status(500).json({ error: 'Failed to create component' });
-    }
-};
-
-export const updateSalaryComponent = async (req: AuthRequest, res: Response) => {
-    try {
-        if (!PermissionService.hasBasicPermission(req.user, 'SalaryComponent', 'update')) {
-            return res.status(403).json({ error: 'Access denied' });
-        }
-
-        const { id } = req.params;
-        const companyId = req.user!.companyId;
-
-        const existing = await prisma.salaryComponent.findFirst({ where: { id, companyId } });
-        if (!existing) return res.status(404).json({ error: 'Component not found' });
-
-        const { name, type, calculationType, defaultValue, isActive } = req.body;
-        const component = await prisma.salaryComponent.update({
-            where: { id },
-            data: {
-                ...(name !== undefined && { name }),
-                ...(type !== undefined && { type }),
-                ...(calculationType !== undefined && { calculationType }),
-                ...(defaultValue !== undefined && { defaultValue }),
-                ...(isActive !== undefined && { isActive })
-            }
-        });
-
-        res.json(component);
-    } catch (error) {
-        res.status(500).json({ error: 'Failed to update component' });
-    }
-};
-
-export const deleteSalaryComponent = async (req: AuthRequest, res: Response) => {
-    try {
-        if (!PermissionService.hasBasicPermission(req.user, 'SalaryComponent', 'delete')) {
-            return res.status(403).json({ error: 'Access denied' });
-        }
-
-        const { id } = req.params;
-        const companyId = req.user!.companyId;
-
-        const existing = await prisma.salaryComponent.findFirst({ where: { id, companyId } });
-        if (!existing) return res.status(404).json({ error: 'Component not found' });
-
-        await prisma.salaryComponent.delete({ where: { id } });
-
-        res.json({ message: 'Component deleted successfully' });
-    } catch (error) {
-        res.status(500).json({ error: 'Failed to delete component' });
-    }
-};
-
 // --- Statutory Configuration ---
 
 export const getStatutoryConfig = async (req: AuthRequest, res: Response) => {
@@ -456,8 +348,8 @@ export const processPayroll = async (req: AuthRequest, res: Response) => {
                     grossEarned += amount;
                     earningsBreakdown[component.name] = amount;
                 } else if (component.type === 'deduction') {
-                    // Check if it's a statutory deduction that should be auto-calculated
-                    const isStatutory = PayrollService.isStatutoryDeductionComponent(component.name, activeRuleCodes);
+                    // Code-first: statutoryCode authoritative, name matching sirf legacy fallback.
+                    const isStatutory = PayrollService.isStatutoryDeductionComponent(component, activeRuleCodes);
                     
                     if (isStatutory) {
                         // Will calculate dynamically below
@@ -471,27 +363,57 @@ export const processPayroll = async (req: AuthRequest, res: Response) => {
             // --- Statutory Calculations ---
             const basicAmount = (Object.entries(earningsBreakdown).find(([name]) => PayrollService.isBasic(name))?.[1] as number) || 0;
             const ptState = countryCode === 'IN' ? (emp.ptState || 'Maharashtra') : undefined;
-            const statutory = await PayrollService.calculateStatutoryDeductions(req.user!.companyId, basicAmount, grossEarned, ptState, Number(month), Number(year), { config: statutoryConfig, activeRules, countryId });
+            const statutory = await PayrollService.calculateStatutoryDeductions(req.user!.companyId, basicAmount, grossEarned, ptState, Number(month), Number(year), {
+                config: statutoryConfig,
+                activeRules,
+                countryId,
+                components: structure.components.map(c => c.component),
+            });
 
             // Integrate dynamic statutory rules from rule engine (PF, ESI, PT, Social Security, Medicare, FICA, CPF, etc.)
             if (statutory.breakdown) {
-                for (const [code, amount] of Object.entries(statutory.breakdown)) {
-                    if (amount > 0) {
-                        const compName = structure.components.find(c => 
-                            c.component.name.toUpperCase() === code.toUpperCase() || 
-                            c.component.name.toUpperCase().includes(code.toUpperCase())
-                        )?.component.name || code.toUpperCase();
-                        
-                        deductionsBreakdown[compName] = amount;
-                        totalDeductions += amount;
+                // Code-first map: statutoryCode -> component name (pehla declaration jeetta hai).
+                const componentNameByCode = new Map<string, string>();
+                for (const item of structure.components) {
+                    const code = PayrollService.normalizeStatutoryCode(item.component.statutoryCode);
+                    if (code && !componentNameByCode.has(code)) {
+                        componentNameByCode.set(code, item.component.name);
                     }
+                }
+                const appliedRuleCodes = new Set<string>();
+                for (const [code, amount] of Object.entries(statutory.breakdown)) {
+                    if (amount <= 0) continue;
+                    const normalizedCode = code.toLowerCase().trim();
+                    if (appliedRuleCodes.has(normalizedCode)) continue; // rule ek hi baar
+                    appliedRuleCodes.add(normalizedCode);
+
+                    const explicitName = componentNameByCode.get(normalizedCode);
+                    const legacyName = structure.components.find(c => {
+                        if (PayrollService.normalizeStatutoryCode(c.component.statutoryCode)) return false;
+                        switch (normalizedCode) {
+                            case 'pf': case 'epf': return PayrollService.isPF(c.component.name);
+                            case 'esi': case 'esic': return PayrollService.isESI(c.component.name);
+                            case 'pt': return PayrollService.isPT(c.component.name);
+                            case 'tds': return PayrollService.isTDS(c.component.name);
+                            default:
+                                return c.component.name.toUpperCase() === code.toUpperCase()
+                                    || c.component.name.toUpperCase().includes(code.toUpperCase());
+                        }
+                    })?.component.name;
+                    const compName = explicitName || legacyName || code.toUpperCase();
+
+                    deductionsBreakdown[compName] = (deductionsBreakdown[compName] || 0) + amount;
+                    totalDeductions += amount;
                 }
             }
 
             // Integrate TDS (Advanced Tax)
             const tdsAmount = await PayrollService.calculateTDS(emp.id, req.user!.companyId, grossEarned, Number(month), Number(year), { config: statutoryConfig, declaration: declarationByEmployee.get(emp.id) ?? null, countryId, countryCode });
             if (tdsAmount > 0) {
-                const tdsLabel = structure.components.find(c => PayrollService.isTDS(c.component.name))?.component.name || 'TDS';
+                const tdsComponent = structure.components.find(c =>
+                    PayrollService.normalizeStatutoryCode(c.component.statutoryCode) === 'tds'
+                ) ?? structure.components.find(c => PayrollService.isTDS(c.component.name));
+                const tdsLabel = tdsComponent?.component.name || 'TDS';
                 deductionsBreakdown[tdsLabel] = tdsAmount;
                 totalDeductions += tdsAmount;
             }

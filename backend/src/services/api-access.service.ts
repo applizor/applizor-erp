@@ -1,0 +1,284 @@
+/**
+ * API Workspace access resolver (Phase A1).
+ *
+ * Ek hi jagah decide hota hai ki API workspace actor (staff user ya client
+ * portal actor) ek collection/folder par kya kar sakta hai:
+ *
+ * 1. Project gate: collection apne project ke andar hai aur actor us project
+ *    tak pahunch sakta hai (staff = same company; portal = getProjectAccess).
+ * 2. ACL: sabse specific explicit grant jeetta hai.
+ *    nearest folder grant (folder ka parent chain upar tak) > collection grant > defaults.
+ * 3. Defaults: staff project manager/admin = manage, staff project member =
+ *    execute, main client = manage, client team member = kuch nahi.
+ *
+ * Folder chain walk cycle-safe hai: visited set + max depth cap, aur ek folder
+ * kabhi apni collection se bahar wale parent ko follow nahi karta.
+ *
+ * Access levels (ascending): view < execute < edit < manage.
+ *
+ * Revoke policy: koi 'none' level store nahi hota. Revoke = access row delete,
+ * jiske baad resolution parent grant ya default par wapas chali jati hai.
+ * Unknown/invalid levels (legacy data) ko grant nahi maana jata.
+ */
+
+import type { Project } from '@prisma/client';
+import prisma from '../prisma/client';
+import { getProjectAccess, type PortalActor } from '../utils/portal-access';
+
+export type ApiActor =
+    | { kind: 'staff'; userId: string; companyId: string }
+    | { kind: 'client'; clientId: string; companyId: string }
+    | { kind: 'client_member'; clientId: string; memberId: string; companyId: string };
+
+export const API_ACCESS_LEVELS = ['view', 'execute', 'edit', 'manage'] as const;
+export type ApiAccessLevel = (typeof API_ACCESS_LEVELS)[number];
+
+export type ApiAccessTarget = { collectionId: string; folderId?: string };
+
+/** Structural request shape: works for both `AuthRequest` and `ClientAuthRequest`. */
+export type ApiActorRequest = {
+    userId?: string;
+    user?: {
+        id?: string;
+        companyId?: string | null;
+        employee?: { companyId?: string | null } | null;
+    } | null;
+    portalActor?: {
+        actorType: 'client' | 'client_member';
+        clientId: string;
+        memberId?: string;
+        companyId: string;
+    } | null;
+};
+
+/** Controllers ke liye HTTP-mapped error (statusCode directly response me jata hai). */
+export class ApiAccessError extends Error {
+    readonly statusCode: number;
+
+    constructor(statusCode: number, message: string) {
+        super(message);
+        this.name = 'ApiAccessError';
+        this.statusCode = statusCode;
+    }
+}
+
+/** Staff user ya portal actor se normalized API actor. Kuch authenticated nahi to null. */
+export function resolveApiActor(req: ApiActorRequest): ApiActor | null {
+    const portalActor = req?.portalActor;
+    if (portalActor) {
+        if (portalActor.actorType === 'client') {
+            return { kind: 'client', clientId: portalActor.clientId, companyId: portalActor.companyId };
+        }
+        if (!portalActor.memberId) return null;
+        return {
+            kind: 'client_member',
+            clientId: portalActor.clientId,
+            memberId: portalActor.memberId,
+            companyId: portalActor.companyId,
+        };
+    }
+
+    const userId = req?.userId ?? req?.user?.id;
+    const companyId = req?.user?.companyId ?? req?.user?.employee?.companyId;
+    if (!userId || !companyId) return null;
+
+    return { kind: 'staff', userId, companyId };
+}
+
+/** Ascending rank: view=0, execute=1, edit=2, manage=3. */
+export function levelRank(level: ApiAccessLevel): number {
+    return API_ACCESS_LEVELS.indexOf(level);
+}
+
+/** Granted level required level se kam nahi hona chahiye. */
+export function hasLevel(granted: ApiAccessLevel | null | undefined, required: ApiAccessLevel): boolean {
+    if (!granted) return false;
+    const rank = levelRank(granted);
+    return rank >= 0 && rank >= levelRank(required);
+}
+
+/** DB se aaya level sirf tab valid hai jab wo known enum ho ('none' grant nahi hai). */
+function normalizeLevel(value: unknown): ApiAccessLevel | null {
+    return typeof value === 'string' && (API_ACCESS_LEVELS as readonly string[]).includes(value)
+        ? (value as ApiAccessLevel)
+        : null;
+}
+
+function toPortalActor(actor: ApiActor): PortalActor | null {
+    if (actor.kind === 'client') {
+        return { actorType: 'client', clientId: actor.clientId, companyId: actor.companyId };
+    }
+    if (actor.kind === 'client_member') {
+        return {
+            actorType: 'client_member',
+            clientId: actor.clientId,
+            memberId: actor.memberId,
+            companyId: actor.companyId,
+        };
+    }
+    return null;
+}
+
+function accessSubjectWhere(actor: ApiActor): { userId: string } | { clientTeamMemberId: string } | null {
+    if (actor.kind === 'staff') return { userId: actor.userId };
+    if (actor.kind === 'client_member') return { clientTeamMemberId: actor.memberId };
+    return null; // main client ka default manage hai, ACL rows uske liye nahi hain
+}
+
+/**
+ * Project gate: company-scoped project (staff) ya portal project access.
+ * Nahi mila to 404 (cross-company existence kabhi leak nahi hoti).
+ */
+export async function assertProjectApiActor(actor: ApiActor, projectId: string): Promise<Project> {
+    if (!projectId) throw new ApiAccessError(404, 'Project not found');
+
+    const portalActor = toPortalActor(actor);
+    if (portalActor) {
+        const access = await getProjectAccess(portalActor, projectId);
+        if (!access) throw new ApiAccessError(404, 'Project not found');
+        return access.project;
+    }
+
+    const project = await prisma.project.findFirst({ where: { id: projectId, companyId: actor.companyId } });
+    if (!project) throw new ApiAccessError(404, 'Project not found');
+    return project;
+}
+
+/** Project membership/portal defaults jab koi explicit ACL grant na ho. */
+async function defaultApiAccessLevel(actor: ApiActor, projectId: string): Promise<ApiAccessLevel | null> {
+    if (actor.kind === 'client') return 'manage';
+    if (actor.kind === 'client_member') return null;
+
+    const employee = await prisma.employee.findFirst({
+        where: { userId: actor.userId, companyId: actor.companyId },
+        select: { id: true },
+    });
+    if (!employee) return null;
+
+    const membership = await prisma.projectMember.findFirst({
+        where: { projectId, employeeId: employee.id },
+        select: { role: true },
+    });
+    if (!membership) return null;
+
+    return ['manager', 'admin'].includes(membership.role) ? 'manage' : 'execute';
+}
+
+/** Folder parent chain safety cap (corrupt/cyclic data par bhi bounded queries). */
+const MAX_FOLDER_CHAIN_DEPTH = 20;
+
+type AccessSubject = { userId: string } | { clientTeamMemberId: string };
+
+type FolderNode = { id: string; parentId: string | null };
+
+/**
+ * Folder se upar collection tak nearest explicit grant dhundhta hai.
+ * Visited set cycle ko todta hai; parent sirf same collection ka follow hota hai.
+ */
+async function nearestFolderGrant(
+    subject: AccessSubject,
+    collectionId: string,
+    start: FolderNode,
+): Promise<ApiAccessLevel | null> {
+    const visited = new Set<string>();
+    let current: FolderNode | null = start;
+    let depth = 0;
+
+    while (current && depth < MAX_FOLDER_CHAIN_DEPTH && !visited.has(current.id)) {
+        visited.add(current.id);
+        depth += 1;
+
+        const row = await prisma.apiFolderAccess.findFirst({
+            where: { folderId: current.id, ...subject },
+            select: { level: true },
+        });
+        const level = normalizeLevel(row?.level);
+        if (level) return level;
+
+        if (!current.parentId) break;
+
+        current = await prisma.apiFolder.findFirst({
+            where: { id: current.parentId, collectionId },
+            select: { id: true, parentId: true },
+        });
+    }
+
+    return null;
+}
+
+/**
+ * Effective access level for a collection (ya uske kisi folder) par.
+ * Project access nahi / collection unknown / folder dusri collection ka ho to null.
+ */
+export async function getApiAccessLevel(
+    actor: ApiActor,
+    target: ApiAccessTarget,
+): Promise<ApiAccessLevel | null> {
+    if (!actor || !target?.collectionId) return null;
+
+    const collection = await prisma.apiCollection.findFirst({
+        where: { id: target.collectionId },
+        select: { id: true, projectId: true },
+    });
+    if (!collection) return null;
+
+    try {
+        await assertProjectApiActor(actor, collection.projectId);
+    } catch (error) {
+        if (error instanceof ApiAccessError && error.statusCode === 404) return null;
+        throw error;
+    }
+
+    // Folder hamesha isi collection ka hona chahiye; warna reject (parent chain bhi
+    // collection ke bahar kabhi follow nahi hoti).
+    let folder: { id: string; parentId: string | null } | null = null;
+    if (target.folderId) {
+        folder = await prisma.apiFolder.findFirst({
+            where: { id: target.folderId, collectionId: collection.id },
+            select: { id: true, parentId: true },
+        });
+        if (!folder) return null;
+    }
+
+    const subject = accessSubjectWhere(actor);
+    if (subject) {
+        // Sabse specific explicit grant: folder se upar nearest ancestor tak.
+        if (folder) {
+            const folderLevel = await nearestFolderGrant(subject, collection.id, folder);
+            if (folderLevel) return folderLevel;
+        }
+
+        // Uske baad collection-level grant.
+        const collectionGrant = await prisma.apiCollectionAccess.findFirst({
+            where: { collectionId: collection.id, ...subject },
+            select: { level: true },
+        });
+        const collectionLevel = normalizeLevel(collectionGrant?.level);
+        if (collectionLevel) return collectionLevel;
+    }
+
+    return defaultApiAccessLevel(actor, collection.projectId);
+}
+
+/**
+ * Required level enforce karta hai. Passed level return hota hai, warna
+ * `{ statusCode: 403 }` wala ApiAccessError throw (controller map kar sakta hai).
+ */
+export async function requireApiAccess(
+    actor: ApiActor,
+    collectionId: string,
+    required: ApiAccessLevel,
+    folderId?: string,
+): Promise<ApiAccessLevel> {
+    const level = await getApiAccessLevel(actor, { collectionId, folderId });
+    if (!level || !hasLevel(level, required)) {
+        throw new ApiAccessError(403, 'API access denied');
+    }
+    return level;
+}
+
+/** Grants sirf manage level wala actor manage kar sakta hai. */
+export async function canManageGrants(actor: ApiActor, collectionId: string): Promise<boolean> {
+    const level = await getApiAccessLevel(actor, { collectionId });
+    return hasLevel(level, 'manage');
+}

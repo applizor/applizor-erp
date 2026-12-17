@@ -3,10 +3,6 @@ import {
     processPayroll,
     getMyPayrolls,
     getPayrollList,
-    getSalaryComponents,
-    createSalaryComponent,
-    updateSalaryComponent,
-    deleteSalaryComponent,
     getEmployeeSalaryStructure,
     upsertEmployeeSalaryStructure,
     downloadPayslip,
@@ -47,11 +43,8 @@ router.get('/list', getPayrollList);
 router.get('/statutory-config', getStatutoryConfig);
 router.post('/statutory-config', updateStatutoryConfig);
 
-// Salary Components
-router.get('/components', getSalaryComponents);
-router.post('/components', createSalaryComponent);
-router.put('/components/:id', updateSalaryComponent);
-router.delete('/components/:id', deleteSalaryComponent);
+// Salary Components: /api/payroll/components par salary-component.routes mounted hai (server.ts) —
+// yahan duplicate routes nahi rakhte.
 
 // Salary Templates
 router.get('/templates', getSalaryTemplates);
@@ -62,10 +55,12 @@ router.delete('/templates/:id', deleteSalaryTemplate);
 router.post('/templates/preview', previewTemplateStructure);
 
 // Tax Declarations
+// NOTE: `/declarations/pending` static route ko `/:employeeId` se PEHLE rakhna zaroori hai,
+// warna Express "pending" ko employeeId samajh leta hai.
+router.get('/declarations/pending', getPendingReviews);
 router.get('/declarations/:employeeId', getTaxDeclarations);
 router.post('/declarations/submit', submitTaxDeclaration);
 router.post('/declarations/investments/:id/review', reviewInvestment);
-router.get('/declarations/pending', getPendingReviews);
 router.get('/compliance/export', exportCompliance);
 
 router.post('/run/post-to-accounting', handlePayrollPosting);

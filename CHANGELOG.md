@@ -23,6 +23,25 @@ Full audit (`docs/audit/2026-12-12-full-audit-report.md`, 9 parallel subagents) 
 - LMS courses hooks-violation crash fixed, superadmin pages client-gated, project permission matrix manager/lead, notification socket leak + polling fix, 14 dead files deleted, `moment`/`@react-pdf/renderer` removed, calendar date-fns localizer.
 - Single-tunnel support: Next rewrites `/api` + `/uploads` to backend (`API_PROXY_TARGET`), `NEXT_PUBLIC_API_URL` tunnel origin; Socket.IO single-tunnel me nahi (polling fallback).
 
+## 2026-12-17 (Hardening wave) — residual security, FE cleanup, docs sync
+
+- **Backend security**: SAML issuer/expiry/assertion replay; shared password policy across all account flows; role module/level validation + platform-only system-role edits; single plan-module alias normalizer; email config deep merge; `JournalEntry @@unique([companyId, reference])` (empty reference normalized to NULL) + subscription revenue currency conversion; signed storage URLs for portal documents.
+- **Frontend cleanup**: shared money/date formatters everywhere (31→2 ₹ comments, 178→1 raw date calls), dead files and duplicate libs removed, `react-beautiful-dnd` uninstalled, glass coverage for PM pages, AlertDialog focus trap, Recharts/calendar code-split, `contexts/` merged into `context/`, permission union synced to backend 49 modules.
+- **Docs**: 15 OKF/HANDOFF/TASK_TRACKER files synced to current code (142 models, 73 route files, 90 controllers, 43 services, 92 migrations).
+
+### Verification
+- Backend Jest: **1334 tests / 188 suites PASS** · Backend build: 0 TS errors · Frontend lint: 0 errors · Frontend build: PASS · Docs links: PASS.
+
+## 2026-12-16 (API Workspace) — in-house Postman replacement
+
+- Project-scoped API collections (nested folders, requests), environments with encrypted secret variables, per-level documentation and docs tree.
+- Member-wise access control for staff and client portal team members (`view < execute < edit < manage`, folder inheritance, nearest grant wins, encrypted secrets at rest, masked responses).
+- Server-side API execution (SSRF-guarded, redirects off, timeout/size caps, variable substitution, auth apply, sanitized request history, rate limit).
+- Postman Collection v2.1 import/export and environment import; workspace and portal UIs, access matrix, import/export wiring.
+
+### Verification
+- Backend Jest: **1146 tests / 157 suites PASS** · Backend build: 0 TS errors · Frontend lint: 0 errors · Frontend build: PASS · Docs links: PASS.
+
 ## 2026-12-15 (Custom workflows + Slack credentials)
 
 - **Per-project custom task workflows**: `ProjectStatus` model (category todo/in_progress/review/done, portalVisible, default), CRUD/reorder endpoints with manager guard, task status validation against project workflow (legacy fallback), portal-safe status mapping and hidden-status 404s, default-status resolution across task/portal/Slack/Teams creation, transactional project create+seed.

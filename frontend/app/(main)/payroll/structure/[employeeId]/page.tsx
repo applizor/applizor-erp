@@ -11,9 +11,12 @@ import { useTheme } from '@/context/ThemeContext';
 import { DollarSign, Activity, ChevronRight, Briefcase, Calculator, Save, ArrowLeft, Calendar, Sparkles } from 'lucide-react';
 
 import Link from 'next/link';
+import { useCurrency } from '@/context/CurrencyContext';
+import { getCurrencySymbol } from '@/lib/format';
 
 export default function SalaryStructurePage({ params }: { params: { employeeId: string } }) {
     const toast = useToast();
+    const { currency } = useCurrency();
     const router = useRouter();
     const { theme } = useTheme();
     const isGlass = theme !== 'default';
@@ -195,7 +198,7 @@ export default function SalaryStructurePage({ params }: { params: { employeeId: 
                                 <Calendar size={12} className="text-primary-600" /> Monthly Gross Salary (Per Month)
                             </label>
                             <div className="relative group">
-                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-black text-[10px] tracking-wider uppercase">₹/MON</span>
+                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-black text-[10px] tracking-wider uppercase">{getCurrencySymbol(currency)}/MON</span>
                                 <input
                                     type="number"
                                     value={monthlySalary || ''}
@@ -212,7 +215,7 @@ export default function SalaryStructurePage({ params }: { params: { employeeId: 
                                 <DollarSign size={12} className="text-emerald-600" /> Annual CTC (Yearly)
                             </label>
                             <div className="relative group">
-                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-black text-[10px] tracking-wider uppercase">₹/YR</span>
+                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-black text-[10px] tracking-wider uppercase">{getCurrencySymbol(currency)}/YR</span>
                                 <input
                                     type="number"
                                     value={ctc || ''}

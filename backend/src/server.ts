@@ -128,6 +128,10 @@ app.get('/api', (req, res) => {
 
 app.use('/api/auth', authRoutes);
 
+import { authenticate } from './middleware/auth';
+import { getDashboardSummary } from './controllers/dashboard.controller';
+app.get('/api/dashboard/summary', authenticate, getDashboardSummary);
+
 import roleRoutes from './routes/role.routes';
 app.use('/api/roles', roleRoutes);
 
@@ -226,12 +230,22 @@ app.use('/api/portal/contracts', portalContractRouter);
 
 import projectRoutes from './routes/project.routes';
 import taskRoutes from './routes/task.routes';
+import customFieldRoutes from './routes/custom-field.routes';
 import timesheetRoutes from './routes/timesheet.routes';
 import expenseRoutes from './routes/expense.routes';
 import exitRoutes from './routes/exit.routes';
 import onboardingRoutes from './routes/onboarding.routes';
+import apiWorkspaceRoutes, { portalApiWorkspaceRouter } from './routes/api-workspace.routes';
+import apiExecutionRoutes, { portalApiExecutionRouter } from './routes/api-execution.routes';
+import apiCollectionIoRouter from './routes/api-collection-io.routes';
 app.use('/api/projects', projectRoutes);
+app.use('/api/api-workspace', apiCollectionIoRouter); // Postman import/export (apiWorkspaceRoutes se pehle)
+app.use('/api/api-workspace', apiWorkspaceRoutes);
+app.use('/api/api-workspace', apiExecutionRoutes); // POST /execute
+app.use('/api/portal/projects/:id/api', portalApiExecutionRouter); // POST /execute (portal actor)
+app.use('/api/portal/projects/:id/api', portalApiWorkspaceRouter); // portal reads + access management
 app.use('/api/tasks', taskRoutes);
+app.use('/api/custom-fields', customFieldRoutes);
 import savedViewRoutes from './routes/saved-view.routes';
 app.use('/api/saved-views', savedViewRoutes);
 app.use('/api/timesheets', timesheetRoutes);

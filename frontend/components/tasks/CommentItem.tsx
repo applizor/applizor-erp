@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { MessageSquare, Reply, Trash2, Lock, MoreHorizontal, Check, X } from 'lucide-react';
 import DOMPurify from 'dompurify';
+import { formatDate } from '@/lib/format';
 
 // Comment bodies are rich text (Lexical) rendered as HTML. Only the tags the
 // editor can produce are kept; everything else (scripts, event handlers,
@@ -79,7 +80,7 @@ function timeAgo(date: string) {
     if (hours < 24) return `${hours}h ago`;
     const days = Math.floor(hours / 24);
     if (days < 7) return `${days}d ago`;
-    return then.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    return formatDate(then, { month: 'short', day: 'numeric' });
 }
 
 export default function CommentItem({ comment, onReply, onDelete, currentUserId, isReply = false }: CommentItemProps) {

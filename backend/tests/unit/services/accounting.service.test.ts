@@ -102,6 +102,30 @@ describe('AccountingService', () => {
             }));
         });
 
+        it('khaali reference NULL store hota hai taaki unique index do manual entries allow kare', async () => {
+            const lines: JournalLineInput[] = [
+                { accountId: 'acc-asset', debit: 100, credit: 0 },
+                { accountId: 'acc-liability', debit: 0, credit: 100 },
+            ];
+            const mockEntry = {
+                id: 'entry-empty-ref',
+                lines: [
+                    { accountId: 'acc-asset', debit: 100, credit: 0, account: { id: 'acc-asset', type: 'asset' } },
+                    { accountId: 'acc-liability', debit: 0, credit: 100, account: { id: 'acc-liability', type: 'liability' } }
+                ]
+            };
+            (prisma.$transaction as jest.Mock).mockImplementation(async (cb: any) => cb(mockTx));
+            mockTx.journalEntry.create.mockResolvedValue(mockEntry);
+
+            await createJournalEntry(companyId, date, description, '', lines, true);
+            await createJournalEntry(companyId, date, description, '', lines, true);
+
+            expect(mockTx.journalEntry.create).toHaveBeenCalledTimes(2);
+            for (const call of mockTx.journalEntry.create.mock.calls) {
+                expect(call[0].data.reference).toBeNull();
+            }
+        });
+
         it('should reject foreign account ids (accounts not in company)', async () => {
             const lines: JournalLineInput[] = [
                 { accountId: 'acc-asset', debit: 100, credit: 0 },

@@ -11,6 +11,7 @@ import { useCurrency } from '@/context/CurrencyContext';
 import { FileText, Activity, ChevronRight, LayoutGrid, Search, Filter, Download, CheckCircle, Plus, Mail } from 'lucide-react';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { useTheme } from '@/context/ThemeContext';
+import { formatDateTime } from '@/lib/format';
 
 export default function PayslipsPage() {
     const toast = useToast();
@@ -111,7 +112,7 @@ export default function PayslipsPage() {
                             <label className="text-[9px] font-black text-primary-600 mb-1.5 uppercase tracking-widest">Pay Period (Month)</label>
                             <CustomSelect
                                 options={Array.from({ length: 12 }, (_, i) => ({
-                                    label: new Date(0, i).toLocaleString('default', { month: 'long' }).toUpperCase(),
+                                    label: formatDateTime(new Date(0, i), { month: 'long' }).toUpperCase(),
                                     value: String(i + 1)
                                 }))}
                                 value={String(month)}

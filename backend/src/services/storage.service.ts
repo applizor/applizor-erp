@@ -3,9 +3,11 @@ import { Upload } from '@aws-sdk/lib-storage';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import { Readable } from 'stream';
 import prisma from '../prisma/client';
 import { getCompanyIdFromContext } from '../utils/context';
+import { getOrSet, TTL } from '../utils/config-cache';
 import { getMicrosoftGraphToken } from './graph-token.service';
 import { graphDelete, graphGetBinary, graphPost, graphPut } from './graph.client';
 
@@ -115,30 +117,79 @@ const uploadToMicrosoftDrive = async (
 };
 
 
+// Perf audit #8: pehle har file-op par naya S3Client banta tha. Same config
+// (hash) → same client; bounded LRU-ish map (oldest eviction).
+const MAX_S3_CLIENTS = 50;
+const s3ClientCache = new Map<string, S3Client>();
+
+const s3ClientKey = (cfg: {
+    region: string;
+    accessKeyId: string;
+    secretAccessKey: string;
+    endpoint?: string;
+}): string =>
+    crypto
+        .createHash('sha256')
+        .update(JSON.stringify([cfg.region, cfg.accessKeyId, cfg.secretAccessKey, cfg.endpoint || '']))
+        .digest('hex');
+
+const getMemoizedS3Client = (cfg: {
+    region: string;
+    accessKeyId: string;
+    secretAccessKey: string;
+    endpoint?: string;
+}): S3Client => {
+    const key = s3ClientKey(cfg);
+    const existing = s3ClientCache.get(key);
+    if (existing) {
+        s3ClientCache.delete(key); // refresh recency
+        s3ClientCache.set(key, existing);
+        return existing;
+    }
+
+    const client = new S3Client({
+        region: cfg.region,
+        credentials: {
+            accessKeyId: cfg.accessKeyId,
+            secretAccessKey: cfg.secretAccessKey,
+        },
+        endpoint: cfg.endpoint || undefined,
+        forcePathStyle: true,
+    });
+
+    s3ClientCache.set(key, client);
+    while (s3ClientCache.size > MAX_S3_CLIENTS) {
+        const oldestKey = s3ClientCache.keys().next().value;
+        if (oldestKey === undefined) break;
+        s3ClientCache.delete(oldestKey);
+    }
+    return client;
+};
+
 // Resolver to dynamically build S3 client and configurations per tenant
 const getS3Config = async (companyId?: string) => {
     // Fallback to AsyncLocalStorage company context if no parameter supplied
     const resolvedCompanyId = companyId || getCompanyIdFromContext();
 
     if (resolvedCompanyId) {
-        const company = await prisma.company.findUnique({
-            where: { id: resolvedCompanyId },
-            select: { storageConfig: true }
-        });
+        // Perf audit #8: storageConfig 60s cache se (settings save par invalidate).
+        const company = await getOrSet(`s3-config:${resolvedCompanyId}`, TTL.S3_CONFIG, () =>
+            prisma.company.findUnique({
+                where: { id: resolvedCompanyId },
+                select: { storageConfig: true }
+            })
+        );
 
         const config = company?.storageConfig as any;
         if (config && config.awsAccessKeyId && config.awsSecretAccessKey) {
             const endpoint = config.awsEndpoint || `https://s3.${config.awsRegion || 'ap-south-1'}.amazonaws.com`;
             const base = endpoint.replace(/\/$/, '');
             return {
-                client: new S3Client({
+                client: getMemoizedS3Client({
                     region: config.awsRegion || 'ap-south-1',
-                    credentials: {
-                        accessKeyId: config.awsAccessKeyId,
-                        secretAccessKey: config.awsSecretAccessKey,
-                    },
-                    endpoint: config.awsEndpoint || undefined,
-                    forcePathStyle: true,
+                    accessKeyId: config.awsAccessKeyId,
+                    secretAccessKey: config.awsSecretAccessKey,
+                    endpoint: config.awsEndpoint,
                 }),
                 bucket: config.awsBucketName || 'applizor-erp',
                 endpoint: base,
@@ -161,14 +212,11 @@ const getS3Config = async (companyId?: string) => {
     }
 
     return {
-        client: new S3Client({
+        client: getMemoizedS3Client({
             region,
-            credentials: {
-                accessKeyId,
-                secretAccessKey,
-            },
-            endpoint: process.env.AWS_ENDPOINT || undefined,
-            forcePathStyle: true,
+            accessKeyId,
+            secretAccessKey,
+            endpoint: process.env.AWS_ENDPOINT,
         }),
         bucket,
         endpoint: base,
@@ -176,12 +224,22 @@ const getS3Config = async (companyId?: string) => {
     };
 };
 
+/**
+ * Tenant boundary: S3 key current company ke prefix ke andar honi chahiye.
+ * Legacy/local static uploads (`/uploads/...`) allowed hain.
+ */
+export const isStorageKeyAllowedForCompany = (key: string, companyId?: string): boolean => {
+    if (!key) return false;
+    if (key.startsWith('/uploads/') || key.startsWith('uploads/')) return true;
+    if (!companyId) return false;
+    return key.startsWith(`${companyId}/`);
+};
+
 export class StorageService {
     /**
      * Extracts the S3 Key from a full URL, or returns the input if already a key.
      */
-    static extractKey(fileKeyOrUrl: string, bucketName?: string): string {
-        if (!fileKeyOrUrl) return '';
+    static extractKey(fileKeyOrUrl: string, bucketName?: string): string {        if (!fileKeyOrUrl) return '';
         if (!fileKeyOrUrl.startsWith('http')) return fileKeyOrUrl;
 
         try {
@@ -309,6 +367,11 @@ export class StorageService {
 
         try {
             const key = StorageService.extractKey(fileKey, s3Conf.bucket);
+            // Cross-tenant read band: sirf current company ke prefix ki key.
+            if (!isStorageKeyAllowedForCompany(key, resolvedCompanyId)) {
+                console.warn(`[StorageService] Blocked read outside company prefix: ${key}`);
+                return null;
+            }
             const command = new GetObjectCommand({
                 Bucket: s3Conf.bucket,
                 Key: key,
@@ -398,5 +461,43 @@ export class StorageService {
 
         // Return direct static S3 URL format
         return `${s3Conf.endpoint}/${s3Conf.bucket}/${fileKey}`;
+    }
+
+    /**
+     * Private file ke liye short-lived presigned URL (default 1 hour).
+     * Public/local paths (http, /uploads) aur Microsoft storage par provider ka
+     * normal URL fallback hota hai. Cross-tenant key kabhi sign nahi hoti.
+     */
+    static async getSignedFileUrl(fileKey: string, companyId?: string, expiresIn = 3600): Promise<string> {
+        if (!fileKey) return '';
+        if (fileKey.startsWith('/uploads/') || fileKey.startsWith('uploads/')) return fileKey;
+
+        const resolvedCompanyId = companyId || getCompanyIdFromContext();
+        const storageProvider = await resolveStorageProviderForFile(resolvedCompanyId, fileKey);
+
+        if (storageProvider.provider === 'microsoft') {
+            // Graph drive objects presign nahi hote — provider ka share link fallback.
+            return this.getFileUrl(fileKey, resolvedCompanyId);
+        }
+
+        const s3Conf = await getS3Config(resolvedCompanyId);
+        const key = StorageService.extractKey(fileKey, s3Conf.bucket);
+
+        // Tenant boundary: sirf current company ke prefix ki key sign hoti hai.
+        if (!isStorageKeyAllowedForCompany(key, resolvedCompanyId)) {
+            console.warn(`[StorageService] Blocked signed URL outside company prefix: ${key}`);
+            return '';
+        }
+
+        // S3 presigned URL max 7 days; invalid/0 values default 1 hour.
+        const requested = Number(expiresIn);
+        const ttl = Number.isFinite(requested) && requested > 0 ? Math.min(Math.floor(requested), 604800) : 3600;
+
+        const command = new GetObjectCommand({
+            Bucket: s3Conf.bucket,
+            Key: key,
+        });
+        // @aws-sdk packages ke nested @smithy/types versions type mismatch de dete hain.
+        return getSignedUrl(s3Conf.client as any, command, { expiresIn: ttl });
     }
 }

@@ -18,6 +18,7 @@ import {
     getProfitAndLoss,
     getTrialBalance,
 } from './accounting.service';
+import { CurrencyService } from './currency.service';
 
 export const PLATFORM_COMPANY_NAME = 'Applizor Platform';
 export const PLATFORM_COMPANY_EMAIL = 'platform@applizor.com';
@@ -126,6 +127,13 @@ export async function postSubscriptionRevenueToPlatform(input: PostSubscriptionR
             return { skipped: true, reason: 'already_posted' as const, entry: existing };
         }
 
+        // Plan currency (e.g. USD) ko platform books currency (e.g. INR) me convert.
+        // Koi rate na mile to CurrencyService loud fail karta hai (silent 1.0 nahi).
+        const sourceCurrency = (input.currency || 'INR').toUpperCase();
+        const platformCurrency = (platform.currency || 'INR').toUpperCase();
+        const { convertedAmount } = await CurrencyService.convert(amount, sourceCurrency, platformCurrency);
+        const postedAmount = Math.round(convertedAmount * 100) / 100;
+
         const bank = await ensureAccount(
             platform.id,
             '1000',
@@ -143,22 +151,38 @@ export async function postSubscriptionRevenueToPlatform(input: PostSubscriptionR
         const planLabel = input.planName || input.planCode || 'plan';
         const description =
             `SaaS subscription revenue — ${planLabel} — tenant: ${tenantLabel}` +
-            ` (${input.gateway}, ${input.currency || 'INR'} ${amount.toFixed(2)})`;
+            ` (${input.gateway}, ${sourceCurrency} ${amount.toFixed(2)}` +
+            (sourceCurrency === platformCurrency ? '' : ` → ${platformCurrency} ${postedAmount.toFixed(2)}`) +
+            `)`;
 
-        const entry = await createJournalEntry(
-            platform.id,
-            new Date(),
-            description,
-            ref,
-            [
-                { accountId: bank.id, debit: amount },
-                { accountId: revenue.id, credit: amount },
-            ],
-            true,
-            input.userId
-        );
+        try {
+            const entry = await createJournalEntry(
+                platform.id,
+                new Date(),
+                description,
+                ref,
+                [
+                    { accountId: bank.id, debit: postedAmount },
+                    { accountId: revenue.id, credit: postedAmount },
+                ],
+                true,
+                input.userId
+            );
 
-        return { skipped: false, entry, platformCompanyId: platform.id };
+            return { skipped: false, entry, platformCompanyId: platform.id };
+        } catch (error: any) {
+            // Double-post race: unique (companyId, reference) index ka P2002.
+            // Winner ka journal pehle se hai → usi ko return karo, dubara post nahi.
+            if (error?.code === 'P2002') {
+                const raced = await prisma.journalEntry.findFirst({
+                    where: { companyId: platform.id, reference: ref },
+                });
+                if (raced) {
+                    return { skipped: true, reason: 'already_posted' as const, entry: raced };
+                }
+            }
+            throw error;
+        }
     });
 }
 

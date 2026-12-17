@@ -2,17 +2,20 @@ import { Dialog } from '@/components/ui/Dialog';
 import { useRouter } from 'next/navigation';
 import { useCurrency } from '@/context/CurrencyContext';
 import { FileText, Calendar, CheckCircle, Clock, XCircle, AlertCircle } from 'lucide-react';
+import { formatDate } from '@/lib/format';
 
 interface ClientQuotationsDialogProps {
     isOpen: boolean;
     onClose: () => void;
     quotations: any[];
     clientName: string;
+    total?: number;
 }
 
-export function ClientQuotationsDialog({ isOpen, onClose, quotations, clientName }: ClientQuotationsDialogProps) {
+export function ClientQuotationsDialog({ isOpen, onClose, quotations, clientName, total }: ClientQuotationsDialogProps) {
     const router = useRouter();
     const { formatCurrency } = useCurrency();
+    const isTruncated = typeof total === 'number' && total > quotations.length;
 
     const getStatusBadge = (status: string) => {
         const styles: Record<string, string> = {
@@ -56,7 +59,13 @@ export function ClientQuotationsDialog({ isOpen, onClose, quotations, clientName
                         <p className="text-xs text-gray-500 mt-1">This client hasn't received any quotations yet.</p>
                     </div>
                 ) : (
-                    <div className="overflow-hidden bg-white border border-gray-200 rounded-lg shadow-sm">
+                    <div className="space-y-3">
+                        {isTruncated && (
+                            <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-[10px] font-bold uppercase tracking-widest text-amber-800">
+                                Showing first {quotations.length} of {total} quotations (fetch cap 1000).
+                            </div>
+                        )}
+                        <div className="overflow-hidden bg-white border border-gray-200 rounded-lg shadow-sm">
                         <table className="min-w-full divide-y divide-gray-200">
                             <thead className="bg-gray-50">
                                 <tr>
@@ -99,7 +108,7 @@ export function ClientQuotationsDialog({ isOpen, onClose, quotations, clientName
                                         <td className="px-6 py-4 whitespace-nowrap">
                                             <div className="flex items-center gap-1.5 text-xs font-medium text-gray-600">
                                                 <Calendar size={12} className="text-gray-400" />
-                                                {new Date(quotation.quotationDate).toLocaleDateString(undefined, {
+                                                {formatDate(quotation.quotationDate, {
                                                     year: 'numeric',
                                                     month: 'short',
                                                     day: 'numeric'
@@ -118,6 +127,7 @@ export function ClientQuotationsDialog({ isOpen, onClose, quotations, clientName
                                 ))}
                             </tbody>
                         </table>
+                        </div>
                     </div>
                 )}
             </div>

@@ -2,7 +2,87 @@ import { Response } from 'express';
 import prisma from '../prisma/client';
 import { AuthRequest } from '../middleware/auth';
 import { PermissionService } from '../services/permission.service';
+import { getPostingAccount, POSTING_ROLES } from '../services/posting-account.service';
+import { createJournalEntry } from '../services/accounting.service';
 import { Prisma } from '@prisma/client';
+
+// PM-5b: config-less expense auto-approve fail-open band. Koi approval config
+// match na ho to expense `pending` rehta hai (1/1) aur admins ko notification
+// jaati hai; Expense/update scope wale users hi action le sakte hain.
+const FALLBACK_LEVELS = { currentLevel: 1, totalLevels: 1 } as const;
+
+const getMatchingConfigs = async (db: any, companyId: string, amount: any) => {
+    const configs = await db.expenseApprovalConfig.findMany({
+        where: { companyId },
+        orderBy: { level: 'asc' }
+    });
+    const amtNum = Number(amount);
+    return configs.filter((cfg: any) => {
+        const min = cfg.minAmount ? Number(cfg.minAmount) : null;
+        const max = cfg.maxAmount ? Number(cfg.maxAmount) : null;
+        if (min !== null && amtNum < min) return false;
+        if (max !== null && amtNum > max) return false;
+        return true;
+    });
+};
+
+const notifyExpenseAdmins = async (companyId: string, expense: { id: string; title: string; amount: any }) => {
+    try {
+        const admins = await prisma.user.findMany({
+            where: {
+                companyId,
+                roles: { some: { role: { name: { in: ['Super Admin', 'Admin', 'Administrator'] } } } }
+            },
+            select: { id: true }
+        });
+        if (admins.length === 0) return;
+
+        await prisma.notification.createMany({
+            data: admins.map((admin: any) => ({
+                companyId,
+                userId: admin.id,
+                title: 'Expense approval required',
+                message: `Expense "${expense.title}" (${expense.amount}) ke liye koi matching approval config nahi mili. Please review.`,
+                type: 'warning',
+                link: `/expenses/${expense.id}`
+            }))
+        });
+    } catch (notifyError) {
+        console.error('Expense admin notification failed:', notifyError);
+    }
+};
+
+// Final approval par GL journal (Dr expense_default / Cr creditor_default).
+// Idempotent: same ref EXP-{id} pehle se posted ho to dobara nahi.
+const postExpenseToLedger = async (tx: any, expense: any, userId: string) => {
+    const reference = `EXP-${expense.id}`;
+    const existing = await tx.journalEntry.findFirst({
+        where: { companyId: expense.companyId, reference }
+    });
+    if (existing) return;
+
+    const amount = Number(expense.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+        throw new Error('Invalid expense amount for ledger posting');
+    }
+
+    const expenseAccount = await getPostingAccount(expense.companyId, POSTING_ROLES.EXPENSE_DEFAULT, tx);
+    const creditorAccount = await getPostingAccount(expense.companyId, POSTING_ROLES.CREDITOR_DEFAULT, tx);
+
+    await createJournalEntry(
+        expense.companyId,
+        new Date(),
+        `Expense approved: ${expense.title}`,
+        reference,
+        [
+            { accountId: expenseAccount.id, debit: amount, credit: 0 },
+            { accountId: creditorAccount.id, debit: 0, credit: amount },
+        ],
+        true,
+        userId,
+        tx
+    );
+};
 
 // Create Expense Submission
 export const createExpense = async (req: AuthRequest, res: Response) => {
@@ -38,26 +118,10 @@ export const createExpense = async (req: AuthRequest, res: Response) => {
         }
 
         // Fetch configurations for this company, ordered by level
-        const configs = await prisma.expenseApprovalConfig.findMany({
-            where: { companyId },
-            orderBy: { level: 'asc' }
-        });
+        const matchingConfigs = await getMatchingConfigs(prisma, companyId, amount);
+        const totalLevels = matchingConfigs.length > 0 ? matchingConfigs.length : FALLBACK_LEVELS.totalLevels;
 
-        // Filter configurations that match the amount threshold
-        const matchingConfigs = configs.filter(cfg => {
-            const min = cfg.minAmount ? Number(cfg.minAmount) : null;
-            const max = cfg.maxAmount ? Number(cfg.maxAmount) : null;
-            const amtNum = Number(amount);
-            if (min !== null && amtNum < min) return false;
-            if (max !== null && amtNum > max) return false;
-            return true;
-        });
-
-        const totalLevels = matchingConfigs.length;
-
-        // If no matching configs, auto-approve the expense
-        const initialStatus = totalLevels === 0 ? 'approved' : 'pending';
-
+        // Fail-closed: koi matching config na ho to pending (auto-approve nahi).
         const expense = await prisma.expense.create({
             data: {
                 companyId,
@@ -69,12 +133,12 @@ export const createExpense = async (req: AuthRequest, res: Response) => {
                 currency: currency || 'INR',
                 receiptUrl,
                 expenseDate: new Date(expenseDate),
-                status: initialStatus,
-                currentLevel: 1,
+                status: 'pending',
+                currentLevel: FALLBACK_LEVELS.currentLevel,
                 totalLevels,
                 approvals: {
                     createMany: {
-                        data: matchingConfigs.map((cfg, idx) => ({
+                        data: matchingConfigs.map((cfg: any, idx: number) => ({
                             approverId: cfg.approverId,
                             level: idx + 1, // Sequential levels 1, 2, 3...
                             status: 'pending'
@@ -103,6 +167,10 @@ export const createExpense = async (req: AuthRequest, res: Response) => {
                 }
             }
         });
+
+        if (matchingConfigs.length === 0) {
+            await notifyExpenseAdmins(companyId, expense);
+        }
 
         res.status(201).json(expense);
     } catch (error: any) {
@@ -299,39 +367,27 @@ export const updateExpense = async (req: AuthRequest, res: Response) => {
         };
 
         const amountChanged = amount && Number(amount) !== Number(expense.amount);
+        let needsAdminAttention = false;
 
         await prisma.$transaction(async (tx) => {
             if (amountChanged) {
-                // Fetch approval configurations
-                const configs = await tx.expenseApprovalConfig.findMany({
-                    where: { companyId },
-                    orderBy: { level: 'asc' }
-                });
-
-                const matchingConfigs = configs.filter(cfg => {
-                    const min = cfg.minAmount ? Number(cfg.minAmount) : null;
-                    const max = cfg.maxAmount ? Number(cfg.maxAmount) : null;
-                    const amtNum = Number(amount);
-                    if (min !== null && amtNum < min) return false;
-                    if (max !== null && amtNum > max) return false;
-                    return true;
-                });
-
-                const totalLevels = matchingConfigs.length;
-                const initialStatus = totalLevels === 0 ? 'approved' : 'pending';
+                // Fail-closed: matching config na ho to pending (auto-approve nahi).
+                const matchingConfigs = await getMatchingConfigs(tx, companyId, amount);
+                const totalLevels = matchingConfigs.length > 0 ? matchingConfigs.length : FALLBACK_LEVELS.totalLevels;
 
                 updatedExpenseData.totalLevels = totalLevels;
-                updatedExpenseData.currentLevel = 1;
-                updatedExpenseData.status = initialStatus;
+                updatedExpenseData.currentLevel = FALLBACK_LEVELS.currentLevel;
+                updatedExpenseData.status = 'pending';
+                needsAdminAttention = matchingConfigs.length === 0;
 
                 // Delete old approvals and recreate
                 await tx.expenseApproval.deleteMany({
                     where: { expenseId: id }
                 });
 
-                if (totalLevels > 0) {
+                if (matchingConfigs.length > 0) {
                     await tx.expenseApproval.createMany({
-                        data: matchingConfigs.map((cfg, idx) => ({
+                        data: matchingConfigs.map((cfg: any, idx: number) => ({
                             expenseId: id,
                             approverId: cfg.approverId,
                             level: idx + 1,
@@ -351,6 +407,10 @@ export const updateExpense = async (req: AuthRequest, res: Response) => {
             where: { id },
             include: { approvals: true }
         });
+
+        if (needsAdminAttention && updatedExpense) {
+            await notifyExpenseAdmins(companyId, updatedExpense);
+        }
 
         res.json(updatedExpense);
     } catch (error: any) {
@@ -425,9 +485,6 @@ export const takeApprovalAction = async (req: AuthRequest, res: Response) => {
         const companyId = user.companyId;
 
         const employeeId = user.employee?.id;
-        if (!employeeId) {
-            return res.status(400).json({ error: 'User does not have an employee profile' });
-        }
 
         const expense = await prisma.expense.findFirst({
             where: { id, companyId },
@@ -445,25 +502,33 @@ export const takeApprovalAction = async (req: AuthRequest, res: Response) => {
             (appr: any) => appr.level === expense.currentLevel && appr.status === 'pending'
         );
 
-        if (!activeApproval) {
+        if (activeApproval) {
+            if (!employeeId) {
+                return res.status(400).json({ error: 'User does not have an employee profile' });
+            }
+            if (activeApproval.approverId !== employeeId) {
+                return res.status(403).json({ error: 'You are not authorized to approve/reject this expense at level ' + expense.currentLevel });
+            }
+        } else if (expense.approvals.length > 0) {
             return res.status(400).json({ error: 'Active pending approval step not found' });
-        }
-
-        if (activeApproval.approverId !== employeeId) {
-            return res.status(403).json({ error: 'You are not authorized to approve/reject this expense at level ' + expense.currentLevel });
+        } else if (!PermissionService.hasBasicPermission(req.user, 'Expense', 'update')) {
+            // Config-less expense: koi approval row nahi, sirf Expense update scope wale action le sakte hain.
+            return res.status(403).json({ error: 'Access denied: Requires Expense update permission' });
         }
 
         await prisma.$transaction(async (tx) => {
-            // Update current approval step status
-            const approvalStatus = action === 'approve' ? 'approved' : 'rejected';
-            await tx.expenseApproval.update({
-                where: { id: activeApproval.id },
-                data: {
-                    status: approvalStatus,
-                    comments,
-                    actionAt: new Date()
-                }
-            });
+            if (activeApproval) {
+                // Update current approval step status
+                const approvalStatus = action === 'approve' ? 'approved' : 'rejected';
+                await tx.expenseApproval.update({
+                    where: { id: activeApproval.id },
+                    data: {
+                        status: approvalStatus,
+                        comments,
+                        actionAt: new Date()
+                    }
+                });
+            }
 
             if (action === 'reject') {
                 // Terminate workflow and set status to rejected
@@ -476,7 +541,7 @@ export const takeApprovalAction = async (req: AuthRequest, res: Response) => {
                 });
             } else {
                 // If approved, check if we need to progress to the next level
-                if (expense.currentLevel < expense.totalLevels) {
+                if (activeApproval && expense.currentLevel < expense.totalLevels) {
                     await tx.expense.update({
                         where: { id },
                         data: {
@@ -485,13 +550,14 @@ export const takeApprovalAction = async (req: AuthRequest, res: Response) => {
                         }
                     });
                 } else {
-                    // Final approval reached
+                    // Final approval reached: status + GL journal ek hi tx me.
                     await tx.expense.update({
                         where: { id },
                         data: {
                             status: 'approved'
                         }
                     });
+                    await postExpenseToLedger(tx, expense, userId);
                 }
             }
         });

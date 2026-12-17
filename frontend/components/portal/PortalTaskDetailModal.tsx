@@ -8,7 +8,7 @@ import api from '@/lib/api';
 import { getBaseUrl } from '@/lib/utils/url';
 import Portal from '@/components/ui/Portal';
 import CommentItem from '@/components/tasks/CommentItem';
-import { useSocket } from '@/contexts/SocketContext';
+import { useSocket } from '@/context/SocketContext';
 import { formatDistanceToNow } from 'date-fns';
 import { usePortalPermission } from '@/lib/portal-access';
 import { formatDate } from '@/lib/format';

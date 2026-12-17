@@ -3,7 +3,47 @@ import fs from 'fs';
 import path from 'path';
 import { AuthRequest } from '../middleware/auth';
 import prisma from '../prisma/client';
+import { PermissionService } from '../services/permission.service';
 import { RosterValidatorService, RosterAssignmentInput } from '../services/roster-validator.service';
+
+// PM-5b: har handler par ShiftRoster permission + company scope. Non-global scope
+// (manager) sirf apni department ya khud ke employees ka roster dekh/sakta hai -
+// callerCanModifyProject jaisa hi manager-level guard.
+const requireShiftRosterPermission = (req: AuthRequest, res: Response, action: 'read' | 'update'): boolean => {
+    if (!req.user?.companyId) {
+        res.status(400).json({ error: 'Company context missing' });
+        return false;
+    }
+    if (!PermissionService.hasBasicPermission(req.user, 'ShiftRoster', action)) {
+        res.status(403).json({ error: `Access denied: ShiftRoster ${action} permission required` });
+        return false;
+    }
+    return true;
+};
+
+const getRosterScope = async (req: AuthRequest, action: 'read' | 'update') => {
+    const scope: any = PermissionService.getPermissionScope(req.user, 'ShiftRoster', action);
+    if (scope?.all) return { all: true as const, employee: null };
+
+    const employee = req.user?.id
+        ? await prisma.employee.findUnique({
+            where: { userId: req.user.id },
+            select: { id: true, departmentId: true }
+        })
+        : null;
+    return { all: false as const, employee };
+};
+
+const employeeScopeWhere = (
+    companyId: string,
+    employee: { id: string; departmentId?: string | null }
+) => ({
+    companyId,
+    OR: [
+        { id: employee.id },
+        ...(employee.departmentId ? [{ departmentId: employee.departmentId }] : []),
+    ],
+});
 
 // ─────────────────────────────────────────────────────────────
 // Helper: Parse uploaded CSV file into an array of row objects
@@ -35,18 +75,34 @@ function parseCSV(filePath: string): Record<string, string>[] {
 // ─────────────────────────────────────────────────────────────
 export const getRoster = async (req: AuthRequest, res: Response) => {
     try {
+        if (!requireShiftRosterPermission(req, res, 'read')) return;
+
+        const companyId = req.user.companyId;
         const { startDate, endDate, departmentId } = req.query;
+        if (!startDate || !endDate) {
+            return res.status(400).json({ error: 'startDate and endDate are required' });
+        }
         const start = new Date(`${startDate}T00:00:00`);
         const end   = new Date(`${endDate}T00:00:00`);
+        if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+            return res.status(400).json({ error: 'Invalid startDate/endDate' });
+        }
+
+        const scope = await getRosterScope(req, 'read');
+        let employeeWhere: any = { companyId };
+        if (!scope.all) {
+            if (!scope.employee) {
+                return res.status(403).json({ error: 'Access denied: employee profile required for scoped roster access' });
+            }
+            employeeWhere = employeeScopeWhere(companyId, scope.employee);
+        } else if (departmentId && departmentId !== 'all') {
+            employeeWhere.departmentId = departmentId as string;
+        }
 
         const where: any = {
             date: { gte: start, lte: end },
-            employee: { companyId: req.user.companyId }
+            employee: employeeWhere
         };
-
-        if (departmentId && departmentId !== 'all') {
-            where.employee = { ...where.employee, departmentId: departmentId as string };
-        }
 
         // 1. Assigned Shifts
         const roster = await prisma.shiftRoster.findMany({
@@ -57,10 +113,11 @@ export const getRoster = async (req: AuthRequest, res: Response) => {
             }
         });
 
-        // 2. Approved Leaves overlapping the range
+        // 2. Approved Leaves overlapping the range (company/scope ke andar)
         const leaves = await prisma.leaveRequest.findMany({
             where: {
                 status: 'approved',
+                employee: employeeWhere,
                 OR: [
                     { startDate: { gte: start, lte: end } },
                     { endDate:   { gte: start, lte: end } },
@@ -125,10 +182,15 @@ export const getRoster = async (req: AuthRequest, res: Response) => {
 // ─────────────────────────────────────────────────────────────
 export const updateRoster = async (req: AuthRequest, res: Response) => {
     try {
+        if (!requireShiftRosterPermission(req, res, 'update')) return;
+
         const { assignments } = req.body; // [{ employeeId, shiftId, date }]
 
         if (!Array.isArray(assignments)) {
             return res.status(400).json({ error: 'Assignments must be an array' });
+        }
+        if (assignments.some((a: any) => !a || typeof a.employeeId !== 'string' || !a.employeeId)) {
+            return res.status(400).json({ error: 'Each assignment needs an employeeId' });
         }
 
         const companyId = req.user.companyId;
@@ -139,7 +201,21 @@ export const updateRoster = async (req: AuthRequest, res: Response) => {
             where: { id: { in: employeeIds as string[] }, companyId }
         });
         if (validEmpCount !== employeeIds.length) {
-            return res.status(403).json({ error: 'One or more employees do not belong to your organisation.' });
+            return res.status(404).json({ error: 'One or more employees do not belong to your organisation.' });
+        }
+
+        // Manager guard: non-global scope sirf apni department/self ke employees manage karta hai.
+        const managerScope = await getRosterScope(req, 'update');
+        if (!managerScope.all) {
+            if (!managerScope.employee) {
+                return res.status(403).json({ error: 'Access denied: employee profile required for scoped roster access' });
+            }
+            const scopedEmpCount = await prisma.employee.count({
+                where: { id: { in: employeeIds as string[] }, ...employeeScopeWhere(companyId, managerScope.employee) }
+            });
+            if (scopedEmpCount !== employeeIds.length) {
+                return res.status(403).json({ error: 'You can only manage roster for your own department.' });
+            }
         }
 
         // Multitenancy: verify all shifts belong to this company
@@ -151,7 +227,7 @@ export const updateRoster = async (req: AuthRequest, res: Response) => {
                 where: { id: { in: shiftIds as string[] }, companyId }
             });
             if (validShiftCount !== shiftIds.length) {
-                return res.status(403).json({ error: 'One or more shifts do not belong to your organisation.' });
+                return res.status(404).json({ error: 'One or more shifts do not belong to your organisation.' });
             }
         }
 
@@ -207,11 +283,22 @@ export const uploadRosterCSV = async (req: AuthRequest, res: Response) => {
     const filePath = (req as any).file?.path;
 
     try {
+        if (!requireShiftRosterPermission(req, res, 'update')) return;
+
         if (!filePath) {
             return res.status(400).json({ error: 'No CSV file uploaded. Use field name "file".' });
         }
 
         const companyId = req.user.companyId;
+        const managerScope = await getRosterScope(req, 'update');
+        let employeeWhere: any = { companyId };
+        if (!managerScope.all) {
+            if (!managerScope.employee) {
+                return res.status(403).json({ error: 'Access denied: employee profile required for scoped roster access' });
+            }
+            employeeWhere = employeeScopeWhere(companyId, managerScope.employee);
+        }
+
         const rows = parseCSV(filePath);
 
         if (rows.length === 0) {
@@ -220,7 +307,7 @@ export const uploadRosterCSV = async (req: AuthRequest, res: Response) => {
 
         // ── Resolve employees (by employeeId code or email) ──────────────────
         const employees = await prisma.employee.findMany({
-            where: { companyId },
+            where: employeeWhere,
             select: { id: true, employeeId: true, user: { select: { email: true } } }
         });
         const empByCode  = new Map(employees.map(e => [e.employeeId?.toLowerCase(), e.id]));
@@ -322,6 +409,8 @@ export const uploadRosterCSV = async (req: AuthRequest, res: Response) => {
 // ─────────────────────────────────────────────────────────────
 export const syncPreviousWeek = async (req: AuthRequest, res: Response) => {
     try {
+        if (!requireShiftRosterPermission(req, res, 'update')) return;
+
         const { currentStartDate, currentEndDate } = req.body;
         const currentStart = new Date(`${currentStartDate}T00:00:00`);
         const currentEnd   = new Date(`${currentEndDate}T00:00:00`);
@@ -331,11 +420,21 @@ export const syncPreviousWeek = async (req: AuthRequest, res: Response) => {
         const prevEnd = new Date(currentEnd);
         prevEnd.setDate(prevEnd.getDate() - 7);
 
-        // Fetch previous week assignments
+        const companyId = req.user.companyId;
+        const managerScope = await getRosterScope(req, 'update');
+        let employeeWhere: any = { companyId };
+        if (!managerScope.all) {
+            if (!managerScope.employee) {
+                return res.status(403).json({ error: 'Access denied: employee profile required for scoped roster access' });
+            }
+            employeeWhere = employeeScopeWhere(companyId, managerScope.employee);
+        }
+
+        // Fetch previous week assignments (company + manager scope)
         const prevAssignments = await prisma.shiftRoster.findMany({
             where: {
                 date: { gte: prevStart, lte: prevEnd },
-                employee: { companyId: req.user.companyId }
+                employee: employeeWhere
             }
         });
 

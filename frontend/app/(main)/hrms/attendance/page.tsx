@@ -8,6 +8,7 @@ import { attendanceApi, Attendance } from '@/lib/api/attendance';
 import { auth } from '@/lib/auth';
 
 import { MapPin, Search, Calendar, Clock, User, Filter, Activity, LogOut, ChevronRight, LayoutGrid } from 'lucide-react';
+import { formatDate, formatTime } from '@/lib/format';
 
 export default function AttendancePage() {
     const toast = useToast();
@@ -109,11 +110,11 @@ export default function AttendancePage() {
                         <span className="text-[10px] font-black uppercase tracking-[0.2em]">Current Registry Period</span>
                     </div>
                     <h2 className="text-2xl font-black text-gray-900 tracking-tight leading-none">
-                        {new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }).toUpperCase()}
+                        {formatDate(new Date(), { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }).toUpperCase()}
                     </h2>
                     <div className="mt-4 inline-flex items-center gap-2 px-3 py-1 bg-white rounded-md border border-gray-100 shadow-sm">
                         <Clock size={14} className="text-primary-600" />
-                        <span className="text-sm font-black text-gray-900 tracking-tight">{new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</span>
+                        <span className="text-sm font-black text-gray-900 tracking-tight">{formatTime(new Date(), { hour: '2-digit', minute: '2-digit' })}</span>
                     </div>
                 </div>
 
@@ -147,7 +148,7 @@ export default function AttendancePage() {
                     <div className="mt-6 flex items-center gap-4 text-[10px] font-bold text-gray-500 bg-gray-100/50 px-4 py-2 rounded-md">
                         <span className="flex items-center gap-1.5"><Activity size={12} className="text-emerald-500" /> SESSION ACTIVE</span>
                         <span className="w-px h-3 bg-gray-300" />
-                        <span>INITIALIZED AT: {new Date(todayStatus.checkInTime).toLocaleTimeString()}</span>
+                        <span>INITIALIZED AT: {formatTime(todayStatus.checkInTime)}</span>
                     </div>
                 )}
             </div>
@@ -173,12 +174,12 @@ export default function AttendancePage() {
                         <tbody>
                             {myHistory.map((record) => (
                                 <tr key={record.id}>
-                                    <td className="font-black text-gray-900 uppercase">{new Date(record.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</td>
+                                    <td className="font-black text-gray-900 uppercase">{formatDate(record.date, { month: 'short', day: 'numeric', year: 'numeric' })}</td>
                                     <td>
                                         <div className="flex items-center gap-2 font-bold text-gray-600 text-[10px]">
-                                            <span className="px-1.5 py-0.5 bg-gray-50 rounded-md border border-gray-100">{record.checkIn ? new Date(record.checkIn).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '---'}</span>
+                                            <span className="px-1.5 py-0.5 bg-gray-50 rounded-md border border-gray-100">{record.checkIn ? formatTime(record.checkIn, { hour: '2-digit', minute: '2-digit' }) : '---'}</span>
                                             <ChevronRight size={10} className="text-gray-300" />
-                                            <span className="px-1.5 py-0.5 bg-gray-50 rounded-md border border-gray-100">{record.checkOut ? new Date(record.checkOut).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'RUNNING'}</span>
+                                            <span className="px-1.5 py-0.5 bg-gray-50 rounded-md border border-gray-100">{record.checkOut ? formatTime(record.checkOut, { hour: '2-digit', minute: '2-digit' }) : 'RUNNING'}</span>
                                         </div>
                                     </td>
                                     <td className="font-black text-[10px] text-gray-500 italic">SYSTEM CALCULATED</td>
@@ -253,9 +254,9 @@ export default function AttendancePage() {
                                         <div className="text-[8px] font-bold text-gray-400 uppercase tracking-tighter mt-1">{log.employee?.department?.name || 'GENERIC'}</div>
                                     </div>
                                 </td>
-                                <td className="font-black text-gray-600 uppercase text-[10px]">{new Date(log.date).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}</td>
-                                <td className="font-bold text-gray-600 text-[10px]">{log.checkIn ? new Date(log.checkIn).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '---'}</td>
-                                <td className="font-bold text-gray-600 text-[10px]">{log.checkOut ? new Date(log.checkOut).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '---'}</td>
+                                <td className="font-black text-gray-600 uppercase text-[10px]">{formatDate(log.date, { month: 'short', day: 'numeric', year: 'numeric' })}</td>
+                                <td className="font-bold text-gray-600 text-[10px]">{log.checkIn ? formatTime(log.checkIn, { hour: '2-digit', minute: '2-digit' }) : '---'}</td>
+                                <td className="font-bold text-gray-600 text-[10px]">{log.checkOut ? formatTime(log.checkOut, { hour: '2-digit', minute: '2-digit' }) : '---'}</td>
                                 <td>
                                     <span className={`ent-badge ${log.status === 'present' ? 'ent-badge-success' :
                                         log.status === 'late' ? 'ent-badge-warning' : 'ent-badge-danger'

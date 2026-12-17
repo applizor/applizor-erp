@@ -24,6 +24,32 @@ const hasCompanyIdFilter = (where: any): boolean => {
   return false;
 };
 
+// AuditLog.changes me secrets kabhi plaintext na jayein: recursive redaction.
+const AUDIT_SENSITIVE_KEY_PATTERN = /password|token|secret|authorization|cookie|apiKey/i;
+const AUDIT_SENSITIVE_FIELDS = new Set([
+  'emailConfig',
+  'paymentConfig',
+  'storageConfig',
+  'ssoConfig',
+  'integrationsConfig',
+]);
+
+function redactAuditValue(value: any, depth = 0): any {
+  if (depth > 50) return '[REDACTED]';
+  if (Array.isArray(value)) return value.map((item) => redactAuditValue(item, depth + 1));
+  if (value && typeof value === 'object') {
+    const out: Record<string, any> = {};
+    for (const [key, item] of Object.entries(value)) {
+      out[key] =
+        AUDIT_SENSITIVE_KEY_PATTERN.test(key) || AUDIT_SENSITIVE_FIELDS.has(key)
+          ? '[REDACTED]'
+          : redactAuditValue(item, depth + 1);
+    }
+    return out;
+  }
+  return value;
+}
+
 const prisma = basePrisma.$extends({
   query: {
     $allModels: {
@@ -143,13 +169,8 @@ const prisma = basePrisma.$extends({
               let changes: any = null;
               if (args.data) {
                 const dataCopy = JSON.parse(JSON.stringify(args.data));
-                const sensitiveFields = ['password', 'token', 'resetToken', 'tokenExpiry', 'resetTokenExpiry', 'emailConfig', 'paymentConfig', 'storageConfig', 'ssoConfig', 'integrationsConfig'];
-                for (const field of sensitiveFields) {
-                  if (field in dataCopy) {
-                    dataCopy[field] = '[REDACTED]';
-                  }
-                }
-                changes = dataCopy;
+                // Nested auth/headers/environment variables bhi redact (recursive walk).
+                changes = redactAuditValue(dataCopy);
               }
 
               let entityId: string | null = null;

@@ -5,7 +5,7 @@ import api from '@/lib/api';
 import { CheckCircle2, AlertCircle, Clock, Check, X, MessageSquare } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { useSocket } from '@/contexts/SocketContext';
+import { useSocket } from '@/context/SocketContext';
 import { usePortalPermission } from '@/lib/portal-access';
 import { formatDate } from '@/lib/format';
 

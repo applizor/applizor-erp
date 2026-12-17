@@ -18,6 +18,7 @@ import api from '@/lib/api';
 import { useTheme } from '@/context/ThemeContext';
 import { usePermission } from '@/hooks/usePermission';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { formatDateTime } from '@/lib/format';
 
 interface EnrolledCourse {
     id: string;
@@ -253,7 +254,7 @@ export default function StudentDashboard() {
                                         <h4 className="text-xs font-bold text-slate-900 mb-1">{cls.title}</h4>
                                         <div className="flex items-center gap-2 text-[9px] text-slate-500 font-bold uppercase tracking-wider">
                                             <Clock size={10} />
-                                            <span>{new Date(cls.schedule).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                                            <span>{formatDateTime(cls.schedule, { dateStyle: 'medium', timeStyle: 'short' })}</span>
                                         </div>
                                     </a>
                                 ))}

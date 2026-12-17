@@ -27,6 +27,7 @@ import { usePermission } from '@/hooks/usePermission';
 import { useConfirm } from '@/context/ConfirmationContext';
 import { PermissionGuard } from '@/components/PermissionGuard';
 import AccessDenied from '@/components/AccessDenied';
+import { formatDate } from '@/lib/format';
 
 interface Employee {
     id: string;
@@ -232,7 +233,7 @@ export default function RosterPage() {
     }
 
     const isOffDay = (date: Date) => {
-        const dayName = date.toLocaleDateString('en-US', { weekday: 'long' });
+        const dayName = formatDate(date, { weekday: 'long' });
         return offDays.includes(dayName);
     };
 
@@ -290,7 +291,7 @@ export default function RosterPage() {
                             <ChevronLeft size={16} />
                         </button>
                         <div className="px-3 py-1 text-xs font-black text-slate-700 min-w-[160px] text-center">
-                            {weekDays[0].toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} - {weekDays[6].toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                            {formatDate(weekDays[0], { month: 'short', day: 'numeric' })} - {formatDate(weekDays[6], { month: 'short', day: 'numeric', year: 'numeric' })}
                         </div>
                         <button
                             onClick={() => {
@@ -373,7 +374,7 @@ export default function RosterPage() {
                                         <th key={dateStr} className={`p-2 border-b border-r last:border-r-0 min-w-[120px] ${isWeekend ? 'bg-slate-50' : ''}`}>
                                             <div className="flex flex-col items-center">
                                                 <span className={`text-[10px] font-black uppercase tracking-tighter ${isWeekend ? 'text-rose-600' : 'text-slate-500'}`}>
-                                                    {day.toLocaleDateString('en-US', { weekday: 'short' })}
+                                                    {formatDate(day, { weekday: 'short' })}
                                                 </span>
                                                 <span className="text-base font-black text-slate-800 leading-none mt-0.5">
                                                     {day.getDate()}

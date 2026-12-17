@@ -1,11 +1,12 @@
 import type { Metadata } from 'next'
 import './globals.css'
 import { AlertProvider } from '@/context/AlertContext'
-import { ToastProvider } from '@/contexts/ToastContext'
+import { ToastProvider } from '@/context/ToastContext'
 import { ConfirmationProvider } from '@/context/ConfirmationContext'
-import { SocketProvider } from '@/contexts/SocketContext'
+import { SocketProvider } from '@/context/SocketContext'
 import { ThemeProvider } from '@/context/ThemeContext'
-import { AuthProvider } from '@/contexts/AuthContext'
+import { AuthProvider } from '@/context/AuthContext'
+import QueryProvider from '@/components/providers/QueryProvider'
 
 export const metadata: Metadata = {
   title: 'Applizor ERP',
@@ -20,19 +21,21 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body>
-        <ThemeProvider>
-          <AuthProvider>
-            <ToastProvider>
-              <AlertProvider>
-                <ConfirmationProvider>
-                  <SocketProvider>
-                    {children}
-                  </SocketProvider>
-                </ConfirmationProvider>
-              </AlertProvider>
-            </ToastProvider>
-          </AuthProvider>
-        </ThemeProvider>
+        <QueryProvider>
+          <ThemeProvider>
+            <AuthProvider>
+              <ToastProvider>
+                <AlertProvider>
+                  <ConfirmationProvider>
+                    <SocketProvider>
+                      {children}
+                    </SocketProvider>
+                  </ConfirmationProvider>
+                </AlertProvider>
+              </ToastProvider>
+            </AuthProvider>
+          </ThemeProvider>
+        </QueryProvider>
       </body>
     </html>
   )

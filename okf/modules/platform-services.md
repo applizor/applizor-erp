@@ -32,7 +32,7 @@ bulk CSV import, aur audit trail.
 | storage.service | **S3-only, koi local fallback nahi** (comment khud kehta hai). Per-tenant `Company.storageConfig` warna `AWS_*` env; keys `{companyId}/…`; legacy `/uploads` static serving alag se chalta hai server.ts me |
 | automation.service | projects-tasks me detail (rules engine) |
 | audit.service / history.service | `logAction` AuditLog likhta hai ⚠️ `req.companyId` padhta hai jo `authenticate` set hi nahi karta — zyadatar rows companyId=null, company-filtered audit list me invisible. (Prisma extension wala auto-audit isse alag aur sahi hai.) History: task field diffs (description ki asal text store nahi hoti, sirf "Updated Description"; assignee ids store hote hain naam nahi) |
-| slack.service / teams.service | Inbound: Slack Events message → channel integration lookup → root message se Task, thread reply se TaskComment. Teams: Power Automate + native bodies normalize → wahi. Outbound: Slack `chat.postMessage` (stored accessToken), Teams webhook-URL pehle warna Graph replies. ⚠️ Bugs neeche |
+| slack.service / teams.service | Inbound: Slack Events message → channel integration lookup → root message se Task, thread reply se TaskComment. Teams: Power Automate + native bodies normalize → wahi. Outbound: Slack `chat.postMessage` (stored accessToken), Teams webhook-URL pehle warna Graph replies. Task status dono me project ke default status key se aata hai |
 | currency.service | On-demand `open.er-api.com` fetch (no key); exact-date hit warna sync karke re-query, warna latest, warna **silent 1.0**. Koi cron refresh nahi — sirf on-demand ya manual `POST /currencies/sync` |
 | locale.service | Static map en-IN(default)/en-US/en-GB/en-AE/en-SG/hi-IN + 20 timezones; `getCompanyTimezone` stub hamesha `Asia/Kolkata`; format helpers ke backend callers nahi |
 
@@ -40,7 +40,7 @@ bulk CSV import, aur audit trail.
 
 - `/api/emails/send` (auth) — generic send; ⚠️ queued hote hi 200 deta hai, baad ki failure sirf EmailLog me dikhti hai (controller ka `mock-*` check queued sends par dead hai).
 - `/api/notifications` (auth): GET list (last 50 + unread), PUT `/:id` read, PUT `/read-all` ⚠️ shadowed by `/:id` (404 jab id='read-all'), POST `/mark-all-read` (sahi), DELETE `/clear-all`.
-- `/api/automation/*` ⚠️ **bina auth**: GET monthly-accrual/probation-confirmation/quotation-reminders (cron-test triggers) + Microsoft auth-url/callback (email OAuth token harvest — callback HTML me kehta hai refresh token `.env` me copy karo).
+- `/api/automation/*`: POST monthly-accrual/probation-confirmation/quotation-reminders (cron-test triggers) ab `authenticate` + `requireSuperAdmin`; Microsoft auth-url `authenticate` + `Company update`, callback public (signed state company bind karta hai; token server-side save hota hai).
 - `/api` bare mount integration.routes: `POST /integrations/slack/webhook`, `/integrations/teams/webhook` (public), reply endpoints (auth), `GET/POST /projects/:projectId/integrations` (auth).
 - `/api/search` (auth): `?q=` min 2 chars, 5 tables contains-insensitive take 5 (employees, clients, invoices, documents, leads) → flat results with hrefs (₹ formatting hardcoded invoice totals me).
 - `/api/audit-logs` (auth): company-scoped paginated (upar wali companyId=null wali rows isme nahi aati).
@@ -67,14 +67,11 @@ Email pipeline poori: `sendEmail()` → EmailLog pending → `enqueueOrExecute('
 ⚠️ SendGrid/Mailgun dispatchers undefined return karte hain (processor ignore karta hai isliye chalta hai).
 Client `receiveNotifications=false` ho to invoice/quotation/contract sends skip hote hain.
 
-Socket flow: client `join-user/join-company/join-project` emit karta hai — **koi auth/membership check socket layer me nahi hai** (koi bhi socket kisi bhi room me ghus sakta hai agar id pata ho). Notifications DB-first hain isliye socket miss ho to bhi record rehta hai; FE 30s polling fallback bhi hai.
+Socket flow: handshake par JWT auth hota hai (`io.use(authenticateSocket)`; token `handshake.auth.token` ya Bearer header, staff/client/client_member resolve, `pwd` fingerprint + parent-client checks). Room joins authorized hain: `join-company` sirf staff apni company, `join-project` company + client/member ownership/membership check, `join-user` sirf apna id. Notifications DB-first hain isliye socket miss ho to bhi record rehta hai; FE 30s polling fallback bhi hai.
 
 ## Gotchas
 
-- ⚠️ **Slack reply bug**: controller `postMessage(thread_ts, text)` call karta hai jabki signature `postMessage(channel, text, thread_ts?)` hai — thread id channel ban jata hai, integration lookup fail, silently kuch nahi hota.
-- ⚠️ **Teams reply stub**: `replyToMessage` throw karta hai `'Teams reply implementation pending'` — `POST /integrations/teams/reply` hamesha 500.
-- ⚠️ **Integration tokens API se set hi nahi ho sakte**: `saveProjectIntegration` sirf provider/externalChannelId/settings leta hai — accessToken/isActive fields endpoint se kabhi nahi aate, isliye outbound Slack (token chahiye) dashboard se configure hona asal me impossible hai jab tak DB direct na badla jaye.
-- Slack tasks status `'TODO'` (uppercase), Teams `'todo'` — casing drift (task status validation dono ko accept karti hai? staff create validate karta hai, ye direct prisma create hain).
+- ✅ Slack/Teams reply fixed 2026-12: Slack `postMessage(channel, text, thread_ts)` sahi order me call hota hai; Teams `replyToMessage` ab Graph `/messages/{id}/replies` par asli reply bhejta hai (pending stub nahi). Slack/Teams task status ab project ke default status key se resolve hota hai (uppercase `TODO` drift nahi). `saveProjectIntegration` ab `accessToken`/`isActive` bhi accept karta hai (response me token masked).
 - BulkImportModal template URL singular vs backend plural (upar) → 404.
 - Audit `logAction` companyId bug (upar) — audit list par bharosa karne se pehle Prisma-extension auto-audit aur iska fark samjho.
 - Scheduler `generatePublicLink` controller function import karta hai (kabhi call nahi hota, commented khud cycle-risk note karta hai).

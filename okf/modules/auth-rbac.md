@@ -27,7 +27,7 @@ isi ke AsyncLocalStorage context se tenant filtering karta hai.
 | File | Kaam |
 |------|------|
 | `routes/auth.routes.ts` | POST `/register`, `/login` (public), GET `/profile`, POST `/forgot-password`, `/reset-password` (public), GET `/` users, PUT `/:id`, POST `/invite` (auth) |
-| `routes/sso.routes.ts` | GET `/sso/google` + callback (passport), SAML config POST/GET (auth), `/sso/saml/login` + callback (public) |
+| `routes/sso.routes.ts` | GET `/sso/google` + callback (passport), SAML config POST/GET (`authenticate` + `checkPermission('Company','update'/'read')`), `/sso/saml/login` + callback (public), Microsoft SSO login `/sso/microsoft` + callback (public) aur config GET/POST (Company read/update; GET masked secrets) |
 | `routes/role.routes.ts` | Roles CRUD + GET `/permissions`, POST `/sync-permissions` — sab `authenticate`, RBAC controller ke andar `PermissionService` se |
 | `middleware/auth.ts` | `authenticate`, `checkPermission(module,action)`, `authorize(roles[])`, `combinedAuth` (dead, zero usage) |
 | `middleware/client.auth.ts` | `authenticateClient` (portal) |
@@ -65,13 +65,14 @@ isi ke AsyncLocalStorage context se tenant filtering karta hai.
 
 ## Gotchas
 
-- Ek hi token format staff/portal ke liye, distinguishing claim nahi — galti se staff middleware me client id User lookup fail hoga (fail-safe by accident, design nahi).
+- Token me ab optional `type` claim hai (`staff`/`client`/`client_member`) + `pwd` password fingerprint, par purane claim-less tokens bhi valid rahte hain (middleware fallback lookup karta hai) — isliye galat middleware me client id ka User lookup fail ho sakta hai (fail-safe by accident).
+- `GET /sso/saml/config` aur `GET /sso/microsoft/config` ab `authenticate` + `checkPermission('Company','read')` ke saath hain; Microsoft config masked return hota hai, SAML row raw (IdP certificate public material hai, par haath lagane se pehle socho).
 - `combinedAuth` middleware hai par kahin use nahi hota; uski staff branch `isActive`/suspension check bhi nahi karti.
-- `authenticateClient` company context store set nahi karta (Prisma extension scope apply nahi hota portal paths par — handlers khud `clientId` se scope karte hain).
+- `authenticateClient` ab `companyContextStore` run karta hai (`req.portalActor` bhi set) — Prisma extension portal paths par bhi scoped hai; handlers phir bhi `clientId`/portal-access se dobara scope karte hain.
 - `JWT_SECRET` hardcode fallback `utils/jwt.ts` me hai (env.ts required hai isliye prod me issue nahi, par dev me chhup sakta hai).
-- Microsoft login SSO **exist nahi karta** — `microsoft-auth.controller` email bhejne ke OAuth refresh token ke liye hai (platform-services dekho). Naya dev ise login samajhkar galti na kare.
+- Microsoft SSO login ab exist karta hai (`/sso/microsoft` + callback, signed state, pre-existing user + domain whitelist) — `microsoft-auth.controller` se confuse na karo: wo email bhejne ke OAuth refresh token ke liye hai (platform-services).
 - Google/SAML token redirect URL query me jata hai (browser history/logs me dikh sakta hai).
-- `updateUser` (`PUT /auth/:id`) par company-scope guard nahi hai — koi bhi authenticated user kisi aur ka `isActive` toggle kar sakta hai (code-verified).
+- ✅ `updateUser` (`PUT /auth/:id`) fixed 2026-12: PermissionService `User update` check + caller ke companyId se target `findFirst` (cross-tenant id par 404).
 - Logout server-side revocation nahi hai; 7 din token localStorage me rehta hai.
 - Seed divergence: `prisma/seed.ts` me tenant owner role `Admin`, duplicate seed me `Administrator` (all permissions) — bypass lists isiliye teen tarah ki bane hain.
 

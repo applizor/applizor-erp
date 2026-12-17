@@ -21,6 +21,24 @@ export const SYSTEM_MODULES = [
 
 const ACCESS_LEVELS = ['none', 'all', 'added', 'owned', 'added_owned']; // "added_owned" matches "Added & Owned"
 
+const PERMISSION_LEVEL_FIELDS = ['createLevel', 'readLevel', 'updateLevel', 'deleteLevel'] as const;
+
+/** Module SYSTEM_MODULES se aur har level ACCESS_LEVELS se hona chahiye. */
+function validatePermissionInput(permissions: unknown): string | null {
+    if (permissions === undefined || permissions === null) return null;
+    if (!Array.isArray(permissions)) return 'permissions must be an array';
+    for (const p of permissions) {
+        if (!p || typeof p !== 'object') return 'Invalid permission entry';
+        if (!SYSTEM_MODULES.includes(p.module)) return `Invalid module: ${p.module}`;
+        for (const field of PERMISSION_LEVEL_FIELDS) {
+            if (p[field] !== undefined && !ACCESS_LEVELS.includes(p[field])) {
+                return `Invalid access level for ${p.module}.${field}`;
+            }
+        }
+    }
+    return null;
+}
+
 // Sync System: Ensure every Role of THIS company has every Module entry.
 export const syncPermissions = async (req: AuthRequest, res: Response) => {
     try {
@@ -33,7 +51,6 @@ export const syncPermissions = async (req: AuthRequest, res: Response) => {
 
         const companyId = req.user!.companyId;
 
-        // Only sync roles belonging to this company (or system roles)
         const roles = await prisma.role.findMany({
             where: {
                 OR: [
@@ -42,9 +59,14 @@ export const syncPermissions = async (req: AuthRequest, res: Response) => {
                 ]
             }
         });
+
+        // System roles (global/platform) sirf platform admin sync karta hai.
+        const syncableRoles = userIsPlatformAdmin(req.user)
+            ? roles
+            : roles.filter((role: any) => !role.isSystem && role.companyId === companyId);
         let count = 0;
 
-        for (const role of roles) {
+        for (const role of syncableRoles) {
             for (const module of SYSTEM_MODULES) {
                 const existing = await prisma.rolePermission.findUnique({
                     where: { roleId_module: { roleId: role.id, module } }
@@ -143,6 +165,8 @@ export const createRole = async (req: AuthRequest, res: Response) => {
         if (isReservedPlatformRoleName(String(name)) && !userIsPlatformAdmin(req.user)) {
             return res.status(400).json({ error: 'Reserved role name' });
         }
+        const permissionError = validatePermissionInput(permissions);
+        if (permissionError) return res.status(400).json({ error: permissionError });
 
         // Create role scoped to this company
         const role = await prisma.role.create({
@@ -206,6 +230,9 @@ export const updateRole = async (req: AuthRequest, res: Response) => {
         const { name, description, permissions } = req.body;
         const companyId = req.user!.companyId;
 
+        const permissionError = validatePermissionInput(permissions);
+        if (permissionError) return res.status(400).json({ error: permissionError });
+
         // Guard: role must belong to this company OR be a system role
         const existingRole = await prisma.role.findFirst({
             where: { id, OR: [{ companyId }, { isSystem: true, companyId: null }] }
@@ -215,16 +242,9 @@ export const updateRole = async (req: AuthRequest, res: Response) => {
             return res.status(400).json({ error: 'Reserved role name' });
         }
 
-        // Block modifying system roles unless admin
-        if (existingRole.isSystem) {
-            const isSuperAdmin = req.user.roles?.some((ur: any) => 
-                ur.role.name === 'Admin' || 
-                ur.role.name === 'Super Admin' || 
-                ur.role.name === 'ChiefOfStaff'
-            );
-            if (!isSuperAdmin) {
-                return res.status(400).json({ error: 'System roles cannot be modified except by administrators' });
-            }
+        // System roles sirf platform admin edit kar sakta hai (tenant Admin nahi).
+        if (existingRole.isSystem && !userIsPlatformAdmin(req.user)) {
+            return res.status(403).json({ error: 'System roles can only be modified by platform administrators' });
         }
 
         const role = await prisma.role.update({

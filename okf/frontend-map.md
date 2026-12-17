@@ -1,7 +1,7 @@
 ---
 type: FrontendMap
 title: Frontend Map — Pages, Components, API Clients
-description: Next 14 app-router structure, 167 routes grouped (routing-map me poora list), sidebar module map, auth localStorage flow, 23 API modules with duplicates marked, contexts/hooks, component inventory, styling system.
+description: Next 14 app-router structure, 170 routes grouped (routing-map me poora list), sidebar module map, auth localStorage flow, 22 API modules with duplicates marked, contexts/hooks, component inventory, styling system.
 tags: [frontend, nextjs, components, api-client]
 timestamp: 2026-12-11T00:00:00Z
 ---
@@ -78,6 +78,7 @@ Axios instance `lib/api.ts`: baseURL browser me `getBaseUrl()/api`, SSR par `NEX
 | recruitment.ts | jobOpenings/candidates/interviews/offers | |
 | ~~sales.ts~~ | ~~`/crm/sales*` call karta tha — mount exist nahi karta~~ | deleted T10; targets page direct `/sales/targets` use karta hai |
 | subscriptions.ts | `/subscriptions` | |
+| saved-views.ts | `/saved-views` CRUD (task board saved filters) | |
 | teams.ts | `/employee-teams` | |
 | ~~tickets.ts~~ | ~~`/tickets/mine`, DELETE, `/:id/comments` — teeno non-existent~~ | deleted T10; pages direct `/tickets/:id/reply` use karte hain |
 
@@ -103,7 +104,7 @@ Root: `Sidebar`, `TopHeader` (⌘K search, attendance check-in/out button, Notif
 
 `ui/` (28 + Editor 2, T10 me DropdownMenu/Tabs delete hue): Button, Card, Badge, Input, Textarea, Select, CustomSelect, MultiSelect, CurrencySelect, Label, Switch, Table family, Dialog, Drawer, AlertDialog, ConfirmDialog, QuickAddModal, ScrollArea, Portal, Skeleton, LoadingSpinner, RichTextEditor/PagedRichTextEditor (Lexical), SlabBracketEditor, Toast/ToastContainer, aur **`PageHeader`** (saare pages ka standard header: title+subtitle+icon+actions).
 
-Domain dirs (T10 ke baad): `hrms/` 11 (BulkImportModal, DocumentPreviewModal, attendance/LeaveBalanceCards, recruitment modals, timesheets modals), `quotations/` 6, `tasks/` 5, `projects/` 5, `portal/` 5, `invoices/` 3 (InvoiceEmptyState/InvoiceFilterBar delete ho gaye), `clients/` 4, `skeletons/` 4, `leads/` 3, `recruitment/` 3 (ScheduleInterviewModal hrms copy ka duplicate), `settings/` 3, `dashboard/` 2 (AdminEnterprise + Student). `crm/` ke 6 components (KanbanBoard + 5 lead modals) T10 me delete ho gaye kyunki zero importers the.
+Domain dirs (T10 ke baad): `hrms/` 11 (BulkImportModal, DocumentPreviewModal, attendance/LeaveBalanceCards, recruitment modals, timesheets modals), `quotations/` 6, `tasks/` 11 (KanbanTaskCard, TaskBoard, TaskDrawer, TaskCommentsPanel, TaskHistoryPanel, TaskAttachmentsPanel, TaskFilterBar, TaskExportButton, CommentItem, SavedViewsMenu, KanbanMoveSelect), `projects/` 5, `portal/` 5, `invoices/` 3 (InvoiceEmptyState/InvoiceFilterBar delete ho gaye), `clients/` 4, `skeletons/` 4, `leads/` 3, `recruitment/` 3 (ScheduleInterviewModal hrms copy ka duplicate), `settings/` 3, `dashboard/` 2 (AdminEnterprise + Student). `crm/` ke 6 components (KanbanBoard + 5 lead modals) T10 me delete ho gaye kyunki zero importers the.
 
 Per-domain pattern: `*FilterBar` + `*EmptyState` + `*ListSkeleton` triplets (invoices/clients/leads/quotations).
 

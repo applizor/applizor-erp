@@ -7,6 +7,7 @@ import { AuthRequest } from '../middleware/auth';
 import { PermissionService } from '../services/permission.service';
 import { StorageService } from '../services/storage.service';
 import { buildContentDisposition } from '../utils/http';
+import { escapeHtml } from '../utils/html';
 
 export const generateDocument = async (req: AuthRequest, res: Response) => {
     try {
@@ -89,8 +90,8 @@ const buildDocumentContext = async (employeeId?: string, clientId?: string, comp
 };
 
 const getTemplateReplacements = async (data: any) => {
-    const companySignatureBase64 = await PDFService.getImageBase64(data.company?.digitalSignature);
-    const companyLogoBase64 = await PDFService.getImageBase64(data.company?.logo);
+    const companySignatureBase64 = await PDFService.getImageBase64(data.company?.digitalSignature, data.company?.id);
+    const companyLogoBase64 = await PDFService.getImageBase64(data.company?.logo, data.company?.id);
 
     return {
         '[DATE]': new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }),
@@ -163,7 +164,11 @@ export const previewDocument = async (req: AuthRequest, res: Response) => {
             const replacements = await getTemplateReplacements(data);
 
             Object.entries(replacements).forEach(([key, value]) => {
-                processedHtml = processedHtml.replace(new RegExp(key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), value);
+                // Function replacer + escape: `$&` corrupt nahi karta aur data HTML nahi ban sakta.
+                processedHtml = processedHtml.replace(
+                    new RegExp(key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'),
+                    () => escapeHtml(value),
+                );
             });
 
             return res.json({ html: processedHtml });

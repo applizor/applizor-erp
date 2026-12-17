@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import api from '@/lib/api';
 import { Calendar as CalendarIcon, Plus, Trash2, Edit2 } from 'lucide-react';
 import { useConfirm } from '@/context/ConfirmationContext';
+import { formatDate } from '@/lib/format';
 
 interface Holiday {
     id: string;
@@ -89,7 +90,7 @@ export default function HolidaysPage() {
                                     <div className="ml-4">
                                         <div className="text-sm font-medium text-gray-900">{holiday.name}</div>
                                         <div className="text-sm text-gray-500">
-                                            {new Date(holiday.date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+                                            {formatDate(holiday.date, { weekday: 'long', month: 'long', day: 'numeric' })}
                                             {holiday.isRecurring && <span className="ml-2 px-1.5 py-0.5 rounded text-xs bg-gray-100 text-gray-600">Recurring</span>}
                                         </div>
                                     </div>

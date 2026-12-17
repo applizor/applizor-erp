@@ -8,6 +8,7 @@ import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Mail, Send, History, RefreshCw, AlertTriangle, CheckCircle, Clock, Search, Users, Plus, ShieldCheck, Scale } from 'lucide-react';
 
 import dynamic from 'next/dynamic';
+import { formatDateTime } from '@/lib/format';
 
 // Heavy component — lazy-loaded client-side (bundle + first paint).
 const RichTextEditor = dynamic(() => import('@/components/ui/RichTextEditor'), {
@@ -679,7 +680,7 @@ export default function EmailCenterPage() {
                             </span>
                           </td>
                           <td className="px-4 py-3.5 whitespace-nowrap text-[10px] text-slate-500 font-medium">
-                            {new Date(log.sentAt).toLocaleString()}
+                            {formatDateTime(log.sentAt)}
                           </td>
                           <td className="px-4 py-3.5 whitespace-nowrap">
                             {log.status === 'sent' ? (

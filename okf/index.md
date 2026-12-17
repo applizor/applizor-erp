@@ -1,7 +1,7 @@
 ---
 type: Index
 title: Applizor ERP — Knowledge Bundle (Fresh, Code-Verified)
-description: Single source of truth — 130 DB models, 68 route files, 81 controllers, 33 services, 167 frontend pages, 101 components. Har module ki file isI bundle me hai.
+description: Single source of truth — 142 DB models, 73 route files, 90 controllers, 43 services, 170 frontend pages, 111 components (grep-verified 2026-12-17). Har module ki file isI bundle me hai.
 tags: [erp, hrms, payroll, accounting, crm, lms, projects, recruitment, saas]
 timestamp: 2026-12-11T00:00:00Z
 ---
@@ -18,12 +18,12 @@ LMS, Documents, Helpdesk, client Portal aur Platform SaaS — ek hi codebase, co
 
 | Layer | Stack | Details |
 |-------|-------|---------|
-| Backend | Express 4 + TypeScript + Prisma 5.22 + PostgreSQL | Port 5000 — 68 route files, 81 controllers, 33 services, ~47k LOC |
-| Frontend | Next.js 14.0.4 App Router + React 18 + axios | Port 3000 — 167 pages, 101 components, 23 API modules, ~84k LOC |
+| Backend | Express 4 + TypeScript + Prisma 5.22 + PostgreSQL | Port 5000 — 73 route files, 90 controllers, 43 services |
+| Frontend | Next.js 14.0.4 App Router + React 18 + axios | Port 3000 — 170 pages, 111 components, 22 API modules |
 | PDF | Gotenberg (Chromium HTML→PDF + LibreOffice DOCX) + pdf-lib overlay | `pdf.service.ts` live path; letterhead Company-level |
-| Auth | JWT Bearer (7d, localStorage) + RBAC | 49 permission modules, Google SSO + SAML; portal client alag identity |
+| Auth | JWT Bearer (7d, localStorage) + RBAC | 49 permission modules, Google/Microsoft SSO + SAML; portal client alag identity |
 | Queue | BullMQ (Redis, optional) | `email_dispatch` queue; bina Redis inline fallback + 30s sweep |
-| Realtime | Socket.IO | Rooms `company:/project:/user:` (bina socket-auth ke — dekho platform-services) |
+| Realtime | Socket.IO | Rooms `company:/project:/user:` — handshake JWT auth + authorized room joins (dekho platform-services) |
 | Storage | S3-compatible (per-tenant config) | `storage.service.ts` S3-only; legacy `/uploads` static bhi serve hota hai |
 | Payments | Razorpay / Cashfree / PayPal | WhiteLabel plan feature gate ke peeche |
 | Tenancy | Shared DB, `companyId` column | Prisma `$extends` extension auto-scopes + har mutation par auto-audit |
@@ -37,7 +37,7 @@ okf/
 ├── index.md                    ← You are here (master module map)
 ├── setup-architecture.md       ← Stack, env, run/deploy, preflight gate
 ├── routing-map.md              ← Frontend routes + backend API mounts poori list
-├── backend-map.md              ← 130 models, controllers/services map
+├── backend-map.md              ← 142 models, controllers/services map
 ├── frontend-map.md             ← Pages, components, API clients, contexts/hooks
 ├── test-cases.md               ← Har module ke test cases + pass criteria (Task 9)
 └── modules/
@@ -54,7 +54,8 @@ okf/
     ├── documents.md            ← Template engine, PDF/letterhead, certificates, letters
     ├── helpdesk.md             ← Tickets + threaded replies
     ├── portal-public.md        ← Client portal, public token pages, careers
-    └── platform-services.md    ← Email outbox, notifications, scheduler, storage, integrations, search, audit
+    ├── platform-services.md    ← Email outbox, notifications, scheduler, storage, integrations, search, audit
+    └── api-workspace.md        ← Postman replacement: collections, environments, docs, member access, API execution
 ```
 
 Root par aur files: `AGENTS.md` (agent loader + task routing) · `HANDOFF.md` (current state) ·
@@ -82,19 +83,17 @@ Root par aur files: `AGENTS.md` (agent loader + task routing) · `HANDOFF.md` (c
 | portal-public | Client portal fields (Client model par) | portal, portal.upload (2) | portal/* (11), public/* (2) |
 | platform-services | Notification, EmailLog/Template, AuditLog, Country/State/Currency/ExchangeRate (shared) | email, notification, integration, search, audit, upload, bulk-import (7) | emails, notifications, search, settings/audit-logs |
 
-Totals ka cross-check: routes 3+4+3+13+4+8+8+4+1+6+4+1+2+7 = **68** ✓ · models domain-wise
-backend-map me (Auth 4, Company 2, HRMS 19, Payroll 9, Accounting 11, CRM 23, Projects 17,
-Recruitment 7, LMS 11, Documents 4, Helpdesk 3, Platform 10, Misc 3 = **123**) ✓ · plus 7 naye models (2026-12 Phase A/B + integrations): `CronJobRun, SavedView, PostingAccountMapping, ClientTeamMember, ProjectClientMember, TaskClientAssignee, ProjectStatus` → **130**
+Totals (2026-12-17 grep-verified): route files **73** · controllers **90** · services **43** · Prisma models **142** (0 enums) · frontend pages **170** · components **111**. 2026-12 ke naye models: `CronJobRun, SavedView, PostingAccountMapping, ClientTeamMember, ProjectClientMember, TaskClientAssignee, ProjectStatus, ProjectActivity, TaskChecklistItem, CustomFieldDefinition, CustomFieldValue` + API workspace group (`ApiCollection, ApiFolder, ApiRequest, ApiEnvironment, ApiCollectionAccess, ApiFolderAccess, ApiRequestHistory, ApiDoc`); `CoaTemplate`/`CoaTemplateEntry` bhi schema me hain (purane bundle me list nahi the).
 
 ## Quick Reference
 
 | Area | Key fact (verified) |
 |------|---------------------|
 | DB | PostgreSQL via Prisma; **0 enums** — status sab free strings; soft-delete nahi (`isActive` disable flag 35 models par) |
-| Tenancy | 59/130 models par `companyId` (naye models ke saath ab ~63); enforcement Prisma extension se (DB RLS nahi); 4 models plain companyId bina FK (ActiveTimer, Timesheet, Notification, Estimate) |
-| Auth | Staff JWT (`User`) aur portal JWT (`Client`) **same token format, bina type claim** — middleware alag hai; refresh token/cookies nahi |
+| Tenancy | 63/142 models par `companyId` (grep 2026-12-17); enforcement Prisma extension se (DB RLS nahi); kuch models plain companyId bina FK (ActiveTimer, Timesheet, Notification, Estimate) |
+| Auth | Staff JWT (`User`) aur portal JWT (`Client`/team member) same secret; ab optional `type` claim (staff/client/client_member) + `pwd` fingerprint, purane claim-less tokens valid — middleware alag hai; refresh token/cookies nahi |
 | RBAC | 49 modules (`SYSTEM_MODULES` role.controller.ts), levels none/all/added/owned/added_owned; bypass lists inconsistent hain — dekho auth-rbac Gotchas |
-| Payroll | Amounts `StatutoryRule` DB rows se; TDS slabs **code me hardcoded**; PT wiring tooti hui hai (payroll Gotchas dekho) |
+| Payroll | Amounts `StatutoryRule` DB rows se (PT state-keyed slabs included); TDS slabs **code me hardcoded** (payroll Gotchas dekho) |
 | Accounting | Double-entry journals refs `INV-/QTN-/PAY-/PAYROLL-…`; system postings manual edit se protected; account codes hardcoded service me |
 | Email | 6 providers (SMTP/Microsoft Graph/Google/SES-SMTP/SendGrid/Mailgun), DB outbox `EmailLog`, BullMQ ya inline |
 | Payments | Razorpay/Cashfree/PayPal — sab `whiteLabel` plan feature ke peeche; PayPal webhook nahi (verify-only) |

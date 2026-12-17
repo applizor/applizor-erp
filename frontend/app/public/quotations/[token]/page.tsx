@@ -35,6 +35,7 @@ import api from '@/lib/api';
 import { useTheme } from '@/context/ThemeContext';
 
 import dynamic from 'next/dynamic';
+import { formatCurrency as formatCurrencyValue, formatDate as sharedFormatDate } from '@/lib/format';
 
 // Heavy component — lazy-loaded client-side (bundle + first paint).
 const SignaturePad = dynamic(() => import('@/components/SignaturePad'), {
@@ -71,34 +72,14 @@ export default function PublicQuotationPage({ params }: { params: { token: strin
         message: string;
     }>({ isOpen: false, type: 'info', message: '' });
 
-    // Local currency formatter
-    const formatCurrency = (amount: number | string | null | undefined) => {
-        const currency = quotation?.currency || 'INR';
-        const symbol = currency === 'INR' ? '₹' : (currency === 'USD' ? '$' : (currency === 'EUR' ? '€' : (currency === 'GBP' ? '£' : currency)));
-
-        if (amount === null || amount === undefined || amount === '') return `${symbol}0.00`;
-        const num = Number(amount);
-        if (isNaN(num)) return `${symbol}0.00`;
-
-        return new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en-US', {
-            style: 'currency',
-            currency: currency,
-            minimumFractionDigits: 2
-        }).format(num);
-    };
+    // Shared formatters bound to the record's own currency.
+    const formatCurrency = (amount: number | string | null | undefined) =>
+        formatCurrencyValue(amount, quotation?.currency || 'INR');
 
     // Format date nicely (e.g., 12 Oct 2026)
     const formatDate = (dateString?: string | null) => {
         if (!dateString) return '--';
-        try {
-            return new Date(dateString).toLocaleDateString('en-IN', {
-                day: 'numeric',
-                month: 'short',
-                year: 'numeric'
-            });
-        } catch {
-            return dateString;
-        }
+        return sharedFormatDate(dateString, { locale: 'en-IN', day: 'numeric', month: 'short', year: 'numeric' });
     };
 
     useEffect(() => {

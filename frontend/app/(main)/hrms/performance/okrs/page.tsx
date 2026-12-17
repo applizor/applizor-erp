@@ -5,6 +5,7 @@ import { Target, Plus, TrendingUp, Calendar, AlertCircle, ChevronRight, CheckCir
 import { performanceApi, OKR } from '@/lib/api/performance';
 import { CardSkeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/hooks/useToast';
+import { formatDate } from '@/lib/format';
 
 export default function OKRsPage() {
     const [okrs, setOkrs] = useState<OKR[]>([]);
@@ -70,7 +71,7 @@ export default function OKRsPage() {
                                     </span>
                                     <div className="flex items-center gap-1.5 text-[9px] font-black text-slate-400 uppercase tracking-widest">
                                         <Calendar size={12} />
-                                        {new Date(okr.startDate).toLocaleDateString()} - {new Date(okr.endDate).toLocaleDateString()}
+                                        {formatDate(okr.startDate)} - {formatDate(okr.endDate)}
                                     </div>
                                 </div>
                                 <h3 className="text-lg font-black text-gray-900 tracking-tight uppercase leading-tight mb-2 group-hover:text-primary-600 transition-colors">

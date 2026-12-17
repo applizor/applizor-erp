@@ -833,6 +833,7 @@ const EditorRefBridge = forwardRef((props: { apiRef?: React.Ref<any> }, ref) => 
 
     return null;
 });
+EditorRefBridge.displayName = 'EditorRefBridge';
 
 RichTextEditor.displayName = 'RichTextEditor';
 export default RichTextEditor;

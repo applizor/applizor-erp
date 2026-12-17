@@ -16,6 +16,7 @@ import { CustomSelect } from '@/components/ui/CustomSelect';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 
 import dynamic from 'next/dynamic';
+import { currencyLabel, getCurrencySymbol } from '@/lib/format';
 
 // Heavy component — lazy-loaded client-side (bundle + first paint).
 const RichTextEditor = dynamic(() => import('@/components/ui/RichTextEditor'), {
@@ -543,7 +544,7 @@ export default function EditQuotationPage({ params }: { params: { id: string } }
                                     </label>
                                     <CustomSelect
                                         options={[
-                                            { label: 'INR (₹)', value: 'INR' },
+                                            { label: currencyLabel('INR'), value: 'INR' },
                                             { label: 'USD ($)', value: 'USD' },
                                             { label: 'EUR (€)', value: 'EUR' },
                                             { label: 'GBP (£)', value: 'GBP' }
@@ -781,7 +782,7 @@ export default function EditQuotationPage({ params }: { params: { id: string } }
                                 <div className="flex justify-between items-center text-xs font-bold text-gray-500 uppercase tracking-wide">
                                     <span>Additional Discount</span>
                                     <div className="flex items-center gap-2">
-                                        <span className="text-gray-400 font-normal">{formData.currency === 'INR' ? '₹' : (formData.currency === 'USD' ? '$' : (formData.currency === 'EUR' ? '€' : (formData.currency === 'GBP' ? '£' : formData.currency)))}</span>
+                                        <span className="text-gray-400 font-normal">{getCurrencySymbol(formData.currency)}</span>
                                         <input
                                             type="number"
                                             value={formData.discount}

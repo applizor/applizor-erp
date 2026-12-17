@@ -41,6 +41,7 @@ import DocumentPreviewModal from '@/components/hrms/DocumentPreviewModal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ReviewDocumentModal } from '@/components/hrms/ReviewDocumentModal';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { formatDate } from '@/lib/format';
 
 export default function EmployeeDetailsPage({ params }: { params: { id: string } }) {
     const router = useRouter();
@@ -487,7 +488,7 @@ export default function EmployeeDetailsPage({ params }: { params: { id: string }
                                 <div className="pt-3 border-t border-white/5">
                                     <p className="text-[9px] font-bold text-slate-500 uppercase">Member Since</p>
                                     <p className="text-sm font-black tracking-tight">
-                                        {employee.dateOfJoining ? new Date(employee.dateOfJoining).toLocaleDateString() : 'N/A'}
+                                        {employee.dateOfJoining ? formatDate(employee.dateOfJoining) : 'N/A'}
                                     </p>
                                 </div>
                             </div>
@@ -561,7 +562,7 @@ export default function EmployeeDetailsPage({ params }: { params: { id: string }
                                                                 <td className="p-4">
                                                                     <div className="flex flex-col">
                                                                         <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">{doc.type}</span>
-                                                                        <span className="text-[10px] text-slate-400">{new Date(doc.createdAt).toLocaleDateString()}</span>
+                                                                        <span className="text-[10px] text-slate-400">{formatDate(doc.createdAt)}</span>
                                                                     </div>
                                                                 </td>
                                                                 <td className="p-4">

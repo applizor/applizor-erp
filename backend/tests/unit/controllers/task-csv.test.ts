@@ -135,6 +135,18 @@ describe('P3b item 30: task CSV import', () => {
         });
     });
 
+    it("legacy status 'completed' import par 'done' normalize hota hai", async () => {
+        const csv = ['title,status,projectId', 'Legacy done,completed,p1'].join('\n');
+        const res = mockRes();
+        await importTasksCsv(req({}, {}, {}, { file: { buffer: Buffer.from(csv) } }), res);
+
+        const payload = (res.json as jest.Mock).mock.calls[0][0];
+        expect(payload.successCount).toBe(1);
+        expect(prisma.task.create).toHaveBeenCalledWith(expect.objectContaining({
+            data: expect.objectContaining({ status: 'done' }),
+        }));
+    });
+
     it('file missing ho to 400 deta hai', async () => {
         const res = mockRes();
         await importTasksCsv(req({}, {}, {}), res);

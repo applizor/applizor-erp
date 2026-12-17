@@ -1,7 +1,7 @@
 ---
 type: BackendMap
 title: Backend Map — Models, Controllers, Services
-description: 130 Prisma models domain-wise, 81 controllers (dead duplicates marked), 33 services with exports, Prisma tenant extension, seeders, migrations, dead schema.
+description: 142 Prisma models domain-wise, 90 controllers (dead duplicates marked), 43 services with exports, Prisma tenant extension, seeders, migrations, dead schema.
 tags: [backend, prisma, models, services, controllers]
 timestamp: 2026-12-11T00:00:00Z
 ---
@@ -14,12 +14,12 @@ har environment me on rakhta hai. ⚠️ Kuch controllers apna `new PrismaClient
 (tenant scoping + auto-audit) **apply nahi hota**: permission.service, leave-carry-forward, asset,
 email-template, kanban, quotation-template, candidate, crm/* duplicates. Fresh code me hamesha shared client lo.
 
-## Prisma Models (130, 0 enums — saare status free strings)
+## Prisma Models (142, 0 enums — saare status free strings)
 
 Auth (4): `User` (email unique, login link employee 1-1) · `Role` (companyId nullable = system roles, unique company+name) · `UserRole` · `RolePermission` (module × 4 levels, default none)
 Company (2): `Company` (dual country String+FК, isPlatform books flag, email/payment/storage/sso Config JSONs, letterhead/PDF margin fields, geo radius/offDays) · `Branch`
 HRMS (19): `Department`, `Position` (dept-scoped, companyId nahi), `EmployeeTeam`+`EmployeeTeamMember`, `Employee` (EMP code unique per company, email globally unique, PII app-encrypted, candidateId plain string), `Attendance` (unique employee+date), `LeaveType` (**global**, name unique), `EmployeeLeaveBalance`, `LeaveAccrual`, `LeaveRequest` (approvedBy plain strings), `Holiday` (date **globally** unique ⚠️), `Shift` (time strings), `ShiftRoster`, `Asset` (status default `Available`), `Policy` (status `DRAFT`), `PerformanceReviewCycle`, `PerformanceReview` (reviewerId plain), `OKR`, `KeyResult`, `ExitDetail` (employee unique 1-1)
-Payroll (9): `Payroll` ⚠️ koi unique(employee,month,year) nahi · `SalaryComponent` · `SalaryTemplate`+`SalaryTemplateComponent` · `StatutoryConfig` (1-1 company; 4 payable account ids plain strings, ESI payable field hai hi nahi) · `TaxDeclaration` (unique employee+FY) + `TaxInvestment` · `EmployeeSalaryStructure` (1-1) + `EmployeeSalaryComponent`
+Payroll (9): `Payroll` (unique employee+month+year) · `SalaryComponent` (statutoryCode optional) · `SalaryTemplate`+`SalaryTemplateComponent` · `StatutoryConfig` (1-1 company; 4 payable account ids plain strings, ESI payable field hai hi nahi) · `TaxDeclaration` (unique employee+FY) + `TaxInvestment` · `EmployeeSalaryStructure` (1-1) + `EmployeeSalaryComponent`
 Accounting (11): `LedgerAccount` (live COA, unique company+code) · `JournalEntry`+`JournalEntryLine` (reconciledAt) · `TaxRate` · `Invoice` (number global unique + compound dono ⚠️) + `InvoiceItem` + `InvoiceItemTax` (snapshot) + `InvoiceActivity` + `InvoiceSequence` · `Payment` (transactionId unique, companyId nahi) · `Expense`+`ExpenseApproval`+`ExpenseApprovalConfig` — aur **dead**: `Account`+`Transaction` (legacy global COA, zero usages)
 CRM/Sales (23): `Client` (portal password isi par) · `ClientCategory`+`ClientSubCategory` · `Lead` (relation name `companyRel` kyunki `company` string org name hai) + `LeadActivity` · `Quotation`+`QuotationItem`+`QuotationItemTax`+`QuotationActivity`+`QuotationTemplate` · `Estimate` ⚠️ relation-less orphan · `Subscription` (client billing) · `Contract`+`ContractActivity`+`ContractTemplate` · `UnitType` · `SalesTarget`
 Projects (17): `Project`, `Task` (projectId optional SetNull, legacy assignedToId + TaskAssignee join dono) , `TaskComment`, `TaskHistory`, `ActiveTimer` (companyId plain string, no FK), `Sprint`, `Epic`, `TaskWatcher`, `TaskAssignee`, `TaskLink`, `ProjectMember` (Employee se join, User se nahi), `Milestone` (field naam literal `order` ⚠️), `ProjectNote`, `Timesheet` (companyId plain) , `AutomationRule`, `AutomationLog`, `ProjectIntegration`
@@ -30,11 +30,11 @@ Helpdesk (3): `Ticket`, `TicketComment` (model dead, controller TicketMessage us
 Platform/SaaS (10): `Country`, `State`, `Currency`, `ExchangeRate` ⚠️ relation-less (plain ISO strings) · `TenantPlan` (global catalog, USD default) · `TenantSubscription` (company unique 1-1) · `StatutoryRule` (effective-dated, company override nullable) · `SubscriptionPlan`+`Service` (tenant products) · `SamlConfig` (1-1)
 Misc (3): `Notification` (companyId plain) · `AuditLog` · `EmailLog` (sentAt hi timestamp hai)
 
-Naye models (2026-12): `CronJobRun` (scheduler run records, Misc) · `SavedView` (projects) · `PostingAccountMapping` (accounting) · `ProjectStatus` (projects — custom workflows) · `ClientTeamMember`/`ProjectClientMember`/`TaskClientAssignee` (portal team).
+Naye models (2026-12): `CronJobRun` (scheduler run records, Misc) · `SavedView` (projects) · `PostingAccountMapping` (accounting) · `ProjectStatus` (projects — custom workflows) · `ProjectActivity` (project activity trail) · `TaskChecklistItem` (task checklists) · `CustomFieldDefinition`/`CustomFieldValue` (custom fields) · `ClientTeamMember`/`ProjectClientMember`/`TaskClientAssignee` (portal team) · API workspace: `ApiCollection`/`ApiFolder`/`ApiRequest`/`ApiEnvironment`/`ApiCollectionAccess`/`ApiFolderAccess`/`ApiRequestHistory`/`ApiDoc`. `CoaTemplate`/`CoaTemplateEntry` (platform COA templates + posting roles) bhi schema me hain par purane bundle me list nahi the. Total ab **142** (grep-verified 2026-12-17).
 
 Cross-cutting: soft-delete kahin nahi (hard delete; `isActive` sirf disable flag 35 models); 13 models bina createdAt, 32 bina updatedAt; money `Decimal` dominant par leave/ratings `Float`; `Json` config blobs 36 jagah; plain-string "FKs" ~20 jagah (DB enforce nahi karta — list module files me).
 
-## Controllers (81 files)
+## Controllers (90 files)
 
 Live controllers module-wise module files me listed hain (handlers 1-line). Is map me sirf structure:
 
@@ -44,7 +44,7 @@ Live controllers module-wise module files me listed hain (handlers 1-line). Is m
 - Portal: `portal.controller.ts` (dashboard/invoices/quotations/contracts/docs/milestones) + `portal.task.controller.ts` (tasks/comments/history) + `client.auth.controller.ts` (login).
 - Platform: `platform.controller.ts` (tenants/plans/rules/accounting wrappers/checkout) + `auth/sso/role/company/branch/settings/subscription(-plan)/contract(-template)/...`.
 
-## Services (33 files)
+## Services (43 files)
 
 | Service | Kaam (exports gist) |
 |---------|---------------------|
@@ -75,7 +75,7 @@ Live controllers module-wise module files me listed hain (handlers 1-line). Is m
 | permission.service | `hasBasicPermission`, scope (`getPermissionScope`), `getScopedWhereClause` (raw SQL ids), project access — apna PrismaClient ⚠️ |
 | storage.service | S3-only upload/delete/stream/signed URL helpers |
 | audit.service / history.service | logAction (companyId read bug ⚠️), task field-diff history |
-| slack.service / teams.service | Inbound webhook→Task/Comment, outbound post (Teams reply stub throw karta hai) |
+| slack.service / teams.service | Inbound webhook→Task/Comment, outbound post/reply (Slack thread_ts sahi, Teams Graph replies) |
 | locale.service | Static locale map; `getCompanyTimezone` stub Asia/Kolkata |
 | cron-lock.service | `pg_try_advisory_xact_lock` wrapper |
 | pdf.service / document.* | upar dekho |
@@ -84,7 +84,7 @@ Live controllers module-wise module files me listed hain (handlers 1-line). Is m
 
 - Wired sirf `backend/prisma/seed.ts` (`npm run seed`): currencies/countries/states, TenantPlans, system roles (Admin+Super Admin), tenant company + admin (`admin@applizor.com`/`password123` — ⚠️ weak default password, env se change karo), COA bootstrap, StatutoryConfig codes 1001/2400/2420/2300/2430, 6 salary components, platform books company + 7 accounts.
 - Lookup seeders (unwired, manual chalane par): `seed-saas.ts`, `seed-coa.ts`, `seed-plans.ts`, `seed-rules.ts` (IN/US/UK/AE/SG statutory), `seed-pt-slabs.ts` (⚠️ dusra PT slab set StatutoryConfig me — calc isey padhta hi nahi), `seed-accounts.ts` (⚠️ `type:'fincome'` typo + stale codes), plus scripts/ seeders (salary components, leave types…) aur 3 duplicate "seed everything" (`src/prisma/seed.ts` password `admin123`, `scripts/seed.ts` current schema par **broken**, `src/scripts/seed.ts`).
-- Migrations: 71 folders, latest `20261025204500_add_tax_inclusive_support`. Schema ke saath `.bak` file bhi padi hai (`schema.prisma.bak`, 2340 lines vs current 2747) — Prisma load nahi karta, confusion trap hai.
+- Migrations: 92 folders, latest `20261217000000_salary_component_statutory_code`. Schema ke saath `.bak` file bhi padi hai (`schema.prisma.bak`) — Prisma load nahi karta, confusion trap hai.
 
 ## Dead Schema & Files
 

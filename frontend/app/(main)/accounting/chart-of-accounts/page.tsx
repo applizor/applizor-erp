@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { accountingApi, LedgerAccount, downloadCsv } from '@/lib/api/accounting';
 import { BookOpen, Plus, Search, Layers, Activity, TrendingUp, Landmark, ShieldCheck, Pencil, Trash2, Download } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
+import { useCurrency } from '@/context/CurrencyContext';
 
 type AccountForm = {
     code: string;
@@ -15,6 +16,7 @@ type AccountForm = {
 const emptyForm: AccountForm = { code: '', name: '', type: 'asset', isActive: true };
 
 export default function ChartOfAccountsPage() {
+    const { formatCurrency } = useCurrency();
     const toast = useToast();
     const [accounts, setAccounts] = useState<LedgerAccount[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -256,11 +258,7 @@ export default function ChartOfAccountsPage() {
                                             </div>
                                         </td>
                                         <td className="py-4 px-6 text-right font-mono font-black text-slate-900 text-xs tracking-tighter">
-                                            {Number(account.balance).toLocaleString('en-IN', {
-                                                style: 'currency',
-                                                currency: 'INR',
-                                                minimumFractionDigits: 2
-                                            })}
+                                            {formatCurrency(account.balance)}
                                         </td>
                                         <td className="py-4 px-6 text-center">
                                             <div className="flex items-center justify-center gap-2">

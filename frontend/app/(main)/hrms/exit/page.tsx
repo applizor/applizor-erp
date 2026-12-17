@@ -4,8 +4,10 @@ import { useState, useEffect } from 'react';
 import { LogOut, FileText, Package, CheckCircle2, AlertCircle, Calendar, Download, DollarSign, ArrowRight, Search, X, Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
 import { performanceApi } from '@/lib/api/performance';
+import { useCurrency } from '@/context/CurrencyContext';
 
 export default function ExitManagementPage() {
+    const { formatCurrency } = useCurrency();
     const toast = useToast();
     const [employees, setEmployees] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
@@ -250,16 +252,16 @@ export default function ExitManagementPage() {
                                     <div className="space-y-2">
                                         <div className="flex justify-between group">
                                             <span className="text-[10px] font-bold text-slate-600 uppercase tracking-tight group-hover:text-slate-900 transition-colors">Gratuity</span>
-                                            <span className="text-[10px] font-black text-gray-900">₹{(fnfData?.gratuity || 0).toLocaleString()}</span>
+                                            <span className="text-[10px] font-black text-gray-900">{formatCurrency(fnfData?.gratuity || 0)}</span>
                                         </div>
                                         <div className="flex justify-between group">
                                             <span className="text-[10px] font-bold text-slate-600 uppercase tracking-tight group-hover:text-slate-900 transition-colors">Leave Encashment</span>
-                                            <span className="text-[10px] font-black text-gray-900">₹{(fnfData?.leaveEncashment || 0).toLocaleString()}</span>
+                                            <span className="text-[10px] font-black text-gray-900">{formatCurrency(fnfData?.leaveEncashment || 0)}</span>
                                         </div>
                                     </div>
                                     <div className="pt-4 border-t border-slate-100 flex justify-between items-center">
                                         <span className="text-xs font-black text-gray-900 uppercase">Total Credits</span>
-                                        <span className="text-xs font-black text-emerald-600">₹{(fnfData?.gratuity + fnfData?.leaveEncashment || 0).toLocaleString()}</span>
+                                        <span className="text-xs font-black text-emerald-600">{formatCurrency((fnfData?.gratuity || 0) + (fnfData?.leaveEncashment || 0))}</span>
                                     </div>
                                 </div>
 
@@ -272,12 +274,12 @@ export default function ExitManagementPage() {
                                     <div className="space-y-2">
                                         <div className="flex justify-between group">
                                             <span className="text-[10px] font-bold text-slate-600 uppercase tracking-tight group-hover:text-slate-900 transition-colors">Notice Pay Recovery</span>
-                                            <span className="text-[10px] font-black text-gray-900">₹{(fnfData?.noticeRecovery || 0).toLocaleString()}</span>
+                                            <span className="text-[10px] font-black text-gray-900">{formatCurrency(fnfData?.noticeRecovery || 0)}</span>
                                         </div>
                                     </div>
                                     <div className="pt-4 border-t border-slate-100 flex justify-between items-center">
                                         <span className="text-xs font-black text-gray-900 uppercase">Total Debits</span>
-                                        <span className="text-xs font-black text-rose-600">₹{(fnfData?.noticeRecovery || 0).toLocaleString()}</span>
+                                        <span className="text-xs font-black text-rose-600">{formatCurrency(fnfData?.noticeRecovery || 0)}</span>
                                     </div>
                                 </div>
                             </div>
@@ -290,7 +292,7 @@ export default function ExitManagementPage() {
                                     </div>
                                     <div>
                                         <p className="text-[10px] text-primary-200 font-bold uppercase tracking-widest mb-1">Terminal Disbursement Amount</p>
-                                        <p className="text-4xl font-black text-white leading-none tracking-tighter">₹{((fnfData?.gratuity || 0) + (fnfData?.leaveEncashment || 0) - (fnfData?.noticeRecovery || 0)).toLocaleString()}</p>
+                                        <p className="text-4xl font-black text-white leading-none tracking-tighter">{formatCurrency((fnfData?.gratuity || 0) + (fnfData?.leaveEncashment || 0) - (fnfData?.noticeRecovery || 0))}</p>
                                     </div>
                                 </div>
                                 <button className="w-full md:w-auto px-8 py-3 bg-white text-primary-900 text-xs font-black uppercase tracking-widest rounded shadow-xl hover:bg-primary-50 active:scale-95 transition-all flex items-center justify-center gap-2">

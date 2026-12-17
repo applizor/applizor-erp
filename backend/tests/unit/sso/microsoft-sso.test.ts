@@ -13,6 +13,7 @@ import { signOAuthState, verifyOAuthState } from '@/utils/oauth-state';
 import { verifyToken, generateToken } from '@/utils/jwt';
 import { encryptPII, decryptPII } from '@/utils/crypto.util';
 import { logAction } from '@/services/audit.service';
+import { getOrSet } from '@/utils/config-cache';
 
 // W1 Microsoft SSO login: start redirect, callback (unknown/inactive/domain/valid), config masking, auth gate.
 jest.mock('@/prisma/client', () => ({
@@ -336,6 +337,27 @@ describe('Microsoft SSO config', () => {
 
         expect(res.status).toHaveBeenCalledWith(400);
         expect(prisma.company.update).not.toHaveBeenCalled();
+    });
+
+    it('POST save ke baad email-config cache invalidate hoti hai', async () => {
+        const loader = jest.fn().mockResolvedValue({ emailConfig: {} });
+        await getOrSet('email-config:comp-cache-sso', 60_000, loader);
+        await getOrSet('email-config:comp-cache-sso', 60_000, loader);
+        expect(loader).toHaveBeenCalledTimes(1);
+
+        (prisma.company.findUnique as jest.Mock).mockResolvedValue({
+            ssoConfig: { microsoft: { clientId: 'c', tenantId: 't' } },
+        });
+        (prisma.company.update as jest.Mock).mockResolvedValue({});
+
+        const res = mockRes();
+        await saveMicrosoftSsoConfig(
+            { user: { companyId: 'comp-cache-sso' }, body: { clientId: 'c' } } as any,
+            res
+        );
+
+        await getOrSet('email-config:comp-cache-sso', 60_000, loader);
+        expect(loader).toHaveBeenCalledTimes(2);
     });
 
     it('bina auth GET /microsoft/config: 401 (route middleware)', async () => {

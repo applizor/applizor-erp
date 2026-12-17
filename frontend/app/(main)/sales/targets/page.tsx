@@ -4,8 +4,9 @@ import { useState, useEffect } from 'react';
 import api from '@/lib/api';
 import { Target, TrendingUp, Plus, Calendar, User } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
-import { useCurrency } from '@/hooks/useCurrency';
+import { useCurrency } from '@/context/CurrencyContext';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { formatDate } from '@/lib/format';
 
 export default function SalesTargetsPage() {
     const [targets, setTargets] = useState([]);
@@ -159,10 +160,10 @@ export default function SalesTargetsPage() {
                                 <div className="flex items-center justify-between text-[10px] text-gray-500 font-medium border-t border-gray-50 pt-3">
                                     <div className="flex items-center gap-1.5">
                                         <Calendar size={12} className="text-gray-300" />
-                                        <span>{new Date(target.startDate).toLocaleDateString()}</span>
+                                        <span>{formatDate(target.startDate)}</span>
                                     </div>
                                     <span>to</span>
-                                    <span>{new Date(target.endDate).toLocaleDateString()}</span>
+                                    <span>{formatDate(target.endDate)}</span>
                                 </div>
                             </div>
                         );

@@ -8,17 +8,12 @@ import { useCurrency } from '@/context/CurrencyContext';
 import { startOfMonth } from 'date-fns/startOfMonth';
 import { endOfMonth } from 'date-fns/endOfMonth';
 import { format } from 'date-fns/format';
-import {
-    BarChart,
-    Bar,
-    XAxis,
-    YAxis,
-    CartesianGrid,
-    Tooltip,
-    ResponsiveContainer,
-    Legend,
-    Cell
-} from 'recharts';
+import dynamic from 'next/dynamic';
+
+const GstSummaryChart = dynamic(() => import('./GstSummaryChart'), {
+    ssr: false,
+    loading: () => <div className="h-full w-full animate-pulse rounded-md bg-slate-100/70" aria-hidden="true" />,
+});
 
 interface GstData {
     summary: Record<string, { input: number, output: number }>;
@@ -258,20 +253,7 @@ export default function GstSummaryPage() {
                         Input vs Output Comparison
                     </h3>
                     <div className="h-72">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <BarChart data={chartData} margin={{ top: 20, right: 30, left: 0, bottom: 0 }}>
-                                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                                <XAxis dataKey="name" axisLine={false} tickLine={false} fontSize={10} fontWeight="bold" />
-                                <YAxis hide />
-                                <Tooltip
-                                    contentStyle={{ borderRadius: '8px', border: 'none' }}
-                                    formatter={(v: any) => formatCurrency(Number(v))}
-                                />
-                                <Legend />
-                                <Bar dataKey="Output" fill="#ef4444" radius={[4, 4, 0, 0]} barSize={30} />
-                                <Bar dataKey="Input" fill="#10b981" radius={[4, 4, 0, 0]} barSize={30} />
-                            </BarChart>
-                        </ResponsiveContainer>
+                        <GstSummaryChart data={chartData} currency={currency} />
                     </div>
                 </div>
 

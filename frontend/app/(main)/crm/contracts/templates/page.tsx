@@ -7,6 +7,7 @@ import PageHeader from '@/components/ui/PageHeader';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { Plus, Search, FileText, Copy, Edit, Trash, ArrowLeft, LayoutTemplate } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
+import { formatDate } from '@/lib/format';
 
 export default function ContractTemplatesList() {
     const toast = useToast();
@@ -125,7 +126,7 @@ export default function ContractTemplatesList() {
                                     </td>
                                     <td>
                                         <div className="text-[11px] font-bold text-slate-500">
-                                            {new Date(template.updatedAt).toLocaleDateString()}
+                                            {formatDate(template.updatedAt)}
                                         </div>
                                     </td>
                                     <td className="text-right">

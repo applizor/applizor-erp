@@ -2,6 +2,9 @@
 
 import { useState, useMemo } from 'react';
 import { Plus, Trash2, AlertCircle, MapPin } from 'lucide-react';
+import { getCurrencySymbol } from '@/lib/format';
+
+const INR = getCurrencySymbol('INR');
 
 export interface PTSlab {
     min: number;
@@ -121,11 +124,11 @@ export default function PTSlabsConfig({ slabs, onChange, enabled }: PTSlabsConfi
                 <table className="ent-table w-full">
                     <thead>
                         <tr>
-                            <th className="w-[20%]">Min Salary (₹)</th>
-                            <th className="w-[20%]">Max Salary (₹)</th>
-                            <th className="w-[15%]">Amount (₹)</th>
+                            <th className="w-[20%]">Min Salary ({INR})</th>
+                            <th className="w-[20%]">Max Salary ({INR})</th>
+                            <th className="w-[15%]">Amount ({INR})</th>
                             <th className="w-[15%]">Exception Month</th>
-                            <th className="w-[15%]">Exception Amount (₹)</th>
+                            <th className="w-[15%]">Exception Amount ({INR})</th>
                             <th className="w-[5%] text-center">Action</th>
                         </tr>
                     </thead>

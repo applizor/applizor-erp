@@ -3,37 +3,112 @@ import prisma from '../prisma/client';
 import { AuthRequest } from '../middleware/auth';
 import { PermissionService } from '../services/permission.service';
 import { StorageService } from '../services/storage.service';
+import { escapeHtml } from '../utils/html';
 import path from 'path';
 import fs from 'fs';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
+/** Allowed certificate status transitions. `revoked` is terminal. */
+const CERTIFICATE_TRANSITIONS: Record<string, string[]> = {
+    draft: ['issued'],
+    issued: ['revoked'],
+    revoked: [],
+};
+
+function canTransitionCertificate(from: string, to: string): boolean {
+    return (CERTIFICATE_TRANSITIONS[from] || []).includes(to);
+}
+
+/**
+ * Atomic transition outcome. Status guard conditional updateMany se lagta hai:
+ * do concurrent issue/revoke me sirf ek hi jeetta hai (count 1), baaki 409 paate hain.
+ */
+type CertificateTransitionOutcome =
+    | { kind: 'ok'; certificate: any }
+    | { kind: 'notfound' }
+    | { kind: 'invalid'; status: string }
+    | { kind: 'conflict' };
+
+function sendCertificateTransition(res: Response, outcome: CertificateTransitionOutcome, action: 'issue' | 'revoke') {
+    if (outcome.kind === 'notfound') return res.status(404).json({ error: 'Certificate not found' });
+    if (outcome.kind === 'invalid') {
+        const error = action === 'issue'
+            ? (outcome.status === 'issued'
+                ? 'Certificate already issued'
+                : `Certificate cannot be issued from '${outcome.status}' status`)
+            : (outcome.status === 'revoked'
+                ? 'Certificate is already revoked'
+                : `Certificate cannot be revoked from '${outcome.status}' status`);
+        return res.status(400).json({ error });
+    }
+    if (outcome.kind === 'conflict') {
+        return res.status(409).json({ error: 'Certificate status changed, please retry' });
+    }
+    return res.json(outcome.certificate);
+}
+
 /** Generate next certificate number: CERT-2026-0001 */
-export async function generateCertificateNo(companyId: string): Promise<string> {
+export async function generateCertificateNo(companyId: string, tx?: any): Promise<string> {
+    const db = tx || prisma;
     const year = new Date().getFullYear();
     const prefix = `CERT-${year}-`;
 
-    const last = await prisma.certificate.findFirst({
-        where: {
-            companyId,
-            certificateNo: { startsWith: prefix },
-        },
-        orderBy: { createdAt: 'desc' },
+    // 1. Atomically claim the next sequence value (row lock + increment).
+    //    InvoiceSequence pattern: concurrent callers always distinct values paate hain.
+    const sequence = await db.certificateSequence.upsert({
+        where: { companyId_year: { companyId, year } },
+        update: { lastSeq: { increment: 1 } },
+        create: { companyId, year, lastSeq: 1 },
     });
 
-    let nextNum = 1;
-    if (last) {
+    let candidateSeq: number = sequence.lastSeq;
+
+    // 2. Self-heal: restore/import/manual data me higher number ho sakta hai.
+    const last = await db.certificate.findFirst({
+        where: { companyId, certificateNo: { startsWith: prefix } },
+        orderBy: { certificateNo: 'desc' },
+        select: { certificateNo: true },
+    });
+    if (last?.certificateNo) {
         const parts = last.certificateNo.split('-');
-        const num = parseInt(parts[parts.length - 1], 10);
-        if (!isNaN(num)) nextNum = num + 1;
+        const parsed = parseInt(parts[parts.length - 1], 10);
+        if (!isNaN(parsed) && parsed >= candidateSeq) candidateSeq = parsed + 1;
     }
 
-    return `${prefix}${String(nextNum).padStart(4, '0')}`;
+    // 3. Skip numbers jo already exist karte hain (rolled-back retry gap).
+    //    certificateNo globally unique hai, isliye company filter ke bina check.
+    let candidateNumber = `${prefix}${String(candidateSeq).padStart(4, '0')}`;
+    let attempts = 0;
+    while (attempts < 1000) {
+        const existing = await db.certificate.findFirst({
+            where: { certificateNo: candidateNumber },
+            select: { id: true },
+        });
+        if (!existing) break;
+        candidateSeq++;
+        candidateNumber = `${prefix}${String(candidateSeq).padStart(4, '0')}`;
+        attempts++;
+    }
+
+    // 4. Persist the final value when self-heal/skip advanced past the claim.
+    if (candidateSeq > sequence.lastSeq) {
+        await db.certificateSequence.update({
+            where: { companyId_year: { companyId, year } },
+            data: { lastSeq: candidateSeq },
+        });
+    }
+
+    return candidateNumber;
 }
 
-/** Replace {{variable}} placeholders in template content */
+/** Replace {{variable}} placeholders in template content (values HTML-escaped) */
 function renderTemplate(content: string, vars: Record<string, string>): string {
-    return content.replace(/\{\{(\w+)\}\}/g, (_, key) => vars[key] ?? `{{${key}}}`);
+    return content.replace(/\{\{(\w+)\}\}/g, (_, key) => {
+        const value = vars[key];
+        if (value === undefined || value === null) return `{{${key}}}`;
+        return escapeHtml(value);
+    });
 }
 
 // ─── Certificate Templates ────────────────────────────────────────────────────
@@ -184,6 +259,8 @@ export const listCertificates = async (req: AuthRequest, res: Response) => {
         const skip = (parseInt(page as string) - 1) * parseInt(limit as string);
 
         const where: any = { companyId: user.companyId };
+        // Query filters scope condition ko AND karte hain, overwrite nahi.
+        const andFilters: any[] = [];
 
         if (isStudent) {
             const student = await prisma.student.findFirst({
@@ -205,13 +282,11 @@ export const listCertificates = async (req: AuthRequest, res: Response) => {
                 } else {
                     where.employeeId = 'none';
                 }
-            } else if (employeeId) {
-                where.employeeId = employeeId as string;
             }
         }
         if (type) where.type = type as string;
         if (status) where.status = status as string;
-        if (employeeId) where.employeeId = employeeId as string;
+        if (employeeId) andFilters.push({ employeeId: employeeId as string });
         if (search) {
             where.OR = [
                 { certificateNo: { contains: search as string, mode: 'insensitive' } },
@@ -219,6 +294,7 @@ export const listCertificates = async (req: AuthRequest, res: Response) => {
                 { courseName: { contains: search as string, mode: 'insensitive' } },
             ];
         }
+        if (andFilters.length > 0) where.AND = andFilters;
 
         const [certificates, total] = await Promise.all([
             prisma.certificate.findMany({
@@ -413,7 +489,7 @@ export const updateCertificate = async (req: AuthRequest, res: Response) => {
             title, issuedDate, expiryDate, templateId,
             courseName, duration, grade, score,
             internshipRole, guideName, projectName,
-            department, designation, customFields, remarks, status,
+            department, designation, customFields, remarks,
         } = req.body;
 
         const updated = await prisma.certificate.update({
@@ -434,7 +510,7 @@ export const updateCertificate = async (req: AuthRequest, res: Response) => {
                 ...(designation !== undefined && { designation }),
                 ...(customFields !== undefined && { customFields }),
                 ...(remarks !== undefined && { remarks }),
-                ...(status !== undefined && { status }),
+                // status yahan se kabhi set nahi hota: lifecycle issue/revoke endpoints se chalti hai.
             },
         });
 
@@ -482,23 +558,30 @@ export const revokeCertificate = async (req: AuthRequest, res: Response) => {
         const { id } = req.params;
         const { reason } = req.body;
 
-        const existing = await prisma.certificate.findFirst({
-            where: { id, companyId: user.companyId },
-        });
-        if (!existing) return res.status(404).json({ error: 'Certificate not found' });
-        if (existing.status === 'revoked') {
-            return res.status(400).json({ error: 'Certificate is already revoked' });
-        }
+        const outcome = await prisma.$transaction(async (tx): Promise<CertificateTransitionOutcome> => {
+            const existing = await tx.certificate.findFirst({
+                where: { id, companyId: user.companyId },
+            });
+            if (!existing) return { kind: 'notfound' };
+            if (!canTransitionCertificate(existing.status, 'revoked')) {
+                return { kind: 'invalid', status: existing.status };
+            }
 
-        const updated = await prisma.certificate.update({
-            where: { id },
-            data: {
-                status: 'revoked',
-                remarks: reason ? `[REVOKED] ${reason}` : '[REVOKED]',
-            },
+            // Conditional claim: sirf tab revoke hota hai jab status abhi bhi wahi ho.
+            const claimed = await tx.certificate.updateMany({
+                where: { id, companyId: user.companyId, status: existing.status },
+                data: {
+                    status: 'revoked',
+                    remarks: reason ? `[REVOKED] ${reason}` : '[REVOKED]',
+                },
+            });
+            if (claimed.count === 0) return { kind: 'conflict' };
+
+            const certificate = await tx.certificate.findUnique({ where: { id } });
+            return { kind: 'ok', certificate };
         });
 
-        res.json(updated);
+        sendCertificateTransition(res, outcome, 'revoke');
     } catch (error: any) {
         res.status(500).json({ error: 'Failed to revoke certificate' });
     }
@@ -512,20 +595,28 @@ export const issueCertificate = async (req: AuthRequest, res: Response) => {
         }
 
         const { id } = req.params;
-        const existing = await prisma.certificate.findFirst({
-            where: { id, companyId: user.companyId },
-        });
-        if (!existing) return res.status(404).json({ error: 'Certificate not found' });
-        if (existing.status === 'issued') {
-            return res.status(400).json({ error: 'Certificate already issued' });
-        }
 
-        const updated = await prisma.certificate.update({
-            where: { id },
-            data: { status: 'issued' },
+        const outcome = await prisma.$transaction(async (tx): Promise<CertificateTransitionOutcome> => {
+            const existing = await tx.certificate.findFirst({
+                where: { id, companyId: user.companyId },
+            });
+            if (!existing) return { kind: 'notfound' };
+            if (!canTransitionCertificate(existing.status, 'issued')) {
+                return { kind: 'invalid', status: existing.status };
+            }
+
+            // Conditional claim: double issue race me sirf ek request jeetti hai.
+            const claimed = await tx.certificate.updateMany({
+                where: { id, companyId: user.companyId, status: existing.status },
+                data: { status: 'issued' },
+            });
+            if (claimed.count === 0) return { kind: 'conflict' };
+
+            const certificate = await tx.certificate.findUnique({ where: { id } });
+            return { kind: 'ok', certificate };
         });
 
-        res.json(updated);
+        sendCertificateTransition(res, outcome, 'issue');
     } catch (error: any) {
         res.status(500).json({ error: 'Failed to issue certificate' });
     }
@@ -549,6 +640,9 @@ export const generateCertificatePDF = async (req: AuthRequest, res: Response) =>
             },
         });
         if (!cert) return res.status(404).json({ error: 'Certificate not found' });
+        if (cert.status !== 'issued') {
+            return res.status(400).json({ error: 'Certificate must be issued before generating PDF' });
+        }
 
         // Build variables for template rendering
         const emp = cert.employee;
@@ -561,7 +655,7 @@ export const generateCertificatePDF = async (req: AuthRequest, res: Response) =>
             day: '2-digit', month: 'long', year: 'numeric',
         });
 
-        const variables: Record<string, string> = {
+        const baseVariables: Record<string, string> = {
             employee_name: recipientName,
             student_name: stu ? `${stu.firstName} ${stu.lastName}` : '',
             recipient_name: recipientName,
@@ -583,8 +677,12 @@ export const generateCertificatePDF = async (req: AuthRequest, res: Response) =>
             designation: cert.designation ?? '',
             date_of_joining: doj,
             title: cert.title,
-            ...(cert.customFields ? cert.customFields as Record<string, string> : {}),
         };
+        const customVariables = (cert.customFields && typeof cert.customFields === 'object' && !Array.isArray(cert.customFields))
+            ? cert.customFields as Record<string, string>
+            : {};
+        // customFields sirf extra keys add kar sakte hain - base values (certificate_no etc.) override nahi.
+        const variables: Record<string, string> = { ...customVariables, ...baseVariables };
 
         // Use template content or a default HTML
         let htmlContent = cert.template?.content ?? getDefaultTemplate(cert.type);
@@ -687,6 +785,9 @@ export const sendCertificateEmail = async (req: AuthRequest, res: Response) => {
             },
         });
         if (!cert) return res.status(404).json({ error: 'Certificate not found' });
+        if (cert.status !== 'issued') {
+            return res.status(400).json({ error: 'Certificate must be issued before sending email' });
+        }
         if (!cert.pdfPath) return res.status(400).json({ error: 'Generate PDF first before sending email' });
 
         const recipientEmail = cert.student?.email || cert.employee?.email;

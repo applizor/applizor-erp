@@ -3,6 +3,7 @@ import {
   createClient,
   getClients,
   getClient,
+  getClientSummary,
   updateClient,
   deleteClient,
   getClientDocuments,
@@ -29,6 +30,7 @@ router.use(requireModule('crm'));
 router.post('/', createClient);
 router.get('/', getClients);
 router.get('/:id', getClient);
+router.get('/:id/summary', getClientSummary);
 router.put('/:id', updateClient);
 router.delete('/:id', deleteClient);
 

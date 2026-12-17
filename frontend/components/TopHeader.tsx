@@ -6,7 +6,7 @@ import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import NotificationCenter from './NotificationCenter';
 import { useTheme, AppTheme } from '@/context/ThemeContext';
-import { useSocket } from '@/contexts/SocketContext';
+import { useSocket } from '@/context/SocketContext';
 import { CommandPalette } from './ui/CommandPalette';
 import { formatTime, formatDuration } from '@/lib/format';
 

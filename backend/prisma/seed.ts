@@ -446,13 +446,16 @@ async function main() {
     console.log(`✓ Seeded Posting Account Mappings for ${company.name}`);
 
     // Seed default Salary Components
-    const defaultComponents = [
-      { name: 'Basic Salary', type: 'earning', calculationType: 'percentage', defaultValue: 50 },
-      { name: 'House Rent Allowance', type: 'earning', calculationType: 'percentage', defaultValue: 20 },
-      { name: 'Special Allowance', type: 'earning', calculationType: 'percentage', defaultValue: 30 },
-      { name: 'Provident Fund Deduction', type: 'deduction', calculationType: 'percentage', defaultValue: 12 },
-      { name: 'Employee State Insurance', type: 'deduction', calculationType: 'percentage', defaultValue: 0.75 },
-      { name: 'Professional Tax', type: 'deduction', calculationType: 'flat', defaultValue: 200 },
+    // Statutory code-first mapping: PF/ESI/PT codes, Basic/HRA/Special Allowance non-statutory.
+    const defaultComponents: {
+      name: string; type: string; calculationType: string; defaultValue: number; statutoryCode: string | null;
+    }[] = [
+      { name: 'Basic Salary', type: 'earning', calculationType: 'percentage', defaultValue: 50, statutoryCode: null },
+      { name: 'House Rent Allowance', type: 'earning', calculationType: 'percentage', defaultValue: 20, statutoryCode: null },
+      { name: 'Special Allowance', type: 'earning', calculationType: 'percentage', defaultValue: 30, statutoryCode: null },
+      { name: 'Provident Fund Deduction', type: 'deduction', calculationType: 'percentage', defaultValue: 12, statutoryCode: 'pf' },
+      { name: 'Employee State Insurance', type: 'deduction', calculationType: 'percentage', defaultValue: 0.75, statutoryCode: 'esi' },
+      { name: 'Professional Tax', type: 'deduction', calculationType: 'flat', defaultValue: 200, statutoryCode: 'pt' },
     ];
 
     for (const comp of defaultComponents) {
@@ -467,9 +470,16 @@ async function main() {
             type: comp.type,
             calculationType: comp.calculationType,
             defaultValue: comp.defaultValue,
+            statutoryCode: comp.statutoryCode,
             isActive: true,
             isTaxable: comp.type === 'earning',
           }
+        });
+      } else if (!existingComp.statutoryCode && comp.statutoryCode) {
+        // Purane rows par code backfill (legacy name matching se migrate).
+        await prisma.salaryComponent.update({
+          where: { id: existingComp.id },
+          data: { statutoryCode: comp.statutoryCode },
         });
       }
     }

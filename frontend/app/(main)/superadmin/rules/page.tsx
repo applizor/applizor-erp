@@ -10,6 +10,7 @@ import { Plus, Edit2, Trash2, X, Globe, ShieldCheck } from 'lucide-react';
 import SlabBracketEditor from '@/components/ui/SlabBracketEditor';
 import AccessDenied from '@/components/AccessDenied';
 import { useSuperAdminAccess } from '@/hooks/useSuperAdminAccess';
+import { formatDate } from '@/lib/format';
 
 interface Country {
   id: string;
@@ -291,7 +292,7 @@ export default function RulesPage() {
                   <div className="flex justify-between items-center text-[10px] font-bold text-slate-500 uppercase tracking-wide py-1 border-b border-slate-50">
                     <span>Effective Period</span>
                     <span className="text-slate-800 font-black">
-                      {new Date(rule.effectiveFrom).toLocaleDateString()} {rule.effectiveTo ? `to ${new Date(rule.effectiveTo).toLocaleDateString()}` : 'onwards'}
+                      {formatDate(rule.effectiveFrom)} {rule.effectiveTo ? `to ${formatDate(rule.effectiveTo)}` : 'onwards'}
                     </span>
                   </div>
 

@@ -11,6 +11,7 @@ import { paymentsApi, Payment } from '@/lib/api/payments';
 import { useCurrency } from '@/context/CurrencyContext';
 import { invoicesApi } from '@/lib/api/invoices';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { formatDate } from '@/lib/format';
 
 export default function PaymentsPage() {
   const toast = useToast();
@@ -158,7 +159,7 @@ export default function PaymentsPage() {
                   <div className="text-right">
                     <div className="text-[8px] font-black text-slate-400 uppercase tracking-tighter">ISO Timestamp</div>
                     <div className="text-[10px] font-bold text-slate-600">
-                      {new Date(payment.paymentDate).toLocaleDateString()}
+                      {formatDate(payment.paymentDate)}
                     </div>
                   </div>
                 </div>

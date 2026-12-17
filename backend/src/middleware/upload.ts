@@ -9,3 +9,11 @@ export const upload = multer({
     }
 });
 
+// Document engine routes: ek request me ek hi file, 10MB tak.
+export const documentUpload = multer({
+    storage: storage,
+    limits: {
+        fileSize: 10 * 1024 * 1024,
+        files: 1
+    }
+});

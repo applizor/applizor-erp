@@ -10,8 +10,10 @@ import { Plus, Edit2, Trash2, DollarSign, Percent, Archive, CheckCircle, Setting
 import { payrollApi, SalaryComponent } from '@/lib/api/payroll';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import api from '@/lib/api';
+import { useCurrency } from '@/context/CurrencyContext';
 
 export default function PayrollComponentsPage() {
+    const { formatCurrency } = useCurrency();
     const toast = useToast();
     const { confirm } = useConfirm();
     const router = useRouter();
@@ -172,7 +174,7 @@ export default function PayrollComponentsPage() {
                                             </div>
                                         </td>
                                         <td className="px-5 py-4 font-black text-slate-900">
-                                            {comp.defaultValue.toLocaleString()}
+                                            {comp.defaultValue !== null && comp.defaultValue !== undefined ? formatCurrency(comp.defaultValue) : '-'}
                                             {comp.calculationType === 'percentage_basic' && '%'}
                                         </td>
                                         <td className="px-5 py-4">

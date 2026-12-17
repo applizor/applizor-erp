@@ -58,8 +58,8 @@ Services is module ke liye: `InvoiceService.generateNextNumber/createInvoice` (q
 
 ## Gotchas
 
-- ⚠️ `GET /api/contracts/:id/pdf` **bina kisi auth middleware ke** hai (file comment khud kehta hai "basic for now") — koi bhi contract PDF le sakta hai agar id pata ho. Portal `getContractById` me bhi client-ownership check nahi hai controller me.
-- **Quotation reminder casing bug**: create/update `DAILY|WEEKLY|3_DAYS` store karte hain, scheduler lowercase `'daily'|'weekly'|'3_days'` compare karta hai → pehle reminder ke baad nextDate null, series silently khatm.
+- ✅ Contract PDF auth fixed 2026-12: `GET /api/contracts/:id/pdf` ab `authenticate` ke saath hai (staff mount; pehle public tha). Portal `getContractById` ab client-ownership check karta hai (`contract.clientId !== req.clientId` → 404), sign/view par bhi.
+- ✅ Quotation reminder casing fixed 2026-12: `utils/reminder-frequency.ts` canonical lowercase (`daily|weekly|3_days`) normalize karta hai; legacy `DAILY|WEEKLY|3_DAYS` rows bhi match hote hain, invalid value 400.
 - Sales progress stub hai — CRM dashboard achievement percent published amounts (kabhi updated nahi) se banta hai. FE ka `lib/api/sales.ts` (jo `/crm/sales*` non-existent mounts call karta tha) T10 me delete ho gaya; targets page direct `/sales/targets` API use karta hai.
 - CRM dashboard FE links broken: "New Lead" → `/leads/new` (asal `/leads/create`), Contracts → `/contracts` (UI `/crm/contracts` hai), aur `contract.totalValue`/`client.companyName` galat field names padhta hai (asal `contractValue`).
 - Sidebar me Quotations item `Lead` module se gated hai, `Quotation` se nahi (galat gating).

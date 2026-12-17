@@ -4,9 +4,11 @@ import { AuthRequest } from '../middleware/auth';
 import prisma from '../prisma/client';
 import paymentService from '../services/payment.service';
 import { hashPassword } from '../utils/password';
+import { validatePasswordPolicy, ensureStrongTempPassword } from '../utils/password-policy';
 import { sendEmail } from '../services/email.service';
 import { runWithoutCompanyContext } from '../utils/context';
 import { getCompanyDefaultsForCountry } from '../services/locale.service';
+import { normalizeEnabledModules } from '../utils/module-flags';
 import { seedDefaultPostingMappings } from '../services/posting-account.service';
 import {
     getOrCreatePlatformCompany,
@@ -32,25 +34,7 @@ function periodEndFrom(start: Date, billingInterval?: string | null): Date {
 }
 
 /** Normalize plan module flags so UI keys (clients) match route gates (crm). */
-function normalizeEnabledModules(modules: unknown): Record<string, boolean> | null {
-    if (!modules || typeof modules !== 'object' || Array.isArray(modules)) {
-        if (Array.isArray(modules)) {
-            const mapped: Record<string, boolean> = {};
-            for (const key of modules as string[]) {
-                mapped[String(key).toLowerCase()] = true;
-            }
-            return Object.keys(mapped).length ? mapped : null;
-        }
-        return null;
-    }
-    const src = modules as Record<string, boolean>;
-    const out: Record<string, boolean> = { ...src };
-    if (out.clients && !out.crm) out.crm = true;
-    if (out.crm && !out.clients) out.clients = true;
-    if (out.employees && !out.hrms) out.hrms = true;
-    if (out.hrms && !out.employees) out.employees = true;
-    return out;
-}
+// Alias normalization ab shared helper me hai (PM-6 item 4) — single source.
 
 async function findSystemAdminRole() {
     // Prefer global system Admin; match case-insensitively (Admin / admin / ADMIN)
@@ -488,10 +472,14 @@ export const onboardTenant = async (req: AuthRequest, res: Response) => {
             });
         }
 
-        const passwordPlain = adminPassword && String(adminPassword).trim().length >= 6
-            ? String(adminPassword).trim()
-            : generateTempPassword(12);
-        const passwordWasGenerated = !(adminPassword && String(adminPassword).trim().length >= 6);
+        const providedAdminPassword =
+            adminPassword && String(adminPassword).trim().length > 0 ? String(adminPassword).trim() : '';
+        if (providedAdminPassword) {
+            const policyError = validatePasswordPolicy(providedAdminPassword);
+            if (policyError) return res.status(400).json({ error: policyError });
+        }
+        const passwordPlain = providedAdminPassword || ensureStrongTempPassword(generateTempPassword(12));
+        const passwordWasGenerated = !providedAdminPassword;
         const hashedPassword = await hashPassword(passwordPlain);
 
         const now = new Date();
@@ -685,10 +673,14 @@ export const provisionTenantAdmin = async (req: AuthRequest, res: Response) => {
             return res.status(500).json({ error: 'System Admin role is missing. Run database seed.' });
         }
 
-        const passwordPlain = adminPassword && String(adminPassword).trim().length >= 6
-            ? String(adminPassword).trim()
-            : generateTempPassword(12);
-        const passwordWasGenerated = !(adminPassword && String(adminPassword).trim().length >= 6);
+        const providedAdminPassword =
+            adminPassword && String(adminPassword).trim().length > 0 ? String(adminPassword).trim() : '';
+        if (providedAdminPassword) {
+            const policyError = validatePasswordPolicy(providedAdminPassword);
+            if (policyError) return res.status(400).json({ error: policyError });
+        }
+        const passwordPlain = providedAdminPassword || ensureStrongTempPassword(generateTempPassword(12));
+        const passwordWasGenerated = !providedAdminPassword;
         const hashedPassword = await hashPassword(passwordPlain);
 
         const adminUser = await prisma.user.create({

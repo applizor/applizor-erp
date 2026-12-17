@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useToast } from '@/hooks/useToast';
 import { Button } from '@/components/ui/Button';
+import { formatCurrency as formatCurrencyValue, formatDate, formatDateTime } from '@/lib/format';
 
 export default function ContractDetailsPage({ params }: { params: { id: string } }) {
     const router = useRouter();
@@ -53,7 +54,7 @@ export default function ContractDetailsPage({ params }: { params: { id: string }
                 ctx.fillText('Authorized Signatory', 20, 40);
                 ctx.font = '16px monospace';
                 ctx.fillStyle = '#333';
-                ctx.fillText(`Date: ${new Date().toLocaleDateString()}`, 20, 70);
+                ctx.fillText(`Date: ${formatDate(new Date())}`, 20, 70);
             }
             const signature = canvas.toDataURL(); // Base64
 
@@ -105,10 +106,10 @@ export default function ContractDetailsPage({ params }: { params: { id: string }
     if (!contract) return <div>Contract not found</div>;
 
     const stats = [
-        { label: 'Contract Value', value: `${contract.currency || 'INR'} ${contract.contractValue?.toLocaleString() || '0'}`, icon: FileText, color: 'text-emerald-600', bg: 'bg-emerald-50' },
+        { label: 'Contract Value', value: formatCurrencyValue(contract.contractValue, contract.currency || 'INR'), icon: FileText, color: 'text-emerald-600', bg: 'bg-emerald-50' },
         { label: 'Total Views', value: contract.viewCount || 0, icon: Eye, color: 'text-blue-600', bg: 'bg-blue-50' },
         { label: 'Email Opens', value: contract.emailOpens || 0, icon: Mail, color: 'text-violet-600', bg: 'bg-violet-50' },
-        { label: 'Last Viewed', value: contract.lastViewedAt ? new Date(contract.lastViewedAt).toLocaleDateString() : 'Never', icon: Calendar, color: 'text-amber-600', bg: 'bg-amber-50' },
+        { label: 'Last Viewed', value: contract.lastViewedAt ? formatDate(contract.lastViewedAt) : 'Never', icon: Calendar, color: 'text-amber-600', bg: 'bg-amber-50' },
     ];
 
     return (
@@ -269,7 +270,7 @@ export default function ContractDetailsPage({ params }: { params: { id: string }
                                         </div>
                                         <div className="text-xs space-y-1 text-slate-600">
                                             <p className="font-bold text-emerald-700 flex items-center gap-1.5"><CheckCircle size={12} /> Signed by Authorized Representative</p>
-                                            <p>Date: {new Date(contract.companySignedAt).toLocaleString()}</p>
+                                            <p>Date: {formatDateTime(contract.companySignedAt)}</p>
                                         </div>
                                     </>
                                 ) : (
@@ -289,7 +290,7 @@ export default function ContractDetailsPage({ params }: { params: { id: string }
                                         </div>
                                         <div className="text-xs space-y-1 text-slate-600">
                                             <p className="font-bold text-emerald-700 flex items-center gap-1.5"><CheckCircle size={12} /> Signed by {contract.signerName}</p>
-                                            <p>Date: {new Date(contract.signedAt).toLocaleString()}</p>
+                                            <p>Date: {formatDateTime(contract.signedAt)}</p>
                                             <p className="font-mono text-[10px] text-slate-400">IP: {contract.signerIp}</p>
                                         </div>
                                     </>
@@ -349,7 +350,7 @@ export default function ContractDetailsPage({ params }: { params: { id: string }
                                                 <div className="w-[calc(100%-4rem)] md:w-[calc(50%-2.5rem)] bg-white p-4 rounded-lg border border-slate-100 shadow-sm hover:shadow-md transition-shadow">
                                                     <div className="flex items-center justify-between space-x-2 is-active mb-1">
                                                         <div className="font-bold text-slate-900 text-sm">{activity.type.replace(/_/g, ' ')}</div>
-                                                        <time className="font-mono text-[10px] text-slate-400">{new Date(activity.createdAt).toLocaleString()}</time>
+                                                        <time className="font-mono text-[10px] text-slate-400">{formatDateTime(activity.createdAt)}</time>
                                                     </div>
                                                     <div className="text-slate-500 text-xs leading-relaxed">
                                                         {activity.type === 'VIEWED' && 'Client viewed the contract details page.'}

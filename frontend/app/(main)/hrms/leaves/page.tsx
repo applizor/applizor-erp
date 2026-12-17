@@ -11,6 +11,7 @@ import { PermissionGuard } from '@/components/PermissionGuard';
 import { Button } from '@/components/ui/Button';
 import { TableRowSkeleton } from '@/components/ui/Skeleton';
 import PageHeader from '@/components/ui/PageHeader';
+import { formatDate } from '@/lib/format';
 
 interface LeaveRequest {
     id: string;
@@ -281,9 +282,9 @@ export default function MyLeavesPage() {
                                         </td>
                                         <td className="px-4 py-3">
                                             <div className="text-[10px] font-bold text-gray-600 whitespace-nowrap">
-                                                {new Date(leave.startDate).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}
+                                                {formatDate(leave.startDate, { month: 'short', day: 'numeric', year: 'numeric' })}
                                                 <span className="mx-1 text-gray-300">→</span>
-                                                {new Date(leave.endDate).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}
+                                                {formatDate(leave.endDate, { month: 'short', day: 'numeric', year: 'numeric' })}
                                             </div>
                                         </td>
                                         <td className="px-4 py-3">

@@ -8,6 +8,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { Button } from '@/components/ui/Button';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Plus, Edit2, Trash2, CheckCircle, XCircle } from 'lucide-react';
+import { currencyLabel } from '@/lib/format';
 
 export default function SubscriptionPlansPage() {
     const [plans, setPlans] = useState<any[]>([]);
@@ -220,7 +221,7 @@ export default function SubscriptionPlansPage() {
                                         value={currency}
                                         onChange={setCurrency}
                                         options={[
-                                            { label: 'INR (₹)', value: 'INR' },
+                                            { label: currencyLabel('INR'), value: 'INR' },
                                             { label: 'USD ($)', value: 'USD' }
                                         ]}
                                     />

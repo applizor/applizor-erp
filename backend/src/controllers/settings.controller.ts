@@ -9,6 +9,7 @@ import { sendEmailDirect, resolveEmailConfig } from '../services/email.service';
 import { getPlanFeatures as fetchPlanFeatures } from '../middleware/enforcePlanLimit';
 import { signOAuthState, verifyOAuthState } from '../utils/oauth-state';
 import { decryptPII, encryptPII } from '../utils/crypto.util';
+import { invalidate } from '../utils/config-cache';
 
 // =====================
 // Tax Rates
@@ -180,21 +181,32 @@ const maskSecrets = (obj: Record<string, any>): Record<string, any> => {
     return out;
 };
 
-/** Merge new config with existing, preserving masked secrets */
+const isPlainObject = (value: any): value is Record<string, any> =>
+    !!value && typeof value === 'object' && !Array.isArray(value);
+
+// Prototype pollution guard: ye keys kabhi merge nahi hoti (incoming JSON se aa sakti hain).
+const FORBIDDEN_MERGE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+/**
+ * Deep-merge incoming config over existing: omitted departments/fields preserve
+ * rehte hain (poora replace nahi hota). Masked secrets existing value rakhte hain.
+ */
 const mergeWithExisting = (incoming: Record<string, any>, existing: Record<string, any>): Record<string, any> => {
     const out: Record<string, any> = {};
-    for (const [key, val] of Object.entries(incoming)) {
-        if (key === 'departments' && val && typeof val === 'object') {
-            out[key] = {};
-            const existDepts = (existing?.departments || {}) as Record<string, any>;
-            for (const [dept, deptConfig] of Object.entries(val as Record<string, any>)) {
-                out[key][dept] = mergeWithExisting(deptConfig, existDepts[dept] || {});
-            }
-        } else if (key === 'default' && val && typeof val === 'object') {
-            out[key] = mergeWithExisting(val, existing?.default || {});
-        } else if (SECRET_FIELDS.includes(key) && val === MASK) {
+
+    // Existing pehle (deep copy) taaki omitted keys bachi rahein.
+    for (const [key, val] of Object.entries(existing || {})) {
+        if (FORBIDDEN_MERGE_KEYS.has(key)) continue;
+        out[key] = isPlainObject(val) ? mergeWithExisting(val, {}) : val;
+    }
+
+    for (const [key, val] of Object.entries(incoming || {})) {
+        if (FORBIDDEN_MERGE_KEYS.has(key)) continue;
+        if (SECRET_FIELDS.includes(key) && val === MASK) {
             // Keep the existing secret — user didn't change it
-            out[key] = existing[key] || '';
+            out[key] = existing?.[key] ?? out[key] ?? '';
+        } else if (isPlainObject(val)) {
+            out[key] = mergeWithExisting(val, isPlainObject(existing?.[key]) ? existing[key] : {});
         } else {
             out[key] = val;
         }
@@ -282,6 +294,8 @@ export const saveEmailConfig = async (req: AuthRequest, res: Response) => {
             where: { id: companyId },
             data: { emailConfig: merged }
         });
+
+        invalidate('email-config:');
 
         res.json({ success: true });
     } catch (error) {
@@ -568,6 +582,8 @@ export const saveStorageConfig = async (req: AuthRequest, res: Response) => {
                 }
             }
         });
+
+        invalidate('s3-config:');
 
         res.json({ success: true });
     } catch (error) {

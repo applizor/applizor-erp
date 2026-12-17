@@ -10,10 +10,11 @@ import { EditProjectModal } from '@/components/projects/EditProjectModal';
 import {
     LayoutDashboard, CheckSquare, Flag, FileText,
     DollarSign, BookOpen, Settings, ChevronLeft,
-    Calendar, Users, Building2, Pencil, MapPin, Zap, Clock
+    Calendar, Users, Building2, Pencil, MapPin, Zap, Clock, Code2
 } from 'lucide-react';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { ScrollArea } from '@/components/ui/ScrollArea';
+import { formatDate } from '@/lib/format';
 
 export default function ProjectLayout({
     children,
@@ -58,6 +59,7 @@ export default function ProjectLayout({
         { id: '/wiki', label: 'Wiki', icon: BookOpen, permission: 'tasks', action: 'view' },
         { id: '/financials', label: 'Financials', icon: DollarSign, permission: 'financials', action: 'view' },
         { id: '/timesheets', label: 'Timesheets', icon: Clock, permission: 'tasks', action: 'view' },
+        { id: '/api', label: 'API', icon: Code2, permission: 'tasks', action: 'view' },
         { id: '/automation', label: 'Automation', icon: Zap, permission: 'settings', action: 'edit' },
         { id: '/settings', label: 'Settings', icon: Settings, permission: 'settings', action: 'view' },
     ];
@@ -128,9 +130,9 @@ export default function ProjectLayout({
                             <div className="flex items-center gap-1.5">
                                 <Calendar size={12} className="text-gray-400" />
                                 <span>
-                                    {project.startDate ? new Date(project.startDate).toLocaleDateString() : 'TBD'}
+                                    {project.startDate ? formatDate(project.startDate) : 'TBD'}
                                     {' - '}
-                                    {project.endDate ? new Date(project.endDate).toLocaleDateString() : 'TBD'}
+                                    {project.endDate ? formatDate(project.endDate) : 'TBD'}
                                 </span>
                             </div>
                         </div>

@@ -16,12 +16,15 @@ import {
     OfferLetter
 } from '@/lib/api/recruitment';
 import { employeesApi } from '@/lib/api/hrms';
-import ScheduleInterviewModal from '@/components/hrms/recruitment/ScheduleInterviewModal';
+import ScheduleInterviewModal from '@/components/recruitment/ScheduleInterviewModal';
 import OfferLetterModal from '@/components/hrms/recruitment/OfferLetterModal';
 import OnboardEmployeeModal from '@/components/hrms/recruitment/OnboardEmployeeModal';
 import { ArrowLeft, Mail, Phone, Calendar, Clock, User, CheckCircle, XCircle, FileText, ChevronRight, Briefcase, DollarSign, Award, Activity } from 'lucide-react';
+import { formatDate, formatDateTime } from '@/lib/format';
+import { useCurrency } from '@/context/CurrencyContext';
 
 export default function CandidateDetailsPage({ params }: { params: { id: string } }) {
+    const { formatCurrency } = useCurrency();
     const toast = useToast();
     const router = useRouter();
     const { confirm } = useConfirm();
@@ -103,11 +106,6 @@ export default function CandidateDetailsPage({ params }: { params: { id: string 
         } finally {
             setSaving(false);
         }
-    };
-
-    const handleScheduleInterview = async (data: any) => {
-        await interviewsApi.schedule({ ...data, candidateId: params.id });
-        loadData();
     };
 
     const handleGenerateOffer = async (data: any) => {
@@ -227,7 +225,7 @@ export default function CandidateDetailsPage({ params }: { params: { id: string 
                                     <FileText size={14} className="text-primary-600" /> Application Dossier
                                 </h3>
                                 <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">
-                                    Submitted: {new Date(candidate.createdAt).toLocaleDateString()}
+                                    Submitted: {formatDate(candidate.createdAt)}
                                 </p>
                             </div>
                             <span className={`ent-badge ${candidate.status === 'hired' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' :
@@ -304,7 +302,7 @@ export default function CandidateDetailsPage({ params }: { params: { id: string 
                                                             {interview.type} Protocol
                                                         </div>
                                                         <div className="text-[9px] font-bold text-gray-400 uppercase tracking-widest flex items-center gap-2">
-                                                            {new Date(interview.scheduledAt).toLocaleString()} • {interview.interviewer}
+                                                            {formatDateTime(interview.scheduledAt)} • {interview.interviewer}
                                                         </div>
                                                     </div>
                                                 </div>
@@ -377,7 +375,7 @@ export default function CandidateDetailsPage({ params }: { params: { id: string 
                                                 <div>
                                                     <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1">Proposed CTC</span>
                                                     <div className="text-xl font-black text-gray-900 tracking-tight">
-                                                        ₹ {offer.salary.toLocaleString()}
+                                                        {formatCurrency(offer.salary)}
                                                     </div>
                                                 </div>
                                                 <div>
@@ -386,7 +384,7 @@ export default function CandidateDetailsPage({ params }: { params: { id: string 
                                                 </div>
                                                 <div>
                                                     <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1">Effective Date</span>
-                                                    <div className="text-[11px] font-bold text-gray-700 uppercase">{new Date(offer.startDate).toLocaleDateString()}</div>
+                                                    <div className="text-[11px] font-bold text-gray-700 uppercase">{formatDate(offer.startDate)}</div>
                                                 </div>
                                             </div>
                                         </div>
@@ -487,7 +485,12 @@ export default function CandidateDetailsPage({ params }: { params: { id: string 
             <ScheduleInterviewModal
                 isOpen={isInterviewModalOpen}
                 onClose={() => setIsInterviewModalOpen(false)}
-                onSubmit={handleScheduleInterview}
+                candidateId={params.id}
+                candidateName={candidate ? `${candidate.firstName} ${candidate.lastName}` : ''}
+                onSuccess={() => {
+                    setIsInterviewModalOpen(false);
+                    loadData();
+                }}
             />
 
             <OfferLetterModal

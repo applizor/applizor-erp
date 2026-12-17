@@ -17,9 +17,10 @@ import {
 } from 'lucide-react';
 import {
     TaskFilterBar, DEFAULT_TASK_FILTERS, buildTaskDateQueryParams,
-    type TaskBoardFilters,
+    type TaskBoardFilters, type TaskDatePreset,
 } from '@/components/tasks/TaskFilterBar';
 import { TaskExportButton } from '@/components/tasks/TaskExportButton';
+import { SavedViewsMenu } from '@/components/tasks/SavedViewsMenu';
 import {
     KanbanTaskCard, KanbanColumnEmpty, columnDroppableClass,
     createKanbanTaskCloneRenderer, KanbanCountBadge,
@@ -32,7 +33,8 @@ import PageHeader from '@/components/ui/PageHeader';
 import Portal from '@/components/ui/Portal';
 import { StrictModeDroppable } from '@/components/ui/StrictModeDroppable';
 import { CustomSelect } from '@/components/ui/CustomSelect';
-import { useSocket } from '@/contexts/SocketContext';
+import { useSocket } from '@/context/SocketContext';
+import { useTheme } from '@/context/ThemeContext';
 import { usePermission } from '@/hooks/usePermission';
 import { useProjectPermissions } from '@/hooks/useProjectPermissions';
 import { useToast } from '@/hooks/useToast';
@@ -113,6 +115,20 @@ const PRIORITY_OPTIONS = [
 
 const PAGE_SIZE = 50;
 
+const TASK_DATE_PRESETS: TaskDatePreset[] = [
+    'all', 'updated_today', 'updated_7d', 'updated_30d', 'due_overdue', 'due_7d', 'custom',
+];
+
+/** Narrow an unknown saved-view value to a valid date preset. */
+function isTaskDatePreset(value: string): value is TaskDatePreset {
+    return (TASK_DATE_PRESETS as string[]).includes(value);
+}
+
+/** Read a stored saved-view value as a string, falling back when absent/odd. */
+function savedViewString(value: unknown, fallback: string): string {
+    return typeof value === 'string' ? value : fallback;
+}
+
 type PaginationMap = Record<string, { page: number; hasMore: boolean; loading: boolean }>;
 
 function initialPagination(ids: readonly string[]): PaginationMap {
@@ -190,8 +206,10 @@ function LoadMoreTrigger({ colId, loadMore, pagination }: {
 }
 
 function TaskCardSkeleton() {
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
     return (
-        <div className="bg-white p-4 rounded-lg border border-slate-200 shadow-sm" aria-hidden="true">
+        <div className={`bg-white p-4 rounded-lg border border-slate-200 shadow-sm${isGlass ? ' glass-card' : ''}`} aria-hidden="true">
             <div className="flex justify-between items-start mb-3">
                 <div className="h-4 w-16 shimmer rounded" />
                 <div className="h-4 w-4 shimmer rounded" />
@@ -225,6 +243,8 @@ function ListSkeletonRows({ rows = 6 }: { rows?: number }) {
 // ---------------------------------------------------------------------------
 
 export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
     const isProjectScope = Boolean(projectId);
     const router = useRouter();
     const pathname = usePathname();
@@ -255,6 +275,64 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
     const [sprints, setSprints] = useState<any[]>([]);
     const [selectedSprintId, setSelectedSprintId] = useState<string>('all');
     const [filters, setFilters] = useState<TaskBoardFilters>({ ...DEFAULT_TASK_FILTERS });
+
+    // --- Saved views -------------------------------------------------------
+    // `?view=<id>` (board mode) holds the applied saved view; `view=list` stays
+    // reserved for the board/list switch.
+    const activeSavedViewId = useMemo(() => {
+        const raw = searchParams.get('view');
+        return raw && raw !== 'list' ? raw : null;
+    }, [searchParams]);
+
+    // Snapshot persisted with a saved view: filter bar state + board scope.
+    const savedViewFilters = useMemo<Record<string, unknown>>(() => ({
+        search: filters.search,
+        // Board columns are statuses, so there is no separate status filter;
+        // `all` keeps the payload shape stable for other task surfaces.
+        status: 'all',
+        priority: filters.priority,
+        type: filters.type,
+        assigneeId: filters.assigneeId,
+        sprintId: selectedSprintId,
+        projectId: projectId || selectedProjectId,
+        dateRange: { preset: filters.datePreset, from: filters.dateFrom, to: filters.dateTo },
+    }), [filters, selectedSprintId, projectId, selectedProjectId]);
+
+    const hasActiveFilters = useMemo(
+        () => filters.assigneeId !== 'all' || filters.type !== 'all' || filters.priority !== 'all'
+            || filters.search !== '' || filters.datePreset !== 'all' || !!filters.dateFrom || !!filters.dateTo
+            || selectedSprintId !== 'all' || (!projectId && selectedProjectId !== 'all'),
+        [filters, selectedSprintId, projectId, selectedProjectId]
+    );
+
+    // Re-apply a stored filter set through the same state setters as the UI.
+    const applySavedViewFilters = useCallback((raw: Record<string, unknown>) => {
+        const range = raw.dateRange && typeof raw.dateRange === 'object' && !Array.isArray(raw.dateRange)
+            ? raw.dateRange as Record<string, unknown>
+            : null;
+        const preset = range ? savedViewString(range.preset, 'all') : savedViewString(raw.dateRange, 'all');
+        setFilters({
+            search: savedViewString(raw.search, ''),
+            priority: savedViewString(raw.priority, 'all'),
+            type: savedViewString(raw.type, 'all'),
+            assigneeId: savedViewString(raw.assigneeId, 'all'),
+            datePreset: isTaskDatePreset(preset) ? preset : 'all',
+            dateFrom: range ? savedViewString(range.from, '') : '',
+            dateTo: range ? savedViewString(range.to, '') : '',
+        });
+        if (!projectId) setSelectedProjectId(savedViewString(raw.projectId, 'all'));
+        setSelectedSprintId(savedViewString(raw.sprintId, 'all'));
+    }, [projectId]);
+
+    const handleApplySavedView = useCallback((viewFilters: Record<string, unknown>, viewId: string) => {
+        applySavedViewFilters(viewFilters);
+        // In list mode `view` already means the board/list switch, so the id
+        // is only persisted in the URL while the board is showing.
+        if (view !== 'board') return;
+        const params = new URLSearchParams(searchParams.toString());
+        params.set('view', viewId);
+        router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+    }, [applySavedViewFilters, view, searchParams, router, pathname]);
 
     // --- Board state -------------------------------------------------------
     const [columns, setColumns] = useState<Record<string, BoardTask[]>>({
@@ -996,7 +1074,8 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
     const boardContextProjectId = projectId || (selectedProjectId !== 'all' ? selectedProjectId : '');
     const exportMembers = projectId ? (project?.members || []) : projectMembers;
 
-    const scheduledRefreshRef = useRef<ReturnType<typeof setTimeout> | null>(null);    const scheduleRefresh = useCallback(() => {
+    const scheduledRefreshRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const scheduleRefresh = useCallback(() => {
         if (scheduledRefreshRef.current) clearTimeout(scheduledRefreshRef.current);
         scheduledRefreshRef.current = setTimeout(() => {
             scheduledRefreshRef.current = null;
@@ -1060,12 +1139,12 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                 </div>
 
                 <div className="flex items-center gap-2 w-full md:w-auto justify-end flex-wrap">
-                    <div role="group" aria-label="Task view" className="inline-flex items-center bg-slate-100 rounded-md p-0.5">
+                    <div role="group" aria-label="Task view" className={`inline-flex items-center rounded-md p-0.5 ${isGlass ? 'glass-panel' : 'bg-slate-100'}`}>
                         <button
                             type="button"
                             onClick={() => setView('board')}
                             aria-pressed={view === 'board'}
-                            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded text-[10px] font-black uppercase tracking-wider transition-colors ${view === 'board' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+                            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded text-[10px] font-black uppercase tracking-wider transition-colors ${view === 'board' ? (isGlass ? 'glass-card text-[color:var(--glass-text)]' : 'bg-white text-slate-900 shadow-sm') : (isGlass ? 'text-[color:var(--glass-text-muted)] hover:text-[color:var(--glass-text)]' : 'text-slate-500 hover:text-slate-800')}`}
                         >
                             <LayoutGrid size={13} aria-hidden="true" /> Board
                         </button>
@@ -1073,7 +1152,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                             type="button"
                             onClick={() => setView('list')}
                             aria-pressed={view === 'list'}
-                            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded text-[10px] font-black uppercase tracking-wider transition-colors ${view === 'list' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+                            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded text-[10px] font-black uppercase tracking-wider transition-colors ${view === 'list' ? (isGlass ? 'glass-card text-[color:var(--glass-text)]' : 'bg-white text-slate-900 shadow-sm') : (isGlass ? 'text-[color:var(--glass-text-muted)] hover:text-[color:var(--glass-text)]' : 'text-slate-500 hover:text-slate-800')}`}
                         >
                             <ListIcon size={13} aria-hidden="true" /> List
                         </button>
@@ -1104,6 +1183,14 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                 members={members}
                 onFilterChange={(key, val) => setFilters((prev) => ({ ...prev, [key]: val }))}
                 onClearFilters={() => setFilters({ ...DEFAULT_TASK_FILTERS })}
+                actions={(
+                    <SavedViewsMenu
+                        filters={savedViewFilters}
+                        canSave={hasActiveFilters}
+                        onApply={handleApplySavedView}
+                        activeViewId={activeSavedViewId}
+                    />
+                )}
             />
 
             {/* Bulk actions bar */}
@@ -1111,7 +1198,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                 <div
                     role="region"
                     aria-label="Bulk actions"
-                    className="fixed bottom-6 right-6 z-50 bg-white border border-slate-200 shadow-xl rounded-lg px-4 py-3 flex items-center gap-2 animate-in slide-in-from-bottom-4 flex-wrap max-w-[calc(100vw-3rem)]"
+                    className={`fixed bottom-6 right-6 z-50 bg-white border border-slate-200 shadow-xl rounded-lg px-4 py-3 flex items-center gap-2 animate-in slide-in-from-bottom-4 flex-wrap max-w-[calc(100vw-3rem)]${isGlass ? ' glass-card' : ''}`}
                 >
                     <span className="text-xs font-bold text-slate-700 mr-1">{selectedTaskIds.length} selected</span>
                     <button type="button" onClick={() => setBulkDialog('status')} className="btn-primary text-[10px]">Status</button>
@@ -1268,7 +1355,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                     aria-label="Loading workflow statuses"
                 >
                     {LEGACY_COLUMN_IDS.map((id) => (
-                        <div key={id} className="kanban-column flex-shrink-0 w-80 flex flex-col gap-3 rounded-xl bg-slate-50/50 border border-slate-200/60 p-4">
+                        <div key={id} className={`kanban-column flex-shrink-0 w-80 flex flex-col gap-3 rounded-xl bg-slate-50/50 border border-slate-200/60 p-4${isGlass ? ' glass-panel' : ''}`}>
                             <div className="h-4 w-24 shimmer rounded" aria-hidden="true" />
                             <TaskCardSkeleton />
                             <TaskCardSkeleton />
@@ -1296,10 +1383,10 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                                 <section
                                     key={colId}
                                     aria-label={colDef.title}
-                                    className="kanban-column flex-shrink-0 w-80 flex flex-col h-full rounded-xl bg-slate-50/50 border border-slate-200/60"
+                                    className={`kanban-column flex-shrink-0 w-80 flex flex-col h-full rounded-xl bg-slate-50/50 border border-slate-200/60${isGlass ? ' glass-panel' : ''}`}
                                 >
                                     <div
-                                        className={`p-4 border-b ${borderClass} flex justify-between items-center bg-white/50 backdrop-blur-sm rounded-t-xl`}
+                                        className={`p-4 border-b ${borderClass} flex justify-between items-center rounded-t-xl ${isGlass ? 'bg-transparent' : 'bg-white/50 backdrop-blur-sm'}`}
                                         style={colDef.color ? { borderBottomColor: colDef.color } : undefined}
                                     >
                                         <div className="flex items-center gap-2 min-w-0">
@@ -1499,7 +1586,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                         </table>
                     </div>
 
-                    <footer className="flex items-center justify-between gap-3 px-4 py-3 border-t border-slate-100 bg-white">
+                    <footer className={`flex items-center justify-between gap-3 px-4 py-3 border-t border-slate-100${isGlass ? ' glass-panel' : ' bg-white'}`}>
                         <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest" aria-live="polite">
                             Page {listPagination.page} of {listPagination.totalPages} · {listPagination.totalTasks} tasks
                         </span>
@@ -1561,7 +1648,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                 <Portal>
                     <div
                         role="menu"
-                        className="fixed z-[9999] bg-white rounded-md shadow-2xl border border-slate-100 w-40 overflow-hidden animate-in fade-in zoom-in duration-75"
+                        className={`fixed z-[9999] rounded-md shadow-2xl w-40 overflow-hidden animate-in fade-in zoom-in duration-75 ${isGlass ? 'glass-overlay' : 'bg-white border border-slate-100'}`}
                         style={{ top: menuPosition.top, left: menuPosition.left }}
                         onClick={(e) => e.stopPropagation()}
                     >

@@ -12,6 +12,7 @@ import Link from 'next/link';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 
 import dynamic from 'next/dynamic';
+import { currencyLabel, formatDate } from '@/lib/format';
 
 // Heavy component — lazy-loaded client-side (bundle + first paint).
 const PagedRichTextEditor = dynamic(() => import('@/components/ui/PagedRichTextEditor'), {
@@ -120,7 +121,7 @@ export default function EditContractPage({ params }: { params: { id: string } })
 
     const processVariables = (text: string, clientData?: any) => {
         let processed = text;
-        const now = new Date().toLocaleDateString();
+        const now = formatDate(new Date());
 
         processed = processed.replace(/\[CURRENT_DATE\]/g, now);
         processed = processed.replace(/\[MY_COMPANY_NAME\]/g, companyData?.name || 'Applizor Softech');
@@ -179,7 +180,7 @@ export default function EditContractPage({ params }: { params: { id: string } })
             '\\[CURRENCY\\]': currency || 'INR',
             '\\[VALID_FROM\\]': validFrom || '',
             '\\[VALID_UNTIL\\]': validUntil || '',
-            '\\[CURRENT_DATE\\]': new Date().toLocaleDateString(),
+            '\\[CURRENT_DATE\\]': formatDate(new Date()),
         };
 
         Object.entries(contractReplacements).forEach(([key, value]) => {
@@ -475,7 +476,7 @@ export default function EditContractPage({ params }: { params: { id: string } })
                                 onChange={(e) => setCurrency(e.target.value)}
                                 className="ent-input"
                             >
-                                <option value="INR">INR (₹)</option>
+                                <option value="INR">{currencyLabel('INR')}</option>
                                 <option value="USD">USD ($)</option>
                                 <option value="EUR">EUR (€)</option>
                                 <option value="GBP">GBP (£)</option>

@@ -14,17 +14,23 @@ import { CustomSelect } from '@/components/ui/CustomSelect';
 
 export default function LeaveTypesPage() {
     const { can, user } = usePermission();
+
+    // Page Level Security (guard wrapper: inner component keeps hooks unconditional)
+    if (user && !can('LeaveType', 'read')) {
+        return <AccessDenied />;
+    }
+
+    return <LeaveTypesContent />;
+}
+
+function LeaveTypesContent() {
     const toast = useToast();
     const [types, setTypes] = useState<LeaveType[]>([]);
     const [loading, setLoading] = useState(true);
     const [showForm, setShowForm] = useState(false);
     const [editingType, setEditingType] = useState<LeaveType | null>(null);
     const [saving, setSaving] = useState(false);
-
-    // Page Level Security
-    if (user && !can('LeaveType', 'read')) {
-        return <AccessDenied />;
-    }
+    const { confirm } = useConfirm();
 
     // Form Data
     const [formData, setFormData] = useState<Partial<LeaveType> & {
@@ -156,8 +162,6 @@ export default function LeaveTypesPage() {
             setSaving(false);
         }
     };
-
-    const { confirm } = useConfirm();
 
     const handleDelete = async (id: string) => {
         if (!await confirm({ message: 'Are you sure?', type: 'danger' })) return;

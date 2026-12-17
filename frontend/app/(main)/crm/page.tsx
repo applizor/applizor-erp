@@ -15,7 +15,7 @@ import {
     Briefcase
 } from 'lucide-react';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { useCurrency } from '@/hooks/useCurrency';
+import { formatCurrency } from '@/lib/format';
 
 export default function CRMDashboard() {
     const [stats, setStats] = useState<any>({
@@ -26,7 +26,6 @@ export default function CRMDashboard() {
     const [recentLeads, setRecentLeads] = useState([]);
     const [recentContracts, setRecentContracts] = useState([]);
     const [loading, setLoading] = useState(true);
-    const { formatCurrency } = useCurrency();
 
     useEffect(() => {
         fetchDashboardData();
@@ -222,7 +221,7 @@ export default function CRMDashboard() {
                                         <p className="text-[9px] text-gray-500 uppercase font-bold">{contract.client?.companyName || 'Client'}</p>
                                     </div>
                                     <div className="text-right">
-                                        <p className="text-xs font-black text-gray-900">{formatCurrency(contract.totalValue, contract.currency)}</p>
+                                        <p className="text-xs font-black text-gray-900">{formatCurrency(contract.totalValue, contract.currency || 'INR')}</p>
                                         <p className="text-[9px] text-gray-400 uppercase font-bold">Value</p>
                                     </div>
                                 </div>

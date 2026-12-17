@@ -8,22 +8,16 @@ import { useCurrency } from '@/context/CurrencyContext';
 import { startOfMonth } from 'date-fns/startOfMonth';
 import { endOfMonth } from 'date-fns/endOfMonth';
 import { format } from 'date-fns/format';
-import {
-    BarChart,
-    Bar,
-    XAxis,
-    YAxis,
-    CartesianGrid,
-    Tooltip,
-    ResponsiveContainer,
-    Cell,
-    PieChart,
-    Pie
-} from 'recharts';
+import dynamic from 'next/dynamic';
+
+const ProfitLossChart = dynamic(() => import('./ProfitLossChart'), {
+    ssr: false,
+    loading: () => <div className="h-full w-full animate-pulse rounded-md bg-slate-100/70" aria-hidden="true" />,
+});
 
 export default function ProfitLossPage() {
     const toast = useToast();
-    const { formatCurrency } = useCurrency();
+    const { formatCurrency, currency } = useCurrency();
     const [data, setData] = useState<{
         revenue: LedgerAccount[];
         costOfGoodsSold: LedgerAccount[];
@@ -326,29 +320,14 @@ export default function ProfitLossPage() {
                     <div className="ent-card p-5">
                         <h3 className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-6">Analytics Overview</h3>
                         <div className="h-64">
-                            <ResponsiveContainer width="100%" height="100%">
-                                <BarChart
-                                    data={[
-                                        { name: 'Revenue', value: totalIncome },
-                                        { name: 'Expenses', value: totalOperatingExpenses + totalCOGS },
-                                        { name: 'Profit', value: netIncome },
-                                    ]}
-                                    margin={{ top: 20, right: 30, left: 20, bottom: 5 }}
-                                >
-                                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                                    <XAxis dataKey="name" axisLine={false} tickLine={false} fontSize={10} fontWeight="bold" />
-                                    <YAxis hide />
-                                    <Tooltip
-                                        contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
-                                        formatter={(val: any) => [formatCurrency(Number(val)), '']}
-                                    />
-                                    <Bar dataKey="value" radius={[4, 4, 0, 0]} barSize={40}>
-                                        <Cell fill="#10b981" />
-                                        <Cell fill="#ef4444" />
-                                        <Cell fill="#001C30" />
-                                    </Bar>
-                                </BarChart>
-                            </ResponsiveContainer>
+                            <ProfitLossChart
+                                data={[
+                                    { name: 'Revenue', value: totalIncome },
+                                    { name: 'Expenses', value: totalOperatingExpenses + totalCOGS },
+                                    { name: 'Profit', value: netIncome },
+                                ]}
+                                currency={currency}
+                            />
                         </div>
                     </div>
 

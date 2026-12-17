@@ -22,6 +22,7 @@ router.get('/kanban', authenticate, kanbanController.getKanbanBoard);
 router.put('/candidates/:candidateId/stage', authenticate, kanbanController.updateCandidateStage);
 
 // Candidate Routes
+router.get('/public/captcha', publicCandidateLimiter, candidateController.getPublicCaptcha);
 router.post('/candidates', authenticate, candidateController.createCandidate);
 router.post('/public/candidates', publicCandidateLimiter, candidateController.createPublicCandidate);
 router.get('/candidates', authenticate, candidateController.getCandidates);

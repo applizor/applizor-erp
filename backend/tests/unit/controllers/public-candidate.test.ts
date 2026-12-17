@@ -1,6 +1,6 @@
 import express from 'express';
 import request from 'supertest';
-import { createPublicCandidate } from '@/controllers/candidate.controller';
+import { createPublicCandidate, issueCaptchaChallenge } from '@/controllers/candidate.controller';
 import { publicCandidateLimiter } from '@/middleware/rateLimiter';
 
 // B1a-5: public candidate endpoint — company jobOpening se derive, dedupe, strict limiter.
@@ -30,7 +30,20 @@ const mockRes = () => {
     res.json = jest.fn().mockReturnValue(res);
     return res;
 };
-const caller = (body: any) => ({ body, headers: {} } as any);
+const caller = (body: any) => {
+    // PM-5b: public apply ab captcha + honeypot demand karta hai.
+    const { question, token } = issueCaptchaChallenge();
+    const match = question.match(/(\d+)\s*\+\s*(\d+)/)!;
+    return {
+        body: {
+            ...body,
+            website: '',
+            captchaChallenge: token,
+            captchaAnswer: Number(match[1]) + Number(match[2]),
+        },
+        headers: {},
+    } as any;
+};
 
 beforeEach(() => {
     (prisma.jobOpening.findFirst as jest.Mock).mockImplementation(async ({ where }: any) =>

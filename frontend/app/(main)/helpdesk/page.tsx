@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
 import { Textarea } from '@/components/ui/Textarea';
 import Link from 'next/link';
+import { formatDate } from '@/lib/format';
 
 export default function HelpdeskPage() {
     const toast = useToast();
@@ -155,7 +156,7 @@ export default function HelpdeskPage() {
                                                 </div>
                                                 <div className="flex flex-col">
                                                     <span className="text-[9px] font-bold text-gray-900 uppercase">{ticket.creator?.firstName}</span>
-                                                    <span className="text-[9px] text-gray-400 font-mono">{new Date(ticket.createdAt).toLocaleDateString()}</span>
+                                                    <span className="text-[9px] text-gray-400 font-mono">{formatDate(ticket.createdAt)}</span>
                                                 </div>
                                             </div>
 

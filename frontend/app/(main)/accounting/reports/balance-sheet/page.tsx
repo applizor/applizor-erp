@@ -5,20 +5,17 @@ import { accountingApi, LedgerAccount, downloadCsv } from '@/lib/api/accounting'
 import { Building2, Download, ShieldCheck, Wallet, Landmark, RefreshCw, PieChart as PieChartIcon, FileSpreadsheet } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
 import { useCurrency } from '@/context/CurrencyContext';
-import {
-    PieChart,
-    Pie,
-    Cell,
-    ResponsiveContainer,
-    Tooltip,
-    Legend
-} from 'recharts';
+import dynamic from 'next/dynamic';
 
-const COLORS = ['#001C30', '#0ea5e9', '#f59e0b', '#ef4444', '#10b981'];
+// Recharts is heavy — load the chart island client-side on demand.
+const BalanceSheetChart = dynamic(() => import('./BalanceSheetChart'), {
+    ssr: false,
+    loading: () => <div className="h-full w-full animate-pulse rounded-md bg-slate-100/70" aria-hidden="true" />,
+});
 
 export default function BalanceSheetPage() {
     const toast = useToast();
-    const { formatCurrency } = useCurrency();
+    const { formatCurrency, currency } = useCurrency();
     const [accounts, setAccounts] = useState<LedgerAccount[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [showZeroBalances, setShowZeroBalances] = useState(false);
@@ -281,32 +278,7 @@ export default function BalanceSheetPage() {
                             Distribution Analysis
                         </h3>
                         <div className="h-64">
-                            <ResponsiveContainer width="100%" height="100%">
-                                <PieChart>
-                                    <Pie
-                                        data={chartData}
-                                        cx="50%"
-                                        cy="50%"
-                                        innerRadius={60}
-                                        outerRadius={80}
-                                        paddingAngle={5}
-                                        dataKey="value"
-                                    >
-                                        {chartData.map((entry, index) => (
-                                            <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                                        ))}
-                                    </Pie>
-                                    <Tooltip
-                                        contentStyle={{ borderRadius: '8px', border: 'none' }}
-                                        formatter={(val: any) => formatCurrency(Number(val))}
-                                    />
-                                    <Legend
-                                        verticalAlign="bottom"
-                                        height={36}
-                                        formatter={(val: any) => <span className="text-[10px] font-black uppercase tracking-widest text-gray-500">{val}</span>}
-                                    />
-                                </PieChart>
-                            </ResponsiveContainer>
+                            <BalanceSheetChart data={chartData} currency={currency} />
                         </div>
                     </div>
 

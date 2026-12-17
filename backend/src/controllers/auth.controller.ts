@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import prisma from '../prisma/client';
 import { hashPassword, comparePassword } from '../utils/password';
+import { validatePasswordPolicy, ensureStrongTempPassword } from '../utils/password-policy';
 import { generateToken, passwordFingerprint } from '../utils/jwt';
 import crypto from 'crypto';
 import { sendEmail } from '../services/email.service';
@@ -88,7 +89,8 @@ export const inviteUser = async (req: AuthRequest, res: Response) => {
             }
         }
 
-        const tempPassword = crypto.randomBytes(8).toString('hex');
+        // Temp password bhi shared policy follow kare (hex me letter/number miss ho sakta hai).
+        const tempPassword = ensureStrongTempPassword(crypto.randomBytes(8).toString('hex'));
         const hashed = await hashPassword(tempPassword);
         const resolvedFirstName = (firstName && String(firstName).trim()) || loginEmail.split('@')[0];
         const resolvedLastName = (lastName && String(lastName).trim()) || '';
@@ -157,6 +159,11 @@ export const register = async (req: Request, res: Response) => {
     // Validation
     if (!email || !password || !firstName || !lastName) {
       return res.status(400).json({ error: 'Missing required fields' });
+    }
+
+    const passwordPolicyError = validatePasswordPolicy(password);
+    if (passwordPolicyError) {
+      return res.status(400).json({ error: passwordPolicyError });
     }
 
     // Email canonical form: trim + lowercase (unique column case-sensitive hai)
@@ -551,6 +558,11 @@ export const resetPassword = async (req: Request, res: Response) => {
   try {
     const { token, newPassword } = req.body;
     if (!token || !newPassword) return res.status(400).json({ error: 'Token and new password required' });
+
+    const passwordPolicyError = validatePasswordPolicy(newPassword);
+    if (passwordPolicyError) {
+      return res.status(400).json({ error: passwordPolicyError });
+    }
 
     const resetTokenHash = crypto.createHash('sha256').update(token).digest('hex');
 

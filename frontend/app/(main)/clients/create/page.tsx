@@ -67,11 +67,20 @@ const clientSchema = z.object({
 type ClientFormData = z.infer<typeof clientSchema>;
 
 export default function CreateClientPage() {
+    const { can, user } = usePermission();
+
+    if (user && !can('Client', 'create')) {
+        return <AccessDenied />;
+    }
+
+    return <CreateClientForm />;
+}
+
+function CreateClientForm() {
     const toast = useToast();
     const router = useRouter();
     const { theme } = useTheme();
     const isGlass = theme !== 'default';
-    const { can, user } = usePermission();
     const [loading, setLoading] = useState(false);
     const [errors, setErrors] = useState<Partial<Record<keyof ClientFormData, string>>>({});
     const [categories, setCategories] = useState<any[]>([]);
@@ -168,10 +177,6 @@ export default function CreateClientPage() {
             else setUploadingLogo(false);
         }
     };
-
-    if (user && !can('Client', 'create')) {
-        return <AccessDenied />;
-    }
 
     const [formData, setFormData] = useState<ClientFormData>({
         salutation: '',

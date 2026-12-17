@@ -9,13 +9,20 @@ const isDev = process.env.NODE_ENV !== 'production';
  * Extracts a per-tenant rate limit key from the Authorization header.
  * Key format: "tenant:<companyId>:user:<userId>"
  * Falls back to IP address if token is missing/invalid (e.g. public routes).
+ *
+ * Verified payload request par cache hota hai (`req.authPayload`) taaki
+ * authenticate() wahi token dobara verify na kare (perf audit #6).
  */
-function tenantKeyGenerator(req: Request): string {
+export function tenantKeyGenerator(req: Request): string {
     const authHeader = req.headers.authorization;
     if (authHeader && authHeader.startsWith('Bearer ')) {
         try {
-            const token = authHeader.slice(7);
-            const decoded = jwt.verify(token, config.JWT_SECRET) as any;
+            let decoded = (req as any).authPayload;
+            if (!decoded) {
+                const token = authHeader.slice(7);
+                decoded = jwt.verify(token, config.JWT_SECRET) as any;
+                (req as any).authPayload = decoded;
+            }
             const companyId = decoded.companyId || 'unknown';
             const userId = decoded.id || decoded.userId || 'unknown';
             return `tenant:${companyId}:user:${userId}`;

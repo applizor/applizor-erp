@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import api from '@/lib/api';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { formatDate, formatTime } from '@/lib/format';
 
 interface ActivityRecord {
     id: string;
@@ -162,10 +163,10 @@ export function InvoiceActivityLog({ invoiceId }: InvoiceActivityLogProps) {
                                 <div className="text-right">
                                     <div className="flex items-center text-[10px] font-black text-gray-400 uppercase tracking-tighter">
                                         <Clock className="w-3 h-3 mr-1" />
-                                        {new Date(activity.createdAt).toLocaleDateString()}
+                                        {formatDate(activity.createdAt)}
                                     </div>
                                     <div className="text-[10px] font-bold text-gray-900 mt-0.5">
-                                        {new Date(activity.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                        {formatTime(activity.createdAt, { hour: '2-digit', minute: '2-digit' })}
                                     </div>
                                 </div>
                             </div>

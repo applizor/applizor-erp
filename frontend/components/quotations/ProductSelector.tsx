@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Search, Plus } from 'lucide-react';
+import { useCurrency } from '@/context/CurrencyContext';
 
 // Mock Product Data (since we don't have a backend module yet)
 // In a real scenario, this would come from an API
@@ -20,6 +21,7 @@ interface ProductSelectorProps {
 }
 
 export default function ProductSelector({ onSelect }: ProductSelectorProps) {
+    const { formatCurrency } = useCurrency();
     const [isOpen, setIsOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
 
@@ -73,7 +75,7 @@ export default function ProductSelector({ onSelect }: ProductSelectorProps) {
                                         >
                                             <div className="flex justify-between items-center">
                                                 <span className="font-medium text-gray-900 text-sm">{product.name}</span>
-                                                <span className="text-xs font-bold text-gray-600">₹{product.price.toLocaleString()}</span>
+                                                <span className="text-xs font-bold text-gray-600">{formatCurrency(product.price)}</span>
                                             </div>
                                             <p className="text-xs text-gray-500 truncate mt-0.5">{product.description}</p>
                                         </button>

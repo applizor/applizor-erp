@@ -15,6 +15,7 @@ import {
     Filter
 } from 'lucide-react';
 import api from '@/lib/api';
+import { formatDate, formatTime } from '@/lib/format';
 
 export default function AuditLogsPage() {
     const [logs, setLogs] = useState<any[]>([]);
@@ -141,10 +142,10 @@ export default function AuditLogsPage() {
                                             </td>
                                             <td className="px-4 py-3 text-right whitespace-nowrap">
                                                 <div className="text-[10px] font-black text-slate-900 tracking-tighter">
-                                                    {new Date(log.createdAt).toLocaleDateString()}
+                                                    {formatDate(log.createdAt)}
                                                 </div>
                                                 <div className="text-[9px] font-bold text-slate-400 uppercase tracking-tight">
-                                                    {new Date(log.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                                    {formatTime(log.createdAt, { hour: '2-digit', minute: '2-digit' })}
                                                 </div>
                                             </td>
                                         </tr>

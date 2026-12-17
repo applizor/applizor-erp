@@ -8,6 +8,7 @@ import { CustomSelect } from '@/components/ui/CustomSelect';
 import { useAlert } from '@/context/AlertContext';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { formatDate } from '@/lib/format';
 
 interface LeaveRequest {
     id: string;
@@ -321,7 +322,7 @@ export default function LeaveApprovalsPage() {
                                         <td className="px-4 py-3">
                                             <div className="text-xs font-bold text-gray-900 uppercase">{req.leaveType?.name}</div>
                                             <div className="text-[10px] font-bold text-gray-500 whitespace-nowrap mt-0.5">
-                                                {new Date(req.startDate).toLocaleDateString([], { month: 'short', day: 'numeric' })} - {new Date(req.endDate).toLocaleDateString([], { month: 'short', day: 'numeric' })}
+                                                {formatDate(req.startDate, { month: 'short', day: 'numeric' })} - {formatDate(req.endDate, { month: 'short', day: 'numeric' })}
                                                 <span className="ml-1 text-primary-600 font-black">({req.days}D)</span>
                                             </div>
                                         </td>
@@ -449,7 +450,7 @@ export default function LeaveApprovalsPage() {
                                     {detailRequest.status}
                                 </span>
                                 <span className="text-[9px] font-bold text-gray-400 uppercase tracking-widest">
-                                    Applied {detailRequest.createdAt ? new Date(detailRequest.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'N/A'}
+                                    Applied {detailRequest.createdAt ? formatDate(detailRequest.createdAt, { month: 'short', day: 'numeric', year: 'numeric' }) : 'N/A'}
                                 </span>
                             </div>
 
@@ -484,14 +485,14 @@ export default function LeaveApprovalsPage() {
                                     <div className="flex-1 text-center">
                                         <div className="text-[9px] font-bold text-slate-500 uppercase">From</div>
                                         <div className="text-sm font-black text-slate-900">
-                                            {new Date(detailRequest.startDate).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
+                                            {formatDate(detailRequest.startDate, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
                                         </div>
                                     </div>
                                     <div className="text-slate-300 font-black text-lg">→</div>
                                     <div className="flex-1 text-center">
                                         <div className="text-[9px] font-bold text-slate-500 uppercase">To</div>
                                         <div className="text-sm font-black text-slate-900">
-                                            {new Date(detailRequest.endDate).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
+                                            {formatDate(detailRequest.endDate, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
                                         </div>
                                     </div>
                                 </div>
@@ -541,7 +542,7 @@ export default function LeaveApprovalsPage() {
                                         <div className="flex justify-between text-[10px]">
                                             <span className="font-bold text-slate-500">Approved At</span>
                                             <span className="font-black text-slate-800">
-                                                {new Date(detailRequest.approvedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                                                {formatDate(detailRequest.approvedAt, { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
                                             </span>
                                         </div>
                                     )}

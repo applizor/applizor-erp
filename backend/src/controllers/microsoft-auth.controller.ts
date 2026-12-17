@@ -4,6 +4,7 @@ import { AuthRequest } from '../middleware/auth';
 import prisma from '../prisma/client';
 import { decryptPII, encryptPII } from '../utils/crypto.util';
 import { signOAuthState, verifyOAuthState } from '../utils/oauth-state';
+import { invalidate } from '../utils/config-cache';
 
 function escapeHtml(value: unknown): string {
     return String(value ?? '')
@@ -205,6 +206,9 @@ export const handleCallback = async (req: Request, res: Response) => {
                 },
             },
         });
+
+        // Naya refresh token ab DB me hai: cached emailConfig stale na serve ho.
+        invalidate(`email-config:${companyId}`);
 
         return res.send(SUCCESS_HTML);
     } catch (error: any) {

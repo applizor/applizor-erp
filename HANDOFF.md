@@ -20,8 +20,8 @@ Nayi session/agent ke liye ye file pehle padho. Detail ke liye `okf/index.md` se
 ## Abhi Kya Pending Hai
 
 - **Manual/Smoke test cases** (`okf/test-cases.md`) execute karke `TASK_TRACKER.md` me record karna baaki hai — khaas karke server chala kar smoke tier (verify-features.sh), Gotenberg-dependent PDF flows, aur har module ki browser checklist.
-- **Frontend ESLint config missing hai** — `npx next lint` setup kiye bina preflight ka lint step SKIP hota hai.
-- **Known code issues** (documentation me documented, fix nahi hue): tracker ki "Known Issues" list dekho — sabse garambh: PT calculation wiring, tax-declaration approved-status gap, bina-auth contract PDF + invoice by-id public, settings users page broken endpoint, documents hub save broken route, dual exit flows collision.
+- ~~Frontend ESLint config missing~~ — resolved (`.eslintrc.json`): 2026-12-17 `npm run lint` exit 0, 0 errors, 151 warnings (sab `exhaustive-deps`; `rules-of-hooks` 0).
+- **Known code issues** (documentation me documented, fix nahi hue): tracker ki "Known Issues" list dekho. 2026-12 me fix ho chuke: PT wiring, tax-declaration approval, contract PDF auth, invoice by-id public, quotation reminder casing, socket auth, `updateUser` company scope. Abhi bhi broken (verified): settings users page `/users` endpoint, documents hub `POST /documents` route. Baaki risk items tracker me hain.
 - **Commits**: is setup ke changes abhi **uncommitted** hain (docs deleted/moved/created + tests + scripts). User confirmation ke baad hi commit karo.
 - `.agent/recon-inventory.md` aur `.superpowers/` ledger scratch files hain — kaam khatm hone par cleanup user se poochh kar karo.
 

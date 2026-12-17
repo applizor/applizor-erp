@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Plus, Search, Edit2, Trash2, Ban, Check, X, Building, Activity, UserPlus, Copy, KeyRound } from 'lucide-react';
 import Portal from '@/components/ui/Portal';
+import { formatDate } from '@/lib/format';
 
 interface Tenant {
   id: string;
@@ -506,7 +507,7 @@ export default function TenantsPage() {
                             </span>
                             {tenant.tenantSubscription.currentPeriodEnd && (
                               <span className="text-[8px] text-slate-400 font-semibold">
-                                Ends: {new Date(tenant.tenantSubscription.currentPeriodEnd).toLocaleDateString()}
+                                Ends: {formatDate(tenant.tenantSubscription.currentPeriodEnd)}
                               </span>
                             )}
                           </div>

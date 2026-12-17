@@ -10,6 +10,7 @@ import { Plus, BookOpen, Users, Search, Filter, Trash2, Edit2, CheckCircle2, Awa
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import PageHeader from '@/components/ui/PageHeader';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { formatDate } from '@/lib/format';
 
 export default function EnrollmentsPage() {
     const toast = useToast();
@@ -242,7 +243,7 @@ export default function EnrollmentsPage() {
                                         <div className="text-[9px] text-gray-400 font-mono font-bold">{item.course?.code}</div>
                                     </td>
                                     <td className="p-3 text-gray-500 font-mono text-[11px]">
-                                        {item.enrollmentDate ? new Date(item.enrollmentDate).toLocaleDateString() : '—'}
+                                        {item.enrollmentDate ? formatDate(item.enrollmentDate) : '—'}
                                     </td>
                                     <td className="p-3">
                                         <div className="flex flex-col items-center justify-center gap-1">

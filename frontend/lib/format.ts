@@ -49,6 +49,34 @@ export function formatCurrency(
     }
 }
 
+/** Currency symbols that Intl does not resolve to a short glyph in en-US. */
+const SYMBOL_OVERRIDES: Record<string, string> = { AED: 'د.إ' };
+
+/**
+ * Short symbol for a currency code (e.g. `₹`, `$`). Falls back to the code itself.
+ * Used where a symbol is rendered next to an input/prefix rather than a full amount.
+ */
+export function getCurrencySymbol(currency?: string | null): string {
+    const code = (currency || DEFAULT_CURRENCY).toUpperCase();
+    if (SYMBOL_OVERRIDES[code]) return SYMBOL_OVERRIDES[code];
+    try {
+        const part = new Intl.NumberFormat(DEFAULT_LOCALE, {
+            style: 'currency',
+            currency: code,
+            currencyDisplay: 'narrowSymbol',
+        })
+            .formatToParts(0)
+            .find((p) => p.type === 'currency');
+        if (part) return part.value;
+    } catch {
+        // Unknown currency code: fall through to the code itself.
+    }
+    return code;
+}
+
+/** Label for a currency picker option, e.g. `INR (₹)`. */
+export const currencyLabel = (code: string): string => `${code} (${getCurrencySymbol(code)})`;
+
 function toDate(value: Date | string | number | null | undefined): Date | null {
     if (value === null || value === undefined || value === '') return null;
     const date = value instanceof Date ? value : new Date(value);

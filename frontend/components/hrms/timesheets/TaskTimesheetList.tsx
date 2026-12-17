@@ -8,7 +8,7 @@ import { useToast } from '@/hooks/useToast';
 import { Button } from '@/components/ui/Button';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import BulkTimeLogModal from './BulkTimeLogModal';
-import { useSocket } from '@/contexts/SocketContext';
+import { useSocket } from '@/context/SocketContext';
 
 interface TaskTimesheetListProps {
     taskId: string;

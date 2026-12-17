@@ -45,7 +45,6 @@ router.post('/:id/convert', authenticate, convertQuotation);
 router.post('/:id/payments', authenticate, recordPayment);
 router.post('/:id/generate-link', authenticate, generatePublicLink);
 router.post('/:id/revoke-link', authenticate, revokePublicLink);
-router.post('/:id/revoke-link', authenticate, revokePublicLink);
 router.put('/:id/status', authenticate, updateInvoiceStatus);
 router.post('/:id/duplicate', authenticate, duplicateInvoice);
 router.post('/:id/cancel', authenticate, cancelInvoice);

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { DragDropContext, Droppable, Draggable, DropResult, DroppableProvided, DroppableStateSnapshot, DraggableProvided, DraggableStateSnapshot } from 'react-beautiful-dnd';
+import { DragDropContext, Droppable, Draggable, DropResult, DroppableProvided, DroppableStateSnapshot, DraggableProvided, DraggableStateSnapshot } from '@hello-pangea/dnd';
 import { LayoutDashboard, Filter, Plus, Users, Search, MoreVertical, Star, Calendar, FileText } from 'lucide-react';
 import api from '@/lib/api';
 import ScheduleInterviewModal from '@/components/recruitment/ScheduleInterviewModal';
@@ -26,7 +26,7 @@ interface KanbanData {
     [key: string]: Candidate[];
 }
 
-import { useSocket } from '@/contexts/SocketContext';
+import { useSocket } from '@/context/SocketContext';
 import { useTheme } from '@/context/ThemeContext';
 
 const STAGES = ['Applied', 'Screening', 'Interview', 'Offer', 'Hired', 'Rejected'];

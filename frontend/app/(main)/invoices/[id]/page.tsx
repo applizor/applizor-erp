@@ -16,6 +16,7 @@ import { copyToClipboard } from '@/lib/utils/clipboard';
 import Link from 'next/link';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { InvoiceActivityLog } from '@/components/invoices/InvoiceActivityLog';
+import { formatDate, formatDateTime } from '@/lib/format';
 
 export default function InvoiceDetailPage({ params }: { params: { id: string } }) {
     const toast = useToast();
@@ -404,7 +405,7 @@ export default function InvoiceDetailPage({ params }: { params: { id: string } }
                                 {invoice.lastViewedAt && (
                                     <div>
                                         <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Last Viewed</p>
-                                        <p className="text-xs font-bold text-gray-900">{new Date(invoice.lastViewedAt).toLocaleString()}</p>
+                                        <p className="text-xs font-bold text-gray-900">{formatDateTime(invoice.lastViewedAt)}</p>
                                     </div>
                                 )}
                             </div>
@@ -432,12 +433,12 @@ export default function InvoiceDetailPage({ params }: { params: { id: string } }
                                     <div className="flex gap-8">
                                         <div className="space-y-1">
                                             <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Origination</p>
-                                            <p className="text-xs font-bold text-gray-900">{new Date(invoice.invoiceDate).toLocaleDateString(undefined, { dateStyle: 'medium' })}</p>
+                                            <p className="text-xs font-bold text-gray-900">{formatDate(invoice.invoiceDate, { dateStyle: 'medium' })}</p>
                                         </div>
                                         <div className="space-y-1">
                                             <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Maturity</p>
                                             <p className={`text-xs font-bold ${new Date(invoice.dueDate) < new Date() && !isPaid ? 'text-rose-600' : 'text-gray-900'}`}>
-                                                {new Date(invoice.dueDate).toLocaleDateString(undefined, { dateStyle: 'medium' })}
+                                                {formatDate(invoice.dueDate, { dateStyle: 'medium' })}
                                             </p>
                                         </div>
                                     </div>
@@ -613,7 +614,7 @@ export default function InvoiceDetailPage({ params }: { params: { id: string } }
                                                     {invoice.payments.map((payment: any) => (
                                                         <tr key={payment.id} className="hover:bg-gray-50/50 transition-colors group">
                                                             <td className="py-4 font-bold text-gray-900 text-xs">
-                                                                {new Date(payment.paymentDate || payment.createdAt).toLocaleDateString()}
+                                                                {formatDate(payment.paymentDate || payment.createdAt)}
                                                             </td>
                                                             <td className="py-4 text-xs font-bold text-gray-600 uppercase">{payment.paymentMethod?.replace('-', ' ')}</td>
                                                             <td className="py-4 text-xs font-mono text-gray-500">{payment.transactionId || '--'}</td>
@@ -697,14 +698,14 @@ export default function InvoiceDetailPage({ params }: { params: { id: string } }
                                     <div className="absolute left-[-4px] top-1.5 w-2 h-2 rounded-full bg-primary-600 ring-4 ring-primary-50" />
                                     <div>
                                         <p className="text-[10px] font-black text-gray-900 uppercase tracking-widest">Last Update</p>
-                                        <p className="text-[9px] text-gray-400 font-bold mt-1 uppercase tracking-tighter">{new Date(invoice.updatedAt).toLocaleString()}</p>
+                                        <p className="text-[9px] text-gray-400 font-bold mt-1 uppercase tracking-tighter">{formatDateTime(invoice.updatedAt)}</p>
                                     </div>
                                 </div>
                                 <div className="relative pl-6">
                                     <div className="absolute left-[-4px] top-1.5 w-2 h-2 rounded-full bg-gray-200 ring-4 ring-white" />
                                     <div>
                                         <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Initial Commitment</p>
-                                        <p className="text-[9px] text-gray-400 font-bold mt-1 uppercase tracking-tighter">{new Date(invoice.createdAt).toLocaleString()}</p>
+                                        <p className="text-[9px] text-gray-400 font-bold mt-1 uppercase tracking-tighter">{formatDateTime(invoice.createdAt)}</p>
                                     </div>
                                 </div>
                             </div>

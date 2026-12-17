@@ -7,8 +7,10 @@ import { useToast } from '@/hooks/useToast';
 import api from '@/lib/api';
 import { Check, X, Eye, FileText, Search, Loader2 } from 'lucide-react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table';
+import { useCurrency } from '@/context/CurrencyContext';
 
 export default function TaxReviewDashboard() {
+    const { formatCurrency } = useCurrency();
     const toast = useToast();
     const [loading, setLoading] = useState(true);
     const [declarations, setDeclarations] = useState<any[]>([]);
@@ -124,7 +126,7 @@ export default function TaxReviewDashboard() {
                                             <span className="bg-primary-50 text-primary-900 px-2 py-1 rounded text-[9px] font-black uppercase">{inv.section}</span>
                                         </TableCell>
                                         <TableCell className="font-bold">{inv.componentName}</TableCell>
-                                        <TableCell className="font-black">₹{Number(inv.declaredAmount).toLocaleString('en-IN')}</TableCell>
+                                        <TableCell className="font-black">{formatCurrency(inv.declaredAmount)}</TableCell>
                                         <TableCell>
                                             {inv.proofUrl ? (
                                                 <a href={inv.proofUrl} target="_blank" rel="noopener noreferrer">

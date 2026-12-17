@@ -18,18 +18,16 @@ import {
 import api from '@/lib/api';
 import { useTheme } from '@/context/ThemeContext';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import {
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  PieChart,
-  Pie,
-  Cell,
-  Tooltip,
-} from 'recharts';
+import dynamic from 'next/dynamic';
+
+// Recharts is heavy — chart islands load client-side on demand.
+const chartLoading = () => <div className="h-full w-full animate-pulse rounded-md bg-slate-100/70" aria-hidden="true" />;
+const ProjectDistributionChart = dynamic(() => import('./EmployeeCharts').then((m) => m.ProjectDistributionChart), { ssr: false, loading: chartLoading });
+const TaskStatusPie = dynamic(() => import('./EmployeeCharts').then((m) => m.TaskStatusPie), { ssr: false, loading: chartLoading });
 import { usePermission } from '@/hooks/usePermission';
 import { useToast } from '@/hooks/useToast';
 import { useConfirm } from '@/hooks/useConfirm';
+import { formatDate, formatTime } from '@/lib/format';
 
 // ----------------------------------------------------------------------
 // EMPLOYEE DASHBOARD (New "My Workspace" View)
@@ -124,13 +122,13 @@ export default function EmployeeDashboard() {
             <div>
               <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Check In</p>
               <p className="text-sm font-bold text-slate-900">
-                {attendance?.checkInTime ? new Date(attendance.checkInTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--:--'}
+                {attendance?.checkInTime ? formatTime(attendance.checkInTime, { hour: '2-digit', minute: '2-digit' }) : '--:--'}
               </p>
             </div>
             <div>
               <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Check Out</p>
               <p className="text-sm font-bold text-slate-900">
-                {attendance?.checkOutTime ? new Date(attendance.checkOutTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--:--'}
+                {attendance?.checkOutTime ? formatTime(attendance.checkOutTime, { hour: '2-digit', minute: '2-digit' }) : '--:--'}
               </p>
             </div>
           </div>
@@ -253,17 +251,7 @@ export default function EmployeeDashboard() {
                 {(taskAnalysis?.projectData || []).length === 0 ? (
                   <div className="h-full flex items-center justify-center text-[10px] font-bold text-slate-400 uppercase">No project data</div>
                 ) : (
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={taskAnalysis?.projectData || []}>
-                    <defs>
-                      <linearGradient id="colorCount" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#0ea5e9" stopOpacity={0.1} />
-                        <stop offset="95%" stopColor="#0ea5e9" stopOpacity={0} />
-                      </linearGradient>
-                    </defs>
-                    <Area type="monotone" dataKey="count" stroke="#0ea5e9" fillOpacity={1} fill="url(#colorCount)" strokeWidth={3} />
-                  </AreaChart>
-                </ResponsiveContainer>
+                  <ProjectDistributionChart data={taskAnalysis?.projectData || []} />
                 )}
               </div>
               <div className="mt-4 flex flex-wrap gap-4">
@@ -279,33 +267,7 @@ export default function EmployeeDashboard() {
             <div className="md:col-span-2 ent-card p-6 bg-white shadow-md">
               <h3 className="text-xs font-black text-slate-900 uppercase tracking-widest mb-4">Task Status Mix</h3>
               <div className="h-48 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={[
-                        { name: 'Completed', value: taskAnalysis?.stats?.completed || 0, color: '#059669' },
-                        { name: 'In Progress', value: taskAnalysis?.stats?.inProgress || 0, color: '#d97706' },
-                        { name: 'Overdue', value: taskAnalysis?.stats?.overdue || 0, color: '#e11d48' },
-                        { name: 'Other', value: Math.max(0, (taskAnalysis?.stats?.total || 0) - (taskAnalysis?.stats?.completed || 0) - (taskAnalysis?.stats?.inProgress || 0) - (taskAnalysis?.stats?.overdue || 0)), color: '#64748b' },
-                      ].filter((d) => d.value > 0)}
-                      dataKey="value"
-                      nameKey="name"
-                      innerRadius={40}
-                      outerRadius={70}
-                      paddingAngle={2}
-                    >
-                      {[
-                        { name: 'Completed', value: taskAnalysis?.stats?.completed || 0, color: '#059669' },
-                        { name: 'In Progress', value: taskAnalysis?.stats?.inProgress || 0, color: '#d97706' },
-                        { name: 'Overdue', value: taskAnalysis?.stats?.overdue || 0, color: '#e11d48' },
-                        { name: 'Other', value: Math.max(0, (taskAnalysis?.stats?.total || 0) - (taskAnalysis?.stats?.completed || 0) - (taskAnalysis?.stats?.inProgress || 0) - (taskAnalysis?.stats?.overdue || 0)), color: '#64748b' },
-                      ].filter((d) => d.value > 0).map((entry) => (
-                        <Cell key={entry.name} fill={entry.color} />
-                      ))}
-                    </Pie>
-                    <Tooltip />
-                  </PieChart>
-                </ResponsiveContainer>
+                  <TaskStatusPie stats={taskAnalysis?.stats} />
               </div>
             </div>
           </div>
@@ -334,7 +296,7 @@ export default function EmployeeDashboard() {
                       }`}>
                       {task.status}
                     </span>
-                    <span className={`text-[8px] ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-slate-500'} font-bold uppercase`}>{new Date(task.updatedAt).toLocaleDateString()}</span>
+                    <span className={`text-[8px] ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-slate-500'} font-bold uppercase`}>{formatDate(task.updatedAt)}</span>
                   </div>
                 </div>
               )) : (

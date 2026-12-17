@@ -378,11 +378,11 @@ export function createKanbanTaskCloneRenderer(
     findTask: (draggableId: string) => KanbanTask | undefined,
     options?: { showProjectTag?: boolean | (() => boolean) }
 ) {
-    return (
+    return function KanbanTaskCloneRenderer(
         provided: DraggableProvided,
         snapshot: DraggableStateSnapshot,
         rubric: DraggableRubric
-    ) => {
+    ) {
         const task = findTask(rubric.draggableId);
         if (!task) return null;
         const showProjectTag = typeof options?.showProjectTag === 'function'

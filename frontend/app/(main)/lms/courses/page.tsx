@@ -15,6 +15,7 @@ import { CustomSelect } from '@/components/ui/CustomSelect';
 import Link from 'next/link';
 
 import dynamic from 'next/dynamic';
+import { formatDate } from '@/lib/format';
 
 // Heavy component — lazy-loaded client-side (bundle + first paint).
 const RichTextEditor = dynamic(() => import('@/components/ui/RichTextEditor'), {
@@ -97,7 +98,7 @@ function StudentCoursesView() {
                                     {enrollment.course?.title || 'Untitled Course'}
                                 </h3>
                                 <p className="text-[10px] text-gray-400 mb-4">
-                                    Enrolled: {new Date(enrollment.enrollmentDate).toLocaleDateString()}
+                                    Enrolled: {formatDate(enrollment.enrollmentDate)}
                                 </p>
                             </div>
                             <div>

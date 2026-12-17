@@ -6,8 +6,14 @@ import { upload } from '../middleware/upload';
 import * as projectController from '../controllers/project.controller';
 import * as projectStatusController from '../controllers/project-status.controller';
 import * as automationController from '../controllers/automation.controller';
+import { projectApiCollectionRouter } from './api-workspace.routes';
 
 const router = Router();
+
+// API Workspace project-scoped routes (staff + client portal dual actor).
+// Ye staff-only `authenticate` se PEHLE register hote hain taaki portal JWT bhi
+// accept ho sake; sub-router khud auth + Project permission lagata hai.
+router.use(projectApiCollectionRouter);
 
 // Apply auth middleware to all routes
 router.use(authenticate);

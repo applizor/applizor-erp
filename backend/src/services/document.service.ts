@@ -8,6 +8,35 @@ import path from 'path';
 // Config - in production use env vars
 const GOTENBERG_URL = process.env.GOTENBERG_URL || 'http://localhost:8000';
 
+/**
+ * DOCX templates me sirf plain data-path interpolation allowed hai.
+ * `employee.name`, `items[0].title`, `$item.name` jaisa path - koi JS expression nahi.
+ */
+const SAFE_PATH_EXPR = /^[A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*|\s*\[\s*(?:\d+|'[^'\\]*'|"[^"\\]*")\s*\])*$/;
+const BLOCKED_PATH_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function resolveDataPath(root: Record<string, unknown>, expression: string): unknown {
+  const segments = expression.match(/[A-Za-z_$][\w$]*|\[[^\]]*\]/g) || [];
+  let current: any = root;
+  for (const segment of segments) {
+    if (current === null || current === undefined) return undefined;
+    if (segment.startsWith('[')) {
+      const raw = segment.slice(1, -1).trim();
+      const key = /^\d+$/.test(raw) ? Number(raw) : raw.slice(1, -1);
+      if (BLOCKED_PATH_SEGMENTS.has(String(key))) {
+        throw new Error('DOCX template JS commands are not allowed');
+      }
+      current = current[key];
+    } else {
+      if (BLOCKED_PATH_SEGMENTS.has(segment)) {
+        throw new Error('DOCX template JS commands are not allowed');
+      }
+      current = current[segment];
+    }
+  }
+  return current;
+}
+
 export enum LetterheadMode {
   NONE = 'NONE',
   FIRST_PAGE = 'FIRST_PAGE',
@@ -25,6 +54,18 @@ export class DocumentGenerationService {
         template: templateBuffer,
         data: data,
         cmdDelimiter: ['{{', '}}'], // Standard handlebars style
+        // docx-templates default sandbox JS commands (EXEC/INS/IMAGE/LINK/HTML) chalata hai.
+        // Yahan sirf plain data path resolve hota hai - arbitrary JS kabhi execute nahi.
+        runJs: ({ sandbox }: any) => {
+          const code = String(sandbox?.__code__ ?? '').trim();
+          const negated = code.startsWith('!');
+          const expression = negated ? code.slice(1).trim() : code;
+          if (!SAFE_PATH_EXPR.test(expression)) {
+            throw new Error('DOCX template JS commands are not allowed');
+          }
+          const value = resolveDataPath(sandbox as Record<string, unknown>, expression);
+          return { modifiedSandbox: sandbox, result: negated ? !value : value };
+        },
       });
       return Buffer.from(report);
     } catch (error) {
@@ -49,6 +90,7 @@ export class DocumentGenerationService {
 
       const response = await axios.post(`${GOTENBERG_URL}/forms/libreoffice/convert`, form, {
         responseType: 'arraybuffer',
+        timeout: 30000,
         headers: {
           ...form.getHeaders(),
         },

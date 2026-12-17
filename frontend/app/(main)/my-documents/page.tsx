@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { Label } from '@/components/ui/Label';
 import { Input } from '@/components/ui/Input';
+import { formatDate } from '@/lib/format';
 
 export default function MyDocumentsPage() {
     const toast = useToast();
@@ -139,7 +140,7 @@ export default function MyDocumentsPage() {
 
                             <div className="flex items-center justify-between pt-3 border-t border-gray-50">
                                 <span className="text-[9px] font-bold text-gray-400 uppercase tracking-widest">
-                                    {new Date(doc.createdAt).toLocaleDateString()}
+                                    {formatDate(doc.createdAt)}
                                 </span>
                                 <div className="flex gap-2">
                                     {/* Download/View would go here */}

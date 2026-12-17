@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import api from '@/lib/api';
 import PageHeader from '@/components/ui/PageHeader';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { Briefcase, Calendar, CheckCircle2, Plus, ArrowLeft, Globe, ExternalLink, Users, DollarSign, TrendingUp, Wallet } from 'lucide-react';
+import { Briefcase, Calendar, CheckCircle2, Plus, ArrowLeft, Globe, ExternalLink, Users, DollarSign, TrendingUp, Wallet, TerminalSquare } from 'lucide-react';
 import PortalTaskBoard from '@/components/portal/PortalTaskBoard';
 import PortalCreateIssueModal from '@/components/portal/PortalCreateIssueModal';
 import PortalTaskDetailModal from '@/components/portal/PortalTaskDetailModal';
@@ -12,7 +12,7 @@ import PortalRoadmap from '@/components/portal/PortalRoadmap';
 import PortalFiles from '@/components/portal/PortalFiles';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { useSocket } from '@/contexts/SocketContext';
+import { useSocket } from '@/context/SocketContext';
 import { useTheme } from '@/context/ThemeContext';
 import { usePortalPermission, useIsMainClient } from '@/lib/portal-access';
 import { formatCurrency, formatDate } from '@/lib/format';
@@ -268,6 +268,12 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
                 >
                     Team
                 </button>
+                <Link
+                    href={`/portal/projects/${params.id}/api`}
+                    className="px-4 py-3 text-[10px] font-black uppercase tracking-widest border-b-2 border-transparent text-slate-400 hover:text-slate-600 transition-all flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded"
+                >
+                    <TerminalSquare size={12} /> API
+                </Link>
                 {showFinancials && (
                     <button
                         onClick={() => setActiveTab('financials')}

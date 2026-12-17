@@ -1,0 +1,181 @@
+'use client';
+
+/**
+ * Sanitized markdown rendering + an inline view/edit panel used across the API
+ * workspace (request docs tab, collection/folder docs, standalone docs tree).
+ *
+ * Rendering: `renderMarkdown` escapes raw HTML itself, then DOMPurify sanitizes
+ * the generated HTML (XSS defense in depth). DOMPurify needs the DOM, so the
+ * sanitized output is only produced after mount to keep SSR/hydration identical.
+ */
+import { useEffect, useMemo, useState } from 'react';
+import DOMPurify from 'dompurify';
+import { FileText, Pencil, Save, X } from 'lucide-react';
+import { apiErrorMessage } from '@/lib/api/api-workspace';
+import { renderMarkdown } from './markdown';
+
+/** Tailwind arbitrary-variant prose styling (no typography plugin in this project). */
+const PROSE_CLASSES = [
+    'text-sm leading-relaxed text-slate-700 break-words',
+    '[&_h1]:text-lg [&_h1]:font-black [&_h1]:text-slate-900 [&_h1]:mt-4 [&_h1]:mb-2',
+    '[&_h2]:text-base [&_h2]:font-black [&_h2]:text-slate-900 [&_h2]:mt-4 [&_h2]:mb-2',
+    '[&_h3]:text-sm [&_h3]:font-bold [&_h3]:text-slate-900 [&_h3]:mt-3 [&_h3]:mb-1',
+    '[&_h4]:text-sm [&_h4]:font-bold [&_h4]:text-slate-800 [&_h4]:mt-3 [&_h4]:mb-1',
+    '[&_p]:my-2',
+    '[&_a]:text-primary-600 [&_a]:underline [&_a]:underline-offset-2',
+    '[&_strong]:font-bold [&_strong]:text-slate-900',
+    '[&_ul]:list-disc [&_ul]:pl-5 [&_ul]:my-2',
+    '[&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:my-2',
+    '[&_li]:my-0.5',
+    '[&_code]:font-mono [&_code]:text-[12px] [&_code]:bg-slate-100 [&_code]:px-1 [&_code]:py-0.5 [&_code]:rounded',
+    '[&_pre]:bg-slate-900 [&_pre]:text-white [&_pre]:p-3 [&_pre]:rounded-md [&_pre]:overflow-x-auto [&_pre]:my-2',
+    '[&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_pre_code]:text-inherit',
+    '[&_blockquote]:border-l-2 [&_blockquote]:border-slate-300 [&_blockquote]:pl-3 [&_blockquote]:text-slate-500 [&_blockquote]:my-2',
+    '[&_hr]:my-4 [&_hr]:border-slate-200',
+    '[&_del]:line-through [&_del]:text-slate-400',
+].join(' ');
+
+export function MarkdownView({ markdown, className = '' }: { markdown: string; className?: string }) {
+    const [mounted, setMounted] = useState(false);
+
+    useEffect(() => setMounted(true), []);
+
+    const html = useMemo(() => {
+        if (!mounted) return '';
+        const raw = renderMarkdown(markdown);
+        return DOMPurify.sanitize(raw, { USE_PROFILES: { html: true } });
+    }, [markdown, mounted]);
+
+    if (!mounted) {
+        // Same box on server and first client paint (no hydration mismatch).
+        return <div className={`h-5 w-2/3 animate-pulse rounded bg-slate-100 ${className}`} aria-hidden="true" />;
+    }
+
+    return <div className={`${PROSE_CLASSES} ${className}`} dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+export interface MarkdownDocPanelProps {
+    /** Heading shown above the viewer/editor. */
+    title: string;
+    markdown: string;
+    /** edit+ access on the owning node (or project update for standalone docs). */
+    canEdit: boolean;
+    /** Persists the next markdown. Rejections surface inline. */
+    onSave: (next: string) => Promise<void>;
+    emptyLabel?: string;
+    placeholder?: string;
+    /** Shown above the panel (e.g. when the read endpoint is not available yet). */
+    notice?: string;
+    className?: string;
+}
+
+export function MarkdownDocPanel({
+    title,
+    markdown,
+    canEdit,
+    onSave,
+    emptyLabel = 'No documentation yet.',
+    placeholder = 'Write documentation in Markdown…',
+    notice,
+    className = '',
+}: MarkdownDocPanelProps) {
+    const [editing, setEditing] = useState(false);
+    const [draft, setDraft] = useState('');
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    // Parent value changed (e.g. refetch) -> leave stale drafts alone while editing.
+    useEffect(() => {
+        if (!editing) setDraft(markdown);
+    }, [markdown, editing]);
+
+    const startEditing = () => {
+        setDraft(markdown);
+        setError(null);
+        setEditing(true);
+    };
+
+    const handleSave = async () => {
+        setSaving(true);
+        setError(null);
+        try {
+            await onSave(draft);
+            setEditing(false);
+        } catch (saveError) {
+            setError(apiErrorMessage(saveError, 'Failed to save documentation'));
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    return (
+        <section className={`ent-card p-4 md:p-5 ${className}`} aria-label={title}>
+            <div className="mb-3 flex items-center justify-between gap-3">
+                <h3 className="text-[11px] font-black uppercase tracking-widest text-slate-500">{title}</h3>
+                {canEdit && !editing && (
+                    <button
+                        type="button"
+                        onClick={startEditing}
+                        className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[10px] font-black uppercase tracking-wider text-primary-600 transition-colors hover:bg-primary-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                    >
+                        <Pencil size={12} aria-hidden="true" /> Edit
+                    </button>
+                )}
+            </div>
+
+            {notice && (
+                <p className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+                    {notice}
+                </p>
+            )}
+
+            {editing ? (
+                <div className="space-y-3">
+                    <label htmlFor="markdown-doc-editor" className="sr-only">
+                        {title} (Markdown)
+                    </label>
+                    <textarea
+                        id="markdown-doc-editor"
+                        value={draft}
+                        onChange={(event) => setDraft(event.target.value)}
+                        placeholder={placeholder}
+                        className="ent-textarea min-h-[220px] w-full font-mono text-xs"
+                        aria-describedby="markdown-doc-editor-help"
+                    />
+                    <p id="markdown-doc-editor-help" className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        Markdown supported
+                    </p>
+                    {error && (
+                        <p className="text-xs font-medium text-rose-600" role="alert">
+                            {error}
+                        </p>
+                    )}
+                    <div className="flex items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={handleSave}
+                            disabled={saving}
+                            className="ent-button-primary inline-flex items-center gap-1.5 !px-3 !py-1.5 text-[10px] uppercase tracking-wider disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                            <Save size={12} aria-hidden="true" /> {saving ? 'Saving…' : 'Save'}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setEditing(false)}
+                            disabled={saving}
+                            className="ent-button-secondary inline-flex items-center gap-1.5 !px-3 !py-1.5 text-[10px] uppercase tracking-wider disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                            <X size={12} aria-hidden="true" /> Cancel
+                        </button>
+                    </div>
+                </div>
+            ) : markdown.trim() ? (
+                <MarkdownView markdown={markdown} />
+            ) : (
+                <div className="flex items-center gap-2 rounded-md border border-dashed border-slate-200 px-3 py-4 text-xs font-medium text-slate-400">
+                    <FileText size={14} aria-hidden="true" /> {emptyLabel}
+                </div>
+            )}
+        </section>
+    );
+}

@@ -3,9 +3,25 @@ import { Request, Response } from 'express';
 import prisma from '../prisma/client';
 import { AuthRequest } from '../middleware/auth';
 
+const STATUTORY_CODE_PATTERN = /^[a-z0-9_]{1,50}$/;
+
+/** statutoryCode: null/'' = clear, string = lowercase canonical code (pf/esi/pt/tds/custom rule code). */
+const parseStatutoryCode = (value: unknown): { value?: string | null; error?: string } => {
+    if (value === undefined) return {};
+    if (value === null || value === '') return { value: null };
+    if (typeof value !== 'string') return { error: 'statutoryCode must be a string' };
+    const normalized = value.trim().toLowerCase();
+    if (!normalized) return { value: null };
+    if (!STATUTORY_CODE_PATTERN.test(normalized)) return { error: 'Invalid statutoryCode' };
+    return { value: normalized };
+};
+
 export const createComponent = async (req: AuthRequest, res: Response) => {
     try {
-        const { name, type, calculationType, defaultValue, isTaxable } = req.body;
+        const { name, type, calculationType, defaultValue, isTaxable, statutoryCode } = req.body;
+        const parsedStatutoryCode = parseStatutoryCode(statutoryCode);
+        if (parsedStatutoryCode.error) return res.status(400).json({ error: parsedStatutoryCode.error });
+
         const component = await prisma.salaryComponent.create({
             data: {
                 name,
@@ -13,6 +29,7 @@ export const createComponent = async (req: AuthRequest, res: Response) => {
                 calculationType,
                 defaultValue,
                 isTaxable,
+                statutoryCode: parsedStatutoryCode.value ?? null,
                 companyId: req.user!.companyId
             }
         });
@@ -46,6 +63,11 @@ export const updateComponent = async (req: AuthRequest, res: Response) => {
         const data: any = {};
         for (const field of allowed) {
             if (field in req.body) data[field] = req.body[field];
+        }
+        if ('statutoryCode' in req.body) {
+            const parsedStatutoryCode = parseStatutoryCode(req.body.statutoryCode);
+            if (parsedStatutoryCode.error) return res.status(400).json({ error: parsedStatutoryCode.error });
+            data.statutoryCode = parsedStatutoryCode.value;
         }
         const component = await prisma.salaryComponent.update({
             where: { id },

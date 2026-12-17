@@ -1,11 +1,11 @@
 import { Router } from 'express';
-import multer from 'multer';
 import { generateDocument, healthCheck } from '../controllers/document.controller';
 import { authenticate } from '../middleware/auth';
 import { enforcePlanLimit } from '../middleware/enforcePlanLimit';
+import { documentUpload } from '../middleware/upload';
 
 const router = Router();
-const upload = multer({ storage: multer.memoryStorage() }); // Keep in memory for processing
+const upload = documentUpload; // 10MB fileSize, 1 file - keep in memory for processing
 
 // Public health check?
 router.get('/health', healthCheck);

@@ -52,7 +52,7 @@ Roles UI asal backend se sahi wired hai: `GET /roles`, `/roles/permissions` (49 
 
 ## Gotchas
 
-- **Settings routes par module-level RBAC nahi hai** — sirf `authenticate` + tenant scoping. Matlab koi bhi tenant user (Employee role bhi) email/payment/storage config badal sakta hai aur SAML config save kar sakta hai. Role/Subscription controllers hi exception hain jahan andar PermissionService check hai.
+- ✅ **Settings RBAC applied 2026-12**: har config write/read ab `checkPermission('Company','update'/'read')` ke saath hai (email, payments, storage, integrations, taxes/units writes). Deliberate exceptions: `GET /taxes` aur `GET /units` par read guard nahi (invoice/quotation forms inhe call karte hain; code comment me documented). Payments routes par `requireFeature('whiteLabel')` bhi hai.
 - Secrets masking asymmetries: email save me masked preserve hota hai; payment save me sirf exact `************` par, empty string id-fields overwrite kar sakta hai fallback se.
 - `Company.currency` schema default `USD` hai jabki seed/manual companies INR set karte hain — nayi company banate waqt currency dhyaan se set karo.
 - Dual representation: `country` (String "India") + `countryId` FK, `state` String + `stateId` FK — updateCompany Naam→id resolve karta hai.

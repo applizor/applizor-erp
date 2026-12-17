@@ -8,6 +8,7 @@ import { PermissionGuard } from '@/components/PermissionGuard';
 import { ChevronLeft, ChevronRight, Plus, Calendar, Trash2, Globe, Briefcase, Building2, X } from 'lucide-react';
 import { useConfirm } from '@/context/ConfirmationContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { formatDate, formatDateTime } from '@/lib/format';
 
 export default function HolidaysPage() {
     const toast = useToast();
@@ -85,7 +86,7 @@ export default function HolidaysPage() {
     const renderMonthCalendar = (monthIndex: number, year: number, isInteractive = true) => {
         const firstDay = new Date(year, monthIndex, 1).getDay(); // 0 = Sunday
         const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
-        const monthName = new Date(year, monthIndex).toLocaleString('default', { month: 'long' });
+        const monthName = formatDateTime(new Date(year, monthIndex), { month: 'long' });
         const hasHolidays = holidays.some(h => {
             const d = new Date(h.date);
             return d.getMonth() === monthIndex && d.getFullYear() === year;
@@ -117,7 +118,7 @@ export default function HolidaysPage() {
                                 <p className="font-bold border-b border-slate-700 pb-1 mb-1">{holiday.name}</p>
                                 <div className="flex justify-between gap-4 opacity-90">
                                     <span className="capitalize">{holiday.type}</span>
-                                    <span>{new Date(holiday.date).toLocaleDateString(undefined, { weekday: 'short' })}</span>
+                                    <span>{formatDate(holiday.date, { weekday: 'short' })}</span>
                                 </div>
                             </div>
                             <div className="w-2 h-2 bg-slate-900 rotate-45 absolute left-1/2 -translate-x-1/2 -bottom-1"></div>
@@ -172,7 +173,7 @@ export default function HolidaysPage() {
     const renderSingleMonthView = () => {
         const monthIndex = selectedDate.getMonth();
         const year = selectedDate.getFullYear();
-        const monthName = selectedDate.toLocaleString('default', { month: 'long' });
+        const monthName = formatDateTime(selectedDate, { month: 'long' });
 
         // Filter holidays for this month
         const monthHolidays = holidays.filter(h => {
@@ -283,7 +284,7 @@ export default function HolidaysPage() {
                                             </div>
                                             <h4 className="text-sm font-bold text-slate-900 leading-tight group-hover:text-primary-600 transition-colors">{holiday.name}</h4>
                                             <p className="text-xs text-slate-400 mt-1 font-medium italic">
-                                                {new Date(holiday.date).toLocaleDateString(undefined, { weekday: 'long' })}
+                                                {formatDate(holiday.date, { weekday: 'long' })}
                                             </p>
                                         </div>
                                     ))}
@@ -382,7 +383,7 @@ export default function HolidaysPage() {
                                             {new Date(holiday.date).getDate()}
                                         </span>
                                         <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">
-                                            {new Date(holiday.date).toLocaleDateString(undefined, { month: 'long', weekday: 'short' })}
+                                            {formatDate(holiday.date, { month: 'long', weekday: 'short' })}
                                         </span>
                                     </div>
                                 </div>

@@ -10,6 +10,7 @@ import { useToast } from '@/hooks/useToast';
 import { Dialog } from '@/components/ui/Dialog';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { useConfirm } from '@/context/ConfirmationContext';
+import { formatDate as formatDisplayDate } from '@/lib/format';
 
 interface Employee {
     id: string;
@@ -134,7 +135,7 @@ export default function AdminAttendancePage() {
                 const existing = map[empId][dateKey];
 
                 const dateObj = new Date(entry.date);
-                const isOff = offDays.includes(dateObj.toLocaleDateString('en-US', { weekday: 'long' }));
+                const isOff = offDays.includes(formatDisplayDate(dateObj, { weekday: 'long' }));
 
                 if (existing && existing.status && existing.status !== 'absent' && existing.status !== 'unknown' && existing.status !== '') {
                     map[empId][dateKey] = {
@@ -305,7 +306,7 @@ export default function AdminAttendancePage() {
     };
 
     const isOffDay = (date: Date) => {
-        const dayName = date.toLocaleDateString('en-US', { weekday: 'long' });
+        const dayName = formatDisplayDate(date, { weekday: 'long' });
         return offDays.includes(dayName);
     };
 
@@ -408,7 +409,7 @@ export default function AdminAttendancePage() {
                                 <ChevronLeft size={20} />
                             </button>
                             <div className="px-4 py-2 font-medium min-w-[150px] text-center text-sm">
-                                {new Date(selectedYear, selectedMonth).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+                                {formatDisplayDate(new Date(selectedYear, selectedMonth), { month: 'long', year: 'numeric' })}
                             </div>
                             <button onClick={handleNextMonth} className="p-2 hover:bg-gray-50 border-l">
                                 <ChevronRight size={20} />
@@ -435,7 +436,7 @@ export default function AdminAttendancePage() {
                             <button
                                 onClick={() => {
                                     try {
-                                        const monthLabel = new Date(selectedYear, selectedMonth).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+                                        const monthLabel = formatDisplayDate(new Date(selectedYear, selectedMonth), { month: 'long', year: 'numeric' });
                                         const dayHeaders = days.map((d) => d.getDate());
                                         const header = ['Employee', 'Employee ID', 'Department', ...dayHeaders.map(String), 'Paid Days'];
                                         const rows = filteredEmployees.map((emp) => {
@@ -637,7 +638,7 @@ export default function AdminAttendancePage() {
                                 <th key={day.toISOString()} className="px-1 py-2 text-center text-xs font-semibold text-gray-500 uppercase min-w-[40px] border-b">
                                     <div className={`flex flex-col items-center ${isOffDay(day) ? 'text-red-500' : ''}`}>
                                         <span>{day.getDate()}</span>
-                                        <span className="text-[10px] opacity-75">{day.toLocaleDateString('en-US', { weekday: 'narrow' })}</span>
+                                        <span className="text-[10px] opacity-75">{formatDisplayDate(day, { weekday: 'narrow' })}</span>
                                     </div>
                                 </th>
                             ))}

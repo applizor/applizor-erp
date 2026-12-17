@@ -4,6 +4,8 @@ import path from 'path';
 import { PDFDocument } from 'pdf-lib';
 import prisma from '../prisma/client';
 import { StorageService } from './storage.service';
+import { escapeHtml, sanitizeImageDataUri } from '../utils/html';
+import { getCompanyIdFromContext } from '../utils/context';
 
 const GOTENBERG_URL = process.env.GOTENBERG_URL || 'http://gotenberg:3000';
 
@@ -17,6 +19,7 @@ interface PDFData {
     title?: string;
     description?: string;
     company: {
+        id?: string;
         name: string;
         logo?: string;
         address?: string;
@@ -117,42 +120,62 @@ interface PDFData {
 }
 
 export class PDFService {
-    public static async getImageBase64(filePath: string | undefined): Promise<string | undefined> {
+    // Perf audit #8: letterhead/logo har PDF par refetch hote hain. Chhota LRU
+    // (content path → base64 data URI, max 100 entries, oldest eviction).
+    private static readonly IMAGE_CACHE_MAX = 100;
+    private static readonly imageBase64Cache = new Map<string, string>();
+
+    private static cacheImage(key: string, value: string): void {
+        PDFService.imageBase64Cache.delete(key);
+        PDFService.imageBase64Cache.set(key, value);
+        while (PDFService.imageBase64Cache.size > PDFService.IMAGE_CACHE_MAX) {
+            const oldestKey = PDFService.imageBase64Cache.keys().next().value;
+            if (oldestKey === undefined) break;
+            PDFService.imageBase64Cache.delete(oldestKey);
+        }
+    }
+
+    public static async getImageBase64(filePath: string | undefined, companyId?: string): Promise<string | undefined> {
         if (!filePath) return undefined;
 
         // If it's already a base64, return as is
         if (filePath.startsWith('data:')) return filePath;
 
+        // Tenant boundary: storage read current company ke prefix ke andar hi
+        // hota hai (StorageService enforce karta hai). Bahar wali key -> ''.
+        const resolvedCompanyId = companyId || getCompanyIdFromContext();
+
+        // SSRF guard: arbitrary http(s) URLs kabhi fetch nahi hote. Full storage URL
+        // ko StorageService key me map karke padha jata hai; baaki external URL reject.
+        const isHttpUrl = /^https?:\/\//i.test(filePath);
+        const storageKey = isHttpUrl ? StorageService.extractKey(filePath) : filePath;
+        if (isHttpUrl && (!storageKey || storageKey === filePath)) return '';
+
+        const cached = PDFService.imageBase64Cache.get(filePath);
+        if (cached) {
+            // Touch: LRU recency refresh.
+            PDFService.imageBase64Cache.delete(filePath);
+            PDFService.imageBase64Cache.set(filePath, cached);
+            return cached;
+        }
+
         try {
-            let fileBuffer: Buffer | null = null;
-
-            if (filePath.startsWith('http')) {
-                // Try to extract S3 key and fetch via StorageService first
-                const key = StorageService.extractKey(filePath);
-                if (key && key !== filePath) {
-                    fileBuffer = await StorageService.getFileBuffer(key);
-                }
-
-                // Fallback to axios HTTP request if not in S3
-                if (!fileBuffer) {
-                    const response = await axios.get(filePath, { responseType: 'arraybuffer', timeout: 10000 });
-                    fileBuffer = Buffer.from(response.data);
-                }
-            } else {
-                // Use StorageService to get the buffer (handles S3/Local automatically)
-                fileBuffer = await StorageService.getFileBuffer(filePath);
-            }
+            // StorageService hi ekmatra reader hai (S3/local/Microsoft keys).
+            const fileBuffer = await StorageService.getFileBuffer(storageKey, resolvedCompanyId);
 
             if (fileBuffer) {
                 const cleanPath = filePath.split('?')[0];
                 const extension = path.extname(cleanPath).substring(1).toLowerCase() || 'png';
                 const mimeType = extension === 'png' ? 'image/png' : 'image/jpeg';
-                return `data:${mimeType};base64,${fileBuffer.toString('base64')}`;
+                const dataUri = `data:${mimeType};base64,${fileBuffer.toString('base64')}`;
+                PDFService.cacheImage(filePath, dataUri);
+                return dataUri;
             }
         } catch (error: any) {
             console.error('[PDFService] Error converting image to base64:', error.message);
         }
-        return filePath; // Fallback to original
+        // Raw value HTML attribute me jata hai - kabhi fallback me nahi bhejte.
+        return '';
     }
 
     /**
@@ -169,8 +192,8 @@ export class PDFService {
         const isLetterheadPDF = company.letterhead?.toLowerCase().endsWith('.pdf');
         const isContinuationPDF = company.continuationSheet?.toLowerCase().endsWith('.pdf');
 
-        const letterheadBase64 = !isLetterheadPDF ? await this.getImageBase64(company.letterhead) : undefined;
-        const continuationBase64 = !isContinuationPDF ? await this.getImageBase64(company.continuationSheet) : undefined;
+        const letterheadBase64 = !isLetterheadPDF ? await this.getImageBase64(company.letterhead, company.id) : undefined;
+        const continuationBase64 = !isContinuationPDF ? await this.getImageBase64(company.continuationSheet, company.id) : undefined;
 
         const marginTop = company.pdfMarginTop || 180;
         const contTop = company.pdfContinuationTop || 80;
@@ -249,8 +272,10 @@ export class PDFService {
         const showHtmlHeader = !!data.useLetterhead && !hasCustomLetterhead && showHeader;
 
         const backgroundCSS = await this.getBackgroundCSS(data.company, !!data.useLetterhead);
-        const logoBase64 = await this.getImageBase64(data.company.logo);
-        const digitalSignatureBase64 = await this.getImageBase64(data.company.digitalSignature);
+        const logoBase64 = await this.getImageBase64(data.company.logo, data.company.id);
+        const digitalSignatureBase64 = await this.getImageBase64(data.company.digitalSignature, data.company.id);
+        // Client signature sirf inline raster image data URI ho sakta hai.
+        const clientSignatureDataUri = sanitizeImageDataUri(data.clientSignature);
 
         // Aggregate Tax Breakdown if not provided
         if ((!data.taxBreakdown || data.taxBreakdown.length === 0) && data.items) {
@@ -522,16 +547,16 @@ export class PDFService {
     ${showHtmlHeader ? `
     <div class="header">
         <div class="company-info">
-            ${(logoBase64 && showLogo) ? `<img src="${logoBase64}" class="company-logo" alt="${data.company.name}">` : `<h2 style="margin-bottom:10px;">${data.company.name}</h2>`}
+            ${(logoBase64 && showLogo) ? `<img src="${logoBase64}" class="company-logo" alt="${escapeHtml(data.company.name)}">` : `<h2 style="margin-bottom:10px;">${escapeHtml(data.company.name)}</h2>`}
             <div class="company-details">
-                ${data.company.address ? `${data.company.address}<br>` : ''}
-                ${data.company.city && data.company.state ? `${data.company.city}, ${data.company.state} - ${data.company.pincode || ''}<br>` : ''}
-                ${(data.company.email || data.company.phone) ? `${data.company.email ? `E: ${data.company.email}` : ''} ${data.company.phone ? `| P: ${data.company.phone}` : ''}<br>` : ''}
-                ${(data.company.gstin && showGstin && data.company.gstin.trim() !== '') ? `GSTIN: ${data.company.gstin.trim()}<br>` : ''}
-                ${(data.company.pan && showPan && data.company.pan.trim() !== '') ? `PAN: ${data.company.pan.trim()}<br>` : ''}
-                ${(data.company.tan && data.company.tan.trim() !== '') ? `TAN: ${data.company.tan.trim()}<br>` : ''}
-                ${(data.company.invoiceSettings?.llpin && data.company.invoiceSettings.llpin.trim() !== '') ? `LLPIN: ${data.company.invoiceSettings.llpin.trim()}<br>` : ''}
-                ${(data.company.invoiceSettings?.website && data.company.invoiceSettings.website.trim() !== '') ? `W: ${data.company.invoiceSettings.website.trim()}<br>` : ''}
+                ${data.company.address ? `${escapeHtml(data.company.address)}<br>` : ''}
+                ${data.company.city && data.company.state ? `${escapeHtml(data.company.city)}, ${escapeHtml(data.company.state)} - ${escapeHtml(data.company.pincode || '')}<br>` : ''}
+                ${(data.company.email || data.company.phone) ? `${data.company.email ? `E: ${escapeHtml(data.company.email)}` : ''} ${data.company.phone ? `| P: ${escapeHtml(data.company.phone)}` : ''}<br>` : ''}
+                ${(data.company.gstin && showGstin && data.company.gstin.trim() !== '') ? `GSTIN: ${escapeHtml(data.company.gstin.trim())}<br>` : ''}
+                ${(data.company.pan && showPan && data.company.pan.trim() !== '') ? `PAN: ${escapeHtml(data.company.pan.trim())}<br>` : ''}
+                ${(data.company.tan && data.company.tan.trim() !== '') ? `TAN: ${escapeHtml(data.company.tan.trim())}<br>` : ''}
+                ${(data.company.invoiceSettings?.llpin && data.company.invoiceSettings.llpin.trim() !== '') ? `LLPIN: ${escapeHtml(data.company.invoiceSettings.llpin.trim())}<br>` : ''}
+                ${(data.company.invoiceSettings?.website && data.company.invoiceSettings.website.trim() !== '') ? `W: ${escapeHtml(data.company.invoiceSettings.website.trim())}<br>` : ''}
             </div>
         </div>
     </div>
@@ -544,20 +569,20 @@ export class PDFService {
             <div class="section-title">Billed To</div>
             ${recipient ? `
             <div class="billed-to-details">
-                <div class="recipient-name">${recipient.name}</div>
-                ${recipient.company ? `${recipient.company}<br>` : ''}
-                ${recipient.address ? `${recipient.address}<br>` : ''}
-                ${recipient.city && recipient.state ? `${recipient.city}, ${recipient.state} - ${recipient.pincode || ''}<br>` : ''}
-                ${recipient.country ? `${recipient.country}<br>` : ''}
+                <div class="recipient-name">${escapeHtml(recipient.name)}</div>
+                ${recipient.company ? `${escapeHtml(recipient.company)}<br>` : ''}
+                ${recipient.address ? `${escapeHtml(recipient.address)}<br>` : ''}
+                ${recipient.city && recipient.state ? `${escapeHtml(recipient.city)}, ${escapeHtml(recipient.state)} - ${escapeHtml(recipient.pincode || '')}<br>` : ''}
+                ${recipient.country ? `${escapeHtml(recipient.country)}<br>` : ''}
                 
                 <div style="margin-top: 8px;"></div>
-                ${(recipient.gstin && showClientGstin) ? `<strong>GSTIN:</strong> ${recipient.gstin}<br>` : ''}
-                ${(recipient.pan && showClientPan) ? `<strong>PAN:</strong> ${recipient.pan}<br>` : ''}
-                ${(recipient.tan && showClientPan) ? `<strong>TAN:</strong> ${recipient.tan}<br>` : ''}
+                ${(recipient.gstin && showClientGstin) ? `<strong>GSTIN:</strong> ${escapeHtml(recipient.gstin)}<br>` : ''}
+                ${(recipient.pan && showClientPan) ? `<strong>PAN:</strong> ${escapeHtml(recipient.pan)}<br>` : ''}
+                ${(recipient.tan && showClientPan) ? `<strong>TAN:</strong> ${escapeHtml(recipient.tan)}<br>` : ''}
                 
                 <div style="margin-top: 8px;"></div>
-                ${(recipient.email && showClientContact) ? `E: ${recipient.email}<br>` : ''}
-                ${((recipient.phone || recipient.mobile) && showClientContact) ? `P: ${recipient.phone || recipient.mobile}` : ''}
+                ${(recipient.email && showClientContact) ? `E: ${escapeHtml(recipient.email)}<br>` : ''}
+                ${((recipient.phone || recipient.mobile) && showClientContact) ? `P: ${escapeHtml(recipient.phone || recipient.mobile)}` : ''}
             </div>
             ` : ''}
         </div>
@@ -568,7 +593,7 @@ export class PDFService {
             <table class="meta-table">
                 <tr>
                     <td class="meta-label">Number:</td>
-                    <td class="meta-value">${number}</td>
+                    <td class="meta-value">${escapeHtml(number)}</td>
                 </tr>
                 <tr>
                     <td class="meta-label">Date:</td>
@@ -586,7 +611,7 @@ export class PDFService {
 
     ${type === 'QUOTATION' && data.title ? `
     <div style="margin-bottom: 20px; border-bottom: 1px solid #e5e7eb; padding-bottom: 15px;">
-        <h2 style="font-size: 16px; font-weight: bold; color: #1f2937; margin-bottom: 5px;">${data.title}</h2>
+        <h2 style="font-size: 16px; font-weight: bold; color: #1f2937; margin-bottom: 5px;">${escapeHtml(data.title)}</h2>
     </div>
     ` : ''}
 
@@ -594,7 +619,7 @@ export class PDFService {
     <div style="margin-bottom: 30px;">
         <h3 style="font-size: 11px; text-transform: uppercase; color: #6b7280; margin-bottom: 10px; letter-spacing: 0.5px; font-weight: bold;">Scope of Work / Introduction</h3>
         <div style="font-size: 12px; line-height: 1.6; color: #374151;">
-            ${data.description} <!-- Rich HTML Content -->
+            ${escapeHtml(data.description)}
         </div>
     </div>
     ` : ''}
@@ -621,11 +646,11 @@ export class PDFService {
             return `
                 <tr>
                     <td>
-                        <div style="font-weight: bold; color: #111;">${item.description}</div>
+                        <div style="font-weight: bold; color: #111;">${escapeHtml(item.description)}</div>
                     </td>
-                    ${showHsnSac ? `<td style="color: #64748b;">${item.hsnSacCode || '-'}</td>` : ''}
+                    ${showHsnSac ? `<td style="color: #64748b;">${escapeHtml(item.hsnSacCode || '-')}</td>` : ''}
                     <td style="text-align: center;">${quantity}</td>
-                    ${showUnit ? `<td style="text-align: center;">${item.unit || '-'}</td>` : ''}
+                    ${showUnit ? `<td style="text-align: center;">${escapeHtml(item.unit || '-')}</td>` : ''}
                     <td style="text-align: right;">${formatCurrency(rate)}</td>
                     ${showDiscount ? `<td style="text-align: right; color: #ef4444;">${discount > 0 ? `${discount}%` : '-'}</td>` : ''}
                     <td style="text-align: right; font-weight: 500;">${formatCurrency(netAmount)}</td>
@@ -659,7 +684,7 @@ export class PDFService {
             </div>
             ${(showTaxBreakdown && data.taxBreakdown) ? data.taxBreakdown.map(t => `
             <div class="totals-row" style="padding: 2px 0; font-size: 11px;">
-                <span style="color: #64748b; padding-left: 10px;">${t.name} (${t.percentage}%)</span>
+                <span style="color: #64748b; padding-left: 10px;">${escapeHtml(t.name)} (${t.percentage}%)</span>
                 <span style="color: #64748b;">${formatCurrency(t.amount)}</span>
             </div>
             `).join('') : ''}
@@ -682,33 +707,33 @@ export class PDFService {
     ${(data.notes && showNotes) ? `
     <div class="notes">
         <h3>Remarks / Notes</h3>
-        <p>${data.notes}</p>
+        <p>${escapeHtml(data.notes)}</p>
     </div>
     ` : ''}
 
     ${(data.paymentTerms && showTerms) ? `
     <div class="notes" style="margin-top: 15px;">
         <h3 style="color: #4b5563;">Payment Terms</h3>
-        <p style="font-size: 11px;">${data.paymentTerms}</p>
+        <p style="font-size: 11px;">${escapeHtml(data.paymentTerms)}</p>
     </div>
     ` : ''}
 
     ${(data.deliveryTerms && showTerms) ? `
     <div class="notes" style="margin-top: 15px;">
         <h3 style="color: #4b5563;">Delivery / Fulfillment Terms</h3>
-        <p style="font-size: 11px;">${data.deliveryTerms}</p>
+        <p style="font-size: 11px;">${escapeHtml(data.deliveryTerms)}</p>
     </div>
     ` : ''}
 
     ${(data.terms && showTerms) ? `
     <div class="notes" style="margin-top: 15px;">
         <h3 style="color: #4b5563;">Contractual Terms</h3>
-        <p style="font-size: 11px;">${data.terms}</p>
+        <p style="font-size: 11px;">${escapeHtml(data.terms)}</p>
     </div>
     ` : ''}
 
     ${showSignature ? `
-    ${data.clientSignature ? `
+    ${clientSignatureDataUri ? `
     <div style="margin-top: 60px; page-break-inside: avoid;">
         <table style="width: 100%; border-collapse: collapse;">
             <tr>
@@ -716,23 +741,22 @@ export class PDFService {
                     <div style="border-left: 4px solid #10b981; padding-left: 15px;">
                         <h3 style="color: #10b981; font-size: 12px; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 1px;">Accepted & Agreed</h3>
                         <div style="margin-bottom: 12px;">
-                            <img src="${data.clientSignature}" style="max-height: 60px; display: block;" alt="Signature">
+                            <img src="${escapeHtml(clientSignatureDataUri)}" style="max-height: 60px; display: block;" alt="Signature">
                         </div>
                         <div style="font-size: 11px; color: #374151; line-height: 1.6;">
-                            <div><strong>${data.clientName}</strong></div>
+                            <div><strong>${escapeHtml(data.clientName)}</strong></div>
                             <div style="color: #6b7280;">${data.clientAcceptedAt ? formatDateTime(data.clientAcceptedAt) : ''}</div>
-                            ${data.signatureToken ? `<div style="font-family: monospace; color: #9ca3af; font-size: 9px; margin-top: 4px;">ID: ${data.signatureToken}</div>` : ''}
                         </div>
                     </div>
                 </td>
                 <td style="width: 40%; vertical-align: top; text-align: right;">
                     ${digitalSignatureBase64 ? `
                     <div style="display: flex; flex-direction: column; align-items: flex-end;">
-                        <div style="font-size: 11px; font-weight: bold; color: #374151; margin-bottom: 5px;">For ${data.company.name}</div>
+                        <div style="font-size: 11px; font-weight: bold; color: #374151; margin-bottom: 5px;">For ${escapeHtml(data.company.name)}</div>
                         <img src="${digitalSignatureBase64}" style="max-height: 50px; margin-bottom: 8px;">
                         <div style="font-size: 10px; font-weight: bold; color: #6b7280; border-top: 1px solid #e5e7eb; padding-top: 5px; width: 180px; text-align: center; line-height: 1.4;">
-                            ${data.company.invoiceSettings?.signatoryName || 'Arun Kumar Vishwakarma'}<br/>
-                            <span style="font-size: 8px; font-weight: normal; color: #6b7280; text-transform: none;">${data.company.invoiceSettings?.signatoryDesignation || 'Founder & Managing Partner'}</span><br/>
+                            ${escapeHtml(data.company.invoiceSettings?.signatoryName || 'Arun Kumar Vishwakarma')}<br/>
+                            <span style="font-size: 8px; font-weight: normal; color: #6b7280; text-transform: none;">${escapeHtml(data.company.invoiceSettings?.signatoryDesignation || 'Founder & Managing Partner')}</span><br/>
                             <span style="font-size: 8px; text-transform: uppercase;">Authorized Signatory</span>
                         </div>
                     </div>
@@ -745,11 +769,11 @@ export class PDFService {
     ${digitalSignatureBase64 ? `
     <div style="margin-top: 60px; text-align: right;">
         <div style="display: inline-block; text-align: center;">
-            <div style="font-size: 11px; font-weight: bold; color: #374151; margin-bottom: 5px; text-align: right;">For ${data.company.name}</div>
+            <div style="font-size: 11px; font-weight: bold; color: #374151; margin-bottom: 5px; text-align: right;">For ${escapeHtml(data.company.name)}</div>
             <img src="${digitalSignatureBase64}" style="max-height: 60px; display: block; margin-bottom: 5px;">
             <div style="font-size: 10px; font-weight: bold; color: #666; border-top: 1px solid #eee; padding-top: 5px; line-height: 1.4;">
-                ${data.company.invoiceSettings?.signatoryName || 'Arun Kumar Vishwakarma'}<br/>
-                <span style="font-size: 8px; font-weight: normal; color: #666; text-transform: none;">${data.company.invoiceSettings?.signatoryDesignation || 'Founder & Managing Partner'}</span><br/>
+                ${escapeHtml(data.company.invoiceSettings?.signatoryName || 'Arun Kumar Vishwakarma')}<br/>
+                <span style="font-size: 8px; font-weight: normal; color: #666; text-transform: none;">${escapeHtml(data.company.invoiceSettings?.signatoryDesignation || 'Founder & Managing Partner')}</span><br/>
                 <span style="font-size: 8px; text-transform: uppercase;">Authorized Signatory</span>
             </div>
         </div>
@@ -764,20 +788,20 @@ export class PDFService {
         <table style="width: 100%; border-collapse: collapse; margin-bottom: 0;">
             <tr>
                 <td style="padding: 4px 0; font-size: 11px; color: #64748b; width: 120px;">Bank Name:</td>
-                <td style="padding: 4px 0; font-size: 11px; font-weight: bold; color: #334155;">${data.company.bankName}</td>
+                <td style="padding: 4px 0; font-size: 11px; font-weight: bold; color: #334155;">${escapeHtml(data.company.bankName)}</td>
                 <td style="padding: 4px 0; font-size: 11px; color: #64748b; width: 120px;">Account Holder:</td>
-                <td style="padding: 4px 0; font-size: 11px; font-weight: bold; color: #334155;">${data.company.bankAccountName || data.company.name}</td>
+                <td style="padding: 4px 0; font-size: 11px; font-weight: bold; color: #334155;">${escapeHtml(data.company.bankAccountName || data.company.name)}</td>
             </tr>
             <tr>
                 <td style="padding: 4px 0; font-size: 11px; color: #64748b;">Account Number:</td>
-                <td style="padding: 4px 0; font-size: 11px; font-weight: bold; color: #334155;">${data.company.bankAccountNumber}</td>
+                <td style="padding: 4px 0; font-size: 11px; font-weight: bold; color: #334155;">${escapeHtml(data.company.bankAccountNumber)}</td>
                 <td style="padding: 4px 0; font-size: 11px; color: #64748b;">IFSC / SWIFT:</td>
-                <td style="padding: 4px 0; font-size: 11px; font-weight: bold; color: #334155;">${data.company.bankIfscCode || '-'}</td>
+                <td style="padding: 4px 0; font-size: 11px; font-weight: bold; color: #334155;">${escapeHtml(data.company.bankIfscCode || '-')}</td>
             </tr>
             ${data.company.bankBranch ? `
             <tr>
                 <td style="padding: 4px 0; font-size: 11px; color: #64748b;">Branch:</td>
-                <td colspan="3" style="padding: 4px 0; font-size: 11px; font-weight: bold; color: #334155;">${data.company.bankBranch}</td>
+                <td colspan="3" style="padding: 4px 0; font-size: 11px; font-weight: bold; color: #334155;">${escapeHtml(data.company.bankBranch)}</td>
             </tr>
             ` : ''}
         </table>
@@ -818,7 +842,7 @@ export class PDFService {
         }
     }
 
-    private static async overlayBackdrop(contentPdf: Buffer, backdropPath: string | undefined, continuationPath: string | undefined): Promise<Buffer> {
+    private static async overlayBackdrop(contentPdf: Buffer, backdropPath: string | undefined, continuationPath: string | undefined, companyId?: string): Promise<Buffer> {
         if (!backdropPath && !continuationPath) return contentPdf;
 
         try {
@@ -826,7 +850,7 @@ export class PDFService {
             const overlayPages = mainPdfDoc.getPages();
 
             const getBackdropDoc = async (p: string) => {
-                const fileBuffer = await StorageService.getFileBuffer(p);
+                const fileBuffer = await StorageService.getFileBuffer(p, companyId);
                 if (fileBuffer) {
                     return await PDFDocument.load(fileBuffer);
                 }
@@ -874,7 +898,7 @@ export class PDFService {
         const html = await this.generateHTML(data, 'QUOTATION', false);
         const contentPdf = await this.convertHTMLToPDF(html);
         if (data.useLetterhead) {
-            return this.overlayBackdrop(contentPdf, data.company.letterhead, data.company.continuationSheet);
+            return this.overlayBackdrop(contentPdf, data.company.letterhead, data.company.continuationSheet, data.company.id);
         }
         return contentPdf;
     }
@@ -883,7 +907,7 @@ export class PDFService {
         const html = await this.generateHTML(data, 'INVOICE', false);
         const contentPdf = await this.convertHTMLToPDF(html);
         if (data.useLetterhead) {
-            return this.overlayBackdrop(contentPdf, data.company.letterhead, data.company.continuationSheet);
+            return this.overlayBackdrop(contentPdf, data.company.letterhead, data.company.continuationSheet, data.company.id);
         }
         return contentPdf;
     }
@@ -892,7 +916,7 @@ export class PDFService {
         const html = await this.generateHTML(data, 'QUOTATION', true);
         const contentPdf = await this.convertHTMLToPDF(html);
         if (data.useLetterhead) {
-            return this.overlayBackdrop(contentPdf, data.company.letterhead, data.company.continuationSheet);
+            return this.overlayBackdrop(contentPdf, data.company.letterhead, data.company.continuationSheet, data.company.id);
         }
         return contentPdf;
     }
@@ -904,44 +928,49 @@ export class PDFService {
         // 1. Process Variables
         let processedHtml = templateHtml;
 
-        const companySignatureBase64 = await this.getImageBase64(data.company?.digitalSignature);
-        const companyLogoBase64 = await this.getImageBase64(data.company?.logo);
+        const companySignatureBase64 = await this.getImageBase64(data.company?.digitalSignature, data.company?.id);
+        const companyLogoBase64 = await this.getImageBase64(data.company?.logo, data.company?.id);
 
         // Common Replacements
+        // Data values HTML-escaped hote hain; sirf hamare banaye img snippets raw HTML hain.
         const replacements: Record<string, string> = {
-            '[DATE]': new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }),
-            '[CURRENT_DATE]': new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }),
-            '[COMPANY_NAME]': data.company?.name || '',
-            '[COMPANY_ADDRESS]': data.company?.address || '',
-            '[EMPLOYEE_NAME]': data.employee?.firstName ? `${data.employee.firstName} ${data.employee.lastName || ''}` : '',
-            '[EMPLOYEE_ID]': data.employee?.employeeId || '',
-            '[DESIGNATION]': data.employee?.position?.title || '',
-            '[DEPARTMENT]': data.employee?.department?.name || '',
-            '[JOINING_DATE]': data.employee?.dateOfJoining ? new Date(data.employee.dateOfJoining).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) : '',
-            '[EXIT_DATE]': data.employee?.exitDate ? new Date(data.employee.exitDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) : '',
-            '[SALARY]': data.employee?.salary ? new Intl.NumberFormat('en-IN', { style: 'currency', currency: data.company?.currency || 'INR' }).format(Number(data.employee.salary)) : '',
-            '[CTC_ANNUAL]': data.employee?.salary ? new Intl.NumberFormat('en-IN', { style: 'currency', currency: data.company?.currency || 'INR' }).format(Number(data.employee.salary)) : '',
+            '[DATE]': escapeHtml(new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })),
+            '[CURRENT_DATE]': escapeHtml(new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })),
+            '[COMPANY_NAME]': escapeHtml(data.company?.name || ''),
+            '[COMPANY_ADDRESS]': escapeHtml(data.company?.address || ''),
+            '[EMPLOYEE_NAME]': escapeHtml(data.employee?.firstName ? `${data.employee.firstName} ${data.employee.lastName || ''}` : ''),
+            '[EMPLOYEE_ID]': escapeHtml(data.employee?.employeeId || ''),
+            '[DESIGNATION]': escapeHtml(data.employee?.position?.title || ''),
+            '[DEPARTMENT]': escapeHtml(data.employee?.department?.name || ''),
+            '[JOINING_DATE]': escapeHtml(data.employee?.dateOfJoining ? new Date(data.employee.dateOfJoining).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) : ''),
+            '[EXIT_DATE]': escapeHtml(data.employee?.exitDate ? new Date(data.employee.exitDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) : ''),
+            '[SALARY]': escapeHtml(data.employee?.salary ? new Intl.NumberFormat('en-IN', { style: 'currency', currency: data.company?.currency || 'INR' }).format(Number(data.employee.salary)) : ''),
+            '[CTC_ANNUAL]': escapeHtml(data.employee?.salary ? new Intl.NumberFormat('en-IN', { style: 'currency', currency: data.company?.currency || 'INR' }).format(Number(data.employee.salary)) : ''),
             '[SIGNATURE]': companySignatureBase64 ? `<img src="${companySignatureBase64}" style="max-height: 60px; display: block;" alt="Authorized Signatory" />` : '',
             '[COMPANY_SIGNATURE]': companySignatureBase64 ? `<img src="${companySignatureBase64}" style="max-height: 60px; display: block;" alt="Authorized Signatory" />` : '',
             '[AUTHORIZED_SIGNATORY_SIGNATURE]': companySignatureBase64 ? `<img src="${companySignatureBase64}" style="max-height: 60px; display: block;" alt="Authorized Signatory" />` : '',
-            '[EMPLOYEE_EMAIL]': data.employee?.email || '',
-            '[EMPLOYEE_PHONE]': data.employee?.phone || '',
-            '[GENDER]': data.employee?.gender || '',
-            '[DATE_OF_BIRTH]': data.employee?.dateOfBirth ? new Date(data.employee.dateOfBirth).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) : '',
+            '[EMPLOYEE_EMAIL]': escapeHtml(data.employee?.email || ''),
+            '[EMPLOYEE_PHONE]': escapeHtml(data.employee?.phone || ''),
+            '[GENDER]': escapeHtml(data.employee?.gender || ''),
+            '[DATE_OF_BIRTH]': escapeHtml(data.employee?.dateOfBirth ? new Date(data.employee.dateOfBirth).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) : ''),
             '[COMPANY_LOGO]': companyLogoBase64 ? `<img src="${companyLogoBase64}" style="max-height: 60px; display: block;" alt="Company Logo" />` : '',
-            '[BLOOD_GROUP]': data.employee?.bloodGroup || '',
-            '[MARITAL_STATUS]': data.employee?.maritalStatus || '',
-            '[CURRENT_ADDRESS]': data.employee?.currentAddress || '',
-            '[PERMANENT_ADDRESS]': data.employee?.permanentAddress || '',
-            '[EMPLOYEE_STATUS]': data.employee?.status || '',
-            '[WORK_LOCATION]': data.employee?.workLocation || '',
-            '[EMPLOYMENT_TYPE]': data.employee?.employmentType || '',
+            '[BLOOD_GROUP]': escapeHtml(data.employee?.bloodGroup || ''),
+            '[MARITAL_STATUS]': escapeHtml(data.employee?.maritalStatus || ''),
+            '[CURRENT_ADDRESS]': escapeHtml(data.employee?.currentAddress || ''),
+            '[PERMANENT_ADDRESS]': escapeHtml(data.employee?.permanentAddress || ''),
+            '[EMPLOYEE_STATUS]': escapeHtml(data.employee?.status || ''),
+            '[WORK_LOCATION]': escapeHtml(data.employee?.workLocation || ''),
+            '[EMPLOYMENT_TYPE]': escapeHtml(data.employee?.employmentType || ''),
         };
 
         // Apply replacements
         Object.entries(replacements).forEach(([key, value]) => {
-            // Case-insensitive replacement
-            processedHtml = processedHtml.replace(new RegExp(key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), value);
+            // Case-insensitive replacement; function replacer taaki value ke
+            // `$&`/`$1` patterns match text se corrupt na hon.
+            processedHtml = processedHtml.replace(
+                new RegExp(key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'),
+                () => value,
+            );
         });
 
         if (!processedHtml.includes('<html')) {
@@ -966,17 +995,17 @@ export class PDFService {
 
         // 4. Overlay Letterhead if requested
         if (data.useLetterhead && data.company) {
-            return this.overlayBackdrop(contentPdf, data.company.letterhead, data.company.continuationSheet);
+            return this.overlayBackdrop(contentPdf, data.company.letterhead, data.company.continuationSheet, data.company.id);
         }
 
         return contentPdf;
     }
 
     private static async generateContractHTML(data: any): Promise<string> {
-        const logoBase64 = await this.getImageBase64(data.company.logo);
-        const signatureBase64 = await this.getImageBase64(data.company.digitalSignature);
-        const clientSignatureBase64 = await this.getImageBase64(data.clientSignature);
-        const companyAuthSignatureBase64 = await this.getImageBase64(data.companySignature);
+        const logoBase64 = await this.getImageBase64(data.company.logo, data.company.id);
+        const signatureBase64 = await this.getImageBase64(data.company.digitalSignature, data.company.id);
+        const clientSignatureBase64 = await this.getImageBase64(data.clientSignature, data.company.id);
+        const companyAuthSignatureBase64 = await this.getImageBase64(data.companySignature, data.company.id);
         const backgroundCSS = await this.getBackgroundCSS(data.company, !!data.useLetterhead);
 
 
@@ -1007,53 +1036,54 @@ export class PDFService {
         let processedContent = (data.content || '');
 
         // System / Contract Variables
+        // Function replacers: value ke `$&`/`$1` patterns match text se corrupt na hon.
         processedContent = processedContent
-            .replace(/\[COMPANY_SIGNATURE\]/gi, signatureBase64 ? `<img src="${signatureBase64}" style="max-height: 60px; vertical-align: middle;">` : '')
-            .replace(/\[CLIENT_SIGNATURE\]/gi, clientSignatureBase64 ? `<img src="${clientSignatureBase64}" style="max-height: 60px; vertical-align: middle;">` : '')
-            .replace(/\[DATE\]/gi, formatDate(data.date))
-            .replace(/\[CURRENT_DATE\]/gi, formatDate(new Date()))
-            .replace(/\[CONTRACT_ID\]/gi, data.id || '')
-            .replace(/\[CONTRACT_VALUE\]/gi, data.contractValue ? data.contractValue.toString() : '0')
-            .replace(/\[CURRENCY\]/gi, data.currency || 'INR')
-            .replace(/\[VALID_FROM\]/gi, data.validFrom ? formatDate(data.validFrom) : '')
-            .replace(/\[VALID_UNTIL\]/gi, data.validUntil ? formatDate(data.validUntil) : '')
-            .replace(/\[TOTAL_AMOUNT\]/gi, data.contractValue ? `${data.currency || 'INR'} ${data.contractValue}` : '');
+            .replace(/\[COMPANY_SIGNATURE\]/gi, () => signatureBase64 ? `<img src="${signatureBase64}" style="max-height: 60px; vertical-align: middle;">` : '')
+            .replace(/\[CLIENT_SIGNATURE\]/gi, () => clientSignatureBase64 ? `<img src="${clientSignatureBase64}" style="max-height: 60px; vertical-align: middle;">` : '')
+            .replace(/\[DATE\]/gi, () => escapeHtml(formatDate(data.date)))
+            .replace(/\[CURRENT_DATE\]/gi, () => escapeHtml(formatDate(new Date())))
+            .replace(/\[CONTRACT_ID\]/gi, () => escapeHtml(data.id || ''))
+            .replace(/\[CONTRACT_VALUE\]/gi, () => escapeHtml(data.contractValue ? data.contractValue.toString() : '0'))
+            .replace(/\[CURRENCY\]/gi, () => escapeHtml(data.currency || 'INR'))
+            .replace(/\[VALID_FROM\]/gi, () => escapeHtml(data.validFrom ? formatDate(data.validFrom) : ''))
+            .replace(/\[VALID_UNTIL\]/gi, () => escapeHtml(data.validUntil ? formatDate(data.validUntil) : ''))
+            .replace(/\[TOTAL_AMOUNT\]/gi, () => escapeHtml(data.contractValue ? `${data.currency || 'INR'} ${data.contractValue}` : ''));
 
         // Client Variables
         if (data.client) {
             processedContent = processedContent
-                .replace(/\[CLIENT_NAME\]/gi, data.client.name || '')
-                .replace(/\[CLIENT_COMPANY\]/gi, data.client.companyName || data.client.name || '')
-                .replace(/\[CLIENT_EMAIL\]/gi, data.client.email || '')
-                .replace(/\[CLIENT_PHONE\]/gi, data.client.phone || '')
-                .replace(/\[CLIENT_ADDRESS\]/gi, data.client.address || '')
-                .replace(/\[CLIENT_CITY\]/gi, data.client.city || '')
-                .replace(/\[CLIENT_STATE\]/gi, data.client.state || '')
-                .replace(/\[CLIENT_GSTIN\]/gi, data.client.gstin || '')
-                .replace(/\[CLIENT_PAN\]/gi, data.client.pan || '')
-                .replace(/\[CLIENT_WEBSITE\]/gi, data.client.website || '')
-                .replace(/\[CLIENT_TAX_NAME\]/gi, data.client.taxName || '');
+                .replace(/\[CLIENT_NAME\]/gi, () => escapeHtml(data.client.name || ''))
+                .replace(/\[CLIENT_COMPANY\]/gi, () => escapeHtml(data.client.companyName || data.client.name || ''))
+                .replace(/\[CLIENT_EMAIL\]/gi, () => escapeHtml(data.client.email || ''))
+                .replace(/\[CLIENT_PHONE\]/gi, () => escapeHtml(data.client.phone || ''))
+                .replace(/\[CLIENT_ADDRESS\]/gi, () => escapeHtml(data.client.address || ''))
+                .replace(/\[CLIENT_CITY\]/gi, () => escapeHtml(data.client.city || ''))
+                .replace(/\[CLIENT_STATE\]/gi, () => escapeHtml(data.client.state || ''))
+                .replace(/\[CLIENT_GSTIN\]/gi, () => escapeHtml(data.client.gstin || ''))
+                .replace(/\[CLIENT_PAN\]/gi, () => escapeHtml(data.client.pan || ''))
+                .replace(/\[CLIENT_WEBSITE\]/gi, () => escapeHtml(data.client.website || ''))
+                .replace(/\[CLIENT_TAX_NAME\]/gi, () => escapeHtml(data.client.taxName || ''));
         }
 
         // Company Variables
         if (data.company) {
             processedContent = processedContent
-                .replace(/\[COMPANY_NAME\]/gi, data.company.name || '')
-                .replace(/\[COMPANY_LEGAL_NAME\]/gi, data.company.legalName || data.company.name || '')
-                .replace(/\[COMPANY_EMAIL\]/gi, data.company.email || '')
-                .replace(/\[COMPANY_PHONE\]/gi, data.company.phone || '')
-                .replace(/\[COMPANY_ADDRESS\]/gi, data.company.address || '')
-                .replace(/\[COMPANY_GSTIN\]/gi, data.company.gstin || '')
-                .replace(/\[COMPANY_PAN\]/gi, data.company.pan || '');
+                .replace(/\[COMPANY_NAME\]/gi, () => escapeHtml(data.company.name || ''))
+                .replace(/\[COMPANY_LEGAL_NAME\]/gi, () => escapeHtml(data.company.legalName || data.company.name || ''))
+                .replace(/\[COMPANY_EMAIL\]/gi, () => escapeHtml(data.company.email || ''))
+                .replace(/\[COMPANY_PHONE\]/gi, () => escapeHtml(data.company.phone || ''))
+                .replace(/\[COMPANY_ADDRESS\]/gi, () => escapeHtml(data.company.address || ''))
+                .replace(/\[COMPANY_GSTIN\]/gi, () => escapeHtml(data.company.gstin || ''))
+                .replace(/\[COMPANY_PAN\]/gi, () => escapeHtml(data.company.pan || ''));
         }
 
         // Project Variables
         if (data.project) {
             processedContent = processedContent
-                .replace(/\[PROJECT_NAME\]/gi, data.project.name || '')
-                .replace(/\[PROJECT_DESCRIPTION\]/gi, data.project.description || '')
-                .replace(/\[PROJECT_START_DATE\]/gi, data.project.startDate ? formatDate(data.project.startDate) : '')
-                .replace(/\[PROJECT_END_DATE\]/gi, data.project.endDate ? formatDate(data.project.endDate) : '');
+                .replace(/\[PROJECT_NAME\]/gi, () => escapeHtml(data.project.name || ''))
+                .replace(/\[PROJECT_DESCRIPTION\]/gi, () => escapeHtml(data.project.description || ''))
+                .replace(/\[PROJECT_START_DATE\]/gi, () => escapeHtml(data.project.startDate ? formatDate(data.project.startDate) : ''))
+                .replace(/\[PROJECT_END_DATE\]/gi, () => escapeHtml(data.project.endDate ? formatDate(data.project.endDate) : ''));
         }
 
         const hasCustomLetterhead = !!(data.company?.letterhead || data.company?.continuationSheet);
@@ -1143,7 +1173,7 @@ export class PDFService {
 ${showHtmlHeader ? `
 <div class="header">
     ${logoBase64 ? `<img src="${logoBase64}" class="company-logo">` : ''}
-    <div class="title">${data.title}</div>
+    <div class="title">${escapeHtml(data.title)}</div>
     <div class="meta">Agreement Date: ${formatDate(data.date)}</div>
 </div>
 ` : ''}
@@ -1159,10 +1189,10 @@ ${(!hasEmbeddedCompanySig || !hasEmbeddedClientSig) ? `
         <div class="sign-area">
             ${(signatureBase64 || companyAuthSignatureBase64) ? `<img src="${signatureBase64 || companyAuthSignatureBase64}" class="sign-img">` : ''}
         </div>
-        <div class="sign-label">For ${data.company.name}</div>
+        <div class="sign-label">For ${escapeHtml(data.company.name)}</div>
         <div style="font-size: 11px; color: #666; margin-top: 5px; line-height: 1.4;">
-            <div style="font-weight: bold; color: #333; font-size: 11px;">${data.company.invoiceSettings?.signatoryName || 'Arun Kumar Vishwakarma'}</div>
-            <div style="font-size: 9px; color: #666;">${data.company.invoiceSettings?.signatoryDesignation || 'Founder & Managing Partner'}</div>
+            <div style="font-weight: bold; color: #333; font-size: 11px;">${escapeHtml(data.company.invoiceSettings?.signatoryName || 'Arun Kumar Vishwakarma')}</div>
+            <div style="font-size: 9px; color: #666;">${escapeHtml(data.company.invoiceSettings?.signatoryDesignation || 'Founder & Managing Partner')}</div>
             ${data.companySignedAt ? `
                 <div style="font-size: 9px; text-transform: uppercase; font-weight: bold; margin-top: 2px;">Digitally Signed by Authorized Signatory</div>
                 <div style="font-size: 9px; color: #888;">Date: ${new Date(data.companySignedAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
@@ -1176,15 +1206,15 @@ ${(!hasEmbeddedCompanySig || !hasEmbeddedClientSig) ? `
         <div class="sign-area">
              ${clientSignatureBase64 ? `<img src="${clientSignatureBase64}" class="sign-img">` : ''}
         </div>
-        <div class="sign-label">For ${data.client.name}</div>
-        ${data.signedAt ? `<div style="font-size: 11px; color: #666; margin-top: 5px;">Digitally Signed<br>IP: ${data.signerIp}<br>Date: ${new Date(data.signedAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>` : ''}
+        <div class="sign-label">For ${escapeHtml(data.client.name)}</div>
+        ${data.signedAt ? `<div style="font-size: 11px; color: #666; margin-top: 5px;">Digitally Signed<br>IP: ${escapeHtml(data.signerIp)}<br>Date: ${new Date(data.signedAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>` : ''}
     </div>
     ` : '<div></div>'}
 </div>
 ` : ''}
 
 <div class="footer">
-    Contract ID: ${data.id} • Generated by Applizor ERP
+    Contract ID: ${escapeHtml(data.id)} • Generated by Applizor ERP
 </div>
 </body>
 </html>
@@ -1195,7 +1225,7 @@ ${(!hasEmbeddedCompanySig || !hasEmbeddedClientSig) ? `
         const html = await this.generateContractHTML(data);
         const contentPdf = await this.convertHTMLToPDF(html);
         if (data.useLetterhead) {
-            return this.overlayBackdrop(contentPdf, data.company.letterhead, data.company.continuationSheet);
+            return this.overlayBackdrop(contentPdf, data.company.letterhead, data.company.continuationSheet, data.company.id);
         }
         return contentPdf;
     }
@@ -1279,8 +1309,8 @@ ${(!hasEmbeddedCompanySig || !hasEmbeddedClientSig) ? `
                     <div class="sub-title">PERIOD: ${formatDate(new Date(data.year, data.month - 1, 1)).toUpperCase()}</div>
                 </div>
                 <div style="text-align: right;">
-                    <div class="emp-value" style="font-size: 16px;">${company.name}</div>
-                    <div class="sub-title">${company.city || ''} | REGISTRY: ${company.gstin || '-'}</div>
+                    <div class="emp-value" style="font-size: 16px;">${escapeHtml(company.name)}</div>
+                    <div class="sub-title">${escapeHtml(company.city || '')} | REGISTRY: ${escapeHtml(company.gstin || '-')}</div>
                 </div>
             </div>
             ` : ''}
@@ -1288,39 +1318,39 @@ ${(!hasEmbeddedCompanySig || !hasEmbeddedClientSig) ? `
             <div class="emp-details-grid" style="grid-template-columns: 1fr 1fr 1fr;">
                 <div class="emp-item">
                     <span class="emp-label">Personnel Name</span>
-                    <span class="emp-value">${data.employee.firstName} ${data.employee.lastName}</span>
+                    <span class="emp-value">${escapeHtml(data.employee.firstName)} ${escapeHtml(data.employee.lastName)}</span>
                 </div>
                 <div class="emp-item">
                     <span class="emp-label">Resource ID</span>
-                    <span class="emp-value">${data.employee.employeeId}</span>
+                    <span class="emp-value">${escapeHtml(data.employee.employeeId)}</span>
                 </div>
                 <div class="emp-item">
                     <span class="emp-label">Department</span>
-                    <span class="emp-value">${data.employee.department?.name || 'GENERIC OPS'}</span>
+                    <span class="emp-value">${escapeHtml(data.employee.department?.name || 'GENERIC OPS')}</span>
                 </div>
                 <div class="emp-item">
                     <span class="emp-label">Designation</span>
-                    <span class="emp-value">${data.employee.position?.title || 'GENERAL STAFF'}</span>
+                    <span class="emp-value">${escapeHtml(data.employee.position?.title || 'GENERAL STAFF')}</span>
                 </div>
                 <div class="emp-item">
                     <span class="emp-label">UAN</span>
-                    <span class="emp-value">${data.uan || 'NA'}</span>
+                    <span class="emp-value">${escapeHtml(data.uan || 'NA')}</span>
                 </div>
                 <div class="emp-item">
                     <span class="emp-label">PF Number</span>
-                    <span class="emp-value">${data.pfNumber || 'NA'}</span>
+                    <span class="emp-value">${escapeHtml(data.pfNumber || 'NA')}</span>
                 </div>
                 <div class="emp-item">
                     <span class="emp-label">ESI Number</span>
-                    <span class="emp-value">${data.esiNumber || 'NA'}</span>
+                    <span class="emp-value">${escapeHtml(data.esiNumber || 'NA')}</span>
                 </div>
                 <div class="emp-item">
                     <span class="emp-label">Account Number</span>
-                    <span class="emp-value">${data.employee.accountNumber || 'NOT DISCLOSED'}</span>
+                    <span class="emp-value">${escapeHtml(data.employee.accountNumber || 'NOT DISCLOSED')}</span>
                 </div>
                 <div class="emp-item">
                     <span class="emp-label">Statutory PAN</span>
-                    <span class="emp-value">${data.employee.panNumber || 'NOT FILED'}</span>
+                    <span class="emp-value">${escapeHtml(data.employee.panNumber || 'NOT FILED')}</span>
                 </div>
             </div>
 
@@ -1336,9 +1366,9 @@ ${(!hasEmbeddedCompanySig || !hasEmbeddedClientSig) ? `
                 <tbody>
                     ${rows.map(row => `
                     <tr>
-                        <td>${row.earning.name.toUpperCase()}</td>
+                        <td>${escapeHtml(row.earning.name.toUpperCase())}</td>
                         <td class="amount text-emerald">${row.earning.amount ? formatCurrency(Number(row.earning.amount)) : ''}</td>
-                        <td style="color: #64748b;">${row.deduction.name.toUpperCase()}</td>
+                        <td style="color: #64748b;">${escapeHtml(row.deduction.name.toUpperCase())}</td>
                         <td class="amount text-rose">${row.deduction.amount ? `-${formatCurrency(Number(row.deduction.amount))}` : ''}</td>
                     </tr>
                     `).join('')}
@@ -1425,7 +1455,7 @@ ${(!hasEmbeddedCompanySig || !hasEmbeddedClientSig) ? `
         const contentPdf = await this.convertHTMLToPDF(html);
 
         if (useLetterhead) {
-            return this.overlayBackdrop(contentPdf, company.letterhead, company.continuationSheet);
+            return this.overlayBackdrop(contentPdf, company.letterhead, company.continuationSheet, company.id);
         }
         return contentPdf;
     }

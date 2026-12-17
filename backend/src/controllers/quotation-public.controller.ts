@@ -6,6 +6,7 @@ import { PermissionService } from '../services/permission.service';
 import { v4 as uuidv4 } from 'uuid';
 import { Decimal } from '@prisma/client/runtime/library';
 import { PDFService } from '../services/pdf.service';
+import { sanitizeImageDataUri } from '../utils/html';
 
 // Generate Public Link for Quotation
 export const generatePublicLink = async (req: AuthRequest, res: Response) => {
@@ -271,6 +272,10 @@ export const acceptQuotation = async (req: Request, res: Response) => {
         if (!signature || !email || !name) {
             return res.status(400).json({ error: 'Signature, email, and name are required' });
         }
+        const signatureDataUri = sanitizeImageDataUri(signature);
+        if (!signatureDataUri) {
+            return res.status(400).json({ error: 'Invalid signature format' });
+        }
 
         const quotation = await prisma.quotation.findFirst({
             where: {
@@ -301,7 +306,7 @@ export const acceptQuotation = async (req: Request, res: Response) => {
             where: { id: quotation.id },
             data: {
                 clientAcceptedAt: new Date(),
-                clientSignature: signature,
+                clientSignature: signatureDataUri,
                 clientEmail: email,
                 clientName: name,
                 clientComments: comments || null,

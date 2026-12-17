@@ -1,13 +1,14 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   Search, Plus, Eye, Download, Mail, Filter,
   TrendingUp, Clock, AlertCircle, CheckCircle2,
-  Calendar, MoreVertical, ChevronRight, FileText,
+  Calendar, ChevronRight, FileText,
   DollarSign, Receipt, Info
 } from 'lucide-react';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { invoicesApi } from '@/lib/api/invoices';
 import { clientsApi } from '@/lib/api/clients';
 import { useToast } from '@/hooks/useToast';
@@ -17,80 +18,102 @@ import { Button } from '@/components/ui/Button';
 import PageHeader from '@/components/ui/PageHeader';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { formatDate } from '@/lib/format';
+
+const PAGE_LIMIT = 25;
+const CLIENT_FILTER_LIMIT = 100;
 
 export default function InvoicesPage() {
   const toast = useToast();
+  const queryClient = useQueryClient();
   const { formatCurrency } = useCurrency();
-  const [invoices, setInvoices] = useState<any[]>([]);
-  const [clients, setClients] = useState<any[]>([]);
-  const [stats, setStats] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [filters, setFilters] = useState({ status: '', clientId: '', startDate: '', endDate: '' });
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [overdueOnly, setOverdueOnly] = useState(false);
+  const [page, setPage] = useState(1);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
-  useEffect(() => {
-    fetchInitialData();
-  }, []);
-
-  const fetchInitialData = async () => {
-    try {
-      const [clientsRes, statsRes] = await Promise.all([
-        clientsApi.getAll({ limit: 100 }),
-        invoicesApi.getStats()
-      ]);
-      setClients(clientsRes.clients || []);
-      setStats(statsRes);
-    } catch (error) {
-      console.error('Failed to fetch metadata', error);
-    }
-  };
-
+  // Debounce search input and reset to page 1 when the term settles.
   useEffect(() => {
     const timeoutId = setTimeout(() => {
-      loadInvoices();
+      setDebouncedSearch(search);
+      setPage(1);
     }, 400);
     return () => clearTimeout(timeoutId);
-  }, [search, filters, overdueOnly]);
+  }, [search]);
 
-  const loadInvoices = async () => {
-    try {
-      setLoading(true);
-      const data = await invoicesApi.getAll({
+  const updateFilters = (patch: Partial<typeof filters>) => {
+    setFilters(prev => ({ ...prev, ...patch }));
+    setPage(1);
+  };
+
+  // Server-side filtering + pagination: startDate/endDate/overdue/status/page go to the API.
+  const {
+    data: invoiceData,
+    isPending,
+    isError,
+    isFetching,
+    refetch,
+  } = useQuery({
+    queryKey: [
+      'invoices',
+      {
+        page,
+        limit: PAGE_LIMIT,
+        status: filters.status,
+        clientId: filters.clientId,
+        search: debouncedSearch,
+        startDate: filters.startDate,
+        endDate: filters.endDate,
+        overdue: overdueOnly,
+      },
+    ],
+    queryFn: () =>
+      invoicesApi.getAll({
+        page,
+        limit: PAGE_LIMIT,
         status: filters.status || undefined,
         clientId: filters.clientId || undefined,
-        search: search || undefined,
-        limit: 200,
-      } as any);
-      let list = data.invoices || [];
+        search: debouncedSearch || undefined,
+        startDate: filters.startDate || undefined,
+        endDate: filters.endDate || undefined,
+        overdue: overdueOnly || undefined,
+      }),
+    placeholderData: keepPreviousData,
+  });
 
-      if (filters.startDate) {
-        const start = new Date(filters.startDate);
-        list = list.filter((inv: any) => new Date(inv.issueDate || inv.invoiceDate || inv.createdAt) >= start);
-      }
-      if (filters.endDate) {
-        const end = new Date(filters.endDate);
-        end.setHours(23, 59, 59, 999);
-        list = list.filter((inv: any) => new Date(inv.issueDate || inv.invoiceDate || inv.createdAt) <= end);
-      }
-      if (overdueOnly) {
-        const now = new Date();
-        list = list.filter((inv: any) => {
-          if (['paid', 'cancelled', 'draft'].includes(inv.status)) return false;
-          if (inv.status === 'overdue') return true;
-          return inv.dueDate && new Date(inv.dueDate) < now;
-        });
-      }
+  // Stats + filter options are independent queries (not refetched on filter changes).
+  const { data: stats } = useQuery({
+    queryKey: ['invoices', 'stats'],
+    queryFn: () => invoicesApi.getStats(),
+  });
 
-      setInvoices(list);
-      setSelectedIds([]);
-    } catch (error) {
-      toast.error('Failed to load invoices');
-    } finally {
-      setLoading(false);
+  const { data: clientsData } = useQuery({
+    queryKey: ['clients', 'invoice-filter-options'],
+    queryFn: () => clientsApi.getAll({ limit: CLIENT_FILTER_LIMIT }),
+  });
+
+  const invoices: any[] = invoiceData?.invoices || [];
+  const pagination = invoiceData?.pagination || { page, limit: PAGE_LIMIT, total: 0, totalPages: 0 };
+  const clients: any[] = clientsData?.clients || [];
+  const clientsTotal = clientsData?.pagination?.total ?? clients.length;
+  const loading = isPending || (isFetching && invoices.length === 0);
+
+  useEffect(() => {
+    setSelectedIds([]);
+  }, [invoiceData]);
+
+  // If a mutation empties the last page, step back to the last valid page.
+  useEffect(() => {
+    if (pagination.totalPages > 0 && page > pagination.totalPages) {
+      setPage(pagination.totalPages);
     }
+  }, [page, pagination.totalPages]);
+
+  const invalidateInvoices = () => {
+    queryClient.invalidateQueries({ queryKey: ['invoices'] });
   };
 
   const statusStyles: Record<string, { bg: string, text: string, icon: any }> = {
@@ -128,7 +151,7 @@ export default function InvoicesPage() {
       await invoicesApi.delete(deleteId);
       toast.success('Invoice deleted successfully');
       setDeleteId(null);
-      loadInvoices();
+      invalidateInvoices();
     } catch (error: any) {
       toast.error(error.response?.data?.error || 'Failed to delete invoice');
     }
@@ -140,7 +163,7 @@ export default function InvoicesPage() {
       await invoicesApi.cancel(cancelId);
       toast.success('Invoice cancelled successfully');
       setCancelId(null);
-      loadInvoices();
+      invalidateInvoices();
     } catch (error: any) {
       toast.error(error.response?.data?.error || 'Failed to cancel invoice');
     }
@@ -190,7 +213,7 @@ export default function InvoicesPage() {
                 ...Object.keys(statusStyles).map(s => ({ label: s.toUpperCase(), value: s }))
               ]}
               value={filters.status}
-              onChange={val => setFilters({ ...filters, status: val })}
+              onChange={val => updateFilters({ status: val })}
               className="flex-1 lg:flex-none"
             />
             <CustomSelect
@@ -199,7 +222,7 @@ export default function InvoicesPage() {
                 ...clients.map(c => ({ label: c.name, value: c.id }))
               ]}
               value={filters.clientId}
-              onChange={val => setFilters({ ...filters, clientId: val })}
+              onChange={val => updateFilters({ clientId: val })}
               className="flex-1 lg:flex-none"
             />
             <button
@@ -212,6 +235,11 @@ export default function InvoicesPage() {
             </button>
           </div>
         </div>
+        {clientsTotal > clients.length && (
+          <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-[10px] font-bold uppercase tracking-widest text-amber-800">
+            Client filter: showing first {clients.length} of {clientsTotal} clients.
+          </div>
+        )}
         {showAdvanced && (
           <div className="ent-card p-3 flex flex-wrap items-end gap-3">
             <div>
@@ -220,7 +248,7 @@ export default function InvoicesPage() {
                 type="date"
                 className="ent-input text-xs"
                 value={filters.startDate}
-                onChange={(e) => setFilters({ ...filters, startDate: e.target.value })}
+                onChange={(e) => updateFilters({ startDate: e.target.value })}
               />
             </div>
             <div>
@@ -229,14 +257,17 @@ export default function InvoicesPage() {
                 type="date"
                 className="ent-input text-xs"
                 value={filters.endDate}
-                onChange={(e) => setFilters({ ...filters, endDate: e.target.value })}
+                onChange={(e) => updateFilters({ endDate: e.target.value })}
               />
             </div>
             <label className="flex items-center gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-md cursor-pointer">
               <input
                 type="checkbox"
                 checked={overdueOnly}
-                onChange={(e) => setOverdueOnly(e.target.checked)}
+                onChange={(e) => {
+                  setOverdueOnly(e.target.checked);
+                  setPage(1);
+                }}
                 className="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
               />
               <span className="text-[10px] font-black uppercase tracking-widest text-slate-600">Overdue only</span>
@@ -245,7 +276,7 @@ export default function InvoicesPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setFilters({ ...filters, startDate: '', endDate: '' });
+                  updateFilters({ startDate: '', endDate: '' });
                   setOverdueOnly(false);
                 }}
                 className="text-[10px] font-black uppercase tracking-widest text-primary-600"
@@ -259,8 +290,23 @@ export default function InvoicesPage() {
 
       {/* Data Visualization Grid */}
       <div className="ent-card overflow-hidden">
-        {loading && invoices.length === 0 ? (
+        {loading ? (
           <InvoiceListSkeleton />
+        ) : isError ? (
+          <div className="py-20 flex flex-col items-center justify-center text-center">
+            <div className="w-16 h-16 bg-rose-50 rounded-md flex items-center justify-center mb-4">
+              <AlertCircle size={32} className="text-rose-300" />
+            </div>
+            <h3 className="text-sm font-black text-gray-900 uppercase tracking-widest">Unable to load invoices</h3>
+            <p className="text-xs text-gray-400 font-medium mt-1">The ledger could not be fetched. Retry the request.</p>
+            <button
+              type="button"
+              onClick={() => refetch()}
+              className="mt-4 px-4 py-2 bg-primary-600 text-white rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-primary-700 transition-colors"
+            >
+              Retry
+            </button>
+          </div>
         ) : invoices.length === 0 ? (
           <div className="py-20 flex flex-col items-center justify-center text-center">
             <div className="w-16 h-16 bg-gray-50 rounded-md flex items-center justify-center mb-4">
@@ -295,7 +341,6 @@ export default function InvoicesPage() {
               </thead>
               <tbody className="divide-y divide-gray-5">
                 {invoices.map((invoice) => {
-                  const StatusIcon = statusStyles[invoice.status]?.icon || Info;
                   const isSelected = selectedIds.includes(invoice.id);
                   return (
                     <tr key={invoice.id} className={`group hover:bg-primary-50/30 transition-colors ${isSelected ? 'bg-primary-50/50' : ''}`}>
@@ -330,11 +375,11 @@ export default function InvoicesPage() {
                         <div className="flex flex-col gap-0.5">
                           <div className="flex items-center gap-1 text-[10px] font-bold text-gray-600">
                             <Calendar size={10} className="text-gray-400" />
-                            {new Date(invoice.invoiceDate).toLocaleDateString([], { month: 'short', day: 'numeric' })}
+                            {formatDate(invoice.invoiceDate, { month: 'short', day: 'numeric' })}
                           </div>
                           <div className={`flex items-center gap-1 text-[10px] font-bold ${invoice.status === 'overdue' ? 'text-rose-600' : 'text-gray-400'}`}>
                             <Clock size={10} />
-                            {new Date(invoice.dueDate).toLocaleDateString([], { month: 'short', day: 'numeric' })}
+                            {formatDate(invoice.dueDate, { month: 'short', day: 'numeric' })}
                           </div>
                         </div>
                       </td>
@@ -456,6 +501,60 @@ export default function InvoicesPage() {
             </table>
           </div>
         )}
+
+        {/* Server-side Pagination */}
+        {!loading && !isError && pagination.totalPages > 1 && (
+          <div className="bg-slate-50/50 px-6 py-4 flex items-center justify-between border-t border-slate-100/50">
+            <div className="flex-1 flex justify-between sm:hidden">
+              <button
+                onClick={() => setPage(prev => Math.max(1, prev - 1))}
+                disabled={pagination.page <= 1}
+                className="btn-secondary py-1.5"
+              >
+                Prev
+              </button>
+              <button
+                onClick={() => setPage(prev => Math.min(pagination.totalPages, prev + 1))}
+                disabled={pagination.page >= pagination.totalPages}
+                className="btn-secondary py-1.5"
+              >
+                Next
+              </button>
+            </div>
+            <div className="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
+              <div>
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                  <span className="text-slate-900">{(pagination.page - 1) * pagination.limit + 1}</span> —{' '}
+                  <span className="text-slate-900">
+                    {Math.min(pagination.page * pagination.limit, pagination.total)}
+                  </span> of{' '}
+                  <span className="text-slate-900">{pagination.total}</span> Entities
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setPage(prev => Math.max(1, prev - 1))}
+                  disabled={pagination.page <= 1}
+                  className="p-2 bg-white border border-slate-200 rounded-md text-slate-600 hover:bg-slate-50 disabled:opacity-30 transition-all shadow-sm"
+                  aria-label="Previous page"
+                >
+                  <ChevronRight size={16} className="rotate-180" />
+                </button>
+                <div className="px-4 py-1.5 bg-white border border-slate-200 rounded-md text-[10px] font-black text-slate-900">
+                  {pagination.page} / {pagination.totalPages}
+                </div>
+                <button
+                  onClick={() => setPage(prev => Math.min(pagination.totalPages, prev + 1))}
+                  disabled={pagination.page >= pagination.totalPages}
+                  className="p-2 bg-white border border-slate-200 rounded-md text-slate-600 hover:bg-slate-50 disabled:opacity-30 transition-all shadow-sm"
+                  aria-label="Next page"
+                >
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Bulk Override System */}
@@ -472,10 +571,9 @@ export default function InvoicesPage() {
             <button
               onClick={async () => {
                 try {
-                  setLoading(true);
                   await invoicesApi.batchSend(selectedIds);
                   toast.success('Transmission sequence initiated');
-                  loadInvoices();
+                  invalidateInvoices();
                 } catch (e) { toast.error('Sequence failed'); }
               }}
               className="px-4 py-2 bg-slate-800 hover:bg-primary-600 rounded text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 border border-white/5"
@@ -494,10 +592,9 @@ export default function InvoicesPage() {
               onChange={async (val) => {
                 if (!val) return;
                 try {
-                  setLoading(true);
                   await invoicesApi.batchUpdateStatus(selectedIds, val);
                   toast.success('Registry updated');
-                  loadInvoices();
+                  invalidateInvoices();
                 } catch (e) { toast.error('Update failed'); }
               }}
               className="min-w-[140px]"

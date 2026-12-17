@@ -2,6 +2,7 @@ import { Response } from 'express';
 import prisma from '../prisma/client';
 import { AuthRequest } from '../middleware/auth';
 import { PermissionService } from '../services/permission.service';
+import { validatePasswordPolicy } from '../utils/password-policy';
 
 // Create Student (with optional User account)
 export const createStudent = async (req: AuthRequest, res: Response) => {
@@ -67,6 +68,11 @@ export const createStudent = async (req: AuthRequest, res: Response) => {
 
         if (!finalFirstName || !finalLastName || !finalEmail) {
             return res.status(400).json({ error: 'Missing required fields' });
+        }
+
+        if (password) {
+            const passwordPolicyError = validatePasswordPolicy(password);
+            if (passwordPolicyError) return res.status(400).json({ error: passwordPolicyError });
         }
 
         let finalStudentId = studentId;
@@ -220,6 +226,11 @@ export const updateStudent = async (req: AuthRequest, res: Response) => {
             where: { id, companyId: req.user!.companyId }
         });
         if (!existing) return res.status(404).json({ error: 'Student not found' });
+
+        if (password) {
+            const passwordPolicyError = validatePasswordPolicy(password);
+            if (passwordPolicyError) return res.status(400).json({ error: passwordPolicyError });
+        }
 
         const student = await prisma.$transaction(async (tx) => {
             const std = await tx.student.update({

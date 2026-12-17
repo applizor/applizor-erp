@@ -1,5 +1,6 @@
 import prisma from '../prisma/client';
 import { PDFService } from './pdf.service';
+import { sanitizeImageDataUri } from '../utils/html';
 
 export class ContractService {
 
@@ -197,6 +198,14 @@ export class ContractService {
 
         const signedAt = new Date();
 
+        // Signature sirf inline raster image data URI - warna stored XSS/HTML injection.
+        const signatureDataUri = sanitizeImageDataUri(signatureData.signature);
+        if (!signatureDataUri) {
+            const error: any = new Error('Invalid signature format');
+            error.statusCode = 400;
+            throw error;
+        }
+
         // Log the signing activity
         await this.logActivity({
             contractId: id,
@@ -208,11 +217,11 @@ export class ContractService {
         // Update database
         const updateData: any = {};
         if (signatureData.type === 'company') {
-            updateData.companySignature = signatureData.signature;
+            updateData.companySignature = signatureDataUri;
             updateData.companySignerId = signatureData.signerId;
             updateData.companySignedAt = signedAt;
         } else {
-            updateData.clientSignature = signatureData.signature;
+            updateData.clientSignature = signatureDataUri;
             updateData.signerName = signatureData.name;
             updateData.signerIp = signatureData.ip;
             updateData.signedAt = signedAt;

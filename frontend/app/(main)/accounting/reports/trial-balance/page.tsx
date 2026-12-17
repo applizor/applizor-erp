@@ -5,6 +5,7 @@ import { accountingApi, LedgerAccount, downloadCsv } from '@/lib/api/accounting'
 import { Scale, Download, ShieldCheck, Activity, Landmark, ArrowRightLeft, RefreshCw, FileSpreadsheet } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
 import { useCurrency } from '@/context/CurrencyContext';
+import { formatDate } from '@/lib/format';
 
 export default function TrialBalancePage() {
     const toast = useToast();
@@ -106,7 +107,7 @@ export default function TrialBalancePage() {
                             Trial Balance
                         </h1>
                         <p className="text-[10px] text-gray-500 font-bold mt-1 uppercase tracking-widest leading-none">
-                            Summary of Ledger Accounts • {new Date().toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
+                            Summary of Ledger Accounts • {formatDate(new Date(), { month: 'long', year: 'numeric' })}
                         </p>
                     </div>
                 </div>

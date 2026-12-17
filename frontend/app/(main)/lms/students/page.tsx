@@ -11,6 +11,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import PageHeader from '@/components/ui/PageHeader';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import api from '@/lib/api';
+import { formatDate } from '@/lib/format';
 
 export default function StudentsPage() {
     const toast = useToast();
@@ -258,7 +259,7 @@ export default function StudentsPage() {
                                     <td className="p-3 font-semibold text-gray-900">{student.firstName} {student.lastName}</td>
                                     <td className="p-3 text-gray-600">{student.email}</td>
                                     <td className="p-3 text-gray-500 font-mono text-[11px]">{student.phone || '—'}</td>
-                                    <td className="p-3 text-gray-500">{student.dateOfBirth ? new Date(student.dateOfBirth).toLocaleDateString() : '—'}</td>
+                                    <td className="p-3 text-gray-500">{student.dateOfBirth ? formatDate(student.dateOfBirth) : '—'}</td>
                                     <td className="p-3 text-center">
                                         <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[8px] font-black uppercase tracking-widest border ${
                                             student.status === 'active' 

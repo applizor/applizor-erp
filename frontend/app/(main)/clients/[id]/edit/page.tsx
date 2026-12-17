@@ -58,10 +58,20 @@ const clientSchema = z.object({
 type ClientFormData = z.infer<typeof clientSchema>;
 
 export default function EditClientPage() {
+    const { can, user } = usePermission();
+
+    // Page Level Security (guard wrapper: inner component keeps hooks unconditional)
+    if (user && !can('Client', 'update')) {
+        return <AccessDenied />;
+    }
+
+    return <EditClientForm />;
+}
+
+function EditClientForm() {
     const router = useRouter();
     const params = useParams();
     const toast = useToast();
-    const { can, user } = usePermission();
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [errors, setErrors] = useState<Partial<Record<keyof ClientFormData, string>>>({});
@@ -162,11 +172,6 @@ export default function EditClientPage() {
         profilePicture: '',
         companyLogo: '',
     });
-
-    // Page Level Security
-    if (user && !can('Client', 'update')) {
-        return <AccessDenied />;
-    }
 
     useEffect(() => {
         if (params.id) {

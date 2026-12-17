@@ -11,6 +11,13 @@ import { TeamsService } from '../services/teams.service';
 import { recordProjectActivity } from '../services/project-activity.service';
 import { resolveDefaultProjectStatusKey } from '../utils/project-status';
 import { parseTaskVisibility } from '../utils/task-visibility';
+import {
+    ValidatedCustomFieldValue,
+    getTaskCustomFieldValueMap,
+    mapCustomFieldValues,
+    upsertTaskCustomFieldValues,
+    validateCustomFieldValues,
+} from '../services/custom-field.service';
 
 /** Allowed kanban / board statuses for ProjectTask */
 export const TASK_STATUSES = ['todo', 'in-progress', 'review', 'done'] as const;
@@ -18,6 +25,11 @@ export type TaskStatus = (typeof TASK_STATUSES)[number];
 
 function isValidTaskStatus(status: unknown): status is TaskStatus {
     return typeof status === 'string' && (TASK_STATUSES as readonly string[]).includes(status);
+}
+
+/** Legacy status drift: 'completed' canonical 'done' me normalize hota hai (writers ke liye). */
+export function normalizeTaskStatus(status: unknown): unknown {
+    return status === 'completed' ? 'done' : status;
 }
 
 /**
@@ -36,9 +48,10 @@ async function getProjectStatusKeys(projectId: string): Promise<string[]> {
 
 async function validateTaskStatusInScope(
     projectId: string | null | undefined,
-    status: unknown
+    rawStatus: unknown
 ): Promise<{ error?: string; status?: string }> {
-    if (status === undefined || status === null) return {};
+    if (rawStatus === undefined || rawStatus === null) return {};
+    const status = normalizeTaskStatus(rawStatus);
     if (typeof status !== 'string' || status === '') {
         return { error: `Invalid status. Allowed: ${TASK_STATUSES.join(', ')}` };
     }
@@ -720,13 +733,187 @@ export const unwatchTask = async (req: AuthRequest, res: Response) => {
     }
 };
 
+// --- Task checklists (P3 item 27) ---
+
+const MAX_CHECKLIST_TITLE = 500;
+
+function parseChecklistTitle(raw: unknown): { value?: string; error?: string } {
+    if (typeof raw !== 'string' || raw.trim() === '') return { error: 'Title is required' };
+    if (raw.trim().length > MAX_CHECKLIST_TITLE) {
+        return { error: `Title must be at most ${MAX_CHECKLIST_TITLE} characters` };
+    }
+    return { value: raw.trim() };
+}
+
+function parseChecklistOrder(raw: unknown): { value?: number; error?: string } {
+    if (raw === undefined) return {};
+    const num = typeof raw === 'number' ? raw : Number(raw);
+    if (!Number.isInteger(num) || num < 0) return { error: 'order must be a non-negative integer' };
+    return { value: num };
+}
+
+/**
+ * Checklist item access: item + task load; foreign tenant par 404, task update
+ * scope fail par 403. Returns error object ya { item }.
+ */
+async function getChecklistItemForCaller(
+    req: AuthRequest,
+    itemId: string
+): Promise<{ item?: any; status?: number; error?: string }> {
+    const item: any = await prisma.taskChecklistItem.findFirst({
+        where: { id: itemId },
+        include: {
+            task: {
+                include: {
+                    project: { select: { companyId: true } },
+                    assignees: { select: { userId: true } },
+                    creator: { select: { companyId: true } },
+                },
+            },
+        },
+    });
+    if (!item || !item.task) return { status: 404, error: 'Checklist item not found' };
+
+    const taskCompanyId = item.task.project?.companyId ?? item.task.creator?.companyId;
+    if (taskCompanyId && taskCompanyId !== req.user!.companyId) {
+        return { status: 404, error: 'Checklist item not found' };
+    }
+
+    const scopeError = await assertTaskUpdateScope(req, item.task);
+    if (scopeError) return { status: 403, error: scopeError };
+    return { item };
+}
+
+/** POST /api/tasks/:id/checklist {title} */
+export const addChecklistItem = async (req: AuthRequest, res: Response) => {
+    try {
+        const { id } = req.params;
+        const task = await assertTaskVisible(req, id);
+        if (!task) return res.status(404).json({ error: 'Task not found' });
+
+        const scopeError = await assertTaskUpdateScope(req, task);
+        if (scopeError) return res.status(403).json({ error: scopeError });
+
+        const title = parseChecklistTitle(req.body?.title);
+        if (title.error) return res.status(400).json({ error: title.error });
+
+        const maxOrder = await prisma.taskChecklistItem.aggregate({
+            where: { taskId: id },
+            _max: { order: true },
+        });
+        const order = ((maxOrder as any)?._max?.order ?? -1) + 1;
+
+        const item = await prisma.taskChecklistItem.create({
+            data: { taskId: id, title: title.value!, order },
+        });
+        res.status(201).json(item);
+    } catch (error) {
+        console.error('Add Checklist Item Error:', error);
+        res.status(500).json({ error: 'Failed to add checklist item' });
+    }
+};
+
+/** PUT /api/tasks/checklist/:itemId {title?, isDone?, order?} */
+export const updateChecklistItem = async (req: AuthRequest, res: Response) => {
+    try {
+        const { itemId } = req.params;
+        const access = await getChecklistItemForCaller(req, itemId);
+        if (access.error) return res.status(access.status!).json({ error: access.error });
+
+        const data: any = {};
+        if (req.body?.title !== undefined) {
+            const title = parseChecklistTitle(req.body.title);
+            if (title.error) return res.status(400).json({ error: title.error });
+            data.title = title.value;
+        }
+        if (req.body?.isDone !== undefined) {
+            if (typeof req.body.isDone !== 'boolean') {
+                return res.status(400).json({ error: 'isDone must be a boolean' });
+            }
+            data.isDone = req.body.isDone;
+        }
+        const order = parseChecklistOrder(req.body?.order);
+        if (order.error) return res.status(400).json({ error: order.error });
+        if (order.value !== undefined) data.order = order.value;
+
+        if (Object.keys(data).length === 0) {
+            return res.status(400).json({ error: 'No valid fields to update' });
+        }
+
+        const updated = await prisma.taskChecklistItem.update({ where: { id: itemId }, data });
+        res.json(updated);
+    } catch (error) {
+        console.error('Update Checklist Item Error:', error);
+        res.status(500).json({ error: 'Failed to update checklist item' });
+    }
+};
+
+/** DELETE /api/tasks/checklist/:itemId */
+export const deleteChecklistItem = async (req: AuthRequest, res: Response) => {
+    try {
+        const { itemId } = req.params;
+        const access = await getChecklistItemForCaller(req, itemId);
+        if (access.error) return res.status(access.status!).json({ error: access.error });
+
+        await prisma.taskChecklistItem.delete({ where: { id: itemId } });
+        res.json({ deleted: true, id: itemId });
+    } catch (error) {
+        console.error('Delete Checklist Item Error:', error);
+        res.status(500).json({ error: 'Failed to delete checklist item' });
+    }
+};
+
+/** PUT /api/tasks/:id/checklist/reorder {ids} */
+export const reorderChecklistItems = async (req: AuthRequest, res: Response) => {
+    try {
+        const { id } = req.params;
+        const { ids } = req.body || {};
+        if (
+            !Array.isArray(ids) ||
+            ids.some((itemId: unknown) => typeof itemId !== 'string') ||
+            new Set(ids).size !== ids.length
+        ) {
+            return res.status(400).json({ error: 'ids must be an array of unique checklist item ids' });
+        }
+
+        const task = await assertTaskVisible(req, id);
+        if (!task) return res.status(404).json({ error: 'Task not found' });
+
+        const scopeError = await assertTaskUpdateScope(req, task);
+        if (scopeError) return res.status(403).json({ error: scopeError });
+
+        // Har id isi task ka hona chahiye (foreign item mix reject).
+        const existing = await prisma.taskChecklistItem.findMany({
+            where: { taskId: id, id: { in: ids } },
+            select: { id: true },
+        });
+        if (existing.length !== ids.length) {
+            return res.status(400).json({ error: 'One or more checklist items do not belong to this task' });
+        }
+
+        await prisma.$transaction(async (tx) => {
+            for (let index = 0; index < ids.length; index++) {
+                await tx.taskChecklistItem.update({
+                    where: { id: ids[index] },
+                    data: { order: index },
+                });
+            }
+        });
+
+        res.json({ reordered: true });
+    } catch (error) {
+        console.error('Reorder Checklist Items Error:', error);
+        res.status(500).json({ error: 'Failed to reorder checklist items' });
+    }
+};
+
 export const createTask = async (req: AuthRequest, res: Response) => {
     try {
         const {
             projectId, title, description, status, priority, type, tags,
             assigneeId, assigneeIds, dueDate, milestoneId,
             storyPoints, parentId, epicId, sprintId, startDate, position,
-            clientAssigneeIds, estimateHours, visibility
+            clientAssigneeIds, estimateHours, visibility, customFields
         } = req.body;
 
         const estimate = parseEstimateHours(estimateHours);
@@ -788,6 +975,17 @@ export const createTask = async (req: AuthRequest, res: Response) => {
         );
         if (relationError) return res.status(relationError.status).json({ error: relationError.error });
 
+        // Custom fields (P3 item 27): payload diya ho to active definitions se validate.
+        let customFieldValues: ValidatedCustomFieldValue[] = [];
+        if (customFields !== undefined) {
+            const customFieldValidation = await validateCustomFieldValues({
+                companyId: req.user!.companyId,
+                customFields,
+            });
+            if (customFieldValidation.error) return res.status(400).json({ error: customFieldValidation.error });
+            customFieldValues = customFieldValidation.values || [];
+        }
+
         // Project ka default status (isDefault ?? first todo-category ?? 'todo').
         const defaultStatus = projectId ? await resolveDefaultProjectStatusKey(projectId) : 'todo';
 
@@ -828,9 +1026,15 @@ export const createTask = async (req: AuthRequest, res: Response) => {
             }
         });
 
+        // Custom field values atomic upsert (task create ke baad, apne transaction me).
+        if (customFieldValues.length > 0) {
+            await prisma.$transaction(async (tx) => {
+                await upsertTaskCustomFieldValues(tx, task.id, customFieldValues);
+            });
+        }
+
         // Handle Attachments if any (middleware puts them in req.files)
-        if (req.files && Array.isArray(req.files)) {
-            const files = req.files as Express.Multer.File[];
+        if (req.files && Array.isArray(req.files)) {            const files = req.files as Express.Multer.File[];
             await Promise.all(files.map(async (file) => {
                 const fileName = `tasks/${task.id}/${Date.now()}_${file.originalname.replace(/[^a-zA-Z0-9-_\.]/g, '_')}`;
                 const fileUrl = await StorageService.uploadFile(file.buffer, fileName, file.mimetype);
@@ -948,7 +1152,7 @@ export const updateTask = async (req: AuthRequest, res: Response) => {
             title, description, status, priority, type, tags,
             assigneeId, assigneeIds, dueDate, milestoneId,
             storyPoints, parentId, epicId, sprintId, startDate, position,
-            clientAssigneeIds, estimateHours, visibility
+            clientAssigneeIds, estimateHours, visibility, customFields
         } = req.body;
 
         const estimate = parseEstimateHours(estimateHours);
@@ -1038,6 +1242,19 @@ export const updateTask = async (req: AuthRequest, res: Response) => {
             if (relationError) return res.status(relationError.status).json({ error: relationError.error });
         }
 
+        // Custom fields (P3 item 27): provided keys validate; required existing value se bhi satisfy ho sakti hai.
+        let customFieldValues: ValidatedCustomFieldValue[] = [];
+        if (customFields !== undefined) {
+            const existingValues = await getTaskCustomFieldValueMap(id);
+            const customFieldValidation = await validateCustomFieldValues({
+                companyId: req.user!.companyId,
+                customFields,
+                existingValues,
+            });
+            if (customFieldValidation.error) return res.status(400).json({ error: customFieldValidation.error });
+            customFieldValues = customFieldValidation.values || [];
+        }
+
         const [task] = await prisma.$transaction(async (tx) => {
             if (hasAssigneeIds) {
                 await tx.taskAssignee.deleteMany({ where: { taskId: id } });
@@ -1084,6 +1301,10 @@ export const updateTask = async (req: AuthRequest, res: Response) => {
                     creator: { select: { firstName: true, lastName: true } }
                 }
             });
+
+            if (customFieldValues.length > 0) {
+                await upsertTaskCustomFieldValues(tx, id, customFieldValues);
+            }
 
             return [updated];
         });
@@ -1510,6 +1731,14 @@ export const getTasks = async (req: AuthRequest, res: Response) => {
                     orderBy: { createdAt: 'desc' },
                     take: 1,
                     select: { clientId: true, clientMemberId: true, userId: true }
+                },
+                // P3 item 27: custom field values + checklist rollup.
+                customFieldValues: {
+                    include: { definition: { select: { key: true, name: true, type: true } } },
+                },
+                checklistItems: {
+                    select: { id: true, title: true, isDone: true, order: true },
+                    orderBy: [{ order: 'asc' }, { createdAt: 'asc' }],
                 }
             }
         });
@@ -1519,9 +1748,21 @@ export const getTasks = async (req: AuthRequest, res: Response) => {
             const isClientComment = lastComment
                 ? (lastComment.clientId !== null || lastComment.clientMemberId !== null) && lastComment.userId === null
                 : false;
-            const { comments, linksAsSource, linksAsTarget, ...rest } = task as any;
+            const { comments, linksAsSource, linksAsTarget, customFieldValues, checklistItems, ...rest } = task as any;
             const blockerCount = computeBlockerCount(linksAsSource, linksAsTarget);
-            return { ...rest, hasUnansweredComment: isClientComment, isBlocked: blockerCount > 0, blockerCount };
+            const checklist = checklistItems || [];
+            return {
+                ...rest,
+                hasUnansweredComment: isClientComment,
+                isBlocked: blockerCount > 0,
+                blockerCount,
+                customFields: mapCustomFieldValues(customFieldValues),
+                checklist,
+                checklistProgress: {
+                    done: checklist.filter((item: any) => item.isDone).length,
+                    total: checklist.length,
+                },
+            };
         });
 
         res.json({
@@ -1690,7 +1931,8 @@ export const importTasksCsv = async (req: AuthRequest, res: Response) => {
             // Standalone / legacy project (koi status row nahi) par TASK_STATUSES.
             const projectStatusKeys = projectId ? (statusKeysByProject.get(projectId) ?? []) : [];
             const allowedStatuses: readonly string[] = projectStatusKeys.length > 0 ? projectStatusKeys : TASK_STATUSES;
-            const status = String(row.status || '').trim()
+            const normalizedRowStatus = normalizeTaskStatus(String(row.status || '').trim());
+            const status = (typeof normalizedRowStatus === 'string' && normalizedRowStatus)
                 || (projectId ? (defaultStatusByProject.get(projectId) ?? 'todo') : 'todo');
             if (!allowedStatuses.includes(status)) {
                 failures.push({ row: rowNumber, error: `Invalid status '${status}' (allowed: ${allowedStatuses.join(', ')})` });
@@ -1831,6 +2073,14 @@ export const getTaskById = async (req: AuthRequest, res: Response) => {
                         }
                     },
                     orderBy: { createdAt: 'asc' }
+                },
+                // P3 item 27: custom field values + checklist rollup.
+                customFieldValues: {
+                    include: { definition: { select: { key: true, name: true, type: true } } },
+                },
+                checklistItems: {
+                    select: { id: true, title: true, isDone: true, order: true },
+                    orderBy: [{ order: 'asc' }, { createdAt: 'asc' }],
                 }
             }
         });
@@ -1878,9 +2128,10 @@ export const getTaskById = async (req: AuthRequest, res: Response) => {
         }
 
         // P3a item 1/3: blocker flags, normalized links, watcher state (raw arrays response me nahi).
-        const { linksAsSource, linksAsTarget, watchers, ...taskRest } = task as any;
+        const { linksAsSource, linksAsTarget, watchers, customFieldValues, checklistItems, ...taskRest } = task as any;
         const blockerCount = computeBlockerCount(linksAsSource, linksAsTarget);
         const watcherRows = watchers || [];
+        const checklist = checklistItems || [];
         const links = [
             ...(linksAsSource || []).map((link: any) => ({
                 id: link.id,
@@ -1907,6 +2158,12 @@ export const getTaskById = async (req: AuthRequest, res: Response) => {
             watcherCount: watcherRows.length,
             loggedHours,
             remainingEstimate,
+            customFields: mapCustomFieldValues(customFieldValues),
+            checklist,
+            checklistProgress: {
+                done: checklist.filter((item: any) => item.isDone).length,
+                total: checklist.length,
+            },
         });
     } catch (error) {
         res.status(500).json({ error: 'Failed to fetch task details' });
@@ -2254,12 +2511,14 @@ export const getMyTaskAnalysis = async (req: AuthRequest, res: Response) => {
         });
 
         const now = new Date();
+        // Status drift tolerant: canonical 'done' + legacy 'completed' dono completed hain.
+        const isCompletedStatus = (status: string) => status === 'done' || status === 'completed';
         const stats = {
             total: tasks.length,
             todo: tasks.filter(t => t.status === 'todo').length,
             inProgress: tasks.filter(t => t.status === 'in-progress').length,
-            completed: tasks.filter(t => t.status === 'completed').length,
-            overdue: tasks.filter(t => t.status !== 'completed' && t.dueDate && new Date(t.dueDate) < now).length,
+            completed: tasks.filter(t => isCompletedStatus(t.status)).length,
+            overdue: tasks.filter(t => !isCompletedStatus(t.status) && t.dueDate && new Date(t.dueDate) < now).length,
             highPriority: tasks.filter(t => t.priority === 'high').length,
             lowPriority: tasks.filter(t => t.priority === 'low').length,
             mediumPriority: tasks.filter(t => t.priority === 'medium').length,

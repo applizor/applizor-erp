@@ -18,7 +18,8 @@ import { Drawer } from '@/components/ui/Drawer';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 import { useToast } from '@/hooks/useToast';
-import { useSocket } from '@/contexts/SocketContext';
+import { useSocket } from '@/context/SocketContext';
+import { useTheme } from '@/context/ThemeContext';
 import api from '@/lib/api';
 import { getProjectClientMembers, type ProjectClientMember } from '@/lib/api/portal-team';
 import { tasksApi, type TaskPatch, type TaskRecord } from '@/lib/api/tasks';
@@ -30,6 +31,7 @@ import TaskHistoryPanel from '@/components/tasks/TaskHistoryPanel';
 import TaskAttachmentsPanel from '@/components/tasks/TaskAttachmentsPanel';
 import TaskTimesheetList from '@/components/hrms/timesheets/TaskTimesheetList';
 import BulkTimeLogModal from '@/components/hrms/timesheets/BulkTimeLogModal';
+import { formatDate } from '@/lib/format';
 
 const RichTextEditor = dynamic(() => import('@/components/ui/RichTextEditor'), {
     ssr: false,
@@ -147,6 +149,8 @@ export default function TaskDrawer({
 }: TaskDrawerProps) {
     const isNew = taskId === 'new';
     const isOpen = taskId !== null;
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
     const toast = useToast();
     const { socket } = useSocket();
 
@@ -715,7 +719,7 @@ export default function TaskDrawer({
                                     {saveLabel}
                                 </span>
                                 {!isNew && (
-                                    <div className="flex items-center gap-2 bg-slate-50 border border-slate-100 p-2 rounded-lg">
+                                    <div className={`flex items-center gap-2 p-2 rounded-lg ${isGlass ? 'glass-panel' : 'bg-slate-50 border border-slate-100'}`}>
                                         <div className={`p-1.5 rounded-md ${timerActive && !isPaused ? 'bg-emerald-100 text-emerald-600' : 'bg-slate-200 text-slate-500'}`}>
                                             <Clock size={14} aria-hidden="true" />
                                         </div>
@@ -834,7 +838,7 @@ export default function TaskDrawer({
                                 </div>
                                 <div className="space-y-2">
                                     {task?.subtasks?.map((sub) => (
-                                        <div key={sub.id} className="flex items-center gap-3 p-3 bg-slate-50 border border-slate-100 rounded-md hover:border-primary-200 transition-all">
+                                        <div key={sub.id} className={`flex items-center gap-3 p-3 rounded-md ${isGlass ? 'glass-panel' : 'bg-slate-50 border border-slate-100'} hover:border-primary-200 transition-all`}>
                                             <input
                                                 type="checkbox"
                                                 checked={sub.status === 'done'}
@@ -861,7 +865,7 @@ export default function TaskDrawer({
                                         </div>
                                     ))}
                                     {canCreate && (
-                                        <div className="flex items-center gap-3 p-3 bg-white border border-dashed border-slate-200 rounded-md">
+                                        <div className={`flex items-center gap-3 p-3 rounded-md ${isGlass ? 'glass-panel' : 'bg-white border border-dashed border-slate-200'}`}>
                                             <Plus size={14} className="text-slate-400" aria-hidden="true" />
                                             <input
                                                 value={newSubtaskTitle}
@@ -939,9 +943,9 @@ export default function TaskDrawer({
                     </div>
 
                     {/* Meta sidebar */}
-                    <aside className="w-full md:w-80 shrink-0 bg-slate-50 border-t md:border-t-0 md:border-l border-slate-200 p-5 flex flex-col gap-5 md:overflow-y-auto md:h-full">
+                    <aside className={`w-full md:w-80 shrink-0 p-5 flex flex-col gap-5 md:overflow-y-auto md:h-full ${isGlass ? 'glass-panel border-t md:border-t-0 md:border-l' : 'bg-slate-50 border-t md:border-t-0 md:border-l border-slate-200'}`}>
                         {!projectId && (
-                            <div className="ent-card p-4 bg-white shadow-sm border border-slate-200">
+                            <div className={`ent-card p-4 shadow-sm border ${isGlass ? 'glass-card' : 'bg-white border-slate-200'}`}>
                                 <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest block mb-2">Project</span>
                                 <div>
                                     <CustomSelect
@@ -955,7 +959,7 @@ export default function TaskDrawer({
                             </div>
                         )}
 
-                        <div className="ent-card p-4 bg-white shadow-sm border border-slate-200">
+                        <div className={`ent-card p-4 shadow-sm border ${isGlass ? 'glass-card' : 'bg-white border-slate-200'}`}>
                             <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest block mb-2">Status</span>
                             <div>
                                 <CustomSelect
@@ -971,7 +975,7 @@ export default function TaskDrawer({
                             </div>
                         </div>
 
-                        <div className="ent-card p-4 bg-white shadow-sm border border-slate-200">
+                        <div className={`ent-card p-4 shadow-sm border ${isGlass ? 'glass-card' : 'bg-white border-slate-200'}`}>
                             <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest block mb-2">Priority</span>
                             <div>
                                 <CustomSelect
@@ -998,7 +1002,7 @@ export default function TaskDrawer({
                                     setField('dueDate', e.target.value);
                                     if (!isNew) queuePatch({ dueDate: e.target.value || null });
                                 }}
-                                className="w-full bg-white border border-slate-200 rounded-md px-3 py-2 text-[11px] font-bold text-slate-700 outline-none focus:border-primary-500 transition-colors"
+                                className={`w-full rounded-md px-3 py-2 text-[11px] font-bold outline-none transition-colors ${isGlass ? 'glass-input text-[color:var(--glass-text)]' : 'bg-white border border-slate-200 text-slate-700 focus:border-primary-500'}`}
                             />
                         </div>
 
@@ -1033,7 +1037,7 @@ export default function TaskDrawer({
                                         if (!Number.isNaN(points)) queuePatch({ storyPoints: points });
                                     }
                                 }}
-                                className="w-full bg-white border border-slate-200 rounded-md px-3 py-2 text-[11px] font-bold text-slate-700 outline-none focus:border-primary-500 transition-colors"
+                                className={`w-full rounded-md px-3 py-2 text-[11px] font-bold outline-none transition-colors ${isGlass ? 'glass-input text-[color:var(--glass-text)]' : 'bg-white border border-slate-200 text-slate-700 focus:border-primary-500'}`}
                                 placeholder="0"
                             />
                         </div>
@@ -1111,7 +1115,7 @@ export default function TaskDrawer({
                         )}
 
                         {!isNew && task && (
-                            <div className="mt-auto bg-slate-100 rounded-md p-3 space-y-1.5 border border-slate-200">
+                            <div className={`mt-auto rounded-md p-3 space-y-1.5 border ${isGlass ? 'glass-panel' : 'bg-slate-100 border-slate-200'}`}>
                                 <div className="flex justify-between items-center text-[9px] font-bold text-slate-500 uppercase tracking-wide">
                                     <span>Reporter</span>
                                     <span className="text-slate-900 font-black">
@@ -1120,11 +1124,11 @@ export default function TaskDrawer({
                                 </div>
                                 <div className="flex justify-between text-[9px] font-bold text-slate-500 uppercase tracking-wide border-t border-slate-200/50 pt-1.5 mt-1.5">
                                     <span>Created</span>
-                                    <span className="font-mono">{task.createdAt ? new Date(task.createdAt).toLocaleDateString() : '—'}</span>
+                                    <span className="font-mono">{task.createdAt ? formatDate(task.createdAt) : '—'}</span>
                                 </div>
                                 <div className="flex justify-between text-[9px] font-bold text-slate-500 uppercase tracking-wide">
                                     <span>Updated</span>
-                                    <span className="font-mono">{task.updatedAt ? new Date(task.updatedAt).toLocaleDateString() : '—'}</span>
+                                    <span className="font-mono">{task.updatedAt ? formatDate(task.updatedAt) : '—'}</span>
                                 </div>
                             </div>
                         )}

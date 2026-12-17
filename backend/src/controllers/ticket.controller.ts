@@ -138,10 +138,12 @@ export const getTicketById = async (req: AuthRequest, res: Response) => {
 };
 
 // --- 4. Update Ticket (Status, Assignee) ---
+const TICKET_UPDATABLE_FIELDS = ['subject', 'description', 'priority', 'status', 'category', 'assignedToId'] as const;
+
 export const updateTicket = async (req: AuthRequest, res: Response) => {
     try {
         const { id } = req.params;
-        const data = req.body;
+        const body = req.body || {};
         const user = req.user!;
 
         if (!PermissionService.hasBasicPermission(user, 'Ticket', 'update')) {
@@ -153,6 +155,33 @@ export const updateTicket = async (req: AuthRequest, res: Response) => {
         });
         if (!existing) return res.status(404).json({ error: 'Ticket not found' });
 
+        // Mass-assignment band: sirf whitelisted fields.
+        const data: Record<string, any> = {};
+        for (const field of TICKET_UPDATABLE_FIELDS) {
+            if (body[field] === undefined) continue;
+            if (field !== 'assignedToId' && typeof body[field] !== 'string') {
+                return res.status(400).json({ error: `Invalid value for ${field}` });
+            }
+            data[field] = body[field];
+        }
+
+        if (data.assignedToId !== undefined) {
+            if (data.assignedToId === null || data.assignedToId === '') {
+                data.assignedToId = null;
+            } else {
+                if (typeof data.assignedToId !== 'string') {
+                    return res.status(400).json({ error: 'Invalid assignee' });
+                }
+                const assignee = await prisma.user.findFirst({
+                    where: { id: data.assignedToId, companyId: user.companyId },
+                    select: { id: true }
+                });
+                if (!assignee) return res.status(400).json({ error: 'Assignee not found in this company' });
+            }
+        }
+
+        if (Object.keys(data).length === 0) return res.json(existing);
+
         const ticket = await prisma.ticket.update({
             where: { id },
             data
@@ -160,6 +189,7 @@ export const updateTicket = async (req: AuthRequest, res: Response) => {
 
         res.json(ticket);
     } catch (error) {
+        console.error('Update Ticket Error:', error);
         res.status(500).json({ error: 'Failed to update ticket' });
     }
 };

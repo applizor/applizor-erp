@@ -8,11 +8,17 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useProjectPermissions } from '@/hooks/useProjectPermissions';
 import { useCurrency } from '@/context/CurrencyContext';
 import AccessDenied from '@/components/AccessDenied';
-import { PieChart as ReChartsPie, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
+import dynamic from 'next/dynamic';
+
+const CostBreakdownChart = dynamic(() => import('./CostBreakdownChart'), {
+    ssr: false,
+    loading: () => <div className="h-full w-full animate-pulse rounded-md bg-slate-100/70" aria-hidden="true" />,
+});
+import { formatDate } from '@/lib/format';
 
 export default function ProjectFinancials({ params }: { params: { id: string } }) {
     const toast = useToast();
-    const { formatCurrency } = useCurrency();
+    const { formatCurrency, currency } = useCurrency();
     const [project, setProject] = useState<any>(null);
     const projectPerms = useProjectPermissions(project);
     const [stats, setStats] = useState<any>(null);
@@ -151,32 +157,7 @@ export default function ProjectFinancials({ params }: { params: { id: string } }
                     </h3>
                     <div className="h-56 w-full">
                         {hasCostData ? (
-                            <ResponsiveContainer width="100%" height="100%">
-                                <ReChartsPie>
-                                    <Pie
-                                        data={costBreakdown}
-                                        cx="50%"
-                                        cy="50%"
-                                        innerRadius={60}
-                                        outerRadius={80}
-                                        paddingAngle={5}
-                                        dataKey="value"
-                                    >
-                                        {costBreakdown.map((entry, index) => (
-                                            <Cell key={`cell-${index}`} fill={entry.fill} />
-                                        ))}
-                                    </Pie>
-                                    <Tooltip
-                                        contentStyle={{ borderRadius: '8px', border: 'none' }}
-                                        formatter={(val: any) => formatCurrency(val)}
-                                    />
-                                    <Legend
-                                        verticalAlign="bottom"
-                                        height={36}
-                                        formatter={(val: any) => <span className="text-[10px] font-black uppercase tracking-widest text-gray-500">{val}</span>}
-                                    />
-                                </ReChartsPie>
-                            </ResponsiveContainer>
+                            <CostBreakdownChart data={costBreakdown} currency={currency} />
                         ) : (
                             <div className="flex flex-col items-center justify-center h-48 text-center text-gray-400">
                                 <p className="text-xs font-bold uppercase">No Budget or Expense Data</p>
@@ -201,7 +182,7 @@ export default function ProjectFinancials({ params }: { params: { id: string } }
                                         </div>
                                         <div>
                                             <p className="text-xs font-bold text-gray-900">Payment {tx.status === 'paid' ? 'Received' : 'Pending'}</p>
-                                            <p className="text-[10px] text-gray-400">Invoice #{tx.number} • {new Date(tx.date).toLocaleDateString()}</p>
+                                            <p className="text-[10px] text-gray-400">Invoice #{tx.number} • {formatDate(tx.date)}</p>
                                         </div>
                                     </div>
                                     <span className={`text-xs font-black ${tx.status === 'paid' ? 'text-emerald-600' : 'text-amber-600'}`}>

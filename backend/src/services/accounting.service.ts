@@ -71,11 +71,16 @@ const checkLedgerLock = async (companyId: string, date: Date) => {
     }
 };
 
+// Khaali reference = "koi reference nahi" -> NULL store karo, warna
+// @@unique([companyId, reference]) ki wajah se doosri manual entry fail hoti hai.
+const normalizeJournalReference = (reference?: string | null): string | null =>
+    typeof reference === 'string' && reference.trim() ? reference.trim() : null;
+
 export const createJournalEntry = async (
     companyId: string,
     date: Date,
     description: string,
-    reference: string,
+    reference: string | null,
     lines: JournalLineInput[],
     autoPost: boolean = false,
     userId?: string, // Added for Audit Trail
@@ -122,7 +127,7 @@ export const createJournalEntry = async (
                 companyId,
                 date,
                 description,
-                reference,
+                reference: normalizeJournalReference(reference),
                 status: autoPost ? 'posted' : 'draft',
                 lines: {
                     create: lines.map(line => ({
@@ -399,7 +404,7 @@ export const updateJournalEntry = async (
     data: {
         date: Date;
         description: string;
-        reference: string;
+        reference: string | null;
         lines: JournalLineInput[];
     },
     userId?: string
@@ -471,7 +476,7 @@ export const updateJournalEntry = async (
             data: {
                 date: data.date,
                 description: data.description,
-                reference: data.reference,
+                reference: normalizeJournalReference(data.reference),
                 lines: {
                     create: data.lines.map(line => ({
                         accountId: line.accountId,
@@ -1146,6 +1151,14 @@ export const postInvoiceToLedger = async (invoiceId: string, companyId?: string,
 };
 
 /**
+ * Payment ledger reference: poora payment id (collision-free).
+ * Pehle `PAY-${id.slice(-6)}` tha — do payments ka suffix same hone par ek dusre
+ * ki ledger entries delete ho sakti thin.
+ */
+export const paymentLedgerReference = (paymentId: string): string =>
+    `PAY-${paymentId.toUpperCase()}`;
+
+/**
  * Automates Ledger posting for Payments
  */
 export const postPaymentToLedger = async (paymentId: string, companyId?: string, prismaTx?: any) => {
@@ -1161,7 +1174,7 @@ export const postPaymentToLedger = async (paymentId: string, companyId?: string,
     if (!payment || !payment.invoice) throw new Error('Payment/Invoice not found');
     if (payment.status !== 'success') return;
 
-    const reference = `PAY-${payment.id.slice(-6).toUpperCase()}`;
+    const reference = paymentLedgerReference(payment.id);
 
     // Integrity: Delete any previous postings for this payment
     await deleteLedgerPostings(reference, companyId ?? payment.invoice.companyId, tx);

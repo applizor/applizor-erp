@@ -10,6 +10,7 @@ import { Plus, Search, Filter, FileText, Calendar, User, MoreVertical, Edit, Tra
 import { useToast } from '@/hooks/useToast';
 import { useAuth } from '@/lib/auth';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { formatDate } from '@/lib/format';
 
 export default function ContractsList() {
     const { user } = useAuth();
@@ -222,7 +223,7 @@ export default function ContractsList() {
                                         <td>
                                             <div className="flex items-center gap-2 font-bold text-slate-500">
                                                 <Calendar size={12} />
-                                                {new Date(contract.createdAt).toLocaleDateString()}
+                                                {formatDate(contract.createdAt)}
                                             </div>
                                             {contract.validUntil && (
                                                 <div className={`mt-1 text-[10px] font-bold flex items-center gap-1 ${(() => {
@@ -233,7 +234,7 @@ export default function ContractsList() {
                                                 })()
                                                     }`}>
                                                     <Calendar size={10} />
-                                                    Expires: {new Date(contract.validUntil).toLocaleDateString()}
+                                                    Expires: {formatDate(contract.validUntil)}
                                                 </div>
                                             )}
                                         </td>

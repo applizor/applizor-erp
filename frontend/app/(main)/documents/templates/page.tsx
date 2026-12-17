@@ -10,6 +10,7 @@ import { useConfirm } from '@/context/ConfirmationContext';
 import { FileText, Plus, ChevronRight, Activity, Shield, Download, Trash2, UploadCloud, LayoutTemplate } from 'lucide-react';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import PageHeader from '@/components/ui/PageHeader';
+import { formatDate } from '@/lib/format';
 
 export default function DocumentTemplatesPage() {
     const toast = useToast();
@@ -216,7 +217,7 @@ export default function DocumentTemplatesPage() {
                                         {t.letterheadMode}
                                     </td>
                                     <td className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">
-                                        {new Date(t.createdAt).toLocaleDateString()}
+                                        {formatDate(t.createdAt)}
                                     </td>
                                     <td className="text-right">
                                         <div className="flex justify-end px-2">

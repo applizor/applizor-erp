@@ -4,6 +4,7 @@ import { getAuthUrl, handleCallback } from '@/controllers/microsoft-auth.control
 import { resolveEmailConfig, sendEmailDirect } from '@/services/email.service';
 import { signOAuthState, verifyOAuthState } from '@/utils/oauth-state';
 import { decryptPII, encryptPII } from '@/utils/crypto.util';
+import { invalidate } from '@/utils/config-cache';
 
 // Wave 1 (Microsoft 365 email): per-tenant refresh token stored encrypted on
 // Company.emailConfig, rotated on refresh, single-flight refresh per company.
@@ -48,6 +49,8 @@ const ENV_KEYS = ['MICROSOFT_REFRESH_TOKEN', 'MICROSOFT_CLIENT_ID', 'MICROSOFT_C
 const envBackup: Record<string, string | undefined> = {};
 
 beforeEach(() => {
+    // resolveEmailConfig 60s TTL memo use karta hai: har test fresh config dekhe.
+    invalidate('email-config:');
     for (const key of ENV_KEYS) {
         envBackup[key] = process.env[key];
         delete process.env[key];
@@ -158,6 +161,32 @@ describe('GET /api/automation/microsoft/callback', () => {
 
         expect(mockedAxiosPost).not.toHaveBeenCalled();
         expect(res.status).toHaveBeenCalledWith(400);
+    });
+
+    it('refresh token save ke baad email-config cache invalidate hoti hai (next resolve DB se)', async () => {
+        const companyId = 'company-cache-invalidate';
+        mockedVerifyState.mockReturnValue({ companyId, provider: 'microsoft_email' });
+        companyFindUnique.mockResolvedValue({
+            ssoConfig: { microsoft: { clientId: 'cid' } },
+            emailConfig: { default: { provider: 'microsoft', defaultFrom: 'erp@example.com' } },
+        });
+        mockedAxiosPost.mockResolvedValue({ data: { refresh_token: 'rt-1', access_token: 'at-1' } });
+        companyUpdate.mockResolvedValue({});
+
+        // Cache prime: do resolve, ek hi DB read.
+        await resolveEmailConfig(companyId);
+        await resolveEmailConfig(companyId);
+        expect(companyFindUnique).toHaveBeenCalledTimes(1);
+
+        const res = mockRes();
+        await handleCallback({ query: { code: 'code-1', state: 'signed-state' } } as any, res);
+
+        // Callback ne company read ki (#2) aur token write ke baad invalidate kiya.
+        expect(companyFindUnique).toHaveBeenCalledTimes(2);
+
+        // Invalidate ke baad agla resolve cache miss → fresh DB read (#3).
+        await resolveEmailConfig(companyId);
+        expect(companyFindUnique).toHaveBeenCalledTimes(3);
     });
 });
 

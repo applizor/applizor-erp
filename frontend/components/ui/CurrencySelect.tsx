@@ -1,5 +1,6 @@
 import React from 'react';
 import { CustomSelect } from './CustomSelect';
+import { currencyLabel } from '@/lib/format';
 
 interface CurrencySelectProps {
     value: string;
@@ -7,14 +8,13 @@ interface CurrencySelectProps {
     className?: string;
 }
 
+const CURRENCY_CODES = ['INR', 'USD', 'EUR', 'GBP', 'AED'];
+
 export const CurrencySelect = ({ value, onChange, className = '' }: CurrencySelectProps) => {
-    const options = [
-        { label: 'INR (₹)', value: 'INR' },
-        { label: 'USD ($)', value: 'USD' },
-        { label: 'EUR (€)', value: 'EUR' },
-        { label: 'GBP (£)', value: 'GBP' },
-        { label: 'AED (د.إ)', value: 'AED' }
-    ];
+    const options = CURRENCY_CODES.map((code) => ({
+        label: currencyLabel(code),
+        value: code,
+    }));
 
     return (
         <CustomSelect

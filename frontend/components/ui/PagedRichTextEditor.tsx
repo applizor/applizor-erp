@@ -645,6 +645,7 @@ const EditorRefBridge = forwardRef((props, ref) => {
 
     return null;
 });
+EditorRefBridge.displayName = 'EditorRefBridge';
 
 PagedRichTextEditor.displayName = 'PagedRichTextEditor';
 export default PagedRichTextEditor;

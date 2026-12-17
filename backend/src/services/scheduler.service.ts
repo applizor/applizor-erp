@@ -7,6 +7,7 @@ import { AutomationService } from './automation.service';
 import { generatePublicLink } from '../controllers/quotation-public.controller'; // Careful: this might be a controller function
 import { CronLockService, CronLockOptions } from './cron-lock.service';
 import { NotificationService } from './notification.service';
+import { nextReminderDate } from '../utils/reminder-frequency';
 
 export class SchedulerService {
     static init() {
@@ -200,15 +201,8 @@ export class SchedulerService {
             // Send Email
             await sendQuotationReminder(quotation, publicUrl);
 
-            // Update Quotation
-            let nextDate = null;
-            if (quotation.reminderFrequency === 'daily') {
-                nextDate = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-            } else if (quotation.reminderFrequency === 'weekly') {
-                nextDate = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
-            } else if (quotation.reminderFrequency === '3_days') {
-                nextDate = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
-            }
+            // Update Quotation (legacy 'DAILY' bhi canonical 'daily' ki tarah match hota hai)
+            let nextDate = nextReminderDate(quotation.reminderFrequency, now);
 
             // If max reminders reached after this one, set nextDate to null
             if (quotation.reminderCount + 1 >= quotation.maxReminders) {

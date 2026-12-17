@@ -35,7 +35,7 @@ export const invoicesApi = {
     limit?: number;
     startDate?: string;
     endDate?: string;
-    overdueOnly?: boolean;
+    overdue?: boolean;
   }) => {
     const response = await api.get('/invoices', { params });
     return response.data;

@@ -13,6 +13,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useCurrency } from '@/context/CurrencyContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { formatDate, formatDateTime } from '@/lib/format';
 
 export default function LeadDetailPage() {
     const router = useRouter();
@@ -382,7 +383,7 @@ export default function LeadDetailPage() {
                                 </div>
                                 <div>
                                     <label className="text-[9px] font-black uppercase tracking-widest text-gray-400 block mb-1">Registry Entry</label>
-                                    <p className="text-xs text-gray-500 font-bold uppercase tracking-widest">{new Date(lead.createdAt).toLocaleDateString()}</p>
+                                    <p className="text-xs text-gray-500 font-bold uppercase tracking-widest">{formatDate(lead.createdAt)}</p>
                                 </div>
                             </div>
 
@@ -453,7 +454,7 @@ export default function LeadDetailPage() {
                                                     <p className="text-[10px] text-gray-500 font-medium line-clamp-2 leading-relaxed">{activity.description}</p>
                                                     <div className="mt-2 flex items-center gap-3">
                                                         <span className="text-[9px] font-black text-gray-400 uppercase tracking-tighter flex items-center gap-1">
-                                                            <Calendar size={10} /> {new Date(activity.createdAt).toLocaleDateString()}
+                                                            <Calendar size={10} /> {formatDate(activity.createdAt)}
                                                         </span>
                                                         <span className="text-[9px] font-black text-primary-600 uppercase tracking-tight bg-primary-50 px-1.5 py-0.5 rounded-md">
                                                             {activity.type}
@@ -489,13 +490,13 @@ export default function LeadDetailPage() {
                                 <dt className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Next Follow-up Expected</dt>
                                 <dd className="text-sm font-bold text-gray-900 flex items-center gap-2 mt-1">
                                     <Clock size={14} className="text-amber-500" />
-                                    {lead.nextFollowUpAt ? new Date(lead.nextFollowUpAt).toLocaleString() : 'PENDING SCHEDULING'}
+                                    {lead.nextFollowUpAt ? formatDateTime(lead.nextFollowUpAt) : 'PENDING SCHEDULING'}
                                 </dd>
                             </div>
                             <div className="pt-3 border-t border-gray-100">
                                 <dt className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Last Contact Event</dt>
                                 <dd className="text-xs font-bold text-gray-500 mt-1">
-                                    {lead.lastContactedAt ? new Date(lead.lastContactedAt).toLocaleDateString() : 'NO HISTORICAL RECORD'}
+                                    {lead.lastContactedAt ? formatDate(lead.lastContactedAt) : 'NO HISTORICAL RECORD'}
                                 </dd>
                             </div>
                         </div>

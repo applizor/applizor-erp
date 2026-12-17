@@ -36,14 +36,14 @@ Mounts: `/api/projects` (auth+requireModule(projects)+checkPermission(Project); 
 
 ## Prisma Models
 
-`Project` (company, optional client, budget/actuals, settings JSON permissions+webhooks, git fields) · `ProjectMember` (Employee join — User nahi; role member + canManageTasks/Team/ViewBudget flags) · `Milestone` (amount optional, reviewStatus) · `Sprint` · `Epic` · `Task` (projectId optional SetNull — standalone tasks allowed; parentId subtasks; assignedToId legacy + TaskAssignee join dono; position Float drag order) · `TaskComment` (user/client dono ho sakte hain, parentId self) · `TaskHistory` · `TaskWatcher`/`TaskAssignee`/`TaskLink` (models hain; watcher/link ke task-route handlers nahi hain) · `Timesheet` (companyId plain string, status draft/submitted/approved/rejected) · `ActiveTimer` (companyId plain, accumulatedTime seconds) · `AutomationRule`+`AutomationLog` · `ProjectIntegration` (SLACK/MICROSOFT_TEAMS unique per project) · `ProjectNote`
+`Project` (company, optional client, budget/actuals, settings JSON permissions+webhooks, git fields) · `ProjectMember` (Employee join — User nahi; role member + canManageTasks/Team/ViewBudget flags) · `Milestone` (amount optional, reviewStatus) · `Sprint` · `Epic` · `Task` (projectId optional SetNull — standalone tasks allowed; parentId subtasks; assignedToId legacy + TaskAssignee join dono; position Float drag order; estimateHours; visibility internal|client) · `TaskComment` (user/client dono ho sakte hain, parentId self) · `TaskHistory` · `TaskWatcher`/`TaskAssignee`/`TaskLink` (watch/unwatch aur links CRUD routes hain; links blocks/blocked_by/relates_to/duplicates + cycle guard) · `TaskChecklistItem` · `ProjectActivity` · `SavedView` (PM list views) · `CustomFieldDefinition`/`CustomFieldValue` · `Timesheet` (companyId plain string, status draft/submitted/approved/rejected) · `ActiveTimer` (companyId plain, accumulatedTime seconds) · `AutomationRule`+`AutomationLog` · `ProjectIntegration` (SLACK/MICROSOFT_TEAMS unique per project) · `ProjectNote`
 
 ## Automation Engine — Asal Sach
 
 Triggers (code me wired): `TASK_CREATED`, `TASK_ASSIGNED` (assignee change par hi, same-assignee suppressed), `TASK_STATUS_CHANGE` (triggerConfig from/to, `*` wildcard), `COMMENT_ADDED`, `MENTION_FOUND` (comment HTML mention regex se), `TASK_REMINDER` (scheduler due-date sweep, `daysBefore` config).
 Actions: `SEND_EMAIL` (built-in templates mention/assigned/created/status/reminder ya custom `{{vars}}`), `IN_APP_NOTIFICATION` (Notification row + socket), `TEAMS_NOTIFICATION` (MessageCard webhook: actionConfig.customEmail ya project.settings.teamsWebhookUrl), `SLACK_NOTIFICATION` (attachment webhook wahi resolution).
 Filters: triggerConfig.priority/type (`*` = any).
-⚠️ **Naam ka confusion**: `/api/automation/*` routes asal rules ke liye nahi hain — wahan **bina auth ke** cron-test GET triggers (monthly-accrual, probation-confirmation, quotation-reminders) aur Microsoft email-OAuth routes hain. Rules ka CRUD `/api/projects/...` par hai. FE automation page sahi jagah wired hai.
+⚠️ **Naam ka confusion**: `/api/automation/*` routes asal rules ke liye nahi hain — wahan cron-test POST triggers (monthly-accrual, probation-confirmation, quotation-reminders; `authenticate` + `requireSuperAdmin`) aur Microsoft email-OAuth routes hain. Rules ka CRUD `/api/projects/...` par hai. FE automation page sahi jagah wired hai.
 
 ## Key Flows
 
@@ -54,7 +54,7 @@ Filters: triggerConfig.priority/type (`*` = any).
 
 ## Gotchas
 
-- **Status drift**: writes sirf `todo|in-progress|review|done`, par `getMyTaskAnalysis` `'completed'` count karta hai (aur efficiency dono count karta hai) — legacy/external rows drift kar sakte hain.
+- **Status drift normalized 2026-12**: writes legacy `'completed'` ko canonical `'done'` me normalize karte hain aur `getMyTaskAnalysis` dono count karta hai; custom project statuses (ProjectStatus keys) validate hote hain, standalone/legacy tasks par purana `TASK_STATUSES` fallback.
 - Do "epic" concepts: real `Epic` model + CRUD hai, par roadmap page `/tasks?type=epic` (Task-as-epic) dikhata hai.
 - Duplicate board UIs: global tasks vs project tasks (~800 lines each), `/projects` vs `/operations/projects`, project timesheets vs operations approvals — same APIs.
 - Milestones ka sirf create route hai; list/update/delete detail embedding se hi milta hai.
@@ -75,6 +75,13 @@ Filters: triggerConfig.priority/type (`*` = any).
 
 `ProjectClientMember` (client portal team member + flags) alag model hai — `ProjectMember` (employees) untouched rehta hai. Staff `/api/projects/:id/client-members` se add/edit/remove hota hai (project manager guard). Task assignees me client members `TaskClientAssignee` join se aate hain aur staff task payload me `clientAssignees` (additive) dikhte hain. `TaskComment.clientMemberId` / `TaskHistory.clientMemberId` member authorship ke liye hain (actorType `'client_member'`).
 
+
+## Task Depth, Saved Views & Activity Trail (2026-12-15)
+
+- **Dependencies/estimates/watchers:** `GET/POST /api/tasks/:id/links` + `DELETE /api/tasks/links/:linkId` (relationType blocks/blocked_by/relates_to/duplicates, normalized cycle check, `isBlocked`/`blockerCount`), `Task.estimateHours` + logged/remaining rollups, `POST/DELETE /api/tasks/:id/watch` (watchers ko comment notifications), checklists (`TaskChecklistItem` CRUD + reorder).
+- **Saved views:** `SavedView` model + `/api/saved-views` CRUD; FE `components/tasks/SavedViewsMenu.tsx` board par.
+- **CSV/iCal:** task CSV export/import (`GET /tasks/export`, `POST /tasks/import` — project status keys validate hote hain); project iCal feed `GET /api/projects/:id/calendar.ics`.
+- **Activity trail/visibility/attachments:** `ProjectActivity` recorder + `GET /api/projects/:id/activity` (paginated); `Task.visibility` internal|client (portal read/write parity); task document replace `POST /api/tasks/:id/documents/:docId/replace` version history ke saath.
 
 ## Custom Workflows (2026-12-15)
 

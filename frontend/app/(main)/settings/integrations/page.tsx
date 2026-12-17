@@ -22,6 +22,7 @@ import {
   Unplug,
   Users,
 } from 'lucide-react';
+import { formatDateTime } from '@/lib/format';
 
 // ── Contract types (frozen by the integration design spec) ──────────────────
 // GET    /api/settings/integrations               → { microsoft: { connected, scopes, connectedAt? }, slack: { connected, teamName?, scopes?, installedAt? } }
@@ -300,13 +301,11 @@ export default function IntegrationsSettingsPage() {
                   {microsoft.connectedAt && (
                     <span className="text-[9px] font-bold uppercase tracking-wide text-slate-500">
                       since{' '}
-                      {new Date(microsoft.connectedAt).toLocaleString('en-IN', {
-                        day: '2-digit',
+                      {formatDateTime(microsoft.connectedAt, { locale: 'en-IN', day: '2-digit',
                         month: 'short',
                         year: 'numeric',
                         hour: '2-digit',
-                        minute: '2-digit',
-                      })}
+                        minute: '2-digit', })}
                     </span>
                   )}
                 </div>
@@ -478,13 +477,11 @@ export default function IntegrationsSettingsPage() {
               {slack.installedAt && (
                 <span className="text-[9px] font-bold uppercase tracking-wide text-slate-500">
                   installed{' '}
-                  {new Date(slack.installedAt).toLocaleString('en-IN', {
-                    day: '2-digit',
+                  {formatDateTime(slack.installedAt, { locale: 'en-IN', day: '2-digit',
                     month: 'short',
                     year: 'numeric',
                     hour: '2-digit',
-                    minute: '2-digit',
-                  })}
+                    minute: '2-digit', })}
                 </span>
               )}
             </div>

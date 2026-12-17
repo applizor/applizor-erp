@@ -4,7 +4,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Bell, Check, Trash2, X } from 'lucide-react';
 import api from '@/lib/api';
-import { useSocket } from '@/contexts/SocketContext';
+import { useSocket } from '@/context/SocketContext';
 import { useToast } from '@/hooks/useToast';
 import Link from 'next/link';
 import { formatDistanceToNow } from 'date-fns';

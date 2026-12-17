@@ -10,6 +10,7 @@ import { Plus, Video, Calendar, Clock, Link2, Trash2, Edit2, Filter, ExternalLin
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import PageHeader from '@/components/ui/PageHeader';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { formatDate, formatTime } from '@/lib/format';
 
 export default function OnlineClassesPage() {
     const toast = useToast();
@@ -234,13 +235,13 @@ export default function OnlineClassesPage() {
                                         <div className="flex items-center gap-2 text-gray-500">
                                             <Calendar size={12} className="text-gray-400" />
                                             <span className="font-bold">Date:</span>
-                                            <span className="text-gray-900 ml-auto">{start.toLocaleDateString()}</span>
+                                            <span className="text-gray-900 ml-auto">{formatDate(start)}</span>
                                         </div>
                                         <div className="flex items-center gap-2 text-gray-500">
                                             <Clock size={12} className="text-gray-400" />
                                             <span className="font-bold">Timeline:</span>
                                             <span className="text-gray-900 ml-auto font-mono">
-                                                {start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} - {end.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                                {formatTime(start, { hour: '2-digit', minute: '2-digit' })} - {formatTime(end, { hour: '2-digit', minute: '2-digit' })}
                                             </span>
                                         </div>
                                     </div>

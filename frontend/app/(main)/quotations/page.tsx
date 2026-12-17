@@ -14,6 +14,7 @@ import { QuotationListSkeleton } from '@/components/quotations/QuotationListSkel
 import { QuotationEmptyState } from '@/components/quotations/QuotationEmptyState';
 import { QuotationFilterBar } from '@/components/quotations/QuotationFilterBar';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { formatDate, formatDateTime } from '@/lib/format';
 
 export default function QuotationsPage() {
     const router = useRouter();
@@ -203,16 +204,16 @@ export default function QuotationsPage() {
                                                     </div>
                                                 </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-xs font-bold text-slate-500">
-                                                    {new Date(quotation.quotationDate).toLocaleDateString()}
+                                                    {formatDate(quotation.quotationDate)}
                                                 </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-xs font-bold text-slate-500">
-                                                    {new Date(quotation.validUntil).toLocaleDateString()}
+                                                    {formatDate(quotation.validUntil)}
                                                 </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-sm font-black text-slate-900 tracking-tighter">
                                                     {formatCurrency(quotation.total)}
                                                 </td>
                                                 <td className="px-4 py-3 whitespace-nowrap text-xs font-bold text-slate-500">
-                                                    <div className="flex items-center" title={quotation.lastViewedAt ? `Last viewed: ${new Date(quotation.lastViewedAt).toLocaleString()}` : 'No exposure recorded'}>
+                                                    <div className="flex items-center" title={quotation.lastViewedAt ? `Last viewed: ${formatDateTime(quotation.lastViewedAt)}` : 'No exposure recorded'}>
                                                         <Eye size={14} className="mr-1.5 text-slate-300 group-hover:text-primary-500 transition-colors" />
                                                         <span className="font-black text-slate-600">{quotation.viewCount || 0}</span>
                                                     </div>

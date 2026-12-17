@@ -29,6 +29,9 @@ export const POSTING_ROLES = {
     ESI_PAYABLE: 'esi_payable',
     PT_PAYABLE: 'pt_payable',
     TDS_PAYABLE: 'tds_payable',
+    // PM-5b: expense approval posting (Dr expense / Cr creditor).
+    EXPENSE_DEFAULT: 'expense_default',
+    CREDITOR_DEFAULT: 'creditor_default',
 } as const;
 
 export type PostingRole = typeof POSTING_ROLES[keyof typeof POSTING_ROLES];
@@ -58,6 +61,8 @@ export const LEGACY_ROLE_ACCOUNTS: Record<string, { code: string; name: string; 
     [POSTING_ROLES.ESI_PAYABLE]: { code: '2410', name: 'ESI Payable', type: 'liability' },
     [POSTING_ROLES.PT_PAYABLE]: { code: '2420', name: 'Professional Tax Payable', type: 'liability' },
     [POSTING_ROLES.TDS_PAYABLE]: { code: '2300', name: 'TDS Payable', type: 'liability' },
+    [POSTING_ROLES.EXPENSE_DEFAULT]: { code: '5200', name: 'General & Admin Expense', type: 'expense' },
+    [POSTING_ROLES.CREDITOR_DEFAULT]: { code: '2000', name: 'Sundry Creditors', type: 'liability' },
 };
 
 // Role ke liye code preference - is order me pehla existing account jeetta hai.

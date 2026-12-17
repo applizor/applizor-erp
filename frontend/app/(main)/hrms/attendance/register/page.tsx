@@ -29,6 +29,7 @@ import { usePermission } from '@/hooks/usePermission';
 import AccessDenied from '@/components/AccessDenied';
 import { PermissionGuard } from '@/components/PermissionGuard';
 import { useConfirm } from '@/context/ConfirmationContext';
+import { formatDate } from '@/lib/format';
 
 interface Employee {
     id: string;
@@ -184,7 +185,7 @@ export default function AttendanceRegisterPage() {
                 }
 
                 const day = current.getDate();
-                const dayName = current.toLocaleDateString('en-US', { weekday: 'long' });
+                const dayName = formatDate(current, { weekday: 'long' });
                 const isOff = offDays.includes(dayName);
 
                 if (skipOffDays && isOff) {
@@ -221,7 +222,7 @@ export default function AttendanceRegisterPage() {
 
     const isOffDay = (day: number) => {
         const date = new Date(year, month - 1, day);
-        const dayName = date.toLocaleDateString('en-US', { weekday: 'long' });
+        const dayName = formatDate(date, { weekday: 'long' });
         return offDays.includes(dayName);
     };
 
@@ -465,7 +466,7 @@ export default function AttendanceRegisterPage() {
                                 {Array.from({ length: daysInMonth }, (_, i) => i + 1).map(day => {
                                     const isOff = isOffDay(day);
                                     const date = new Date(year, month - 1, day);
-                                    const dayName = date.toLocaleDateString('en-US', { weekday: 'short' });
+                                    const dayName = formatDate(date, { weekday: 'short' });
 
                                     return (
                                         <th key={day} className={`p-1 border-b border-r border-slate-100 last:border-r-0 min-w-[36px] ${isOff ? 'bg-slate-50 shadow-inner' : ''}`}>
@@ -524,7 +525,7 @@ export default function AttendanceRegisterPage() {
                                             for (let d = 1; d <= daysInMonth; d++) {
                                                 const date = new Date(year, month - 1, d);
                                                 if (date > today) break;
-                                                const dayName = date.toLocaleDateString('en-US', { weekday: 'long' });
+                                                const dayName = formatDate(date, { weekday: 'long' });
                                                 if (offDays.includes(dayName) && !row.attendance[d]) {
                                                     stats.weekend++;
                                                 }

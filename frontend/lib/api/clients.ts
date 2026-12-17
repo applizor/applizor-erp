@@ -21,6 +21,21 @@ export interface Client {
   companyLogo?: string;
 }
 
+export interface ClientSummary {
+  invoices: {
+    byStatus: Array<{ status: string; count: number; total: number; paidAmount: number }>;
+    totalInvoiced: number;
+    outstanding: number;
+  };
+  projects: {
+    byStatus: Record<string, number>;
+    total: number;
+  };
+  tasks: {
+    total: number;
+  };
+}
+
 export const clientsApi = {
   getAll: async (params?: {
     status?: string;
@@ -30,6 +45,11 @@ export const clientsApi = {
     limit?: number;
   }) => {
     const response = await api.get('/clients', { params });
+    return response.data;
+  },
+
+  getSummary: async (id: string): Promise<ClientSummary> => {
+    const response = await api.get(`/clients/${id}/summary`);
     return response.data;
   },
 

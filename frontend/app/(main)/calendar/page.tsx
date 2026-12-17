@@ -1,19 +1,22 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Calendar, dateFnsLocalizer } from 'react-big-calendar';
-import { format, startOfWeek, getDay } from 'date-fns';
-import { enUS } from 'date-fns/locale';
-import 'react-big-calendar/lib/css/react-big-calendar.css';
+import dynamic from 'next/dynamic';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { holidaysApi } from '@/lib/api/attendance';
 import { CalendarDays, Filter } from 'lucide-react';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 
-// Setup the localizer (date-fns; moment removed as a dead 5MB dependency)
-const locales = { 'en-US': enUS };
-const localizer = dateFnsLocalizer({ format, startOfWeek, getDay, locales });
+// react-big-calendar is heavy — load the calendar grid client-side on demand.
+const CalendarClient = dynamic(() => import('./CalendarClient'), {
+    ssr: false,
+    loading: () => (
+        <div className="flex items-center justify-center flex-1">
+            <LoadingSpinner size="lg" />
+        </div>
+    ),
+});
 
 export default function CalendarPage() {
     const toast = useToast();
@@ -53,22 +56,6 @@ export default function CalendarPage() {
         }
     };
 
-    const eventStyleGetter = (event: any) => {
-        return {
-            style: {
-                backgroundColor: event.color,
-                borderRadius: '4px',
-                opacity: 0.8,
-                color: 'white',
-                border: '0px',
-                display: 'block',
-                fontSize: '10px',
-                fontWeight: 'bold',
-                textTransform: 'uppercase'
-            }
-        };
-    };
-
     return (
         <div className="space-y-6 h-[calc(100vh-100px)] flex flex-col">
             <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center bg-white p-5 rounded-md border border-gray-200 shadow-sm gap-4 shrink-0">
@@ -91,17 +78,7 @@ export default function CalendarPage() {
                         <LoadingSpinner size="lg" />
                     </div>
                 ) : (
-                    <Calendar
-                        localizer={localizer}
-                        events={events}
-                        startAccessor="start"
-                        endAccessor="end"
-                        style={{ height: '100%', minHeight: 500 }}
-                        eventPropGetter={eventStyleGetter}
-                        views={['month', 'week', 'day', 'agenda']}
-                        defaultView="month"
-                        className="ent-calendar text-xs font-bold"
-                    />
+                    <CalendarClient events={events} />
                 )}
             </div>
 

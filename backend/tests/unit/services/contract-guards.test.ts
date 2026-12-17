@@ -59,7 +59,7 @@ describe('ContractService.updateContract guards (T5)', () => {
 // B2b-2: signing order guards.
 describe('ContractService.signContract order guards (B2b-2)', () => {
     const signArgs = (type: 'client' | 'company') => ({
-        signature: type === 'company' ? 'csig' : 'sig',
+        signature: type === 'company' ? 'data:image/png;base64,iVBORw0KGgo=' : 'data:image/png;base64,iVBORw0KGgo=',
         ip: '1.2.3.4',
         name: type === 'company' ? 'Mgr' : 'Client Signer',
         signerId: 'u1',
@@ -82,7 +82,7 @@ describe('ContractService.signContract order guards (B2b-2)', () => {
 
         const updated: any = await ContractService.signContract('ct1', signArgs('client'), 'comp-1', 'client-A');
         expect(updated.status).toBe('signed');
-        expect(updated.clientSignature).toBe('sig');
+        expect(updated.clientSignature).toBe('data:image/png;base64,iVBORw0KGgo=');
     });
 
     it('company dobara sign nahi kar sakti (already company-signed)', async () => {

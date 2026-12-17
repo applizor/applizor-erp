@@ -9,6 +9,7 @@ import { useSuperAdminAccess } from '@/hooks/useSuperAdminAccess';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Building2, Users, CreditCard, Shield, FileText, ArrowRight } from 'lucide-react';
 import Link from 'next/link';
+import { formatDate } from '@/lib/format';
 
 interface PlatformStats {
   totalCompanies: number;
@@ -265,7 +266,7 @@ export default function SuperAdminDashboard() {
                         </div>
                       </td>
                       <td className="py-3.5 text-xs text-slate-500 font-medium">
-                        {new Date(company.createdAt).toLocaleDateString(undefined, {
+                        {formatDate(company.createdAt, {
                           year: 'numeric',
                           month: 'short',
                           day: 'numeric',

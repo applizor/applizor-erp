@@ -51,11 +51,11 @@ Portal task controller staff task jaise hi automation triggers fire karta hai (c
 
 ## Gotchas
 
-- Contract portal detail (`getContractById`) controller me client-ownership check nahi hai — companyClientId filter service me optional hai; sign/view dusre router se aate hain jahan checks aur hain. Dhyaan se audit karo is surface ko haath lagane se pehle.
-- `GET /api/contracts/:id/pdf` (staff mount) bina auth ke hai — portal wala PDF authenticated route (`/api/portal/contracts/:id/pdf`) alag se hai (crm-sales Gotchas).
+- ✅ Contract portal detail ownership fixed 2026-12: `getContractById` ab client token par `contract.clientId !== req.clientId` check karke 404 deta hai (service `companyId` filter + controller ownership check); sign/view par bhi checks hain.
+- ✅ `GET /api/contracts/:id/pdf` (staff mount) ab `authenticate` ke saath hai; portal wala PDF route (`/api/portal/contracts/:id/pdf`) alag authenticated hai (crm-sales Gotchas).
 - Duplicate editor-asset registrations (portal.routes + portal.upload.routes).
 - Careers apply me resume upload FE se jata hi nahi; job cards par "Remote/Hybrid · Full-Time" hardcoded text dikhta hai (job data se nahi).
-- Public invoice by-id routes (`/api/invoices/:id/public`) token wale se alag, bina guard ke hain — accounting Gotchas dekho (ye portal-public ka bhi hissa hai kyunki wahi URLs hain).
+- ✅ Public invoice by-id routes (`/api/invoices/:id/public`) 2026-12 me hata diye gaye — public access sirf token routes (`/public/:token*`) se hai (accounting Gotchas dekho).
 
 ## Related
 

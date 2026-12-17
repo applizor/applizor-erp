@@ -68,12 +68,14 @@ interface TaskFilterBarProps {
     onFilterChange: (key: keyof TaskBoardFilters, value: string) => void;
     onClearFilters: () => void;
     members: any[];
+    /** Extra controls rendered in the filter row (e.g. saved views). */
+    actions?: React.ReactNode;
 }
 
 /** Search refetch spam fix (P0-13): har keystroke par fetch ki jagah 300ms debounce. */
 const SEARCH_DEBOUNCE_MS = 300;
 
-export function TaskFilterBar({ filters, onFilterChange, onClearFilters, members }: TaskFilterBarProps) {
+export function TaskFilterBar({ filters, onFilterChange, onClearFilters, members, actions }: TaskFilterBarProps) {
     const [searchInput, setSearchInput] = useState(filters.search);
     const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -221,6 +223,8 @@ export function TaskFilterBar({ filters, onFilterChange, onClearFilters, members
                         Reset
                     </button>
                 )}
+
+                {actions}
             </div>
 
             {filters.datePreset === 'custom' && (

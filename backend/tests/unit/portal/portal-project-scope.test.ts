@@ -105,12 +105,21 @@ const milestones = [
     { id: 'm-other-company', projectId: 'p-other-company', title: 'Milestone other company' },
 ];
 
-const documents = [
-    { id: 'd-client', clientId: 'client-1', projectId: null, name: 'Client doc' },
-    { id: 'd-main-1', clientId: null, projectId: 'p-main-1', name: 'Main 1 doc' },
-    { id: 'd-main-2', clientId: null, projectId: 'p-main-2', name: 'Main 2 doc' },
-    { id: 'd-other-client', clientId: null, projectId: 'p-other-client', name: 'Other client doc' },
-    { id: 'd-other-company', clientId: null, projectId: 'p-other-company', name: 'Other company doc' },
+type DocumentFixture = {
+    id: string;
+    clientId: string | null;
+    projectId: string | null;
+    name: string;
+    status: string;
+    uploadedById?: string | null;
+};
+
+const documents: DocumentFixture[] = [
+    { id: 'd-client', clientId: 'client-1', projectId: null, name: 'Client doc', status: 'submitted', uploadedById: null },
+    { id: 'd-main-1', clientId: null, projectId: 'p-main-1', name: 'Main 1 doc', status: 'approved' },
+    { id: 'd-main-2', clientId: null, projectId: 'p-main-2', name: 'Main 2 doc', status: 'approved' },
+    { id: 'd-other-client', clientId: null, projectId: 'p-other-client', name: 'Other client doc', status: 'approved' },
+    { id: 'd-other-company', clientId: null, projectId: 'p-other-company', name: 'Other company doc', status: 'approved' },
 ];
 
 const projectById = (id: string | null | undefined) => projects.find((p) => p.id === id);
@@ -146,8 +155,15 @@ const relationMatches = (row: { projectId: string | null }, where: any = {}): bo
 
 const documentMatches = (doc: (typeof documents)[number], where: any = {}): boolean => {
     if (where.id !== undefined && doc.id !== where.id) return false;
+    // PM-5c: portal visibility AND array (access OR + visibility OR).
+    if (where.AND) return where.AND.every((branch: any) => documentMatches(doc, branch));
+    if (where.projectId !== undefined && doc.projectId !== where.projectId) return false;
     if (!where.OR) return true;
     return where.OR.some((branch: any) => {
+        if (branch.status?.in) return branch.status.in.includes(doc.status);
+        if (branch.clientId !== undefined && branch.uploadedById !== undefined) {
+            return doc.clientId === branch.clientId && doc.uploadedById == null;
+        }
         if (branch.clientId !== undefined) return doc.clientId === branch.clientId;
         if (branch.project) {
             const project = projectById(doc.projectId);

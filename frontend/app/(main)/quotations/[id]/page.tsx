@@ -15,6 +15,7 @@ import { quotationsApi } from '@/lib/api/quotations';
 import { AnalyticsDashboard } from '@/components/quotations/AnalyticsDashboard';
 import { Button } from '@/components/ui/Button';
 import { useConfirm } from '@/context/ConfirmationContext';
+import { formatDate, formatDateTime } from '@/lib/format';
 
 export default function QuotationDetailPage({ params }: { params: { id: string } }) {
     const router = useRouter();
@@ -378,12 +379,12 @@ export default function QuotationDetailPage({ params }: { params: { id: string }
                                         </p>
                                         <p className="text-sm font-bold text-gray-900">
                                             <span className="text-gray-400 text-xs uppercase tracking-wider mr-2 font-medium">Issue Date</span>
-                                            {new Date(quotation.quotationDate).toLocaleDateString()}
+                                            {formatDate(quotation.quotationDate)}
                                         </p>
                                         {quotation.validUntil && (
                                             <p className="text-sm font-bold text-gray-900">
                                                 <span className="text-gray-400 text-xs uppercase tracking-wider mr-2 font-medium">Valid Until</span>
-                                                {new Date(quotation.validUntil).toLocaleDateString()}
+                                                {formatDate(quotation.validUntil)}
                                             </p>
                                         )}
                                     </div>
@@ -422,7 +423,7 @@ export default function QuotationDetailPage({ params }: { params: { id: string }
                                     <div className="flex justify-end items-center">
                                         <div className="border-2 border-emerald-100 bg-emerald-50/50 rounded-lg p-3 text-center rotate-3 opacity-90">
                                             <div className="text-emerald-800 font-black uppercase text-sm tracking-widest border-b-2 border-emerald-200 mb-1 pb-1">Accepted</div>
-                                            <div className="text-emerald-600 text-xs font-bold">{new Date(quotation.clientAcceptedAt).toLocaleDateString()}</div>
+                                            <div className="text-emerald-600 text-xs font-bold">{formatDate(quotation.clientAcceptedAt)}</div>
                                         </div>
                                     </div>
                                 )}
@@ -623,7 +624,7 @@ export default function QuotationDetailPage({ params }: { params: { id: string }
                                         Anyone with this link can view the quotation.
                                         {quotation.publicExpiresAt && (
                                             <span className="block mt-1 opacity-75">
-                                                Expires: {new Date(quotation.publicExpiresAt).toLocaleDateString()}
+                                                Expires: {formatDate(quotation.publicExpiresAt)}
                                             </span>
                                         )}
                                     </p>
@@ -654,7 +655,7 @@ export default function QuotationDetailPage({ params }: { params: { id: string }
                                     </div>
                                     {quotation.clientViewedAt && (
                                         <div className="mt-4 flex items-center justify-center text-[10px] font-bold text-primary-400 uppercase tracking-widest bg-white/50 py-1 rounded">
-                                            Viewed by Client: {new Date(quotation.clientViewedAt).toLocaleDateString()}
+                                            Viewed by Client: {formatDate(quotation.clientViewedAt)}
                                         </div>
                                     )}
                                 </div>
@@ -683,8 +684,8 @@ export default function QuotationDetailPage({ params }: { params: { id: string }
                                             <span className="text-gray-500">Date</span>
                                             <span className="font-bold text-gray-900">
                                                 {quotation.clientAcceptedAt
-                                                    ? new Date(quotation.clientAcceptedAt).toLocaleDateString()
-                                                    : new Date(quotation.clientRejectedAt).toLocaleDateString()
+                                                    ? formatDate(quotation.clientAcceptedAt)
+                                                    : formatDate(quotation.clientRejectedAt)
                                                 }
                                             </span>
                                         </div>
@@ -728,7 +729,7 @@ export default function QuotationDetailPage({ params }: { params: { id: string }
                                     <div className="relative">
                                         <div className="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full bg-gray-300"></div>
                                         <p className="text-xs text-gray-900 font-bold">Created</p>
-                                        <p className="text-[10px] text-gray-500">{new Date(quotation.createdAt).toLocaleString()}</p>
+                                        <p className="text-[10px] text-gray-500">{formatDateTime(quotation.createdAt)}</p>
                                     </div>
                                     {quotation.status === 'sent' && (
                                         <div className="relative">

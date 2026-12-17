@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import api from '@/lib/api';
-import { formatCurrency as formatCurrencyValue } from '@/lib/format';
+import { formatCurrency as formatCurrencyValue, getCurrencySymbol } from '@/lib/format';
 
 interface CurrencyContextType {
     currency: string;
@@ -38,7 +38,7 @@ export const CurrencyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         refreshCurrency();
     }, []);
 
-    const symbol = currency === 'INR' ? '₹' : '$';
+    const symbol = getCurrencySymbol(currency);
 
     // Delegates to the shared formatter so every surface formats money the same way.
     const formatCurrency = (amount: number | string | null | undefined) =>

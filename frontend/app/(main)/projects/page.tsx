@@ -11,6 +11,7 @@ import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { usePermission } from '@/hooks/usePermission';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { formatDate } from '@/lib/format';
 
 export default function ProjectsPage() {
     const toast = useToast();
@@ -265,7 +266,7 @@ export default function ProjectsPage() {
                                                 <td className="px-6 py-4">
                                                     <div className="flex flex-col items-center">
                                                         <span className="text-xs font-bold text-slate-700">
-                                                            {project.endDate ? new Date(project.endDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'TBD'}
+                                                            {project.endDate ? formatDate(project.endDate, { month: 'short', day: 'numeric' }) : 'TBD'}
                                                         </span>
                                                         {project.endDate && new Date(project.endDate) < new Date() && project.status !== 'completed' && (
                                                             <span className="text-[9px] font-bold text-rose-500 uppercase tracking-wide flex items-center gap-1 mt-0.5">
@@ -331,7 +332,7 @@ export default function ProjectsPage() {
                                                 <Clock size={10} /> Deadline
                                             </p>
                                             <p className="text-xs font-bold text-slate-700">
-                                                {project.endDate ? new Date(project.endDate).toLocaleDateString() : 'TBD'}
+                                                {project.endDate ? formatDate(project.endDate) : 'TBD'}
                                             </p>
                                         </div>
                                         <div className="text-right">

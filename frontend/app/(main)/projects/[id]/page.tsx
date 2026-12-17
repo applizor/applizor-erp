@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import api from '@/lib/api';
 import { useProjectPermissions } from '@/hooks/useProjectPermissions';
 import { usePermission } from '@/hooks/usePermission';
-import { useSocket } from '@/contexts/SocketContext';
+import { useSocket } from '@/context/SocketContext';
 import { MemberManagementModal } from '@/components/projects/MemberManagementModal';
 import {
     Clock, CheckCircle2, TrendingUp, AlertCircle,
@@ -13,13 +13,17 @@ import {
 } from 'lucide-react';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 
-import {
-    PieChart, Pie, Cell, ResponsiveContainer,
-    BarChart, Bar, XAxis, YAxis, Tooltip as RechartsTooltip,
-    Legend
-} from 'recharts';
+import dynamic from 'next/dynamic';
+
+// Recharts is heavy — load chart islands only when the dashboard renders.
+const chartLoading = () => <div className="h-full w-full animate-pulse rounded-md bg-slate-100/70" aria-hidden="true" />;
+const StatusPie = dynamic(() => import('./ProjectCharts').then((m) => m.StatusPie), { ssr: false, loading: chartLoading });
+const PriorityPie = dynamic(() => import('./ProjectCharts').then((m) => m.PriorityPie), { ssr: false, loading: chartLoading });
+const TeamLoadBar = dynamic(() => import('./ProjectCharts').then((m) => m.TeamLoadBar), { ssr: false, loading: chartLoading });
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { formatCurrency, formatDate, formatDateTime } from '@/lib/format';
+import { useTheme } from '@/context/ThemeContext';
 
 const STATUS_COLORS: any = {
     todo: '#64748b',
@@ -62,6 +66,8 @@ interface ProjectMemberLike {
 
 export default function ProjectDashboard({ params }: { params: { id: string } }) {
     const router = useRouter();
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
     const [project, setProject] = useState<any>(null);
     const [stats, setStats] = useState<any>(null);
     const [activityFeed, setActivityFeed] = useState<ProjectActivityItem[]>([]);
@@ -132,9 +138,9 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
     const financials = stats?.financials || { budget: 0, revenue: 0, expenses: 0, netProfit: 0, margin: 0 };
 
     // Prepare chart data
-    const statusData = Object.entries(efficiency.statusDistribution || {}).map(([name, value]) => ({ name, value }));
-    const priorityData = Object.entries(efficiency.priorityDistribution || {}).map(([name, value]) => ({ name, value }));
-    const assigneeData = Object.entries(efficiency.assigneeDistribution || {}).map(([name, count]) => ({ name, count }));
+    const statusData = Object.entries(efficiency.statusDistribution || {}).map(([name, value]) => ({ name, value: Number(value) }));
+    const priorityData = Object.entries(efficiency.priorityDistribution || {}).map(([name, value]) => ({ name, value: Number(value) }));
+    const assigneeData = Object.entries(efficiency.assigneeDistribution || {}).map(([name, count]) => ({ name, count: Number(count) }));
 
     return (
         <div className="space-y-6 animate-fade-in pb-12">
@@ -152,7 +158,7 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
                 <div className="lg:col-span-8 space-y-6">
 
                     {/* Distribution Analytics Hub */}
-                    <div className="ent-card p-6 bg-white overflow-hidden">
+                    <div className={`ent-card p-6 overflow-hidden ${isGlass ? 'glass-card' : 'bg-white'}`}>
                         <div className="flex justify-between items-center mb-8">
                             <h3 className="text-xs font-black text-slate-900 uppercase tracking-widest flex items-center gap-2">
                                 <Activity size={14} className="text-primary-600" /> Workload Intelligence
@@ -168,15 +174,7 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
                             <div className="text-center">
                                 <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-4">Task Status</p>
                                 <div className="h-40 relative">
-                                    <ResponsiveContainer width="100%" height="100%">
-                                        <PieChart>
-                                            <Pie data={statusData} innerRadius={45} outerRadius={60} paddingAngle={5} dataKey="value">
-                                                {statusData.map((entry: any, index) => (
-                                                    <Cell key={`cell-${index}`} fill={STATUS_COLORS[entry.name] || '#cbd5e1'} />
-                                                ))}
-                                            </Pie>
-                                        </PieChart>
-                                    </ResponsiveContainer>
+                                    <StatusPie data={statusData} colors={STATUS_COLORS} />
                                     <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                                         <span className="text-lg font-black text-slate-700">{efficiency.totalTasks}</span>
                                         <span className="text-[7px] font-black text-slate-400 uppercase tracking-widest">Tasks</span>
@@ -196,15 +194,7 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
                             <div className="text-center">
                                 <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-4">Priority Heatmap</p>
                                 <div className="h-40">
-                                    <ResponsiveContainer width="100%" height="100%">
-                                        <PieChart>
-                                            <Pie data={priorityData} innerRadius={0} outerRadius={60} dataKey="value">
-                                                {priorityData.map((entry: any, index) => (
-                                                    <Cell key={`cell-${index}`} fill={PRIORITY_COLORS[entry.name] || '#cbd5e1'} />
-                                                ))}
-                                            </Pie>
-                                        </PieChart>
-                                    </ResponsiveContainer>
+                                    <PriorityPie data={priorityData} colors={PRIORITY_COLORS} />
                                 </div>
                                 <div className="mt-4 flex flex-wrap justify-center gap-x-3 gap-y-1">
                                     {priorityData.map((p: any) => (
@@ -220,20 +210,14 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
                             <div className="text-center">
                                 <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-4">Team Resource Load</p>
                                 <div className="h-40">
-                                    <ResponsiveContainer width="100%" height="100%">
-                                        <BarChart data={assigneeData} layout="vertical">
-                                            <XAxis type="number" hide />
-                                            <YAxis dataKey="name" type="category" axisLine={false} tickLine={false} tick={{ fontSize: 8, fontWeight: 800, fill: '#64748b' }} width={60} />
-                                            <Bar dataKey="count" fill="#334155" radius={[0, 4, 4, 0]} barSize={10} />
-                                        </BarChart>
-                                    </ResponsiveContainer>
+                                    <TeamLoadBar data={assigneeData} />
                                 </div>
                             </div>
                         </div>
                     </div>
 
                     {/* Milestone Roadmap */}
-                    <div className="ent-card p-6 bg-white overflow-hidden">
+                    <div className={`ent-card p-6 overflow-hidden ${isGlass ? 'glass-card' : 'bg-white'}`}>
                         <div className="flex justify-between items-center mb-6">
                             <h3 className="text-xs font-black text-slate-900 uppercase tracking-widest flex items-center gap-2">
                                 <Zap size={14} className="text-amber-500" /> Critical Path Roadmap
@@ -250,7 +234,7 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
                                     >
                                         {milestone.status === 'completed' && <CheckCircle2 size={10} className="text-white" />}
                                     </div>
-                                    <div className="p-4 bg-slate-50 rounded-lg group-hover:bg-primary-50 transition-all border border-transparent group-hover:border-primary-100">
+                                    <div className={`p-4 rounded-lg group-hover:bg-primary-50 transition-all border border-transparent group-hover:border-primary-100 ${isGlass ? 'glass-panel' : 'bg-slate-50'}`}>
                                         <div className="flex justify-between items-start">
                                             <div>
                                                 <h4 className={`text-xs font-bold ${milestone.status === 'completed' ? 'text-slate-500 line-through' : 'text-slate-900'}`}>{milestone.title}</h4>
@@ -261,7 +245,7 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
                                                     {milestone.status}
                                                 </span>
                                                 <p className="text-[9px] font-black text-slate-400 mt-1 uppercase">
-                                                    {milestone.dueDate ? new Date(milestone.dueDate).toLocaleString('en-US', { 
+                                                    {milestone.dueDate ? formatDateTime(milestone.dueDate, { 
                                                         month: 'short', 
                                                         day: 'numeric', 
                                                         year: 'numeric', 
@@ -280,7 +264,7 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
 
                     {/* Linked Contracts (M6) */}
                     {canReadContracts && (
-                        <div className="ent-card p-6 bg-white overflow-hidden">
+                        <div className={`ent-card p-6 overflow-hidden ${isGlass ? 'glass-card' : 'bg-white'}`}>
                             <div className="flex justify-between items-center mb-6">
                                 <h3 className="text-xs font-black text-slate-900 uppercase tracking-widest flex items-center gap-2">
                                     <FileText size={14} className="text-primary-600" /> Contracts
@@ -306,7 +290,7 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
                                         <Link
                                             key={contract.id}
                                             href={`/crm/contracts/${contract.id}`}
-                                            className="flex items-center justify-between gap-4 p-3 rounded-lg border border-slate-100 bg-slate-50 hover:bg-primary-50 hover:border-primary-100 transition-all no-underline group"
+                                            className={`flex items-center justify-between gap-4 p-3 rounded-lg hover:bg-primary-50 hover:border-primary-100 transition-all no-underline group ${isGlass ? 'glass-panel' : 'border border-slate-100 bg-slate-50'}`}
                                         >
                                             <div className="min-w-0 flex items-center gap-3">
                                                 <div className="w-8 h-8 rounded bg-primary-900 text-white flex items-center justify-center shrink-0">
@@ -315,14 +299,14 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
                                                 <div className="min-w-0">
                                                     <p className="text-xs font-bold text-slate-900 truncate">{contract.title}</p>
                                                     <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest truncate">
-                                                        {contract.client?.name || 'No client'} • {contract.validUntil ? new Date(contract.validUntil).toLocaleDateString() : 'No expiry'}
+                                                        {contract.client?.name || 'No client'} • {contract.validUntil ? formatDate(contract.validUntil) : 'No expiry'}
                                                     </p>
                                                 </div>
                                             </div>
                                             <div className="flex items-center gap-3 shrink-0">
                                                 {contract.contractValue ? (
                                                     <span className="text-[10px] font-black text-slate-700 tabular-nums">
-                                                        {new Intl.NumberFormat(undefined, { style: 'currency', currency: contract.currency || 'INR', maximumFractionDigits: 0 }).format(Number(contract.contractValue))}
+                                                        {formatCurrency(contract.contractValue, contract.currency || 'INR')}
                                                     </span>
                                                 ) : null}
                                                 <span className={contractBadgeClass(contract.status)}>{contract.status}</span>
@@ -339,7 +323,7 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
                 {/* Right Column: Activity & Financials */}
                 <div className="lg:col-span-4 space-y-6">
                     {/* Activity Feed */}
-                    <div className="ent-card p-6 bg-slate-900 text-white overflow-hidden relative min-h-[500px]">
+                    <div className={`ent-card p-6 overflow-hidden relative min-h-[500px] ${isGlass ? 'glass-panel' : 'bg-slate-900 text-white'}`}>
                         <div className="absolute top-0 right-0 w-32 h-32 bg-primary-500/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2"></div>
                         <h3 className="text-xs font-black uppercase tracking-[0.2em] mb-8 flex items-center gap-2 relative z-10">
                             <Activity size={14} className="text-primary-400" /> Recent Trajectory
@@ -390,7 +374,7 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
 
                     {/* Financial Pulse */}
                     {can('financials', 'view') && (
-                        <div className="ent-card p-6 bg-white border-l-4 border-l-emerald-500">
+                        <div className={`ent-card p-6 border-l-4 border-l-emerald-500 ${isGlass ? 'glass-card' : 'bg-white'}`}>
                             <h3 className="text-xs font-black text-slate-900 uppercase tracking-widest mb-6 flex items-center gap-2">
                                 <DollarSign size={14} className="text-emerald-500" /> Economic Health
                             </h3>
@@ -398,11 +382,11 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
                                 <div className="flex justify-between items-end">
                                     <div>
                                         <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Invoiced Revenue</p>
-                                        <p className="text-xl font-black text-slate-900">{new Intl.NumberFormat('en-IN', { style: 'currency', currency: project.currency }).format(financials.revenue)}</p>
+                                        <p className="text-xl font-black text-slate-900">{formatCurrency(financials.revenue, project.currency)}</p>
                                     </div>
                                     <div className="text-right">
                                         <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Expenses</p>
-                                        <p className="text-sm font-bold text-rose-600">{new Intl.NumberFormat('en-IN', { style: 'currency', currency: project.currency }).format(financials.expenses)}</p>
+                                        <p className="text-sm font-bold text-rose-600">{formatCurrency(financials.expenses, project.currency)}</p>
                                     </div>
                                 </div>
                                 <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
@@ -419,7 +403,7 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
                     )}
 
                     {/* Team Load Indicators */}
-                    <div className="ent-card p-6 bg-white">
+                    <div className={`ent-card p-6 ${isGlass ? 'glass-card' : 'bg-white'}`}>
                         <h3 className="text-xs font-black text-slate-900 uppercase tracking-widest mb-6 flex items-center gap-2">
                             <Users size={14} className="text-slate-400" /> Human Capital
                         </h3>
@@ -512,8 +496,11 @@ function MetricTile({ title, value, icon, color, trend, subValue }: any) {
         slate: 'bg-slate-50 text-slate-600 border-slate-100'
     };
 
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
+
     return (
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm group hover:shadow-md transition-all">
+        <div className={`p-5 rounded-xl shadow-sm group hover:shadow-md transition-all ${isGlass ? 'glass-card' : 'bg-white border border-slate-200'}`}>
             <div className="flex justify-between items-start mb-4">
                 <div className={`p-2 rounded-lg ${colorClasses[color]} transition-transform group-hover:scale-110`}>
                     {icon}

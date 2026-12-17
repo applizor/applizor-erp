@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { attendanceApi, holidaysApi, Holiday } from '@/lib/api/attendance';
 import { Clock, LogIn, LogOut, MapPin, AlertTriangle, CheckCircle, Calendar, History, ArrowRight, Info } from 'lucide-react';
+import { formatDate, formatTime } from '@/lib/format';
 
 interface Attendance {
     id: string;
@@ -141,7 +142,7 @@ export default function MyAttendancePage() {
                         <div>
                             <h3 className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1.5">Today's Presence</h3>
                             <div className="text-lg font-bold text-gray-900">
-                                {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+                                {formatDate(new Date(), { weekday: 'long', month: 'long', day: 'numeric' })}
                             </div>
                         </div>
                         {location && (
@@ -156,13 +157,13 @@ export default function MyAttendancePage() {
                         <div className="bg-gray-50 p-3 rounded-md border border-gray-100">
                             <div className="text-[9px] font-black text-gray-400 uppercase tracking-tighter mb-1">Check-In</div>
                             <div className="text-xl font-black text-gray-900 tracking-tighter">
-                                {todayStatus?.checkInTime ? new Date(todayStatus.checkInTime).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }) : '--:--'}
+                                {todayStatus?.checkInTime ? formatTime(todayStatus.checkInTime, { hour: '2-digit', minute: '2-digit', hour12: true }) : '--:--'}
                             </div>
                         </div>
                         <div className="bg-gray-50 p-3 rounded-md border border-gray-100">
                             <div className="text-[9px] font-black text-gray-400 uppercase tracking-tighter mb-1">Check-Out</div>
                             <div className="text-xl font-black text-gray-900 tracking-tighter">
-                                {todayStatus?.checkOutTime ? new Date(todayStatus.checkOutTime).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }) : '--:--'}
+                                {todayStatus?.checkOutTime ? formatTime(todayStatus.checkOutTime, { hour: '2-digit', minute: '2-digit', hour12: true }) : '--:--'}
                             </div>
                         </div>
                     </div>
@@ -176,7 +177,7 @@ export default function MyAttendancePage() {
                             </div>
                             <h3 className="text-sm font-black text-emerald-800 uppercase tracking-widest mb-1">Shift Complete</h3>
                             <p className="text-[10px] font-bold text-emerald-600 uppercase tracking-wide">
-                                {new Date(todayStatus.checkInTime).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })} - {new Date(todayStatus.checkOutTime).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })}
+                                {formatTime(todayStatus.checkInTime, { hour: '2-digit', minute: '2-digit', hour12: true })} - {formatTime(todayStatus.checkOutTime, { hour: '2-digit', minute: '2-digit', hour12: true })}
                             </p>
                         </div>
                     ) : !todayStatus?.checkInTime ? (
@@ -238,17 +239,17 @@ export default function MyAttendancePage() {
                                     <tr key={record.id} className="group hover:bg-primary-50/30 transition-colors">
                                         <td className="px-4 py-3">
                                             <div className="text-xs font-bold text-gray-900 uppercase whitespace-nowrap">
-                                                {new Date(record.date).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}
+                                                {formatDate(record.date, { month: 'short', day: 'numeric', year: 'numeric' })}
                                             </div>
                                         </td>
                                         <td className="px-4 py-3">
                                             <div className="text-xs font-black text-gray-900 tracking-tighter">
-                                                {record.checkIn ? new Date(record.checkIn).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }) : '--:--'}
+                                                {record.checkIn ? formatTime(record.checkIn, { hour: '2-digit', minute: '2-digit', hour12: true }) : '--:--'}
                                             </div>
                                         </td>
                                         <td className="px-4 py-3">
                                             <div className="text-xs font-black text-gray-900 tracking-tighter">
-                                                {record.checkOut ? new Date(record.checkOut).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }) : '--:--'}
+                                                {record.checkOut ? formatTime(record.checkOut, { hour: '2-digit', minute: '2-digit', hour12: true }) : '--:--'}
                                             </div>
                                         </td>
                                         <td className="px-4 py-3">

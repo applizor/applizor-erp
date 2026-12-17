@@ -1,7 +1,7 @@
 ---
 type: Routing
 title: Routing Map — Frontend Pages + Backend API Mounts
-description: Har URL ka sahi thikana. Backend 68 route files ke mounts (server.ts order), public/unauthenticated endpoints flagged, frontend 167 page routes grouped.
+description: Har URL ka sahi thikana. Backend 73 route files ke mounts (server.ts order), public/unauthenticated endpoints flagged, frontend 170 page routes grouped.
 tags: [routing, api, frontend, routes]
 timestamp: 2026-12-11T00:00:00Z
 ---
@@ -22,7 +22,7 @@ Auth legend: `auth` = `authenticate` JWT staff · `client` = `authenticateClient
 | `/api/audit-logs` | audit.routes | auth | platform-services |
 | `/api/portal` | portal.routes | login public, baaki client | portal-public |
 | `/api/company` | company.routes | auth | settings |
-| `/api/invoices` | invoice.routes | auth + kuch **public by-id** ⚠️ | accounting |
+| `/api/invoices` | invoice.routes | auth + `/public/:token*` public (by-id public routes 2026-12 me hata diye) | accounting |
 | `/api/clients` | client.routes | auth + requireModule(crm) | crm-sales |
 | `/api/client-categories` | clientCategory.routes | auth only (koi RBAC check nahi) | crm-sales |
 | `/api/leads` | lead.routes | auth + requireModule(crm) | crm-sales |
@@ -54,7 +54,7 @@ Auth legend: `auth` = `authenticate` JWT staff · `client` = `authenticateClient
 | `/api` (bare) | integration.routes (paths self-prefixed `/integrations/*`, `/projects/:id/integrations`) | webhooks public, reply/list auth | platform-services |
 | `/api/policies` | policy.routes | auth + checkPermission(Policy) | hrms |
 | `/api/employee-documents` | employee-document.routes | auth | hrms |
-| `/api/contracts` | contract.routes | auth + checkPermission(Contract); ⚠️ PDF route bina auth | crm-sales |
+| `/api/contracts` | contract.routes | auth + checkPermission(Contract); PDF route bhi auth (2026-12 fix) | crm-sales |
 | `/api/contract-templates` | contract-template.routes | auth + checkPermission(Contract) | documents/crm-sales |
 | `/api/portal/contracts` | contract.routes `portalContractRouter` (sign/view yahi se; list/detail/pdf portal.routes se fallthrough) | client | portal-public |
 | `/api/projects` | project.routes | auth + requireModule(projects) + checkPermission(Project); automation-rules CRUD bhi yahi mount par | projects-tasks |
@@ -63,7 +63,7 @@ Auth legend: `auth` = `authenticate` JWT staff · `client` = `authenticateClient
 | `/api/expenses` | expense.routes | auth (permission sirf configs handlers me) | accounting |
 | `/api/exit` | exit.routes | auth | hrms |
 | `/api/onboarding` | onboarding.routes | auth (FE caller nahi hai) | hrms |
-| `/api/settings` | settings.routes | auth only — **module RBAC nahi** | settings |
+| `/api/settings` | settings.routes | auth + `checkPermission('Company', read/update)` (GET /taxes, /units par read guard nahi) | settings |
 | `/api/notifications` | notification.routes | auth (`PUT /read-all` `:id` se shadowed hai ⚠️) | platform-services |
 | `/api/search` | search.routes | auth | platform-services |
 | `/api/emails` | email.routes | auth | platform-services |
@@ -88,7 +88,7 @@ Top-level non-API: `GET /health` (hamesha 200), `GET /api` (version banner), `GE
 
 ⚠️ Dead mount: `invoice-public.routes.ts` file hai par **kabhi mount/import nahi hoti** — asal public invoice routes `invoice.routes.ts` ke andar hain.
 
-## Frontend Routes (167 pages, `page.tsx` verified)
+## Frontend Routes (170 pages, `page.tsx` verified 2026-12-17)
 
 Standalone/auth/public (7): `/`, `/login`, `/register`, `/forgot-password`, `/reset-password`, `/sso-callback`, `/careers/[companyId]`
 

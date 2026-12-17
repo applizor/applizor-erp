@@ -8,6 +8,7 @@ import { Users, Plus, Filter, Search, Trash2, Mail, Briefcase, Edit2, Calendar, 
 import { TableRowSkeleton } from '@/components/ui/Skeleton';
 import CandidateModal from '@/components/recruitment/CandidateModal';
 import ScheduleInterviewModal from '@/components/recruitment/ScheduleInterviewModal';
+import { formatDate, formatTime } from '@/lib/format';
 
 export default function CandidatesPage() {
     const toast = useToast();
@@ -217,7 +218,7 @@ export default function CandidatesPage() {
                                 </td>
                                 <td className="p-4">
                                     <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">
-                                        {new Date(candidate.createdAt).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })} {new Date(candidate.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })}
+                                        {formatDate(candidate.createdAt, { month: 'short', day: 'numeric', year: 'numeric' })} {formatTime(candidate.createdAt, { hour: '2-digit', minute: '2-digit', hour12: true })}
                                     </span>
                                 </td>
                                 <td className="p-4 text-right">

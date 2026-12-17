@@ -423,26 +423,40 @@ export const submitExam = async (req: AuthRequest, res: Response) => {
                         where: { companyId: user.companyId }
                     });
 
-                    // Generate Cert Number
-                    const certNo = await generateCertificateNo(user.companyId);
-
-                    const newCert = await prisma.certificate.create({
-                        data: {
-                            companyId: user.companyId,
-                            certificateNo: certNo,
-                            recipientType: 'student',
-                            studentId: student.id,
-                            type: 'course',
-                            title: `Course Completion Certificate - ${exam.course.title}`,
-                            issuedDate: new Date(),
-                            courseName: exam.course.title,
-                            duration: exam.course.duration || 'N/A',
-                            grade: scorePercentage >= 90 ? 'A+' : scorePercentage >= 80 ? 'A' : scorePercentage >= 70 ? 'B' : 'C',
-                            score: `${scorePercentage}%`,
-                            status: 'issued',
-                            templateId: template?.id || null
+                    // Generate Cert Number + create with P2002 retry (max 3 attempts).
+                    // Collision par naya number generate hota hai (sequence atomic increment).
+                    let newCert: any = null;
+                    let lastCertError: any = null;
+                    for (let attempt = 0; attempt < 3; attempt++) {
+                        const certNo = await generateCertificateNo(user.companyId);
+                        try {
+                            newCert = await prisma.certificate.create({
+                                data: {
+                                    companyId: user.companyId,
+                                    certificateNo: certNo,
+                                    recipientType: 'student',
+                                    studentId: student.id,
+                                    type: 'course',
+                                    title: `Course Completion Certificate - ${exam.course.title}`,
+                                    issuedDate: new Date(),
+                                    courseName: exam.course.title,
+                                    duration: exam.course.duration || 'N/A',
+                                    grade: scorePercentage >= 90 ? 'A+' : scorePercentage >= 80 ? 'A' : scorePercentage >= 70 ? 'B' : 'C',
+                                    score: `${scorePercentage}%`,
+                                    status: 'issued',
+                                    templateId: template?.id || null
+                                }
+                            });
+                            lastCertError = null;
+                            break;
+                        } catch (certErr: any) {
+                            if (certErr?.code !== 'P2002') throw certErr;
+                            lastCertError = certErr;
                         }
-                    });
+                    }
+                    if (!newCert) {
+                        throw lastCertError || new Error('Failed to issue certificate');
+                    }
 
                     certificateCreated = true;
                     certificateId = newCert.id;

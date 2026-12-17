@@ -92,7 +92,7 @@ export const getInvoices = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ error: 'User must belong to a company' });
     }
 
-    const { status, clientId, page = 1, limit = 50, search } = req.query;
+    const { status, clientId, page = 1, limit = 50, search, startDate, endDate, overdue } = req.query;
 
     const where: any = {
       companyId: user.companyId,
@@ -104,6 +104,35 @@ export const getInvoices = async (req: AuthRequest, res: Response) => {
       where.OR = [
         { invoiceNumber: { contains: String(search), mode: 'insensitive' } },
         { client: { name: { contains: String(search), mode: 'insensitive' } } },
+      ];
+    }
+
+    // Invoice date range: startDate/endDate (invalid date ignore hoti hai).
+    const invoiceDateRange: { gte?: Date; lte?: Date } = {};
+    if (startDate) {
+      const start = new Date(String(startDate));
+      if (!Number.isNaN(start.getTime())) {
+        if (String(startDate).length <= 10) start.setHours(0, 0, 0, 0);
+        invoiceDateRange.gte = start;
+      }
+    }
+    if (endDate) {
+      const end = new Date(String(endDate));
+      if (!Number.isNaN(end.getTime())) {
+        if (String(endDate).length <= 10) end.setHours(23, 59, 59, 999);
+        invoiceDateRange.lte = end;
+      }
+    }
+    if (invoiceDateRange.gte || invoiceDateRange.lte) where.invoiceDate = invoiceDateRange;
+
+    // Overdue: dueDate aaj se pehle AND status sent/partial. Explicit status filter
+    // bhi intact rehta hai, isliye AND me combine karte hain.
+    if (String(overdue) === 'true') {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      where.AND = [
+        { status: { in: ['sent', 'partial'] } },
+        { dueDate: { lt: today } },
       ];
     }
 

@@ -2,6 +2,9 @@ import prisma from '../prisma/client';
 import { FormulaEvaluator } from '../utils/formula-evaluator';
 import { StatutoryRuleService } from './statutory-rule.service';
 
+/** Statutory identification ke liye minimal component shape (SalaryComponent se compatible). */
+export type StatutoryComponentRef = { name: string; statutoryCode?: string | null };
+
 export class PayrollService {
     /**
      * Calculate Salary Structure dynamically from a Template
@@ -140,7 +143,7 @@ export class PayrollService {
         ptState?: string,
         month?: number,
         year?: number,
-        preloaded?: { config?: any; activeRules?: any[]; countryId?: string | null }
+        preloaded?: { config?: any; activeRules?: any[]; countryId?: string | null; components?: StatutoryComponentRef[] }
     ) {
         // F15: preloaded values ho to dobara DB nahi padhta (process loop hoist).
         const config = preloaded?.config !== undefined ? preloaded.config : await this.getStatutoryConfig(companyId);
@@ -196,18 +199,44 @@ export class PayrollService {
             }
         }
 
-        const pfVal = isPFEnabled ? (findVal(breakdown, 'pf') || findVal(breakdown, 'provident')) : 0;
-        const esiVal = isESIEnabled ? (findVal(breakdown, 'esi') || findVal(breakdown, 'state insurance')) : 0;
-        const ptVal = isPTEnabled ? (findVal(breakdown, 'pt') || findVal(breakdown, 'professional')) : 0;
+        // Code-first: jo component statutoryCode declare karta hai, uska bucket value
+        // usi exact rule code se aata hai. Bina code (legacy) par purana name matching.
+        const declaredCodes = new Set(
+            (preloaded?.components ?? [])
+                .map(c => this.normalizeStatutoryCode(c.statutoryCode))
+                .filter((code): code is string => !!code)
+        );
+        const findCodeVal = (source: Record<string, number>, code: string) => {
+            const exact = Object.entries(source).find(([key]) => key.toLowerCase().trim() === code);
+            return exact ? exact[1] : findVal(source, code);
+        };
+        const legacyVal = (source: Record<string, number>, keys: string[]) =>
+            keys.reduce((value, key) => value || findVal(source, key), 0);
+
+        const pfVal = isPFEnabled
+            ? (declaredCodes.has('pf') ? findCodeVal(breakdown, 'pf') : legacyVal(breakdown, ['pf', 'provident']))
+            : 0;
+        const esiVal = isESIEnabled
+            ? (declaredCodes.has('esi') ? findCodeVal(breakdown, 'esi') : legacyVal(breakdown, ['esi', 'state insurance']))
+            : 0;
+        const ptVal = isPTEnabled
+            ? (declaredCodes.has('pt') ? findCodeVal(breakdown, 'pt') : legacyVal(breakdown, ['pt', 'professional']))
+            : 0;
+        const pfEmployerVal = isPFEnabled
+            ? (declaredCodes.has('pf') ? findCodeVal(employerContribs, 'pf') : legacyVal(employerContribs, ['pf', 'provident']))
+            : 0;
+        const esiEmployerVal = isESIEnabled
+            ? (declaredCodes.has('esi') ? findCodeVal(employerContribs, 'esi') : legacyVal(employerContribs, ['esi', 'state insurance']))
+            : 0;
 
         return {
             pf: { 
                 employee: pfVal, 
-                employer: isPFEnabled ? (findVal(employerContribs, 'pf') || findVal(employerContribs, 'provident')) : 0
+                employer: pfEmployerVal
             },
             esi: { 
                 employee: esiVal, 
-                employer: isESIEnabled ? (findVal(employerContribs, 'esi') || findVal(employerContribs, 'state insurance')) : 0
+                employer: esiEmployerVal
             },
             pt: ptVal,
             breakdown,
@@ -608,12 +637,50 @@ export class PayrollService {
         return n === 'TDS' || n === 'INCOME TAX' || n.includes('TAX DEDUCTED');
     }
 
+    /** Built-in codes jo rule row ke bina bhi statutory hain (TDS code me hardcoded hai). */
+    private static readonly CORE_STATUTORY_CODES = new Set(['pf', 'epf', 'esi', 'esic', 'pt', 'tds']);
+
+    /** SalaryComponent.statutoryCode ka canonical form (lowercase, trimmed). */
+    static normalizeStatutoryCode(code?: string | null): string | null {
+        if (code === undefined || code === null) return null;
+        const normalized = String(code).trim().toLowerCase();
+        return normalized || null;
+    }
+
+    /** Code-first: statutoryCode authoritative; null ho to legacy name matching fallback. */
+    static resolveStatutoryCode(component: string | StatutoryComponentRef): string | null {
+        const ref = typeof component === 'string' ? { name: component, statutoryCode: null } : component;
+        const explicit = this.normalizeStatutoryCode(ref.statutoryCode);
+        if (explicit) return explicit;
+
+        const name = ref.name || '';
+        if (this.isPF(name)) return 'pf';
+        if (this.isESI(name)) return 'esi';
+        if (this.isPT(name)) return 'pt';
+        if (this.isTDS(name)) return 'tds';
+        return null;
+    }
+
     /**
      * A deduction component is statutory (auto-calculated, not a fixed amount) when
-     * its name matches a statutory code or an active rule code. TDS is included so a
-     * fixed TDS component is never double-counted alongside the calculated TDS.
+     * it declares a statutoryCode, its name matches a statutory code, or its name is
+     * an active rule code. TDS is included so a fixed TDS component is never
+     * double-counted alongside the calculated TDS.
      */
-    static isStatutoryDeductionComponent(name: string, activeRuleCodes?: Set<string>): boolean {
+    static isStatutoryDeductionComponent(
+        component: string | StatutoryComponentRef,
+        activeRuleCodes?: Set<string>
+    ): boolean {
+        const name = typeof component === 'string' ? component : (component.name || '');
+        const explicitCode = typeof component === 'string'
+            ? null
+            : this.normalizeStatutoryCode(component.statutoryCode);
+
+        if (explicitCode) {
+            if (this.CORE_STATUTORY_CODES.has(explicitCode)) return true;
+            return activeRuleCodes?.has(explicitCode.toUpperCase()) ?? true;
+        }
+
         return (activeRuleCodes?.has((name || '').toUpperCase()) ?? false)
             || this.isPF(name)
             || this.isESI(name)

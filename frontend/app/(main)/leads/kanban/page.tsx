@@ -13,6 +13,7 @@ import { useCurrency } from '@/context/CurrencyContext';
 import { KanbanColumnSkeleton } from '@/components/skeletons/KanbanColumnSkeleton';
 import { useTheme } from '@/context/ThemeContext';
 import { KanbanMoveSelect } from '@/components/ui/KanbanMoveSelect';
+import { formatDate } from '@/lib/format';
 
 const STAGES = [
     { id: 'lead', name: 'Raw Inquiry', color: 'bg-primary-900', icon: '📝' },
@@ -226,7 +227,7 @@ export default function LeadKanbanPage() {
                                                                     <div className="flex items-center gap-1.5 px-2 py-1 bg-gray-50 rounded-md border border-gray-100 italic">
                                                                         <BarChart3 size={10} className="text-gray-400" />
                                                                         <span className="text-[8px] font-black text-gray-400 uppercase tracking-widest">
-                                                                            SYNC: {new Date(lead.nextFollowUpAt).toLocaleDateString()}
+                                                                            SYNC: {formatDate(lead.nextFollowUpAt)}
                                                                         </span>
                                                                     </div>
                                                                 )}

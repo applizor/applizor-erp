@@ -6,6 +6,7 @@
 import React, { useEffect, useState } from 'react';
 import { Clock } from 'lucide-react';
 import { tasksApi, type TaskHistoryEntry } from '@/lib/api/tasks';
+import { formatDateTime } from '@/lib/format';
 
 interface TaskHistoryPanelProps {
     taskId: string;
@@ -74,7 +75,7 @@ export function TaskHistoryPanel({ taskId, refreshKey = 0 }: TaskHistoryPanelPro
                             </span>
                         </div>
                         <span className="text-[9px] text-slate-400 mt-2 block font-medium uppercase tracking-wider">
-                            {new Date(item.createdAt).toLocaleString()}
+                            {formatDateTime(item.createdAt)}
                         </span>
                     </div>
                 </div>

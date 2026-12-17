@@ -14,17 +14,22 @@ import { CurrencySelect } from '@/components/ui/CurrencySelect';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 
 export default function CreateLeadPage() {
-    const toast = useToast();
-    const router = useRouter();
-    const { currency } = useCurrency();
     const { can, user } = usePermission();
-    const [loading, setLoading] = useState(false);
-    const [activeTab, setActiveTab] = useState('identity');
 
-    // Page Level Security
+    // Page Level Security (guard wrapper: inner component keeps hooks unconditional)
     if (user && !can('Lead', 'create')) {
         return <AccessDenied />;
     }
+
+    return <CreateLeadForm />;
+}
+
+function CreateLeadForm() {
+    const toast = useToast();
+    const router = useRouter();
+    const { currency } = useCurrency();
+    const [loading, setLoading] = useState(false);
+    const [activeTab, setActiveTab] = useState('identity');
 
     const [formData, setFormData] = useState({
         name: '',

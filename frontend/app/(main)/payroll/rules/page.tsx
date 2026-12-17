@@ -8,6 +8,8 @@ import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Plus, Edit2, Trash2, X, Globe, ShieldCheck, Scale, Info, ArrowUpRight, RotateCcw } from 'lucide-react';
 import SlabBracketEditor from '@/components/ui/SlabBracketEditor';
 import Portal from '@/components/ui/Portal';
+import { formatDate } from '@/lib/format';
+import { useCurrency } from '@/context/CurrencyContext';
 
 interface Country {
   id: string;
@@ -57,6 +59,8 @@ export default function CompanyRulesPage() {
   const [slabValueType, setSlabValueType] = useState<'amount' | 'rate'>('amount');
   const [effectiveFrom, setEffectiveFrom] = useState('');
   const [effectiveTo, setEffectiveTo] = useState('');
+
+  const { formatCurrency } = useCurrency();
 
   const toast = useToast();
 
@@ -337,7 +341,7 @@ export default function CompanyRulesPage() {
                               )}
                             </div>
                             <div className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mt-0.5">
-                              Effective: {new Date(rule.effectiveFrom).toLocaleDateString()}
+                              Effective: {formatDate(rule.effectiveFrom)}
                             </div>
                           </td>
                           <td className="px-4 py-3.5 whitespace-nowrap">
@@ -364,7 +368,7 @@ export default function CompanyRulesPage() {
                             )}
                           </td>
                           <td className="px-4 py-3.5 whitespace-nowrap font-mono text-[10px] font-bold text-slate-600">
-                            {rule.wageCeiling !== null ? `₹${Number(rule.wageCeiling).toLocaleString()}` : 'No Ceiling'}
+                            {rule.wageCeiling !== null ? formatCurrency(rule.wageCeiling) : 'No Ceiling'}
                           </td>
                           <td className="px-4 py-3.5 whitespace-nowrap">
                             <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest border ${

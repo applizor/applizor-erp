@@ -176,3 +176,28 @@ Known remaining (documented, next rounds): Company.fiscalYearStartMonth + non-IN
 
 Final gate (2026-12-15): backend **134 suites / 823 tests PASS**, backend build 0 errors, frontend build PASS, docs links PASS.
 Deferred minors (ledger): Slack install JSON RMW race, directory employeeId race, signing secret needs team_id (tenant-only secret edge), project-level Slack button fixed to backend flow, minor 9px contrast, Directory stale selections on error.
+
+## API Workspace / Postman Replacement (2026-12-16, design: docs/superpowers/specs/2026-12-16-api-workspace-design.md)
+
+| Phase | Status | Evidence |
+|-------|--------|----------|
+| A1 Schema + ACL resolver | ✅ | 8 models + migration; folder-chain inheritance, defaults, 48 tests |
+| A2 Collections/folders/requests CRUD + tree | ✅ | Access-filtered tree, validation, dual-actor project routes, 32 tests |
+| A3+A5 Environments + Docs | ✅ | Secret encrypt/mask, docs tree/CRUD, request detail masking, 23 tests |
+| A4 Execution engine | ✅ | SSRF guard, redirects off, timeout/size cap, sanitized history, rate limit, 15 tests; routes mounted |
+| A6 Access grants | ✅ | Collection/folder grants, manage-only, target validation, 13 tests |
+| A7 Postman import/export | ✅ | v2.1 parser/mapper, limits/warnings, env import, 14 tests; router mounted |
+| A8 Frontend | ✅ (QA fixes ke baad) | Workspace UI, portal UI, access matrix, import/export, env editor |
+| QA backend | ✅ (fix pass ke baad) | 6 fixes: response masking, secrets at rest + nested audit redaction, history sanitization, manage-level semantics, atomic activation, decrypt test |
+
+Final gate (2026-12-16): backend **157 suites / 1146 tests PASS**, backend build 0 errors, frontend lint exit 0 (0 errors), frontend build PASS, docs links PASS.
+
+## Final Hardening Wave (2026-12-17)
+
+| Batch | Status | Evidence |
+|-------|--------|----------|
+| PM-6 residual backend security | ✅ QA PASS (fix ke baad) | SAML issuer/expiry/replay, password policy sab flows, role validation + system-role guard, plan alias single source, email deep merge, JournalEntry company+reference unique + revenue currency convert, signed storage URLs. QA reject ('' reference regression) → normalize fix + test |
+| FE-CLEAN frontend cleanup | ✅ QA PASS | ₹ 31→2 (comments), toLocale 178→1 (fallback), dead files/deps deleted (react-beautiful-dnd uninstalled), glass PM pages, AlertDialog trap, Recharts+calendar code-split, contexts→context merge, permission union 49 modules |
+| Docs drift sync | ✅ Done | 15 markdown files, counts 142 models / 73 route files / 90 controllers / 43 services / 92 migrations, stale Gotchas corrected |
+
+Final gate (2026-12-17): backend **188 suites / 1334 tests PASS**, backend build 0 errors, frontend lint 0 errors, frontend build PASS, docs links PASS.

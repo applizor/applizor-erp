@@ -180,13 +180,23 @@ export const checkIn = async (req: AuthRequest, res: Response) => {
             }
         }
 
-        // IP & Geofencing Validation
-        if (employee.company.allowedIPs) {
-            const allowed = employee.company.allowedIPs.split(',').map(ip => ip.trim());
-            const matches = allowed.some(ip => (clientIp as string).includes(ip));
-            if (!matches) {
-                if (!(clientIp as string).includes('127.0.0.1') && !(clientIp as string).includes('::1')) {
-                    // return res.status(403).json({ error: 'Invalid IP Address' });
+        // IP allowlist enforcement (PM-5b): allowlist set ho to client IP match zaroori.
+        // Empty/missing list = allow. x-forwarded-for proxy chain ke candidates check hote hain.
+        const allowedIPsRaw = (employee.company as any).allowedIPs;
+        if (allowedIPsRaw) {
+            const normalizeIp = (value: string) => value.trim().replace(/^::ffff:/i, '');
+            const allowed = String(allowedIPsRaw)
+                .split(',')
+                .map(normalizeIp)
+                .filter(Boolean);
+
+            if (allowed.length > 0) {
+                const candidates = String(clientIp || '')
+                    .split(',')
+                    .map(normalizeIp)
+                    .filter(Boolean);
+                if (!candidates.some(candidate => allowed.includes(candidate))) {
+                    return res.status(403).json({ error: 'Invalid IP Address' });
                 }
             }
         }

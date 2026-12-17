@@ -9,7 +9,7 @@ import dynamic from 'next/dynamic';
 import { MessageSquare, Reply, Send, X } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useToast } from '@/hooks/useToast';
-import { useSocket } from '@/contexts/SocketContext';
+import { useSocket } from '@/context/SocketContext';
 import CommentItem from '@/components/tasks/CommentItem';
 import { tasksApi, type TaskComment } from '@/lib/api/tasks';
 

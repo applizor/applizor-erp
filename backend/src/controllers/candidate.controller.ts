@@ -1,8 +1,55 @@
 import { Request, Response } from 'express';
+import crypto from 'crypto';
 import { AuthRequest } from '../middleware/auth';
 import prisma from '../prisma/client';
 import { PermissionService } from '../services/permission.service';
 import { RecruitmentService } from '../services/recruitment.service';
+
+// PM-5b: public careers apply par honeypot + signed arithmetic captcha.
+const CAPTCHA_TTL_MS = 10 * 60 * 1000;
+const processCaptchaSecret = crypto.randomBytes(32).toString('hex');
+const getCaptchaSecret = () => process.env.CAPTCHA_SECRET || process.env.JWT_SECRET || processCaptchaSecret;
+
+const signCaptchaPayload = (payload: string) =>
+    crypto.createHmac('sha256', getCaptchaSecret()).update(payload).digest('hex');
+
+export const issueCaptchaChallenge = () => {
+    const a = crypto.randomInt(2, 10);
+    const b = crypto.randomInt(2, 10);
+    const payload = Buffer.from(
+        JSON.stringify({ a, b, exp: Date.now() + CAPTCHA_TTL_MS })
+    ).toString('base64url');
+    return { question: `${a} + ${b} = ?`, token: `${payload}.${signCaptchaPayload(payload)}` };
+};
+
+export const verifyCaptchaResponse = (token: any, answer: any): boolean => {
+    if (typeof token !== 'string' || answer === undefined || answer === null || answer === '') return false;
+    const parts = token.split('.');
+    if (parts.length !== 2) return false;
+    const [payload, signature] = parts;
+
+    const expected = signCaptchaPayload(payload);
+    const signatureBuf = Buffer.from(signature, 'utf8');
+    const expectedBuf = Buffer.from(expected, 'utf8');
+    if (signatureBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(signatureBuf, expectedBuf)) {
+        return false;
+    }
+
+    try {
+        const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+        if (typeof data?.a !== 'number' || typeof data?.b !== 'number' || typeof data?.exp !== 'number') return false;
+        if (Date.now() > data.exp) return false;
+        return Number(answer) === data.a + data.b;
+    } catch {
+        return false;
+    }
+};
+
+// GET /api/recruitment/public/captcha
+export const getPublicCaptcha = (_req: Request, res: Response) => {
+    res.set('Cache-Control', 'no-store');
+    return res.json(issueCaptchaChallenge());
+};
 
 
 // Create a new candidate (Internal HR action)
@@ -46,7 +93,16 @@ export const createCandidate = async (req: AuthRequest, res: Response) => {
 // Public: Create a new candidate (External application)
 export const createPublicCandidate = async (req: Request, res: Response) => {
     try {
-        const { firstName, lastName, email, phone, jobOpeningId, resumePath, notes } = req.body;
+        const { firstName, lastName, email, phone, jobOpeningId, resumePath, notes, website, captchaChallenge, captchaAnswer } = req.body;
+
+        // Honeypot: hidden field bots bharte hain - silent reject (hint nahi).
+        if (typeof website === 'string' && website.trim() !== '') {
+            return res.status(400).json({ error: 'Application could not be processed' });
+        }
+
+        if (!verifyCaptchaResponse(captchaChallenge, captchaAnswer)) {
+            return res.status(400).json({ error: 'Captcha verification failed' });
+        }
 
         if (!email || typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
             return res.status(400).json({ error: 'A valid email is required' });

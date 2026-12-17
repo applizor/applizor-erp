@@ -8,6 +8,7 @@ import { getCompanyIdFromContext, runWithoutCompanyContext } from '../utils/cont
 import { QueueService } from './queue.service';
 import { StorageService } from './storage.service';
 import { decryptPII, encryptPII } from '../utils/crypto.util';
+import { getOrSet, invalidate, TTL } from '../utils/config-cache';
 
 // --- Email Template Resolver Helpers ---
 const getDbTemplate = async (companyId: string, type: string) => {
@@ -70,6 +71,8 @@ const persistRotatedMicrosoftRefreshToken = async (companyId: string, refreshTok
                 },
             },
         });
+        // Rotated token ab DB me hai: cached emailConfig (purana token) serve na ho.
+        invalidate(`email-config:${companyId}`);
     } catch (error: any) {
         // Never log the token itself.
         console.warn('[EmailService] Could not persist rotated Microsoft refresh token:', error?.message || 'unknown error');
@@ -491,10 +494,14 @@ const resolveMicrosoftEmailConfig = (
 
 export const resolveEmailConfig = async (companyId?: string, department?: string): Promise<any> => {
     if (companyId) {
-        const company = await prisma.company.findUnique({
-            where: { id: companyId },
-            select: { emailConfig: true, ssoConfig: true }
-        });
+        // Perf audit #8: har send par emailConfig dobara DB se nahi (60s TTL;
+        // settings save / token rotation par invalidate).
+        const company = await getOrSet(`email-config:${companyId}`, TTL.EMAIL_CONFIG, () =>
+            prisma.company.findUnique({
+                where: { id: companyId },
+                select: { emailConfig: true, ssoConfig: true }
+            })
+        );
 
         if (company?.emailConfig) {
             const config = company.emailConfig as any;
@@ -677,14 +684,12 @@ export const sendEmail = async (
         else if (fromLower.includes('legal')) resolvedDept = 'legal';
     }
 
-    let finalCompanyId = resolvedCompanyId;
+    const finalCompanyId = resolvedCompanyId;
     if (!finalCompanyId) {
-        const firstCompany = await prisma.company.findFirst({ select: { id: true } });
-        finalCompanyId = firstCompany?.id;
-    }
-
-    if (!finalCompanyId) {
-        throw new Error('No company ID found for logging email');
+        // PM-5b: pehli company par fallback band - warna dusre tenant ke
+        // credentials/identity se mail chali jaati hai. Fail closed + warning.
+        console.warn('[Email] companyId missing; email not sent (no first-company fallback).');
+        return { messageId: null, status: 'skipped' as const };
     }
 
     const sender = fromOverride || 'Applizor ERP';
@@ -856,28 +861,38 @@ export const initEmailQueue = () => {
     setInterval(processEmailQueue, 30000);
 };
 
-const getCompanyName = async (companyId?: string) => {
-    if (companyId) {
-        const company = await prisma.company.findUnique({
-            where: { id: companyId },
-            select: { name: true }
-        });
-        if (company?.name) return company.name;
+export const getCompanyName = async (companyId?: string) => {
+    const fallbackName = process.env.COMPANY_NAME || 'Applizor Softech LLP';
+    if (!companyId) {
+        console.warn('[Email] getCompanyName: companyId missing; static fallback (no first-company lookup).');
+        return fallbackName;
     }
-    const defaultCompany = await prisma.company.findFirst({ select: { name: true } });
-    return defaultCompany?.name || process.env.COMPANY_NAME || 'Applizor Softech LLP';
+    const company = await prisma.company.findUnique({
+        where: { id: companyId },
+        select: { name: true }
+    });
+    if (!company?.name) {
+        console.warn(`[Email] getCompanyName: company ${companyId} not found; static fallback.`);
+        return fallbackName;
+    }
+    return company.name;
 };
 
-const getCompanyEmail = async (companyId?: string) => {
-    if (companyId) {
-        const company = await prisma.company.findUnique({
-            where: { id: companyId },
-            select: { email: true }
-        });
-        if (company?.email) return company.email;
+export const getCompanyEmail = async (companyId?: string) => {
+    const fallbackEmail = process.env.EMAIL_FROM || process.env.SMTP_USER;
+    if (!companyId) {
+        console.warn('[Email] getCompanyEmail: companyId missing; env fallback (no first-company lookup).');
+        return fallbackEmail;
     }
-    const defaultCompany = await prisma.company.findFirst({ select: { email: true } });
-    return defaultCompany?.email || process.env.EMAIL_FROM || process.env.SMTP_USER;
+    const company = await prisma.company.findUnique({
+        where: { id: companyId },
+        select: { email: true }
+    });
+    if (!company?.email) {
+        console.warn(`[Email] getCompanyEmail: company ${companyId} not found; env fallback.`);
+        return fallbackEmail;
+    }
+    return company.email;
 };
 
 // ─── SHARED STYLES ──────────────────────────────────────────────────────────

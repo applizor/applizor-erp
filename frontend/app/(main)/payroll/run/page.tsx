@@ -13,6 +13,7 @@ import { CustomSelect } from '@/components/ui/CustomSelect';
 import { useCurrency } from '@/context/CurrencyContext';
 import { getCountryCode } from '@/lib/country';
 import api from '@/lib/api';
+import { formatDateTime } from '@/lib/format';
 
 export default function RunPayrollPage() {
     const toast = useToast();
@@ -143,7 +144,7 @@ export default function RunPayrollPage() {
                             <label className="text-[9px] font-black text-primary-600 mb-1.5 uppercase tracking-widest">Pay Period (Month)</label>
                             <CustomSelect
                                 options={Array.from({ length: 12 }, (_, i) => ({
-                                    label: new Date(0, i).toLocaleString('default', { month: 'long' }).toUpperCase(),
+                                    label: formatDateTime(new Date(0, i), { month: 'long' }).toUpperCase(),
                                     value: String(i + 1)
                                 }))}
                                 value={String(month)}

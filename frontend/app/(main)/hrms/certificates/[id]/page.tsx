@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { certificateApi, Certificate } from '@/lib/api/certificate';
+import { formatDate, formatDateTime } from '@/lib/format';
 
 export default function CertificateDetailsPage({ params }: { params: { id: string } }) {
     const router = useRouter();
@@ -228,7 +229,7 @@ export default function CertificateDetailsPage({ params }: { params: { id: strin
                             <h4 className="font-bold text-sm uppercase tracking-wider">Active & Issued</h4>
                             <p className="text-xs text-green-700 mt-1">
                                 This credential has been officially signed and activated.
-                                {certificate.emailSentAt && ` Sent via email on ${new Date(certificate.emailSentAt).toLocaleString()}.`}
+                                {certificate.emailSentAt && ` Sent via email on ${formatDateTime(certificate.emailSentAt)}.`}
                             </p>
                         </div>
                     </div>
@@ -326,9 +327,7 @@ export default function CertificateDetailsPage({ params }: { params: { id: strin
                             <div>
                                 <label className="ent-label">Issue Date</label>
                                 <div className="text-sm font-medium text-gray-700">
-                                    {new Date(certificate.issuedDate).toLocaleDateString('en-IN', {
-                                        day: '2-digit', month: 'long', year: 'numeric'
-                                    })}
+                                    {formatDate(certificate.issuedDate, { locale: 'en-IN', day: '2-digit', month: 'long', year: 'numeric' })}
                                 </div>
                             </div>
 
@@ -391,9 +390,7 @@ export default function CertificateDetailsPage({ params }: { params: { id: strin
                                 <div>
                                     <label className="ent-label">Expiry Date</label>
                                     <div className="text-sm font-medium text-red-600">
-                                        {new Date(certificate.expiryDate).toLocaleDateString('en-IN', {
-                                            day: '2-digit', month: 'long', year: 'numeric'
-                                        })}
+                                        {formatDate(certificate.expiryDate, { locale: 'en-IN', day: '2-digit', month: 'long', year: 'numeric' })}
                                     </div>
                                 </div>
                             )}

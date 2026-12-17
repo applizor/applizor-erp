@@ -574,12 +574,12 @@ export class InvoiceService {
             });
 
             // Cleanup payment ledger entries FIRST (before invoice ledger)
-            // Payment reference format: PAY-{last 6 chars of paymentId}
+            // Payment reference format: PAY-{full paymentId} (collision-free)
             const payments = await tx.payment.findMany({
                 where: { invoiceId: id, status: 'success' }
             });
             for (const payment of payments) {
-                const paymentRef = `PAY-${payment.id.slice(-6).toUpperCase()}`;
+                const paymentRef = accountingService.paymentLedgerReference(payment.id);
                 await accountingService.deleteLedgerPostings(paymentRef, invoice.companyId, tx);
             }
 
@@ -616,9 +616,21 @@ export class InvoiceService {
             }
         });
 
+        // Overdue outstanding amount (status filter ke saath consistent).
+        const overdueAgg = await prisma.invoice.aggregate({
+            where: {
+                companyId,
+                status: { notIn: ['paid', 'cancelled'] },
+                dueDate: { lt: new Date() }
+            },
+            _sum: { total: true, paidAmount: true }
+        });
+        const overdueAmount = Number(overdueAgg._sum.total ?? 0) - Number(overdueAgg._sum.paidAmount ?? 0);
+
         return {
             byStatus: stats,
-            overdueCount
+            overdueCount,
+            overdueAmount: Math.max(0, overdueAmount)
         };
     }
 

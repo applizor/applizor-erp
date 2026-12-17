@@ -1,12 +1,14 @@
 import { Request, Response, NextFunction } from 'express';
 import passport from 'passport';
 import axios from 'axios';
+import crypto from 'crypto';
 import { generateToken, passwordFingerprint } from '../utils/jwt';
 import { encryptPII, decryptPII } from '../utils/crypto.util';
 import { signOAuthState, verifyOAuthState, getOAuthStateSecret } from '../utils/oauth-state';
 import prisma from '../prisma/client';
 import { logAction } from '../services/audit.service';
 import { AuthRequest } from '../middleware/auth';
+import { invalidate } from '../utils/config-cache';
 
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:3000';
 
@@ -126,7 +128,15 @@ export const getSamlConfig = async (req: AuthRequest, res: Response) => {
 // ==========================================
 
 // Decodes standard Base64 SAMLResponse assertion and extracts user identity
-function parseSamlResponse(base64Response: string): { email: string; issuer: string } | null {
+interface ParsedSamlAssertion {
+  email: string;
+  issuer: string;
+  assertionId: string;
+  /** NotOnOrAfter / SessionNotOnOrAfter values (invalid dates as Invalid Date = fail closed). */
+  expiresAt: Date[];
+}
+
+function parseSamlResponse(base64Response: string): ParsedSamlAssertion | null {
   try {
     const xmlDecoded = Buffer.from(base64Response, 'base64').toString('utf8');
     
@@ -149,11 +159,40 @@ function parseSamlResponse(base64Response: string): { email: string; issuer: str
     }
 
     if (!email) return null;
-    return { email, issuer };
+
+    // Assertion ID (replay protection) + expiry timestamps.
+    const assertionIdMatch = xmlDecoded.match(/<(?:saml2?:)?Assertion\b[^>]*\bID="([^"]+)"/i);
+    const assertionId = assertionIdMatch ? assertionIdMatch[1] : '';
+    const expiryRaw = [
+      ...Array.from(xmlDecoded.matchAll(/\bNotOnOrAfter="([^"]+)"/g)).map((m) => m[1]),
+      ...Array.from(xmlDecoded.matchAll(/\bSessionNotOnOrAfter="([^"]+)"/g)).map((m) => m[1]),
+    ];
+    const expiresAt = expiryRaw.map((value) => new Date(value));
+
+    return { email, issuer, assertionId, expiresAt };
   } catch (error) {
     console.error('Error decoding SAML Response:', error);
     return null;
   }
+}
+
+// In-memory replay cache: ek assertion ID (ya response hash) sirf ek baar accepted.
+const SAML_REPLAY_TTL_MS = 10 * 60 * 1000;
+const samlReplayCache = new Map<string, number>();
+
+/** Tests/restart ke liye replay cache clear. */
+export function clearSamlReplayCache(): void {
+  samlReplayCache.clear();
+}
+
+/** true = replay (pehle use ho chuka); false = naya tha, ab mark ho gaya. */
+function isSamlReplay(replayKey: string, now: number = Date.now()): boolean {
+  for (const [key, expiresAt] of samlReplayCache) {
+    if (expiresAt <= now) samlReplayCache.delete(key);
+  }
+  if (samlReplayCache.has(replayKey)) return true;
+  samlReplayCache.set(replayKey, now + SAML_REPLAY_TTL_MS);
+  return false;
 }
 
 // Redirects user to IdP SSO sign-in URL
@@ -211,6 +250,24 @@ export const handleSamlCallback = async (req: Request, res: Response) => {
     return res.redirect(`${FRONTEND_URL}/login?error=${encodeURIComponent('Invalid SAML Assertion: User identity not found')}`);
   }
 
+  // Expiry: NotOnOrAfter / SessionNotOnOrAfter mandatory hai (fail closed).
+  // Koi expiry timestamp nahi = reject; invalid date ya past = reject.
+  const nowMs = Date.now();
+  if (identity.expiresAt.length === 0) {
+    return res.redirect(`${FRONTEND_URL}/login?error=${encodeURIComponent('SAML Assertion has no expiry (NotOnOrAfter missing)')}`);
+  }
+  if (identity.expiresAt.some((expiry) => Number.isNaN(expiry.getTime()) || expiry.getTime() <= nowMs)) {
+    return res.redirect(`${FRONTEND_URL}/login?error=${encodeURIComponent('SAML Assertion has expired')}`);
+  }
+
+  // Replay: same assertion ID (ya ID na ho to same response) sirf ek baar.
+  const replayKey = identity.assertionId
+    ? `assertion:${identity.assertionId}`
+    : `sha256:${crypto.createHash('sha256').update(SAMLResponse).digest('hex')}`;
+  if (isSamlReplay(replayKey, nowMs)) {
+    return res.redirect(`${FRONTEND_URL}/login?error=${encodeURIComponent('SAML Assertion replay detected')}`);
+  }
+
   const { email } = identity;
 
   try {
@@ -232,10 +289,12 @@ export const handleSamlCallback = async (req: Request, res: Response) => {
       return res.redirect(`${FRONTEND_URL}/login?error=${encodeURIComponent('SAML SSO is not active for your organization')}`);
     }
 
-    // Optional Check: Validate Identity Provider Issuer matches what is configured
-    if (user.company.samlConfig.issuer && identity.issuer && user.company.samlConfig.issuer !== identity.issuer) {
-      console.warn(`SAML Issuer mismatch. Expected: ${user.company.samlConfig.issuer}, Got: ${identity.issuer}`);
-      // Continue or reject based on security level. Let's warn but proceed.
+    // Issuer validation mandatory: config ya assertion me se ek bhi missing ho to reject;
+    // mismatch par bhi reject (pehle sirf warn karke aage badh jata tha).
+    const configuredIssuer = (user.company.samlConfig.issuer || '').trim();
+    const assertionIssuer = (identity.issuer || '').trim();
+    if (!configuredIssuer || !assertionIssuer || configuredIssuer !== assertionIssuer) {
+      return res.redirect(`${FRONTEND_URL}/login?error=${encodeURIComponent('SAML Issuer validation failed')}`);
     }
 
     // Update user login timestamp
@@ -506,6 +565,9 @@ export const saveMicrosoftSsoConfig = async (req: AuthRequest, res: Response) =>
             where: { id: user.companyId },
             data: { ssoConfig: { ...ssoConfig, microsoft: nextMicrosoft } }
         });
+
+        // Email config resolve isi company row se clientId/secret/tenantId padhta hai.
+        invalidate(`email-config:${user.companyId}`);
 
         await logAction(req, {
             action: 'SAVE_MICROSOFT_SSO_CONFIG',

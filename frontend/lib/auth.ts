@@ -8,5 +8,5 @@
 // working unchanged:
 //   - `auth`  — imperative login/register/logout/token helpers (same behaviour)
 //   - `useAuth` — behaviour-compatible context hook (user/loading/refresh/…)
-export { auth, AuthProvider, useAuth } from '@/contexts/AuthContext';
-export type { User, AuthResponse } from '@/contexts/AuthContext';
+export { auth, AuthProvider, useAuth } from '@/context/AuthContext';
+export type { User, AuthResponse } from '@/context/AuthContext';

@@ -5,6 +5,7 @@ import { AuthRequest } from '../middleware/auth';
 import { PermissionService } from '../services/permission.service';
 import { InvoiceService } from '../services/invoice.service';
 import { CurrencyService } from '../services/currency.service';
+import { nextReminderDate, normalizeReminderFrequency } from '../utils/reminder-frequency';
 
 // Create Quotation
 // Create Quotation
@@ -38,6 +39,12 @@ export const createQuotation = async (req: AuthRequest, res: Response) => {
             reminderFrequency,
             maxReminders
         } = req.body;
+
+        // Canonical lowercase store ('daily'|'weekly'|'3_days'); legacy uppercase bhi normalize.
+        const normalizedReminderFrequency = normalizeReminderFrequency(reminderFrequency);
+        if (reminderFrequency && !normalizedReminderFrequency) {
+            return res.status(400).json({ error: 'Invalid reminderFrequency. Allowed: daily, weekly, 3_days' });
+        }
 
         // Generate quotation number
         const currentYear = new Date().getFullYear();
@@ -148,17 +155,7 @@ export const createQuotation = async (req: AuthRequest, res: Response) => {
         }
 
         // Calculate next reminder date if frequency is set
-        let nextReminderAt = null;
-        if (reminderFrequency) {
-            const now = new Date();
-            if (reminderFrequency === 'DAILY') {
-                nextReminderAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-            } else if (reminderFrequency === 'WEEKLY') {
-                nextReminderAt = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
-            } else if (reminderFrequency === '3_DAYS') {
-                nextReminderAt = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
-            }
-        }
+        const nextReminderAt = nextReminderDate(normalizedReminderFrequency);
 
         // Calculate exchange rate and base currency amount
         let exchangeRate = 1.0;
@@ -196,7 +193,7 @@ export const createQuotation = async (req: AuthRequest, res: Response) => {
                 paymentTerms,
                 deliveryTerms,
                 notes,
-                reminderFrequency,
+                reminderFrequency: normalizedReminderFrequency,
                 maxReminders: maxReminders ? parseInt(maxReminders) : 3,
                 nextReminderAt,
                 items: {
@@ -444,19 +441,14 @@ export const updateQuotation = async (req: AuthRequest, res: Response) => {
             notes
         };
 
-        // Recalculate next reminder if frequency changed
+        // Recalculate next reminder if frequency changed (canonical lowercase; legacy uppercase normalize).
         if (reminderFrequency) {
-            updateData.reminderFrequency = reminderFrequency;
-            const now = new Date();
-            let nextDate = null;
-            if (reminderFrequency === 'DAILY') {
-                nextDate = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-            } else if (reminderFrequency === 'WEEKLY') {
-                nextDate = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
-            } else if (reminderFrequency === '3_DAYS') {
-                nextDate = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
+            const normalizedReminderFrequency = normalizeReminderFrequency(reminderFrequency);
+            if (!normalizedReminderFrequency) {
+                return res.status(400).json({ error: 'Invalid reminderFrequency. Allowed: daily, weekly, 3_days' });
             }
-            updateData.nextReminderAt = nextDate;
+            updateData.reminderFrequency = normalizedReminderFrequency;
+            updateData.nextReminderAt = nextReminderDate(normalizedReminderFrequency);
         }
 
         if (maxReminders !== undefined) {

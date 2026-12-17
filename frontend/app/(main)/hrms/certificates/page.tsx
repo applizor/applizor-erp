@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { certificateApi, Certificate } from '@/lib/api/certificate';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { formatDate } from '@/lib/format';
 
 export default function CertificatesPage() {
     const toast = useToast();
@@ -257,9 +258,7 @@ export default function CertificatesPage() {
                                                 )}
                                             </td>
                                             <td className="whitespace-nowrap text-gray-600 font-bold">
-                                                {new Date(cert.issuedDate).toLocaleDateString('en-IN', {
-                                                    day: '2-digit', month: 'short', year: 'numeric'
-                                                })}
+                                                {formatDate(cert.issuedDate, { locale: 'en-IN', day: '2-digit', month: 'short', year: 'numeric' })}
                                             </td>
                                             <td className="whitespace-nowrap">
                                                 <span className={`px-2 py-0.5 text-[9px] font-black uppercase tracking-wider rounded-md ${

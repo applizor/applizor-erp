@@ -4,6 +4,7 @@ import { AuthRequest } from '../middleware/auth';
 import prisma from '../prisma/client';
 import { PermissionService } from '../services/permission.service';
 import { hashPassword } from '../utils/password';
+import { ensureStrongTempPassword } from '../utils/password-policy';
 import { sendPortalTeamInvite } from '../services/email.service';
 
 /**
@@ -98,7 +99,7 @@ export const inviteClientTeamMember = async (req: AuthRequest, res: Response) =>
             return res.status(409).json({ error: 'A portal user with this email already exists' });
         }
 
-        const temporaryPassword = crypto.randomBytes(8).toString('hex');
+        const temporaryPassword = ensureStrongTempPassword(crypto.randomBytes(8).toString('hex'));
         const hashedPassword = await hashPassword(temporaryPassword);
 
         const member = await prisma.clientTeamMember.create({

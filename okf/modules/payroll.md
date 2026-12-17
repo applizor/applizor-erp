@@ -1,7 +1,7 @@
 ---
 type: Module
 title: Payroll
-description: Salary structure/template engine, statutory rule engine (DB rows), hardcoded TDS, LOP prorate, dual GL posting paths, payslips, EPFO/ESIC exports — aur PT/TDS wiring ke toote hisse.
+description: Salary structure/template engine, statutory rule engine (DB rows), hardcoded TDS, LOP prorate, dual GL posting paths, payslips, EPFO/ESIC exports — PT state-slabs wired, TDS slabs hardcoded.
 tags: [payroll, statutory, tds, pf, esi, payslip, compliance]
 timestamp: 2026-12-11T00:00:00Z
 ---
@@ -47,7 +47,7 @@ GET/PUT yahi se, POST payroll.routes par fallthrough), `/api/tax-declarations` (
 
 ## Prisma Models
 
-`Payroll` (⚠️ unique(employee,month,year) **nahi** hai — duplicate rows DB-legal; employee ke through company scoped) · `SalaryComponent` (type earning/deduction, calculationType flat/percentage/formula, ledgerAccountId mapping) · `SalaryTemplate`+`SalaryTemplateComponent` · `StatutoryConfig` (1-1 company: PF 12/12 ceiling 15000, ESI 0.75/3.25 ceiling 21000, PT on, TDS on — defaults; 4 payable account id fields plain strings, ESI payable field hai hi nahi) · `TaxDeclaration` (regime old/new, unique employee+FY) + `TaxInvestment` (section 80C/80D/HRA…, approvedAmount) · `EmployeeSalaryStructure` (1-1, ctc+netSalary) + `EmployeeSalaryComponent`
+`Payroll` (unique(employeeId,month,year) hai + process atomic upsert karta hai; employee ke through company scoped) · `SalaryComponent` (type earning/deduction, calculationType flat/percentage/formula, ledgerAccountId mapping, **statutoryCode** optional canonical code pf/esi/pt/tds/custom — code-first matching, null par legacy name matching) · `SalaryTemplate`+`SalaryTemplateComponent` · `StatutoryConfig` (1-1 company: PF 12/12 ceiling 15000, ESI 0.75/3.25 ceiling 21000, PT on, TDS on — defaults; 4 payable account id fields plain strings, ESI payable field hai hi nahi) · `TaxDeclaration` (regime old/new, unique employee+FY) + `TaxInvestment` (section 80C/80D/HRA…, approvedAmount) · `EmployeeSalaryStructure` (1-1, ctc+netSalary) + `EmployeeSalaryComponent`
 
 ## Statutory Asal Me Kahan Se Aata Hai
 
@@ -67,11 +67,11 @@ GET/PUT yahi se, POST payroll.routes par fallthrough), `/api/tax-declarations` (
 
 ## Gotchas
 
-- **PT effectively toota hua hai**: `calculateProfessionalTax` private hai aur kahin call nahi hota; `StatutoryConfig.ptSlabs` (config page + PTSlabsConfig + seed-pt-slabs) likha jata hai par calc kabhi padhta nahi; rule service `ptState` accept karta hai par use nahi karta, aur slab ko **array** expect karta hai jabki `seed-rules.ts` PT slabData **state-keyed object** store karta hai → seeded PT evaluate = 0 (agar DB me array-form PT rule ho to chalega; live DB state unverified). Config page par PT slabs edit karna payroll par asar nahi dalta.
-- **Tax-declaration approval gap**: `reviewInvestment` amounts/total update karta hai par declaration `status='approved'` kabhi set nahi karta — jabki `calculateTDS` sirf approved declarations padhta hai. (Koi aur code path approved set karta ho to files read me nahi mila.) Practical asar: TDS hamesha default `new` regime par chal sakta hai, old regime + investments benefit nahi milta.
-- **Route shadowing tihra**: salary-component router payroll.routes se pehle mount — FE `/payroll/components` usi par padta hai (soft-delete, company-filter-less update), payroll.controller wale dedupe/hard-delete versions asal me dead hain. Salary-structure bhi aise hi split hai (GET/PUT role-authorize, POST permission-scope). `GET /payroll/declarations/pending` `:employeeId` ke peeche chhupa hai → FE tax-review page 404 khata hai.
+- ✅ **PT fixed 2026-12 (rule engine)**: `statutory-rule.service.evaluateSlab` ab `slabData` ko array ya **state-keyed object** dono handle karta hai (`ptState` → us state ki array → `default`); Employee.ptState se aata hai. Purana `payroll.service.calculateProfessionalTax` ab bhi private/dead hai aur `StatutoryConfig.ptSlabs` (config page + PTSlabsConfig) calc me nahi padhta — config page par PT slabs edit karne ka asar payroll par nahi. Dhyan: `seed-rules.ts` PT object me `'default'` key nahi hai, isliye unknown state par PT = 0 (controller IN ke liye `emp.ptState || 'Maharashtra'` bhejta hai).
+- ✅ **Tax-declaration approval fixed 2026-12**: `reviewInvestment` last pending investment approve hone par declaration `status='approved'` set karta hai (transaction me row lock + aggregate se total).
+- **Route shadowing (partial)**: `/api/payroll/components` par sirf salary-component.routes mounted hai (payroll.routes me duplicate handlers 2026-12 me hata diye). Salary-structure split abhi bhi hai (GET/PUT salary-structure.routes role-authorize; POST payroll.routes par fallthrough). ⚠️ `GET /payroll/declarations/pending` abhi bhi `GET /payroll/declarations/:employeeId` ke baad register hai → Express use `:employeeId='pending'` se match karta hai, FE tax-review page 404 khata hai (code-verified 2026-12-17).
 - Duplicate logic: `isBasic/isPF/isESI/isPT/isTDS` name-matchers payroll.service aur statutory-rule.service dono me verbatim; structure/component CRUD do-do jagah alag semantics ke saath.
-- `Payroll` par koi unique guard nahi — process dobara chalane par duplicate rows ban sakte hain (upsert key kya hai, process code par dhyaan do jab bhi haath lagao).
+- ✅ `Payroll` unique guard fixed 2026-12: `@@unique([employeeId, month, year])` schema me hai aur process `payroll.upsert` atomic usi key par karta hai (concurrent runs ek hi row update karte hain).
 - `calculateAttendanceMetrics` service me hai par controller apna inline version use karta hai.
 
 ## Related

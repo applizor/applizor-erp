@@ -7,6 +7,7 @@ import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 
 import dynamic from 'next/dynamic';
+import { formatDate, formatDateTime } from '@/lib/format';
 
 // Heavy component — lazy-loaded client-side (bundle + first paint).
 const RichTextEditor = dynamic(() => import('@/components/ui/RichTextEditor'), {
@@ -136,7 +137,7 @@ export default function ProjectWiki({ params }: { params: { id: string } }) {
                         >
                             <h4 className={`text-xs font-bold ${activeNote?.id === note.id ? 'text-primary-700' : 'text-gray-900'} truncate`}>{note.title}</h4>
                             <div className="flex items-center gap-2 mt-1">
-                                <span className="text-[9px] text-gray-400">{new Date(note.updatedAt).toLocaleDateString()}</span>
+                                <span className="text-[9px] text-gray-400">{formatDate(note.updatedAt)}</span>
                                 {note.isPinned && <Pin size={10} className="text-amber-500" />}
                             </div>
                         </div>
@@ -150,7 +151,7 @@ export default function ProjectWiki({ params }: { params: { id: string } }) {
                     <div>
                         {activeNote ? (
                             <div className="flex items-center gap-2 text-[10px] font-bold text-gray-400 uppercase tracking-widest">
-                                <Clock size={12} /> Last edited {new Date(activeNote.updatedAt).toLocaleString()} by {activeNote.creator?.firstName}
+                                <Clock size={12} /> Last edited {formatDateTime(activeNote.updatedAt)} by {activeNote.creator?.firstName}
                             </div>
                         ) : (
                             <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Drafting New Page...</span>

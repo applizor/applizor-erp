@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import api from '@/lib/api';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { formatDate, formatDateTime } from '@/lib/format';
 
 interface AnalyticsData {
     id: string;
@@ -101,7 +102,7 @@ export function AnalyticsDashboard({ quotationId }: AnalyticsDashboardProps) {
                     {data.lastViewedAt && (
                         <p className="text-xs text-gray-500 mt-4 flex items-center">
                             <Clock className="w-3 h-3 mr-1" />
-                            Last viewed: {new Date(data.lastViewedAt).toLocaleString()}
+                            Last viewed: {formatDateTime(data.lastViewedAt)}
                         </p>
                     )}
                 </div>
@@ -125,7 +126,7 @@ export function AnalyticsDashboard({ quotationId }: AnalyticsDashboardProps) {
                     {data.clientAcceptedAt && (
                         <p className="text-xs text-green-600 mt-4 flex items-center">
                             <Calendar className="w-3 h-3 mr-1" />
-                            Accepted on {new Date(data.clientAcceptedAt).toLocaleDateString()}
+                            Accepted on {formatDate(data.clientAcceptedAt)}
                         </p>
                     )}
                 </div>
@@ -144,7 +145,7 @@ export function AnalyticsDashboard({ quotationId }: AnalyticsDashboardProps) {
                     {data.lastEmailOpenedAt ? (
                         <p className="text-xs text-gray-500 mt-4 flex items-center">
                             <Clock className="w-3 h-3 mr-1" />
-                            Last opened: {new Date(data.lastEmailOpenedAt).toLocaleString()}
+                            Last opened: {formatDateTime(data.lastEmailOpenedAt)}
                         </p>
                     ) : (
                         <p className="text-xs text-gray-400 mt-4">No email tracking data</p>
@@ -209,7 +210,7 @@ export function AnalyticsDashboard({ quotationId }: AnalyticsDashboardProps) {
                                         </div>
                                     </div>
                                     <div className="text-sm text-gray-500">
-                                        {new Date(activity.createdAt).toLocaleString()}
+                                        {formatDateTime(activity.createdAt)}
                                     </div>
                                 </div>
                             </div>

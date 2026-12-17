@@ -10,17 +10,24 @@ import { useCurrency } from '@/context/CurrencyContext';
 import { usePermission } from '@/hooks/usePermission';
 import AccessDenied from '@/components/AccessDenied';
 import { useConfirm } from '@/context/ConfirmationContext';
+import { formatDate } from '@/lib/format';
 
 export default function MembershipsPage() {
-    const { formatCurrency } = useCurrency();
-    const toast = useToast();
     const { can, user } = usePermission();
-    const { confirm } = useConfirm();
 
-    // Page-level check
+    // Page-level check (guard wrapper: keeps every hook inside MembershipsContent unconditional)
     if (user && !can('Subscription', 'read')) {
         return <AccessDenied />;
     }
+
+    return <MembershipsContent />;
+}
+
+function MembershipsContent() {
+    const { formatCurrency } = useCurrency();
+    const toast = useToast();
+    const { can } = usePermission();
+    const { confirm } = useConfirm();
 
     // Data lists
     const [memberships, setMemberships] = useState<any[]>([]);
@@ -186,7 +193,7 @@ export default function MembershipsPage() {
             const body = {
                 to: mem.client.email,
                 subject: `Membership Renewal Notice: ${mem.name}`,
-                body: `Dear ${mem.client.name},\n\nThis is a notification regarding your membership "${mem.name}" (${mem.plan}). Your next billing cycle renewal of ${formatCurrency(mem.amount)} is scheduled on ${mem.nextBillingDate ? new Date(mem.nextBillingDate).toLocaleDateString() : 'N/A'}.\n\nIf you have any questions, please reach out to our team.\n\nBest Regards.`
+                body: `Dear ${mem.client.name},\n\nThis is a notification regarding your membership "${mem.name}" (${mem.plan}). Your next billing cycle renewal of ${formatCurrency(mem.amount)} is scheduled on ${mem.nextBillingDate ? formatDate(mem.nextBillingDate) : 'N/A'}.\n\nIf you have any questions, please reach out to our team.\n\nBest Regards.`
             };
 
             await api.post('/emails/send-raw', body);
@@ -335,7 +342,7 @@ export default function MembershipsPage() {
                                                 </span>
                                             </td>
                                             <td className="px-6 py-4 text-center text-xs font-semibold text-slate-600">
-                                                {mem.nextBillingDate ? new Date(mem.nextBillingDate).toLocaleDateString() : '--'}
+                                                {mem.nextBillingDate ? formatDate(mem.nextBillingDate) : '--'}
                                             </td>
                                             <td className="px-6 py-4 text-center">
                                                 <span className={`text-[9px] font-black uppercase px-2.5 py-0.5 rounded inline-block ${

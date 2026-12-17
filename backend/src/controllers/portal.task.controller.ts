@@ -8,6 +8,7 @@ import { getProjectAccess, ProjectAccess } from '../utils/portal-access';
 import { resolveDefaultProjectStatusKey } from '../utils/project-status';
 import { isTaskVisibleToPortal, portalTaskVisibilityWhere } from '../utils/task-visibility';
 import { sendClientMemberTaskAssigned } from '../services/email.service';
+import { mapCustomFieldValues } from '../services/custom-field.service';
 
 type ParsedClientAssigneeIds = { ok: true; ids?: string[] } | { ok: false };
 
@@ -170,6 +171,7 @@ const notifyProjectStaffOfPortalIssue = async (
 
 export const createPortalTask = async (req: ClientAuthRequest, res: Response) => {
     try {
+        // customFields portal se accept nahi hote: field definitions/values staff manage karta hai.
         const { projectId, title, description, priority, type, tags, clientAssigneeIds } = req.body;
         const clientId = req.clientId!;
 
@@ -535,6 +537,14 @@ export const getPortalTaskDetails = async (req: ClientAuthRequest, res: Response
                             where: { isInternal: false }
                         } 
                     }
+                },
+                // P3 item 27: custom field values (read-only) + checklist.
+                customFieldValues: {
+                    include: { definition: { select: { key: true, name: true, type: true } } },
+                },
+                checklistItems: {
+                    select: { id: true, title: true, isDone: true, order: true },
+                    orderBy: [{ order: 'asc' }, { createdAt: 'asc' }],
                 }
             }
         });
@@ -557,7 +567,18 @@ export const getPortalTaskDetails = async (req: ClientAuthRequest, res: Response
             return res.status(404).json({ error: 'Task not found' });
         }
 
-        res.json(task);
+        // Raw relation rows strip: customFields read-only projection + checklist rollup.
+        const { customFieldValues, checklistItems, ...taskRest } = task as any;
+        const checklist = checklistItems || [];
+        res.json({
+            ...taskRest,
+            customFields: mapCustomFieldValues(customFieldValues),
+            checklist,
+            checklistProgress: {
+                done: checklist.filter((item: any) => item.isDone).length,
+                total: checklist.length,
+            },
+        });
     } catch (error) {
         console.error("Portal: Get Task Details Error", error);
         res.status(500).json({ error: 'Failed to fetch task details' });
@@ -850,5 +871,136 @@ export const getPortalTaskHistory = async (req: ClientAuthRequest, res: Response
         res.json(history);
     } catch (error) {
         res.status(500).json({ error: 'Failed to fetch history' });
+    }
+};
+
+// --- Checklists (P3 item 27) ---
+// Portal custom fields read-only hain; checklist writes sirf main client ya
+// canManageTasks wala team member kar sakta hai.
+
+const MAX_CHECKLIST_TITLE = 500;
+
+const parseChecklistTitle = (raw: unknown): { value?: string; error?: string } => {
+    if (typeof raw !== 'string' || raw.trim() === '') return { error: 'Title is required' };
+    if (raw.trim().length > MAX_CHECKLIST_TITLE) {
+        return { error: `Title must be at most ${MAX_CHECKLIST_TITLE} characters` };
+    }
+    return { value: raw.trim() };
+};
+
+const parseChecklistOrder = (raw: unknown): { value?: number; error?: string } => {
+    if (raw === undefined) return {};
+    const num = typeof raw === 'number' ? raw : Number(raw);
+    if (!Number.isInteger(num) || num < 0) return { error: 'order must be a non-negative integer' };
+    return { value: num };
+};
+
+/**
+ * Portal checklist gate: task access + portal visibility + write permission
+ * (main client ya canManageTasks member).
+ */
+const getPortalChecklistTask = async (
+    req: ClientAuthRequest,
+    taskId: string,
+): Promise<{ task?: any; access?: ProjectAccess; status?: number; error?: string }> => {
+    const task = await prisma.task.findUnique({ where: { id: taskId }, include: { project: true } });
+    if (!task || !task.project) return { status: 403, error: 'Access denied' };
+
+    const access = await getProjectAccess(req.portalActor!, task.projectId || '');
+    if (!access) return { status: 403, error: 'Access denied' };
+
+    if (await isTaskStatusHiddenFromPortal(access.project.id, task.status)) {
+        return { status: 404, error: 'Task not found' };
+    }
+    if (!isTaskVisibleToPortal(task)) {
+        return { status: 404, error: 'Task not found' };
+    }
+    if (!(access.isMainClient || !!access.membership?.canManageTasks)) {
+        return { status: 403, error: 'You do not have permission to manage task checklist' };
+    }
+    return { task, access };
+};
+
+/** POST /api/portal/tasks/:id/checklist {title} */
+export const addPortalChecklistItem = async (req: ClientAuthRequest, res: Response) => {
+    try {
+        const { id } = req.params;
+        const title = parseChecklistTitle(req.body?.title);
+        if (title.error) return res.status(400).json({ error: title.error });
+
+        const gate = await getPortalChecklistTask(req, id);
+        if (gate.error) return res.status(gate.status!).json({ error: gate.error });
+
+        const maxOrder = await prisma.taskChecklistItem.aggregate({
+            where: { taskId: id },
+            _max: { order: true },
+        });
+        const order = ((maxOrder as any)?._max?.order ?? -1) + 1;
+
+        const item = await prisma.taskChecklistItem.create({
+            data: { taskId: id, title: title.value!, order },
+        });
+        res.status(201).json(item);
+    } catch (error) {
+        console.error('Portal: Add Checklist Item Error', error);
+        res.status(500).json({ error: 'Failed to add checklist item' });
+    }
+};
+
+/** PUT /api/portal/tasks/:id/checklist/:itemId {title?, isDone?, order?} */
+export const updatePortalChecklistItem = async (req: ClientAuthRequest, res: Response) => {
+    try {
+        const { id, itemId } = req.params;
+
+        const gate = await getPortalChecklistTask(req, id);
+        if (gate.error) return res.status(gate.status!).json({ error: gate.error });
+
+        const item = await prisma.taskChecklistItem.findFirst({ where: { id: itemId, taskId: id } });
+        if (!item) return res.status(404).json({ error: 'Checklist item not found' });
+
+        const data: any = {};
+        if (req.body?.title !== undefined) {
+            const title = parseChecklistTitle(req.body.title);
+            if (title.error) return res.status(400).json({ error: title.error });
+            data.title = title.value;
+        }
+        if (req.body?.isDone !== undefined) {
+            if (typeof req.body.isDone !== 'boolean') {
+                return res.status(400).json({ error: 'isDone must be a boolean' });
+            }
+            data.isDone = req.body.isDone;
+        }
+        const order = parseChecklistOrder(req.body?.order);
+        if (order.error) return res.status(400).json({ error: order.error });
+        if (order.value !== undefined) data.order = order.value;
+
+        if (Object.keys(data).length === 0) {
+            return res.status(400).json({ error: 'No valid fields to update' });
+        }
+
+        const updated = await prisma.taskChecklistItem.update({ where: { id: itemId }, data });
+        res.json(updated);
+    } catch (error) {
+        console.error('Portal: Update Checklist Item Error', error);
+        res.status(500).json({ error: 'Failed to update checklist item' });
+    }
+};
+
+/** DELETE /api/portal/tasks/:id/checklist/:itemId */
+export const deletePortalChecklistItem = async (req: ClientAuthRequest, res: Response) => {
+    try {
+        const { id, itemId } = req.params;
+
+        const gate = await getPortalChecklistTask(req, id);
+        if (gate.error) return res.status(gate.status!).json({ error: gate.error });
+
+        const item = await prisma.taskChecklistItem.findFirst({ where: { id: itemId, taskId: id } });
+        if (!item) return res.status(404).json({ error: 'Checklist item not found' });
+
+        await prisma.taskChecklistItem.delete({ where: { id: itemId } });
+        res.json({ deleted: true, id: itemId });
+    } catch (error) {
+        console.error('Portal: Delete Checklist Item Error', error);
+        res.status(500).json({ error: 'Failed to delete checklist item' });
     }
 };

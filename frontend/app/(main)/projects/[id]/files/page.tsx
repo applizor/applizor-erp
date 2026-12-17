@@ -6,6 +6,7 @@ import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useProjectPermissions } from '@/hooks/useProjectPermissions';
+import { formatDate } from '@/lib/format';
 
 export default function ProjectFiles({ params }: { params: { id: string } }) {
     const toast = useToast();
@@ -177,7 +178,7 @@ export default function ProjectFiles({ params }: { params: { id: string } }) {
                                     </td>
                                     <td className="p-4"><span className="text-[10px] font-bold bg-gray-100 text-gray-600 px-2 py-1 rounded uppercase tracking-wide">{doc.category}</span></td>
                                     <td className="p-4 text-xs font-mono text-gray-500">{(doc.fileSize / 1024).toFixed(1)} KB</td>
-                                    <td className="p-4 text-xs text-gray-500">{new Date(doc.createdAt).toLocaleDateString()}</td>
+                                    <td className="p-4 text-xs text-gray-500">{formatDate(doc.createdAt)}</td>
                                     <td className="p-4 text-right flex justify-end gap-2">
                                         <button onClick={() => handleDownload(doc)} className="p-1.5 hover:bg-gray-100 rounded text-gray-500 hover:text-primary-600 transition-colors">
                                             <Download size={14} />

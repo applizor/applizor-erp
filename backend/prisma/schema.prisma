@@ -48,6 +48,8 @@ model User {
   roles              UserRole[]
   notifications      Notification[]
   savedViews         SavedView[]
+  apiCollectionAccess ApiCollectionAccess[]
+  apiFolderAccess     ApiFolderAccess[]
 
   @@index([email])
   @@index([companyId])
@@ -171,6 +173,7 @@ model Company {
   holidays           Holiday[]
   invoices           Invoice[]
   invoiceSequences   InvoiceSequence[]
+  certificateSequences CertificateSequence[]
   jobOpenings        JobOpening[]
   performanceReviews        PerformanceReview[]
   performanceReviewCycles   PerformanceReviewCycle[]
@@ -211,6 +214,7 @@ model Company {
   employeeTeams         EmployeeTeam[]
   savedViews            SavedView[]
   postingAccountMappings PostingAccountMapping[]
+  customFieldDefinitions CustomFieldDefinition[]
 
   @@index([isPlatform])
 }
@@ -315,6 +319,8 @@ model ClientTeamMember {
   taskAssignments TaskClientAssignee[]
   comments        TaskComment[]
   history         TaskHistory[]
+  apiCollectionAccess ApiCollectionAccess[]
+  apiFolderAccess     ApiFolderAccess[]
 
   @@index([companyId, clientId])
 }
@@ -602,6 +608,9 @@ model Project {
   activities      ProjectActivity[]
   tasks           Task[]
   timesheets      Timesheet[]
+  apiCollections  ApiCollection[]
+  apiEnvironments ApiEnvironment[]
+  apiDocs         ApiDoc[]
 
   @@index([companyId])
   @@index([clientId])
@@ -742,6 +751,8 @@ model Task {
   clientAssignees TaskClientAssignee[]
   timesheets      Timesheet[]
   activeTimers    ActiveTimer[]
+  customFieldValues CustomFieldValue[]
+  checklistItems  TaskChecklistItem[]
   @@index([projectId])
   @@index([status])
   @@index([assignedToId])
@@ -798,6 +809,55 @@ model TaskHistory {
   user      User?    @relation(fields: [userId], references: [id])
 
   @@index([taskId])
+}
+
+/// PM P3 item 27: per-company custom field definitions (entity = task).
+model CustomFieldDefinition {
+  id         String   @id @default(uuid())
+  companyId  String
+  entity     String   @default("task")
+  name       String
+  key        String
+  /// text | number | date | select | multiselect | checkbox
+  type       String   @default("text")
+  options    Json?
+  isRequired Boolean  @default(false)
+  order      Int      @default(0)
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  values     CustomFieldValue[]
+
+  @@unique([companyId, entity, key])
+  @@index([companyId, entity, isActive])
+}
+
+/// PM P3 item 27: task custom field values (one row per definition+task).
+model CustomFieldValue {
+  id           String               @id @default(uuid())
+  definitionId String
+  taskId       String
+  value        Json
+  definition   CustomFieldDefinition @relation(fields: [definitionId], references: [id], onDelete: Cascade)
+  task         Task                 @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@unique([definitionId, taskId])
+  @@index([taskId])
+}
+
+/// PM P3 item 27: task checklist (subtask-lite steps).
+model TaskChecklistItem {
+  id        String   @id @default(uuid())
+  taskId    String
+  title     String
+  isDone    Boolean  @default(false)
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, order])
 }
 
 model ActiveTimer {
@@ -1402,6 +1462,8 @@ model SalaryComponent {
   type               String
   calculationType    String                    @default("flat") // "flat", "percentage", "formula"
   defaultValue       Decimal                   @default(0) @db.Decimal(12, 2)
+  /// Statutory rule code (pf/esi/pt/tds/...); code-first identification, name matching sirf legacy fallback.
+  statutoryCode      String?
   isActive           Boolean                   @default(true)
   isTaxable          Boolean                   @default(true)
   ledgerAccountId    String?
@@ -2037,6 +2099,8 @@ model JournalEntry {
 
   @@index([companyId])
   @@index([date])
+  // PM-6: platform subscription posting (SUB-*) idempotent; NULL references Postgres me distinct hain.
+  @@unique([companyId, reference])
 }
 
 model JournalEntryLine {
@@ -2426,6 +2490,17 @@ model Certificate {
   @@index([status])
   @@index([issuedDate])
   @@map("certificates")
+}
+
+model CertificateSequence {
+  id        String  @id @default(uuid())
+  companyId String
+  year      Int
+  lastSeq   Int     @default(0)
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, year])
+  @@index([companyId])
 }
 
 // ─── LMS (Academy) System ───────────────────────────────────────────────────
@@ -2943,4 +3018,151 @@ model SamlConfig {
   company        Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@map("saml_configs")
+}
+// ===== API Workspace (in-house Postman replacement) =====
+// Har collection project ke andar rehti hai; access project gate + per-collection/
+// per-folder grants se resolve hota hai (api-access.service.ts).
+
+model ApiCollection {
+  id            String                @id @default(uuid())
+  projectId     String
+  name          String
+  description   String?
+  documentation String?
+  order         Int
+  createdById   String?
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+  project       Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  folders       ApiFolder[]
+  requests      ApiRequest[]
+  access        ApiCollectionAccess[]
+
+  @@index([projectId])
+}
+
+model ApiFolder {
+  id            String          @id @default(uuid())
+  collectionId  String
+  parentId      String?
+  name          String
+  description   String?
+  documentation String?
+  order         Int
+  collection    ApiCollection   @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  parent        ApiFolder?      @relation("ApiFolderTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children      ApiFolder[]     @relation("ApiFolderTree")
+  requests      ApiRequest[]
+  access        ApiFolderAccess[]
+
+  @@index([collectionId])
+  @@index([parentId])
+}
+
+model ApiRequest {
+  id            String        @id @default(uuid())
+  collectionId  String
+  folderId      String?
+  name          String
+  method        String        @default("GET")
+  url           String
+  headers       Json?
+  queryParams   Json?
+  body          Json?
+  auth          Json?
+  documentation String?
+  order         Int
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  collection    ApiCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  folder        ApiFolder?    @relation(fields: [folderId], references: [id], onDelete: SetNull)
+
+  @@index([collectionId])
+  @@index([folderId])
+}
+
+model ApiEnvironment {
+  id        String   @id @default(uuid())
+  projectId String
+  name      String
+  variables Json     // [{ key, value, secret }]
+  isActive  Boolean
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, name])
+}
+
+model ApiCollectionAccess {
+  id                 String            @id @default(uuid())
+  collectionId       String
+  clientTeamMemberId String?
+  userId             String?
+  level              String            @default("view")
+  grantedById        String?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  collection         ApiCollection     @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  clientTeamMember   ClientTeamMember? @relation(fields: [clientTeamMemberId], references: [id], onDelete: Cascade)
+  user               User?             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([collectionId, clientTeamMemberId])
+  @@unique([collectionId, userId])
+  @@index([clientTeamMemberId])
+  @@index([userId])
+}
+
+model ApiFolderAccess {
+  id                 String            @id @default(uuid())
+  folderId           String
+  clientTeamMemberId String?
+  userId             String?
+  level              String            @default("view")
+  grantedById        String?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  folder             ApiFolder         @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  clientTeamMember   ClientTeamMember? @relation(fields: [clientTeamMemberId], references: [id], onDelete: Cascade)
+  user               User?             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([folderId, clientTeamMemberId])
+  @@unique([folderId, userId])
+  @@index([clientTeamMemberId])
+  @@index([userId])
+}
+
+model ApiRequestHistory {
+  id                  String   @id @default(uuid())
+  requestId           String?
+  projectId           String
+  actorUserId         String?
+  actorClientMemberId String?
+  method              String
+  url                 String
+  requestSnapshot     Json?
+  responseStatus      Int?
+  durationMs          Int?
+  responseSize        Int?
+  error               String?
+  createdAt           DateTime @default(now())
+
+  @@index([projectId, createdAt])
+}
+
+model ApiDoc {
+  id        String   @id @default(uuid())
+  projectId String
+  parentId  String?
+  title     String
+  content   String
+  order     Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  parent    ApiDoc?  @relation("ApiDocTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children  ApiDoc[] @relation("ApiDocTree")
+
+  @@index([projectId])
+  @@index([parentId])
 }

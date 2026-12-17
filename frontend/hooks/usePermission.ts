@@ -4,6 +4,7 @@ import { useAuth, User } from '@/lib/auth';
 import { useCallback } from 'react';
 
 export type PermissionAction = 'create' | 'read' | 'update' | 'delete';
+// Keep in sync with backend SYSTEM_MODULES (backend/src/controllers/role.controller.ts).
 export type PermissionModule =
     | 'Dashboard'
     | 'Company'
@@ -26,16 +27,23 @@ export type PermissionModule =
     | 'Leave'
     | 'LeaveType'
     | 'LeaveBalance'
-    | 'Payroll'
-    | 'Asset'
-    | 'Holiday'
     | 'Shift'
     | 'ShiftRoster'
+    | 'Payroll'
+    | 'Asset'
+    | 'SalaryComponent'
+    | 'SalaryStructure'
+    | 'Recruitment'
+    | 'RecruitmentBoard'
+    | 'Performance'
+    | 'OKR'
+    | 'Document'
+    | 'DocumentTemplate'
     | 'Project'
     | 'ProjectTask'
-    | 'Recruitment'
-    | 'Timesheet' // Phase 9
-    | 'Document'
+    | 'Timesheet'
+    | 'Holiday'
+    | 'Contract'
     | 'Accounting'
     | 'NewsCMS'
     | 'Policy'

@@ -5,6 +5,7 @@ import { accountingApi, LedgerAccount, JournalEntry, downloadCsv } from '@/lib/a
 import { FileText, Plus, Trash2, RefreshCw, Pencil, Download } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
 import { format } from 'date-fns';
+import { useCurrency } from '@/context/CurrencyContext';
 
 interface JournalLineForm {
     accountId: string;
@@ -26,6 +27,7 @@ const isSystemLinked = (reference?: string | null) => {
 };
 
 export default function JournalEntryPage() {
+    const { formatCurrency } = useCurrency();
     const toast = useToast();
     const [entries, setEntries] = useState<JournalEntry[]>([]);
     const [accounts, setAccounts] = useState<LedgerAccount[]>([]);
@@ -321,7 +323,7 @@ export default function JournalEntryPage() {
                                     </td>
                                     <td className="text-gray-600 italic text-xs">{entry.description}</td>
                                     <td className="text-right font-mono font-bold text-primary-700">
-                                        {total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                        {formatCurrency(total)}
                                     </td>
                                     <td className="text-right text-[10px] text-gray-400 font-bold uppercase">
                                         {entry.lines.length} Lines

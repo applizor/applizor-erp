@@ -1,112 +1,97 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
   Activity,
-  ArrowDownRight,
-  ArrowUpRight,
+  AlertTriangle,
   BarChart3,
   Briefcase,
   ChevronRight,
-  DollarSign,
   FileText,
-  PieChart as PieIcon,
   RefreshCw,
   ShieldCheck,
+  Target,
   TrendingUp,
   Users,
   Wallet,
   Zap,
-  AlertTriangle,
-  Target,
 } from 'lucide-react';
-import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  ComposedChart,
-  Legend,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
-import api from '@/lib/api';
+import dynamic from 'next/dynamic';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { dashboardApi, type DashboardPeriod } from '@/lib/api/dashboard';
 import { useCurrency } from '@/context/CurrencyContext';
 import { useTheme } from '@/context/ThemeContext';
 import { DashboardSkeleton } from '@/components/skeletons/DashboardSkeleton';
 
-type Period = '6m' | '12m' | 'ytd';
+// Recharts is heavy — every chart lives in the lazy AdminCharts island and loads client-side.
+const chartLoading = () => <div className="h-full w-full animate-pulse rounded-md bg-slate-100/70" aria-hidden="true" />;
+const StatusCountChart = dynamic(() => import('./AdminCharts').then((m) => m.StatusCountChart), { ssr: false, loading: chartLoading });
+const RevenueCollectionsChart = dynamic(() => import('./AdminCharts').then((m) => m.RevenueCollectionsChart), { ssr: false, loading: chartLoading });
+const LeadPipelineChart = dynamic(() => import('./AdminCharts').then((m) => m.LeadPipelineChart), { ssr: false, loading: chartLoading });
+const TopClientsChart = dynamic(() => import('./AdminCharts').then((m) => m.TopClientsChart), { ssr: false, loading: chartLoading });
+const ReceivablesAgingChart = dynamic(() => import('./AdminCharts').then((m) => m.ReceivablesAgingChart), { ssr: false, loading: chartLoading });
 
-const CHART = {
-  primary: '#0b4d6e',
-  primarySoft: '#3a8da1',
-  emerald: '#059669',
-  amber: '#d97706',
-  rose: '#e11d48',
-  sky: '#0284c8',
-  slate: '#64748b',
-  violet: '#6366f1',
+const PERIOD_OPTIONS: { value: DashboardPeriod; label: string }[] = [
+  { value: '6m', label: '6 Months' },
+  { value: '12m', label: '12 Months' },
+  { value: 'ytd', label: 'YTD' },
+];
+
+const AGING_LABELS: Record<string, string> = {
+  '0-30': '0–30d',
+  '31-60': '31–60d',
+  '61-90': '61–90d',
+  '91+': '91+d',
 };
 
 const STATUS_COLORS: Record<string, string> = {
-  paid: CHART.emerald,
-  sent: CHART.sky,
-  overdue: CHART.rose,
-  partial: CHART.amber,
-  draft: CHART.slate,
+  paid: '#059669',
+  sent: '#0284c7',
+  overdue: '#e11d48',
+  partial: '#d97706',
+  draft: '#64748b',
   cancelled: '#94a3b8',
-  new: CHART.sky,
-  contacted: CHART.primarySoft,
-  qualified: CHART.primary,
-  proposal: CHART.amber,
-  negotiation: CHART.violet,
-  won: CHART.emerald,
-  lost: CHART.rose,
+  active: '#059669',
+  completed: '#0284c7',
+  'on-hold': '#d97706',
+  on_hold: '#d97706',
+  planning: '#64748b',
+  archived: '#94a3b8',
+  todo: '#64748b',
+  'in-progress': '#0284c7',
+  in_progress: '#0284c7',
+  in_review: '#6366f1',
+  review: '#6366f1',
+  blocked: '#e11d48',
+  done: '#059669',
+  // Lead pipeline stages (backend leadPipeline: stage or closed status won/lost).
+  new: '#0284c7',
+  contacted: '#3a8da1',
+  qualified: '#0b4d6e',
+  proposal: '#d97706',
+  negotiation: '#6366f1',
+  won: '#059669',
+  lost: '#e11d48',
 };
 
-function monthKey(d: Date) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+type StatusRow = { name: string; count: number };
+
+/** byStatus map from GET /dashboard/summary → sorted chart rows (zeros dropped). */
+function toStatusRows(byStatus?: Record<string, number> | null): StatusRow[] {
+  if (!byStatus) return [];
+  return Object.entries(byStatus)
+    .map(([name, count]) => ({ name, count: Number(count) || 0 }))
+    .filter((row) => row.count > 0)
+    .sort((a, b) => b.count - a.count);
 }
 
-function monthLabel(key: string) {
-  const [y, m] = key.split('-').map(Number);
-  return new Date(y, m - 1, 1).toLocaleString('en', { month: 'short', year: '2-digit' });
+/** Backend revenueByMonth month key (`YYYY-MM`, UTC) → short axis label ("Dec 25"). */
+function monthLabel(key: string): string {
+  const [year, month] = String(key).split('-').map(Number);
+  if (!year || !month) return String(key);
+  return new Date(year, month - 1, 1).toLocaleString('en', { month: 'short', year: '2-digit' });
 }
-
-function startOfPeriod(period: Period) {
-  const now = new Date();
-  if (period === 'ytd') return new Date(now.getFullYear(), 0, 1);
-  const months = period === '6m' ? 5 : 11;
-  return new Date(now.getFullYear(), now.getMonth() - months, 1);
-}
-
-function buildMonthBuckets(period: Period) {
-  const start = startOfPeriod(period);
-  const now = new Date();
-  const keys: string[] = [];
-  const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
-  while (cursor <= now) {
-    keys.push(monthKey(cursor));
-    cursor.setMonth(cursor.getMonth() + 1);
-  }
-  return keys;
-}
-
-const tooltipStyle = {
-  backgroundColor: '#0f172a',
-  border: 'none',
-  borderRadius: 8,
-  fontSize: 11,
-  fontWeight: 700,
-  boxShadow: '0 12px 32px rgba(15,23,42,0.25)',
-};
 
 function KpiCard({
   label,
@@ -114,14 +99,12 @@ function KpiCard({
   hint,
   icon: Icon,
   tone = 'primary',
-  delta,
 }: {
   label: string;
   value: string;
   hint?: string;
   icon: any;
   tone?: 'primary' | 'emerald' | 'amber' | 'rose' | 'sky';
-  delta?: number | null;
 }) {
   const tones = {
     primary: 'border-t-primary-600 text-primary-600 bg-primary-50/80',
@@ -148,11 +131,55 @@ function KpiCard({
       </div>
       <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between gap-1">
         {hint && <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wide truncate">{hint}</p>}
-        {delta !== null && delta !== undefined && (
-          <span className={`inline-flex items-center gap-0.5 text-[9px] font-black shrink-0 ${delta >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
-            {delta >= 0 ? <ArrowUpRight size={11} /> : <ArrowDownRight size={11} />}
-            {Math.abs(delta).toFixed(0)}%
+      </div>
+    </div>
+  );
+}
+
+function ChartCard({
+  title,
+  subtitle,
+  icon: Icon,
+  iconClass,
+  badge,
+  empty = false,
+  emptyLabel,
+  heightClass = 'h-56',
+  className = '',
+  children,
+}: {
+  title: string;
+  subtitle: string;
+  icon: any;
+  iconClass: string;
+  badge?: string;
+  empty?: boolean;
+  emptyLabel: string;
+  heightClass?: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={`ent-card p-5 ${className}`}>
+      <div className="flex items-center justify-between gap-2 mb-1">
+        <h2 className="text-xs font-black uppercase tracking-widest text-slate-900 flex items-center gap-2">
+          <Icon size={14} className={iconClass} />
+          {title}
+        </h2>
+        {badge && (
+          <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest whitespace-nowrap">
+            {badge}
           </span>
+        )}
+      </div>
+      <p className="text-[10px] text-slate-400 font-bold mb-4">{subtitle}</p>
+      <div className={`${heightClass} w-full`}>
+        {empty ? (
+          <div className="h-full flex items-center justify-center text-center px-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+            {emptyLabel}
+          </div>
+        ) : (
+          children
         )}
       </div>
     </div>
@@ -163,246 +190,96 @@ export default function AdminEnterpriseDashboard() {
   const { formatCurrency } = useCurrency();
   const { theme } = useTheme();
   const isGlass = theme !== 'default';
-  const [loading, setLoading] = useState(true);
-  const [period, setPeriod] = useState<Period>('6m');
-  const [raw, setRaw] = useState<{
-    clients: any[];
-    leads: any[];
-    quotations: any[];
-    invoices: any[];
-    accounts: any[];
-    invoiceStats: any;
-    taskCounts: Record<string, number>;
-    projects: any[];
-  }>({
-    clients: [],
-    leads: [],
-    quotations: [],
-    invoices: [],
-    accounts: [],
-    invoiceStats: null,
-    taskCounts: {},
-    projects: [],
+  const [period, setPeriod] = useState<DashboardPeriod>('12m');
+
+  // One aggregate call replaces the old 8 capped list fetches (clients/leads/quotations/
+  // invoices/projects limit 500-200, accounts, invoice stats, task counts).
+  // Period change refetches GET /dashboard/summary?period=6m|12m|ytd; previous data stays
+  // visible (keepPreviousData) while the next period loads.
+  const { data: summary, isPending, isError, isFetching, refetch } = useQuery({
+    queryKey: ['dashboard-summary', period],
+    queryFn: () => dashboardApi.getSummary(period),
+    placeholderData: keepPreviousData,
   });
 
-  const loadDashboardData = useCallback(async () => {
-    try {
-      setLoading(true);
-      const [clients, leads, quotations, invoices, accounts, invoiceStats, taskCounts, projects] = await Promise.all([
-        api.get('/clients?limit=500').catch(() => ({ data: { clients: [] } })),
-        api.get('/leads?limit=500').catch(() => ({ data: { leads: [] } })),
-        api.get('/quotations?limit=500').catch(() => ({ data: { quotations: [] } })),
-        api.get('/invoices?limit=500').catch(() => ({ data: { invoices: [] } })),
-        api.get('/accounting/accounts').catch(() => ({ data: [] })),
-        api.get('/invoices/stats/summary').catch(() => ({ data: null })),
-        api.get('/tasks/counts').catch(() => ({ data: {} })),
-        api.get('/projects?limit=200').catch(() => ({ data: [] })),
-      ]);
+  const invoiceRows = useMemo(() => toStatusRows(summary?.invoices?.byStatus), [summary]);
+  const projectRows = useMemo(() => toStatusRows(summary?.projects?.byStatus), [summary]);
+  const taskRows = useMemo(() => toStatusRows(summary?.tasks?.byStatus), [summary]);
 
-      setRaw({
-        clients: clients.data.clients || clients.data || [],
-        leads: leads.data.leads || leads.data || [],
-        quotations: quotations.data.quotations || quotations.data || [],
-        invoices: invoices.data.invoices || invoices.data || [],
-        accounts: Array.isArray(accounts.data) ? accounts.data : accounts.data?.accounts || [],
-        invoiceStats: invoiceStats.data,
-        taskCounts: taskCounts.data || {},
-        projects: Array.isArray(projects.data) ? projects.data : projects.data?.projects || [],
-      });
-    } catch (error) {
-      console.error('Failed to load dashboard data', error);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const revenueRows = useMemo(
+    () =>
+      (summary?.revenueByMonth ?? []).map((row) => ({
+        month: monthLabel(row.month),
+        revenue: Number(row.revenue) || 0,
+        collections: Number(row.collections) || 0,
+      })),
+    [summary],
+  );
+  const revenueIsEmpty = revenueRows.every((row) => row.revenue === 0 && row.collections === 0);
 
-  useEffect(() => {
-    loadDashboardData();
-  }, [loadDashboardData]);
+  const leadRows = useMemo(
+    () =>
+      (summary?.leadPipeline ?? [])
+        .map((row) => ({ stage: row.stage, count: Number(row.count) || 0 }))
+        .filter((row) => row.count > 0),
+    [summary],
+  );
+  const leadTotal = leadRows.reduce((sum, row) => sum + row.count, 0);
 
-  const analytics = useMemo(() => {
-    const { clients, leads, quotations, invoices, accounts, invoiceStats, taskCounts, projects } = raw;
-    const periodStart = startOfPeriod(period);
-    const months = buildMonthBuckets(period);
+  const clientRows = useMemo(
+    () =>
+      (summary?.topClients ?? []).map((row) => ({
+        name: row.name || 'Unknown',
+        billed: Number(row.billed) || 0,
+      })),
+    [summary],
+  );
 
-    const inPeriod = (d?: string | Date | null) => {
-      if (!d) return false;
-      const dt = new Date(d);
-      return dt >= periodStart;
-    };
+  const agingRows = useMemo(
+    () =>
+      (summary?.receivablesAging ?? []).map((row) => ({
+        bucket: AGING_LABELS[row.bucket] ?? row.bucket,
+        amount: Number(row.amount) || 0,
+        count: Number(row.count) || 0,
+      })),
+    [summary],
+  );
+  const agingTotal = agingRows.reduce((sum, row) => sum + row.amount, 0);
 
-    const periodInvoices = invoices.filter((inv: any) => inPeriod(inv.invoiceDate || inv.issueDate || inv.createdAt));
-    const paid = invoices.filter((inv: any) => inv.status === 'paid' || Number(inv.paidAmount) > 0);
-    const paidInPeriod = paid.filter((inv: any) => {
-      if (Array.isArray(inv.payments) && inv.payments.length > 0) {
-        return inv.payments.some((p: any) => inPeriod(p.paymentDate || p.createdAt));
-      }
-      return inPeriod(inv.paidAt || inv.invoiceDate || inv.createdAt);
-    });
+  if (isPending) return <DashboardSkeleton />;
 
-    const totalRevenue = paid.reduce((s: number, inv: any) => s + (Number(inv.total) || 0), 0);
-    const periodRevenue = paidInPeriod.reduce((s: number, inv: any) => s + (Number(inv.total) || 0), 0);
-    const outstanding = invoices
-      .filter((inv: any) => ['sent', 'overdue', 'partial'].includes(inv.status))
-      .reduce((s: number, inv: any) => s + Math.max(0, (Number(inv.total) || 0) - (Number(inv.paidAmount) || 0)), 0);
-
-    const billedTotal = invoices
-      .filter((inv: any) => inv.status !== 'cancelled' && inv.status !== 'draft')
-      .reduce((s: number, inv: any) => s + (Number(inv.total) || 0), 0);
-    const collectedTotal = invoices.reduce((s: number, inv: any) => s + (Number(inv.paidAmount) || 0), 0);
-    const collectionRate = billedTotal > 0 ? (collectedTotal / billedTotal) * 100 : 0;
-
-    const overdueInvoices = invoices.filter((inv: any) => {
-      if (['paid', 'cancelled', 'draft'].includes(inv.status)) return false;
-      if (inv.status === 'overdue') return true;
-      return inv.dueDate && new Date(inv.dueDate) < new Date();
-    });
-    const overdueAmount = overdueInvoices.reduce(
-      (s: number, inv: any) => s + Math.max(0, (Number(inv.total) || 0) - (Number(inv.paidAmount) || 0)),
-      0
+  if (isError || !summary) {
+    return (
+      <div className="ent-card p-10 flex flex-col items-center justify-center text-center gap-3">
+        <div className="w-14 h-14 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center">
+          <AlertTriangle size={24} />
+        </div>
+        <h2 className="text-sm font-black text-slate-900 uppercase tracking-widest">Dashboard summary unavailable</h2>
+        <p className="text-xs font-medium text-slate-500 max-w-md">
+          The aggregate summary could not be loaded. Retry the request — no cached placeholder numbers are shown.
+        </p>
+        <button
+          onClick={() => refetch()}
+          className="mt-2 inline-flex items-center gap-2 bg-primary-600 text-white px-4 py-2 rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-primary-700 transition-colors"
+        >
+          <RefreshCw size={12} className={isFetching ? 'animate-spin' : ''} /> Retry
+        </button>
+      </div>
     );
+  }
 
-    const receivables = Number(accounts.find((a: any) => a.code === '1200')?.balance || 0);
-    const gstLiability = accounts
-      .filter((a: any) => String(a.code || '').startsWith('220'))
-      .reduce((s: number, a: any) => s + Number(a.balance || 0), 0);
-    const income = accounts.filter((a: any) => a.type === 'income').reduce((s: number, a: any) => s + Number(a.balance || 0), 0);
-    const expenses = accounts.filter((a: any) => a.type === 'expense').reduce((s: number, a: any) => s + Number(a.balance || 0), 0);
-    const netIncome = income - expenses;
-
-    // Prior period for deltas
-    const spanMs = Date.now() - periodStart.getTime();
-    const priorStart = new Date(periodStart.getTime() - spanMs);
-    const priorPaid = paid.filter((inv: any) => {
-      const d = new Date(inv.paidAt || inv.updatedAt || inv.issueDate);
-      return d >= priorStart && d < periodStart;
-    });
-    const priorRevenue = priorPaid.reduce((s: number, inv: any) => s + (Number(inv.total) || 0), 0);
-    const revenueDelta = priorRevenue > 0 ? ((periodRevenue - priorRevenue) / priorRevenue) * 100 : null;
-
-    // Monthly revenue + collections
-    const revenueTrend = months.map((key) => {
-      const billed = invoices
-        .filter((inv: any) => {
-          const invD = inv.invoiceDate || inv.issueDate || inv.createdAt;
-          return invD && monthKey(new Date(invD)) === key && inv.status !== 'cancelled';
-        })
-        .reduce((s: number, inv: any) => s + (Number(inv.total) || 0), 0);
-
-      let collected = 0;
-      invoices.forEach((inv: any) => {
-        if (inv.status === 'cancelled') return;
-        if (Array.isArray(inv.payments) && inv.payments.length > 0) {
-          inv.payments.forEach((p: any) => {
-            const pDate = p.paymentDate || p.createdAt;
-            if (pDate && monthKey(new Date(pDate)) === key) {
-              collected += Number(p.amount) || 0;
-            }
-          });
-        } else if (Number(inv.paidAmount) > 0 || inv.status === 'paid') {
-          const d = inv.paidAt || inv.invoiceDate || inv.createdAt;
-          if (d && monthKey(new Date(d)) === key) {
-            collected += Number(inv.paidAmount) || Number(inv.total) || 0;
-          }
-        }
-      });
-
-      return { month: monthLabel(key), key, billed: Math.round(billed), collected: Math.round(collected) };
-    });
-
-    // Invoice status mix
-    const statusMap: Record<string, { name: string; value: number; count: number }> = {};
-    invoices.forEach((inv: any) => {
-      const st = inv.status || 'unknown';
-      if (!statusMap[st]) statusMap[st] = { name: st, value: 0, count: 0 };
-      statusMap[st].value += Number(inv.total) || 0;
-      statusMap[st].count += 1;
-    });
-    const invoiceStatus = Object.values(statusMap).sort((a, b) => b.value - a.value);
-
-    // Lead pipeline
-    const leadMap: Record<string, number> = {};
-    leads.forEach((l: any) => {
-      const st = (l.status || 'new').toLowerCase();
-      leadMap[st] = (leadMap[st] || 0) + 1;
-    });
-    const leadPipeline = Object.entries(leadMap)
-      .map(([name, count]) => ({ name, count, value: leads.filter((l: any) => (l.status || '').toLowerCase() === name).reduce((s: number, l: any) => s + (Number(l.value) || 0), 0) }))
-      .sort((a, b) => b.count - a.count);
-
-    const pipelineValue = leads.reduce((s: number, l: any) => s + (Number(l.value) || 0), 0);
-
-    // Top clients
-    const clientBill: Record<string, { name: string; billed: number; paid: number }> = {};
-    invoices.forEach((inv: any) => {
-      if (inv.status === 'cancelled' || inv.status === 'draft') return;
-      const id = inv.clientId || inv.client?.id || 'unknown';
-      const name = inv.client?.name || 'Unknown Client';
-      if (!clientBill[id]) clientBill[id] = { name, billed: 0, paid: 0 };
-      clientBill[id].billed += Number(inv.total) || 0;
-      clientBill[id].paid += Number(inv.paidAmount) || (inv.status === 'paid' ? Number(inv.total) || 0 : 0);
-    });
-    const topClients = Object.values(clientBill)
-      .sort((a, b) => b.billed - a.billed)
-      .slice(0, 6);
-
-    // Aging buckets
-    const now = new Date();
-    const aging = [
-      { name: 'Current', amount: 0 },
-      { name: '1–30d', amount: 0 },
-      { name: '31–60d', amount: 0 },
-      { name: '61–90d', amount: 0 },
-      { name: '90d+', amount: 0 },
-    ];
-    invoices.forEach((inv: any) => {
-      if (['paid', 'cancelled', 'draft'].includes(inv.status)) return;
-      const due = inv.dueDate ? new Date(inv.dueDate) : null;
-      const bal = Math.max(0, (Number(inv.total) || 0) - (Number(inv.paidAmount) || 0));
-      if (!due || due >= now) {
-        aging[0].amount += bal;
-        return;
-      }
-      const days = Math.floor((now.getTime() - due.getTime()) / 86400000);
-      if (days <= 30) aging[1].amount += bal;
-      else if (days <= 60) aging[2].amount += bal;
-      else if (days <= 90) aging[3].amount += bal;
-      else aging[4].amount += bal;
-    });
-    aging.forEach((a) => { a.amount = Math.round(a.amount); });
-
-    const taskTotal = Object.values(taskCounts).reduce((s, n) => s + (Number(n) || 0), 0);
-    const activeProjects = projects.filter((p: any) => p.status === 'active' || !p.status).length;
-
-    return {
-      clients: clients.length,
-      leads: leads.length,
-      quotations: quotations.length,
-      invoices: invoices.length,
-      totalRevenue,
-      periodRevenue,
-      revenueDelta,
-      outstanding,
-      collectionRate,
-      overdueCount: overdueInvoices.length || invoiceStats?.overdueCount || 0,
-      overdueAmount,
-      receivables,
-      gstLiability,
-      netIncome,
-      pipelineValue,
-      revenueTrend,
-      invoiceStatus,
-      leadPipeline,
-      topClients,
-      aging,
-      taskTotal,
-      taskCounts,
-      activeProjects,
-      periodInvoiceCount: periodInvoices.length,
-    };
-  }, [raw, period]);
-
-  if (loading) return <DashboardSkeleton />;
+  const pendingInvoices = Number(summary.invoices?.pendingCount) || 0;
+  const totalDue = Number(summary.invoices?.totalDue) || 0;
+  const openTasks = Number(summary.tasks?.open) || 0;
+  // Backend `tasks` has no `total` field — derive the bucket total from byStatus.
+  const totalTasks = Object.values(summary.tasks?.byStatus ?? {}).reduce(
+    (sum, count) => sum + (Number(count) || 0),
+    0,
+  );
+  const totalProjects = Number(summary.projects?.total) || 0;
+  const receivables = Number(summary.financialPulse?.receivables) || 0;
+  const netIncome = Number(summary.financialPulse?.netIncome) || 0;
+  const gstPayable = Number(summary.financialPulse?.gstPayable) || 0;
 
   return (
     <div className="animate-fade-in pb-20 space-y-8">
@@ -412,33 +289,48 @@ export default function AdminEnterpriseDashboard() {
           <h1 className="text-2xl font-black text-slate-900 tracking-tight">Executive Command Center</h1>
           <p className="mt-1 text-slate-500 font-medium text-sm flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            Cross-module intelligence · finance, CRM & delivery
+            Cross-module intelligence · finance, CRM &amp; delivery
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className={`flex bg-white border border-slate-200 rounded-lg p-0.5 shadow-sm${isGlass ? ' glass-panel' : ''}`}>
-            {([
-              ['6m', '6 Months'],
-              ['12m', '12 Months'],
-              ['ytd', 'YTD'],
-            ] as [Period, string][]).map(([id, label]) => (
+          <div
+            role="group"
+            aria-label="Reporting period"
+            className={`flex items-center gap-1 bg-white border border-slate-200 rounded-lg p-0.5 shadow-sm${isGlass ? ' glass-button' : ''}`}
+          >
+            {PERIOD_OPTIONS.map((opt) => (
               <button
-                key={id}
-                onClick={() => setPeriod(id)}
+                key={opt.value}
+                type="button"
+                onClick={() => setPeriod(opt.value)}
+                aria-pressed={period === opt.value}
                 className={`px-3 py-1.5 rounded-md text-[10px] font-black uppercase tracking-widest transition-colors ${
-                  period === id ? 'bg-primary-600 text-white' : 'text-slate-500 hover:text-slate-800'
+                  period === opt.value
+                    ? 'bg-primary-600 text-white'
+                    : isGlass
+                      ? 'text-[color:var(--glass-text-muted)] hover:text-[color:var(--glass-text)]'
+                      : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
-                {label}
+                {opt.label}
               </button>
             ))}
           </div>
+          {isFetching && (
+            <span
+              role="status"
+              className={`text-[10px] font-black uppercase tracking-widest ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-slate-400'}`}
+            >
+              Updating…
+            </span>
+          )}
           <button
-            onClick={loadDashboardData}
+            onClick={() => refetch()}
             className={`bg-white border border-slate-200 p-2.5 rounded-lg hover:bg-slate-50 transition-colors shadow-sm${isGlass ? ' glass-button' : ''}`}
             title="Refresh"
+            aria-label="Refresh dashboard summary"
           >
-            <RefreshCw size={14} className={isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-slate-400'} />
+            <RefreshCw size={14} className={`${isFetching ? 'animate-spin ' : ''}${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-slate-400'}`} />
           </button>
           <Link
             href="/accounting/reports/profit-loss"
@@ -450,221 +342,185 @@ export default function AdminEnterpriseDashboard() {
         </div>
       </div>
 
-      {/* KPI strip */}
+      {/* KPI strip — every number comes straight from GET /dashboard/summary */}
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
-        <KpiCard label="Period Revenue" value={formatCurrency(analytics.periodRevenue)} icon={DollarSign} tone="primary" delta={analytics.revenueDelta} hint="Collected in range" />
-        <KpiCard label="Collection Rate" value={`${analytics.collectionRate.toFixed(1)}%`} icon={Target} tone="emerald" hint="Paid / billed" />
-        <KpiCard label="Outstanding AR" value={formatCurrency(analytics.outstanding)} icon={Wallet} tone="amber" hint="Open invoices" />
-        <KpiCard label="Overdue Exposure" value={formatCurrency(analytics.overdueAmount)} icon={AlertTriangle} tone="rose" hint={`${analytics.overdueCount} invoices`} />
-        <KpiCard label="Net Income" value={formatCurrency(analytics.netIncome)} icon={TrendingUp} tone={analytics.netIncome >= 0 ? 'emerald' : 'rose'} hint="Ledger P&L" />
-        <KpiCard label="CRM Pipeline" value={formatCurrency(analytics.pipelineValue)} icon={Briefcase} tone="sky" hint={`${analytics.leads} ${analytics.leads === 1 ? 'lead' : 'leads'}`} />
+        <KpiCard
+          label="Outstanding AR"
+          value={formatCurrency(totalDue)}
+          icon={Wallet}
+          tone="amber"
+          hint={`${pendingInvoices} ${pendingInvoices === 1 ? 'invoice' : 'invoices'} pending`}
+        />
+        <KpiCard
+          label="Pending Invoices"
+          value={String(pendingInvoices)}
+          icon={FileText}
+          tone="primary"
+          hint="Awaiting clearance"
+        />
+        <KpiCard
+          label="Open Leads"
+          value={String(Number(summary.leadsOpen) || 0)}
+          icon={TrendingUp}
+          tone="sky"
+          hint="CRM pipeline"
+        />
+        <KpiCard
+          label="Active Clients"
+          value={String(Number(summary.clients) || 0)}
+          icon={Users}
+          tone="emerald"
+          hint="Customer registry"
+        />
+        <KpiCard
+          label="Active Employees"
+          value={String(Number(summary.employeesActive) || 0)}
+          icon={Briefcase}
+          tone="sky"
+          hint="On rolls"
+        />
+        <KpiCard
+          label="Open Tasks"
+          value={String(openTasks)}
+          icon={Target}
+          tone="rose"
+          hint={`${totalTasks} ${totalTasks === 1 ? 'task' : 'tasks'} by status`}
+        />
       </div>
 
-      {/* Primary charts */}
+      {/* Financial Pulse — ledger balances from summary.financialPulse */}
+      <section aria-labelledby="financial-pulse-heading" className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 id="financial-pulse-heading" className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+            Financial Pulse
+          </h2>
+          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Ledger balances</span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <KpiCard
+            label="Receivables"
+            value={formatCurrency(receivables)}
+            icon={Wallet}
+            tone="primary"
+            hint="Debtor ledger balance"
+          />
+          <KpiCard
+            label="Net Income"
+            value={formatCurrency(netIncome)}
+            icon={TrendingUp}
+            tone={netIncome >= 0 ? 'emerald' : 'rose'}
+            hint="Income minus expenses"
+          />
+          <KpiCard
+            label="GST Payable"
+            value={formatCurrency(gstPayable)}
+            icon={ShieldCheck}
+            tone="amber"
+            hint="Output GST minus input GST"
+          />
+        </div>
+      </section>
+
+      {/* Revenue vs Collections + Lead Pipeline */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-        <div className="xl:col-span-2 ent-card p-5 hover:shadow-md transition-shadow">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="text-xs font-black uppercase tracking-widest text-slate-900 flex items-center gap-2">
-                <BarChart3 size={14} className="text-primary-600" />
-                Revenue vs Collections
-              </h2>
-              <p className="text-[10px] text-slate-400 font-bold mt-0.5">Billed volume against cash collected by month</p>
-            </div>
-          </div>
-          <div className="h-72 w-full">
-            {analytics.revenueTrend.every((r) => r.billed === 0 && r.collected === 0) ? (
-              <div className="h-full flex items-center justify-center text-xs font-bold text-slate-400 uppercase tracking-widest">
-                No billing activity in this period
-              </div>
-            ) : (
-            <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={analytics.revenueTrend} margin={{ top: 12, right: 12, left: -10, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="billedFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#0284c7" stopOpacity={0.2} />
-                    <stop offset="100%" stopColor="#0284c7" stopOpacity={0.0} />
-                  </linearGradient>
-                  <linearGradient id="collectedBarFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#10b981" stopOpacity={0.95} />
-                    <stop offset="100%" stopColor="#047857" stopOpacity={0.9} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                <XAxis dataKey="month" tick={{ fontSize: 10, fontWeight: 700, fill: '#64748b' }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 10, fontWeight: 700, fill: '#64748b' }} axisLine={false} tickLine={false} width={48} />
-                <Tooltip
-                  contentStyle={tooltipStyle}
-                  labelStyle={{ color: '#94a3b8', marginBottom: 4 }}
-                  formatter={(value: any, name: any) => [formatCurrency(Number(value) || 0), name === 'billed' ? 'Billed' : 'Collected']}
-                />
-                <Legend wrapperStyle={{ fontSize: 10, fontWeight: 800, textTransform: 'uppercase', paddingTop: 8 }} />
-                <Area type="monotone" dataKey="billed" name="billed" stroke="#0284c7" fill="url(#billedFill)" strokeWidth={2.5} />
-                <Bar dataKey="collected" name="collected" fill="url(#collectedBarFill)" radius={[6, 6, 0, 0]} maxBarSize={22} />
-              </ComposedChart>
-            </ResponsiveContainer>
-            )}
-          </div>
-        </div>
-
-        <div className="ent-card p-5">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="text-xs font-black uppercase tracking-widest text-slate-900 flex items-center gap-2">
-                <PieIcon size={14} className="text-emerald-600" />
-                Invoice Mix
-              </h2>
-              <p className="text-[10px] text-slate-400 font-bold mt-0.5">Value by status</p>
-            </div>
-          </div>
-          <div className="h-52 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={analytics.invoiceStatus}
-                  dataKey="value"
-                  nameKey="name"
-                  innerRadius={52}
-                  outerRadius={78}
-                  paddingAngle={3}
-                  strokeWidth={0}
-                >
-                  {analytics.invoiceStatus.map((entry) => (
-                    <Cell key={entry.name} fill={STATUS_COLORS[entry.name] || CHART.slate} />
-                  ))}
-                </Pie>
-                <Tooltip
-                  contentStyle={tooltipStyle}
-                  formatter={(value: any, _n: any, props: any) => [
-                    `${formatCurrency(Number(value) || 0)} · ${props?.payload?.count || 0} inv`,
-                    String(props?.payload?.name || '').toUpperCase(),
-                  ]}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="space-y-2 mt-2 max-h-28 overflow-y-auto custom-scrollbar">
-            {analytics.invoiceStatus.slice(0, 6).map((s) => (
-              <div key={s.name} className="flex items-center justify-between text-[10px] font-bold">
-                <span className="flex items-center gap-2 uppercase tracking-wide text-slate-600">
-                  <span className="w-2 h-2 rounded-full" aria-hidden="true" style={{ background: STATUS_COLORS[s.name] || CHART.slate }} />
-                  {s.name}
-                </span>
-                <span className="text-slate-900 font-black">{formatCurrency(s.value)}</span>
-              </div>
-            ))}
-          </div>
-        </div>
+        <ChartCard
+          title="Revenue vs Collections"
+          subtitle="Billed volume against cash collected by month"
+          icon={BarChart3}
+          iconClass="text-primary-600"
+          empty={revenueIsEmpty}
+          emptyLabel="No billing activity in this period"
+          heightClass="h-64"
+          className="xl:col-span-2"
+        >
+          <RevenueCollectionsChart data={revenueRows} formatValue={formatCurrency} />
+        </ChartCard>
+        <ChartCard
+          title="Lead Pipeline"
+          subtitle="Stage distribution across CRM"
+          icon={TrendingUp}
+          iconClass="text-sky-600"
+          badge={leadTotal > 0 ? `${leadTotal} total` : undefined}
+          empty={leadRows.length === 0}
+          emptyLabel="No leads in pipeline"
+          heightClass="h-64"
+        >
+          <LeadPipelineChart data={leadRows} colors={STATUS_COLORS} />
+        </ChartCard>
       </div>
 
-      {/* Secondary analytics */}
+      {/* Top Clients + Receivables Aging */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <ChartCard
+          title="Top Clients by Billing"
+          subtitle="Highest invoiced accounts"
+          icon={Users}
+          iconClass="text-primary-600"
+          empty={clientRows.length === 0}
+          emptyLabel="No billed invoices yet"
+        >
+          <TopClientsChart data={clientRows} formatValue={formatCurrency} />
+        </ChartCard>
+        <ChartCard
+          title="Receivables Aging"
+          subtitle="Outstanding balances by overdue bucket"
+          icon={Activity}
+          iconClass="text-amber-600"
+          badge={agingTotal > 0 ? formatCurrency(agingTotal) : undefined}
+          empty={agingTotal <= 0}
+          emptyLabel="No open receivables"
+        >
+          <ReceivablesAgingChart data={agingRows} formatValue={formatCurrency} />
+        </ChartCard>
+      </div>
+
+      {/* Status distribution charts */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="ent-card p-5">
-          <h2 className="text-xs font-black uppercase tracking-widest text-slate-900 mb-1 flex items-center gap-2">
-            <TrendingUp size={14} className="text-sky-600" />
-            Lead Pipeline
-          </h2>
-          <p className="text-[10px] text-slate-400 font-bold mb-4">Stage distribution across CRM</p>
-          <div className="h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={analytics.leadPipeline} layout="vertical" margin={{ left: 8, right: 8 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={false} />
-                <XAxis type="number" tick={{ fontSize: 10, fill: '#94a3b8', fontWeight: 700 }} axisLine={false} tickLine={false} />
-                <YAxis type="category" dataKey="name" width={78} tick={{ fontSize: 10, fill: '#64748b', fontWeight: 800 }} axisLine={false} tickLine={false} />
-                <Tooltip
-                  contentStyle={tooltipStyle}
-                  formatter={(value: any, _n: any, props: any) => [
-                    `${value} leads · ${formatCurrency(props?.payload?.value || 0)}`,
-                    'Pipeline',
-                  ]}
-                />
-                <Bar dataKey="count" radius={[0, 4, 4, 0]} maxBarSize={18}>
-                  {analytics.leadPipeline.map((entry) => (
-                    <Cell key={entry.name} fill={STATUS_COLORS[entry.name] || CHART.primarySoft} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        <div className="ent-card p-5">
-          <h2 className="text-xs font-black uppercase tracking-widest text-slate-900 mb-1 flex items-center gap-2">
-            <Users size={14} className="text-primary-600" />
-            Top Clients by Billing
-          </h2>
-          <p className="text-[10px] text-slate-400 font-bold mb-4">Highest invoiced accounts</p>
-          <div className="h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={analytics.topClients} margin={{ top: 4, right: 4, left: 0, bottom: 24 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                <XAxis dataKey="name" tick={{ fontSize: 9, fill: '#94a3b8', fontWeight: 700 }} axisLine={false} tickLine={false} interval={0} angle={-20} textAnchor="end" height={40} />
-                <YAxis tick={{ fontSize: 10, fill: '#94a3b8', fontWeight: 700 }} axisLine={false} tickLine={false} width={44} />
-                <Tooltip contentStyle={tooltipStyle} formatter={(value: any) => [formatCurrency(Number(value) || 0), 'Billed']} />
-                <Bar dataKey="billed" fill={CHART.primary} radius={[4, 4, 0, 0]} maxBarSize={32} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        <div className="ent-card p-5">
-          <h2 className="text-xs font-black uppercase tracking-widest text-slate-900 mb-1 flex items-center gap-2">
-            <Activity size={14} className="text-amber-600" />
-            Receivables Aging
-          </h2>
-          <p className="text-[10px] text-slate-400 font-bold mb-4">Open balances by overdue bucket</p>
-          <div className="h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={analytics.aging} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="agingFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={CHART.amber} stopOpacity={0.35} />
-                    <stop offset="100%" stopColor={CHART.amber} stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                <XAxis dataKey="name" tick={{ fontSize: 10, fill: '#94a3b8', fontWeight: 700 }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 10, fill: '#94a3b8', fontWeight: 700 }} axisLine={false} tickLine={false} width={44} />
-                <Tooltip contentStyle={tooltipStyle} formatter={(value: any) => [formatCurrency(Number(value) || 0), 'Balance']} />
-                <Area type="monotone" dataKey="amount" stroke={CHART.amber} fill="url(#agingFill)" strokeWidth={2.5} />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
+        <ChartCard
+          title="Invoice Status Mix"
+          subtitle="Invoice count by status"
+          icon={FileText}
+          iconClass="text-emerald-600"
+          badge={invoiceRows.length > 0 ? `${invoiceRows.reduce((sum, row) => sum + row.count, 0)} total` : undefined}
+          empty={invoiceRows.length === 0}
+          emptyLabel="No invoice status breakdown"
+        >
+          <StatusCountChart data={invoiceRows} colors={STATUS_COLORS} />
+        </ChartCard>
+        <ChartCard
+          title="Project Portfolio"
+          subtitle="Projects by status"
+          icon={BarChart3}
+          iconClass="text-primary-600"
+          badge={projectRows.length > 0 ? `${totalProjects} total` : undefined}
+          empty={projectRows.length === 0}
+          emptyLabel="No projects yet"
+        >
+          <StatusCountChart data={projectRows} colors={STATUS_COLORS} />
+        </ChartCard>
+        <ChartCard
+          title="Task Workload"
+          subtitle="Open tasks by status"
+          icon={Activity}
+          iconClass="text-amber-600"
+          badge={taskRows.length > 0 ? `${totalTasks} by status` : undefined}
+          empty={taskRows.length === 0}
+          emptyLabel="No tasks yet"
+        >
+          <StatusCountChart data={taskRows} colors={STATUS_COLORS} />
+        </ChartCard>
       </div>
 
-      {/* Ops + compliance + actions */}
+      {/* Ops + actions */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-        <div className="xl:col-span-4 ent-card p-5">
-          <h2 className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-4">Financial Pulse</h2>
-          <div className="space-y-3">
+        <div className="xl:col-span-8 ent-card p-5">
+          <h2 className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-4">Delivery &amp; Ops</h2>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
             {[
-              { label: 'Ledger Receivables', value: formatCurrency(analytics.receivables), icon: Wallet, tone: 'text-emerald-600 bg-emerald-50' },
-              { label: 'GST Liability', value: formatCurrency(analytics.gstLiability), icon: ShieldCheck, tone: 'text-rose-600 bg-rose-50' },
-              { label: 'Lifetime Revenue', value: formatCurrency(analytics.totalRevenue), icon: DollarSign, tone: 'text-primary-600 bg-primary-50' },
-              { label: 'Period Invoices', value: String(analytics.periodInvoiceCount), icon: FileText, tone: 'text-sky-600 bg-sky-50' },
-            ].map((row) => (
-              <div key={row.label} className="flex items-center justify-between p-3 rounded-lg bg-slate-50/80 border border-slate-100">
-                <div className="flex items-center gap-3">
-                  <div className={`p-2 rounded-md ${row.tone}`}>
-                    <row.icon size={14} />
-                  </div>
-                  <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">{row.label}</span>
-                </div>
-                <span className="text-sm font-black text-slate-900">{row.value}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="xl:col-span-4 ent-card p-5">
-          <h2 className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-4">Delivery & Ops</h2>
-          <div className="grid grid-cols-2 gap-3 mb-4">
-            {[
-              { label: 'Customers', value: analytics.clients, href: '/clients' },
-              { label: 'Active Projects', value: analytics.activeProjects, href: '/projects' },
-              { label: 'Open Tasks', value: analytics.taskTotal, href: '/tasks' },
-              { label: 'Proposals', value: analytics.quotations, href: '/quotations' },
+              { label: 'Customers', value: Number(summary.clients) || 0, href: '/clients' },
+              { label: 'Projects', value: totalProjects, href: '/projects' },
+              { label: 'Open Tasks', value: openTasks, href: '/tasks' },
+              { label: 'Pending Invoices', value: pendingInvoices, href: '/invoices' },
             ].map((m) => (
               <Link key={m.label} href={m.href} className="p-3 rounded-lg border border-slate-100 hover:border-primary-200 hover:bg-primary-50/30 transition-colors">
                 <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">{m.label}</p>
@@ -672,13 +528,15 @@ export default function AdminEnterpriseDashboard() {
               </Link>
             ))}
           </div>
-          <div className="flex flex-wrap gap-2">
-            {Object.entries(analytics.taskCounts).slice(0, 4).map(([status, count]) => (
-              <span key={status} className="px-2 py-1 rounded-md bg-slate-100 text-[9px] font-black uppercase tracking-wider text-slate-600">
-                {status}: {count as number}
-              </span>
-            ))}
-          </div>
+          {taskRows.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {taskRows.slice(0, 6).map((row) => (
+                <span key={row.name} className="px-2 py-1 rounded-md bg-slate-100 text-[9px] font-black uppercase tracking-wider text-slate-600">
+                  {row.name}: {row.count}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className={`xl:col-span-4 ent-card p-5 ${isGlass ? 'glass-panel' : 'bg-slate-900 text-white'} relative overflow-hidden`}>
@@ -689,7 +547,7 @@ export default function AdminEnterpriseDashboard() {
               { title: 'Onboard Client', href: '/clients/create', icon: Users },
               { title: 'Capture Lead', href: '/leads/create', icon: TrendingUp },
               { title: 'Draft Proposal', href: '/quotations/create', icon: FileText },
-              { title: 'Generate Invoice', href: '/invoices/create', icon: DollarSign },
+              { title: 'Generate Invoice', href: '/invoices/create', icon: Wallet },
               { title: 'P&L Report', href: '/accounting/reports/profit-loss', icon: BarChart3 },
             ].map((a) => (
               <Link

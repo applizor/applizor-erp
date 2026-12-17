@@ -7,6 +7,7 @@ import { Users, FileText, Calendar, Clock, RotateCw, XCircle } from 'lucide-reac
 import { useToast } from '@/hooks/useToast';
 import { useConfirm } from '@/context/ConfirmationContext';
 import ScheduleInterviewModal from '@/components/recruitment/ScheduleInterviewModal';
+import { formatDateTime } from '@/lib/format';
 
 interface Interview {
     id: string;
@@ -100,7 +101,7 @@ export default function InterviewsPage() {
                                             <div className="flex items-center gap-2 text-[10px] font-bold text-slate-500 uppercase tracking-tighter">
                                                 <span>Round {interview.round}: {interview.type}</span>
                                                 <span className="w-1 h-1 rounded-full bg-slate-200" />
-                                                <span className="text-primary-600">{new Date(interview.scheduledAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+                                                <span className="text-primary-600">{formatDateTime(interview.scheduledAt, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
                                             </div>
                                             <div className="text-[9px] font-black text-slate-400 mt-1 uppercase tracking-widest flex items-center gap-1.5">
                                                 <span className="w-2 h-2 rounded bg-slate-100 border border-slate-200" />

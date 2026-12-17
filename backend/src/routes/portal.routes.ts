@@ -71,6 +71,11 @@ router.post('/tasks/:id/documents', authenticateClient, upload.array('files'), p
 router.put('/tasks/:id/status', authenticateClient, portalTaskController.updatePortalTaskStatus);
 router.get('/tasks/:id/history', authenticateClient, portalTaskController.getPortalTaskHistory);
 
+// Checklists (P3 item 27): write sirf main client / canManageTasks member
+router.post('/tasks/:id/checklist', authenticateClient, portalTaskController.addPortalChecklistItem);
+router.put('/tasks/:id/checklist/:itemId', authenticateClient, portalTaskController.updatePortalChecklistItem);
+router.delete('/tasks/:id/checklist/:itemId', authenticateClient, portalTaskController.deletePortalChecklistItem);
+
 // Documents
 import { getDocuments, uploadDocument, deleteDocument } from '../controllers/portal.controller';
 

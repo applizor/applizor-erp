@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import prisma from '../prisma/client';
+import { hasModuleEnabled } from '../utils/module-flags';
 
 type LimitType = 'maxUsers' | 'maxStorageGb';
 
@@ -8,38 +9,11 @@ interface LimitResult {
   message?: string;
 }
 
-const MODULE_ALIASES: Record<string, string[]> = {
-  crm: ['crm', 'clients', 'leads'],
-  clients: ['clients', 'crm'],
-  hrms: ['hrms', 'employees', 'attendance', 'leaves'],
-  employees: ['employees', 'hrms'],
-  payroll: ['payroll'],
-  projects: ['projects', 'tasks'],
-  accounting: ['accounting'],
-  recruitment: ['recruitment'],
-  lms: ['lms'],
-  invoices: ['invoices', 'billing'],
-};
-
 async function getSubscription(companyId: string) {
   return prisma.tenantSubscription.findUnique({
     where: { companyId },
     include: { plan: true },
   });
-}
-
-function hasModuleEnabled(modules: unknown, moduleName: string): boolean {
-  const aliases = MODULE_ALIASES[moduleName] || [moduleName];
-  const keysToCheck = new Set([moduleName, ...aliases].map((k) => k.toLowerCase()));
-
-  if (Array.isArray(modules)) {
-    return modules.some((m) => keysToCheck.has(String(m).toLowerCase()));
-  }
-  if (modules && typeof modules === 'object') {
-    const map = modules as Record<string, boolean>;
-    return Array.from(keysToCheck).some((key) => !!map[key]);
-  }
-  return false;
 }
 
 /**

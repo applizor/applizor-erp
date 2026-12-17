@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Briefcase, MapPin, ArrowRight, User, Mail, Phone, FileText, CheckCircle2 } from 'lucide-react';
 import { getBaseUrl, resolveUrl } from '@/lib/utils/url';
 import axios from 'axios';
@@ -19,6 +19,11 @@ interface Job {
     createdAt: string;
 }
 
+interface CaptchaChallenge {
+    question: string;
+    token: string;
+}
+
 export default function CareerPage({ params }: { params: { companyId: string } }) {
     const [data, setData] = useState<{ company: string, logo?: string, jobs: Job[] } | null>(null);
     const [loading, setLoading] = useState(true);
@@ -26,6 +31,10 @@ export default function CareerPage({ params }: { params: { companyId: string } }
     const [isApplying, setIsApplying] = useState(false);
     const [formSubmitting, setFormSubmitting] = useState(false);
     const [submitted, setSubmitted] = useState(false);
+    const [captcha, setCaptcha] = useState<CaptchaChallenge | null>(null);
+    const [captchaLoading, setCaptchaLoading] = useState(false);
+    const [captchaFetchError, setCaptchaFetchError] = useState<string | null>(null);
+    const [captchaSubmitError, setCaptchaSubmitError] = useState<string | null>(null);
 
     const toast = useToast();
 
@@ -43,10 +52,37 @@ export default function CareerPage({ params }: { params: { companyId: string } }
         loadJobs();
     }, [params.companyId]);
 
+    const loadCaptcha = useCallback(async () => {
+        setCaptchaLoading(true);
+        setCaptchaFetchError(null);
+        setCaptcha(null);
+        try {
+            const res = await axios.get<CaptchaChallenge>(`${getBaseUrl()}/api/recruitment/public/captcha`);
+            setCaptcha(res.data);
+        } catch (error) {
+            console.error('Failed to load captcha:', error);
+            setCaptchaFetchError('Could not load the verification challenge.');
+        } finally {
+            setCaptchaLoading(false);
+        }
+    }, []);
+
+    // Challenge form khulte hi fetch karo (backend hard-requires).
+    useEffect(() => {
+        if (isApplying && !submitted) {
+            loadCaptcha();
+        }
+    }, [isApplying, submitted, loadCaptcha]);
+
     const handleApply = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
-        setFormSubmitting(true);
         const formData = new FormData(e.currentTarget);
+        if (!captcha) {
+            setCaptchaSubmitError('Verification challenge is not ready. Please retry it.');
+            return;
+        }
+        setFormSubmitting(true);
+        setCaptchaSubmitError(null);
 
         try {
             await axios.post(`${getBaseUrl()}/api/recruitment/public/candidates`, {
@@ -57,13 +93,25 @@ export default function CareerPage({ params }: { params: { companyId: string } }
                 email: formData.get('email'),
                 phone: formData.get('phone'),
                 notes: formData.get('notes'),
-                status: 'applied'
+                status: 'applied',
+                // Honeypot: real users ise khali chhodte hain.
+                website: formData.get('website') ?? '',
+                // Backend contract: signed challenge token + numeric answer.
+                captchaChallenge: captcha.token,
+                captchaAnswer: Number(formData.get('captchaAnswer')),
             });
 
             setSubmitted(true);
             toast.success('Application submitted successfully!');
         } catch (error: any) {
-            toast.error(error.response?.data?.error || 'Failed to submit application');
+            const message = error.response?.data?.error || 'Failed to submit application';
+            toast.error(message);
+            if (error.response?.status === 400) {
+                if (/captcha/i.test(message)) {
+                    setCaptchaSubmitError('Verification failed. Solve the new challenge below.');
+                }
+                loadCaptcha();
+            }
         } finally {
             setFormSubmitting(false);
         }
@@ -287,12 +335,62 @@ export default function CareerPage({ params }: { params: { companyId: string } }
                                                 </div>
                                             </div>
 
+                                            {/* Bot protection: captcha challenge + hidden honeypot */}
+                                            <div className="space-y-1.5">
+                                                {captchaLoading ? (
+                                                    <div className="flex items-center gap-2 h-10 text-[10px] font-bold uppercase tracking-wider text-slate-400" role="status">
+                                                        <span className="animate-spin rounded-full h-3.5 w-3.5 border-b-2 border-primary-900" aria-hidden="true" />
+                                                        Loading challenge&hellip;
+                                                    </div>
+                                                ) : captchaFetchError ? (
+                                                    <div className="flex items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-3 py-2" role="alert">
+                                                        <p className="text-[10px] font-bold text-red-600 uppercase tracking-wider">{captchaFetchError}</p>
+                                                        <button
+                                                            type="button"
+                                                            onClick={loadCaptcha}
+                                                            className="text-[10px] font-black uppercase tracking-wider text-primary-900 underline underline-offset-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2"
+                                                        >
+                                                            Retry
+                                                        </button>
+                                                    </div>
+                                                ) : captcha ? (
+                                                    <>
+                                                        <Label htmlFor="captchaAnswer" className="text-[9px] font-black uppercase text-slate-400">Verification</Label>
+                                                        <p id="captcha-question" className="text-[11px] font-bold text-slate-600">
+                                                            Solve: <span className="font-black text-gray-900 tabular-nums">{captcha.question}</span>
+                                                        </p>
+                                                        <Input
+                                                            key={captcha.token}
+                                                            id="captchaAnswer"
+                                                            name="captchaAnswer"
+                                                            type="number"
+                                                            inputMode="numeric"
+                                                            required
+                                                            aria-invalid={captchaSubmitError ? true : undefined}
+                                                            aria-describedby={captchaSubmitError ? 'captcha-question captcha-submit-error' : 'captcha-question'}
+                                                            className="max-w-[180px] text-xs font-bold tabular-nums"
+                                                            placeholder="Your answer"
+                                                        />
+                                                        {captchaSubmitError && (
+                                                            <p id="captcha-submit-error" role="alert" className="text-[10px] font-bold text-red-600">
+                                                                {captchaSubmitError}
+                                                            </p>
+                                                        )}
+                                                    </>
+                                                ) : null}
+                                                {/* Honeypot: visually hidden, keyboard/autofill se bahar */}
+                                                <div aria-hidden="true" className="absolute -left-[9999px] top-auto h-px w-px overflow-hidden">
+                                                    <label htmlFor="website">Website</label>
+                                                    <input id="website" name="website" type="text" tabIndex={-1} autoComplete="off" />
+                                                </div>
+                                            </div>
+
                                             <div className="pt-4">
                                                 <Button
                                                     type="submit"
                                                     variant="primary"
                                                     className="w-full h-12 text-[11px] font-black uppercase tracking-widest"
-                                                    disabled={formSubmitting}
+                                                    disabled={formSubmitting || captchaLoading || !captcha}
                                                 >
                                                     {formSubmitting ? "Processing..." : "Submit Application"}
                                                 </Button>

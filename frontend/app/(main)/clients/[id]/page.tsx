@@ -4,11 +4,11 @@ import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, Edit, Trash2, Mail, Phone, MapPin, Building2, FileText, Calendar, Check, X, AlertCircle, Download, UserPlus, Users } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import api from '@/lib/api';
 import { getBaseUrl, resolveUrl } from '@/lib/utils/url';
 import { clientsApi } from '@/lib/api/clients';
 import { quotationsApi } from '@/lib/api/quotations';
-import { invoicesApi } from '@/lib/api/invoices';
 import { useToast } from '@/hooks/useToast';
 import { useConfirm } from '@/hooks/useConfirm';
 import { usePermission } from '@/hooks/usePermission';
@@ -25,6 +25,7 @@ import {
     type ClientTeamMember,
     type ClientTeamMemberStatus,
 } from '@/lib/api/portal-team';
+import { formatDate } from '@/lib/format';
 
 // Used getBaseUrl() directly instead of static API_URL
 const SERVER_URL = getBaseUrl();
@@ -39,12 +40,8 @@ export default function ClientDetailPage() {
     const [client, setClient] = useState<any>(null);
     const [documents, setDocuments] = useState<any[]>([]);
     const [activeTab, setActiveTab] = useState('overview'); // overview, documents, team
-    const [stats, setStats] = useState({
-        quotationsCount: 0,
-        invoicesCount: 0,
-        outstandingBalance: 0
-    });
     const [quotationsList, setQuotationsList] = useState<any[]>([]);
+    const [quotationsTotal, setQuotationsTotal] = useState(0);
     const [showQuotationsDialog, setShowQuotationsDialog] = useState(false);
     const [loading, setLoading] = useState(true);
     const [deleteDialog, setDeleteDialog] = useState(false);
@@ -63,6 +60,15 @@ export default function ClientDetailPage() {
     const [inviteEmail, setInviteEmail] = useState('');
     const [inviting, setInviting] = useState(false);
     const [busyTeamMemberId, setBusyTeamMemberId] = useState<string | null>(null);
+
+    const clientId = typeof params.id === 'string' ? params.id : '';
+
+    // Counts + outstanding balance come from the backend aggregate — no capped 1000-invoice fetch.
+    const { data: summary } = useQuery({
+        queryKey: ['client-summary', clientId],
+        queryFn: () => clientsApi.getSummary(clientId),
+        enabled: !!clientId,
+    });
 
     useEffect(() => {
         if (params.id) {
@@ -158,31 +164,16 @@ export default function ClientDetailPage() {
     const loadClient = async (id: string) => {
         try {
             setLoading(true);
-            const [clientRes, quotationsRes, invoicesRes] = await Promise.all([
+            const [clientRes, quotationsRes] = await Promise.all([
                 clientsApi.getById(id),
-                quotationsApi.getAll({ clientId: id, limit: 1000 }).catch(() => ({ quotations: [] })),
-                invoicesApi.getAll({ clientId: id, limit: 1000 }).catch(() => ({ invoices: [] }))
+                quotationsApi.getAll({ clientId: id, limit: 1000 }).catch(() => ({ quotations: [], pagination: null })),
             ]);
 
             setClient(clientRes.client || clientRes);
 
             const quotations = quotationsRes.quotations || [];
             setQuotationsList(quotations);
-            const invoices = invoicesRes.invoices || [];
-
-            const outstanding = invoices.reduce((sum: number, inv: any) => {
-                if (inv.status !== 'paid' && inv.status !== 'void' && inv.status !== 'cancelled') {
-                    return sum + (inv.total - (inv.paidAmount || 0));
-                }
-                return sum;
-            }, 0);
-
-            setStats({
-                quotationsCount: quotations.length,
-                invoicesCount: invoices.length,
-                outstandingBalance: outstanding
-            });
-
+            setQuotationsTotal(quotationsRes.pagination?.total ?? quotations.length);
         } catch (error: any) {
             console.error(error);
             toast.error(error.response?.data?.error || 'Failed to load client data');
@@ -498,15 +489,23 @@ export default function ClientDetailPage() {
                                     className="flex items-center justify-between p-3 bg-primary-50/50 rounded-md border border-primary-100 cursor-pointer hover:bg-primary-50 transition-colors group"
                                 >
                                     <span className="text-[10px] font-black text-primary-600 uppercase tracking-widest group-hover:text-primary-700 transition-colors">Quotations Generated</span>
-                                    <span className="text-lg font-black text-gray-900 group-hover:text-primary-900 transition-colors">{stats.quotationsCount}</span>
+                                    <span className="text-lg font-black text-gray-900 group-hover:text-primary-900 transition-colors">{quotationsTotal}</span>
                                 </div>
                                 <div className="flex items-center justify-between p-3 bg-violet-50/50 rounded-md border border-violet-100">
                                     <span className="text-[10px] font-black text-violet-600 uppercase tracking-widest">Invoices Issued</span>
-                                    <span className="text-lg font-black text-gray-900">{stats.invoicesCount}</span>
+                                    <span className="text-lg font-black text-gray-900">{summary ? formatCurrency(summary.invoices.totalInvoiced) : '—'}</span>
                                 </div>
                                 <div className="flex items-center justify-between p-3 bg-emerald-50/50 rounded-md border border-emerald-100">
                                     <span className="text-[10px] font-black text-emerald-600 uppercase tracking-widest">Outstanding Balance</span>
-                                    <span className="text-lg font-black text-emerald-700">{formatCurrency(stats.outstandingBalance)}</span>
+                                    <span className="text-lg font-black text-emerald-700">{summary ? formatCurrency(summary.invoices.outstanding) : '—'}</span>
+                                </div>
+                                <div className="flex items-center justify-between p-3 bg-sky-50/50 rounded-md border border-sky-100">
+                                    <span className="text-[10px] font-black text-sky-600 uppercase tracking-widest">Projects</span>
+                                    <span className="text-lg font-black text-gray-900">{summary ? summary.projects.total : '—'}</span>
+                                </div>
+                                <div className="flex items-center justify-between p-3 bg-amber-50/50 rounded-md border border-amber-100">
+                                    <span className="text-[10px] font-black text-amber-600 uppercase tracking-widest">Tasks</span>
+                                    <span className="text-lg font-black text-gray-900">{summary ? summary.tasks.total : '—'}</span>
                                 </div>
                             </div>
                         </div>
@@ -535,7 +534,7 @@ export default function ClientDetailPage() {
                                 <div>
                                     <dt className="text-[9px] font-black uppercase tracking-widest text-gray-400 mb-1">Record Inception</dt>
                                     <dd className="text-xs font-bold text-gray-900 font-mono">
-                                        {new Date(client.createdAt).toLocaleDateString(undefined, {
+                                        {formatDate(client.createdAt, {
                                             year: 'numeric',
                                             month: 'long',
                                             day: 'numeric'
@@ -545,7 +544,7 @@ export default function ClientDetailPage() {
                                 <div>
                                     <dt className="text-[9px] font-black uppercase tracking-widest text-gray-400 mb-1">Last Modification</dt>
                                     <dd className="text-xs font-bold text-gray-900 font-mono">
-                                        {new Date(client.updatedAt).toLocaleDateString(undefined, {
+                                        {formatDate(client.updatedAt, {
                                             year: 'numeric',
                                             month: 'long',
                                             day: 'numeric'
@@ -600,7 +599,7 @@ export default function ClientDetailPage() {
                                                 </span>
                                             </td>
                                             <td className="font-bold text-slate-600 font-mono text-[10px]">
-                                                {new Date(doc.createdAt).toLocaleDateString()}
+                                                {formatDate(doc.createdAt)}
                                             </td>
                                             <td className="pr-6 text-right">
                                                 <div className="flex items-center justify-end gap-2">
@@ -759,10 +758,10 @@ export default function ClientDetailPage() {
                                                     </span>
                                                 </td>
                                                 <td className="font-bold text-slate-600 font-mono text-[10px]">
-                                                    {member.lastLogin ? new Date(member.lastLogin).toLocaleDateString() : 'Never'}
+                                                    {member.lastLogin ? formatDate(member.lastLogin) : 'Never'}
                                                 </td>
                                                 <td className="font-bold text-slate-600 font-mono text-[10px]">
-                                                    {new Date(member.createdAt).toLocaleDateString()}
+                                                    {formatDate(member.createdAt)}
                                                 </td>
                                                 <td className="pr-6 text-right">
                                                     <div className="flex items-center justify-end gap-2">
@@ -802,6 +801,7 @@ export default function ClientDetailPage() {
                 onClose={() => setShowQuotationsDialog(false)}
                 quotations={quotationsList}
                 clientName={client.name}
+                total={quotationsTotal}
             />
 
             {/* Delete Confirmation Dialog */}

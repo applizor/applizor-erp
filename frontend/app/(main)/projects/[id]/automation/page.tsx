@@ -9,6 +9,7 @@ import ProjectAutomationRuleModal from '@/components/projects/ProjectAutomationR
 import { useProjectPermissions } from '@/hooks/useProjectPermissions';
 import AccessDenied from '@/components/AccessDenied';
 import { Edit2 } from 'lucide-react';
+import { formatDateTime } from '@/lib/format';
 
 export default function ProjectAutomationPage({ params }: { params: { id: string } }) {
     const [project, setProject] = useState<any>(null);
@@ -283,7 +284,7 @@ export default function ProjectAutomationPage({ params }: { params: { id: string
                                                     {log.status}
                                                 </span>
                                                 <span className="text-[10px] text-slate-400 font-bold">
-                                                    {new Date(log.executedAt).toLocaleString()}
+                                                    {formatDateTime(log.executedAt)}
                                                 </span>
                                             </div>
                                             <p className="text-xs text-slate-700 font-semibold mb-1">{log.message}</p>

@@ -39,7 +39,7 @@ Execution ruling (ledger me recorded): Task 8 ki final verification Tasks 9–11
 | Portal & Public | — | Pending | Pending | **Pending** |
 | Platform Services | Gate script khud (TC-SVC-02) | Pending (email/bulk live) | Pending (TC-SVC-05 known issue) | **Pending** |
 
-Auto total: **33 tests** (existing 10 + naye 23), suites 8. Subset runs recorded: naye 5 suites 23/23 PASS, payroll suite fix ke baad 5/5 PASS, pdf+accounting existing suites PASS (baseline run me). Poora suite ek saath preflight me run hota hai — uska result Deploy Summary me hai.
+Current full run (2026-12-17, `cd backend && npx jest`): **179 suites passed / 1285 tests passed** (180 total suites; 1 suite failed to load: `password-policy.test.ts` missing `@/utils/password-policy`). Table ke per-module numbers purane baseline run ke hain — freshest evidence Deploy Summary me hai.
 
 ## Known Issues (gate ko rokne wale / khule risk)
 
@@ -47,30 +47,30 @@ Ye code issues hain jo is documentation setup me mile — docs inhe chhupate nah
 
 1. TC-SET-05: Settings users page galat endpoint (`/users`) call karta hai.
 2. TC-HRMS-06: Approved leave reject karne par balance restore nahi hota.
-3. TC-PAY-08: Seeded PT slabData object-form vs rule service array-form — PT 0 aane ka risk (live DB verify baaki).
-4. TC-ACC-05: `/api/invoices/:id/public` bina token poora invoice deta hai.
-5. TC-CRM-05: `/api/contracts/:id/pdf` bina auth.
-6. TC-CRM-06: Quotation reminder frequency casing bug — series ruk sakti hai.
+3. ~~TC-PAY-08: PT slabData object-form vs array-form~~ — resolved 2026-12: rule engine state-keyed object + `ptState` handle karta hai. Note: StatutoryConfig page ke `ptSlabs` ab bhi calc me use nahi hote.
+4. ~~TC-ACC-05: `/api/invoices/:id/public` bina token~~ — resolved: by-id public routes hataye gaye, sirf token routes.
+5. ~~TC-CRM-05: `/api/contracts/:id/pdf` bina auth~~ — resolved: route par `authenticate`.
+6. ~~TC-CRM-06: Quotation reminder frequency casing~~ — resolved: `utils/reminder-frequency.ts` normalize karta hai.
 7. TC-DOC-05: Documents hub save `POST /documents` (route nahi).
 8. TC-HLP-03: ~~`lib/api/tickets.ts` ke 3 endpoints exist nahi karte~~ — resolved: lib Phase A T10 me delete ho gayi (pages direct sahi endpoints use karte hain).
-9. TC-SVC-05: Socket rooms bina auth join hote hain.
-10. TC-PAY (extra): Tax declaration `approved` status kabhi set nahi hota → TDS default regime risk (payroll.md Gotchas).
+9. ~~TC-SVC-05: Socket rooms bina auth join~~ — resolved: handshake JWT auth + authorized room joins (`socket.ts`).
+10. ~~TC-PAY (extra): Tax declaration `approved` status~~ — resolved: last pending investment par declaration approved hoti hai (payroll.md Gotchas).
 11. TC-HRMS (extra): Do exit flows `ExitDetail` unique par takrate hain.
-12. Frontend ESLint config missing → preflight lint step SKIP hota hai jab tak config setup na ho.
+12. ~~Frontend ESLint config missing~~ — resolved: config present, lint exit 0. 2026-12-17: 0 errors, 151 warnings (sab `exhaustive-deps`; `rules-of-hooks` ab 0).
 
 ## Deploy Summary
 
 - **Deploy Ready: NO** — jab tak (a) preflight full run PASS na ho, (b) smoke tier server chala kar PASS na ho, (c) manual TCs execute karke is tracker me Pass na likhe jayen. Known issues (upar) apne modules ko clean PASS nahi banne dete — user decide karega pehle fix ya risk accept karke deploy.
 - Preflight command: `bash scripts/preflight.sh` (exit 0 = gate green; SKIP steps pending maane jayenge, PASS nahi).
-- Auto tests ki freshest evidence is file ke Module Test Status me hai; preflight ka full-run result yahan update hoga har run ke baad (date + counts ke saath).
+- Auto tests ki freshest evidence neeche Deploy Summary table me hai; preflight ka full-run result yahan update hoga har run ke baad (date + counts ke saath).
 
 | Gate step | Status |
 |-----------|--------|
-| Backend Jest | **Pass** — final run 2026-12-12: 24 suites / 115 tests passed |
-| Backend build | **Pass** — final run 2026-12-12: exit 0, 0 TS errors |
-| Frontend lint | **SKIP** — koi ESLint config nahi hai (frontend/.eslintrc* missing) |
-| Frontend build | **Pass** — 2026-12-12: `next build` exit 0 (dev container stop karke chala) |
-| Docs links | **Pass** — 66 relative links resolve (2026-12-12) |
+| Backend Jest | **179 suites / 1285 tests Pass** (2026-12-17) — 1 suite load-fail: `password-policy.test.ts` missing `@/utils/password-policy` → preflight abhi BLOCKED |
+| Backend build | **Pass** (type-check) — 2026-12-17: `npx tsc --noEmit` exit 0 (swagger.js step 30s timeout deta hai) |
+| Frontend lint | **Pass** — `.eslintrc.json` present; 2026-12-17: exit 0, 0 errors, 151 warnings (sab exhaustive-deps) |
+| Frontend build | **Pass** (last recorded 2026-12-16, CHANGELOG) — is docs-sync pass me re-run nahi hua |
+| Docs links | **Pass** — 2026-12-17: 66 relative links resolve |
 | Live smoke | **SKIP/Pending** — server chalu karke verify-features.sh manual chalana baaki |
 
 Phase A summary (2026-12-12): T1-T12 complete with QA PASS (details `PROGRESS.md`), T13 git-cleanup user decision par gated. Deploy Ready still **NO** until smoke/manual TCs pass.

@@ -25,7 +25,7 @@ beforeEach(() => {
 describe('ContractService.signContract ownership (T3)', () => {
     it('dusre client ke contract par sign reject hota hai', async () => {
         await expect(
-            ContractService.signContract('ct1', { signature: 'sig', ip: '1.2.3.4', name: 'Evil', type: 'client' } as any, 'comp-1', 'client-B'),
+            ContractService.signContract('ct1', { signature: 'data:image/png;base64,iVBORw0KGgo=', ip: '1.2.3.4', name: 'Evil', type: 'client' } as any, 'comp-1', 'client-B'),
         ).rejects.toThrow('Contract not found');
         expect(prisma.contract.update).not.toHaveBeenCalled();
     });
@@ -39,16 +39,16 @@ describe('ContractService.signContract ownership (T3)', () => {
             return { ...CONTRACT, companySignature: 'csig', companySignedAt: new Date() };
         });
 
-        const updated: any = await ContractService.signContract('ct1', { signature: 'sig', ip: '1.2.3.4', name: 'Owner', type: 'client' } as any, 'comp-1', 'client-A');
+        const updated: any = await ContractService.signContract('ct1', { signature: 'data:image/png;base64,iVBORw0KGgo=', ip: '1.2.3.4', name: 'Owner', type: 'client' } as any, 'comp-1', 'client-A');
         expect(updated.status).toBe('signed');
-        expect(updated.clientSignature).toBe('sig');
+        expect(updated.clientSignature).toBe('data:image/png;base64,iVBORw0KGgo=');
     });
 
     it('company sign apni company ke contract par kaam karta hai, dusri company par nahi', async () => {
-        const updated: any = await ContractService.signContract('ct1', { signature: 'csig', ip: '1.2.3.4', name: 'Mgr', type: 'company', signerId: 'u1' } as any, 'comp-1');
-        expect(updated.companySignature).toBe('csig');
+        const updated: any = await ContractService.signContract('ct1', { signature: 'data:image/png;base64,iVBORw0KGgo=', ip: '1.2.3.4', name: 'Mgr', type: 'company', signerId: 'u1' } as any, 'comp-1');
+        expect(updated.companySignature).toBe('data:image/png;base64,iVBORw0KGgo=');
         await expect(
-            ContractService.signContract('ct1', { signature: 'csig', ip: '1.2.3.4', name: 'Mgr', type: 'company', signerId: 'u1' } as any, 'comp-2'),
+            ContractService.signContract('ct1', { signature: 'data:image/png;base64,iVBORw0KGgo=', ip: '1.2.3.4', name: 'Mgr', type: 'company', signerId: 'u1' } as any, 'comp-2'),
         ).rejects.toThrow('Contract not found');
     });
 });

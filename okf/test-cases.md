@@ -18,9 +18,9 @@ timestamp: 2026-12-11T00:00:00Z
 
 **Pass criteria (deployment gate):** preflight (`bash scripts/preflight.sh`) me backend tests + backend build + frontend lint + frontend build + docs link-check sab PASS hona chahiye, aur `TASK_TRACKER.md` me koi working module FAIL/Pending nahi hona chahiye. Jo TC run hi nahi hua wo PASS nahi likha jayega. Kuch TCs **known-issue** hain (expected result asal behavior se alag hai — unka FAIL tracker me "Known Issue" likha jayega, chhupaya nahi jayega).
 
-## Auto Tests — Asal Inventory (2026-12-11 verified run)
+## Auto Tests — Asal Inventory (2026-12-17 verified run)
 
-Backend Jest: **8 suites, 33 tests** — existing 10 (payroll.service 5, accounting.service 2, pdf.service 3) + naye 23 (formula-evaluator 5, payroll-attendance-stats 4, attendance-security 7, roster-validator 2, http 5). Baseline par payroll suite ke 3 PF/ESI tests fail the — cause test mock me statutory config toggles missing tha; mock fix ke baad 5/5 PASS (assertions unchanged).
+Backend Jest: **179 suites passed / 1285 tests passed** (`cd backend && npx jest`; 180 total suites, 1 suite failed to load: `password-policy.test.ts` missing `@/utils/password-policy`). Per-module test cases neeche tables me hain. Baseline par payroll suite ke 3 PF/ESI tests fail the — cause test mock me statutory config toggles missing tha; mock fix ke baad PASS (assertions unchanged).
 
 ## Auth & RBAC (`modules/auth-rbac.md`)
 
@@ -90,7 +90,7 @@ Backend Jest: **8 suites, 33 tests** — existing 10 (payroll.service 5, account
 | TC-ACC-02 | Journal balanced → create + balances update | **Auto** | PASS |
 | TC-ACC-03 | Invoice send → ledger Dr Debtors/Cr Sales+GST | Smoke (DB check) | Postings bante hain ref `INV-…` |
 | TC-ACC-04 | Payment delete → invoice amounts + postings reverse | Manual | paidAmount kam, status wapas, PAY- postings gone |
-| TC-ACC-05 | Bina token invoice by-id public access | Manual | **Known issue (security)**: `/invoices/:id/public` bina auth poora invoice deta hai — ideal blocked |
+| TC-ACC-05 | Bina token invoice by-id public access | Manual | **Fixed 2026-12**: `/invoices/:id/public` routes removed — by-id access 404, sirf `/public/:token*` (token+expiry guarded) |
 | TC-ACC-06 | GST summary B2B classification (GSTIN len>5) | Manual | B2B rows me client GSTIN ke saath aata hai |
 | TC-ACC-07 | Expense multi-level approval | Smoke (API; FE page nahi) | Levels sequential, terminal approved/rejected; koi journal nahi banta (expected current behavior) |
 
@@ -102,8 +102,8 @@ Backend Jest: **8 suites, 33 tests** — existing 10 (payroll.service 5, account
 | TC-CRM-02 | Quotation public accept (signature) → accepted + signed PDF | Manual | Status accepted, signed PDF download hota hai |
 | TC-CRM-03 | Lead-only quotation convert-to-invoice bina client | Manual | 400 "convert the lead first" (ya self-heal agar convertedToClientId set ho) |
 | TC-CRM-04 | Contract draft→send→portal sign→`signed` | Manual | Signed ke baad edit blocked |
-| TC-CRM-05 | Contract PDF bina auth | Manual | **Known issue (security)**: `GET /api/contracts/:id/pdf` bina auth PDF deta hai |
-| TC-CRM-06 | Quotation reminders repeat hote hain? | Manual (scheduler) | **Known issue**: frequency casing bug se pehle reminder ke baad series ruk sakti hai |
+| TC-CRM-05 | Contract PDF bina auth | Manual | **Fixed 2026-12**: `GET /api/contracts/:id/pdf` pat `authenticate` hai — bina token 401 |
+| TC-CRM-06 | Quotation reminders repeat hote hain? | Manual (scheduler) | **Fixed 2026-12**: frequency normalize (`daily|weekly|3_days`) — series chalti rehti hai |
 
 ## Projects & Tasks (`modules/projects-tasks.md`)
 
@@ -170,7 +170,7 @@ Backend Jest: **8 suites, 33 tests** — existing 10 (payroll.service 5, account
 | TC-SVC-02 | Preflight script khud | Auto (script) | `bash scripts/preflight.sh` exit code sahi deta hai (fail par 1) |
 | TC-SVC-03 | Bulk import employees CSV | Smoke | success/failure counts sahi, sample template download plural URL se |
 | TC-SVC-04 | Currency convert rate na mile to | Manual | **Known behavior**: silent 1.0 fallback (identity conversion) |
-| TC-SVC-05 | Socket room join bina auth | Manual | **Known issue (security)**: koi bhi socket kisi room me join kar sakta hai |
+| TC-SVC-05 | Socket room join bina auth | Manual | **Fixed 2026-12**: handshake JWT auth + authorized room joins — bina token connection reject, dusre company/project/user room join blocked |
 | TC-SVC-06 | Scheduler jobs registered | Manual (logs) | Startup par 9 jobs init, advisory lock ke saath |
 
 ## Portal Team (`modules/portal-public.md`)
@@ -181,6 +181,19 @@ Backend Jest: **8 suites, 33 tests** — existing 10 (payroll.service 5, account
 | TC-POR-06 | Project isolation (member) | Manual | Member project A ka task/document dekh le, project B ka 404 mile |
 | TC-POR-07 | Billing deny (member) | Manual | Member invoices/quotations/contracts endpoints par 403/404; main client ko same flow chalta rahe |
 | TC-POR-08 | Invite duplicate + resend | Manual | Existing email par 409; resend-invite response me temp password nahi, email jaye |
+
+## API Workspace (`modules/api-workspace.md`)
+
+| TC | Scenario | Type | Expected |
+|----|----------|------|----------|
+| TC-API-01 | Collection tree access filter | Auto | api-access + crud suites PASS (152 tests) |
+| TC-API-02 | Folder grant inheritance (nearest wins) | Auto | api-access ancestor tests PASS |
+| TC-API-03 | Client team member bina grant | Auto | Tree me kuch nahi / execute 403 |
+| TC-API-04 | Execution SSRF block + redirect reject | Auto | api-execution tests PASS |
+| TC-API-05 | Secret variable substitution server-side | Auto | Outbound header me decrypted value, response me nahi |
+| TC-API-06 | Postman import/export round-trip | Auto | api-collection-io tests PASS |
+| TC-API-07 | Portal member execute UI gating | Manual | Send sirf execute+ par enabled, warna note |
+| TC-API-08 | Access matrix manage-only | Manual | Sirf manage actor grants add/remove kar sakta hai |
 
 ## Gate Kaise Judge Hoga
 

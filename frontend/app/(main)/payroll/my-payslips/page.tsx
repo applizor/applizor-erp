@@ -7,6 +7,7 @@ import { payrollApi, Payroll } from '@/lib/api/payroll';
 import { useCurrency } from '@/context/CurrencyContext';
 import { useTheme } from '@/context/ThemeContext';
 import { FileText, Download, ChevronRight, Activity, Calendar } from 'lucide-react';
+import { formatDateTime } from '@/lib/format';
 
 export default function MyPayslipsPage() {
     const toast = useToast();
@@ -99,7 +100,7 @@ export default function MyPayslipsPage() {
                                     <p className="text-[9px] font-bold text-gray-400 uppercase tracking-widest mb-1">Pay Period</p>
                                     <h3 className="text-lg font-black text-gray-900 flex items-center gap-2">
                                         <Calendar size={16} className="text-primary-500" />
-                                        {new Date(0, payroll.month - 1).toLocaleString('default', { month: 'long' }).toUpperCase()} {payroll.year}
+                                        {formatDateTime(new Date(0, payroll.month - 1), { month: 'long' }).toUpperCase()} {payroll.year}
                                     </h3>
                                 </div>
 

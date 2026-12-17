@@ -32,7 +32,7 @@ Mounts: `/api/accounting` **do baar** (accounting.routes phir reconciliation.rou
 
 | File | Kaam |
 |------|------|
-| accounting.controller + accounting.service (1550 lines) | COA CRUD (lazy-seed defaults sirf jab 0 accounts), manual journal create (**hamesha autoPost**), update/delete guards, reports (TB=running balances, BS + virtual 3999 net-profit row, P&L 50xx incomes→COGS — salary expense COGS me jata hai, GST summary B2B agar GSTIN len>5, aging gross buckets), reconcile backfill, export CSV (+BOM xlsx) / PDF (INR hardcoded, kuch types par throw) |
+| accounting.controller + accounting.service (1550 lines) | COA CRUD (lazy-seed defaults sirf jab 0 accounts), manual journal create (**hamesha autoPost**), update/delete guards, reports (TB=running balances, BS + virtual 3999 net-profit row, P&L 50xx incomes→COGS — salary expense COGS me jata hai, GST summary B2B agar GSTIN len>5, aging gross buckets), reconcile backfill, export CSV (+BOM xlsx) / PDF (company currency/locale, fallback INR/en-IN; CHART_OF_ACCOUNTS/JOURNAL/AGING par throw) |
 | reconciliation.controller | Per-account statement (balance hamesha Σdebit−credit, liability par bhi ⚠️), markReconciled (**bina company check** raw ids par), aging data |
 | invoice.controller (1482) + invoice.service (995) | Create/update tax math, numbering, send (+PDF+token+email, async ledger post on email success), status whitelist, cancel vs delete, duplicate, recurring (scheduler), convert quotation, stats, public token handlers |
 | invoice-public.controller | Token lookup + view logging, public PDF, public pay link create (whiteLabel check) |
@@ -66,12 +66,12 @@ Default account codes jo service lazy-seed karta hai: 1000 Cash, 1001 Bank, 1200
 
 ## Gotchas
 
-- ⚠️ **Unauthenticated by-id exposure**: `GET /api/invoices/:id/public` aur `/:id/public/pdf` bina token/expiry poora invoice+company+payments dete hain (sirf UUID janne wala). Token routes (`/public/:token*`) guarded hain — FE unhi ko use karta hai, par by-id routes abhi bhi khule hain. Kai auth'd handlers bhi id-only fetch karte hain bina company filter ke.
+- ✅ **Fixed 2026-12**: by-id public routes (`GET /api/invoices/:id/public`, `/:id/public/pdf`) hata diye gaye; public access sirf `/public/:token*` se hai (token+enabled+expiry guarded). Controller me purane by-id handlers (`getPublicInvoice`/`getPublicInvoicePdf`) abhi exported hain par koi route register nahi karta. Kai auth'd handlers abhi bhi id-only fetch karte hain bina company filter ke — haath lagane se pehle check karo.
 - Duplicate route registration: `POST /invoices/:id/revoke-link` do baar (lines 47–48).
 - `invoice-public.routes.ts` dead file hai (kabhi mount nahi hota).
 - Gateway asymmetries: PayPal webhook branch hai hi nahi (verify/capture only); Razorpay webhook sirf env secret se verify hota hai (company config secret ignore); `getGenericPaymentDetails` sirf razorpay implement hai, baaki throw. Cashfree order hardcoded INR.
 - Two TDS payable codes coexist: DEFAULT_ACCOUNTS 2203 vs payroll fallback 2300.
-- Aging buckets gross hain (purane bucket ki payment naye bucket ko net nahi karti); report PDF currency INR/en-IN hardcoded.
+- Aging buckets gross hain (purane bucket ki payment naye bucket ko net nahi karti); report PDF ab company currency/locale use karta hai (`reportCurrency = company.currency || 'INR'`, fallback en-IN).
 - `GET /accounts` lazy-seed sirf count=0 par hota hai — COA-template se accounts wali company ko defaults kabhi nahi milte.
 - ExpenseApprovalConfig.approverId plain string hai jabki ExpenseApproval.approverId real FK — inconsistent.
 - `updateInvoice/updateJournalEntry` tax lookup `TaxRate` ko bina company filter fetch karta hai (create me bhi).

@@ -7,6 +7,7 @@ import { useAuth } from '@/lib/auth';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { ShieldCheck, CreditCard, Users, Database, Building, CheckCircle2, ChevronRight, AlertTriangle, X } from 'lucide-react';
+import { formatDate } from '@/lib/format';
 
 interface TenantPlan {
   id: string;
@@ -208,7 +209,7 @@ export default function SaaSBillingPage() {
                 </span>
                 {subDetails.currentPeriodEnd && (
                   <span className="text-[10px] text-slate-500 font-bold">
-                    Valid Till: {new Date(subDetails.currentPeriodEnd).toLocaleDateString()}
+                    Valid Till: {formatDate(subDetails.currentPeriodEnd)}
                   </span>
                 )}
               </div>

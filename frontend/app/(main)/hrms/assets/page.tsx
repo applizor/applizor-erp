@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react';
 import api from '@/lib/api';
 import { CurrencySelect } from '@/components/ui/CurrencySelect';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { formatDate } from '@/lib/format';
 
 interface Employee {
     id: string;
@@ -185,7 +186,7 @@ export default function AssetsPage() {
                                                     <span className="font-medium text-gray-900">
                                                         {asset.employee.firstName} {asset.employee.lastName}
                                                     </span>
-                                                    <span className="text-xs text-gray-400">Since {asset.assignedDate ? new Date(asset.assignedDate).toLocaleDateString() : '-'}</span>
+                                                    <span className="text-xs text-gray-400">Since {asset.assignedDate ? formatDate(asset.assignedDate) : '-'}</span>
                                                 </div>
                                             ) : (
                                                 <span className="text-gray-400 italic">Unassigned</span>

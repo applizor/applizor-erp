@@ -1,4 +1,5 @@
 import { Response } from 'express';
+import { Decimal } from '@prisma/client/runtime/library';
 import prisma from '../prisma/client';
 import { stripClientPassword } from '../utils/company-safe';
 import { AuthRequest } from '../middleware/auth';
@@ -243,6 +244,84 @@ export const getClient = async (req: AuthRequest, res: Response) => {
   } catch (error: any) {
     console.error('Get client error:', error);
     res.status(500).json({ error: 'Failed to get client', details: error.message });
+  }
+};
+
+/**
+ * GET /api/clients/:id/summary
+ * Company-scoped client snapshot: invoice totals by status + outstanding,
+ * project counts by status, task count. Foreign client => 404.
+ */
+export const getClientSummary = async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = req.userId;
+    if (!userId) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    if (!PermissionService.hasBasicPermission(req.user, 'Client', 'read')) {
+      return res.status(403).json({ error: 'Access denied' });
+    }
+
+    const companyId = req.user!.companyId;
+    const { id } = req.params;
+
+    // Company scope: dusri company ka client 404 (existence leak nahi).
+    const client = await prisma.client.findFirst({
+      where: { id, companyId },
+      select: { id: true, name: true },
+    });
+    if (!client) {
+      return res.status(404).json({ error: 'Client not found' });
+    }
+
+    const [invoiceRows, outstandingAgg, projectRows, taskCount] = await Promise.all([
+      prisma.invoice.groupBy({
+        by: ['status'],
+        where: { companyId, clientId: id },
+        _sum: { total: true, paidAmount: true },
+        _count: { id: true },
+      }),
+      prisma.invoice.aggregate({
+        where: { companyId, clientId: id, status: { in: ['sent', 'partial', 'overdue'] } },
+        _sum: { total: true, paidAmount: true },
+      }),
+      prisma.project.groupBy({
+        by: ['status'],
+        where: { companyId, clientId: id },
+        _count: { id: true },
+      }),
+      prisma.task.count({ where: { project: { clientId: id, companyId } } }),
+    ]);
+
+    const byStatus = invoiceRows.map((row) => ({
+      status: row.status,
+      count: row._count.id,
+      total: Number(row._sum.total ?? 0),
+      paidAmount: Number(row._sum.paidAmount ?? 0),
+    }));
+    const totalInvoiced = invoiceRows
+      .reduce((sum, row) => sum.plus(row._sum.total ?? 0), new Decimal(0))
+      .toNumber();
+    const outstanding = new Decimal(outstandingAgg._sum.total ?? 0)
+      .minus(outstandingAgg._sum.paidAmount ?? 0)
+      .toNumber();
+
+    res.json({
+      client,
+      invoices: { byStatus, totalInvoiced, outstanding },
+      projects: {
+        total: projectRows.reduce((sum, row) => sum + row._count.id, 0),
+        byStatus: projectRows.reduce((acc, row) => {
+          acc[row.status] = row._count.id;
+          return acc;
+        }, {} as Record<string, number>),
+      },
+      tasks: { total: taskCount },
+    });
+  } catch (error: any) {
+    console.error('Get client summary error:', error);
+    res.status(500).json({ error: 'Failed to fetch client summary', details: error.message });
   }
 };
 

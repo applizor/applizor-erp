@@ -7,6 +7,7 @@ import { getBaseUrl, resolveUrl } from '@/lib/utils/url';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { CheckCircle2, Download, Info, ShieldCheck, ArrowLeft, CreditCard, Send, Clock } from 'lucide-react';
 import { useTheme } from '@/context/ThemeContext';
+import { formatCurrency as formatCurrencyValue, formatDate } from '@/lib/format';
 
 export default function PublicInvoiceDetails({ params }: { params: { token: string } }) {
     const router = useRouter();
@@ -92,20 +93,8 @@ export default function PublicInvoiceDetails({ params }: { params: { token: stri
         }
     };
 
-    const formatCurrency = (amount: number | string | null | undefined) => {
-        const currency = invoice?.currency || 'INR';
-        const symbol = currency === 'INR' ? '₹' : '$';
-
-        if (amount === null || amount === undefined || amount === '') return `${symbol}0.00`;
-        const num = Number(amount);
-        if (isNaN(num)) return `${symbol}0.00`;
-
-        return new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en-US', {
-            style: 'currency',
-            currency: currency,
-            minimumFractionDigits: 2
-        }).format(num);
-    };
+    const formatCurrency = (amount: number | string | null | undefined) =>
+        formatCurrencyValue(amount, invoice?.currency || 'INR');
 
     if (loading) return (
         <div className="flex items-center justify-center min-h-screen">
@@ -177,12 +166,12 @@ export default function PublicInvoiceDetails({ params }: { params: { token: stri
                                 </div>
                                 <div className="flex justify-between gap-4">
                                     <span className="font-bold text-slate-400 uppercase tracking-widest text-[10px]">Date</span>
-                                    <span className="font-medium text-slate-700">{new Date(invoice.invoiceDate).toLocaleDateString()}</span>
+                                    <span className="font-medium text-slate-700">{formatDate(invoice.invoiceDate)}</span>
                                 </div>
                                 <div className="flex justify-between gap-4 pt-2 mt-2 border-t border-slate-100">
                                     <span className="font-bold text-slate-400 uppercase tracking-widest text-[10px]">Due Date</span>
                                     <span className={`font-medium ${new Date(invoice.dueDate) < new Date() && invoice.status !== 'paid' ? 'text-rose-600' : 'text-slate-700'}`}>
-                                        {new Date(invoice.dueDate).toLocaleDateString()}
+                                        {formatDate(invoice.dueDate)}
                                     </span>
                                 </div>
                                 <div className="text-right pt-2 mt-1">

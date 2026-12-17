@@ -5,19 +5,16 @@ import { accountingApi, downloadCsv } from '@/lib/api/accounting';
 import { useCurrency } from '@/context/CurrencyContext';
 import { useToast } from '@/hooks/useToast';
 import { Clock, RefreshCw, Wallet, FileSpreadsheet } from 'lucide-react';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import dynamic from 'next/dynamic';
+
+const AgingChart = dynamic(() => import('./AgingChart'), {
+  ssr: false,
+  loading: () => <div className="h-full w-full animate-pulse rounded-md bg-slate-100/70" aria-hidden="true" />,
+});
 import PageHeader from '@/components/ui/PageHeader';
 
 export default function AgingReportPage() {
-  const { formatCurrency } = useCurrency();
+  const { formatCurrency, currency } = useCurrency();
   const toast = useToast();
   const [type, setType] = useState<'ar' | 'ap'>('ar');
   const [loading, setLoading] = useState(true);
@@ -135,15 +132,7 @@ export default function AgingReportPage() {
           {loading ? (
             <div className="h-full flex items-center justify-center text-xs font-bold text-slate-400 uppercase">Loading...</div>
           ) : (
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                <XAxis dataKey="bucket" tick={{ fontSize: 10, fontWeight: 700, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 10, fontWeight: 700, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={48} />
-                <Tooltip formatter={(v: any) => [formatCurrency(Number(v) || 0), 'Amount']} />
-                <Bar dataKey="amount" fill="#d97706" radius={[4, 4, 0, 0]} maxBarSize={48} />
-              </BarChart>
-            </ResponsiveContainer>
+            <AgingChart data={chartData} currency={currency} />
           )}
         </div>
       </div>

@@ -9,6 +9,7 @@ import { Send, User, Clock, CheckCircle2, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Textarea } from '@/components/ui/Textarea';
 import { Label } from '@/components/ui/Label';
+import { formatDateTime } from '@/lib/format';
 
 export default function TicketDetailPage() {
     const { id } = useParams();
@@ -106,7 +107,7 @@ export default function TicketDetailPage() {
                         <div className="space-y-1 max-w-[80%]">
                             <div className="flex items-baseline gap-2">
                                 <span className="text-xs font-bold text-gray-900">{ticket.creator?.firstName}</span>
-                                <span className="text-[10px] text-gray-400">{new Date(ticket.createdAt).toLocaleString()}</span>
+                                <span className="text-[10px] text-gray-400">{formatDateTime(ticket.createdAt)}</span>
                             </div>
                             <div className="p-3 bg-white border border-gray-200 rounded-md rounded-tl-none shadow-sm text-sm text-gray-700 whitespace-pre-wrap">
                                 {ticket.description}
@@ -123,7 +124,7 @@ export default function TicketDetailPage() {
                             <div className={`space-y-1 max-w-[80%] flex flex-col ${msg.senderId === ticket.createdById ? 'items-start' : 'items-end'}`}>
                                 <div className="flex items-baseline gap-2">
                                     <span className="text-xs font-bold text-gray-900">{msg.sender?.firstName || 'System'}</span>
-                                    <span className="text-[10px] text-gray-400">{new Date(msg.createdAt).toLocaleString()}</span>
+                                    <span className="text-[10px] text-gray-400">{formatDateTime(msg.createdAt)}</span>
                                 </div>
                                 <div className={`p-3 rounded-md shadow-sm text-sm whitespace-pre-wrap ${msg.senderId === ticket.createdById ? 'bg-white border border-gray-200 rounded-tl-none text-gray-700' : 'bg-primary-50 border border-primary-100 rounded-tr-none text-gray-800'}`}>
                                     {msg.content}

@@ -10,6 +10,7 @@ import { usePermission } from '@/hooks/usePermission';
 import Link from 'next/link';
 import { ChevronLeft, Save, Globe } from 'lucide-react';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { formatCurrency } from '@/lib/format';
 
 export default function NewProjectPage() {
     const router = useRouter();
@@ -175,7 +176,7 @@ export default function NewProjectPage() {
                                             value={portalPlan}
                                             onChange={setPortalPlan}
                                             options={plans.map(p => ({
-                                                label: `${p.name} (${p.currency === 'INR' ? '₹' : '$'}${p.price}/${p.interval})`,
+                                                label: `${p.name} (${formatCurrency(p.price, p.currency)}/${p.interval})`,
                                                 value: p.code,
                                                 description: p.features?.join(', ') || ''
                                             }))}

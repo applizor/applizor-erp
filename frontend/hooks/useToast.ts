@@ -1,6 +1,6 @@
 'use client';
 
-import { useToastContext } from '@/contexts/ToastContext';
+import { useToastContext } from '@/context/ToastContext';
 import { useMemo } from 'react';
 
 export function useToast() {

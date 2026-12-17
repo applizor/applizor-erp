@@ -10,6 +10,8 @@ import { subscriptionExpiryMessage } from './enforcePlanLimit';
 export interface AuthRequest extends Request {
   userId?: string;
   user?: any;
+  /** Rate limiter ne pehle se verified JWT payload (dobara verify na ho). */
+  authPayload?: { userId?: string; pwd?: string; [key: string]: any };
 }
 
 export const authenticate = async (
@@ -32,7 +34,9 @@ export const authenticate = async (
       return res.status(401).json({ error: 'Token not provided' });
     }
 
-    const decoded = jwt.verify(token, JWT_SECRET) as { userId: string; pwd?: string };
+    // Rate limiter already verified this token for this request: reuse it
+    // instead of running jwt.verify a second time (perf audit #6).
+    const decoded = (req.authPayload ?? jwt.verify(token, JWT_SECRET)) as { userId: string; pwd?: string };
 
     if (!decoded || !decoded.userId) {
       return res.status(401).json({ error: 'Invalid token payload' });
@@ -44,6 +48,10 @@ export const authenticate = async (
       include: {
         employee: {
           select: { id: true, companyId: true }
+        },
+        // Suspension check ke liye company isi query me (alag round-trip nahi).
+        company: {
+          select: { id: true, isActive: true }
         },
         roles: {
           include: {
@@ -74,13 +82,9 @@ export const authenticate = async (
 
     const isPlatformAdmin = userIsPlatformAdmin(user);
 
-    // Load company to enforce suspension (platform admins exempt)
+    // Company suspension (platform admins exempt) — company user query se aati hai.
     if (user.companyId && !isPlatformAdmin) {
-      const company = await prisma.company.findUnique({
-        where: { id: user.companyId },
-        select: { id: true, isActive: true },
-      });
-      if (company && company.isActive === false) {
+      if (user.company && user.company.isActive === false) {
         return res.status(403).json({ error: 'Your company account has been suspended' });
       }
 

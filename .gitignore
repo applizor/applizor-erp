@@ -6,6 +6,9 @@ node_modules/
 # Testing
 /coverage
 
+# TypeScript incremental build cache
+frontend/tsconfig.tsbuildinfo
+
 # Next.js
 .next/
 out/

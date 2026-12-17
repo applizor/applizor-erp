@@ -9,6 +9,7 @@ import { CustomSelect } from '@/components/ui/CustomSelect';
 import PTSlabsConfig, { PTSlab } from './PTSlabsConfig';
 import { useCurrency } from '@/context/CurrencyContext';
 import { getCountryCode, getStatutoryFields, getStatutoryLabels } from '@/lib/country';
+import { getCurrencySymbol } from '@/lib/format';
 
 interface StatutoryConfigState {
     pfEnabled: boolean;
@@ -283,7 +284,7 @@ export default function StatutoryConfigPage() {
                         </div>
                         <p className="text-[9px] text-slate-400 mt-2 italic">
                             {countryCode === 'IN'
-                                ? 'Typically ₹15,000 as per Indian labor law standards.'
+                                ? `Typically ${getCurrencySymbol('INR')}15,000 as per Indian labor law standards.`
                                 : `Wage ceiling for ${labels.pf}; set as per your country's statutory policy.`}
                         </p>
                     </div>
@@ -352,7 +353,7 @@ export default function StatutoryConfigPage() {
                         </div>
                         <p className="text-[9px] text-slate-400 mt-2 italic">
                             {countryCode === 'IN'
-                                ? 'Standard threshold ₹21,000 for ESIC eligibility.'
+                                ? `Standard threshold ${getCurrencySymbol('INR')}21,000 for ESIC eligibility.`
                                 : `Gross wage threshold for ${labels.esi}; set as per your country's statutory policy.`}
                         </p>
                     </div>

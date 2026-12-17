@@ -12,6 +12,7 @@ import {
   MailCheck, MailX, Clock, ChevronLeft, ChevronRight, Search, Eye, EyeOff,
   Building2, Shield, Zap, Server, Globe
 } from 'lucide-react';
+import { formatDateTime } from '@/lib/format';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -816,7 +817,7 @@ export default function EmailSettingsPage() {
                             )}
                           </td>
                           <td className="px-4 py-3">
-                            <p className="text-[10px] font-medium text-slate-500">{new Date(log.sentAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</p>
+                            <p className="text-[10px] font-medium text-slate-500">{formatDateTime(log.sentAt, { locale: 'en-IN', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</p>
                             {log.attempts > 1 && <p className="text-[9px] text-slate-400">{log.attempts} attempts</p>}
                           </td>
                           <td className="px-4 py-3">

@@ -138,7 +138,7 @@ export const positionsApi = {
 };
 
 export const employeesApi = {
-    getAll: async (params?: { departmentId?: string; status?: string }) => {
+    getAll: async (params?: { departmentId?: string; status?: string; search?: string; limit?: number }) => {
         const response = await api.get('/employees', { params });
         return response.data;
     },

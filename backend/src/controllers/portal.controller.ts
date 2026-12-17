@@ -7,6 +7,7 @@ import { NotificationService } from '../services/notification.service';
 import { PermissionService } from '../services/permission.service';
 import { StorageService } from '../services/storage.service';
 import { sanitizeCompanyIn } from '../utils/company-safe';
+import { sanitizeImageDataUri } from '../utils/html';
 import { accessibleProjectWhere, getProjectAccess, isMainClient } from '../utils/portal-access';
 import { portalTaskVisibilityWhere } from '../utils/task-visibility';
 import fs from 'fs';
@@ -684,6 +685,10 @@ export const acceptQuotation = async (req: ClientAuthRequest, res: Response) => 
         if (!signature || !email || !name) {
             return res.status(400).json({ error: 'Signature, email, and name are required' });
         }
+        const signatureDataUri = sanitizeImageDataUri(signature);
+        if (!signatureDataUri) {
+            return res.status(400).json({ error: 'Invalid signature format' });
+        }
 
         const quotation = await prisma.quotation.findUnique({
             where: { id },
@@ -708,7 +713,7 @@ export const acceptQuotation = async (req: ClientAuthRequest, res: Response) => 
             where: { id: quotation.id },
             data: {
                 clientAcceptedAt: new Date(),
-                clientSignature: signature,
+                clientSignature: signatureDataUri,
                 clientEmail: email,
                 clientName: name,
                 clientComments: comments || null,
@@ -1093,15 +1098,55 @@ export const getContractDetails = async (req: ClientAuthRequest, res: Response) 
 // DOCUMENTS (CLIENT UPLOAD)
 // ============================================
 
+// Client ko sirf final documents ya apne uploads dikhte hain - staff drafts nahi.
+const CLIENT_VISIBLE_DOCUMENT_STATUSES = ['final', 'approved', 'issued'];
+
+const clientDocumentVisibilityWhere = (clientId: string) => ({
+    OR: [
+        { status: { in: CLIENT_VISIBLE_DOCUMENT_STATUSES } },
+        { clientId, uploadedById: null }, // client-uploaded (portal uploads me uploadedById set nahi hota)
+    ],
+});
+
+/** Same rule as list filter, by-id checks (download) ke liye. */
+const isClientVisibleDocument = (
+    document: { status?: string | null; clientId?: string | null; uploadedById?: string | null },
+    clientId: string,
+): boolean =>
+    CLIENT_VISIBLE_DOCUMENT_STATUSES.includes(document.status || '')
+    || (document.clientId === clientId && !document.uploadedById);
+
+/**
+ * Document list responses me filePath ki jagah short-lived signed URL deta hai
+ * (private bucket). Public/local paths par StorageService khud fallback karta hai.
+ */
+const withSignedDocumentUrls = async <T extends { filePath?: string | null }>(
+    documents: T[],
+    companyId: string,
+): Promise<T[]> =>
+    Promise.all(
+        documents.map(async (document) => ({
+            ...document,
+            filePath: document.filePath
+                ? await StorageService.getSignedFileUrl(document.filePath, companyId)
+                : document.filePath,
+        })),
+    );
+
 export const getDocuments = async (req: ClientAuthRequest, res: Response) => {
     try {
         const actor = req.portalActor!;
         const documents = await prisma.document.findMany({
             where: {
-                OR: [
-                    { clientId: actor.clientId }, // Directly owned (client-level)
-                    // Project documents sirf accessible projects se; companyId AND defense-in-depth.
-                    { project: { ...accessibleProjectWhere(actor), companyId: actor.companyId } }
+                AND: [
+                    {
+                        OR: [
+                            { clientId: actor.clientId }, // Directly owned (client-level)
+                            // Project documents sirf accessible projects se; companyId AND defense-in-depth.
+                            { project: { ...accessibleProjectWhere(actor), companyId: actor.companyId } }
+                        ]
+                    },
+                    clientDocumentVisibilityWhere(actor.clientId),
                 ]
             },
             orderBy: { createdAt: 'desc' },
@@ -1117,7 +1162,7 @@ export const getDocuments = async (req: ClientAuthRequest, res: Response) => {
                 rejectionReason: true
             }
         });
-        res.json(documents);
+        res.json(await withSignedDocumentUrls(documents, actor.companyId));
     } catch (error) {
         console.error('Get Documents Error:', error);
         res.status(500).json({ error: 'Failed to fetch documents' });
@@ -1331,16 +1376,23 @@ export const reviewPortalMilestone = async (req: ClientAuthRequest, res: Respons
 export const getPortalProjectDocuments = async (req: ClientAuthRequest, res: Response) => {
     try {
         const { id: projectId } = req.params;
+        const actor = req.portalActor!;
 
         // Main client => apne projects; member => sirf member projects (company-scoped).
-        const access = await getProjectAccess(req.portalActor!, projectId);
+        const access = await getProjectAccess(actor, projectId);
 
         if (!access) {
             return res.status(404).json({ error: 'Project not found' });
         }
 
         const documents = await prisma.document.findMany({
-            where: { projectId: access.project.id },
+            where: {
+                AND: [
+                    { projectId: access.project.id },
+                    // Staff drafts client ko nahi dikhte.
+                    clientDocumentVisibilityWhere(actor.clientId),
+                ],
+            },
             orderBy: { createdAt: 'desc' },
             select: {
                 id: true,
@@ -1355,7 +1407,7 @@ export const getPortalProjectDocuments = async (req: ClientAuthRequest, res: Res
             }
         });
 
-        res.json(documents);
+        res.json(await withSignedDocumentUrls(documents, actor.companyId));
     } catch (error) {
         console.error('Get Portal Project Documents Error:', error);
         res.status(500).json({ error: 'Failed to fetch project documents' });
@@ -1383,7 +1435,14 @@ export const downloadPortalDocument = async (req: ClientAuthRequest, res: Respon
             return res.status(404).json({ error: 'Document not found or access denied' });
         }
 
-        const stream = await StorageService.getFileStream(document.filePath);
+        // List jaisa hi visibility rule: staff drafts by-id bhi nahi milte.
+        if (!isClientVisibleDocument(document, actor.clientId)) {
+            return res.status(404).json({ error: 'Document not found or access denied' });
+        }
+
+        // Signed copy ho to wahi serve karo - asal unsigned original nahi.
+        const fileKey = document.signedFilePath || document.filePath;
+        const stream = await StorageService.getFileStream(fileKey);
         if (!stream) {
             return res.status(404).json({ error: 'File not found on storage server' });
         }
@@ -1419,6 +1478,11 @@ export const deleteDocument = async (req: ClientAuthRequest, res: Response) => {
             return res.status(404).json({ error: 'Document not found or access denied' });
         }
 
+        // Sirf client ke apne upload delete ho sakte hain - staff documents nahi.
+        if (document.uploadedById || document.clientId !== actor.clientId) {
+            return res.status(403).json({ error: 'Only client-uploaded documents can be deleted' });
+        }
+
         // If document is linked to a task, restrict deletion to 'todo' status
         if (document.taskId) {
             const task = await prisma.task.findUnique({
@@ -1429,8 +1493,11 @@ export const deleteDocument = async (req: ClientAuthRequest, res: Response) => {
             }
         }
 
-        // Delete from storage
+        // Delete from storage (signed copy bhi, agar banayi gayi ho)
         await StorageService.deleteFile(document.filePath);
+        if (document.signedFilePath) {
+            await StorageService.deleteFile(document.signedFilePath);
+        }
 
         // Delete from database
         await prisma.document.delete({

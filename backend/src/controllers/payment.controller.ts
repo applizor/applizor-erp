@@ -3,6 +3,7 @@ import prisma from '../prisma/client';
 import { AuthRequest } from '../middleware/auth';
 import paymentService from '../services/payment.service';
 import * as accountingService from '../services/accounting.service';
+import { decryptPII } from '../utils/crypto.util';
 
 const AMOUNT_TOLERANCE = 0.01;
 
@@ -214,34 +215,63 @@ export const handlePaymentWebhook = async (req: Request, res: Response) => {
         }
       }
     } else if (razorpaySignature) {
-      // Razorpay Webhook (raw body par HMAC, fail-closed)
-      signatureValid = !!rawBody && paymentService.verifyRazorpayWebhookSignature(rawBodyText, razorpaySignature);
+      // Razorpay Webhook (raw body par HMAC, fail-closed).
+      // PM-5b: signature tenant ke apne paymentConfig.razorpayKeySecret se verify
+      // hoti hai (env secret se nahi). Payment record pehle lookup hota hai taaki
+      // invoice -> company -> secret resolve ho sake.
+      const rzpPayment = req.body?.payload?.payment?.entity;
+      const paymentRecord = rzpPayment?.order_id
+        ? await prisma.payment.findFirst({
+            where: { gatewayOrderId: rzpPayment.order_id },
+            include: { invoice: true },
+          })
+        : null;
 
-      if (signatureValid && req.body.event === 'payment.captured') {
-        const rzpPayment = req.body.payload.payment.entity;
-        const paymentRecord = await prisma.payment.findFirst({
-          where: { gatewayOrderId: rzpPayment.order_id },
-          include: { invoice: true },
+      let tenantSecret: string | undefined;
+      if (paymentRecord?.invoice) {
+        const company = await prisma.company.findUnique({
+          where: { id: paymentRecord.invoice.companyId },
+          select: { paymentConfig: true },
         });
-
-        if (paymentRecord && paymentRecord.invoice) {
-          const gatewayAmount = Number(rzpPayment.amount) / 100; // paise -> INR
-          const gatewayCurrency = rzpPayment.currency;
-
-          if (
-            amountsMatch(gatewayAmount, Number(paymentRecord.amount)) &&
-            currenciesMatch(gatewayCurrency, paymentRecord.invoice.currency)
-          ) {
-            isVerified = true;
-            matchedPaymentId = paymentRecord.id;
-            matchedTransactionId = rzpPayment.id;
-            amountPaid = gatewayAmount;
-          } else {
-            console.warn(
-              `[payment webhook] amount/currency mismatch for payment ${paymentRecord.id}: ` +
-              `gateway=${gatewayAmount} ${gatewayCurrency}, expected=${paymentRecord.amount} ${paymentRecord.invoice.currency}`
-            );
+        const rawSecret = (company?.paymentConfig as any)?.razorpayKeySecret;
+        if (rawSecret) {
+          try {
+            tenantSecret = (decryptPII(rawSecret) as string) || undefined;
+          } catch {
+            console.warn('[payment webhook] Razorpay tenant secret decrypt failed; rejecting webhook');
+            tenantSecret = undefined;
           }
+        }
+      }
+
+      if (!tenantSecret) {
+        // Env fallback jaanbujh kar nahi: tenant secret ke bina webhook reject.
+        console.warn('[payment webhook] No Razorpay tenant secret configured for the invoice company; rejecting webhook');
+      } else {
+        signatureValid = !!rawBody && paymentService.verifyRazorpayWebhookSignature(
+          rawBodyText,
+          razorpaySignature,
+          { razorpayKeySecret: tenantSecret }
+        );
+      }
+
+      if (signatureValid && req.body.event === 'payment.captured' && paymentRecord && paymentRecord.invoice) {
+        const gatewayAmount = Number(rzpPayment.amount) / 100; // paise -> INR
+        const gatewayCurrency = rzpPayment.currency;
+
+        if (
+          amountsMatch(gatewayAmount, Number(paymentRecord.amount)) &&
+          currenciesMatch(gatewayCurrency, paymentRecord.invoice.currency)
+        ) {
+          isVerified = true;
+          matchedPaymentId = paymentRecord.id;
+          matchedTransactionId = rzpPayment.id;
+          amountPaid = gatewayAmount;
+        } else {
+          console.warn(
+            `[payment webhook] amount/currency mismatch for payment ${paymentRecord.id}: ` +
+            `gateway=${gatewayAmount} ${gatewayCurrency}, expected=${paymentRecord.amount} ${paymentRecord.invoice.currency}`
+          );
         }
       }
     }
@@ -563,7 +593,7 @@ export const deletePayment = async (req: AuthRequest, res: Response) => {
       });
 
       // 3. Delete Ledger Postings inside transaction for consistency
-      await accountingService.deleteLedgerPostings(`PAY-${id.slice(-6).toUpperCase()}`, payment.invoice?.companyId, tx);
+      await accountingService.deleteLedgerPostings(accountingService.paymentLedgerReference(id), payment.invoice?.companyId, tx);
 
       // 4. Log Activity
       await tx.auditLog.create({

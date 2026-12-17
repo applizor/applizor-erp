@@ -8,8 +8,11 @@ import { CurrencySelect } from '@/components/ui/CurrencySelect';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useProjectPermissions } from '@/hooks/useProjectPermissions';
+import { formatDate, formatDateTime } from '@/lib/format';
+import { useCurrency } from '@/context/CurrencyContext';
 
 export default function ProjectMilestones({ params }: { params: { id: string } }) {
+    const { formatCurrency } = useCurrency();
     const toast = useToast();
     // We'll need the project object here, but for now let's fetch it or pass it. 
     // Wait, the hook needs the 'project' object. This page fetches project milestones, but maybe not the full project settings?
@@ -186,7 +189,7 @@ export default function ProjectMilestones({ params }: { params: { id: string } }
                                 <div className="flex border-b border-gray-100 pb-2 mb-4">
                                     {timelineDates.months?.map((month: Date, idx: number) => (
                                         <div key={idx} className="flex-1 text-[9px] font-black text-gray-400 uppercase tracking-widest border-l border-gray-50 pl-2">
-                                            {month.toLocaleString('default', { month: 'long', year: 'numeric' })}
+                                            {formatDateTime(month, { month: 'long', year: 'numeric' })}
                                         </div>
                                     ))}
                                 </div>
@@ -221,7 +224,7 @@ export default function ProjectMilestones({ params }: { params: { id: string } }
                                                 />
                                                 <div className="mt-4 bg-white/90 backdrop-blur px-2 py-1 rounded shadow-sm border border-gray-100 text-center whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity absolute top-2">
                                                     <p className="text-[9px] font-black text-gray-900 uppercase">{m.title}</p>
-                                                    <p className="text-[8px] text-gray-400 font-bold">{new Date(m.dueDate).toLocaleDateString()}</p>
+                                                    <p className="text-[8px] text-gray-400 font-bold">{formatDate(m.dueDate)}</p>
                                                 </div>
                                             </div>
 
@@ -276,12 +279,12 @@ export default function ProjectMilestones({ params }: { params: { id: string } }
                                         <td className="py-2 px-4">
                                             <div className="flex items-center gap-2 text-[10px] text-gray-600 font-bold">
                                                 <Calendar size={12} className="text-gray-300" />
-                                                {m.dueDate ? new Date(m.dueDate).toLocaleDateString() : '-'}
+                                                {m.dueDate ? formatDate(m.dueDate) : '-'}
                                             </div>
                                         </td>
                                         <td className="py-2 px-4 text-right">
                                             {m.amount ? (
-                                                <span className="text-[10px] font-bold text-gray-900">${Number(m.amount).toLocaleString()}</span>
+                                                <span className="text-[10px] font-bold text-gray-900">{formatCurrency(m.amount)}</span>
                                             ) : (
                                                 <span className="text-[10px] text-gray-300">-</span>
                                             )}

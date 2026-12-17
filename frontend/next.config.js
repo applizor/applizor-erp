@@ -17,12 +17,6 @@ const nextConfig = {
       // realtime ke liye 5000 ka alag tunnel chahiye; warna 30s notification polling fallback.
     ];
   },
-  eslint: {
-    ignoreDuringBuilds: true,
-  },
-  typescript: {
-    ignoreBuildErrors: true,
-  },
 }
 
 module.exports = nextConfig

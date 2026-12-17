@@ -15,6 +15,7 @@ import { useProjectEvents } from '@/hooks/useProjectEvents';
 import { useProjectPermissions } from '@/hooks/useProjectPermissions';
 
 import dynamic from 'next/dynamic';
+import { formatDate } from '@/lib/format';
 
 // Heavy component — lazy-loaded client-side (bundle + first paint).
 const TaskDrawer = dynamic(() => import('@/components/tasks/TaskDrawer'), {
@@ -306,7 +307,7 @@ export default function BacklogPage() {
                                     {sprint.startDate && sprint.endDate && (
                                         <span className="flex items-center gap-1">
                                             <Calendar size={10} />
-                                            {new Date(sprint.startDate).toLocaleDateString()} - {new Date(sprint.endDate).toLocaleDateString()}
+                                            {formatDate(sprint.startDate)} - {formatDate(sprint.endDate)}
                                         </span>
                                     )}
                                     {sprint.goal && (
