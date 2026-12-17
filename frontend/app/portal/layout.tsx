@@ -10,13 +10,13 @@ import {
     LogOut,
     Menu,
     X,
-    Bell,
     User,
     Building2,
     FileSignature,
     Users
 } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
+import PortalNotificationCenter from '@/components/portal/PortalNotificationCenter';
 
 export default function PortalLayout({ children }: { children: React.ReactNode }) {
     const router = useRouter();
@@ -143,15 +143,19 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
 
             {/* Main Content */}
             <main className="flex-1 md:ml-64 min-h-screen flex flex-col w-full overflow-x-hidden">
-                {/* Mobile Header */}
-                <header className="md:hidden h-16 bg-white border-b border-slate-200 flex items-center justify-between px-4 sticky top-0 z-20">
-                    <span className="font-black text-slate-800 uppercase text-xs tracking-widest">Applizor Portal</span>
-                    <button 
-                        className="p-2 text-slate-600 hover:bg-slate-50 rounded-md transition-colors"
-                        onClick={() => setIsSidebarOpen(true)}
-                    >
-                        <Menu size={20} />
-                    </button>
+                {/* Top bar: mobile me menu, dono sizes par notification bell */}
+                <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-4 md:px-8 sticky top-0 z-20">
+                    <span className="md:hidden font-black text-slate-800 uppercase text-xs tracking-widest">Applizor Portal</span>
+                    <div className="flex items-center gap-1 ml-auto">
+                        <PortalNotificationCenter />
+                        <button 
+                            className="md:hidden p-2 text-slate-600 hover:bg-slate-50 rounded-md transition-colors"
+                            onClick={() => setIsSidebarOpen(true)}
+                            aria-label="Open navigation menu"
+                        >
+                            <Menu size={20} aria-hidden="true" />
+                        </button>
+                    </div>
                 </header>
 
                 <div className="flex-1 p-4 md:p-8 max-w-7xl mx-auto w-full">

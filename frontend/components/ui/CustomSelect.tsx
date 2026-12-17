@@ -25,6 +25,8 @@ interface CustomSelectProps {
     align?: 'left' | 'right';
     portal?: boolean;
     leftIcon?: React.ReactNode;
+    /** Accessible name for the trigger when the visible label is not programmatically associated. */
+    ariaLabel?: string;
 }
 
 const isTouchDevice = () => {
@@ -50,6 +52,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
     align = 'left',
     portal = true,
     leftIcon,
+    ariaLabel,
 }) => {
     const { theme } = useTheme();
     const isGlass = theme !== 'default';
@@ -202,6 +205,8 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                 type="button"
                 onClick={handleToggle}
                 disabled={disabled}
+                aria-label={ariaLabel}
+                aria-expanded={isOpen}
                 className={`
                     flex items-center justify-between w-full h-10 px-3 py-2
                     bg-white border rounded-md text-xs font-bold transition-all duration-200

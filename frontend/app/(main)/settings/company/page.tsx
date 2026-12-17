@@ -7,14 +7,16 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import PageHeader from '@/components/ui/PageHeader';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import TaxConfiguration from '@/components/settings/TaxConfiguration';
+import FiscalTaxConfiguration from '@/components/settings/FiscalTaxConfiguration';
 import UnitConfiguration from '@/components/settings/UnitConfiguration';
 import InvoiceDisplaySettings from '@/components/settings/InvoiceDisplaySettings';
 import { MicrosoftSsoCard } from '@/components/settings/MicrosoftSsoCard';
 import { PermissionGuard } from '@/components/PermissionGuard';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 import api from '@/lib/api';
-import { getBaseUrl, resolveUrl } from '@/lib/utils/url';
-import { getCountryCode, getCountryCurrencyHints, CountryCurrencyHints } from '@/lib/country';
+import { resolveUrl } from '@/lib/utils/url';
+import { getCountryCode, getCountryCurrencyHints, getFiscalYearHint, CountryCurrencyHints, FiscalYearHint } from '@/lib/country';
+import { describeFiscalStart } from '@/lib/fiscal-year';
 
 interface CountryOption {
     id: string;
@@ -51,6 +53,9 @@ export default function CompanySettingsPage() {
     const [suggestedDefaults, setSuggestedDefaults] = useState<CountryCurrencyHints | null>(null);
 
 
+    // MC-HYBRID: fiscal year config + free-form tax registrations (GET/PUT /company)
+    const [suggestedFiscal, setSuggestedFiscal] = useState<FiscalYearHint | null>(null);
+
     useEffect(() => {
         fetchCompany();
         fetchCountries();
@@ -74,6 +79,12 @@ export default function CompanySettingsPage() {
                 gstin: raw.gstin || '',
                 pan: raw.pan || '',
                 tan: raw.tan || '',
+                fiscalYearStartMonth: raw.fiscalYearStartMonth ?? 4,
+                fiscalYearStartDay: raw.fiscalYearStartDay ?? 1,
+                taxRegistrations:
+                    raw.taxRegistrations && typeof raw.taxRegistrations === 'object' && !Array.isArray(raw.taxRegistrations)
+                        ? raw.taxRegistrations
+                        : {},
                 invoiceSettings: {
                     llpin: '',
                     website: '',
@@ -243,13 +254,24 @@ export default function CompanySettingsPage() {
         setCompany({ ...company, country: selected.name, countryId: selected.id });
         setSuggestedCountryCode(code);
         setSuggestedDefaults(getCountryCurrencyHints(code));
+        setSuggestedFiscal(getFiscalYearHint(code));
     };
 
     const applySuggestedDefaults = () => {
         if (!suggestedDefaults || !company) return;
-        setCompany({ ...company, currency: suggestedDefaults.currency });
-        toast.success(`Currency set to ${suggestedDefaults.currency}. Timezone and locale are managed at company provisioning.`);
+        setCompany({
+            ...company,
+            currency: suggestedDefaults.currency,
+            ...(suggestedFiscal
+                ? { fiscalYearStartMonth: suggestedFiscal.month, fiscalYearStartDay: suggestedFiscal.day }
+                : {}),
+        });
+        const fiscalNote = suggestedFiscal
+            ? ` Fiscal year starts ${describeFiscalStart(suggestedFiscal.month, suggestedFiscal.day)}.`
+            : '';
+        toast.success(`Currency set to ${suggestedDefaults.currency}.${fiscalNote} Timezone and locale are managed at company provisioning.`);
         setSuggestedDefaults(null);
+        setSuggestedFiscal(null);
     };
 
     if (loading) return (
@@ -695,6 +717,16 @@ export default function CompanySettingsPage() {
                                 </div>
                             </div>
 
+                            {/* MC-HYBRID: Fiscal & Tax Configuration (fiscal year window + taxRegistrations) */}
+                            <FiscalTaxConfiguration
+                                startMonth={company.fiscalYearStartMonth ?? 4}
+                                startDay={company.fiscalYearStartDay ?? 1}
+                                onFiscalStartChange={(month, day) => setCompany({ ...company, fiscalYearStartMonth: month, fiscalYearStartDay: day })}
+                                taxRegistrations={company.taxRegistrations || {}}
+                                onTaxRegistrationsChange={(next) => setCompany({ ...company, taxRegistrations: next })}
+                                countryCode={selectedCountryCode}
+                            />
+
                             {/* Section 2: Location */}
                             <div className="ent-card p-6">
                                 <h2 className="text-sm font-black text-gray-900 mb-6 flex items-center gap-2 uppercase tracking-tight border-b border-gray-100 pb-2">
@@ -828,9 +860,12 @@ export default function CompanySettingsPage() {
                                                     <span>Currency: <span className="font-mono text-primary-700">{suggestedDefaults.currency}</span></span>
                                                     <span>Timezone: <span className="font-mono text-primary-700">{suggestedDefaults.timezone}</span></span>
                                                     <span>Locale: <span className="font-mono text-primary-700">{suggestedDefaults.locale}</span></span>
+                                                    {suggestedFiscal && (
+                                                        <span>Fiscal year: <span className="font-mono text-primary-700">{describeFiscalStart(suggestedFiscal.month, suggestedFiscal.day)}</span></span>
+                                                    )}
                                                 </div>
                                                 <p className="text-[9px] text-gray-400 mt-1.5">
-                                                    Nothing is overwritten automatically. Currency is applied to this form; timezone &amp; locale are set at company provisioning.
+                                                    Nothing is overwritten automatically. Apply sets currency{suggestedFiscal ? ' and fiscal year start' : ''} on this form; timezone &amp; locale are set at company provisioning.
                                                 </p>
                                             </div>
                                             <div className="flex items-center gap-2 shrink-0">
@@ -843,7 +878,7 @@ export default function CompanySettingsPage() {
                                                 </button>
                                                 <button
                                                     type="button"
-                                                    onClick={() => setSuggestedDefaults(null)}
+                                                    onClick={() => { setSuggestedDefaults(null); setSuggestedFiscal(null); }}
                                                     className="px-3 py-2 border border-gray-200 text-gray-500 rounded-md text-[9px] font-black uppercase tracking-widest hover:bg-white transition-colors flex items-center gap-1.5"
                                                 >
                                                     <X size={12} /> Dismiss

@@ -1,5 +1,6 @@
 import prisma from '../prisma/client';
 import { FormulaEvaluator } from '../utils/formula-evaluator';
+import { FiscalYearInfo, getCountryFiscalDefaults, getFiscalYear } from '../utils/fiscal-year';
 import { StatutoryRuleService } from './statutory-rule.service';
 
 /** Statutory identification ke liye minimal component shape (SalaryComponent se compatible). */
@@ -143,14 +144,22 @@ export class PayrollService {
         ptState?: string,
         month?: number,
         year?: number,
-        preloaded?: { config?: any; activeRules?: any[]; countryId?: string | null; components?: StatutoryComponentRef[] }
+        preloaded?: { config?: any; activeRules?: any[]; countryId?: string | null; components?: StatutoryComponentRef[]; employeeContext?: { age?: number; nationality?: string | null; residencyStatus?: string | null } }
     ) {
         // F15: preloaded values ho to dobara DB nahi padhta (process loop hoist).
         const config = preloaded?.config !== undefined ? preloaded.config : await this.getStatutoryConfig(companyId);
 
         const result = await StatutoryRuleService.calculateAllDeductions(
             companyId,
-            { basicSalary: basic, grossSalary: gross, ptState },
+            {
+                basicSalary: basic,
+                grossSalary: gross,
+                ptState,
+                // MC-HYBRID-A: eligibility context (age payroll month end par, nationality, residency).
+                age: preloaded?.employeeContext?.age,
+                nationality: preloaded?.employeeContext?.nationality,
+                residencyStatus: preloaded?.employeeContext?.residencyStatus,
+            },
             month,
             year,
             preloaded && (preloaded.activeRules !== undefined || preloaded.countryId !== undefined)
@@ -415,28 +424,42 @@ export class PayrollService {
         const config = preloaded?.config !== undefined ? preloaded.config : await this.getStatutoryConfig(companyId);
         if (config && config.tdsEnabled === false) return 0;
 
-        // MC-1: country pehle resolve karo (Company.countryId -> Country.code); na mile to IN.
-        const country = preloaded?.countryCode
-            ? { id: preloaded.countryId ?? null, code: String(preloaded.countryCode).toUpperCase() }
-            : await this.resolveCompanyCountry(companyId);
-
-        if (country.code === 'IN') {
-            return this.calculateIndiaTDS(employeeId, companyId, monthlyGross, month, year, preloaded);
-        }
-        return this.calculateRuleBasedIncomeTax(employeeId, companyId, monthlyGross, month, year, country.id);
-    }
-
-    /**
-     * Company ka country resolve karo. Country assign na ho to IN default (existing behaviour).
-     */
-    private static async resolveCompanyCountry(companyId: string): Promise<{ id: string | null; code: string }> {
-        const countryId = await StatutoryRuleService.getCountryForCompany(companyId);
-        if (!countryId) return { id: null, code: 'IN' };
-        const country = await prisma.country.findUnique({
-            where: { id: countryId },
-            select: { code: true },
+        // MC-HYBRID-A: company ek hi baar padhta hai - country + fiscal year config.
+        // Country assign na ho to IN default (existing behaviour).
+        const company = await prisma.company.findUnique({
+            where: { id: companyId },
+            select: { countryId: true, fiscalYearStartMonth: true, fiscalYearStartDay: true },
         });
-        return { id: countryId, code: (country?.code || 'IN').toUpperCase() };
+        const countryId = preloaded && preloaded.countryId !== undefined
+            ? preloaded.countryId
+            : (company?.countryId ?? null);
+
+        let countryCode: string;
+        if (preloaded?.countryCode) {
+            countryCode = String(preloaded.countryCode).toUpperCase();
+        } else if (countryId) {
+            const country = await prisma.country.findUnique({
+                where: { id: countryId },
+                select: { code: true },
+            });
+            countryCode = (country?.code || 'IN').toUpperCase();
+        } else {
+            countryCode = 'IN';
+        }
+
+        // Tenant override > country default (migration backfill ke barabar: IN 4/1, GB 4/6, US/AE/SG 1/1).
+        const countryDefaults = getCountryFiscalDefaults(countryCode);
+        const fiscal = getFiscalYear({
+            year,
+            month,
+            startMonth: company?.fiscalYearStartMonth ?? countryDefaults.month,
+            startDay: company?.fiscalYearStartDay ?? countryDefaults.day,
+        });
+
+        if (countryCode === 'IN') {
+            return this.calculateIndiaTDS(employeeId, companyId, monthlyGross, month, year, preloaded, fiscal);
+        }
+        return this.calculateRuleBasedIncomeTax(employeeId, companyId, monthlyGross, month, year, countryId, fiscal);
     }
 
     /**
@@ -449,12 +472,12 @@ export class PayrollService {
         monthlyGross: number,
         month: number,
         year: number,
-        preloaded?: { declaration?: any }
+        preloaded?: { declaration?: any },
+        fiscal: FiscalYearInfo = getFiscalYear({ year, month })
     ) {
-        // 1. Financial Year (Apr-Mar) pehle determine karo, phir sirf current FY ki
-        // approved declaration padho (purani FY ki declaration hamesha ke liye lagu na ho).
-        const fyYear = month <= 3 ? year - 1 : year;
-        const fyString = `${fyYear}-${String((fyYear + 1) % 100).padStart(2, '0')}`;
+        // 1. Financial year fiscal helper se (Company config; IN default Apr-Mar).
+        //    Declaration sirf current FY ki approved padhi jaati hai.
+        const fyString = fiscal.fyString;
 
         const declaration = preloaded && 'declaration' in preloaded
             ? preloaded.declaration
@@ -466,8 +489,12 @@ export class PayrollService {
         const regime = declaration?.regime || 'new';
         const annualInvestments = Number(declaration?.totalAmount || 0);
 
-        // 2. Project Annual Income (standard deduction regime-wise)
-        const annualGross = monthlyGross * 12;
+        // 2. YTD rows (fiscal window) + annual projection:
+        //    actual YTD gross + remaining months x monthly gross; YTD rows na hon to 12 x monthly.
+        const ytd = await this.getYtdPayrollTotals(employeeId, fiscal);
+        const annualGross = ytd.count > 0
+            ? ytd.gross + fiscal.remainingMonths * monthlyGross
+            : monthlyGross * 12;
         const standardDeduction = regime === 'new' ? 75000 : 50000;
 
         let taxableIncome = Math.max(0, annualGross - standardDeduction);
@@ -522,11 +549,9 @@ export class PayrollService {
         // 7. Health & Education Cess (4%)
         annualTax = Math.floor(annualTax * 1.04);
 
-        // 8. Fetch YTD already deducted TDS
-        const alreadyDeducted = await this.getYtdTds(employeeId, year, month);
-
-        // 8. Calculate remaining months (inclusive)
-        const remainingMonths = 12 - month + 1;
+        // 8. YTD already deducted tax (fiscal window, cross-FY safe) + remaining months (inclusive).
+        const alreadyDeducted = ytd.tax;
+        const remainingMonths = fiscal.remainingMonths;
         if (remainingMonths <= 0) return 0;
 
         // 9. Monthly TDS = (TotalTax - AlreadyDeducted) / RemainingMonths
@@ -547,18 +572,29 @@ export class PayrollService {
         month: number,
         year: number,
         countryId: string | null,
+        fiscal: FiscalYearInfo = getFiscalYear({ year, month }),
     ): Promise<number> {
         // Indian TDS kisi aur country par mat chalao: country ke tax rules hi base hain.
         if (!countryId) return 0;
 
         const rules = await StatutoryRuleService.getActiveRules(countryId, companyId);
-        const incomeTaxCodes = ['federal_tax', 'paye', 'income_tax', 'state_tax'];
-        const taxRules = rules.filter((r: any) => incomeTaxCodes.includes(String(r.code || '').toLowerCase()));
+        // Eligibility wali multiple rows aa sakti hain - per code pehli (latest) row hi lo.
+        const seenCodes = new Set<string>();
+        const taxRules = rules.filter((r: any) => {
+            const code = String(r.code || '').toLowerCase();
+            if (!StatutoryRuleService.INCOME_TAX_RULE_CODES.includes(code)) return false;
+            if (seenCodes.has(code)) return false;
+            seenCodes.add(code);
+            return true;
+        });
         if (taxRules.length === 0) return 0;
 
         // Annual space me evaluate: engine ka period adjustment skip (period 'monthly')
         // kyunki wage yahan already annual hai; income tax hamesha progressive (marginal).
-        const annualGross = monthlyGross * 12;
+        const ytd = await this.getYtdPayrollTotals(employeeId, fiscal);
+        const annualGross = ytd.count > 0
+            ? ytd.gross + fiscal.remainingMonths * monthlyGross
+            : monthlyGross * 12;
         let annualTax = 0;
         for (const rule of taxRules) {
             const result = StatutoryRuleService.evaluateRule({
@@ -576,37 +612,47 @@ export class PayrollService {
             annualTax += result.employee;
         }
 
-        const alreadyDeducted = await this.getYtdTds(employeeId, year, month);
-        const remainingMonths = 12 - month + 1;
+        const alreadyDeducted = ytd.tax;
+        const remainingMonths = fiscal.remainingMonths;
         if (remainingMonths <= 0) return 0;
 
         return Math.max(0, Math.floor((annualTax - alreadyDeducted) / remainingMonths));
     }
 
     /**
-     * YTD already deducted TDS (same logic IN/non-IN dono ke liye).
+     * YTD payroll totals fiscal year window se (IN/non-IN dono ke liye).
+     * Tax labels: TDS / INCOME TAX / PAYE / FEDERAL_TAX / TAX DEDUCTED (case-insensitive)
+     * taaki non-IN country me already deducted tax miss na ho (over-deduction).
      */
-    private static async getYtdTds(employeeId: string, year: number, month: number): Promise<number> {
+    private static readonly YTD_TAX_LABEL_PATTERN = /TDS|INCOME[_ ]TAX|PAYE|FEDERAL[_ ]TAX|TAX[_ ]DEDUCTED/i;
+
+    private static async getYtdPayrollTotals(
+        employeeId: string,
+        fiscal: FiscalYearInfo,
+    ): Promise<{ count: number; gross: number; tax: number }> {
+        if (fiscal.ytdFilters.length === 0) return { count: 0, gross: 0, tax: 0 };
+
         const previousPayrolls = await prisma.payroll.findMany({
             where: {
                 employeeId,
-                year,
-                month: { lt: month },
-                status: { in: ['processed', 'paid'] }
+                status: { in: ['processed', 'paid'] },
+                OR: fiscal.ytdFilters,
             },
-            select: { deductionsBreakdown: true }
+            select: { grossSalary: true, deductionsBreakdown: true }
         });
 
-        let alreadyDeducted = 0;
+        let gross = 0;
+        let tax = 0;
         for (const pp of previousPayrolls) {
+            gross += Number(pp.grossSalary) || 0;
             const breakdown = pp.deductionsBreakdown as Record<string, number> || {};
             for (const [name, amt] of Object.entries(breakdown)) {
-                if (name.toUpperCase() === 'TDS' || name.toUpperCase().includes('INCOME TAX')) {
-                    alreadyDeducted += amt;
+                if (this.YTD_TAX_LABEL_PATTERN.test(name)) {
+                    tax += Number(amt) || 0;
                 }
             }
         }
-        return alreadyDeducted;
+        return { count: previousPayrolls.length, gross, tax };
     }
 
     /**

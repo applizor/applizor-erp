@@ -2,6 +2,7 @@ import { Response } from 'express';
 import { DocumentGenerationService } from '../services/document.service';
 import { PDFService } from '../services/pdf.service';
 import { notifyDocumentStatus } from '../services/email.service';
+import { NotificationService } from '../services/notification.service';
 import prisma from '../prisma/client';
 import { AuthRequest } from '../middleware/auth';
 import { PermissionService } from '../services/permission.service';
@@ -324,6 +325,43 @@ export const reviewDocument = async (req: AuthRequest, res: Response) => {
             }
         } catch (emailError) {
             console.error('Failed to send document review email:', emailError);
+        }
+
+        // Phase 2.5 in-app notification: client document status change par main client
+        // (`client:{id}`) + active team members (`client_member:{id}`) ko.
+        try {
+            const companyId = updated.client?.companyId ?? updated.companyId;
+            if (updated.clientId && companyId) {
+                const title = status === 'approved' ? 'Document approved' : 'Document rejected';
+                const message = `"${updated.name}" was ${status}${status === 'rejected' && remarks ? `: ${remarks}` : ''}`;
+                const type = status === 'approved' ? 'success' : 'warning';
+
+                await NotificationService.createNotification({
+                    companyId,
+                    clientId: updated.clientId,
+                    title,
+                    message,
+                    type,
+                    link: '/portal/documents',
+                });
+
+                const members = await prisma.clientTeamMember.findMany({
+                    where: { clientId: updated.clientId, companyId, status: 'active' },
+                    select: { id: true },
+                });
+                for (const member of members) {
+                    await NotificationService.createNotification({
+                        companyId,
+                        clientTeamMemberId: member.id,
+                        title,
+                        message,
+                        type,
+                        link: '/portal/documents',
+                    });
+                }
+            }
+        } catch (notificationError) {
+            console.error('Failed to send document review in-app notification:', notificationError);
         }
 
         res.json(updated);

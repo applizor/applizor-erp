@@ -52,7 +52,9 @@ npm start              # node dist/server.js  ⚠️ asal build output dist/src/
 npm run prisma:generate
 npm run prisma:migrate # prisma migrate dev
 npm run prisma:studio
-npm run seed           # tsx prisma/seed.ts (sirf yahi seeder wired hai)
+npm run seed           # tsx prisma/seed.ts (master seed: lookups, COA templates, statutory rules, platform data)
+npm run seed:rules     # tsx prisma/seed-rules.ts (per-country statutory rules: IN/US/GB/AE/SG)
+npm run seed:coa       # tsx prisma/seed-coa.ts (per-country COA templates: IN/US/GB/AE/SG)
 npm test               # jest (testMatch **/*.test.ts, backend/tests/unit/)
 ```
 
@@ -60,7 +62,7 @@ Frontend (`frontend/package.json`): `npm run dev` / `build` / `start` / `lint` �
 
 Root helper scripts: `setup.sh` (env banao + setup), `develop.sh` (hot-reload dev starter), `run_all.sh` (remote DB backup→restore→migrate→launch master script), `deploy-ubuntu.sh` (fresh Ubuntu deploy), `test-login.sh` / `verify-features.sh` (live API smoke — server chalu ho tabhi).
 
-Seed dhyaan se: `backend/prisma/seed.ts` hi wired hai (admin `admin@applizor.com` / `password123`, company "Applizor Softech LLP", system roles Admin+Super Admin, starter trial subscription, Indian COA + statutory defaults, platform books company). Repo me 13 aur seed scripts hain — zyadatar unwired duplicates hain, ek current schema par broken hai (details backend-map me).
+Seed dhyaan se: `backend/prisma/seed.ts` master seeder hai (admin `admin@applizor.com` / `password123`, company "Applizor Softech LLP", system roles Admin+Super Admin, starter trial subscription, Indian COA + statutory defaults, platform books company). Country-specific setup ke liye do dedicated seeders package.json me wired hain: `npm run seed:coa` (per-country COA templates) aur `npm run seed:rules` (per-country statutory rules). **Non-IN tenants onboard karne se pehle dono chalane padte hain** (ya deploy script me ek baar) kyunki `initializeCompanyDefaults` country ke COA template se accounts aur active `StatutoryRule` rows se salary components banata hai — seed na ho to tenant ko khaali statutory components milte hain. Dono idempotent hain (sirf missing rows insert karte hain). Repo me baaki seed scripts unwired duplicates hain (details backend-map me).
 
 ## Ek Tunnel Se Chalana (sirf frontend port forward ho)
 

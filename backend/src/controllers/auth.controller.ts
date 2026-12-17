@@ -12,6 +12,7 @@ import { stripCompanySecrets } from '../utils/company-safe';
 import { userIsPlatformAdmin } from '../utils/role-validation';
 import { initializeCompanyDefaults } from './platform.controller';
 import { getCompanyDefaultsForCountry } from '../services/locale.service';
+import { getCountryFiscalDefaults } from '../utils/fiscal-year';
 
 export const listUsers = async (req: AuthRequest, res: Response) => {
     try {
@@ -208,6 +209,8 @@ export const register = async (req: Request, res: Response) => {
         const companyDefaults = selectedCountry
           ? getCompanyDefaultsForCountry(selectedCountry)
           : { currency: 'INR', timezone: 'Asia/Kolkata', locale: 'en-IN' };
+        // MC-HYBRID-A: country ke hisaab se fiscal year defaults (IN 4/1, GB 4/6, US/AE/SG 1/1).
+        const fiscalDefaults = getCountryFiscalDefaults(selectedCountry?.code || defaultCountry?.code);
 
         company = await tx.company.create({
           data: {
@@ -217,6 +220,8 @@ export const register = async (req: Request, res: Response) => {
             currency: companyDefaults.currency,
             timezone: companyDefaults.timezone,
             locale: companyDefaults.locale,
+            fiscalYearStartMonth: fiscalDefaults.month,
+            fiscalYearStartDay: fiscalDefaults.day,
             offDays: 'Saturday, Sunday',
           },
         });

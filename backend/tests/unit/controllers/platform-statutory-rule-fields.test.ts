@@ -81,6 +81,30 @@ describe('MC-1 platform statutory rule fields', () => {
         expect(res.status).toHaveBeenCalledWith(201);
     });
 
+    it('createStatutoryRule eligibility persist karta hai (validated shape)', async () => {
+        const res = mockRes();
+        await createStatutoryRule({
+            body: createBody({ eligibility: { nationalities: ['AE'], minAge: 30 } }),
+        } as any, res);
+
+        expect(prisma.statutoryRule.create).toHaveBeenCalledWith({
+            data: expect.objectContaining({
+                eligibility: { nationalities: ['AE'], minAge: 30 },
+            }),
+        });
+        expect(res.status).toHaveBeenCalledWith(201);
+    });
+
+    it('createStatutoryRule invalid eligibility shape ko 400 se reject karta hai (create nahi)', async () => {
+        const res = mockRes();
+        await createStatutoryRule({
+            body: createBody({ eligibility: { minAge: '30' } }),
+        } as any, res);
+
+        expect(res.status).toHaveBeenCalledWith(400);
+        expect(prisma.statutoryRule.create).not.toHaveBeenCalled();
+    });
+
     it('createStatutoryRule invalid wageBaseType ko 400 se reject karta hai (create nahi)', async () => {
         const res = mockRes();
         await createStatutoryRule({
@@ -91,16 +115,16 @@ describe('MC-1 platform statutory rule fields', () => {
         expect(prisma.statutoryRule.create).not.toHaveBeenCalled();
     });
 
-    it('updateStatutoryRule period/slabMode update karta hai aur invalid slabMode reject karta hai', async () => {
+    it('updateStatutoryRule period/slabMode/eligibility update karta hai aur invalid slabMode reject karta hai', async () => {
         const res = mockRes();
         await updateStatutoryRule({
             params: { id: 'rule-1' },
-            body: { period: 'annual', slabMode: 'marginal' },
+            body: { period: 'annual', slabMode: 'marginal', eligibility: { maxAge: 55 } },
         } as any, res);
 
         expect(prisma.statutoryRule.update).toHaveBeenCalledWith({
             where: { id: 'rule-1' },
-            data: expect.objectContaining({ period: 'annual', slabMode: 'marginal' }),
+            data: expect.objectContaining({ period: 'annual', slabMode: 'marginal', eligibility: { maxAge: 55 } }),
         });
 
         const badRes = mockRes();
@@ -114,7 +138,9 @@ describe('MC-1 platform statutory rule fields', () => {
     });
 
     it('applyGlobalRulesToCompany create branch fields copy karta hai', async () => {
-        (prisma.statutoryRule.findMany as jest.Mock).mockResolvedValue([globalPfRule]);
+        (prisma.statutoryRule.findMany as jest.Mock)
+            .mockResolvedValueOnce([globalPfRule]) // global rules
+            .mockResolvedValueOnce([]);           // existing company rules
         const res = mockRes();
 
         await applyGlobalRulesToCompany({ params: { companyId: 'company-1' }, body: {} } as any, res);
@@ -131,8 +157,9 @@ describe('MC-1 platform statutory rule fields', () => {
     });
 
     it('applyGlobalRulesToCompany update branch fields copy karta hai', async () => {
-        (prisma.statutoryRule.findMany as jest.Mock).mockResolvedValue([globalPfRule]);
-        (prisma.statutoryRule.findFirst as jest.Mock).mockResolvedValue({ id: 'company-pf' });
+        (prisma.statutoryRule.findMany as jest.Mock)
+            .mockResolvedValueOnce([globalPfRule]) // global rules
+            .mockResolvedValueOnce([{ id: 'company-pf', eligibility: null }]); // existing company rule
         const res = mockRes();
 
         await applyGlobalRulesToCompany({ params: { companyId: 'company-1' }, body: {} } as any, res);
@@ -145,6 +172,24 @@ describe('MC-1 platform statutory rule fields', () => {
                 slabMode: 'flat',
             }),
         });
+    });
+
+    it('applyGlobalRulesToCompany same code ki different eligibility rows ko alag rakhta hai', async () => {
+        const band55 = { ...globalPfRule, id: 'global-cpf-55', code: 'cpf', eligibility: { maxAge: 55 }, employeeRate: 20 };
+        const band66 = { ...globalPfRule, id: 'global-cpf-66', code: 'cpf', eligibility: { minAge: 66, maxAge: 70 }, employeeRate: 7.5 };
+        (prisma.statutoryRule.findMany as jest.Mock)
+            .mockResolvedValueOnce([band55, band66]) // global rules
+            .mockResolvedValueOnce([])              // band55 existing lookup
+            .mockResolvedValueOnce([]);             // band66 existing lookup
+        const res = mockRes();
+
+        await applyGlobalRulesToCompany({ params: { companyId: 'company-1' }, body: {} } as any, res);
+
+        // findFirst (code-only dedupe) ki jagah eligibility-inclusive matching.
+        expect(prisma.statutoryRule.findFirst).not.toHaveBeenCalled();
+        expect(prisma.statutoryRule.create).toHaveBeenCalledTimes(2);
+        expect((prisma.statutoryRule.create as jest.Mock).mock.calls[0][0].data.eligibility).toEqual({ maxAge: 55 });
+        expect((prisma.statutoryRule.create as jest.Mock).mock.calls[1][0].data.eligibility).toEqual({ minAge: 66, maxAge: 70 });
     });
 
     it('createCompanyStatutoryRule company rule par bhi fields persist karta hai', async () => {

@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import crypto from 'crypto';
+import { Prisma } from '@prisma/client';
 import { AuthRequest } from '../middleware/auth';
 import prisma from '../prisma/client';
 import paymentService from '../services/payment.service';
@@ -8,8 +9,10 @@ import { validatePasswordPolicy, ensureStrongTempPassword } from '../utils/passw
 import { sendEmail } from '../services/email.service';
 import { runWithoutCompanyContext } from '../utils/context';
 import { getCompanyDefaultsForCountry } from '../services/locale.service';
+import { getCountryFiscalDefaults } from '../utils/fiscal-year';
 import { normalizeEnabledModules } from '../utils/module-flags';
-import { seedDefaultPostingMappings } from '../services/posting-account.service';
+import { getPostingAccount, POSTING_ROLES, seedDefaultPostingMappings } from '../services/posting-account.service';
+import { StatutoryRuleService } from '../services/statutory-rule.service';
 import {
     getOrCreatePlatformCompany,
     getPlatformAccounts,
@@ -154,6 +157,15 @@ export const getTenant = async (req: AuthRequest, res: Response) => {
 
 export async function initializeCompanyDefaults(companyId: string, countryId: string) {
     try {
+        // 0. Country code hi gating ka single source hai. Country row na mile to
+        //    legacy behaviour (IN) maana jata hai.
+        const country = await prisma.country.findUnique({
+            where: { id: countryId },
+            select: { code: true },
+        });
+        const countryCode = (country?.code || 'IN').toUpperCase();
+        const isIndia = countryCode === 'IN';
+
         // 1. Fetch COA Template
         const coaTemplate = await prisma.coaTemplate.findFirst({
             where: { countryId, isActive: true },
@@ -175,68 +187,143 @@ export async function initializeCompanyDefaults(companyId: string, countryId: st
             }
         }
 
-        // Fetch the created accounts to map them
+        // Fetch the created accounts
         const accounts = await prisma.ledgerAccount.findMany({ where: { companyId } });
-        const cashAcc = accounts.find(a => a.code === '1001');
-        const pfAcc = accounts.find(a => a.code === '2400');
-        const ptAcc = accounts.find(a => a.code === '2420');
-        const tdsAcc = accounts.find(a => a.code === '2300');
-        const netSalaryAcc = accounts.find(a => a.code === '2430') || cashAcc;
 
-        // 2. Create StatutoryConfig
-        await prisma.statutoryConfig.create({
-            data: {
-                companyId,
-                pfEnabled: true,
-                pfEmployeeRate: 12.00,
-                pfEmployerRate: 12.00,
-                pfBasicLimit: 15000.00,
-                esiEnabled: true,
-                esiEmployeeRate: 0.75,
-                esiEmployerRate: 3.25,
-                esiGrossLimit: 21000.00,
-                professionalTaxEnabled: true,
-                ptSlabs: {
-                    'Maharashtra': [
-                        { min: 0, max: 10000, amount: 0 },
-                        { min: 10001, max: 25000, amount: 200 },
-                        { min: 25001, max: null, amount: 300 }
-                    ]
-                },
-                tdsEnabled: true,
-                salaryPayableAccountId: netSalaryAcc?.id || null,
-                pfPayableAccountId: pfAcc?.id || null,
-                ptPayableAccountId: ptAcc?.id || null,
-                tdsPayableAccountId: tdsAcc?.id || null,
-            }
-        });
+        if (isIndia) {
+            // ---- India: legacy behaviour bilkul wahi (regression-locked) ----
+            const cashAcc = accounts.find(a => a.code === '1001');
+            const pfAcc = accounts.find(a => a.code === '2400');
+            const ptAcc = accounts.find(a => a.code === '2420');
+            const tdsAcc = accounts.find(a => a.code === '2300');
+            const netSalaryAcc = accounts.find(a => a.code === '2430') || cashAcc;
 
-        // MC-2: role-based posting account mappings (StatutoryConfig selectors ->
-        // template roles -> legacy code heuristic). Config ke baad hi chalta hai.
-        await seedDefaultPostingMappings(companyId);
-
-        // 3. Create default Salary Components
-        const defaultComponents = [
-            { name: 'Basic Salary', type: 'earning', calculationType: 'percentage', defaultValue: 50 },
-            { name: 'House Rent Allowance', type: 'earning', calculationType: 'percentage', defaultValue: 20 },
-            { name: 'Special Allowance', type: 'earning', calculationType: 'percentage', defaultValue: 30 },
-            { name: 'Provident Fund Deduction', type: 'deduction', calculationType: 'percentage', defaultValue: 12 },
-            { name: 'Employee State Insurance', type: 'deduction', calculationType: 'percentage', defaultValue: 0.75 },
-            { name: 'Professional Tax', type: 'deduction', calculationType: 'flat', defaultValue: 200 },
-        ];
-
-        for (const comp of defaultComponents) {
-            await prisma.salaryComponent.create({
+            // 2. Create StatutoryConfig
+            await prisma.statutoryConfig.create({
                 data: {
                     companyId,
-                    name: comp.name,
-                    type: comp.type,
-                    calculationType: comp.calculationType,
-                    defaultValue: comp.defaultValue,
-                    isActive: true,
-                    isTaxable: comp.type === 'earning',
+                    pfEnabled: true,
+                    pfEmployeeRate: 12.00,
+                    pfEmployerRate: 12.00,
+                    pfBasicLimit: 15000.00,
+                    esiEnabled: true,
+                    esiEmployeeRate: 0.75,
+                    esiEmployerRate: 3.25,
+                    esiGrossLimit: 21000.00,
+                    professionalTaxEnabled: true,
+                    ptSlabs: {
+                        'Maharashtra': [
+                            { min: 0, max: 10000, amount: 0 },
+                            { min: 10001, max: 25000, amount: 200 },
+                            { min: 25001, max: null, amount: 300 }
+                        ]
+                    },
+                    tdsEnabled: true,
+                    salaryPayableAccountId: netSalaryAcc?.id || null,
+                    pfPayableAccountId: pfAcc?.id || null,
+                    ptPayableAccountId: ptAcc?.id || null,
+                    tdsPayableAccountId: tdsAcc?.id || null,
                 }
             });
+
+            // MC-2: role-based posting account mappings (StatutoryConfig selectors ->
+            // template roles -> legacy code heuristic). Config ke baad hi chalta hai.
+            await seedDefaultPostingMappings(companyId);
+
+            // 3. Create default Salary Components
+            const defaultComponents = [
+                { name: 'Basic Salary', type: 'earning', calculationType: 'percentage', defaultValue: 50 },
+                { name: 'House Rent Allowance', type: 'earning', calculationType: 'percentage', defaultValue: 20 },
+                { name: 'Special Allowance', type: 'earning', calculationType: 'percentage', defaultValue: 30 },
+                { name: 'Provident Fund Deduction', type: 'deduction', calculationType: 'percentage', defaultValue: 12 },
+                { name: 'Employee State Insurance', type: 'deduction', calculationType: 'percentage', defaultValue: 0.75 },
+                { name: 'Professional Tax', type: 'deduction', calculationType: 'flat', defaultValue: 200 },
+            ];
+
+            for (const comp of defaultComponents) {
+                await prisma.salaryComponent.create({
+                    data: {
+                        companyId,
+                        name: comp.name,
+                        type: comp.type,
+                        calculationType: comp.calculationType,
+                        defaultValue: comp.defaultValue,
+                        isActive: true,
+                        isTaxable: comp.type === 'earning',
+                    }
+                });
+            }
+        } else {
+            // ---- Non-IN: country defaults, koi India hardcoding nahi ----
+            // Posting mappings pehle seed karo taaki role resolution COA template ke
+            // sahi accounts de (hardcoded IN codes ki jagah).
+            await seedDefaultPostingMappings(companyId);
+
+            const [salaryPayable, pfPayable, ptPayable, tdsPayable] = await Promise.all([
+                getPostingAccount(companyId, POSTING_ROLES.SALARY_PAYABLE),
+                getPostingAccount(companyId, POSTING_ROLES.PF_PAYABLE),
+                getPostingAccount(companyId, POSTING_ROLES.PT_PAYABLE),
+                getPostingAccount(companyId, POSTING_ROLES.TDS_PAYABLE),
+            ]);
+
+            // Neutral config: koi Indian PF/ESI/PT default nahi; income tax country rules se chalta hai.
+            await prisma.statutoryConfig.create({
+                data: {
+                    companyId,
+                    pfEnabled: false,
+                    esiEnabled: false,
+                    professionalTaxEnabled: false,
+                    tdsEnabled: true,
+                    ptSlabs: {},
+                    salaryPayableAccountId: salaryPayable?.id || null,
+                    pfPayableAccountId: pfPayable?.id || null,
+                    ptPayableAccountId: ptPayable?.id || null,
+                    tdsPayableAccountId: tdsPayable?.id || null,
+                }
+            });
+
+            // Generic earning split - HRA/Special sirf India-specific hain.
+            const genericComponents = [
+                { name: 'Basic', calculationType: 'percentage', defaultValue: 50 },
+                { name: 'Allowance', calculationType: 'percentage', defaultValue: 50 },
+            ];
+            for (const comp of genericComponents) {
+                await prisma.salaryComponent.create({
+                    data: {
+                        companyId,
+                        name: comp.name,
+                        type: 'earning',
+                        calculationType: comp.calculationType,
+                        defaultValue: comp.defaultValue,
+                        isActive: true,
+                        isTaxable: true,
+                    }
+                });
+            }
+
+            // Statutory deduction components country ke active rules se derive hote hain
+            // (name/rate/code data se - koi country-specific hardcode nahi).
+            // Multi-band rules (same code, different eligibility) se ek hi component
+            // dobara na bane - code se dedupe, pehli (latest) row rate deti hai.
+            const rules = await StatutoryRuleService.getActiveRules(countryId, companyId);
+            const seenRuleCodes = new Set<string>();
+            for (const rule of rules) {
+                const ruleCode = String(rule.code || '').toUpperCase();
+                if (seenRuleCodes.has(ruleCode)) continue;
+                seenRuleCodes.add(ruleCode);
+                await prisma.salaryComponent.create({
+                    data: {
+                        companyId,
+                        name: rule.name,
+                        type: 'deduction',
+                        statutoryCode: rule.code,
+                        calculationType: 'percentage',
+                        defaultValue: rule.employeeRate != null ? Number(rule.employeeRate) : 0,
+                        isActive: true,
+                        isTaxable: false,
+                    }
+                });
+            }
         }
 
         // 4. Create default Email Templates
@@ -453,6 +540,7 @@ export const onboardTenant = async (req: AuthRequest, res: Response) => {
 
         // Country-driven defaults (MC-3): explicit body values > country defaults > legacy IN.
         let countryDefaults: { currency: string; timezone: string; locale: string } | null = null;
+        let countryCode: string | undefined;
         if (countryId) {
             const country = await prisma.country.findFirst({
                 where: { id: String(countryId) },
@@ -461,8 +549,11 @@ export const onboardTenant = async (req: AuthRequest, res: Response) => {
             if (!country) {
                 return res.status(400).json({ error: 'Invalid country' });
             }
+            countryCode = country.code;
             countryDefaults = getCompanyDefaultsForCountry(country);
         }
+        // MC-HYBRID-A: fiscal year country default (tenant baad me settings se override kar sakta hai).
+        const fiscalDefaults = getCountryFiscalDefaults(countryCode);
 
         const { plan: resolvedPlan, code: resolvedPlanCode, isTrial } = await resolveOnboardPlan(planCode);
         if (!resolvedPlan) {
@@ -502,6 +593,8 @@ export const onboardTenant = async (req: AuthRequest, res: Response) => {
                     timezone: timezone || countryDefaults?.timezone || 'Asia/Kolkata',
                     locale: locale || countryDefaults?.locale || 'en-IN',
                     currency: currency || countryDefaults?.currency || 'INR',
+                    fiscalYearStartMonth: fiscalDefaults.month,
+                    fiscalYearStartDay: fiscalDefaults.day,
                     isActive: true,
                     offDays: 'Saturday, Sunday',
                     enabledModules: enabledModules ?? undefined,
@@ -1214,13 +1307,20 @@ function invalidStatutoryRuleField(body: any): string | null {
 
 export const createStatutoryRule = async (req: AuthRequest, res: Response) => {
     try {
-        const { countryId, code, name, category, ruleType, employeeRate, employerRate, wageCeiling, slabData, wageBaseType, period, slabMode, effectiveFrom, effectiveTo } = req.body;
+        const { countryId, code, name, category, ruleType, employeeRate, employerRate, wageCeiling, slabData, wageBaseType, period, slabMode, eligibility, effectiveFrom, effectiveTo } = req.body;
 
         if (!countryId || !code || !name || !category || !ruleType || !effectiveFrom) {
             return res.status(400).json({ error: 'Missing required fields: countryId, code, name, category, ruleType, effectiveFrom' });
         }
         const invalidField = invalidStatutoryRuleField(req.body);
         if (invalidField) return res.status(400).json({ error: invalidField });
+        // MC-HYBRID-A: eligibility shape validate (nationalities/minAge/maxAge/residencyStatuses).
+        if (eligibility !== undefined && eligibility !== null) {
+            const eligibilityErrors = StatutoryRuleService.validateEligibility(eligibility);
+            if (eligibilityErrors.length > 0) {
+                return res.status(400).json({ error: eligibilityErrors.join('; ') });
+            }
+        }
 
         const rule = await prisma.statutoryRule.create({
             data: {
@@ -1237,6 +1337,7 @@ export const createStatutoryRule = async (req: AuthRequest, res: Response) => {
                 wageBaseType: wageBaseType ?? undefined,
                 period: period ?? undefined,
                 slabMode: slabMode ?? undefined,
+                eligibility: eligibility ?? null,
                 effectiveFrom: new Date(effectiveFrom),
                 effectiveTo: effectiveTo ? new Date(effectiveTo) : null,
             },
@@ -1252,10 +1353,16 @@ export const createStatutoryRule = async (req: AuthRequest, res: Response) => {
 export const updateStatutoryRule = async (req: AuthRequest, res: Response) => {
     try {
         const { id } = req.params;
-        const { code, name, category, ruleType, employeeRate, employerRate, wageCeiling, slabData, wageBaseType, period, slabMode, effectiveFrom, effectiveTo, isActive } = req.body;
+        const { code, name, category, ruleType, employeeRate, employerRate, wageCeiling, slabData, wageBaseType, period, slabMode, eligibility, effectiveFrom, effectiveTo, isActive } = req.body;
 
         const invalidField = invalidStatutoryRuleField(req.body);
         if (invalidField) return res.status(400).json({ error: invalidField });
+        if (eligibility !== undefined && eligibility !== null) {
+            const eligibilityErrors = StatutoryRuleService.validateEligibility(eligibility);
+            if (eligibilityErrors.length > 0) {
+                return res.status(400).json({ error: eligibilityErrors.join('; ') });
+            }
+        }
 
         const data: any = {};
         if (code !== undefined) data.code = code;
@@ -1269,6 +1376,7 @@ export const updateStatutoryRule = async (req: AuthRequest, res: Response) => {
         if (wageBaseType !== undefined) data.wageBaseType = wageBaseType;
         if (period !== undefined) data.period = period;
         if (slabMode !== undefined) data.slabMode = slabMode;
+        if (eligibility !== undefined) data.eligibility = eligibility;
         if (effectiveFrom !== undefined) data.effectiveFrom = new Date(effectiveFrom);
         if (effectiveTo !== undefined) data.effectiveTo = effectiveTo ? new Date(effectiveTo) : null;
         if (isActive !== undefined) data.isActive = isActive;
@@ -1319,29 +1427,42 @@ export const applyGlobalRulesToCompany = async (req: AuthRequest, res: Response)
         }
 
         let count = 0;
+        const eligibilityKey = (value: unknown) => JSON.stringify(value ?? null);
+        /** JSON column copy: DB NULL -> Prisma.DbNull, warna InputJsonValue. */
+        const jsonInput = (value: Prisma.JsonValue): Prisma.InputJsonValue | typeof Prisma.DbNull =>
+            value === null ? Prisma.DbNull : (value as Prisma.InputJsonValue);
+
         for (const rule of globalRules) {
-            const existing = await prisma.statutoryRule.findFirst({
+            // Eligibility-inclusive matching: same code ki alag bands alag rules hain,
+            // sirf code se dedupe karna band rows ko overwrite kar deta hai.
+            const existingRules = await prisma.statutoryRule.findMany({
                 where: { companyId, code: rule.code, countryId: rule.countryId }
             });
+            const existing = existingRules.find(
+                (candidate: any) => eligibilityKey(candidate.eligibility) === eligibilityKey(rule.eligibility)
+            );
+
+            const ruleFields = {
+                name: rule.name,
+                category: rule.category,
+                ruleType: rule.ruleType,
+                employeeRate: rule.employeeRate,
+                employerRate: rule.employerRate,
+                wageCeiling: rule.wageCeiling,
+                slabData: rule.slabData as any,
+                wageBaseType: rule.wageBaseType,
+                period: rule.period,
+                slabMode: rule.slabMode,
+                eligibility: jsonInput(rule.eligibility),
+                effectiveFrom: rule.effectiveFrom,
+                effectiveTo: rule.effectiveTo,
+                isActive: true
+            };
 
             if (existing) {
                 await prisma.statutoryRule.update({
                     where: { id: existing.id },
-                    data: {
-                        name: rule.name,
-                        category: rule.category,
-                        ruleType: rule.ruleType,
-                        employeeRate: rule.employeeRate,
-                        employerRate: rule.employerRate,
-                        wageCeiling: rule.wageCeiling,
-                        slabData: rule.slabData as any,
-                        wageBaseType: rule.wageBaseType,
-                        period: rule.period,
-                        slabMode: rule.slabMode,
-                        effectiveFrom: rule.effectiveFrom,
-                        effectiveTo: rule.effectiveTo,
-                        isActive: true
-                    }
+                    data: ruleFields
                 });
             } else {
                 await prisma.statutoryRule.create({
@@ -1349,19 +1470,7 @@ export const applyGlobalRulesToCompany = async (req: AuthRequest, res: Response)
                         countryId: rule.countryId,
                         companyId,
                         code: rule.code,
-                        name: rule.name,
-                        category: rule.category,
-                        ruleType: rule.ruleType,
-                        employeeRate: rule.employeeRate,
-                        employerRate: rule.employerRate,
-                        wageCeiling: rule.wageCeiling,
-                        slabData: rule.slabData as any,
-                        wageBaseType: rule.wageBaseType,
-                        period: rule.period,
-                        slabMode: rule.slabMode,
-                        effectiveFrom: rule.effectiveFrom,
-                        effectiveTo: rule.effectiveTo,
-                        isActive: true
+                        ...ruleFields,
                     }
                 });
             }

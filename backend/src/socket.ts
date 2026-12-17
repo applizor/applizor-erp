@@ -185,6 +185,34 @@ export const handleJoinUser = (socket: SocketLike, userId: string, ack?: Ack): b
     return true;
 };
 
+/**
+ * `client:{id}` room (main portal client ke in-app notifications).
+ * Self-only: sirf client actor apne hi clientId ka room join kar sakta hai.
+ */
+export const handleJoinClient = (socket: SocketLike, clientId: string, ack?: Ack): boolean => {
+    const actor = (socket as any).data as SocketActor | undefined;
+    if (!clientId || actor?.actorType !== 'client' || actor.clientId !== clientId) {
+        ack?.({ error: 'Not allowed' });
+        return false;
+    }
+    socket.join(`client:${clientId}`);
+    return true;
+};
+
+/**
+ * `client_member:{id}` room (portal team member ke in-app notifications).
+ * Self-only: member sirf apna room join kar sakta hai, dusre member ka nahi.
+ */
+export const handleJoinClientMember = (socket: SocketLike, memberId: string, ack?: Ack): boolean => {
+    const actor = (socket as any).data as SocketActor | undefined;
+    if (!memberId || actor?.actorType !== 'client_member' || actor.memberId !== memberId) {
+        ack?.({ error: 'Not allowed' });
+        return false;
+    }
+    socket.join(`client_member:${memberId}`);
+    return true;
+};
+
 export const initSocket = (server: HttpServer) => {
     io = new SocketIOServer(server, {
         cors: {
@@ -238,6 +266,14 @@ export const initSocket = (server: HttpServer) => {
 
         socket.on('join-user', (userId: string, ack?: Ack) => {
             handleJoinUser(socket, userId, ack);
+        });
+
+        socket.on('join-client', (clientId: string, ack?: Ack) => {
+            handleJoinClient(socket, clientId, ack);
+        });
+
+        socket.on('join-client-member', (memberId: string, ack?: Ack) => {
+            handleJoinClientMember(socket, memberId, ack);
         });
 
         socket.on('disconnect', () => {

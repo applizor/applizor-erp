@@ -4,14 +4,16 @@ import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Clock, FileText, CheckCircle, Activity, Briefcase, ChevronRight, LayoutGrid, DollarSign, Download, ShieldCheck } from 'lucide-react';
+import { Clock, FileText, CheckCircle, Activity, Briefcase, ChevronRight, LayoutGrid, DollarSign, Download, ShieldCheck, Search } from 'lucide-react';
 import { usePermission } from '@/hooks/usePermission';
 import AccessDenied from '@/components/AccessDenied';
-import { payrollApi } from '@/lib/api/payroll';
+import { CompliancePreflightResult, payrollApi } from '@/lib/api/payroll';
 import { PermissionGuard } from '@/components/PermissionGuard';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { Dialog } from '@/components/ui/Dialog';
 import { useCurrency } from '@/context/CurrencyContext';
 import { getCountryCode } from '@/lib/country';
+import { FiscalYearInfo, getDefaultPayrollPeriod, getFiscalYearForPeriod } from '@/lib/fiscal-year';
 import api from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 
@@ -23,14 +25,23 @@ export default function RunPayrollPage() {
 
     const [month, setMonth] = useState(new Date().getMonth() + 1);
     const [year, setYear] = useState(new Date().getFullYear());
+    const [fiscalYear, setFiscalYear] = useState<FiscalYearInfo>(() => {
+        const period = getDefaultPayrollPeriod();
+        return getFiscalYearForPeriod(period.year, period.month);
+    });
     const [loading, setLoading] = useState(false);
     const [posting, setPosting] = useState(false);
     const [result, setResult] = useState<any>(null);
     const [countryCode, setCountryCode] = useState('IN');
     const [exporting, setExporting] = useState<'epfo' | 'esic' | null>(null);
 
+    // Compliance preflight dialog (missing statutory fields before export)
+    const [preflightOpen, setPreflightOpen] = useState(false);
+    const [preflightLoading, setPreflightLoading] = useState(false);
+    const [preflightResults, setPreflightResults] = useState<CompliancePreflightResult[]>([]);
+
     useEffect(() => {
-        const loadCountry = async () => {
+        const loadCompanyContext = async () => {
             try {
                 // GET /company country is a name ("India") + countryId; resolve the
                 // code through the countries list like settings/company does.
@@ -38,20 +49,64 @@ export default function RunPayrollPage() {
                     api.get('/company'),
                     api.get('/platform/countries'),
                 ]);
+                const company = companyRes.data?.company;
                 const countries = (countriesRes.data || []) as Array<{ id: string; code: string }>;
-                setCountryCode(getCountryCode(companyRes.data?.company, countries));
+                setCountryCode(getCountryCode(company, countries));
+
+                // Pay period defaults to the current calendar month/year; the FY
+                // label is resolved month-granular exactly like the backend.
+                const period = getDefaultPayrollPeriod();
+                setMonth(period.month);
+                setYear(period.year);
+                setFiscalYear(getFiscalYearForPeriod(
+                    period.year,
+                    period.month,
+                    company?.fiscalYearStartMonth,
+                    company?.fiscalYearStartDay
+                ));
             } catch (error) {
-                console.error('Failed to load company country:', error);
+                console.error('Failed to load company context:', error);
             }
         };
-        loadCountry();
+        loadCompanyContext();
     }, []);
 
     const isIndia = countryCode === 'IN';
 
+    const fetchPreflight = async (types: Array<'epfo' | 'esic'>) =>
+        Promise.all(types.map((type) => payrollApi.preflightCompliance(type, month, year)));
+
+    const preflightHasIssues = (result: CompliancePreflightResult) =>
+        result.companyMissing.length > 0 || result.employees.some((emp) => emp.missing.length > 0);
+
+    const hasPreflightIssues = (results: CompliancePreflightResult[]) => results.some(preflightHasIssues);
+
+    const handlePreflightCheck = async () => {
+        try {
+            setPreflightLoading(true);
+            setPreflightResults([]);
+            setPreflightOpen(true);
+            const results = await fetchPreflight(['epfo', 'esic']);
+            setPreflightResults(results);
+        } catch (error) {
+            console.error(error);
+            toast.error('Preflight check failed');
+            setPreflightOpen(false);
+        } finally {
+            setPreflightLoading(false);
+        }
+    };
+
     const handleComplianceExport = async (type: 'epfo' | 'esic') => {
         try {
             setExporting(type);
+            // Preflight first: never export a file with missing statutory data.
+            const results = await fetchPreflight([type]);
+            if (hasPreflightIssues(results)) {
+                setPreflightResults(results);
+                setPreflightOpen(true);
+                return;
+            }
             const blob = await payrollApi.exportCompliance(month, year, type);
             const url = window.URL.createObjectURL(new Blob([blob]));
             const link = document.createElement('a');
@@ -159,7 +214,11 @@ export default function RunPayrollPage() {
                                 value={year}
                                 onChange={(e) => setYear(Number(e.target.value))}
                                 className="ent-input w-full p-2.5 text-[11px] font-black tracking-widest"
+                                aria-describedby="payroll-fiscal-year"
                             />
+                            <p id="payroll-fiscal-year" className="text-[9px] font-black text-primary-600 uppercase tracking-widest mt-1.5">
+                                {fiscalYear.displayLabel}
+                            </p>
                         </div>
 
                         <div className="md:col-span-2">
@@ -191,6 +250,20 @@ export default function RunPayrollPage() {
                             <ShieldCheck size={12} className="text-primary-600" />
                             Compliance Exports
                         </span>
+                        <button
+                            type="button"
+                            onClick={handlePreflightCheck}
+                            disabled={!isIndia || preflightLoading}
+                            title={isIndia ? `Check missing statutory data for ${month}/${year}` : 'Phase later'}
+                            className={`inline-flex items-center gap-2 px-3 py-2 rounded-md text-[9px] font-black uppercase tracking-widest border transition-all ${
+                                isIndia
+                                    ? 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50 active:scale-95'
+                                    : 'bg-slate-50 border-slate-200 text-slate-400 cursor-not-allowed'
+                            } disabled:opacity-60`}
+                        >
+                            {preflightLoading ? <LoadingSpinner size="sm" /> : <Search size={12} />}
+                            Preflight
+                        </button>
                         {(['epfo', 'esic'] as const).map((type) => (
                             <span key={type} title={isIndia ? `Download ${type === 'epfo' ? 'EPFO ECR' : 'ESIC Return'} for ${month}/${year}` : 'Phase later'}>
                                 <button
@@ -305,6 +378,109 @@ export default function RunPayrollPage() {
                     </div>
                 </div>
             )}
+            {/* Compliance preflight: missing statutory fields before an export */}
+            <Dialog
+                isOpen={preflightOpen}
+                onClose={() => setPreflightOpen(false)}
+                title="Compliance Preflight"
+                maxWidth="2xl"
+            >
+                <div className="space-y-6">
+                    {preflightLoading ? (
+                        <div className="flex flex-col items-center justify-center py-10">
+                            <LoadingSpinner size="lg" className="text-primary-600 mb-3" />
+                            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Checking statutory data…</p>
+                        </div>
+                    ) : preflightResults.length === 0 ? (
+                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest text-center py-8">No results.</p>
+                    ) : (
+                        preflightResults.map((preflight) => {
+                            const missingEmployees = preflight.employees.filter((emp) => emp.missing.length > 0);
+                            const clean = !preflightHasIssues(preflight);
+                            return (
+                                <section key={preflight.exporterType} className="space-y-4" aria-label={`${preflight.exporterType} preflight`}>
+                                    <div className="flex items-center justify-between gap-3 border-b border-gray-100 pb-2">
+                                        <h4 className="text-[11px] font-black uppercase tracking-widest text-gray-900">
+                                            {(preflight.exporterType || 'export').toUpperCase()}
+                                            <span className="text-gray-400"> · {preflight.country}</span>
+                                        </h4>
+                                        <span className={`ent-badge ${clean ? 'ent-badge-success' : 'ent-badge-warning'}`}>
+                                            {clean ? 'Ready' : 'Missing data'}
+                                        </span>
+                                    </div>
+
+                                    {clean ? (
+                                        <div className="flex items-center gap-2 text-[10px] font-bold text-emerald-700 uppercase tracking-widest">
+                                            <CheckCircle size={14} /> All required fields present
+                                        </div>
+                                    ) : (
+                                        <>
+                                            {preflight.companyMissing.length > 0 && (
+                                                <div>
+                                                    <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-2">Company fields missing</p>
+                                                    <div className="flex flex-wrap gap-1.5">
+                                                        {preflight.companyMissing.map((field) => (
+                                                            <span key={field} className="ent-badge ent-badge-danger">{field}</span>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            )}
+                                            {missingEmployees.length > 0 && (
+                                                <div className="ent-table-container rounded-md border border-gray-200">
+                                                    <table className="ent-table w-full">
+                                                        <thead>
+                                                            <tr>
+                                                                <th>Employee</th>
+                                                                <th>Missing fields</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            {missingEmployees.map((emp) => (
+                                                                <tr key={emp.id}>
+                                                                    <td className="font-black text-[11px]">{emp.name}</td>
+                                                                    <td>
+                                                                        <div className="flex flex-wrap gap-1.5">
+                                                                            {emp.missing.map((field) => (
+                                                                                <span key={field} className="ent-badge ent-badge-danger">{field}</span>
+                                                                            ))}
+                                                                        </div>
+                                                                    </td>
+                                                                </tr>
+                                                            ))}
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            )}
+                                            <p className="text-[9px] font-bold text-gray-500 uppercase tracking-tight">
+                                                Fix company registrations in Settings → Company and employee identifiers in HRMS → Employees, then retry.
+                                            </p>
+                                        </>
+                                    )}
+                                </section>
+                            );
+                        })
+                    )}
+
+                    <div className="flex justify-end gap-2 border-t border-gray-100 pt-4">
+                        <button
+                            type="button"
+                            onClick={handlePreflightCheck}
+                            disabled={preflightLoading || !isIndia}
+                            className="px-4 py-2 rounded-md bg-primary-700 text-white text-[9px] font-black uppercase tracking-widest hover:bg-primary-800 transition-colors inline-flex items-center gap-2 disabled:opacity-50"
+                        >
+                            {preflightLoading ? <LoadingSpinner size="sm" /> : <Search size={12} />}
+                            Recheck
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setPreflightOpen(false)}
+                            className="px-4 py-2 rounded-md border border-gray-200 text-[9px] font-black uppercase tracking-widest text-gray-600 hover:bg-gray-50 transition-colors"
+                        >
+                            Close
+                        </button>
+                    </div>
+                </div>
+            </Dialog>
         </div>
     );
 }

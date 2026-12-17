@@ -4,6 +4,42 @@ import { AuthRequest } from '../middleware/auth';
 import { StorageService } from '../services/storage.service';
 import { stripCompanySecrets } from '../utils/company-safe';
 
+// MC-HYBRID-B: fiscal year + tax registration config validation.
+// taxRegistrations ek free-form JSON object hai (country suggested keys), par
+// values sirf strings - koi nested object/number/array nahi.
+function validateCompanyConfigFields(body: any): string | null {
+  const { fiscalYearStartMonth, fiscalYearStartDay, taxRegistrations } = body || {};
+
+  if (fiscalYearStartMonth !== undefined && fiscalYearStartMonth !== null) {
+    const month = Number(fiscalYearStartMonth);
+    if (!Number.isInteger(month) || month < 1 || month > 12) {
+      return 'fiscalYearStartMonth must be an integer between 1 and 12';
+    }
+  }
+
+  if (fiscalYearStartDay !== undefined && fiscalYearStartDay !== null) {
+    const day = Number(fiscalYearStartDay);
+    if (!Number.isInteger(day) || day < 1 || day > 31) {
+      return 'fiscalYearStartDay must be an integer between 1 and 31';
+    }
+  }
+
+  if (taxRegistrations !== undefined && taxRegistrations !== null) {
+    if (typeof taxRegistrations !== 'object' || Array.isArray(taxRegistrations)) {
+      return 'taxRegistrations must be an object';
+    }
+    const keys = Object.keys(taxRegistrations);
+    if (keys.length > 50) return 'taxRegistrations supports at most 50 keys';
+    for (const key of keys) {
+      if (typeof taxRegistrations[key] !== 'string') {
+        return `taxRegistrations.${key} must be a string`;
+      }
+    }
+  }
+
+  return null;
+}
+
 export const getCompany = async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.userId;
@@ -31,7 +67,19 @@ export const getCompany = async (req: AuthRequest, res: Response) => {
       if (company.continuationSheet) company.continuationSheet = await StorageService.getFileUrl(company.continuationSheet);
     }
 
-    res.json({ company: stripCompanySecrets(company) });
+    // MC-HYBRID-B: config fields hamesha API shape me rahein (schema defaults mirror).
+    const companyWithConfig = company
+      ? {
+          ...company,
+          fiscalYearStartMonth: company.fiscalYearStartMonth ?? 4,
+          fiscalYearStartDay: company.fiscalYearStartDay ?? 1,
+          taxRegistrations: company.taxRegistrations && typeof company.taxRegistrations === 'object' && !Array.isArray(company.taxRegistrations)
+            ? company.taxRegistrations
+            : {},
+        }
+      : company;
+
+    res.json({ company: stripCompanySecrets(companyWithConfig) });
   } catch (error: any) {
     console.error('Get company error:', error);
     res.status(500).json({ error: 'Failed to get company', details: error.message });
@@ -78,8 +126,15 @@ export const updateCompany = async (req: AuthRequest, res: Response) => {
       pdfContinuationTop,
       accountingLockDate, // Added for Ledger Lock
       offDays, // Added
-      invoiceSettings
+      invoiceSettings,
+      // MC-HYBRID-B: fiscal year + country tax registrations
+      fiscalYearStartMonth,
+      fiscalYearStartDay,
+      taxRegistrations,
     } = req.body;
+
+    const configError = validateCompanyConfigFields(req.body);
+    if (configError) return res.status(400).json({ error: configError });
 
     let resolvedCountryId = req.body.countryId;
     let resolvedStateId = req.body.stateId;
@@ -134,8 +189,12 @@ export const updateCompany = async (req: AuthRequest, res: Response) => {
         pdfContinuationTop: pdfContinuationTop ? parseInt(pdfContinuationTop) : undefined,
         accountingLockDate: accountingLockDate ? new Date(accountingLockDate) : undefined,
         offDays, // Added
-        invoiceSettings: invoiceSettings !== undefined ? invoiceSettings : undefined
-      } as any
+        invoiceSettings: invoiceSettings !== undefined ? invoiceSettings : undefined,
+        // MC-HYBRID-B country config fields (schema me typed).
+        fiscalYearStartMonth: fiscalYearStartMonth !== undefined && fiscalYearStartMonth !== null ? Number(fiscalYearStartMonth) : undefined,
+        fiscalYearStartDay: fiscalYearStartDay !== undefined && fiscalYearStartDay !== null ? Number(fiscalYearStartDay) : undefined,
+        taxRegistrations: taxRegistrations !== undefined && taxRegistrations !== null ? taxRegistrations : undefined,
+      }
     });
 
     if (company) {

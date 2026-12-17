@@ -1,5 +1,6 @@
 import { Response } from 'express';
 import jwt from 'jsonwebtoken';
+import { Prisma } from '@prisma/client';
 import { StorageService } from '../services/storage.service';
 import prisma from '../prisma/client';
 import { AuthRequest } from '../middleware/auth';
@@ -11,6 +12,122 @@ import { seedLeaveBalance, reconcileLeaveBalancesForEmployee } from '../services
 
 const JWT_SECRET = process.env.JWT_SECRET || 'fallback_secret';
 
+const RESIDENCY_STATUSES = ['citizen', 'pr', 'temporary', 'foreign'];
+
+/** Prisma JsonValue -> plain object record (array/scalar/null reject). */
+function isJsonRecord(value: unknown): value is Record<string, unknown> {
+    return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+type StatutoryIdentityFields = {
+    nationality?: string | null;
+    residencyStatus?: string | null;
+    residencyStartDate?: Date | null;
+    statutoryIdentifiers?: Prisma.InputJsonValue | typeof Prisma.DbNull;
+};
+
+/**
+ * Masked placeholder (frontend response se wapas aaya `••••1234` / `****1234` /
+ * `************`) ya empty value = "koi change nahi". Aisa value kabhi store nahi hota.
+ */
+function isMaskedOrEmptyIdentifierValue(value: string): boolean {
+    const trimmed = value.trim();
+    if (!trimmed) return true;
+    // Masking chars (bullet/asterisk) ke baad sirf last-4 hint ho sakta hai.
+    return /^[•*]+\S{0,4}$/.test(trimmed);
+}
+
+/**
+ * MC-HYBRID-B: Employee statutory profile fields validate + normalize karta hai.
+ * statutoryIdentifiers ki har value encryptPII se encrypt hoti hai (identifiers
+ * sab sensitive hain). Invalid input par { error } return hota hai - controller 400.
+ *
+ * `options.mergeIdentifiersWith` dene par (update path) identifiers wholesale
+ * replace nahi hote: existing keys preserve rehte hain, masked/empty incoming
+ * values purani stored (encrypted) value chhod dete hain.
+ */
+function buildStatutoryIdentityFields(
+    body: any,
+    options?: { mergeIdentifiersWith?: Record<string, unknown> | null }
+): { fields?: StatutoryIdentityFields; error?: string } {
+    const { nationality, residencyStatus, residencyStartDate, statutoryIdentifiers } = body || {};
+    const fields: StatutoryIdentityFields = {};
+
+    if (nationality !== undefined) {
+        if (nationality === null || nationality === '') {
+            fields.nationality = null;
+        } else if (typeof nationality !== 'string' || !/^[A-Za-z]{2}$/.test(nationality.trim())) {
+            return { error: 'nationality must be a 2-letter country code' };
+        } else {
+            fields.nationality = nationality.trim().toUpperCase();
+        }
+    }
+
+    if (residencyStatus !== undefined) {
+        if (residencyStatus === null || residencyStatus === '') {
+            fields.residencyStatus = null;
+        } else if (typeof residencyStatus !== 'string' || !RESIDENCY_STATUSES.includes(residencyStatus)) {
+            return { error: 'residencyStatus must be one of citizen, pr, temporary, foreign' };
+        } else {
+            fields.residencyStatus = residencyStatus;
+        }
+    }
+
+    if (residencyStartDate !== undefined) {
+        if (residencyStartDate === null || residencyStartDate === '') {
+            fields.residencyStartDate = null;
+        } else {
+            const date = new Date(residencyStartDate);
+            if (Number.isNaN(date.getTime())) return { error: 'residencyStartDate must be a valid date' };
+            fields.residencyStartDate = date;
+        }
+    }
+
+    if (statutoryIdentifiers !== undefined) {
+        if (statutoryIdentifiers === null) {
+            fields.statutoryIdentifiers = Prisma.DbNull;
+        } else if (typeof statutoryIdentifiers !== 'object' || Array.isArray(statutoryIdentifiers)) {
+            return { error: 'statutoryIdentifiers must be an object of string values' };
+        } else {
+            const merge = !!options;
+            const encrypted: Record<string, string> = merge
+                ? { ...((options?.mergeIdentifiersWith || {}) as Record<string, string>) }
+                : {};
+            for (const [key, value] of Object.entries(statutoryIdentifiers)) {
+                if (typeof value !== 'string') {
+                    return { error: `statutoryIdentifiers.${key} must be a string` };
+                }
+                // Masked/empty value kabhi store nahi hota (create aur update dono me).
+                // Update me ye purani stored value preserve karta hai.
+                if (isMaskedOrEmptyIdentifierValue(value)) continue;
+                encrypted[key] = encryptPII(value) as string;
+            }
+            fields.statutoryIdentifiers = encrypted;
+        }
+    }
+
+    return { fields };
+}
+
+/** Response me identifier sirf last-4 dikhta hai (poori value kabhi nahi). */
+function maskStatutoryIdentifier(value: string): string {
+    if (!value) return value;
+    if (value.length <= 4) return '****';
+    return `****${value.slice(-4)}`;
+}
+
+function decryptStatutoryIdentifiers(identifiers: unknown) {
+    if (identifiers === undefined) return undefined;
+    if (identifiers === null) return null;
+    if (typeof identifiers !== 'object' || Array.isArray(identifiers)) return identifiers;
+    const masked: Record<string, string> = {};
+    for (const [key, value] of Object.entries(identifiers as Record<string, unknown>)) {
+        const decrypted = decryptPII(String(value ?? ''));
+        masked[key] = decrypted ? maskStatutoryIdentifier(String(decrypted)) : '';
+    }
+    return masked;
+}
+
 function decryptEmployeePII(emp: any) {
     if (!emp) return emp;
     return {
@@ -18,7 +135,8 @@ function decryptEmployeePII(emp: any) {
         accountNumber: decryptPII(emp.accountNumber),
         ifscCode: decryptPII(emp.ifscCode),
         panNumber: decryptPII(emp.panNumber),
-        aadhaarNumber: decryptPII(emp.aadhaarNumber)
+        aadhaarNumber: decryptPII(emp.aadhaarNumber),
+        statutoryIdentifiers: decryptStatutoryIdentifiers(emp.statutoryIdentifiers),
     };
 }
 
@@ -66,6 +184,10 @@ export const createEmployee = async (req: AuthRequest, res: Response) => {
             const passwordPolicyError = validatePasswordPolicy(password);
             if (passwordPolicyError) return res.status(400).json({ error: passwordPolicyError });
         }
+
+        // MC-HYBRID-B: nationality/residency/statutoryIdentifiers validation (before tx).
+        const statutoryIdentity = buildStatutoryIdentityFields(req.body);
+        if (statutoryIdentity.error) return res.status(400).json({ error: statutoryIdentity.error });
 
         // Reference ownership guards: supplied refs caller ki company ke hi hone chahiye
         // (roleId par system/dusri company ki role assign karna privilege escalation tha).
@@ -190,6 +312,8 @@ export const createEmployee = async (req: AuthRequest, res: Response) => {
                     noticePeriodStartDate: noticePeriodStartDate ? new Date(noticePeriodStartDate) : undefined,
                     noticePeriodEndDate: noticePeriodEndDate ? new Date(noticePeriodEndDate) : undefined,
                     exitDate: exitDate ? new Date(exitDate) : undefined,
+                    // MC-HYBRID-B statutory profile (schema fields typed hain)
+                    ...(statutoryIdentity.fields || {}),
                 },
             });
 
@@ -305,6 +429,16 @@ export const updateEmployee = async (req: AuthRequest, res: Response) => {
             if (passwordPolicyError) return res.status(400).json({ error: passwordPolicyError });
         }
 
+        // MC-HYBRID-B: nationality/residency/statutoryIdentifiers validation (before tx).
+        // Update me identifiers merge-preserve semantics: masked/empty values purani
+        // stored value chhod dete hain, missing keys preserve rehte hain.
+        const statutoryIdentity = buildStatutoryIdentityFields(req.body, {
+            mergeIdentifiersWith: isJsonRecord(existingEmployee.statutoryIdentifiers)
+                ? existingEmployee.statutoryIdentifiers
+                : null,
+        });
+        if (statutoryIdentity.error) return res.status(400).json({ error: statutoryIdentity.error });
+
         // probationEndDate future me set/re-set ho to probationProcessed reset karo taaki
         // probation confirmation bonus dobara fire ho sake (path-dependence hatano).
         const probationEnd = probationEndDate ? new Date(probationEndDate) : null;
@@ -355,6 +489,8 @@ export const updateEmployee = async (req: AuthRequest, res: Response) => {
                     noticePeriodStartDate: noticePeriodStartDate ? new Date(noticePeriodStartDate) : null,
                     noticePeriodEndDate: noticePeriodEndDate ? new Date(noticePeriodEndDate) : null,
                     exitDate: exitDate ? new Date(exitDate) : null,
+                    // MC-HYBRID-B statutory profile (schema fields typed hain)
+                    ...(statutoryIdentity.fields || {}),
                 },
             });
 

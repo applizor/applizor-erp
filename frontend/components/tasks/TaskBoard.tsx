@@ -9,6 +9,7 @@
  * Board/List view switch (`?view=list`). The pages stay thin wrappers.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { DragDropContext, DropResult } from '@hello-pangea/dnd';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
@@ -131,11 +132,18 @@ function savedViewString(value: unknown, fallback: string): string {
 
 type PaginationMap = Record<string, { page: number; hasMore: boolean; loading: boolean }>;
 
-function initialPagination(ids: readonly string[]): PaginationMap {
-    return ids.reduce((acc, status) => {
-        acc[status] = { page: 1, hasMore: true, loading: false };
-        return acc;
-    }, {} as PaginationMap);
+/** One board column page in the React Query board cache. */
+interface BoardColumnData {
+    tasks: BoardTask[];
+    page: number;
+    totalPages: number;
+}
+
+/** Shape cached under the board query key. */
+interface BoardQueryData {
+    columns: Record<string, BoardColumnData>;
+    /** Timestamp of the last fetch that had at least one failing column (0 = clean). */
+    failedAt: number;
 }
 
 function sortByUpdatedAtDesc<T extends { updatedAt?: string }>(tasks: T[]): T[] {
@@ -144,6 +152,17 @@ function sortByUpdatedAtDesc<T extends { updatedAt?: string }>(tasks: T[]): T[] 
         const bTime = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
         return bTime - aTime;
     });
+}
+
+/**
+ * Pagination ke beech board shift ho jaye to same task do pages me aa sakta hai.
+ * Id se merge karo (naya row jeetta hai) taaki duplicate React keys na banein.
+ */
+function mergeTasksById<T extends { id: string }>(existing: T[], incoming: T[]): T[] {
+    const byId = new Map<string, T>();
+    for (const task of existing) byId.set(task.id, task);
+    for (const task of incoming) byId.set(task.id, task);
+    return Array.from(byId.values());
 }
 
 export function TaskStatusBadge({ status, definition }: { status: string; definition?: BoardColumn }) {
@@ -252,10 +271,23 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
     const view: 'board' | 'list' = searchParams.get('view') === 'list' ? 'list' : 'board';
 
     const toast = useToast();
+    const queryClient = useQueryClient();
     const { confirm } = useConfirm();
     const { socket } = useSocket();
     const globalPermissions = usePermission();
-    const [project, setProject] = useState<Record<string, any> | null>(null);
+
+    // --- Scope / filter state ---------------------------------------------
+    const [selectedProjectId, setSelectedProjectId] = useState<string>('all');
+    const [selectedSprintId, setSelectedSprintId] = useState<string>('all');
+    const [filters, setFilters] = useState<TaskBoardFilters>({ ...DEFAULT_TASK_FILTERS });
+
+    // Project details: permissions + members for the project scope.
+    const { data: projectData } = useQuery({
+        queryKey: ['project', projectId],
+        queryFn: () => api.get(`/projects/${projectId}`).then((res) => res.data),
+        enabled: Boolean(projectId),
+    });
+    const project: Record<string, any> | null = projectId ? (projectData ?? null) : null;
     const projectPermissions = useProjectPermissions(project);
 
     const canCreate = isProjectScope
@@ -267,14 +299,6 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
     const canDelete = isProjectScope
         ? projectPermissions.can('tasks', 'delete')
         : globalPermissions.can('ProjectTask', 'delete');
-
-    // --- Scope / filter state ---------------------------------------------
-    const [projects, setProjects] = useState<any[]>([]);
-    const [selectedProjectId, setSelectedProjectId] = useState<string>('all');
-    const [projectMembers, setProjectMembers] = useState<any[]>([]);
-    const [sprints, setSprints] = useState<any[]>([]);
-    const [selectedSprintId, setSelectedSprintId] = useState<string>('all');
-    const [filters, setFilters] = useState<TaskBoardFilters>({ ...DEFAULT_TASK_FILTERS });
 
     // --- Saved views -------------------------------------------------------
     // `?view=<id>` (board mode) holds the applied saved view; `view=list` stays
@@ -334,32 +358,19 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
         router.replace(`${pathname}?${params.toString()}`, { scroll: false });
     }, [applySavedViewFilters, view, searchParams, router, pathname]);
 
-    // --- Board state -------------------------------------------------------
-    const [columns, setColumns] = useState<Record<string, BoardTask[]>>({
-        todo: [], 'in-progress': [], review: [], done: [],
-    });
-    const [taskCounts, setTaskCounts] = useState<Record<string, number>>({});
-    const [colPagination, setColPagination] = useState<PaginationMap>(() => initialPagination(LEGACY_COLUMN_IDS));
-    const columnsRef = useRef(columns);
-    useEffect(() => { columnsRef.current = columns; }, [columns]);
-
     // --- Workflow statuses (project scope only) ----------------------------
     // `null` = still loading; `[]` = loaded but empty (legacy columns fallback).
-    const [workflowStatuses, setWorkflowStatuses] = useState<ProjectStatusRecord[] | null>(null);
-
-    useEffect(() => {
-        if (!projectId) {
-            setWorkflowStatuses(null);
-            return;
-        }
-        let cancelled = false;
-        setWorkflowStatuses(null);
-        projectStatusesApi.list(projectId)
-            .then((list) => { if (!cancelled) setWorkflowStatuses(Array.isArray(list) ? list : []); })
+    const { data: workflowStatusesData } = useQuery({
+        queryKey: ['project-statuses', projectId],
+        queryFn: () => projectStatusesApi.list(projectId as string)
+            .then((list) => (Array.isArray(list) ? list : []))
             // A failed workflow fetch must not block the board: legacy columns.
-            .catch(() => { if (!cancelled) setWorkflowStatuses([]); });
-        return () => { cancelled = true; };
-    }, [projectId]);
+            .catch(() => [] as ProjectStatusRecord[]),
+        enabled: Boolean(projectId),
+    });
+    const workflowStatuses: ProjectStatusRecord[] | null = projectId
+        ? (workflowStatusesData ?? null)
+        : null;
 
     const workflowReady = !projectId || workflowStatuses !== null;
 
@@ -392,10 +403,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
     );
 
     // --- List state --------------------------------------------------------
-    const [listTasks, setListTasks] = useState<BoardTask[]>([]);
-    const [listPagination, setListPagination] = useState({
-        page: 1, totalPages: 1, totalTasks: 0, loading: false,
-    });
+    const [listPage, setListPage] = useState(1);
 
     // --- Drawer / modal state ---------------------------------------------
     const [isDetailOpen, setIsDetailOpen] = useState(false);
@@ -437,134 +445,210 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
         return params;
     }, [projectId, selectedProjectId, selectedSprintId, filters]);
 
-    // Monotonic token: only the latest board/list request may write state.
-    // Prevents a slow response for an old filter from repainting the board.
-    const requestGenerationRef = useRef(0);
+    const boardQueryKey = useMemo(
+        () => ['tasks', 'board', baseParams, columnIds],
+        [baseParams, columnIds]
+    );
+    const countsQueryKey = useMemo(() => ['tasks', 'counts', baseParams], [baseParams]);
+    const listQueryKey = useMemo(
+        () => ['tasks', 'list', baseParams, { page: listPage }],
+        [baseParams, listPage]
+    );
 
-    const fetchColumnTasks = useCallback(async (status: string, page = 1, append = false) => {
-        const generation = requestGenerationRef.current;
-        setColPagination((prev) => ({ ...prev, [status]: { ...prev[status], loading: true } }));
+    const boardEnabled = view === 'board' && workflowReady;
+    const {
+        data: boardData,
+        isPending: boardIsPending,
+        isFetching: boardIsFetching,
+    } = useQuery({
+        queryKey: boardQueryKey,
+        queryFn: async (): Promise<BoardQueryData> => {
+            const results = await Promise.allSettled(columnIds.map(async (status) => {
+                const res = await tasksApi.list({ ...baseParams, status, page: 1, limit: PAGE_SIZE });
+                return { status, res };
+            }));
+            const columns: Record<string, BoardColumnData> = {};
+            let failed = false;
+            results.forEach((result, index) => {
+                const status = columnIds[index];
+                if (result.status === 'fulfilled') {
+                    const { res } = result.value;
+                    columns[status] = {
+                        tasks: sortByUpdatedAtDesc((res.tasks || []) as BoardTask[]),
+                        page: 1,
+                        totalPages: res.pagination?.totalPages || 1,
+                    };
+                } else {
+                    failed = true;
+                    columns[status] = { tasks: [], page: 1, totalPages: 1 };
+                }
+            });
+            return { columns, failedAt: failed ? Date.now() : 0 };
+        },
+        enabled: boardEnabled,
+        placeholderData: keepPreviousData,
+    });
+
+    useEffect(() => {
+        if (boardData?.failedAt) toast.error('Failed to load tasks');
+    }, [boardData?.failedAt, toast]);
+
+    const { data: taskCountsData } = useQuery({
+        queryKey: countsQueryKey,
+        queryFn: () => tasksApi.counts(baseParams),
+        enabled: boardEnabled,
+    });
+    const taskCounts: Record<string, number> = useMemo(() => taskCountsData ?? {}, [taskCountsData]);
+
+    const columns = useMemo<Record<string, BoardTask[]>>(() => {
+        const map: Record<string, BoardTask[]> = {};
+        for (const status of columnIds) {
+            map[status] = boardData?.columns?.[status]?.tasks ?? [];
+        }
+        return map;
+    }, [columnIds, boardData]);
+
+    const columnsRef = useRef(columns);
+    useEffect(() => { columnsRef.current = columns; }, [columns]);
+
+    const [loadingMore, setLoadingMore] = useState<Record<string, boolean>>({});
+
+    const boardLoading = boardEnabled && (boardIsPending || boardIsFetching);
+    const colPagination = useMemo<PaginationMap>(() => {
+        const map: PaginationMap = {};
+        for (const status of columnIds) {
+            const col = boardData?.columns?.[status];
+            map[status] = {
+                page: col?.page ?? 1,
+                hasMore: col ? col.page < col.totalPages : false,
+                loading: boardLoading || Boolean(loadingMore[status]),
+            };
+        }
+        return map;
+    }, [columnIds, boardData, boardLoading, loadingMore]);
+
+    const updateBoardCache = useCallback((updater: (prev: BoardQueryData) => BoardQueryData) => {
+        queryClient.setQueryData<BoardQueryData>(boardQueryKey, (prev) => (prev ? updater(prev) : prev));
+    }, [queryClient, boardQueryKey]);
+
+    const updateCountsCache = useCallback((updater: (prev: Record<string, number>) => Record<string, number>) => {
+        queryClient.setQueryData<Record<string, number>>(countsQueryKey, (prev) => updater(prev ?? {}));
+    }, [queryClient, countsQueryKey]);
+
+    const invalidateTasks = useCallback(() => {
+        void queryClient.invalidateQueries({ queryKey: ['tasks'] });
+    }, [queryClient]);
+
+    const loadMoreTasks = useCallback(async (status: string) => {
+        const col = boardData?.columns?.[status];
+        if (!col || loadingMore[status] || col.page >= col.totalPages) return;
+        const nextPage = col.page + 1;
+        setLoadingMore((prev) => ({ ...prev, [status]: true }));
         try {
-            const res = await tasksApi.list({ ...baseParams, status, page, limit: PAGE_SIZE });
-            if (generation !== requestGenerationRef.current) return;
+            const res = await tasksApi.list({ ...baseParams, status, page: nextPage, limit: PAGE_SIZE });
             const newTasks = (res.tasks || []) as BoardTask[];
-            const totalPages = res.pagination?.totalPages || 1;
-
-            setColumns((prev) => ({
-                ...prev,
-                [status]: append
-                    ? sortByUpdatedAtDesc([...prev[status], ...newTasks])
-                    : sortByUpdatedAtDesc(newTasks),
-            }));
-            setColPagination((prev) => ({
-                ...prev,
-                [status]: { page, hasMore: page < totalPages, loading: false },
-            }));
-        } catch {
-            if (generation !== requestGenerationRef.current) return;
-            toast.error('Failed to load tasks');
-            setColPagination((prev) => ({
-                ...prev,
-                [status]: { ...prev[status], loading: false, hasMore: false },
-            }));
-        }
-    }, [baseParams, toast]);
-
-    const fetchTaskCounts = useCallback(async () => {
-        const generation = requestGenerationRef.current;
-        try {
-            const counts = await tasksApi.counts(baseParams);
-            if (generation !== requestGenerationRef.current) return;
-            setTaskCounts(counts);
-        } catch {
-            // Counts are decorative; the board still works without them.
-        }
-    }, [baseParams]);
-
-    const fetchAllColumns = useCallback(async () => {
-        requestGenerationRef.current += 1;
-        setColPagination(initialPagination(columnIds));
-        await Promise.all(columnIds.map((status) => fetchColumnTasks(status, 1, false)));
-        void fetchTaskCounts();
-    }, [columnIds, fetchColumnTasks, fetchTaskCounts]);
-
-    const loadMoreTasks = useCallback((status: string) => {
-        const col = colPagination[status];
-        if (!col || col.loading || !col.hasMore) return;
-        void fetchColumnTasks(status, col.page + 1, true);
-    }, [colPagination, fetchColumnTasks]);
-
-    const listRequestRef = useRef(0);
-    const fetchListTasks = useCallback(async (page = 1) => {
-        const requestId = ++listRequestRef.current;
-        setListPagination((prev) => ({ ...prev, loading: true }));
-        try {
-            const res = await tasksApi.list({ ...baseParams, page, limit: PAGE_SIZE });
-            if (requestId !== listRequestRef.current) return;
-            setListTasks((res.tasks || []) as BoardTask[]);
-            setListPagination({
-                page,
-                totalPages: res.pagination?.totalPages || 1,
-                totalTasks: res.pagination?.totalTasks || 0,
-                loading: false,
+            queryClient.setQueryData<BoardQueryData>(boardQueryKey, (prev) => {
+                if (!prev || !prev.columns[status]) return prev;
+                const existing = prev.columns[status];
+                return {
+                    ...prev,
+                    columns: {
+                        ...prev.columns,
+                        [status]: {
+                            ...existing,
+                            tasks: sortByUpdatedAtDesc(mergeTasksById(existing.tasks, newTasks)),
+                            page: nextPage,
+                            totalPages: res.pagination?.totalPages || existing.totalPages,
+                        },
+                    },
+                };
             });
         } catch {
-            if (requestId !== listRequestRef.current) return;
             toast.error('Failed to load tasks');
-            setListPagination((prev) => ({ ...prev, loading: false }));
+            // Stop trying this column: no further pages available.
+            queryClient.setQueryData<BoardQueryData>(boardQueryKey, (prev) => {
+                if (!prev || !prev.columns[status]) return prev;
+                return {
+                    ...prev,
+                    columns: {
+                        ...prev.columns,
+                        [status]: { ...prev.columns[status], totalPages: prev.columns[status].page },
+                    },
+                };
+            });
+        } finally {
+            setLoadingMore((prev) => ({ ...prev, [status]: false }));
         }
-    }, [baseParams, toast]);
+    }, [boardData, loadingMore, baseParams, boardQueryKey, queryClient, toast]);
 
-    // Project details: permissions + members for the project scope.
+    const {
+        data: listData,
+        isPending: listIsPending,
+        isFetching: listIsFetching,
+        isError: listIsError,
+    } = useQuery({
+        queryKey: listQueryKey,
+        queryFn: () => tasksApi.list({ ...baseParams, page: listPage, limit: PAGE_SIZE }),
+        enabled: view === 'list',
+        placeholderData: keepPreviousData,
+    });
+
     useEffect(() => {
-        if (!projectId) return;
-        api.get(`/projects/${projectId}`)
-            .then((res) => setProject(res.data))
-            .catch(() => setProject(null));
-    }, [projectId]);
+        if (listIsError) toast.error('Failed to load tasks');
+    }, [listIsError, toast]);
+
+    const listTasks = useMemo(() => ((listData?.tasks || []) as BoardTask[]), [listData]);
+    const listPagination = {
+        page: listPage,
+        totalPages: listData?.pagination?.totalPages || 1,
+        totalTasks: listData?.pagination?.totalTasks || 0,
+        loading: view === 'list' && (listIsPending || listIsFetching),
+    };
 
     // Global board: project list.
-    useEffect(() => {
-        if (projectId) return;
-        api.get('/projects')
-            .then((res) => setProjects(Array.isArray(res.data) ? res.data : []))
-            .catch(() => setProjects([]));
-    }, [projectId]);
+    const { data: projectsData } = useQuery({
+        queryKey: ['projects'],
+        queryFn: () => api.get('/projects').then((res) => (Array.isArray(res.data) ? res.data : [])),
+        enabled: !projectId,
+    });
+    const projects = useMemo(() => (projectId ? [] : (projectsData ?? [])), [projectId, projectsData]);
 
-    // Global board: members + sprints of the selected project.
-    useEffect(() => {
-        if (projectId) return;
-        if (selectedProjectId === 'all') {
-            setProjectMembers([]);
-            setSelectedSprintId('all');
-            return;
-        }
-        api.get(`/projects/${selectedProjectId}`)
-            .then((res) => {
-                const members = Array.isArray(res.data?.members) ? res.data.members : [];
-                setProjectMembers(members
-                    .filter((m: any) => m?.employee)
-                    .map((m: any) => ({
-                        id: m.employeeId,
-                        userId: m.employee.userId,
-                        firstName: m.employee.firstName,
-                        lastName: m.employee.lastName,
-                    })));
-            })
-            .catch(() => setProjectMembers([]));
-    }, [projectId, selectedProjectId]);
+    // Global board: members of the selected project (shared project cache).
+    const { data: selectedProjectData } = useQuery({
+        queryKey: ['project', selectedProjectId],
+        queryFn: () => api.get(`/projects/${selectedProjectId}`).then((res) => res.data),
+        enabled: !projectId && selectedProjectId !== 'all',
+    });
+    const projectMembers = useMemo(() => {
+        if (projectId || selectedProjectId === 'all') return [];
+        const rawMembers = Array.isArray(selectedProjectData?.members) ? selectedProjectData.members : [];
+        return rawMembers
+            .filter((m: any) => m?.employee)
+            .map((m: any) => ({
+                id: m.employeeId,
+                userId: m.employee.userId,
+                firstName: m.employee.firstName,
+                lastName: m.employee.lastName,
+            }));
+    }, [projectId, selectedProjectId, selectedProjectData]);
 
     const sprintProjectId = projectId || (selectedProjectId !== 'all' ? selectedProjectId : '');
 
+    const { data: sprintsData } = useQuery({
+        queryKey: ['project-sprints', sprintProjectId],
+        queryFn: () => api.get(`/projects/${sprintProjectId}/sprints`)
+            .then((res) => (Array.isArray(res.data) ? res.data : [])),
+        enabled: Boolean(sprintProjectId),
+    });
+    const sprints = useMemo(
+        () => (sprintProjectId ? (sprintsData ?? []) : []),
+        [sprintProjectId, sprintsData]
+    );
+
+    // Same reset as before: choosing the "all projects" scope clears the sprint filter.
     useEffect(() => {
-        if (!sprintProjectId) {
-            setSprints([]);
-            return;
-        }
-        api.get(`/projects/${sprintProjectId}/sprints`)
-            .then((res) => setSprints(Array.isArray(res.data) ? res.data : []))
-            .catch(() => setSprints([]));
-    }, [sprintProjectId]);
+        if (!projectId && selectedProjectId === 'all') setSelectedSprintId('all');
+    }, [projectId, selectedProjectId]);
 
     // Project board keeps the old behaviour: default to the active sprint once
     // per project. A ref (not the filter value) remembers it, so choosing
@@ -578,16 +662,15 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
         if (active) setSelectedSprintId(active.id);
     }, [projectId, sprints, selectedSprintId]);
 
-    // Refresh board when filters/scope change (list view fetches its own page).
+    // Clear selection when filters/scope/view change (board/list queries refetch via keys).
     useEffect(() => {
         setSelectedTaskIds([]);
-        if (view === 'board' && workflowReady) void fetchAllColumns();
-    }, [fetchAllColumns, view, workflowReady]);
+    }, [baseParams, columnIds, view, workflowReady]);
 
-    // Refresh list when it is visible and filters/scope change.
+    // List view always starts on page 1 when scope/filters or view change.
     useEffect(() => {
-        if (view === 'list') void fetchListTasks(1);
-    }, [view, fetchListTasks]);
+        setListPage(1);
+    }, [baseParams, view]);
 
     // --- Deep link + URL state ---------------------------------------------
     const deepLinkedTaskId = searchParams.get('taskId');
@@ -617,8 +700,8 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
             url.searchParams.delete('taskId');
             window.history.replaceState(null, '', url.toString());
         }
-        if (view === 'list') void fetchListTasks(listPagination.page);
-    }, [projectId, view, fetchListTasks, listPagination.page]);
+        if (view === 'list') invalidateTasks();
+    }, [projectId, view, invalidateTasks]);
 
     useEffect(() => {
         const handlePopState = () => {
@@ -639,86 +722,22 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
     }, [router, pathname, searchParams]);
 
     // --- Socket ------------------------------------------------------------
+    // Realtime events invalidate the task queries so the active board/list refetches.
     const handleSocketEvent = useCallback((type: string, data: any) => {
         // Project board ignores events from other projects (same strict filter
         // as before the extraction); the global board listens to everything.
-        if (projectId && data?.projectId !== projectId) return;
-        const validStatus = (s: any): s is string => typeof s === 'string' && columnIds.includes(s);
-
-        if (type === 'TASK_CREATED') {
-            if (validStatus(data.status)) {
-                const created = { ...data, updatedAt: data.updatedAt || new Date().toISOString() } as BoardTask;
-                setColumns((prev) => ({
-                    ...prev,
-                    [data.status]: sortByUpdatedAtDesc([created, ...(prev[data.status] ?? []).filter((t) => t.id !== created.id)]),
-                }));
-                setTaskCounts((prev) => ({ ...prev, [data.status]: (prev[data.status] ?? 0) + 1 }));
-            } else {
-                void fetchAllColumns();
-            }
-            return;
+        // COMMENT_DELETED payload sirf {taskId, commentId} hota hai (projectId nahi),
+        // isliye usse filter se exempt rakhte hain warna project board par event drop ho jata.
+        // Backend payload me projectId add karna parallel backend kaam hai.
+        const isCommentDeleted = type === 'COMMENT_DELETED';
+        if (projectId && !isCommentDeleted && data?.projectId !== projectId) return;
+        if (
+            type === 'TASK_CREATED' || type === 'TASK_UPDATED'
+            || type === 'TASK_DELETED' || type === 'COMMENT_DELETED'
+        ) {
+            invalidateTasks();
         }
-
-        if (type === 'TASK_UPDATED') {
-            if (!data.id) { void fetchAllColumns(); return; }
-            const current = columnsRef.current;
-            const srcStatus = columnIds.find((col) => current[col]?.some((t) => t.id === data.id));
-            const patched = { ...data, updatedAt: data.updatedAt || new Date().toISOString() } as BoardTask;
-
-            if (srcStatus && validStatus(data.status) && data.status !== srcStatus) {
-                setColumns((prev) => {
-                    const task = prev[srcStatus]?.find((t) => t.id === data.id);
-                    if (!task) return prev;
-                    return {
-                        ...prev,
-                        [srcStatus]: (prev[srcStatus] ?? []).filter((t) => t.id !== data.id),
-                        [data.status]: sortByUpdatedAtDesc([{ ...task, ...patched }, ...(prev[data.status] ?? []).filter((t) => t.id !== data.id)]),
-                    };
-                });
-                setTaskCounts((prev) => ({
-                    ...prev,
-                    [srcStatus]: Math.max(0, (prev[srcStatus] ?? 0) - 1),
-                    [data.status]: (prev[data.status] ?? 0) + 1,
-                }));
-            } else if (srcStatus) {
-                setColumns((prev) => ({
-                    ...prev,
-                    [srcStatus]: sortByUpdatedAtDesc((prev[srcStatus] ?? []).map((t) => (t.id === data.id ? { ...t, ...patched } : t))),
-                }));
-            } else if (validStatus(data.status)) {
-                setColumns((prev) => ({
-                    ...prev,
-                    [data.status]: sortByUpdatedAtDesc([patched, ...(prev[data.status] ?? []).filter((t) => t.id !== patched.id)]),
-                }));
-                setTaskCounts((prev) => ({ ...prev, [data.status]: (prev[data.status] ?? 0) + 1 }));
-            }
-            return;
-        }
-
-        if (type === 'TASK_DELETED') {
-            if (!data.id) { void fetchAllColumns(); return; }
-            const current = columnsRef.current;
-            const col = columnIds.find((c) => current[c]?.some((t) => t.id === data.id));
-            if (col) {
-                setColumns((prev) => ({ ...prev, [col]: (prev[col] ?? []).filter((t) => t.id !== data.id) }));
-                setTaskCounts((prev) => ({ ...prev, [col]: Math.max(0, (prev[col] ?? 0) - 1) }));
-            }
-            return;
-        }
-
-        if (type === 'COMMENT_DELETED') {
-            if (!data.taskId) { void fetchAllColumns(); return; }
-            setColumns((prev) => {
-                const next: Record<string, BoardTask[]> = { ...prev };
-                for (const col of Object.keys(next)) {
-                    next[col] = next[col].map((t) => t.id === data.taskId
-                        ? { ...t, _count: t._count ? { ...t._count, comments: Math.max(0, (t._count.comments ?? 0) - 1) } : t._count }
-                        : t);
-                }
-                return next;
-            });
-        }
-    }, [projectId, fetchAllColumns, columnIds]);
+    }, [projectId, invalidateTasks]);
 
     useEffect(() => {
         if (!socket) return;
@@ -782,7 +801,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
 
         const [moved] = startCol.splice(source.index, 1);
         if (!moved || moved.id !== draggableId) {
-            void fetchAllColumns();
+            invalidateTasks();
             return;
         }
 
@@ -794,13 +813,22 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
         newCols[source.droppableId] = startCol;
         if (source.droppableId !== destination.droppableId) {
             newCols[destination.droppableId] = finishCol;
-            setTaskCounts((prev) => ({
+            updateCountsCache((prev) => ({
                 ...prev,
                 [source.droppableId]: Math.max(0, (prev[source.droppableId] ?? 0) - 1),
                 [destination.droppableId]: (prev[destination.droppableId] ?? 0) + 1,
             }));
         }
-        setColumns(newCols);
+        updateBoardCache((prev) => {
+            const nextColumns = { ...prev.columns };
+            for (const status of [source.droppableId, destination.droppableId]) {
+                const existing = nextColumns[status];
+                nextColumns[status] = existing
+                    ? { ...existing, tasks: newCols[status] ?? [] }
+                    : { tasks: newCols[status] ?? [], page: 1, totalPages: 1 };
+            }
+            return { ...prev, columns: nextColumns };
+        });
 
         try {
             const finishColForPos = finishCol.filter((t) => t.id !== draggableId);
@@ -810,9 +838,9 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
             toast.error(error?.response?.status === 403
                 ? "You don't have permission to move this task"
                 : 'Failed to update task');
-            void fetchAllColumns();
+            invalidateTasks();
         }
-    }, [columns, calculatePosition, fetchAllColumns, toast, canUpdate]);
+    }, [columns, calculatePosition, updateBoardCache, updateCountsCache, invalidateTasks, toast, canUpdate]);
 
     const handleMoveTask = useCallback(async (taskId: string, newStatus: string) => {
         if (!canUpdate) {
@@ -824,13 +852,13 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
         try {
             await tasksApi.update(taskId, { status: newStatus, position: newPosition });
             toast.success('Task moved');
-            void fetchAllColumns();
+            invalidateTasks();
         } catch (error: any) {
             toast.error(error?.response?.status === 403
                 ? "You don't have permission to move this task"
                 : 'Failed to move task');
         }
-    }, [columns, calculatePosition, canUpdate, fetchAllColumns, toast]);
+    }, [columns, calculatePosition, canUpdate, invalidateTasks, toast]);
 
     // --- Card actions ------------------------------------------------------
     const handleDuplicateTask = useCallback(async (task: BoardTask) => {
@@ -847,12 +875,12 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                 assigneeIds: [...new Set(assigneeIds as string[])],
             });
             toast.success('Task duplicated');
-            void fetchAllColumns();
+            invalidateTasks();
             setActiveMenuId(null);
         } catch {
             toast.error('Failed to duplicate task');
         }
-    }, [projectId, fetchAllColumns, toast]);
+    }, [projectId, invalidateTasks, toast]);
 
     const handleCopyLink = useCallback((task: BoardTask) => {
         const url = task.projectId
@@ -869,14 +897,14 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
         try {
             await tasksApi.remove(taskToDelete.id);
             toast.success('Task deleted');
-            void fetchAllColumns();
+            invalidateTasks();
             setTaskToDelete(null);
         } catch {
             toast.error('Failed to delete task');
         } finally {
             setIsDeleting(false);
         }
-    }, [taskToDelete, fetchAllColumns, toast]);
+    }, [taskToDelete, invalidateTasks, toast]);
 
     const handleQuickLog = useCallback((task: KanbanTask) => {
         setQuickLogTask(task);
@@ -916,8 +944,18 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
             projectId: projectId || (selectedProjectId !== 'all' ? selectedProjectId : undefined),
         } as BoardTask;
 
-        setColumns((prev) => ({ ...prev, [status]: sortByUpdatedAtDesc([optimistic, ...(prev[status] ?? [])]) }));
-        setTaskCounts((prev) => ({ ...prev, [status]: (prev[status] ?? 0) + 1 }));
+        updateBoardCache((prev) => {
+            const col = prev.columns[status];
+            if (!col) return prev;
+            return {
+                ...prev,
+                columns: {
+                    ...prev.columns,
+                    [status]: { ...col, tasks: sortByUpdatedAtDesc([optimistic, ...col.tasks]) },
+                },
+            };
+        });
+        updateCountsCache((prev) => ({ ...prev, [status]: (prev[status] ?? 0) + 1 }));
 
         try {
             const created = await tasksApi.create({
@@ -929,20 +967,40 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                     ? { projectId: projectId || selectedProjectId }
                     : {}),
             });
-            setColumns((prev) => ({
-                ...prev,
-                [status]: (prev[status] ?? [])
-                    .filter((t) => t.id !== created.id)
-                    .map((t) => (t.id === tempId ? (created as BoardTask) : t)),
-            }));
+            updateBoardCache((prev) => {
+                const col = prev.columns[status];
+                if (!col) return prev;
+                return {
+                    ...prev,
+                    columns: {
+                        ...prev.columns,
+                        [status]: {
+                            ...col,
+                            tasks: col.tasks
+                                .filter((t) => t.id !== created.id)
+                                .map((t) => (t.id === tempId ? (created as BoardTask) : t)),
+                        },
+                    },
+                };
+            });
             toast.success('Task created');
-            void fetchTaskCounts();
+            void queryClient.invalidateQueries({ queryKey: countsQueryKey });
         } catch (error: any) {
-            setColumns((prev) => ({ ...prev, [status]: (prev[status] ?? []).filter((t) => t.id !== tempId) }));
-            setTaskCounts((prev) => ({ ...prev, [status]: Math.max(0, (prev[status] ?? 0) - 1) }));
+            updateBoardCache((prev) => {
+                const col = prev.columns[status];
+                if (!col) return prev;
+                return {
+                    ...prev,
+                    columns: {
+                        ...prev.columns,
+                        [status]: { ...col, tasks: col.tasks.filter((t) => t.id !== tempId) },
+                    },
+                };
+            });
+            updateCountsCache((prev) => ({ ...prev, [status]: Math.max(0, (prev[status] ?? 0) - 1) }));
             toast.error(error?.response?.data?.error || 'Failed to create task');
         }
-    }, [quickAddTitle, canCreate, projectId, selectedProjectId, toast, fetchTaskCounts]);
+    }, [quickAddTitle, canCreate, projectId, selectedProjectId, toast, updateBoardCache, updateCountsCache, countsQueryKey, queryClient]);
 
     // --- Bulk edit ---------------------------------------------------------
     const members = useMemo(
@@ -964,9 +1022,8 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
     const refreshAfterBulk = useCallback(() => {
         setSelectedTaskIds([]);
         setBulkDialog(null);
-        void fetchAllColumns();
-        if (view === 'list') void fetchListTasks(listPagination.page);
-    }, [fetchAllColumns, fetchListTasks, view, listPagination.page]);
+        invalidateTasks();
+    }, [invalidateTasks]);
 
     const handleBulkStatus = useCallback(async (status: string) => {
         setIsBulkApplying(true);
@@ -1079,9 +1136,9 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
         if (scheduledRefreshRef.current) clearTimeout(scheduledRefreshRef.current);
         scheduledRefreshRef.current = setTimeout(() => {
             scheduledRefreshRef.current = null;
-            void fetchAllColumns();
+            invalidateTasks();
         }, 800);
-    }, [fetchAllColumns]);
+    }, [invalidateTasks]);
 
     useEffect(() => () => {
         if (scheduledRefreshRef.current) clearTimeout(scheduledRefreshRef.current);
@@ -1595,7 +1652,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                                 type="button"
                                 onClick={() => {
                                     setSelectedTaskIds([]);
-                                    void fetchListTasks(listPagination.page - 1);
+                                    setListPage(prev => Math.max(1, prev - 1));
                                 }}
                                 disabled={listPagination.page <= 1 || listPagination.loading}
                                 className="px-3 py-1.5 rounded-md border border-slate-200 text-[10px] font-black uppercase tracking-wider text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none"
@@ -1606,7 +1663,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                                 type="button"
                                 onClick={() => {
                                     setSelectedTaskIds([]);
-                                    void fetchListTasks(listPagination.page + 1);
+                                    setListPage(prev => prev + 1);
                                 }}
                                 disabled={listPagination.page >= listPagination.totalPages || listPagination.loading}
                                 className="px-3 py-1.5 rounded-md border border-slate-200 text-[10px] font-black uppercase tracking-wider text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none"
@@ -1634,7 +1691,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                 onClose={() => {
                     setIsBulkLogOpen(false);
                     setQuickLogTask(null);
-                    void fetchAllColumns();
+                    invalidateTasks();
                 }}
                 defaultEntry={{
                     projectId: (quickLogTask as BoardTask | null)?.projectId || projectId || (selectedProjectId !== 'all' ? selectedProjectId : undefined),

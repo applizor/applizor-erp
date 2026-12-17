@@ -2,8 +2,14 @@ import prisma from '@/prisma/client';
 import { handleSamlCallback, clearSamlReplayCache } from '@/controllers/sso.controller';
 import { generateToken } from '@/utils/jwt';
 import { logAction } from '@/services/audit.service';
+import {
+    SamlTestKeyPair,
+    generateSamlTestKeyPair,
+    signedSamlResponse,
+} from '../../helpers/saml-fixtures';
 
 // PM-6 item 1: SAML issuer mandatory + assertion expiry + assertion replay cache.
+// Ab har fixture signed assertion hai (signature verification ke baad hi ye checks chalte hain).
 jest.mock('@/prisma/client', () => ({
     user: { findUnique: jest.fn(), update: jest.fn() },
     company: { findUnique: jest.fn() },
@@ -13,6 +19,12 @@ jest.mock('@/utils/jwt', () => ({
     generateToken: jest.fn(() => 'jwt-token'),
     passwordFingerprint: jest.fn(() => 'pwd-fp'),
 }));
+
+let idpKeys: SamlTestKeyPair;
+
+beforeAll(() => {
+    idpKeys = generateSamlTestKeyPair();
+});
 
 const mockRes = () => {
     const res: any = {};
@@ -42,13 +54,7 @@ const samlResponse = (opts: SamlOptions = {}): string => {
         sessionNotOnOrAfter,
         email = 'user@example.com',
     } = opts;
-    const issuerXml = issuer === null ? '' : `<saml:Issuer>${issuer}</saml:Issuer>`;
-    const conditions = notOnOrAfter ? `<saml:Conditions NotOnOrAfter="${notOnOrAfter}"/>` : '';
-    const authn = sessionNotOnOrAfter
-        ? `<saml:AuthnStatement SessionNotOnOrAfter="${sessionNotOnOrAfter}"><saml:AuthnContext/></saml:AuthnStatement>`
-        : '';
-    const xml = `<samlp:Response><saml:Assertion ID="${assertionId}" IssueInstant="2026-12-17T00:00:00Z">${issuerXml}${conditions}<saml:Subject><saml:NameID>${email}</saml:NameID></saml:Subject>${authn}</saml:Assertion></samlp:Response>`;
-    return Buffer.from(xml, 'utf8').toString('base64');
+    return signedSamlResponse(idpKeys, { issuer, assertionId, notOnOrAfter, sessionNotOnOrAfter, email });
 };
 
 const userWithConfig = (issuer: string | null = 'https://idp.example.com') => ({
@@ -59,7 +65,7 @@ const userWithConfig = (issuer: string | null = 'https://idp.example.com') => ({
     password: 'hashed',
     company: {
         id: 'c1',
-        samlConfig: { isActive: true, issuer },
+        samlConfig: { isActive: true, issuer, cert: idpKeys.publicKey },
     },
 });
 

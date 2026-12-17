@@ -4,6 +4,7 @@ import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 
 import { useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { payrollApi, Payroll } from '@/lib/api/payroll';
 import Link from 'next/link';
@@ -15,41 +16,44 @@ import { formatDateTime } from '@/lib/format';
 
 export default function PayslipsPage() {
     const toast = useToast();
+    const queryClient = useQueryClient();
     const { formatCurrency } = useCurrency();
     const { theme } = useTheme();
     const isGlass = theme !== 'default';
     const [month, setMonth] = useState(new Date().getMonth() + 1);
     const [year, setYear] = useState(new Date().getFullYear());
-    const [loading, setLoading] = useState(false);
-    const [payrolls, setPayrolls] = useState<Payroll[]>([]);
     const [search, setSearch] = useState('');
 
+    const {
+        data: payrollsData,
+        isPending,
+        isError,
+    } = useQuery({
+        queryKey: ['payroll', 'payslips', { month, year }],
+        queryFn: () => payrollApi.getList(month, year),
+    });
+
     useEffect(() => {
-        loadPayrolls();
-    }, [month, year]);
+        if (isError) toast.error('Ledger sync failed');
+    }, [isError, toast]);
 
-    const loadPayrolls = async () => {
-        try {
-            setLoading(true);
-            const data = await payrollApi.getList(month, year);
-            setPayrolls(data);
-        } catch (error) {
-            console.error('Failed to load payrolls:', error);
-            toast.error('Ledger sync failed');
-        } finally {
-            setLoading(false);
-        }
-    };
+    const payrolls: Payroll[] = payrollsData || [];
+    const loading = isPending;
 
-    const handleApprove = async (id: string) => {
-        try {
-            await payrollApi.approve(id);
+    const approveMutation = useMutation({
+        mutationFn: (id: string) => payrollApi.approve(id),
+        onSuccess: () => {
             toast.success('Remuneration validated and committed');
-            loadPayrolls();
-        } catch (error) {
+            queryClient.invalidateQueries({ queryKey: ['payroll', 'payslips'] });
+        },
+        onError: (error) => {
             console.error(error);
             toast.error('Validation protocol failed');
-        }
+        },
+    });
+
+    const handleApprove = (id: string) => {
+        approveMutation.mutate(id);
     };
 
     const handleDownload = async (id: string) => {

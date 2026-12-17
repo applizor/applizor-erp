@@ -112,6 +112,10 @@ model Company {
   country            String              @default("India")
   countryId          String?
   stateId            String?
+  /// MC-HYBRID-A: fiscal year start (1-12 month, 1-31 day). Country default, tenant editable.
+  /// IN 4/1, GB 4/6, US/AE/SG 1/1; migration ne existing companies ko country-wise backfill kiya.
+  fiscalYearStartMonth Int               @default(4)
+  fiscalYearStartDay   Int               @default(1)
   timezone           String?             @default("Asia/Kolkata")
   locale             String?             @default("en-IN")
   pincode            String?
@@ -131,6 +135,8 @@ model Company {
   updatedAt          DateTime            @updatedAt
   currency           String              @default("USD")
   tan                String?
+  /// MC-HYBRID-B: per-country tax registration keys (gstin, ein, payeRef, uen, ...), tenant editable.
+  taxRegistrations   Json?
   continuationSheet  String?
   digitalSignature   String?
   letterhead         String?
@@ -291,6 +297,7 @@ model Client {
   taskComments         TaskComment[]
   taskHistory          TaskHistory[]
   teamMembers          ClientTeamMember[]
+  notifications        Notification[]
 
   @@index([companyId])
   @@index([email])
@@ -319,6 +326,7 @@ model ClientTeamMember {
   taskAssignments TaskClientAssignee[]
   comments        TaskComment[]
   history         TaskHistory[]
+  notifications   Notification[]
   apiCollectionAccess ApiCollectionAccess[]
   apiFolderAccess     ApiFolderAccess[]
 
@@ -877,22 +885,34 @@ model ActiveTimer {
   @@map("active_timers")
 }
 
+// Polymorphic recipient: exactly one of userId / clientTeamMemberId / clientId
+// (recipientType says which: user | client_member | client). Staff rows keep
+// recipientType "user" so existing data/queries stay valid.
 model Notification {
-  id        String   @id @default(uuid())
-  companyId String
-  userId    String
-  title     String
-  message   String
-  type      String   @default("info")
-  isRead    Boolean  @default(false)
-  link      String?
-  createdAt DateTime @default(now())
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                 String            @id @default(uuid())
+  companyId          String
+  userId             String?
+  clientTeamMemberId String?
+  clientId           String?
+  recipientType      String            @default("user") // user | client_member | client
+  title              String
+  message            String
+  type               String            @default("info")
+  isRead             Boolean           @default(false)
+  link               String?
+  createdAt          DateTime          @default(now())
+  user               User?             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientTeamMember   ClientTeamMember? @relation(fields: [clientTeamMemberId], references: [id], onDelete: Cascade)
+  client             Client?           @relation(fields: [clientId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([companyId])
   @@index([userId, isRead])
   @@index([userId, createdAt])
+  @@index([clientTeamMemberId])
+  @@index([clientId])
+  @@index([clientTeamMemberId, isRead])
+  @@index([clientId, isRead])
   @@map("notifications")
 }
 
@@ -1169,6 +1189,13 @@ model Employee {
   bloodGroup             String?
   maritalStatus          String?
   dateOfBirth            DateTime?
+  /// MC-HYBRID-A: statutory eligibility context (nationality, residency). Nullable - rules
+  /// jo in fields par depend karte hain unke liye explicit skip policy hai (no silent default).
+  nationality            String?
+  residencyStatus        String?
+  residencyStartDate     DateTime?
+  /// MC-HYBRID-B: per-country statutory identifiers (nric, ssn, nino, uan, ...), values encrypted.
+  statutoryIdentifiers   Json?
   dateOfJoining          DateTime
   currentAddress         String?
   permanentAddress       String?
@@ -2824,6 +2851,9 @@ model StatutoryRule {
   wageBaseType    String?   @default("gross") // MC-1: 'gross' | 'basic'
   period          String?   @default("monthly") // MC-1: 'monthly' | 'annual'
   slabMode        String?   @default("flat") // MC-1: 'flat' | 'marginal'
+  /// MC-HYBRID-A: data-driven eligibility - { nationalities?: string[], minAge?: number,
+  /// maxAge?: number, residencyStatuses?: string[] }. Mismatch/missing context = rule skip (0).
+  eligibility     Json?
   effectiveFrom   DateTime
   effectiveTo     DateTime?
   isActive        Boolean   @default(true)

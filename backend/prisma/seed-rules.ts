@@ -236,11 +236,13 @@ async function seedUAERules() {
       ruleType: 'percentage',
       employeeRate: 5,
       employerRate: 12.5,
-      // NOTE: nationality filter (sirf UAE nationals) Phase later - abhi har employee par lagta hai.
+      // MC-HYBRID-A: sirf UAE nationals (eligibility data-driven; expat par rule skip).
+      // TODO: GCC extension (SA/QA/OM/BH/KW) - per-country nationality lists baad me.
+      eligibility: { nationalities: ['AE'] },
       wageBaseType: 'gross',
       period: 'monthly',
       slabMode: 'flat',
-      effectiveFrom: new Date('2025-01-01'),
+      effectiveFrom: new Date('2026-01-01'),
     },
   ];
 
@@ -261,29 +263,70 @@ async function seedSGRules() {
   const sg = await prisma.country.findUnique({ where: { code: 'SG' } });
   if (!sg) { console.log('⚠ Singapore not found, skipping'); return; }
 
+  // Ordinary Wage ceiling: 2026 se S$8,000 - knowledge-based, cpf.gov.sg se verify karo
+  // (is checkout me docs/research available nahi hai).
+  const CPF_OW_CEILING = 8000;
+  const cpfBase = {
+    code: 'cpf',
+    name: 'Central Provident Fund',
+    category: 'retirement',
+    ruleType: 'percentage',
+    wageBaseType: 'gross',
+    period: 'monthly',
+    slabMode: 'flat',
+  };
+
   const rules = [
     {
-      code: 'cpf',
-      name: 'Central Provident Fund',
-      category: 'retirement',
-      ruleType: 'percentage',
+      ...cpfBase,
       employeeRate: 20,
       employerRate: 17,
-      // Ordinary wage ceiling $6,000/mo; CPF gross base par.
-      // NOTE: age-band rates (55+ etc.) Phase later - abhi flat 20%/17%.
+      // 2025 flat row (legacy) - eligibility rows ise override karte hain.
       wageCeiling: 6000,
-      wageBaseType: 'gross',
-      period: 'monthly',
-      slabMode: 'flat',
       effectiveFrom: new Date('2025-01-01'),
+    },
+    // MC-HYBRID-A: 2026 age-band rates (cpf.gov.sg fetched 2026-12-17).
+    // Age whole years hai, bands non-overlapping (55/56 boundary etc. official
+    // "above 55 to 60" wording ka integer interpretation).
+    {
+      ...cpfBase, wageCeiling: CPF_OW_CEILING,
+      employeeRate: 20, employerRate: 17,
+      eligibility: { maxAge: 55 },
+      effectiveFrom: new Date('2026-01-01'),
+    },
+    {
+      ...cpfBase, wageCeiling: CPF_OW_CEILING,
+      employeeRate: 18, employerRate: 16,
+      eligibility: { minAge: 56, maxAge: 60 },
+      effectiveFrom: new Date('2026-01-01'),
+    },
+    {
+      ...cpfBase, wageCeiling: CPF_OW_CEILING,
+      employeeRate: 12.5, employerRate: 12.5,
+      eligibility: { minAge: 61, maxAge: 65 },
+      effectiveFrom: new Date('2026-01-01'),
+    },
+    {
+      ...cpfBase, wageCeiling: CPF_OW_CEILING,
+      employeeRate: 7.5, employerRate: 9,
+      eligibility: { minAge: 66, maxAge: 70 },
+      effectiveFrom: new Date('2026-01-01'),
+    },
+    {
+      ...cpfBase, wageCeiling: CPF_OW_CEILING,
+      employeeRate: 5, employerRate: 7.5,
+      eligibility: { minAge: 71 },
+      effectiveFrom: new Date('2026-01-01'),
     },
   ];
 
   for (const rule of rules) {
-    const existing = await prisma.statutoryRule.findFirst({
+    // Ek hi code+date par multiple age bands hoti hain - eligibility shape se match karo.
+    const existing = await prisma.statutoryRule.findMany({
       where: { countryId: sg.id, code: rule.code, effectiveFrom: rule.effectiveFrom }
     });
-    if (!existing) {
+    const shapeKey = (row: any) => JSON.stringify(row.eligibility ?? null);
+    if (!existing.some((row: any) => shapeKey(row) === shapeKey(rule))) {
       await prisma.statutoryRule.create({
         data: { ...rule, countryId: sg.id }
       });

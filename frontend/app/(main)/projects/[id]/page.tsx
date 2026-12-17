@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '@/lib/api';
 import { useProjectPermissions } from '@/hooks/useProjectPermissions';
 import { usePermission } from '@/hooks/usePermission';
@@ -68,58 +69,51 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
     const router = useRouter();
     const { theme } = useTheme();
     const isGlass = theme !== 'default';
-    const [project, setProject] = useState<any>(null);
-    const [stats, setStats] = useState<any>(null);
-    const [activityFeed, setActivityFeed] = useState<ProjectActivityItem[]>([]);
-    const [contracts, setContracts] = useState<any[]>([]);
-    const [contractsLoading, setContractsLoading] = useState(false);
-    const [loading, setLoading] = useState(true);
+    const queryClient = useQueryClient();
     const [isMemberModalOpen, setIsMemberModalOpen] = useState(false);
 
-    const { can } = useProjectPermissions(project);
+    const {
+        data: projectData,
+        isPending,
+    } = useQuery({
+        queryKey: ['project', params.id],
+        queryFn: () => api.get(`/projects/${params.id}`).then((res) => res.data),
+    });
+
+    const { can } = useProjectPermissions(projectData);
     const { can: canGlobal } = usePermission();
     const canReadContracts = canGlobal('Contract', 'read');
     const { socket } = useSocket();
 
-    const fetchData = useCallback(async () => {
-        try {
-            const res = await api.get(`/projects/${params.id}`);
-            setProject(res.data);
-            setStats(res.data.stats);
-            setActivityFeed(res.data.activityFeed || []);
-        } catch (error) {
-            console.error(error);
-        } finally {
-            setLoading(false);
-        }
-    }, [params.id]);
-
-    useEffect(() => {
-        fetchData();
-    }, [fetchData]);
+    const project = projectData;
+    const stats = project?.stats;
+    const activityFeed: ProjectActivityItem[] = project?.activityFeed || [];
+    const loading = isPending;
 
     // Contracts linked to this project (M6). Contract read permission ho tabhi fetch;
     // `/contracts` projectId filter support nahi karta, isliye client-side filter.
-    useEffect(() => {
-        if (!canReadContracts) return;
-        let cancelled = false;
-        setContractsLoading(true);
-        api.get('/contracts')
-            .then(res => {
-                if (cancelled) return;
-                setContracts((res.data || []).filter((c: any) => c.projectId === params.id));
-            })
-            .catch(() => { if (!cancelled) setContracts([]); })
-            .finally(() => { if (!cancelled) setContractsLoading(false); });
-        return () => { cancelled = true; };
-    }, [canReadContracts, params.id]);
+    const {
+        data: contractsData,
+        isPending: contractsPending,
+    } = useQuery({
+        queryKey: ['project-contracts', params.id],
+        queryFn: () => api.get('/contracts').then((res) =>
+            (res.data || []).filter((c: any) => c.projectId === params.id)
+        ),
+        enabled: canReadContracts,
+    });
+
+    const contracts: any[] = canReadContracts ? (contractsData || []) : [];
+    const contractsLoading = canReadContracts && contractsPending;
 
     useEffect(() => {
         if (!socket || !params.id) return;
         const onConnect = () => socket.emit('join-project', params.id);
         if (socket.connected) onConnect();
         socket.on('connect', onConnect);
-        const refresh = () => fetchData();
+        const refresh = () => {
+            queryClient.invalidateQueries({ queryKey: ['project', params.id] });
+        };
         socket.on('TASK_CREATED', refresh);
         socket.on('TASK_UPDATED', refresh);
         socket.on('TASK_DELETED', refresh);
@@ -129,7 +123,7 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
             socket.off('TASK_UPDATED', refresh);
             socket.off('TASK_DELETED', refresh);
         };
-    }, [socket, params.id, fetchData]);
+    }, [socket, params.id, queryClient]);
 
     if (loading) return <div className="p-12"><LoadingSpinner /></div>;
     if (!project) return null;
@@ -437,7 +431,7 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
                 onClose={() => setIsMemberModalOpen(false)}
                 projectId={params.id}
                 currentMembers={project.members || []}
-                onUpdate={() => fetchData()}
+                onUpdate={() => queryClient.invalidateQueries({ queryKey: ['project', params.id] })}
             />
         </div>
     );

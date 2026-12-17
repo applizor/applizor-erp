@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
+import { useQuery } from '@tanstack/react-query';
 import api from '@/lib/api';
 import {
     Plus, LayoutGrid, List, Filter, Search, Briefcase, Clock,
@@ -16,32 +17,27 @@ import { formatDate } from '@/lib/format';
 export default function ProjectsPage() {
     const toast = useToast();
     const { can, user } = usePermission();
-    const [projects, setProjects] = useState<any[]>([]);
-    const [loading, setLoading] = useState(true);
     const [view, setView] = useState<'grid' | 'table'>('table');
     const [search, setSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
+    const canReadProjects = can('Project', 'read');
+
+    const {
+        data: projectsData,
+        isPending,
+        isError,
+    } = useQuery({
+        queryKey: ['projects'],
+        queryFn: () => api.get('/projects').then((res) => (Array.isArray(res.data) ? res.data : [])),
+        enabled: canReadProjects,
+    });
 
     useEffect(() => {
-        if (can('Project', 'read')) {
-            fetchProjects();
-        } else {
-            setLoading(false);
-        }
-    }, [user]);
+        if (isError) toast.error('Failed to load projects');
+    }, [isError, toast]);
 
-    const fetchProjects = async () => {
-        try {
-            setLoading(true);
-            const res = await api.get('/projects');
-            setProjects(res.data);
-        } catch (error) {
-            console.error(error);
-            toast.error('Failed to load projects');
-        } finally {
-            setLoading(false);
-        }
-    };
+    const projects: any[] = useMemo(() => projectsData || [], [projectsData]);
+    const loading = canReadProjects && isPending;
 
     const filteredProjects = useMemo(() => {
         return projects.filter(p => {

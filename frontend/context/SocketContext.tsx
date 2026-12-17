@@ -3,8 +3,16 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { useAuth } from '@/lib/auth';
+import type { User } from '@/lib/auth';
 import { getBaseUrl } from '@/lib/utils/url';
 import { useToast } from '@/hooks/useToast';
+
+/** Portal login response ke extra fields jo `AuthContext.User` shape me nahi hain. */
+type PortalSocketFields = {
+    type?: string;
+    clientId?: string;
+    memberId?: string;
+};
 
 interface SocketContextType {
     socket: Socket | null;
@@ -76,10 +84,26 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
             console.log('Socket connected');
             setIsConnected(true);
 
+            // Portal actor: main client ya client team member (login response fields).
+            const portalUser = user as User & PortalSocketFields;
+            const isPortalActor = portalUser.type === 'client' || portalUser.type === 'client_member';
+
             // Join rooms
             newSocket.emit('join-user', user.id);
             if (user.companyId) {
                 newSocket.emit('join-company', user.companyId);
+            }
+
+            // Portal notifications recipient-type specific rooms me aati hain
+            // (backend `client:{id}` / `client_member:{id}`, self-only joins).
+            if (isPortalActor) {
+                if (portalUser.type === 'client_member') {
+                    if (portalUser.memberId) {
+                        newSocket.emit('join-client-member', portalUser.memberId);
+                    }
+                } else if (portalUser.clientId) {
+                    newSocket.emit('join-client', portalUser.clientId);
+                }
             }
         });
 
@@ -90,6 +114,10 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
 
         newSocket.on('notification', (notification: any) => {
             console.log('New notification received:', notification);
+            // Portal ke toasts PortalNotificationCenter khud dikhata hai
+            // (staff provider se alag) — warna portal user ko duplicate toast milta.
+            const portalUser = user as User & PortalSocketFields;
+            if (portalUser.type === 'client' || portalUser.type === 'client_member') return;
             playPing();
             toast.notification(`${notification.title}: ${notification.message}`);
         });

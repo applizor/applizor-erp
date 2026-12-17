@@ -10,6 +10,7 @@ import { ComplianceService } from '../services/compliance.service';
 import { PayrollAccountingService } from '../services/payroll-accounting.service';
 import { sendPayslipEmail } from '../services/email.service';
 import { StatutoryRuleService } from '../services/statutory-rule.service';
+import { getAgeAt } from '../utils/fiscal-year';
 
 // --- Salary Component Master ---
 
@@ -363,11 +364,18 @@ export const processPayroll = async (req: AuthRequest, res: Response) => {
             // --- Statutory Calculations ---
             const basicAmount = (Object.entries(earningsBreakdown).find(([name]) => PayrollService.isBasic(name))?.[1] as number) || 0;
             const ptState = countryCode === 'IN' ? (emp.ptState || 'Maharashtra') : undefined;
+            // MC-HYBRID-A: age payroll month ke end par (eligibility age bands ke liye).
+            const employeeAge = emp.dateOfBirth ? getAgeAt(new Date(emp.dateOfBirth), monthEndUTC) : undefined;
             const statutory = await PayrollService.calculateStatutoryDeductions(req.user!.companyId, basicAmount, grossEarned, ptState, Number(month), Number(year), {
                 config: statutoryConfig,
                 activeRules,
                 countryId,
                 components: structure.components.map(c => c.component),
+                employeeContext: {
+                    age: employeeAge,
+                    nationality: emp.nationality ?? null,
+                    residencyStatus: emp.residencyStatus ?? null,
+                },
             });
 
             // Integrate dynamic statutory rules from rule engine (PF, ESI, PT, Social Security, Medicare, FICA, CPF, etc.)
@@ -384,6 +392,9 @@ export const processPayroll = async (req: AuthRequest, res: Response) => {
                 for (const [code, amount] of Object.entries(statutory.breakdown)) {
                     if (amount <= 0) continue;
                     const normalizedCode = code.toLowerCase().trim();
+                    // MC-HYBRID-A: non-IN me income-tax rules TDS engine handle karta hai -
+                    // statutory breakdown se exclude, warna tax double deduct hota hai.
+                    if (countryCode !== 'IN' && StatutoryRuleService.INCOME_TAX_RULE_CODES.includes(normalizedCode)) continue;
                     if (appliedRuleCodes.has(normalizedCode)) continue; // rule ek hi baar
                     appliedRuleCodes.add(normalizedCode);
 
@@ -1212,5 +1223,44 @@ export const exportCompliance = async (req: AuthRequest, res: Response) => {
         }
         console.error('Compliance export error:', error);
         res.status(500).json({ error: 'Export failed' });
+    }
+};
+
+/**
+ * MC-HYBRID-B: preflight - exporter ke required fields ki missing report.
+ * Kabhi 501 nahi: stub exporters ke liye bhi report milti hai; unsupported
+ * type/country par 400 validation error.
+ */
+export const compliancePreflight = async (req: AuthRequest, res: Response) => {
+    const { month, year, type } = req.query;
+    const companyId = req.user!.companyId;
+    const monthNum = Number(month);
+    const yearNum = Number(year);
+
+    if (typeof type !== 'string' || !type
+        || !Number.isInteger(monthNum) || monthNum < 1 || monthNum > 12
+        || !Number.isInteger(yearNum) || yearNum < 2000 || yearNum > 2100) {
+        return res.status(400).json({ error: 'Invalid compliance preflight parameters' });
+    }
+
+    try {
+        const report = await ComplianceService.preflight(type, companyId);
+        return res.json(report);
+    } catch (error: any) {
+        const message = typeof error?.message === 'string' ? error.message : 'Preflight failed';
+        if (message.includes('not supported for your country')) {
+            let countryCode: string | undefined;
+            try {
+                countryCode = await ComplianceService.getCompanyCountryCode(companyId);
+            } catch {
+                countryCode = undefined;
+            }
+            return res.status(400).json({
+                error: message,
+                supported: ComplianceService.supportedTypes(countryCode),
+            });
+        }
+        console.error('Compliance preflight error:', error);
+        return res.status(500).json({ error: 'Preflight failed' });
     }
 };

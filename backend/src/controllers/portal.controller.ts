@@ -1243,6 +1243,24 @@ export const uploadDocument = async (req: ClientAuthRequest, res: Response) => {
             console.error('Failed to notify admins of document upload:', adminNotifError);
         }
 
+        // Phase 2.5: team member ne upload kiya to main client ko in-app notification
+        // (`client:{id}` room). Main client ke apne upload par self-notification nahi.
+        try {
+            const actor = req.portalActor;
+            if (actor?.actorType === 'client_member') {
+                await NotificationService.createNotification({
+                    companyId: client.companyId,
+                    clientId: client.id,
+                    title: 'New team document',
+                    message: `${req.clientTeamMember?.name || 'A team member'} uploaded "${document.name}".`,
+                    type: 'info',
+                    link: '/portal/documents',
+                });
+            }
+        } catch (clientNotifError) {
+            console.error('Failed to notify client of team document upload:', clientNotifError);
+        }
+
         res.status(201).json(document);
     } catch (error) {
         console.error('Portal upload document error:', error);
@@ -1361,6 +1379,19 @@ export const reviewPortalMilestone = async (req: ClientAuthRequest, res: Respons
                     });
                 }
             }
+        }
+
+        // 3. Phase 2.5: member ne review kiya to main client ko bhi in-app notification
+        // (`client:{id}` room) — main client apne review ka self-notification nahi paata.
+        if (req.portalActor?.actorType === 'client_member') {
+            await NotificationService.createNotification({
+                companyId: req.portalActor.companyId,
+                clientId: req.portalActor.clientId,
+                title: `Milestone ${action === 'approve' ? 'Approved' : 'Correction Requested'}`,
+                message: `${req.clientTeamMember?.name || 'A team member'} ${action === 'approve' ? 'approved' : 'requested corrections on'} "${milestone.title}" in ${milestone.project.name}.`,
+                type: action === 'approve' ? 'success' : 'warning',
+                link: `/portal/projects/${milestone.projectId}`,
+            });
         }
 
         res.json({

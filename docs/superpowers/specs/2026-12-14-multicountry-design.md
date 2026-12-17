@@ -36,6 +36,18 @@ Applizor aaj "India system with different labels" hai: TDS India-only, GST posti
 - **MC-4:** Compliance framework: `exportCompliance(type, country)` registry; IN existing; US/GB/AE/SG explicit "not implemented" 501 with hook docs.
 - **MC-5:** Frontend: country selector effects, statutory config UI country-aware labels, reports currency display, payroll country hints.
 
+## Hybrid Configurability (2026-12-17 user direction)
+
+Principle: **platform country-wise defaults deta hai, tenant unhe override/configure kar sakta hai** — koi per-country behaviour hardcode nahi.
+
+- **StatutoryRule:** global country rules (effective-dated) + company-level override (existing `companyId`) + naya `eligibility Json?` (nationalities, min/max age, residency) data-driven. Har tenant apne rules seed/override kar sakta hai; evaluator sirf generic engine hai.
+- **Company registrations:** `Company.taxRegistrations Json?` (ein, ssn? no, payeRef, aoRef, molId, wpsAgentCode, uen, cpfSubmissionNumber, gstin, pan, tan...) — Country suggested keys deta hai, tenant edit karta hai. Rigid columns nahi.
+- **Employee statutory identifiers:** `Employee.statutoryIdentifiers Json?` (nric, ssn, nino, iban, uan, esiNumber, labourId...) with per-country required-key defaults; `skills` legacy reads preserved.
+- **Fiscal year:** `Company.fiscalYearStartMonth Int @default(4)` + `fiscalYearStartDay Int @default(1)` (GB 4/6 etc.) — tenant editable, country default suggested; TDS/report windows isse derive honge.
+- **Payroll residency/age:** `Employee.nationality?`, `residencyStatus?`, `residencyStartDate?` (nullable) — evaluator context me optional; null par explicit documented policy (block ya skip) kisi silent default ke bina.
+- **Exporters:** country exporter config (field mapping + required identifiers) JSON/config-driven; missing data par **preflight report** (kaunse fields missing) deta hai, fake file kabhi nahi. Tenant jab data fill kar de tab file banti hai.
+- Company currency/timezone/locale country se aate hain par explicit values se override ho sakte hain (pehle se).
+
 ## Success criteria
 - Har country ke seeded rules se non-zero, mathematically documented deductions (hand-checked tests).
 - India suite green (regression).

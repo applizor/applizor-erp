@@ -17,6 +17,7 @@ import {
     bulkAssignTemplate,
     previewTemplateStructure,
     exportCompliance,
+    compliancePreflight,
     emailPayslip,
     bulkEmailPayslips,
     postPayrollToAccounting as handlePayrollPosting,
@@ -62,6 +63,7 @@ router.get('/declarations/:employeeId', getTaxDeclarations);
 router.post('/declarations/submit', submitTaxDeclaration);
 router.post('/declarations/investments/:id/review', reviewInvestment);
 router.get('/compliance/export', exportCompliance);
+router.get('/compliance/preflight', compliancePreflight);
 
 router.post('/run/post-to-accounting', handlePayrollPosting);
 router.post('/run/disburse', disbursePayroll);

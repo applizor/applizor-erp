@@ -36,13 +36,13 @@ Next.js 14 App Router (React 18, TypeScript), port 3000. Poora frontend map `okf
 ## Auth & Permissions (UI side)
 
 - Auth purely client-side hai: token+user `localStorage` me, `(main)/layout` gate, koi cookies/refresh nahi. Naya protected page `(main)` ke andar hi rakho warna gate bypass hoga.
-- Permission checks: `usePermission().can(module, action)` page-level gate ke liye, `<PermissionGuard>` chhote UI hisso ke liye, `AccessDenied` full-page denial ke liye. Module names `hooks/usePermission.ts` ke union se lo (backend SYSTEM_MODULES 49 hai, FE union me kuch missing hain — `can()` string bhi leta hai).
+- Permission checks: `usePermission().can(module, action)` page-level gate ke liye, `<PermissionGuard>` chhote UI hisso ke liye, `AccessDenied` full-page denial ke liye. Module names `hooks/usePermission.ts` ke union se lo (2026-12-17 se FE union backend SYSTEM_MODULES ke 49 modules se exactly synced hai; `can()` string bhi leta hai).
 - Student role ko sidebar filtered set dikhta hai — student-facing page banate waqt student role behavior check karo (LMS classroom pattern).
 - Portal pages staff layout ke bahar hain aur `portalType=client` gate hai — staff components portal me reuse karte waqt auth assumptions (staff token) dhyaan se dekho (portal pay mismatch jaise cases hain).
 
 ## Feedback & States
 
-- Toasts: `useToast()` (contexts/ToastContext + hooks/useToast) hi dominant pattern hai. `useAlert` (AlertContext) legacy hai, naya kaam usme mat likho.
+- Toasts: `useToast()` (`context/ToastContext` + hooks/useToast) hi dominant pattern hai (saare providers ab `frontend/context/` me ek jagah hain). `useAlert` (AlertContext) legacy hai, naya kaam usme mat likho.
 - Confirmations: `useConfirm()` promise-based (ConfirmationContext) destructive actions se pehle use karo.
 - Loading: skeletons (domain `*ListSkeleton` ya `components/skeletons/`), spinner `LoadingSpinner`. Empty states: domain `*EmptyState` components. Har list page me teeno states (loading/empty/denied) hone chahiye.
 - Socket realtime: `useSocket()` (SocketContext) — notifications auto toast+ping milte hain; project room join task/project pages me existing pattern dekho (`join-project`).
@@ -55,4 +55,4 @@ Next.js 14 App Router (React 18, TypeScript), port 3000. Poora frontend map `okf
 
 ## Known UI Debt (copy mat karo)
 
-Dead `components/Layout.tsx`, duplicate ScheduleInterviewModal, unused `crm/KanbanBoard`, shipped dev page `/documents/test`, `public/debug-permissions.html`, `context/` vs `contexts/` split, do `useCurrency` implementations (naam clash — import path dekhkar sahi wala lo), CRM dashboard ke toote links/fields.
+2026-12-17 cleanup ke baad: dead `Layout.tsx`, duplicate ScheduleInterviewModal, unused `crm/KanbanBoard`, shipped dev page `/documents/test`, `public/debug-permissions.html`, `contexts/` split aur duplicate `hooks/useCurrency.ts` sab delete ho chuke hain (ab sirf `context/CurrencyContext` wala formatter). Baaki: CRM dashboard ke toote links/fields (agar abhi bhi hon) aur 151 `exhaustive-deps` warnings tracked debt hain.

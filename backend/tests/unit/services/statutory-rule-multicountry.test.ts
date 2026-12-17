@@ -240,8 +240,9 @@ describe('MC-1 country-aware TDS', () => {
         (prisma.statutoryRule.findMany as jest.Mock).mockResolvedValue([]);
 
         // new regime, monthly 80,000 -> annual 9,60,000 - 75,000 = 8,85,000 taxable
-        // -> 20,000 + 85,000*10% = 28,500 -> cess 4% = 29,640; month 12 -> poora
-        expect(await PayrollService.calculateTDS('emp-1', 'comp-1', 80000, 12, 2026)).toBe(29640);
+        // -> 20,000 + 85,000*10% = 28,500 -> cess 4% = 29,640;
+        // MC-HYBRID-A: Dec par Apr-Mar FY me 4 months bache (Dec-Mar), isliye 29,640/4 = 7,410.
+        expect(await PayrollService.calculateTDS('emp-1', 'comp-1', 80000, 12, 2026)).toBe(7410);
     });
 });
 

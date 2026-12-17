@@ -7,6 +7,7 @@
  */
 import prisma from '@/prisma/client';
 import { sendClientMemberTaskAssigned } from '@/services/email.service';
+import { NotificationService } from '@/services/notification.service';
 import { AutomationService } from '@/services/automation.service';
 import { createPortalTask, updatePortalTask } from '@/controllers/portal.task.controller';
 import type { PortalActor } from '@/utils/portal-access';
@@ -26,7 +27,7 @@ jest.mock('@/prisma/client', () => ({
     $transaction: jest.fn(),
 }));
 jest.mock('@/services/notification.service', () => ({
-    NotificationService: { emitProjectUpdate: jest.fn(), handleMentions: jest.fn() },
+    NotificationService: { emitProjectUpdate: jest.fn(), handleMentions: jest.fn(), createNotification: jest.fn().mockResolvedValue(null) },
 }));
 jest.mock('@/services/automation.service', () => ({
     AutomationService: { evaluateRules: jest.fn() },
@@ -159,7 +160,7 @@ describe('client member task assignment emails (P7)', () => {
                         (ids === undefined || ids.includes(m.id)) &&
                         (where.companyId === undefined || m.companyId === where.companyId),
                 )
-                .map((m) => ({ name: m.name, email: m.email }));
+                .map((m) => ({ id: m.id, name: m.name, email: m.email }));
         });
 
         (prisma.taskClientAssignee.findMany as jest.Mock).mockImplementation(async (args: any) =>
@@ -206,6 +207,20 @@ describe('client member task assignment emails (P7)', () => {
             { name: 'Bob Member', email: 'bob@client.example' },
             expect.objectContaining({ taskTitle: 'Issue One', projectName: 'Project One', projectId: 'p-1' }),
         );
+
+        // Phase 2.5: in-app notification bhi har naye assignee ke liye.
+        expect(NotificationService.createNotification).toHaveBeenCalledTimes(2);
+        expect(NotificationService.createNotification).toHaveBeenCalledWith(
+            expect.objectContaining({
+                companyId: 'co-1',
+                clientTeamMemberId: 'tm-a',
+                type: 'task_assigned',
+                link: '/portal/projects/p-1',
+            }),
+        );
+        expect(NotificationService.createNotification).toHaveBeenCalledWith(
+            expect.objectContaining({ clientTeamMemberId: 'tm-b' }),
+        );
     });
 
     it('update replace (1 old, 2 new) emails only the newly added members', async () => {
@@ -224,6 +239,9 @@ describe('client member task assignment emails (P7)', () => {
         expect(sendClientMemberTaskAssigned).toHaveBeenCalledTimes(2);
         const emailed = (sendClientMemberTaskAssigned as jest.Mock).mock.calls.map((call) => call[0].email);
         expect(emailed.sort()).toEqual(['bob@client.example', 'carol@client.example']);
+
+        const notified = (NotificationService.createNotification as jest.Mock).mock.calls.map((call) => call[0].clientTeamMemberId);
+        expect(notified.sort()).toEqual(['tm-b', 'tm-c']);
     });
 
     it('update with the same set sends no emails', async () => {

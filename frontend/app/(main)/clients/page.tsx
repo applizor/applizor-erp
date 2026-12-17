@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Search, Plus, Users, Filter, ArrowUpRight, CheckCircle2, Clock, AlertCircle, FileText, ChevronRight, MoreVertical, Building2, Eye, Edit, Trash2 } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { clientsApi } from '@/lib/api/clients';
 import { PermissionGuard } from '@/components/PermissionGuard';
 import { ClientListSkeleton } from '@/components/clients/ClientListSkeleton';
@@ -12,54 +13,65 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useToast } from '@/hooks/useToast';
 import PageHeader from '@/components/ui/PageHeader';
 
+const PAGE_LIMIT = 10;
+
 export default function ClientsPage() {
   const toast = useToast();
-  const [clients, setClients] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [filters, setFilters] = useState({ clientType: '', status: '' });
-  const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
+  const [page, setPage] = useState(1);
   const [deleteDialog, setDeleteDialog] = useState<{ isOpen: boolean; clientId: string | null; clientName: string }>({
     isOpen: false,
     clientId: null,
     clientName: ''
   });
-  const [deleting, setDeleting] = useState(false);
 
+  // Debounce the search term (300ms) without resetting the current page.
   useEffect(() => {
     const timeoutId = setTimeout(() => {
-      fetchClients(pagination.page, search, filters);
+      setDebouncedSearch(search);
     }, 300);
     return () => clearTimeout(timeoutId);
-  }, [pagination.page, search, filters]);
+  }, [search]);
 
-  const fetchClients = async (page: number, searchQuery: string, currentFilters: typeof filters) => {
-    setLoading(true);
-    try {
-      const data = await clientsApi.getAll({
-        page,
-        limit: pagination.limit,
-        search: searchQuery,
-        ...currentFilters
-      });
-      setClients(data.clients);
-      setPagination(data.pagination);
-    } catch (error) {
-      console.error('Failed to fetch clients');
-      toast.error('Failed to load clients');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const {
+    data: clientsData,
+    isPending,
+    isError,
+  } = useQuery({
+    queryKey: ['clients', {
+      page,
+      limit: PAGE_LIMIT,
+      search: debouncedSearch,
+      clientType: filters.clientType,
+      status: filters.status,
+    }],
+    queryFn: () => clientsApi.getAll({
+      page,
+      limit: PAGE_LIMIT,
+      search: debouncedSearch,
+      ...filters,
+    }),
+  });
+
+  useEffect(() => {
+    if (isError) toast.error('Failed to load clients');
+  }, [isError, toast]);
+
+  const clients: any[] = clientsData?.clients || [];
+  const pagination = clientsData?.pagination || { page, limit: PAGE_LIMIT, total: 0, totalPages: 1 };
+  const loading = isPending;
 
   const handleFilterChange = (key: string, value: string) => {
     setFilters(prev => ({ ...prev, [key]: value }));
-    setPagination(prev => ({ ...prev, page: 1 })); // Reset to first page
+    setPage(1); // Reset to first page
   };
 
   const handleClearFilters = () => {
     setFilters({ clientType: '', status: '' });
-    setPagination(prev => ({ ...prev, page: 1 }));
+    setPage(1);
   };
 
   const handleDeleteClick = (client: any) => {
@@ -70,20 +82,23 @@ export default function ClientsPage() {
     });
   };
 
-  const handleDeleteConfirm = async () => {
-    if (!deleteDialog.clientId) return;
-
-    setDeleting(true);
-    try {
-      await clientsApi.delete(deleteDialog.clientId);
+  const deleteMutation = useMutation({
+    mutationFn: (clientId: string) => clientsApi.delete(clientId),
+    onSuccess: () => {
       toast.success('Client deleted successfully');
       setDeleteDialog({ isOpen: false, clientId: null, clientName: '' });
-      fetchClients(pagination.page, search, filters); // Refresh list
-    } catch (error: any) {
+      queryClient.invalidateQueries({ queryKey: ['clients'] });
+    },
+    onError: (error: any) => {
       toast.error(error.response?.data?.error || 'Failed to delete client');
-    } finally {
-      setDeleting(false);
-    }
+    },
+  });
+
+  const deleting = deleteMutation.isPending;
+
+  const handleDeleteConfirm = () => {
+    if (!deleteDialog.clientId) return;
+    deleteMutation.mutate(deleteDialog.clientId);
   };
 
   const getClientTypeBadge = (type: string) => {
@@ -249,14 +264,14 @@ export default function ClientsPage() {
               <div className="bg-slate-50/50 px-6 py-4 flex items-center justify-between border-t border-slate-100/50">
                 <div className="flex-1 flex justify-between sm:hidden">
                   <button
-                    onClick={() => setPagination(prev => ({ ...prev, page: prev.page - 1 }))}
+                    onClick={() => setPage(prev => prev - 1)}
                     disabled={pagination.page === 1}
                     className="btn-secondary py-1.5"
                   >
                     Prev
                   </button>
                   <button
-                    onClick={() => setPagination(prev => ({ ...prev, page: prev.page + 1 }))}
+                    onClick={() => setPage(prev => prev + 1)}
                     disabled={pagination.page === pagination.totalPages}
                     className="btn-secondary py-1.5"
                   >
@@ -275,7 +290,7 @@ export default function ClientsPage() {
                   </div>
                   <div className="flex items-center gap-2">
                     <button
-                      onClick={() => setPagination(prev => ({ ...prev, page: prev.page - 1 }))}
+                      onClick={() => setPage(prev => prev - 1)}
                       disabled={pagination.page === 1}
                       className="p-2 bg-white border border-slate-200 rounded-md text-slate-600 hover:bg-slate-50 disabled:opacity-30 transition-all shadow-sm"
                     >
@@ -285,7 +300,7 @@ export default function ClientsPage() {
                       {pagination.page} / {pagination.totalPages}
                     </div>
                     <button
-                      onClick={() => setPagination(prev => ({ ...prev, page: prev.page + 1 }))}
+                      onClick={() => setPage(prev => prev + 1)}
                       disabled={pagination.page === pagination.totalPages}
                       className="p-2 bg-white border border-slate-200 rounded-md text-slate-600 hover:bg-slate-50 disabled:opacity-30 transition-all shadow-sm"
                     >

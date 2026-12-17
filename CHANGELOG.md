@@ -32,6 +32,18 @@ Full audit (`docs/audit/2026-12-12-full-audit-report.md`, 9 parallel subagents) 
 ### Verification
 - Backend Jest: **1334 tests / 188 suites PASS** · Backend build: 0 TS errors · Frontend lint: 0 errors · Frontend build: PASS · Docs links: PASS.
 
+## 2026-12-17 (Multi-country leftovers) — hybrid fiscal/eligibility/config
+
+- Fiscal-year configuration per company (`fiscalYearStartMonth/Day`, country backfill) with one shared fiscal helper driving TDS YTD/remaining months for all countries (India regression preserved).
+- Statutory eligibility (`StatutoryRule.eligibility`) + employee nationality/residency/DOB context: SG CPF 2026 age bands (verified rates), AE social security restricted to nationals, no silent flat fallback.
+- Country-gated `initializeCompanyDefaults` (no Indian statutory config for non-IN tenants), non-IN salary components derived from active statutory rules, posting-role account ids.
+- Configurable registrations (`Company.taxRegistrations`) and employee statutory identifiers (encrypted, masked, merge-preserve) + settings/employee UI.
+- Compliance preflight report (missing company/employee fields per country) before exports; honest per-country exporter stubs until data exists.
+- Platform statutory rule API preserves eligibility; statutory rule unique index replaced to allow age bands.
+
+### Verification
+- Backend Jest: **1479 tests / 207 suites PASS** · Backend build: 0 TS errors · Frontend lint: 0 errors · Frontend build: PASS · Docs links: PASS.
+
 ## 2026-12-16 (API Workspace) — in-house Postman replacement
 
 - Project-scoped API collections (nested folders, requests), environments with encrypted secret variables, per-level documentation and docs tree.

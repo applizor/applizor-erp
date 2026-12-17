@@ -15,7 +15,24 @@ interface DeductionResult {
   total: number;
 }
 
+/** MC-HYBRID-A: eligibility context jo payroll controller employee data se deta hai. */
+export interface EligibilityContext {
+  age?: number;
+  nationality?: string | null;
+  residencyStatus?: string | null;
+}
+
+export interface RuleEligibility {
+  nationalities?: string[];
+  minAge?: number;
+  maxAge?: number;
+  residencyStatuses?: string[];
+}
+
 export class StatutoryRuleService {
+  /** Income-tax codes jo TDS engine handle karta hai (statutory breakdown me double na aayen). */
+  static readonly INCOME_TAX_RULE_CODES = ['federal_tax', 'paye', 'income_tax', 'state_tax'];
+
   static async getActiveRules(countryId: string, companyId?: string) {
     const rules = await prisma.statutoryRule.findMany({
       where: {
@@ -44,12 +61,17 @@ export class StatutoryRuleService {
     if (companyId) {
       const ruleMap = new Map<string, any>();
       for (const rule of rules) {
+        // MC-HYBRID-A: eligibility wali rows alag-alag bands hain (age/ nationality),
+        // inhe dedupe nahi karna - sab retain hoti hain.
+        if (rule.eligibility !== null && rule.eligibility !== undefined) continue;
         const existing = ruleMap.get(rule.code);
         if (!existing || (rule.companyId && !existing.companyId)) {
           ruleMap.set(rule.code, rule);
         }
       }
-      return Array.from(ruleMap.values());
+      // Original order (code asc, effectiveFrom desc) preserve - calculateAllDeductions
+      // pehli matching row per code leta hai.
+      return rules.filter(rule => rule.eligibility != null || ruleMap.get(rule.code) === rule);
     }
 
     return rules;
@@ -63,6 +85,77 @@ export class StatutoryRuleService {
     return company?.countryId || null;
   }
 
+  /**
+   * MC-HYBRID-A: eligibility shape validate karo (platform rule API ke liye).
+   * Returns error messages; [] = valid.
+   */
+  static validateEligibility(eligibility: unknown): string[] {
+    const errors: string[] = [];
+    if (eligibility === null || eligibility === undefined) return errors;
+    if (typeof eligibility !== 'object' || Array.isArray(eligibility)) {
+      return ['eligibility ek object hona chahiye'];
+    }
+    const value = eligibility as Record<string, unknown>;
+    const allowedKeys = ['nationalities', 'minAge', 'maxAge', 'residencyStatuses'];
+    for (const key of Object.keys(value)) {
+      if (!allowedKeys.includes(key)) errors.push(`eligibility: unknown key '${key}'`);
+    }
+    if (value.nationalities !== undefined) {
+      if (!Array.isArray(value.nationalities) || value.nationalities.some(n => typeof n !== 'string' || !n.trim())) {
+        errors.push('eligibility.nationalities string[] hona chahiye');
+      }
+    }
+    if (value.residencyStatuses !== undefined) {
+      if (!Array.isArray(value.residencyStatuses) || value.residencyStatuses.some(s => typeof s !== 'string' || !s.trim())) {
+        errors.push('eligibility.residencyStatuses string[] hona chahiye');
+      }
+    }
+    for (const key of ['minAge', 'maxAge'] as const) {
+      const age = value[key];
+      if (age !== undefined && (typeof age !== 'number' || !Number.isFinite(age) || age < 0)) {
+        errors.push(`eligibility.${key} non-negative number hona chahiye`);
+      }
+    }
+    if (typeof value.minAge === 'number' && typeof value.maxAge === 'number' && value.minAge > value.maxAge) {
+      errors.push('eligibility.minAge maxAge se bada nahi ho sakta');
+    }
+    return errors;
+  }
+
+  /**
+   * Eligibility match. Missing employee context = explicit skip (koi silent default nahi);
+   * malformed config ko restriction ki tarah treat nahi karte (shape errors API validation me).
+   */
+  static matchesEligibility(eligibility: unknown, context?: EligibilityContext): boolean {
+    if (eligibility === null || eligibility === undefined) return true;
+    if (typeof eligibility !== 'object' || Array.isArray(eligibility)) return true;
+    if (this.validateEligibility(eligibility).length > 0) return true;
+
+    const value = eligibility as RuleEligibility;
+    const ctx = context ?? {};
+    const normalize = (v: unknown) => String(v ?? '').trim().toUpperCase();
+
+    if (Array.isArray(value.nationalities) && value.nationalities.length > 0) {
+      const employeeNationality = normalize(ctx.nationality);
+      if (!employeeNationality) return false;
+      if (!value.nationalities.map(normalize).includes(employeeNationality)) return false;
+    }
+
+    if (typeof value.minAge === 'number' || typeof value.maxAge === 'number') {
+      if (typeof ctx.age !== 'number' || !Number.isFinite(ctx.age)) return false;
+      if (typeof value.minAge === 'number' && ctx.age < value.minAge) return false;
+      if (typeof value.maxAge === 'number' && ctx.age > value.maxAge) return false;
+    }
+
+    if (Array.isArray(value.residencyStatuses) && value.residencyStatuses.length > 0) {
+      const employeeResidency = normalize(ctx.residencyStatus);
+      if (!employeeResidency) return false;
+      if (!value.residencyStatuses.map(normalize).includes(employeeResidency)) return false;
+    }
+
+    return true;
+  }
+
   static evaluateRule(rule: {
     code: string;
     category: string;
@@ -74,7 +167,13 @@ export class StatutoryRuleService {
     wageBaseType?: string | null;
     period?: string | null;
     slabMode?: string | null;
-  }, gross: number, basic: number, context?: { month?: number; ptState?: string | null }): DeductionResult {
+    eligibility?: any;
+  }, gross: number, basic: number, context?: { month?: number; ptState?: string | null } & EligibilityContext): DeductionResult {
+    // MC-HYBRID-A: eligibility mismatch (ya required context missing) => rule skip.
+    if (!this.matchesEligibility(rule.eligibility, context)) {
+      return { employee: 0, employer: 0, total: 0 };
+    }
+
     const code = (rule.code || '').toLowerCase();
     const category = (rule.category || '').toLowerCase();
 
@@ -216,7 +315,7 @@ export class StatutoryRuleService {
 
   static async calculateAllDeductions(
     companyId: string,
-    employee: { basicSalary: number; grossSalary: number; ptState?: string | null },
+    employee: { basicSalary: number; grossSalary: number; ptState?: string | null } & EligibilityContext,
     month?: number,
     year?: number,
     preloaded?: { countryId?: string | null; rules?: any[] },
@@ -238,7 +337,25 @@ export class StatutoryRuleService {
     const employerContributions: Record<string, number> = {};
     let totalDeductions = 0;
 
+    // MC-HYBRID-A: ek code ke multiple eligibility rows (age bands) me se pehli matching
+    // row use hoti hai. Jab code ke eligibility rows hain, eligibility-less row fallback
+    // nahi banti (missing context par silent flat rate nahi).
+    const eligibilityCodes = new Set(
+      rules.filter(rule => rule.eligibility != null).map(rule => rule.code),
+    );
+    const usedCodes = new Set<string>();
+
     for (const rule of rules) {
+      if (usedCodes.has(rule.code)) continue;
+
+      if (rule.eligibility != null) {
+        if (!this.matchesEligibility(rule.eligibility, employee)) continue;
+      } else if (eligibilityCodes.has(rule.code)) {
+        continue;
+      }
+      // Row match ho gayi - code applied, chahe amount 0 nikle (dobara band try nahi).
+      usedCodes.add(rule.code);
+
       const result = this.evaluateRule({
         code: rule.code,
         category: rule.category,
@@ -250,7 +367,14 @@ export class StatutoryRuleService {
         wageBaseType: rule.wageBaseType ?? null,
         period: rule.period ?? null,
         slabMode: rule.slabMode ?? null,
-      }, employee.grossSalary, employee.basicSalary, { month, ptState: employee.ptState ?? undefined });
+        eligibility: rule.eligibility,
+      }, employee.grossSalary, employee.basicSalary, {
+        month,
+        ptState: employee.ptState ?? undefined,
+        age: employee.age,
+        nationality: employee.nationality,
+        residencyStatus: employee.residencyStatus,
+      });
       if (result.employee > 0 || result.employer > 0) {
         deductions[rule.code] = result.employee;
         employerContributions[rule.code] = result.employer;

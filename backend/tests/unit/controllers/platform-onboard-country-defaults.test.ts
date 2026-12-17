@@ -82,6 +82,9 @@ describe('MC-3 onboardTenant country defaults', () => {
                 currency: 'AED',
                 timezone: 'Asia/Dubai',
                 locale: 'en-AE',
+                // AE fiscal year calendar (Jan 1).
+                fiscalYearStartMonth: 1,
+                fiscalYearStartDay: 1,
             }),
         });
         expect(res.status).toHaveBeenCalledWith(201);

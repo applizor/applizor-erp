@@ -19,6 +19,32 @@ const EPS_RATE = 8.33;
 
 const DEFAULT_COUNTRY = 'IN';
 
+// MC-HYBRID-B: preflight ke liye country-wise required identifiers.
+// Company values `Company.taxRegistrations` JSON se, employee values
+// `Employee.statutoryIdentifiers` JSON se aate hain. IN me gstin optional hai
+// isliye company-required list khaali hai.
+export const COMPLIANCE_REQUIRED_FIELDS: Record<string, { company: string[]; employee: string[] }> = {
+    IN: { company: [], employee: ['uan', 'esiNumber'] },
+    US: { company: ['ein'], employee: ['ssn'] },
+    GB: { company: ['payeRef', 'aoRef'], employee: ['nino'] },
+    AE: { company: ['molId', 'wpsAgentCode'], employee: ['iban', 'labourId'] },
+    SG: { company: ['uen'], employee: ['nric'] },
+};
+
+export type CompliancePreflightReport = {
+    country: string;
+    exporterType: string;
+    companyMissing: string[];
+    employees: Array<{ id: string; name: string; missing: string[] }>;
+};
+
+const isFilled = (value: unknown): boolean =>
+    value !== null && value !== undefined && String(value).trim() !== '';
+
+/** Prisma JsonValue -> plain object record (array/scalar/null reject). */
+const isJsonRecord = (value: unknown): value is Record<string, unknown> =>
+    !!value && typeof value === 'object' && !Array.isArray(value);
+
 const notImplemented = (label: string, country: string) => async (): Promise<ComplianceExportFile> => {
     throw new Error(`${label} compliance export for ${country} is not implemented yet (Phase later)`);
 };
@@ -106,6 +132,54 @@ export class ComplianceService {
         }
 
         return exporter.generate(month, year, companyId);
+    }
+
+    /**
+     * MC-HYBRID-B: compliance preflight report - required identifiers (country
+     * config se) per employee + company list karta hai. Exporter stub ho (US/GB/AE/SG)
+     * to bhi ye chalta hai; fake file kabhi nahi. Unsupported type/country par wahi
+     * clear error jo export deta hai (controller ise 400 banata hai, 501 nahi).
+     */
+    static async preflight(type: string, companyId: string): Promise<CompliancePreflightReport> {
+        const exporter = EXPORTERS[type];
+        const countryCode = await this.getCompanyCountryCode(companyId);
+
+        if (!exporter || (exporter.countryCodes && !exporter.countryCodes.includes(countryCode))) {
+            throw new Error(`Compliance export '${type}' is not supported for your country`);
+        }
+
+        const required = COMPLIANCE_REQUIRED_FIELDS[countryCode] || { company: [], employee: [] };
+
+        const company = await prisma.company.findUnique({
+            where: { id: companyId },
+            select: { taxRegistrations: true },
+        });
+        const registrations: Record<string, unknown> = isJsonRecord(company?.taxRegistrations)
+            ? company.taxRegistrations
+            : {};
+        const companyMissing = required.company.filter((key) => !isFilled(registrations[key]));
+
+        const employees = await prisma.employee.findMany({
+            where: { companyId, status: 'active' },
+            select: { id: true, firstName: true, lastName: true, statutoryIdentifiers: true },
+            orderBy: { createdAt: 'asc' },
+        });
+
+        return {
+            country: countryCode,
+            exporterType: type,
+            companyMissing,
+            employees: employees.map((emp) => {
+                const identifiers: Record<string, unknown> = isJsonRecord(emp.statutoryIdentifiers)
+                    ? emp.statutoryIdentifiers
+                    : {};
+                return {
+                    id: emp.id,
+                    name: `${emp.firstName || ''} ${emp.lastName || ''}`.trim(),
+                    missing: required.employee.filter((key) => !isFilled(identifiers[key])),
+                };
+            }),
+        };
     }
 
     /**

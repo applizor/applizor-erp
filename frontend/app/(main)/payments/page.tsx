@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 
@@ -16,10 +17,9 @@ import { formatDate } from '@/lib/format';
 export default function PaymentsPage() {
   const toast = useToast();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { formatCurrency } = useCurrency();
-  const [payments, setPayments] = useState<Payment[]>([]);
-  const [invoices, setInvoices] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [isAuthed, setIsAuthed] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [formData, setFormData] = useState({
     invoiceId: '',
@@ -31,49 +31,52 @@ export default function PaymentsPage() {
       router.push('/login');
       return;
     }
-    loadPayments();
-    loadInvoices();
+    setIsAuthed(true);
   }, [router]);
 
-  const loadPayments = async () => {
-    try {
-      setLoading(true);
-      const response = await paymentsApi.getAll({ limit: 50 });
-      setPayments(response.payments || []);
-    } catch (error) {
-      console.error('Failed to load payments:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const {
+    data: paymentsData,
+    isPending,
+  } = useQuery({
+    queryKey: ['payments', { limit: 50 }],
+    queryFn: () => paymentsApi.getAll({ limit: 50 }),
+    enabled: isAuthed,
+  });
 
-  const loadInvoices = async () => {
-    try {
-      const response = await invoicesApi.getAll({ limit: 100 });
-      setInvoices(response.invoices || []);
-    } catch (error) {
-      console.error('Failed to load invoices:', error);
-    }
-  };
+  const {
+    data: invoicesData,
+  } = useQuery({
+    queryKey: ['invoices', 'payment-filter-options', { limit: 100 }],
+    queryFn: () => invoicesApi.getAll({ limit: 100 }),
+    enabled: isAuthed,
+  });
 
-  const handleCreatePaymentLink = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      const response = await paymentsApi.createPaymentLink({
-        invoiceId: formData.invoiceId,
-        amount: formData.amount ? parseFloat(formData.amount) : undefined,
-      });
+  const payments: Payment[] = paymentsData?.payments || [];
+  const invoices: any[] = invoicesData?.invoices || [];
+  const loading = isPending;
 
+  const createPaymentLinkMutation = useMutation({
+    mutationFn: (payload: { invoiceId: string; amount?: number }) => paymentsApi.createPaymentLink(payload),
+    onSuccess: (response: any) => {
       if (response.paymentLink?.short_url) {
         // Open payment link in new tab
         window.open(response.paymentLink.short_url, '_blank');
         toast.success('Payment link created! Opening in new tab...');
         setShowModal(false);
-        loadPayments();
+        queryClient.invalidateQueries({ queryKey: ['payments'] });
       }
-    } catch (error: any) {
+    },
+    onError: (error: any) => {
       toast.error(error.response?.data?.error || 'Failed to create payment link');
-    }
+    },
+  });
+
+  const handleCreatePaymentLink = (e: React.FormEvent) => {
+    e.preventDefault();
+    createPaymentLinkMutation.mutate({
+      invoiceId: formData.invoiceId,
+      amount: formData.amount ? parseFloat(formData.amount) : undefined,
+    });
   };
 
   const getStatusColor = (status: string) => {

@@ -201,3 +201,16 @@ Final gate (2026-12-16): backend **157 suites / 1146 tests PASS**, backend build
 | Docs drift sync | ✅ Done | 15 markdown files, counts 142 models / 73 route files / 90 controllers / 43 services / 92 migrations, stale Gotchas corrected |
 
 Final gate (2026-12-17): backend **188 suites / 1334 tests PASS**, backend build 0 errors, frontend lint 0 errors, frontend build PASS, docs links PASS.
+
+## Multi-Country Leftovers (2026-12-17, hybrid direction: platform defaults + tenant configure)
+
+| Kaam | Status | Notes |
+|------|--------|-------|
+| Fiscal year config | ✅ | `Company.fiscalYearStartMonth/Day` (country backfill), shared `utils/fiscal-year.ts`, TDS YTD/remaining months har country me fiscal window se; GB 6 Apr support |
+| Non-IN statutory defaults | ✅ | `initializeCompanyDefaults` country-gated; non-IN ko Indian PF/ESI/PT nahi; components active StatutoryRule codes se; posting-role account ids |
+| SG CPF / AE nationality | ✅ | CPF 2026 age bands (verified cpf.gov.sg), eligibility JSON + Employee nationality/residency/DOB context; AE social security sirf nationals |
+| Per-country filing formats | ◐ Framework ready, files pending | Exporter registry + **preflight missing-fields report**; US/GB/AE/SG files abhi 501 kyunki registration IDs/employee identifiers missing the (hybrid config se tenant fill karega; fake filing data kabhi nahi) |
+| Configurable registrations | ✅ | `Company.taxRegistrations`, `Employee.statutoryIdentifiers` (encrypted, masked, merge-preserve) + settings/employee UI |
+| Platform rule API eligibility | ✅ | eligibility create/update/apply preserved, validation; statutory unique index dropped (age bands) |
+
+Final gate: backend **207 suites / 1479 tests PASS**, backend build 0 errors, frontend lint 0 errors, frontend build PASS, docs links PASS.

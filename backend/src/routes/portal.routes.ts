@@ -97,4 +97,12 @@ router.put('/team/:memberId', authenticateClient, portalTeamController.updateTea
 router.post('/team/:memberId/resend-invite', authenticateClient, portalTeamController.resendTeamInvite);
 router.delete('/team/:memberId', authenticateClient, portalTeamController.removeTeamMember);
 
+// In-app notifications (Phase 2.5): self-scoped for main client + team members
+import * as portalNotificationController from '../controllers/portal-notification.controller';
+
+router.get('/notifications', authenticateClient, portalNotificationController.getPortalNotifications);
+router.get('/notifications/unread-count', authenticateClient, portalNotificationController.getPortalUnreadNotificationCount);
+router.post('/notifications/mark-all-read', authenticateClient, portalNotificationController.markAllPortalNotificationsRead);
+router.put('/notifications/:id/read', authenticateClient, portalNotificationController.markPortalNotificationRead);
+
 export default router;

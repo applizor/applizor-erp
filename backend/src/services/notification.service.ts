@@ -59,21 +59,48 @@ export const sanitizeProjectEventPayload = (event: string, data: any): any => {
 
 export class NotificationService {
     /**
-     * Creates a notification in the database and emits it via socket
+     * Creates a notification in the database and emits it via socket.
+     *
+     * Polymorphic recipient (Phase 2.5): exactly one of
+     * `userId` (staff) / `clientTeamMemberId` (portal member) / `clientId`
+     * (main portal client). Priority order is userId > clientTeamMemberId >
+     * clientId; `recipientType` records which one won.
      */
     static async createNotification(data: {
         companyId: string;
-        userId: string;
+        userId?: string;
+        clientTeamMemberId?: string;
+        clientId?: string;
         title: string;
         message: string;
         type?: 'info' | 'success' | 'warning' | 'error' | 'task_update' | 'task_assigned' | 'task_reminder';
         link?: string;
     }) {
         try {
+            let recipientType: 'user' | 'client_member' | 'client';
+            let room: string;
+
+            if (data.userId) {
+                recipientType = 'user';
+                room = `user:${data.userId}`;
+            } else if (data.clientTeamMemberId) {
+                recipientType = 'client_member';
+                room = `client_member:${data.clientTeamMemberId}`;
+            } else if (data.clientId) {
+                recipientType = 'client';
+                room = `client:${data.clientId}`;
+            } else {
+                console.error('createNotification: no recipient (userId/clientTeamMemberId/clientId)');
+                return null;
+            }
+
             const notification = await prisma.notification.create({
                 data: {
                     companyId: data.companyId,
-                    userId: data.userId,
+                    userId: recipientType === 'user' ? data.userId : null,
+                    clientTeamMemberId: recipientType === 'client_member' ? data.clientTeamMemberId : null,
+                    clientId: recipientType === 'client' ? data.clientId : null,
+                    recipientType,
                     title: data.title,
                     message: data.message,
                     type: data.type || 'info',
@@ -81,9 +108,9 @@ export class NotificationService {
                 }
             });
 
-            // Emit to user-specific room
+            // Emit to the recipient-type specific room.
             const io = getIO();
-            io.to(`user:${data.userId}`).emit('notification', notification);
+            io.to(room).emit('notification', notification);
 
             return notification;
         } catch (error) {

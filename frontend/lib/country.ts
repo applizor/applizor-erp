@@ -148,3 +148,63 @@ export const COUNTRY_CURRENCY_HINTS: Record<SupportedCountryCode, CountryCurrenc
 export function getCountryCurrencyHints(countryCode?: string | null): CountryCurrencyHints | null {
     return COUNTRY_CURRENCY_HINTS[String(countryCode || '').toUpperCase() as SupportedCountryCode] || null;
 }
+
+// ── Company tax registration keys (taxRegistrations JSON) ──────────────────
+// Company.taxRegistrations is a free-form JSON object: the country only
+// *suggests* keys, the tenant decides what to store.
+
+export const COUNTRY_TAX_REGISTRATION_KEYS: Record<SupportedCountryCode, string[]> = {
+    IN: ['gstin', 'pan', 'tan'],
+    US: ['ein'],
+    GB: ['payeRef', 'aoRef'],
+    SG: ['uen'],
+    AE: ['molId', 'wpsAgentCode'],
+};
+
+/** Suggested taxRegistrations keys for a country (India-first fallback). */
+export function getSuggestedTaxRegistrationKeys(countryCode?: string | null): string[] {
+    return COUNTRY_TAX_REGISTRATION_KEYS[String(countryCode || '').toUpperCase() as SupportedCountryCode]
+        || COUNTRY_TAX_REGISTRATION_KEYS.IN;
+}
+
+// ── Employee statutory identifiers (statutoryIdentifiers JSON) ─────────────
+// Employee.statutoryIdentifiers is a free-form JSON object; the country only
+// suggests keys. Values read back from the server are masked, so the UI treats
+// an untouched masked row as "preserve existing".
+
+export const COUNTRY_EMPLOYEE_STATUTORY_KEYS: Record<SupportedCountryCode, string[]> = {
+    IN: ['uan', 'esiNumber'],
+    US: ['ssn'],
+    GB: ['nino'],
+    SG: ['nric'],
+    AE: ['iban', 'labourId'],
+};
+
+/** Suggested statutoryIdentifiers keys for a country (India-first fallback). */
+export function getSuggestedEmployeeStatutoryKeys(countryCode?: string | null): string[] {
+    return COUNTRY_EMPLOYEE_STATUTORY_KEYS[String(countryCode || '').toUpperCase() as SupportedCountryCode]
+        || COUNTRY_EMPLOYEE_STATUTORY_KEYS.IN;
+}
+
+// ── Fiscal year start hints ────────────────────────────────────────────────
+// Suggestions only: the tenant edits the real values in company settings.
+
+export interface FiscalYearHint {
+    /** 1-12 */
+    month: number;
+    /** 1-31 */
+    day: number;
+}
+
+export const COUNTRY_FISCAL_YEAR_HINTS: Record<SupportedCountryCode, FiscalYearHint> = {
+    IN: { month: 4, day: 1 },   // April-March statutory year
+    US: { month: 1, day: 1 },   // calendar tax year
+    GB: { month: 4, day: 6 },   // UK tax year starts 6 April
+    AE: { month: 1, day: 1 },   // calendar year
+    SG: { month: 1, day: 1 },   // calendar year
+};
+
+/** Suggested fiscal-year start for a country; null for unsupported countries. */
+export function getFiscalYearHint(countryCode?: string | null): FiscalYearHint | null {
+    return COUNTRY_FISCAL_YEAR_HINTS[String(countryCode || '').toUpperCase() as SupportedCountryCode] || null;
+}

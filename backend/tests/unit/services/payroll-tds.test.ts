@@ -18,12 +18,14 @@ const OLD_STD = 50000;
 /**
  * calculateTDS annual gross (= monthlyGross*12) se chalta hai. Test taxable income
  * target karta hai: monthlyGross = (taxable + stdDeduction) / 12.
- * month=12 (Dec) par remainingMonths=1, isliye return value poora annual tax hai.
+ * MC-HYBRID-A: fiscal window ab Company fiscal config se aati hai (IN default Apr-Mar).
+ * March 2027 = FY 2026-27 ka aakhri month, isliye remainingMonths=1 aur return value poora
+ * annual tax hai (pehle calendar `12 - month + 1` se Dec par 1 hota tha).
  */
 const tdsForTaxable = async (taxable: number, regime: 'new' | 'old') => {
     const std = regime === 'new' ? NEW_STD : OLD_STD;
     const monthlyGross = (taxable + std) / 12;
-    return PayrollService.calculateTDS('emp-1', 'comp-1', monthlyGross, 12, 2026);
+    return PayrollService.calculateTDS('emp-1', 'comp-1', monthlyGross, 3, 2027);
 };
 
 const CURRENT_FY = '2026-27';
@@ -96,12 +98,12 @@ describe('B1b payroll TDS', () => {
             // annualGross 9,60,000 (monthly 80,000)
             const grossMonthly = 80000;
             // new: taxable = 960000-75000 = 885000 -> 20000 + 85000*10% = 28500 -> cess 29640
-            expect(await PayrollService.calculateTDS('emp-1', 'comp-1', grossMonthly, 12, 2026)).toBe(29640);
+            expect(await PayrollService.calculateTDS('emp-1', 'comp-1', grossMonthly, 3, 2027)).toBe(29640);
             // old: taxable = 960000-50000 = 910000 -> 45000 + 10000*15% = 46500 -> cess 48360
             (prisma.taxDeclaration.findFirst as jest.Mock).mockResolvedValue(
                 approvedDeclaration({ regime: 'old' }),
             );
-            expect(await PayrollService.calculateTDS('emp-1', 'comp-1', grossMonthly, 12, 2026)).toBe(48360);
+            expect(await PayrollService.calculateTDS('emp-1', 'comp-1', grossMonthly, 3, 2027)).toBe(48360);
         });
     });
 
@@ -114,7 +116,7 @@ describe('B1b payroll TDS', () => {
 
             // annualGross 15L: new -> taxable 1425000 -> 60000 + 225000*15% = 93750 -> cess 97500
             // agar purani (old) declaration lagti: taxable = 15L-50k-2L = 1250000 -> 90000 + 50000*20% = 100000 -> cess 104000
-            const tds = await PayrollService.calculateTDS('emp-1', 'comp-1', 125000, 12, 2026);
+            const tds = await PayrollService.calculateTDS('emp-1', 'comp-1', 125000, 3, 2027);
 
             expect(tds).toBe(97500);
             expect(prisma.taxDeclaration.findFirst).toHaveBeenCalledWith(

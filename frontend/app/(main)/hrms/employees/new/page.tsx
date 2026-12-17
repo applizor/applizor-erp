@@ -7,8 +7,10 @@ import { departmentsApi, positionsApi, employeesApi, Department, Position } from
 import api from '@/lib/api';
 import { usePermission } from '@/hooks/usePermission';
 import AccessDenied from '@/components/AccessDenied';
-import { UserPlus, ArrowLeft, ChevronRight, Shield, Globe, CreditCard, Activity, Briefcase } from 'lucide-react';
+import { UserPlus, ArrowLeft, ChevronRight, Shield, Globe, CreditCard, Activity, Briefcase, ShieldCheck } from 'lucide-react';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { KeyValueEditor, KeyValueRow, keyValueRowsToRecord } from '@/components/ui/KeyValueEditor';
+import { getCountryCode, getSuggestedEmployeeStatutoryKeys } from '@/lib/country';
 
 export default function NewEmployeePage() {
     const router = useRouter();
@@ -17,6 +19,9 @@ export default function NewEmployeePage() {
     const [departments, setDepartments] = useState<Department[]>([]);
     const [positions, setPositions] = useState<Position[]>([]);
     const [roles, setRoles] = useState<any[]>([]);
+    const [countries, setCountries] = useState<Array<{ id: string; code: string; name: string }>>([]);
+    const [companyCountryCode, setCompanyCountryCode] = useState('IN');
+    const [statutoryRows, setStatutoryRows] = useState<KeyValueRow[]>([]);
     const [loading, setLoading] = useState(false);
     const [activeTab, setActiveTab] = useState('basic');
     const [error, setError] = useState<string | null>(null);
@@ -52,13 +57,33 @@ export default function NewEmployeePage() {
         probationEndDate: '',
         noticePeriodStartDate: '',
         noticePeriodEndDate: '',
-        exitDate: ''
+        exitDate: '',
+        // Multi-country statutory & residency
+        nationality: '',
+        residencyStatus: '',
+        residencyStartDate: ''
     });
 
     useEffect(() => {
         loadMetadata();
         fetchRoles();
+        loadCountryContext();
     }, []);
+
+    const loadCountryContext = async () => {
+        try {
+            // Company country drives the suggested statutory identifier keys.
+            const [companyRes, countriesRes] = await Promise.all([
+                api.get('/company'),
+                api.get('/platform/countries'),
+            ]);
+            const countryList = (countriesRes.data || []) as Array<{ id: string; code: string; name: string }>;
+            setCountries(countryList);
+            setCompanyCountryCode(getCountryCode(companyRes.data?.company, countryList));
+        } catch (error) {
+            console.error('Failed to load country context:', error);
+        }
+    };
 
     useEffect(() => {
         loadPositions();
@@ -100,6 +125,7 @@ export default function NewEmployeePage() {
         setError(null);
         try {
             setLoading(true);
+            const statutoryIdentifiers = keyValueRowsToRecord(statutoryRows);
             const payload = {
                 ...formData,
                 departmentId: formData.departmentId || undefined,
@@ -118,6 +144,10 @@ export default function NewEmployeePage() {
                 noticePeriodEndDate: formData.noticePeriodEndDate || undefined,
                 exitDate: formData.exitDate || undefined,
                 skills: formData.skills ? formData.skills.split(',').map(s => s.trim()) : undefined,
+                nationality: formData.nationality || undefined,
+                residencyStatus: formData.residencyStatus || undefined,
+                residencyStartDate: formData.residencyStartDate || undefined,
+                statutoryIdentifiers: Object.keys(statutoryIdentifiers).length > 0 ? statutoryIdentifiers : undefined,
             };
 
             await employeesApi.create(payload);
@@ -332,26 +362,85 @@ export default function NewEmployeePage() {
                 );
             case 'bank':
                 return (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div className="ent-form-group">
-                            <label className={labelClass}>Financial Institution</label>
-                            <input type="text" value={formData.bankName} onChange={(e) => setFormData({ ...formData, bankName: e.target.value })} className={inputClass} placeholder="BANK NAME" />
+                    <div className="space-y-8">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div className="ent-form-group">
+                                <label className={labelClass}>Financial Institution</label>
+                                <input type="text" value={formData.bankName} onChange={(e) => setFormData({ ...formData, bankName: e.target.value })} className={inputClass} placeholder="BANK NAME" />
+                            </div>
+                            <div className="ent-form-group">
+                                <label className={labelClass}>Ledger Account Number</label>
+                                <input type="text" value={formData.accountNumber} onChange={(e) => setFormData({ ...formData, accountNumber: e.target.value })} className={inputClass} placeholder="ACC_NUM_INTERNAL" />
+                            </div>
+                            <div className="ent-form-group">
+                                <label className={labelClass}>Routing Protocol (IFSC)</label>
+                                <input type="text" value={formData.ifscCode} onChange={(e) => setFormData({ ...formData, ifscCode: e.target.value })} className={inputClass} placeholder="CODE_XXXXX" />
+                            </div>
+                            <div className="ent-form-group">
+                                <label className={labelClass}>Tax Allocation Number (PAN)</label>
+                                <input type="text" value={formData.panNumber} onChange={(e) => setFormData({ ...formData, panNumber: e.target.value })} className={inputClass} placeholder="ABCDE1234F" />
+                            </div>
+                            <div className="ent-form-group">
+                                <label className={labelClass}>Citizen Identifier (Aadhaar)</label>
+                                <input type="text" value={formData.aadhaarNumber} onChange={(e) => setFormData({ ...formData, aadhaarNumber: e.target.value })} className={inputClass} placeholder="XXXX-XXXX-XXXX" />
+                            </div>
                         </div>
-                        <div className="ent-form-group">
-                            <label className={labelClass}>Ledger Account Number</label>
-                            <input type="text" value={formData.accountNumber} onChange={(e) => setFormData({ ...formData, accountNumber: e.target.value })} className={inputClass} placeholder="ACC_NUM_INTERNAL" />
-                        </div>
-                        <div className="ent-form-group">
-                            <label className={labelClass}>Routing Protocol (IFSC)</label>
-                            <input type="text" value={formData.ifscCode} onChange={(e) => setFormData({ ...formData, ifscCode: e.target.value })} className={inputClass} placeholder="CODE_XXXXX" />
-                        </div>
-                        <div className="ent-form-group">
-                            <label className={labelClass}>Tax Allocation Number (PAN)</label>
-                            <input type="text" value={formData.panNumber} onChange={(e) => setFormData({ ...formData, panNumber: e.target.value })} className={inputClass} placeholder="ABCDE1234F" />
-                        </div>
-                        <div className="ent-form-group">
-                            <label className={labelClass}>Citizen Identifier (Aadhaar)</label>
-                            <input type="text" value={formData.aadhaarNumber} onChange={(e) => setFormData({ ...formData, aadhaarNumber: e.target.value })} className={inputClass} placeholder="XXXX-XXXX-XXXX" />
+
+                        <div className="border-t border-gray-100 pt-6">
+                            <h4 className="text-[11px] font-black uppercase tracking-[0.2em] text-gray-900 flex items-center gap-2 mb-1">
+                                <ShieldCheck size={14} className="text-primary-600" />
+                                Statutory &amp; Residency
+                            </h4>
+                            <p className="text-[9px] font-bold text-gray-400 uppercase tracking-widest mb-6">
+                                Payroll eligibility context and country statutory identifiers.
+                            </p>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                                <div className="ent-form-group">
+                                    <label className={labelClass}>Nationality</label>
+                                    <CustomSelect
+                                        value={formData.nationality}
+                                        onChange={(val) => setFormData({ ...formData, nationality: val })}
+                                        options={countries.map(c => ({ label: `${c.name.toUpperCase()} (${c.code})`, value: c.code }))}
+                                        placeholder="SELECT NATIONALITY"
+                                        ariaLabel="Nationality"
+                                        className={inputClass}
+                                    />
+                                </div>
+                                <div className="ent-form-group">
+                                    <label className={labelClass}>Residency Status</label>
+                                    <CustomSelect
+                                        value={formData.residencyStatus}
+                                        onChange={(val) => setFormData({ ...formData, residencyStatus: val })}
+                                        options={[
+                                            { label: 'CITIZEN', value: 'citizen' },
+                                            { label: 'PERMANENT RESIDENT', value: 'pr' },
+                                            { label: 'TEMPORARY RESIDENT', value: 'temporary' },
+                                            { label: 'FOREIGN NATIONAL', value: 'foreign' }
+                                        ]}
+                                        placeholder="SELECT RESIDENCY STATUS"
+                                        ariaLabel="Residency status"
+                                        className={inputClass}
+                                    />
+                                </div>
+                                <div className="ent-form-group">
+                                    <label className={labelClass} htmlFor="residency-start-date">Residency Start Date</label>
+                                    <input id="residency-start-date" type="date" value={formData.residencyStartDate} onChange={(e) => setFormData({ ...formData, residencyStartDate: e.target.value })} className={inputClass} />
+                                    <p className="text-[8px] font-bold text-gray-500 mt-1 uppercase tracking-tighter">Used by payroll residency rules</p>
+                                </div>
+                            </div>
+
+                            <KeyValueEditor
+                                label="Statutory identifier"
+                                rows={statutoryRows}
+                                onChange={setStatutoryRows}
+                                suggestedKeys={getSuggestedEmployeeStatutoryKeys(companyCountryCode)}
+                                keyPlaceholder="e.g. uan"
+                                valuePlaceholder="Identifier value"
+                                addLabel="Add identifier"
+                                emptyText="No statutory identifiers configured yet."
+                                helperText={`Suggested for ${companyCountryCode}`}
+                            />
                         </div>
                     </div>
                 );

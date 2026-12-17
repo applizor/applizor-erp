@@ -60,6 +60,12 @@ export interface Employee {
     ptState?: string;
     workLocation?: string;
 
+    // Multi-country statutory & residency (statutoryIdentifiers values are masked on read)
+    nationality?: string;
+    residencyStatus?: 'citizen' | 'pr' | 'temporary' | 'foreign' | string;
+    residencyStartDate?: string;
+    statutoryIdentifiers?: Record<string, string> | null;
+
     // Documents
     documents?: Document[];
 

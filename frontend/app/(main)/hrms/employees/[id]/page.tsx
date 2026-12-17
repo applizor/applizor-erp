@@ -41,6 +41,8 @@ import DocumentPreviewModal from '@/components/hrms/DocumentPreviewModal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ReviewDocumentModal } from '@/components/hrms/ReviewDocumentModal';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { KeyValueEditor, KeyValueRow, keyValueRowsToRecord, objectToKeyValueRows } from '@/components/ui/KeyValueEditor';
+import { getCountryCode, getSuggestedEmployeeStatutoryKeys } from '@/lib/country';
 import { formatDate } from '@/lib/format';
 
 export default function EmployeeDetailsPage({ params }: { params: { id: string } }) {
@@ -59,6 +61,11 @@ export default function EmployeeDetailsPage({ params }: { params: { id: string }
     const [uploadCategory, setUploadCategory] = useState('General');
 
     const [formData, setFormData] = useState<any>({});
+
+    // Multi-country statutory & residency (masked values read back from the server)
+    const [countries, setCountries] = useState<Array<{ id: string; code: string; name: string }>>([]);
+    const [companyCountryCode, setCompanyCountryCode] = useState('IN');
+    const [statutoryRows, setStatutoryRows] = useState<KeyValueRow[]>([]);
 
     // State for Document Generation
     const [showDocModal, setShowDocModal] = useState(false);
@@ -105,7 +112,23 @@ export default function EmployeeDetailsPage({ params }: { params: { id: string }
     useEffect(() => {
         loadData();
         fetchRoles();
+        loadCountryContext();
     }, []);
+
+    const loadCountryContext = async () => {
+        try {
+            // Company country drives the suggested statutory identifier keys.
+            const [companyRes, countriesRes] = await Promise.all([
+                api.get('/company'),
+                api.get('/platform/countries'),
+            ]);
+            const countryList = (countriesRes.data || []) as Array<{ id: string; code: string; name: string }>;
+            setCountries(countryList);
+            setCompanyCountryCode(getCountryCode(companyRes.data?.company, countryList));
+        } catch (error) {
+            console.error('Failed to load country context:', error);
+        }
+    };
 
     useEffect(() => {
         // Only load positions if departmentId is present and changed
@@ -149,6 +172,10 @@ export default function EmployeeDetailsPage({ params }: { params: { id: string }
                 aadhaarNumber: emp.aadhaarNumber || '',
                 ptState: emp.ptState || 'Maharashtra',
                 workLocation: emp.workLocation || 'Head Office',
+                // Multi-country statutory & residency (masked values stay placeholders)
+                nationality: emp.nationality || '',
+                residencyStatus: emp.residencyStatus || '',
+                residencyStartDate: emp.residencyStartDate ? new Date(emp.residencyStartDate).toISOString().split('T')[0] : '',
                 // New Fields
                 employmentType: emp.employmentType || '',
                 hourlyRate: emp.hourlyRate || '',
@@ -164,6 +191,9 @@ export default function EmployeeDetailsPage({ params }: { params: { id: string }
                 roleId: emp.user?.roles?.[0]?.roleId || '',
                 password: '' // Always empty on load for security
             });
+            // Masked server values become placeholders: an untouched row is omitted
+            // from the update payload, so the stored identifier is preserved.
+            setStatutoryRows(objectToKeyValueRows(emp.statutoryIdentifiers, { masked: true }));
 
             if (emp.departmentId) {
                 await loadPositions(emp.departmentId);
@@ -189,7 +219,14 @@ export default function EmployeeDetailsPage({ params }: { params: { id: string }
         e.preventDefault();
         try {
             setSaving(true);
-            await employeesApi.update(params.id, formData);
+            const statutoryIdentifiers = keyValueRowsToRecord(statutoryRows);
+            const payload: any = { ...formData };
+            if (Object.keys(statutoryIdentifiers).length > 0) {
+                payload.statutoryIdentifiers = statutoryIdentifiers;
+            } else {
+                delete payload.statutoryIdentifiers;
+            }
+            await employeesApi.update(params.id, payload);
             setIsEditing(false);
             loadData();
             toast.success('Employee updated successfully');
@@ -994,6 +1031,59 @@ export default function EmployeeDetailsPage({ params }: { params: { id: string }
                                                             <textarea rows={2} disabled={!isEditing} value={formData.permanentAddress} onChange={(e) => setFormData({ ...formData, permanentAddress: e.target.value })} className="ent-input" />
                                                         </div>
                                                     </div>
+                                                </section>
+
+                                                <section>
+                                                    <h3 className="text-sm font-black text-slate-900 border-l-4 border-primary-600 pl-3 uppercase tracking-widest mb-6">Statutory &amp; Residency</h3>
+                                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-5 mb-6">
+                                                        <div className="ent-form-group">
+                                                            <label className="ent-label">Nationality</label>
+                                                            <CustomSelect
+                                                                disabled={!isEditing}
+                                                                value={formData.nationality}
+                                                                onChange={(val) => setFormData({ ...formData, nationality: val })}
+                                                                options={countries.map(c => ({ label: `${c.name.toUpperCase()} (${c.code})`, value: c.code }))}
+                                                                placeholder="SELECT NATIONALITY"
+                                                                ariaLabel="Nationality"
+                                                                className="w-full"
+                                                            />
+                                                        </div>
+                                                        <div className="ent-form-group">
+                                                            <label className="ent-label">Residency Status</label>
+                                                            <CustomSelect
+                                                                disabled={!isEditing}
+                                                                value={formData.residencyStatus}
+                                                                onChange={(val) => setFormData({ ...formData, residencyStatus: val })}
+                                                                options={[
+                                                                    { label: 'CITIZEN', value: 'citizen' },
+                                                                    { label: 'PERMANENT RESIDENT', value: 'pr' },
+                                                                    { label: 'TEMPORARY RESIDENT', value: 'temporary' },
+                                                                    { label: 'FOREIGN NATIONAL', value: 'foreign' }
+                                                                ]}
+                                                                placeholder="SELECT RESIDENCY STATUS"
+                                                                ariaLabel="Residency status"
+                                                                className="w-full"
+                                                            />
+                                                        </div>
+                                                        <div className="ent-form-group">
+                                                            <label className="ent-label" htmlFor="residency-start-date">Residency Start Date</label>
+                                                            <input id="residency-start-date" type="date" disabled={!isEditing} value={formData.residencyStartDate} onChange={(e) => setFormData({ ...formData, residencyStartDate: e.target.value })} className="ent-input" />
+                                                            <p className="text-[9px] text-slate-500 font-bold uppercase tracking-tight mt-1">Used by payroll residency rules</p>
+                                                        </div>
+                                                    </div>
+
+                                                    <KeyValueEditor
+                                                        label="Statutory identifier"
+                                                        rows={statutoryRows}
+                                                        onChange={setStatutoryRows}
+                                                        suggestedKeys={getSuggestedEmployeeStatutoryKeys(companyCountryCode)}
+                                                        keyPlaceholder="e.g. uan"
+                                                        valuePlaceholder="Identifier value"
+                                                        addLabel="Add identifier"
+                                                        emptyText="No statutory identifiers configured yet."
+                                                        helperText="Masked values are kept unless replaced"
+                                                        disabled={!isEditing}
+                                                    />
                                                 </section>
                                             </div>
                                         )}

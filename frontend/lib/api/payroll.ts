@@ -44,6 +44,16 @@ export interface SalaryTemplate {
     description?: string;
 }
 
+/** GET /payroll/compliance/preflight?type&month&year */
+export interface CompliancePreflightResult {
+    country: string;
+    exporterType: string;
+    /** Company-level fields needed by the exporter but missing (e.g. company tax ids). */
+    companyMissing: string[];
+    /** All active employees; `missing` may be empty when nothing is missing for that employee. */
+    employees: Array<{ id: string; name: string; missing: string[] }>;
+}
+
 export const payrollApi = {
     // ... items ...
     getList: async (month: number, year: number) => {
@@ -128,5 +138,12 @@ export const payrollApi = {
             responseType: 'blob'
         });
         return response.data as Blob;
+    },
+    // GET /payroll/compliance/preflight?type&month&year → missing-field report before exporting
+    preflightCompliance: async (type: 'epfo' | 'esic', month: number, year: number) => {
+        const response = await api.get<CompliancePreflightResult>('/payroll/compliance/preflight', {
+            params: { type, month, year }
+        });
+        return response.data;
     }
 };

@@ -8,9 +8,11 @@ import api from '@/lib/api';
 import { Check, X, Eye, FileText, Search, Loader2 } from 'lucide-react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table';
 import { useCurrency } from '@/context/CurrencyContext';
+import { useFiscalYear } from '@/hooks/useFiscalYear';
 
 export default function TaxReviewDashboard() {
     const { formatCurrency } = useCurrency();
+    const { fiscalYear } = useFiscalYear();
     const toast = useToast();
     const [loading, setLoading] = useState(true);
     const [declarations, setDeclarations] = useState<any[]>([]);
@@ -71,7 +73,7 @@ export default function TaxReviewDashboard() {
             <div className="flex justify-between items-center">
                 <div>
                     <h1 className="text-2xl font-black uppercase text-gray-900">Tax Compliance Review</h1>
-                    <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest mt-1">FY 2025-26 &bull; Investment Verification Audit</p>
+                    <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest mt-1">{fiscalYear.displayLabel} &bull; Investment Verification Audit</p>
                 </div>
                 <div className="flex gap-3">
                     <div className="relative group">

@@ -6,40 +6,50 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
 import { useToast } from '@/hooks/useToast';
+import { useFiscalYear } from '@/hooks/useFiscalYear';
 import api from '@/lib/api';
 import { FileText, Save, Plus, Trash2, CheckCircle } from 'lucide-react';
 
 export default function TaxDeclarationPage() {
     const toast = useToast();
+    const { fiscalYear, loading: fiscalYearLoading } = useFiscalYear();
     const [loading, setLoading] = useState(true);
     const [regime, setRegime] = useState<'old' | 'new'>('new');
     const [investments, setInvestments] = useState<any[]>([]);
     const [declaration, setDeclaration] = useState<any>(null);
 
     useEffect(() => {
-        loadData();
-    }, []);
+        // Wait for the company fiscal config so the declaration is looked up for
+        // the real current financial year (April-March, calendar, GB 6 April…).
+        if (fiscalYearLoading) return;
+        let cancelled = false;
 
-    const loadData = async () => {
-        try {
-            // Get current user's employee ID (assuming stored in user object or fetched via session)
-            const user = await api.get('/auth/me').then(res => res.data);
-            if (!user.employeeId) return toast.error('Employee profile not found');
+        const loadData = async () => {
+            try {
+                // Get current user's employee ID (assuming stored in user object or fetched via session)
+                const user = await api.get('/auth/me').then(res => res.data);
+                if (!user.employeeId) return toast.error('Employee profile not found');
 
-            const res = await api.get(`/payroll/declarations/${user.employeeId}`);
-            const current = res.data.find((d: any) => d.financialYear === '2025-26');
+                const res = await api.get(`/payroll/declarations/${user.employeeId}`);
+                const current = res.data.find((d: any) => d.financialYear === fiscalYear.label);
 
-            if (current) {
-                setDeclaration(current);
-                setRegime(current.regime);
-                setInvestments(current.investments);
+                if (current && !cancelled) {
+                    setDeclaration(current);
+                    setRegime(current.regime);
+                    setInvestments(current.investments);
+                }
+            } catch (error) {
+                console.error('Load error:', error);
+            } finally {
+                if (!cancelled) setLoading(false);
             }
-        } catch (error) {
-            console.error('Load error:', error);
-        } finally {
-            setLoading(false);
-        }
-    };
+        };
+        loadData();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [fiscalYearLoading, fiscalYear.label, toast]);
 
     const addInvestment = () => {
         setInvestments([...investments, { section: '80C', componentName: '', declaredAmount: 0 }]);
@@ -54,7 +64,7 @@ export default function TaxDeclarationPage() {
             const user = await api.get('/auth/me').then(res => res.data);
             await api.post('/payroll/declarations/submit', {
                 employeeId: user.employeeId,
-                financialYear: '2025-26',
+                financialYear: fiscalYear.label,
                 regime,
                 investments
             });
@@ -69,7 +79,7 @@ export default function TaxDeclarationPage() {
             <div className="flex justify-between items-center">
                 <div>
                     <h1 className="text-2xl font-black uppercase text-gray-900">Tax Planning Portal</h1>
-                    <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest mt-1">FY 2025-26 • Investment Declaration</p>
+                    <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest mt-1">{fiscalYear.displayLabel} • Investment Declaration</p>
                 </div>
                 <Button onClick={handleSave} className="btn-primary">
                     <Save size={14} className="mr-2" /> Submit Declaration
@@ -184,7 +194,9 @@ export default function TaxDeclarationPage() {
                                 </table>
                                 {investments.length === 0 && (
                                     <div className="py-12 text-center">
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">No investments declared yet</p>
+                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                                            {loading ? 'Loading declarations…' : 'No investments declared yet'}
+                                        </p>
                                     </div>
                                 )}
                             </div>

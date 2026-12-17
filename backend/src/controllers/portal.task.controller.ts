@@ -105,20 +105,21 @@ const assignedByNameFor = (req: ClientAuthRequest): string =>
         : (req.client?.name || 'Client');
 
 /**
- * Naye assigned client members ko assignment email (P7).
- * Fire-and-forget: email send request ko kabhi block ya fail nahi karta.
+ * Naye assigned client members ko assignment email + in-app Notification (P7 / Phase 2.5).
+ * Fire-and-forget: email send request ko kabhi block ya fail nahi karta; notification
+ * fail bhi ho to assignment rehti hai (createNotification khud swallow karta hai).
  */
 const notifyNewClientAssignees = async (
     ids: string[],
     task: { id: string; title: string },
     project: { id: string; name: string },
     assignedByName: string,
-    companyId?: string,
+    companyId: string,
 ): Promise<void> => {
     if (ids.length === 0) return;
     const members = await prisma.clientTeamMember.findMany({
-        where: { id: { in: ids }, ...(companyId ? { companyId } : {}) },
-        select: { name: true, email: true },
+        where: { id: { in: ids }, companyId },
+        select: { id: true, name: true, email: true },
     });
     for (const member of members) {
         sendClientMemberTaskAssigned(
@@ -131,6 +132,22 @@ const notifyNewClientAssignees = async (
                 companyId,
             },
         ).catch(console.error);
+
+        // In-app notification: socket emit `client_member:{id}` room me
+        // NotificationService.createNotification ke andar hota hai.
+        // Ek member ka notification fail ho to baaki assignments/emails na rukein.
+        try {
+            await NotificationService.createNotification({
+                companyId,
+                clientTeamMemberId: member.id,
+                title: 'Task assigned',
+                message: `You were assigned "${task.title}" in ${project.name} by ${assignedByName}.`,
+                type: 'task_assigned',
+                link: `/portal/projects/${project.id}`,
+            });
+        } catch (notificationError) {
+            console.error('Portal assignment notification error:', notificationError);
+        }
     }
 };
 

@@ -2,6 +2,9 @@ import { Request, Response, NextFunction } from 'express';
 import passport from 'passport';
 import axios from 'axios';
 import crypto from 'crypto';
+import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
+import type { Document as XmlDocument, Element as XmlElement, Node as XmlNode } from '@xmldom/xmldom';
+import { SignedXml } from 'xml-crypto';
 import { generateToken, passwordFingerprint } from '../utils/jwt';
 import { encryptPII, decryptPII } from '../utils/crypto.util';
 import { signOAuthState, verifyOAuthState, getOAuthStateSecret } from '../utils/oauth-state';
@@ -136,10 +139,19 @@ interface ParsedSamlAssertion {
   expiresAt: Date[];
 }
 
-function parseSamlResponse(base64Response: string): ParsedSamlAssertion | null {
+function decodeSamlResponse(base64Response: string): string | null {
+  if (typeof base64Response !== 'string' || !base64Response.trim()) return null;
   try {
     const xmlDecoded = Buffer.from(base64Response, 'base64').toString('utf8');
-    
+    return xmlDecoded.trim() ? xmlDecoded : null;
+  } catch (error) {
+    console.error('Error decoding SAML Response:', error);
+    return null;
+  }
+}
+
+function parseSamlAssertion(xmlDecoded: string): ParsedSamlAssertion | null {
+  try {
     // Extract Issuer
     const issuerMatch = xmlDecoded.match(/<saml2?:Issuer[^>]*>([^<]+)<\/saml2?:Issuer>/) || 
                         xmlDecoded.match(/<Issuer[^>]*>([^<]+)<\/Issuer>/);
@@ -171,9 +183,174 @@ function parseSamlResponse(base64Response: string): ParsedSamlAssertion | null {
 
     return { email, issuer, assertionId, expiresAt };
   } catch (error) {
-    console.error('Error decoding SAML Response:', error);
+    console.error('Error parsing SAML Assertion:', error);
     return null;
   }
+}
+
+function parseSamlResponse(base64Response: string): ParsedSamlAssertion | null {
+  const xmlDecoded = decodeSamlResponse(base64Response);
+  return xmlDecoded ? parseSamlAssertion(xmlDecoded) : null;
+}
+
+// ==========================================
+// SAML XML SIGNATURE VERIFICATION
+// ==========================================
+
+interface VerifiedSamlAssertion {
+  assertionId: string;
+  /** Canonical signed assertion XML — sirf isi ko trusted data maana jata hai. */
+  signedAssertionXml: string;
+}
+
+const SAML_ID_ATTRIBUTES = ['ID', 'Id', 'id'];
+
+const getLocalName = (node: XmlNode): string => {
+  const localName = (node as XmlElement).localName;
+  if (localName) return localName;
+  return String(node.nodeName || '').split(':').pop() || '';
+};
+
+const collectElements = (root: XmlNode): XmlElement[] => {
+  const elements: XmlElement[] = [];
+  const walk = (node: XmlNode) => {
+    if (node.nodeType === 1) elements.push(node as XmlElement);
+    const children = node.childNodes;
+    for (let i = 0; children && i < children.length; i++) {
+      walk(children[i] as XmlNode);
+    }
+  };
+  walk(root);
+  return elements;
+};
+
+const findAncestor = (node: XmlNode, localName: string): XmlElement | null => {
+  let current: XmlNode | null = node.parentNode as XmlNode | null;
+  while (current) {
+    if (current.nodeType === 1 && getLocalName(current) === localName) {
+      return current as XmlElement;
+    }
+    current = current.parentNode as XmlNode | null;
+  }
+  return null;
+};
+
+const getElementId = (element: XmlElement): string => {
+  for (const attribute of SAML_ID_ATTRIBUTES) {
+    const value = element.getAttribute(attribute);
+    if (value) return value;
+  }
+  return '';
+};
+
+/**
+ * IdP certificate normalize: PEM (certificate ya public key) as-is; bare base64 DER
+ * (common IdP metadata) ko X.509 CERTIFICATE block me wrap.
+ */
+function normalizeSamlCertificate(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (trimmed.includes('-----BEGIN ') && trimmed.includes('-----END ')) {
+    return trimmed;
+  }
+  const base64 = trimmed.replace(/\s+/g, '');
+  if (base64.length < 64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) return null;
+  const lines = base64.match(/.{1,64}/g) || [];
+  return `-----BEGIN CERTIFICATE-----\n${lines.join('\n')}\n-----END CERTIFICATE-----`;
+}
+
+/** IdP cert: SamlConfig.cert (PEM) pehle, phir Company.ssoConfig.saml.cert. */
+function resolveSamlCertificate(company: any): string | null {
+  const fromSamlConfig = normalizeSamlCertificate(company?.samlConfig?.cert);
+  if (fromSamlConfig) return fromSamlConfig;
+  const ssoConfig = typeof company?.ssoConfig === 'string'
+    ? (() => { try { return JSON.parse(company.ssoConfig); } catch { return null; } })()
+    : company?.ssoConfig;
+  return normalizeSamlCertificate(ssoConfig?.saml?.cert);
+}
+
+/**
+ * Ek Signature element ko configured IdP cert se verify karta hai.
+ * KeyInfo ke andar jo cert ho use kabhi trust nahi karte (key confusion).
+ */
+function verifySignatureNode(signatureNode: XmlElement, xml: string, certificate: string): string[] {
+  const signature = new SignedXml({
+    publicCert: certificate,
+    getCertFromKeyInfo: () => null,
+  });
+  signature.loadSignature(signatureNode as any);
+  if (!signature.checkSignature(xml)) {
+    throw new Error('SAML signature is invalid');
+  }
+  // checkSignature success ke baad hi signed references populated hote hain.
+  return signature.getSignedReferences();
+}
+
+/** Signed references me wo assertion dhundta hai jo referenced ID se match kare. */
+function findSignedAssertionXml(signedReferences: string[], assertionId: string): string | null {
+  for (const signedReference of signedReferences) {
+    const doc = new DOMParser().parseFromString(signedReference, 'text/xml');
+    const signedAssertion = collectElements(doc).find(
+      (element) => getLocalName(element) === 'Assertion' && getElementId(element) === assertionId,
+    );
+    if (signedAssertion) {
+      return new XMLSerializer().serializeToString(signedAssertion);
+    }
+  }
+  return null;
+}
+
+/**
+ * SAMLResponse ki signature verify karta hai. Signed assertion MUST hai; agar sirf
+ * response signed hai to signature assertion ko cover karna chahiye. Throws on failure
+ * (details caller log karta hai, user ko generic error jaata hai).
+ */
+function verifySamlSignature(xml: string, certificate: string): VerifiedSamlAssertion {
+  const doc: XmlDocument = new DOMParser().parseFromString(xml, 'text/xml');
+  const elements = collectElements(doc);
+
+  const assertions = elements.filter((element) => getLocalName(element) === 'Assertion');
+  if (assertions.length !== 1) {
+    throw new Error(`SAML response must contain exactly one assertion (found ${assertions.length})`);
+  }
+  const assertion = assertions[0];
+  const assertionId = getElementId(assertion);
+  if (!assertionId) throw new Error('SAML assertion has no ID attribute');
+
+  // Signature wrapping protection: referenced ID poore document me unique ho.
+  if (elements.filter((element) => getElementId(element) === assertionId).length !== 1) {
+    throw new Error('SAML assertion ID is not unique');
+  }
+
+  const signatures = elements.filter((element) => getLocalName(element) === 'Signature');
+  const assertionSignatures = signatures.filter(
+    (element) => findAncestor(element, 'Assertion') === assertion,
+  );
+  const otherSignatures = signatures.filter(
+    (element) => findAncestor(element, 'Assertion') === null,
+  );
+
+  let signedReferences: string[];
+  if (assertionSignatures.length > 0) {
+    if (assertionSignatures.length !== 1) {
+      throw new Error('SAML assertion must contain exactly one signature');
+    }
+    signedReferences = verifySignatureNode(assertionSignatures[0], xml, certificate);
+  } else if (otherSignatures.length === 1) {
+    signedReferences = verifySignatureNode(otherSignatures[0], xml, certificate);
+  } else if (otherSignatures.length === 0) {
+    throw new Error('SAML assertion is not signed');
+  } else {
+    throw new Error('SAML response contains multiple signatures');
+  }
+
+  const signedAssertionXml = findSignedAssertionXml(signedReferences, assertionId);
+  if (!signedAssertionXml) {
+    throw new Error('SAML signature does not cover the assertion');
+  }
+
+  return { assertionId, signedAssertionXml };
 }
 
 // In-memory replay cache: ek assertion ID (ya response hash) sirf ek baar accepted.
@@ -239,40 +416,24 @@ export const triggerSamlLogin = async (req: Request, res: Response) => {
 
 // Receives and validates IdP assertion response
 export const handleSamlCallback = async (req: Request, res: Response) => {
-  const { SAMLResponse } = req.body;
+  const { SAMLResponse } = req.body || {};
 
   if (!SAMLResponse) {
     return res.redirect(`${FRONTEND_URL}/login?error=${encodeURIComponent('No SAMLResponse payload received')}`);
   }
 
-  const identity = parseSamlResponse(SAMLResponse);
-  if (!identity) {
+  const xmlDecoded = decodeSamlResponse(SAMLResponse);
+  const identityHint = xmlDecoded ? parseSamlAssertion(xmlDecoded) : null;
+  if (!xmlDecoded || !identityHint) {
     return res.redirect(`${FRONTEND_URL}/login?error=${encodeURIComponent('Invalid SAML Assertion: User identity not found')}`);
   }
 
-  // Expiry: NotOnOrAfter / SessionNotOnOrAfter mandatory hai (fail closed).
-  // Koi expiry timestamp nahi = reject; invalid date ya past = reject.
-  const nowMs = Date.now();
-  if (identity.expiresAt.length === 0) {
-    return res.redirect(`${FRONTEND_URL}/login?error=${encodeURIComponent('SAML Assertion has no expiry (NotOnOrAfter missing)')}`);
-  }
-  if (identity.expiresAt.some((expiry) => Number.isNaN(expiry.getTime()) || expiry.getTime() <= nowMs)) {
-    return res.redirect(`${FRONTEND_URL}/login?error=${encodeURIComponent('SAML Assertion has expired')}`);
-  }
-
-  // Replay: same assertion ID (ya ID na ho to same response) sirf ek baar.
-  const replayKey = identity.assertionId
-    ? `assertion:${identity.assertionId}`
-    : `sha256:${crypto.createHash('sha256').update(SAMLResponse).digest('hex')}`;
-  if (isSamlReplay(replayKey, nowMs)) {
-    return res.redirect(`${FRONTEND_URL}/login?error=${encodeURIComponent('SAML Assertion replay detected')}`);
-  }
-
-  const { email } = identity;
+  // Signature/invalid assertion failures generic redirect karte hain; details sirf logs me.
+  const invalidSaml = () => res.redirect(`${FRONTEND_URL}/login?error=saml_invalid`);
 
   try {
     const user = await prisma.user.findUnique({
-      where: { email },
+      where: { email: identityHint.email },
       include: { company: { include: { samlConfig: true } } }
     });
 
@@ -289,12 +450,59 @@ export const handleSamlCallback = async (req: Request, res: Response) => {
       return res.redirect(`${FRONTEND_URL}/login?error=${encodeURIComponent('SAML SSO is not active for your organization')}`);
     }
 
+    // IdP certificate: SamlConfig.cert (PEM) ya Company.ssoConfig.saml.cert; missing = reject.
+    const certificate = resolveSamlCertificate(user.company);
+    if (!certificate) {
+      console.error('SAML callback rejected: IdP certificate is not configured');
+      return invalidSaml();
+    }
+
+    // Signature verification pehle: sirf signed assertion ka data trusted hai.
+    let identity: ParsedSamlAssertion | null;
+    try {
+      const verified = verifySamlSignature(xmlDecoded, certificate);
+      identity = parseSamlAssertion(verified.signedAssertionXml);
+      if (
+        !identity ||
+        identity.assertionId !== verified.assertionId ||
+        identity.email !== identityHint.email
+      ) {
+        identity = null;
+      }
+    } catch (error: any) {
+      console.error('SAML signature verification failed:', error?.message || error);
+      return invalidSaml();
+    }
+    if (!identity) {
+      console.error('SAML callback rejected: signed assertion identity could not be parsed');
+      return invalidSaml();
+    }
+
     // Issuer validation mandatory: config ya assertion me se ek bhi missing ho to reject;
     // mismatch par bhi reject (pehle sirf warn karke aage badh jata tha).
     const configuredIssuer = (user.company.samlConfig.issuer || '').trim();
     const assertionIssuer = (identity.issuer || '').trim();
     if (!configuredIssuer || !assertionIssuer || configuredIssuer !== assertionIssuer) {
       return res.redirect(`${FRONTEND_URL}/login?error=${encodeURIComponent('SAML Issuer validation failed')}`);
+    }
+
+    // Expiry: NotOnOrAfter / SessionNotOnOrAfter mandatory hai (fail closed).
+    // Koi expiry timestamp nahi = reject; invalid date ya past = reject.
+    const nowMs = Date.now();
+    if (identity.expiresAt.length === 0) {
+      return res.redirect(`${FRONTEND_URL}/login?error=${encodeURIComponent('SAML Assertion has no expiry (NotOnOrAfter missing)')}`);
+    }
+    if (identity.expiresAt.some((expiry) => Number.isNaN(expiry.getTime()) || expiry.getTime() <= nowMs)) {
+      return res.redirect(`${FRONTEND_URL}/login?error=${encodeURIComponent('SAML Assertion has expired')}`);
+    }
+
+    // Replay: same assertion ID (ya ID na ho to same response) sirf ek baar.
+    // Mark sirf successful validation (signature + issuer + expiry) ke BAAD hota hai.
+    const replayKey = identity.assertionId
+      ? `assertion:${identity.assertionId}`
+      : `sha256:${crypto.createHash('sha256').update(SAMLResponse).digest('hex')}`;
+    if (isSamlReplay(replayKey, nowMs)) {
+      return res.redirect(`${FRONTEND_URL}/login?error=${encodeURIComponent('SAML Assertion replay detected')}`);
     }
 
     // Update user login timestamp
@@ -317,7 +525,7 @@ export const handleSamlCallback = async (req: Request, res: Response) => {
     return res.redirect(`${FRONTEND_URL}/sso-callback?token=${token}`);
   } catch (error: any) {
     console.error('SAML callback handling error:', error);
-    return res.redirect(`${FRONTEND_URL}/login?error=${encodeURIComponent(error.message || 'SAML login handling failed')}`);
+    return invalidSaml();
   }
 };
 

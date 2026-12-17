@@ -72,6 +72,26 @@ describe('MC-3 register country defaults', () => {
                 currency: 'USD',
                 timezone: 'America/New_York',
                 locale: 'en-US',
+                // MC-HYBRID-A: US fiscal year calendar (Jan 1).
+                fiscalYearStartMonth: 1,
+                fiscalYearStartDay: 1,
+            }),
+        });
+        expect(res.status).toHaveBeenCalledWith(201);
+    });
+
+    it('register with GB countryCode → fiscal year Apr 6', async () => {
+        (prisma.country.findFirst as jest.Mock).mockResolvedValue({ id: 'gb', code: 'GB', currency: { code: 'GBP' } });
+        const { companyCreate } = setupTx();
+
+        const res = mockRes();
+        await register({ body: { ...baseBody, countryCode: 'gb' } } as any, res);
+
+        expect(companyCreate).toHaveBeenCalledWith({
+            data: expect.objectContaining({
+                countryId: 'gb',
+                fiscalYearStartMonth: 4,
+                fiscalYearStartDay: 6,
             }),
         });
         expect(res.status).toHaveBeenCalledWith(201);
@@ -91,6 +111,9 @@ describe('MC-3 register country defaults', () => {
                 currency: 'INR',
                 timezone: 'Asia/Kolkata',
                 locale: 'en-IN',
+                // IN fiscal year Apr 1.
+                fiscalYearStartMonth: 4,
+                fiscalYearStartDay: 1,
             }),
         });
         expect(res.status).toHaveBeenCalledWith(201);
