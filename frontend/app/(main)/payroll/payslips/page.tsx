@@ -82,6 +82,12 @@ export default function PayslipsPage() {
         }
     };
 
+    const filteredPayrolls = payrolls.filter(p =>
+        !search ||
+        `${p.employee.firstName} ${p.employee.lastName} ${p.employee.employeeId}`
+            .toUpperCase().includes(search.toUpperCase())
+    );
+
     return (
         <div className="space-y-6">
             {/* Page Header (Compact) */}
@@ -162,7 +168,8 @@ export default function PayslipsPage() {
                             <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Zero disbursement records detected in current period</p>
                         </div>
                     ) : (
-                        <div className="ent-table-container">
+                        <>
+                        <div className="ent-table-container hidden md:block">
                             <table className="ent-table">
                                 <thead>
                                     <tr>
@@ -176,12 +183,7 @@ export default function PayslipsPage() {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {payrolls
-                                        .filter(p =>
-                                            !search ||
-                                            `${p.employee.firstName} ${p.employee.lastName} ${p.employee.employeeId}`
-                                                .toUpperCase().includes(search.toUpperCase())
-                                        )
+                                    {filteredPayrolls
                                         .map((payroll) => (
                                         <tr key={payroll.id}>
                                             <td className="flex items-center gap-3">
@@ -254,6 +256,77 @@ export default function PayslipsPage() {
                                 </tbody>
                             </table>
                         </div>
+
+                        {/* Mobile card layout (< md): same data and actions as the table */}
+                        <ul className="md:hidden divide-y divide-gray-100" aria-label="Payslips">
+                            {filteredPayrolls.map((payroll) => (
+                                <li key={payroll.id} className="p-4 space-y-3">
+                                    <div className="flex items-start justify-between gap-3">
+                                        <div className="flex items-center gap-3 min-w-0">
+                                            <div className="w-8 h-8 rounded bg-gray-100 flex items-center justify-center font-black text-[10px] text-gray-600 border border-gray-200 uppercase shrink-0" aria-hidden="true">
+                                                {payroll.employee.firstName[0]}
+                                            </div>
+                                            <div className="min-w-0">
+                                                <p className="text-[11px] font-black text-gray-900 uppercase truncate">
+                                                    {payroll.employee.firstName} {payroll.employee.lastName}
+                                                </p>
+                                                <p className="text-[9px] font-bold text-gray-500 uppercase tracking-tight">{payroll.employee.employeeId}</p>
+                                            </div>
+                                        </div>
+                                        <span className={`ent-badge shrink-0 ${payroll.status === 'paid' ? 'ent-badge-success' : payroll.status === 'processed' ? 'ent-badge-warning' : 'ent-badge-default'}`}>
+                                            {payroll.status?.toUpperCase()}
+                                        </span>
+                                    </div>
+
+                                    <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
+                                        <div>
+                                            <dt className="text-[9px] font-black uppercase tracking-widest text-gray-500">Division</dt>
+                                            <dd className="text-[10px] font-black text-gray-600 uppercase tracking-widest truncate">{payroll.employee.department?.name || 'GENERIC'}</dd>
+                                        </div>
+                                        <div>
+                                            <dt className="text-[9px] font-black uppercase tracking-widest text-gray-500">Gross</dt>
+                                            <dd className="text-[11px] font-black text-gray-900 tabular-nums">{formatCurrency(payroll.grossSalary)}</dd>
+                                        </div>
+                                        <div>
+                                            <dt className="text-[9px] font-black uppercase tracking-widest text-gray-500">Deductions</dt>
+                                            <dd className="text-[10px] font-black text-rose-600 tabular-nums">-{formatCurrency(payroll.deductions ?? payroll.totalDeductions ?? 0)}</dd>
+                                        </div>
+                                        <div>
+                                            <dt className="text-[9px] font-black uppercase tracking-widest text-gray-500">Net</dt>
+                                            <dd className="text-[12px] font-black text-primary-600 tabular-nums tracking-tight">{formatCurrency(payroll.netSalary)}</dd>
+                                        </div>
+                                    </dl>
+
+                                    <div className="flex items-center justify-end gap-3 pt-2 border-t border-gray-100">
+                                        {payroll.status === 'processed' && (
+                                            <button
+                                                onClick={() => handleApprove(payroll.id)}
+                                                className="px-3 py-2 text-[10px] font-black text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md uppercase tracking-widest flex items-center gap-1.5"
+                                            >
+                                                <CheckCircle size={12} aria-hidden="true" /> Validate & Commit
+                                            </button>
+                                        )}
+                                        {payroll.status === 'paid' && (
+                                            <>
+                                                <button
+                                                    onClick={() => handleDownload(payroll.id)}
+                                                    className="px-3 py-2 text-[10px] font-black text-primary-700 bg-white border border-slate-200 rounded-md uppercase tracking-widest flex items-center gap-1.5"
+                                                >
+                                                    <Download size={12} aria-hidden="true" /> Download
+                                                </button>
+                                                <button
+                                                    onClick={() => handleEmail(payroll.id, payroll.employee.firstName)}
+                                                    className="px-3 py-2 text-[10px] font-black text-slate-600 bg-white border border-slate-200 rounded-md uppercase tracking-widest flex items-center gap-1.5"
+                                                >
+                                                    <Mail size={12} aria-hidden="true" /> Email
+                                                </button>
+                                            </>
+                                        )}
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
+                        </>
                     )}
                 </div>
             </div>

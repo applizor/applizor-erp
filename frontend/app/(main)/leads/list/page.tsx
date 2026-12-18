@@ -176,7 +176,7 @@ export default function LeadsListPage() {
                     <LeadEmptyState />
                 ) : (
                     <div className="ent-card overflow-hidden">
-                        <div className="ent-table-container">
+                        <div className="ent-table-container hidden md:block">
                             <table className="ent-table">
                                 <thead>
                                     <tr>
@@ -265,6 +265,78 @@ export default function LeadsListPage() {
                                 </tbody>
                             </table>
                         </div>
+
+                        {/* Mobile card layout (< md): same data and actions as the table */}
+                        <ul className="md:hidden divide-y divide-gray-100" aria-label="Leads">
+                            {leads.map((lead) => (
+                                <li key={lead.id} className="p-4 space-y-3">
+                                    <div className="flex items-start justify-between gap-3">
+                                        <div className="flex items-center gap-3 min-w-0">
+                                            <div className="w-8 h-8 rounded-md bg-gray-100 flex items-center justify-center font-black text-[10px] text-gray-600 border border-gray-200 uppercase shrink-0" aria-hidden="true">
+                                                {lead.name?.charAt(0).toUpperCase() || 'L'}
+                                            </div>
+                                            <div className="min-w-0">
+                                                <p className="text-[11px] font-black text-gray-900 uppercase truncate">{lead.name}</p>
+                                                {lead.jobTitle && (
+                                                    <p className="text-[9px] font-bold text-gray-500 uppercase tracking-tight truncate">{lead.jobTitle}</p>
+                                                )}
+                                            </div>
+                                        </div>
+                                        <div className="flex flex-col items-end gap-1 shrink-0">
+                                            <span className={`ent-badge ${getStatusBadge(lead.status)}`}>{lead.status?.toUpperCase()}</span>
+                                            <span className={`ent-badge ${getPriorityBadge(lead.priority)}`}>{lead.priority?.toUpperCase()}</span>
+                                        </div>
+                                    </div>
+
+                                    <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
+                                        <div className="min-w-0">
+                                            <dt className="text-[9px] font-black uppercase tracking-widest text-gray-500">Contact</dt>
+                                            <dd className="text-[10px] font-black text-gray-700 lowercase truncate">{lead.email || '-'}</dd>
+                                            <dd className="text-[9px] font-bold text-gray-500">{lead.phone || '-'}</dd>
+                                        </div>
+                                        <div className="min-w-0">
+                                            <dt className="text-[9px] font-black uppercase tracking-widest text-gray-500">Company</dt>
+                                            <dd className="text-[10px] font-black text-gray-700 uppercase tracking-widest truncate">{lead.company || '-'}</dd>
+                                        </div>
+                                        <div>
+                                            <dt className="text-[9px] font-black uppercase tracking-widest text-gray-500">Origin</dt>
+                                            <dd className="text-[9px] font-black text-gray-600 uppercase tracking-widest">{lead.source || 'ORGANIC'}</dd>
+                                        </div>
+                                        <div>
+                                            <dt className="text-[9px] font-black uppercase tracking-widest text-gray-500">Valuation</dt>
+                                            <dd className="text-[12px] font-black text-gray-900 tabular-nums tracking-tight">
+                                                {lead.value ? formatCurrency(parseFloat(lead.value)) : '-'}
+                                            </dd>
+                                        </div>
+                                    </dl>
+
+                                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
+                                        <Link
+                                            href={`/leads/${lead.id}`}
+                                            className="px-3 py-2 text-[10px] font-black uppercase tracking-widest bg-white border border-gray-200 text-primary-700 rounded-md"
+                                        >
+                                            View
+                                        </Link>
+                                        <PermissionGuard module="Lead" action="update">
+                                            <Link
+                                                href={`/leads/${lead.id}/edit`}
+                                                className="px-3 py-2 text-[10px] font-black uppercase tracking-widest bg-white border border-gray-200 text-gray-700 rounded-md"
+                                            >
+                                                Edit
+                                            </Link>
+                                        </PermissionGuard>
+                                        <PermissionGuard module="Lead" action="delete">
+                                            <button
+                                                onClick={() => handleDeleteClick(lead)}
+                                                className="px-3 py-2 text-[10px] font-black uppercase tracking-widest bg-white border border-rose-200 text-rose-600 rounded-md"
+                                            >
+                                                Delete
+                                            </button>
+                                        </PermissionGuard>
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
 
                         {/* Pagination Engine */}
                         {pagination.totalPages > 1 && (

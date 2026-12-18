@@ -14,6 +14,7 @@ import { useConfirm } from '@/hooks/useConfirm';
 import { usePermission } from '@/hooks/usePermission';
 import { PermissionGuard } from '@/components/PermissionGuard';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Dialog } from '@/components/ui/Dialog';
 import { ProfileSkeleton } from '@/components/skeletons/ProfileSkeleton';
 import { useCurrency } from '@/context/CurrencyContext';
 import { ClientQuotationsDialog } from '@/components/clients/ClientQuotationsDialog';
@@ -819,45 +820,41 @@ export default function ClientDetailPage() {
             />
 
             {/* Reject Document Dialog */}
-            {rejectDialog && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-                    <div className="bg-white rounded-lg shadow-xl w-full max-w-sm overflow-hidden">
-                        <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
-                            <h3 className="font-bold text-slate-800">Reject Document</h3>
-                            <button type="button" onClick={() => setRejectDialog(false)} aria-label="Close reject document dialog" className="text-slate-400 hover:text-slate-600">
-                                <X size={20} aria-hidden="true" />
-                            </button>
-                        </div>
-                        <div className="p-6 space-y-4">
-                            <div>
-                                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1.5">Reason for Rejection</label>
-                                <textarea
-                                    value={rejectReason}
-                                    onChange={(e) => setRejectReason(e.target.value)}
-                                    placeholder="e.g. Unclear image, expired document"
-                                    className="w-full px-3 py-2 border border-slate-200 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-rose-500 focus:border-transparent font-medium min-h-[100px] resize-none"
-                                    autoFocus
-                                />
-                            </div>
-                            <div className="pt-2 flex gap-3">
-                                <button
-                                    onClick={() => setRejectDialog(false)}
-                                    className="flex-1 px-4 py-2 border border-slate-200 text-slate-600 rounded-md text-sm font-bold hover:bg-slate-50 transition-colors"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    onClick={handleRejectDocument}
-                                    disabled={!rejectReason || processingDoc}
-                                    className="flex-1 px-4 py-2 bg-rose-600 text-white rounded-md text-sm font-bold hover:bg-rose-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                                >
-                                    {processingDoc ? 'Rejecting...' : 'Reject Document'}
-                                </button>
-                            </div>
-                        </div>
+            <Dialog
+                isOpen={!!rejectDialog}
+                onClose={() => setRejectDialog(false)}
+                title="Reject Document"
+                maxWidth="sm"
+            >
+                <div className="space-y-4">
+                    <div>
+                        <label htmlFor="reject-reason" className="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1.5">Reason for Rejection</label>
+                        <textarea
+                            id="reject-reason"
+                            value={rejectReason}
+                            onChange={(e) => setRejectReason(e.target.value)}
+                            placeholder="e.g. Unclear image, expired document"
+                            className="w-full px-3 py-2 border border-slate-200 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-rose-500 focus:border-transparent font-medium min-h-[100px] resize-none"
+                            autoFocus
+                        />
+                    </div>
+                    <div className="pt-2 flex gap-3">
+                        <button
+                            onClick={() => setRejectDialog(false)}
+                            className="flex-1 px-4 py-2 border border-slate-200 text-slate-600 rounded-md text-sm font-bold hover:bg-slate-50 transition-colors"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            onClick={handleRejectDocument}
+                            disabled={!rejectReason || processingDoc}
+                            className="flex-1 px-4 py-2 bg-rose-600 text-white rounded-md text-sm font-bold hover:bg-rose-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            {processingDoc ? 'Rejecting...' : 'Reject Document'}
+                        </button>
                     </div>
                 </div>
-            )}
+            </Dialog>
         </div>
     );
 }

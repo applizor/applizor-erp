@@ -161,7 +161,7 @@ export default function AttendancePage() {
                     </h3>
                 </div>
 
-                <div className="ent-table-container">
+                <div className="ent-table-container hidden md:block">
                     <table className="ent-table">
                         <thead>
                             <tr>
@@ -202,6 +202,39 @@ export default function AttendancePage() {
                         </tbody>
                     </table>
                 </div>
+
+                {/* Mobile card layout (< md): same data as the table */}
+                <ul className="md:hidden ent-card divide-y divide-gray-100" aria-label="Personal activity registry">
+                    {myHistory.map((record) => (
+                        <li key={record.id} className="p-4 space-y-2">
+                            <div className="flex items-center justify-between gap-3">
+                                <p className="text-[11px] font-black text-gray-900 uppercase">
+                                    {formatDate(record.date, { month: 'short', day: 'numeric', year: 'numeric' })}
+                                </p>
+                                <span className={`ent-badge shrink-0 ${record.status === 'present' ? 'ent-badge-success' :
+                                    record.status === 'late' ? 'ent-badge-warning' : 'ent-badge-danger'
+                                    }`}>
+                                    {record.status?.toUpperCase()}
+                                </span>
+                            </div>
+                            <div className="flex items-center gap-2 font-bold text-gray-600 text-[10px]">
+                                <span className="px-1.5 py-0.5 bg-gray-50 rounded-md border border-gray-100">
+                                    {record.checkIn ? formatTime(record.checkIn, { hour: '2-digit', minute: '2-digit' }) : '---'}
+                                </span>
+                                <ChevronRight size={10} className="text-gray-400" aria-hidden="true" />
+                                <span className="px-1.5 py-0.5 bg-gray-50 rounded-md border border-gray-100">
+                                    {record.checkOut ? formatTime(record.checkOut, { hour: '2-digit', minute: '2-digit' }) : 'RUNNING'}
+                                </span>
+                            </div>
+                            <p className="text-[9px] font-black text-gray-500 uppercase tracking-widest italic">Duration: system calculated</p>
+                        </li>
+                    ))}
+                    {myHistory.length === 0 && (
+                        <li className="py-12 px-4 text-center text-[10px] font-black text-gray-500 uppercase tracking-widest">
+                            No registry records found for the current period
+                        </li>
+                    )}
+                </ul>
             </div>
         </div>
     );
@@ -230,7 +263,7 @@ export default function AttendancePage() {
             </div>
 
             {/* Global Audit Ledger */}
-            <div className="ent-table-container">
+            <div className="ent-table-container hidden md:block">
                 <table className="ent-table">
                     <thead>
                         <tr>
@@ -279,6 +312,50 @@ export default function AttendancePage() {
                     </tbody>
                 </table>
             </div>
+
+            {/* Mobile card layout (< md): same data as the audit table */}
+            <ul className="md:hidden space-y-2" aria-label="Global audit ledger">
+                {adminLogs.map((log: any) => (
+                    <li key={log.id} className="ent-card p-4 space-y-2">
+                        <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                                <div className="w-7 h-7 rounded-md bg-gray-100 flex items-center justify-center font-black text-[10px] text-gray-600 border border-gray-200 uppercase shrink-0" aria-hidden="true">
+                                    {log.employee?.firstName?.[0]}{log.employee?.lastName?.[0]}
+                                </div>
+                                <div className="min-w-0">
+                                    <p className="text-[11px] font-black text-gray-900 uppercase truncate">{log.employee?.firstName} {log.employee?.lastName}</p>
+                                    <p className="text-[9px] font-bold text-gray-500 uppercase tracking-tight">{log.employee?.department?.name || 'GENERIC'}</p>
+                                </div>
+                            </div>
+                            <span className={`ent-badge shrink-0 ${log.status === 'present' ? 'ent-badge-success' :
+                                log.status === 'late' ? 'ent-badge-warning' : 'ent-badge-danger'
+                                }`}>
+                                {log.status?.toUpperCase()}
+                            </span>
+                        </div>
+                        <dl className="grid grid-cols-3 gap-x-3 gap-y-1 text-[10px]">
+                            <div>
+                                <dt className="text-[9px] font-black uppercase tracking-widest text-gray-500">Date</dt>
+                                <dd className="font-black text-gray-700 uppercase">{formatDate(log.date, { month: 'short', day: 'numeric' })}</dd>
+                            </div>
+                            <div>
+                                <dt className="text-[9px] font-black uppercase tracking-widest text-gray-500">In</dt>
+                                <dd className="font-bold text-gray-700">{log.checkIn ? formatTime(log.checkIn, { hour: '2-digit', minute: '2-digit' }) : '---'}</dd>
+                            </div>
+                            <div>
+                                <dt className="text-[9px] font-black uppercase tracking-widest text-gray-500">Out</dt>
+                                <dd className="font-bold text-gray-700">{log.checkOut ? formatTime(log.checkOut, { hour: '2-digit', minute: '2-digit' }) : '---'}</dd>
+                            </div>
+                        </dl>
+                        <p className="text-[10px] font-bold text-gray-500 italic border-t border-gray-100 pt-2">{log.notes || 'NO NOTES LOGGED'}</p>
+                    </li>
+                ))}
+                {adminLogs.length === 0 && (
+                    <li className="py-16 px-4 text-center text-[10px] font-black text-gray-500 uppercase tracking-[0.25em] ent-card">
+                        No global activity logs detected for the specified criteria
+                    </li>
+                )}
+            </ul>
         </div>
     );
 

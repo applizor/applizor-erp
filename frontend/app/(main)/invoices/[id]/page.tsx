@@ -15,6 +15,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { copyToClipboard } from '@/lib/utils/clipboard';
 import Link from 'next/link';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Dialog } from '@/components/ui/Dialog';
 import { InvoiceActivityLog } from '@/components/invoices/InvoiceActivityLog';
 import { formatDate, formatDateTime } from '@/lib/format';
 
@@ -483,7 +484,7 @@ export default function InvoiceDetailPage({ params }: { params: { id: string } }
                                 {/* Itemized Specification */}
                                 <div className="mb-10">
                                     <h3 className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-4 border-b border-gray-50 pb-2 text-right">Resource Ledger</h3>
-                                    <div className="ent-table-container">
+                                    <div className="ent-table-container hidden md:block">
                                         <table className="ent-table">
                                             <thead>
                                                 <tr>
@@ -519,6 +520,41 @@ export default function InvoiceDetailPage({ params }: { params: { id: string } }
                                             </tfoot>
                                         </table>
                                     </div>
+
+                                    {/* Mobile card layout (< md): same line items and total as the table */}
+                                    <ul className="md:hidden divide-y divide-gray-100" aria-label="Invoice line items">
+                                        {invoice.items.map((item: any) => (
+                                            <li key={item.id} className="py-3 space-y-1.5">
+                                                <div className="flex items-start justify-between gap-3">
+                                                    <p className="font-bold text-gray-900 text-xs min-w-0">{item.description}</p>
+                                                    <p className="font-black text-gray-900 text-xs tabular-nums shrink-0">{formatCurrency(item.amount)}</p>
+                                                </div>
+                                                <p className="text-[9px] font-mono text-gray-500">HSN/SAC: {item.hsnSacCode || '--'}</p>
+                                                <dl className="grid grid-cols-4 gap-x-2 text-[10px]">
+                                                    <div>
+                                                        <dt className="text-[9px] font-black uppercase tracking-widest text-gray-500">Qty</dt>
+                                                        <dd className="font-black text-gray-700 tabular-nums">{Number(item.quantity)}</dd>
+                                                    </div>
+                                                    <div>
+                                                        <dt className="text-[9px] font-black uppercase tracking-widest text-gray-500">UoM</dt>
+                                                        <dd className="font-bold text-gray-600">{item.unit || '--'}</dd>
+                                                    </div>
+                                                    <div>
+                                                        <dt className="text-[9px] font-black uppercase tracking-widest text-gray-500">Rate</dt>
+                                                        <dd className="font-bold text-gray-700 tabular-nums">{formatCurrency(item.rate)}</dd>
+                                                    </div>
+                                                    <div>
+                                                        <dt className="text-[9px] font-black uppercase tracking-widest text-gray-500">Disc</dt>
+                                                        <dd className="font-bold text-rose-600 tabular-nums">{Number(item.discount) > 0 ? `${Number(item.discount)}%` : '--'}</dd>
+                                                    </div>
+                                                </dl>
+                                            </li>
+                                        ))}
+                                        <li className="py-3 flex items-center justify-between gap-3 bg-gray-50/40">
+                                            <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Aggregated valuation total</span>
+                                            <span className="font-black text-lg text-primary-600 tabular-nums">{formatCurrency(invoice.total)}</span>
+                                        </li>
+                                    </ul>
                                 </div>
 
                                 {/* Detailed Financial Summary */}
@@ -751,16 +787,13 @@ export default function InvoiceDetailPage({ params }: { params: { id: string } }
             )}
 
             {/* Financial Settlement Interface */}
-            {showPaymentModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-gray-900/60 backdrop-blur-sm">
-                    <div className="bg-white rounded shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-                        <div className="px-6 py-4 bg-gray-50 border-b border-gray-100 flex justify-between items-center">
-                            <h3 className="text-sm font-black text-gray-900 uppercase tracking-widest">Registry Settlement</h3>
-                            <button onClick={() => setShowPaymentModal(false)} className="text-gray-400 hover:text-gray-600">
-                                <Share2 className="w-4 h-4" />
-                            </button>
-                        </div>
-                        <div className="p-6 space-y-6">
+            <Dialog
+                isOpen={showPaymentModal}
+                onClose={() => setShowPaymentModal(false)}
+                title="Registry Settlement"
+                maxWidth="md"
+            >
+                        <div className="space-y-6">
                             <div className="ent-form-group">
                                 <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-2">Liquidated Valuation</label>
                                 <div className="relative">
@@ -797,10 +830,10 @@ export default function InvoiceDetailPage({ params }: { params: { id: string } }
                                 </div>
                             </div>
                         </div>
-                        <div className="px-6 py-4 bg-gray-50 flex gap-2 justify-end">
+                        <div className="flex gap-2 justify-end pt-4 border-t border-gray-100 mt-6">
                             <button
                                 onClick={() => setShowPaymentModal(false)}
-                                className="px-4 py-2 text-[10px] font-black text-gray-400 uppercase tracking-widest hover:text-gray-600"
+                                className="px-4 py-2 text-[10px] font-black text-gray-500 uppercase tracking-widest hover:text-gray-700"
                             >
                                 Revert
                             </button>
@@ -812,9 +845,7 @@ export default function InvoiceDetailPage({ params }: { params: { id: string } }
                                 {actionLoading ? 'Committing...' : 'Finalize Settlement'}
                             </button>
                         </div>
-                    </div>
-                </div>
-            )}
+            </Dialog>
 
             <ConfirmDialog
                 isOpen={showDeleteConfirm}

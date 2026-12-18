@@ -57,10 +57,20 @@ export function Toast({ id, type, message, onClose }: ToastProps) {
         ),
     };
 
+    const typeLabel = type === 'notification' ? 'notification' : `${type} notification`;
+
     return (
-        <div className={`${styles[type]} border-l-4 p-4 rounded-lg shadow-lg mb-2 animate-slide-in-right max-w-md${isGlass ? ' glass-toast' : ''}`}>
+        // Errors use role="alert" (assertive); everything else is a polite
+        // status. The container also carries aria-live as a fallback for
+        // browsers/screen readers that ignore the per-toast role.
+        <div
+            role={type === 'error' ? 'alert' : 'status'}
+            aria-live={type === 'error' ? 'assertive' : 'polite'}
+            aria-atomic="true"
+            className={`${styles[type]} border-l-4 p-4 rounded-lg shadow-lg mb-2 animate-slide-in-right max-w-md${isGlass ? ' glass-toast' : ''}`}
+        >
             <div className="flex items-start">
-                <div className="flex-shrink-0">
+                <div className="flex-shrink-0" aria-hidden="true">
                     {icons[type]}
                 </div>
                 <div className="ml-3 flex-1">
@@ -68,11 +78,12 @@ export function Toast({ id, type, message, onClose }: ToastProps) {
                 </div>
                 <div className="ml-4 flex-shrink-0">
                     <button
+                        type="button"
                         onClick={() => onClose(id)}
-                        className="inline-flex text-gray-400 hover:text-gray-600 focus:outline-none"
+                        aria-label={`Dismiss ${typeLabel}`}
+                        className="inline-flex text-gray-600 hover:text-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded"
                     >
-                        <span className="sr-only">Close</span>
-                        <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 20 20">
+                        <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
                             <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
                         </svg>
                     </button>

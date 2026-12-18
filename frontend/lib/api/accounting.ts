@@ -27,6 +27,298 @@ export interface JournalLine {
     account?: LedgerAccount;
 }
 
+// ---------------------------------------------------------------------------
+// Credit notes (POST/GET /accounting/credit-notes)
+// ---------------------------------------------------------------------------
+
+export interface CreditNoteTaxRow {
+    name: string;
+    amount: number;
+}
+
+export type CreditNoteStatus = 'draft' | 'applied';
+
+export interface CreditNoteInvoiceSummary {
+    id: string;
+    invoiceNumber: string;
+    total: string;
+    paidAmount: string;
+    status: string;
+}
+
+export interface CreditNoteClientSummary {
+    id: string;
+    name: string;
+    gstin?: string | null;
+}
+
+export interface CreditNoteJournalRef {
+    id: string;
+    reference: string;
+    status: string;
+    date: string;
+}
+
+export interface CreditNote {
+    id: string;
+    companyId: string;
+    clientId: string;
+    invoiceId: string | null;
+    creditNoteNumber: string;
+    creditNoteDate: string;
+    reason: string;
+    status: CreditNoteStatus;
+    amount: string;
+    taxAmount: string;
+    totalAmount: string;
+    appliedAmount: string;
+    currency: string;
+    taxBreakup: CreditNoteTaxRow[] | null;
+    notes: string | null;
+    journalEntryId: string | null;
+    appliedAt: string | null;
+    createdById: string;
+    createdAt: string;
+    updatedAt: string;
+    invoice: CreditNoteInvoiceSummary | null;
+    client: CreditNoteClientSummary | null;
+    journalEntry: CreditNoteJournalRef | null;
+}
+
+export interface CreditNoteInput {
+    invoiceId?: string;
+    clientId?: string;
+    creditNoteDate: string;
+    reason: string;
+    amount: number;
+    taxAmount: number;
+    taxBreakup?: CreditNoteTaxRow[];
+    currency?: string;
+    notes?: string;
+}
+
+export interface CreditNoteListParams {
+    status?: CreditNoteStatus | '';
+    invoiceId?: string;
+    clientId?: string;
+    from?: string;
+    to?: string;
+    limit?: number;
+}
+
+// ---------------------------------------------------------------------------
+// Reconciliation (/accounting/reconciliation*)
+// ---------------------------------------------------------------------------
+
+export interface ReconciliationJournalRef {
+    id: string;
+    date: string;
+    description: string | null;
+    reference: string | null;
+}
+
+export interface ReconciliationLine {
+    id: string;
+    journalEntryId: string;
+    accountId: string;
+    debit: string;
+    credit: string;
+    description: string | null;
+    reconciledAt: string | null;
+    journalEntry: ReconciliationJournalRef;
+}
+
+export interface ReconciliationSnapshot {
+    account: { id: string; code: string; name: string };
+    asOn: string;
+    balance: number;
+    totalEntries: number;
+    unreconciledCount: number;
+    entries: ReconciliationLine[];
+    unreconciledEntries: ReconciliationLine[];
+}
+
+export interface ReconciliationMarkResult {
+    message: string;
+    reconciled: number;
+    ignored: number;
+}
+
+export interface ReconciliationUnmarkResult {
+    message: string;
+    unreconciled: number;
+    blocked: number;
+    ignored: number;
+}
+
+export interface BankStatementMatchedJournalLine {
+    id: string;
+    debit: number;
+    credit: number;
+    journalEntry: ReconciliationJournalRef;
+}
+
+export interface BankStatementLine {
+    id: string;
+    statementId: string;
+    date: string;
+    description: string | null;
+    reference: string | null;
+    debit: string;
+    credit: string;
+    matchedLineId: string | null;
+    matchedAt: string | null;
+    matchedLine?: BankStatementMatchedJournalLine | null;
+}
+
+export interface BankStatementSummary {
+    id: string;
+    accountId: string;
+    fileName: string;
+    statementFrom: string;
+    statementTo: string;
+    openingBalance: string;
+    closingBalance: string;
+    createdAt: string;
+    lineCount: number;
+    matchedCount: number;
+    account: { id: string; code: string; name: string };
+}
+
+export interface BankStatementDetail {
+    id: string;
+    companyId: string;
+    accountId: string;
+    fileName: string;
+    statementFrom: string;
+    statementTo: string;
+    openingBalance: string;
+    closingBalance: string;
+    createdAt: string;
+    account: { id: string; code: string; name: string };
+    lines: BankStatementLine[];
+}
+
+export interface BankStatementImportLine {
+    date: string;
+    description: string;
+    reference?: string;
+    debit?: number;
+    credit?: number;
+    amount?: number;
+}
+
+export interface BankStatementImportInput {
+    accountId: string;
+    fileName?: string;
+    openingBalance?: number;
+    closingBalance?: number;
+    csv?: string;
+    lines?: BankStatementImportLine[];
+}
+
+export interface StatementLineMatchResult {
+    id: string;
+    matchedLineId: string;
+    matchedAt: string;
+    difference: number;
+    journalLine: BankStatementMatchedJournalLine;
+}
+
+// ---------------------------------------------------------------------------
+// GSTR-1 export (/accounting/reports/gstr-1)
+// ---------------------------------------------------------------------------
+
+export interface Gstr1Tax {
+    name: string;
+    rate: number;
+    amount: number;
+}
+
+export interface Gstr1B2bRow {
+    invoiceNumber: string;
+    invoiceDate: string;
+    clientName: string;
+    clientGstin: string | null;
+    placeOfSupply: string | null;
+    invoiceValue: number;
+    taxableValue: number;
+    cgst: number;
+    sgst: number;
+    igst: number;
+    totalTax: number;
+    taxes: Gstr1Tax[];
+}
+
+export interface Gstr1B2csRow {
+    type: string;
+    taxRate: number;
+    taxableValue: number;
+    cgst: number;
+    sgst: number;
+    igst: number;
+    totalTax: number;
+}
+
+export interface Gstr1CdnrRow {
+    creditNoteNumber: string;
+    creditNoteDate: string;
+    clientName: string;
+    clientGstin: string | null;
+    reason: string;
+    taxableValue: number;
+    cgst: number;
+    sgst: number;
+    igst: number;
+    totalTax: number;
+    totalAmount: number;
+}
+
+export interface Gstr1CdnurRow {
+    creditNoteNumber: string;
+    creditNoteDate: string;
+    clientName: string;
+    reason: string;
+    taxableValue: number;
+    cgst: number;
+    sgst: number;
+    igst: number;
+    totalTax: number;
+    totalAmount: number;
+}
+
+export interface Gstr1Summary {
+    invoiceCount: number;
+    b2bCount: number;
+    b2csCount: number;
+    creditNoteCount: number;
+    invoiceValue: number;
+    taxableValue: number;
+    cgst: number;
+    sgst: number;
+    igst: number;
+    totalTax: number;
+    creditNoteValue: number;
+    creditNoteTaxableValue: number;
+    creditNoteCgst: number;
+    creditNoteSgst: number;
+    creditNoteIgst: number;
+}
+
+export interface Gstr1Data {
+    gstin: string;
+    companyName: string;
+    period: string;
+    periodStart: string;
+    periodEnd: string;
+    generatedAt: string;
+    summary: Gstr1Summary;
+    b2b: Gstr1B2bRow[];
+    b2cs: Gstr1B2csRow[];
+    cdnr: Gstr1CdnrRow[];
+    cdnur: Gstr1CdnurRow[];
+}
+
 const downloadBlob = (blob: Blob, filename: string) => {
     const url = window.URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -108,6 +400,78 @@ export const accountingApi = {
 
     getAgingReport: (type: 'ar' | 'ap' = 'ar') =>
         api.get('/accounting/reports/aging', { params: { type } }).then(res => res.data),
+
+    // ---- Credit notes ----
+    getCreditNotes: (params?: CreditNoteListParams) =>
+        api.get<CreditNote[]>('/accounting/credit-notes', { params }).then(res => res.data),
+
+    getCreditNote: (id: string) =>
+        api.get<CreditNote>(`/accounting/credit-notes/${id}`).then(res => res.data),
+
+    createCreditNote: (data: CreditNoteInput) =>
+        api.post<CreditNote>('/accounting/credit-notes', data).then(res => res.data),
+
+    updateCreditNote: (id: string, data: Partial<CreditNoteInput>) =>
+        api.put<CreditNote>(`/accounting/credit-notes/${id}`, data).then(res => res.data),
+
+    deleteCreditNote: (id: string) =>
+        api.delete(`/accounting/credit-notes/${id}`).then(res => res.data),
+
+    applyCreditNote: (id: string) =>
+        api.post<CreditNote>(`/accounting/credit-notes/${id}/apply`).then(res => res.data),
+
+    // ---- Reconciliation ----
+    getReconciliationSnapshot: (accountId: string, asOn?: string) =>
+        api.get<ReconciliationSnapshot>('/accounting/reconciliation', {
+            params: { accountId, asOn }
+        }).then(res => res.data),
+
+    markReconciled: (lineIds: string[]) =>
+        api.post<ReconciliationMarkResult>('/accounting/reconciliation/mark', { lineIds }).then(res => res.data),
+
+    unmarkReconciled: (lineIds: string[]) =>
+        api.post<ReconciliationUnmarkResult>('/accounting/reconciliation/unmark', { lineIds }).then(res => res.data),
+
+    getBankStatements: (accountId?: string) =>
+        api.get<BankStatementSummary[]>('/accounting/reconciliation/statements', {
+            params: accountId ? { accountId } : undefined
+        }).then(res => res.data),
+
+    getBankStatement: (id: string) =>
+        api.get<BankStatementDetail>(`/accounting/reconciliation/statements/${id}`).then(res => res.data),
+
+    importBankStatement: (data: BankStatementImportInput) =>
+        api.post<BankStatementDetail>('/accounting/reconciliation/statements', data).then(res => res.data),
+
+    deleteBankStatement: (id: string) =>
+        api.delete(`/accounting/reconciliation/statements/${id}`).then(res => res.data),
+
+    matchStatementLine: (lineId: string, journalLineId: string) =>
+        api.post<StatementLineMatchResult>(
+            `/accounting/reconciliation/statements/lines/${lineId}/match`,
+            { journalLineId }
+        ).then(res => res.data),
+
+    unmatchStatementLine: (lineId: string) =>
+        api.post<BankStatementLine>(`/accounting/reconciliation/statements/lines/${lineId}/unmatch`).then(res => res.data),
+
+    // ---- GSTR-1 export ----
+    getGstr1: (startDate: string, endDate: string) =>
+        api.get<Gstr1Data>('/accounting/reports/gstr-1', {
+            params: { startDate, endDate, format: 'json' }
+        }).then(res => res.data),
+
+    downloadGstr1Csv: async (startDate: string, endDate: string) => {
+        const response = await api.get('/accounting/reports/gstr-1', {
+            params: { startDate, endDate, format: 'csv' },
+            responseType: 'blob'
+        });
+        const disposition: string = response.headers?.['content-disposition'] || '';
+        const match = disposition.match(/filename="?([^";]+)"?/i);
+        const fallbackPeriod = `${endDate.slice(5, 7)}${endDate.slice(0, 4)}`;
+        const filename = match?.[1] || `GSTR1_${fallbackPeriod}.csv`;
+        downloadBlob(response.data as Blob, filename);
+    },
 
     getJournalEntries: () => api.get('/accounting/journal').then(res => res.data),
 

@@ -371,7 +371,7 @@ export default function TimesheetApprovals() {
 
                 {/* Table */}
                 <div className="bg-white rounded-md border border-slate-200 shadow-sm overflow-hidden">
-                    <div className="ent-table-container">
+                    <div className="ent-table-container hidden md:block">
                         <table className="ent-table w-full text-left text-xs">
                             <thead className="bg-slate-50 border-b border-slate-200 text-[9px] font-black uppercase tracking-widest text-slate-500">
                                 <tr>
@@ -529,6 +529,138 @@ export default function TimesheetApprovals() {
                             </tbody>
                         </table>
                     </div>
+
+                    {/* Mobile card layout (< md): same data and actions as the table */}
+                    <ul className="md:hidden divide-y divide-slate-100" aria-label="Timesheets">
+                        {!loading && timesheets.length > 0 && (
+                            <li className="flex items-center justify-between gap-3 px-4 py-2.5 bg-slate-50">
+                                <label className="flex items-center gap-2 text-[9px] font-black uppercase tracking-widest text-slate-600">
+                                    <input
+                                        type="checkbox"
+                                        className="rounded border-slate-300"
+                                        onChange={toggleSelectAll}
+                                        checked={
+                                            submittedOnPage.length > 0 &&
+                                            selectedIds.length === submittedOnPage.length
+                                        }
+                                        disabled={submittedOnPage.length === 0}
+                                    />
+                                    Select all submitted
+                                </label>
+                                <span className="text-[9px] font-bold text-slate-500">{submittedOnPage.length} submitted</span>
+                            </li>
+                        )}
+                        {loading ? (
+                            <li className="px-5 py-16 text-center">
+                                <div className="flex flex-col items-center gap-2">
+                                    <LoadingSpinner />
+                                    <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500">
+                                        Loading timesheets...
+                                    </span>
+                                </div>
+                            </li>
+                        ) : timesheets.length === 0 ? (
+                            <li className="px-5 py-16 text-center">
+                                <div className="flex flex-col items-center gap-3 max-w-sm mx-auto">
+                                    <div className="p-3 rounded-full bg-slate-50 border border-slate-100">
+                                        <Clock size={32} className="opacity-30 text-slate-500" aria-hidden="true" />
+                                    </div>
+                                    <p className="text-[11px] font-black uppercase tracking-widest text-slate-600">
+                                        {filterStatus === 'submitted'
+                                            ? 'No timesheets pending approval'
+                                            : 'No timesheets match your filters'}
+                                    </p>
+                                    <p className="text-xs text-slate-500">
+                                        {filterStatus === 'submitted'
+                                            ? 'When team members submit drafts, they will appear here for review.'
+                                            : 'Try adjusting employee, project, date range, or status.'}
+                                    </p>
+                                    {hasActiveFilters && (
+                                        <button
+                                            type="button"
+                                            onClick={clearFilters}
+                                            className="text-[10px] font-black uppercase tracking-widest text-primary-700 hover:underline mt-1"
+                                        >
+                                            Reset to pending
+                                        </button>
+                                    )}
+                                </div>
+                            </li>
+                        ) : (
+                            timesheets.map((t) => (
+                                <li key={t.id} className="p-4 space-y-2">
+                                    <div className="flex items-start justify-between gap-3">
+                                        <label className="flex items-center gap-2.5 min-w-0">
+                                            <input
+                                                type="checkbox"
+                                                className="rounded border-slate-300 shrink-0"
+                                                checked={selectedIds.includes(t.id)}
+                                                onChange={() => toggleSelect(t.id)}
+                                                disabled={t.status !== 'submitted'}
+                                                aria-label={`Select timesheet for ${t.employee?.firstName || ''} ${t.employee?.lastName || ''}`}
+                                            />
+                                            <div className="w-7 h-7 rounded-md bg-primary-900 flex items-center justify-center text-[10px] font-black text-white shadow-sm shrink-0" aria-hidden="true">
+                                                {t.employee?.firstName?.[0] || '?'}
+                                            </div>
+                                            <div className="min-w-0">
+                                                <p className="font-bold text-slate-900 truncate text-[11px]">
+                                                    {t.employee?.firstName} {t.employee?.lastName}
+                                                </p>
+                                                {t.employee?.email && (
+                                                    <p className="text-[9px] text-slate-500 truncate">{t.employee.email}</p>
+                                                )}
+                                            </div>
+                                        </label>
+                                        <div className="shrink-0 text-right">
+                                            {statusBadge(t.status)}
+                                        </div>
+                                    </div>
+
+                                    <div className="min-w-0">
+                                        <p className="font-bold text-slate-800 truncate text-[11px]">{t.project?.name || '—'}</p>
+                                        <p className="text-[10px] text-slate-500 truncate">{t.task?.title || (t.taskId ? '(Task unavailable)' : 'General work')}</p>
+                                    </div>
+
+                                    <dl className="grid grid-cols-2 gap-2">
+                                        <div>
+                                            <dt className="text-[9px] font-black uppercase tracking-widest text-slate-500">Date</dt>
+                                            <dd className="font-bold text-slate-900 text-[10px]">{format(new Date(t.date), 'MMM d, yyyy')}</dd>
+                                            {(t.startTime || t.endTime) && (
+                                                <dd className="text-[9px] text-slate-500 flex items-center gap-1 mt-0.5">
+                                                    <Clock size={10} aria-hidden="true" />
+                                                    {t.startTime ? format(new Date(t.startTime), 'h:mm a') : '…'}
+                                                    {' – '}
+                                                    {t.endTime ? format(new Date(t.endTime), 'h:mm a') : '…'}
+                                                </dd>
+                                            )}
+                                        </div>
+                                        <div>
+                                            <dt className="text-[9px] font-black uppercase tracking-widest text-slate-500">Hours</dt>
+                                            <dd className="font-mono font-black text-slate-900 text-[11px]">{Number(t.hours).toFixed(2)}h</dd>
+                                        </div>
+                                    </dl>
+
+                                    {t.description && (
+                                        <p className="text-[10px] text-slate-500 line-clamp-2">{t.description}</p>
+                                    )}
+                                    {t.status === 'rejected' && t.rejectionReason && (
+                                        <p className="text-[9px] text-rose-600 font-medium italic line-clamp-2">{t.rejectionReason}</p>
+                                    )}
+
+                                    <div className="flex justify-end pt-1">
+                                        <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            onClick={() => setDetailEntry(t)}
+                                            className="h-8 px-3 text-slate-600 hover:text-primary-700"
+                                        >
+                                            <Eye size={14} className="mr-1.5" aria-hidden="true" /> View details
+                                        </Button>
+                                    </div>
+                                </li>
+                            ))
+                        )}
+                    </ul>
                 </div>
 
                 <ConfirmDialog

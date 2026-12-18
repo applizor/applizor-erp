@@ -94,7 +94,7 @@ export const Dialog: React.FC<DialogProps> = ({
                         <button
                             type="button"
                             onClick={onClose}
-                            className="text-gray-400 hover:text-gray-600 hover:bg-gray-100 p-2 rounded-full transition-colors"
+                            className="text-gray-600 hover:text-gray-800 hover:bg-gray-100 p-2 rounded-full transition-colors"
                             aria-label="Close dialog"
                         >
                             <X size={20} aria-hidden="true" />

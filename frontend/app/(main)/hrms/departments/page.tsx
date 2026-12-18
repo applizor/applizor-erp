@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, Edit, Trash2, X, Building2, Activity, Info, ChevronRight, Search, LayoutGrid } from 'lucide-react';
+import { Plus, Edit, Trash2, Building2, Info, ChevronRight, Search, LayoutGrid } from 'lucide-react';
 import { departmentsApi, Department } from '@/lib/api/hrms';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Dialog } from '@/components/ui/Dialog';
 import PageHeader from '@/components/ui/PageHeader';
 
 export default function DepartmentsPage() {
@@ -175,86 +176,71 @@ export default function DepartmentsPage() {
             </div>
 
             {/* Division Configuration Portal */}
-            {showModal && (
-                <div className="fixed inset-0 bg-gray-900/60 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-md shadow-2xl max-w-md w-full border border-gray-200 animate-in fade-in zoom-in duration-200">
-                        <div className="p-6">
-                            <div className="flex justify-between items-center mb-6">
-                                <div className="flex items-center gap-3">
-                                    <div className="w-8 h-8 rounded bg-primary-900 flex items-center justify-center text-white">
-                                        <Activity size={16} />
-                                    </div>
-                                    <h3 className="text-sm font-black text-gray-900 uppercase tracking-[0.1em]">
-                                        {isEditing ? 'Modify Division Node' : 'Initialize Division Node'}
-                                    </h3>
-                                </div>
-                                <button onClick={() => setShowModal(false)} className="text-gray-400 hover:text-gray-600">
-                                    <X size={18} />
-                                </button>
-                            </div>
-
-                            <form onSubmit={handleSubmit} className="space-y-5">
-                                <div className="ent-form-group">
-                                    <label className="text-[9px] font-black text-gray-500 mb-1 uppercase tracking-widest flex items-center gap-1.5">
-                                        Division Nomenclature <span className="text-rose-500">*</span>
-                                    </label>
-                                    <input
-                                        type="text"
-                                        required
-                                        placeholder="STRATEGIC OPERATIONS"
-                                        value={currentDept.name}
-                                        onChange={(e) => setCurrentDept({ ...currentDept, name: e.target.value.toUpperCase() })}
-                                        className="ent-input w-full p-2.5 text-[11px] font-black tracking-widest"
-                                    />
-                                </div>
-
-                                <div className="ent-form-group">
-                                    <label className="text-[9px] font-black text-gray-500 mb-1 uppercase tracking-widest flex items-center gap-1.5">
-                                        Operational Brief
-                                    </label>
-                                    <textarea
-                                        value={currentDept.description || ''}
-                                        onChange={(e) => setCurrentDept({ ...currentDept, description: e.target.value })}
-                                        rows={3}
-                                        placeholder="Detailed functional parameters..."
-                                        className="ent-input w-full p-2.5 text-[11px] font-bold resize-none"
-                                    />
-                                </div>
-
-                                <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-md border border-gray-100">
-                                    <input
-                                        id="isActive"
-                                        type="checkbox"
-                                        checked={currentDept.isActive}
-                                        onChange={(e) => setCurrentDept({ ...currentDept, isActive: e.target.checked })}
-                                        className="h-4 w-4 text-primary-600 border-gray-300 rounded-md focus:ring-primary-500"
-                                    />
-                                    <label htmlFor="isActive" className="text-[9px] font-black text-gray-700 uppercase tracking-widest cursor-pointer">
-                                        Current Operational Status (ACTIVE)
-                                    </label>
-                                </div>
-
-                                <div className="flex justify-end gap-3 mt-8 pt-6 border-t border-gray-100">
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowModal(false)}
-                                        className="text-[10px] font-black text-gray-400 hover:text-gray-600 uppercase tracking-widest"
-                                    >
-                                        Abort
-                                    </button>
-                                    <button
-                                        type="submit"
-                                        disabled={saving}
-                                        className="px-6 py-2 bg-primary-600 text-white rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-primary-700 transition-all flex items-center gap-2"
-                                    >
-                                        {saving ? 'SYNCHRONIZING...' : (isEditing ? 'Commit Changes' : 'Execute Creation')}
-                                    </button>
-                                </div>
-                            </form>
-                        </div>
+            <Dialog
+                isOpen={showModal}
+                onClose={() => setShowModal(false)}
+                title={isEditing ? 'Modify Division Node' : 'Initialize Division Node'}
+                maxWidth="md"
+            >
+                <form onSubmit={handleSubmit} className="space-y-5">
+                    <div className="ent-form-group">
+                        <label className="text-[9px] font-black text-gray-500 mb-1 uppercase tracking-widest flex items-center gap-1.5">
+                            Division Nomenclature <span className="text-rose-500">*</span>
+                        </label>
+                        <input
+                            type="text"
+                            required
+                            placeholder="STRATEGIC OPERATIONS"
+                            value={currentDept.name}
+                            onChange={(e) => setCurrentDept({ ...currentDept, name: e.target.value.toUpperCase() })}
+                            className="ent-input w-full p-2.5 text-[11px] font-black tracking-widest"
+                        />
                     </div>
-                </div>
-            )}
+
+                    <div className="ent-form-group">
+                        <label className="text-[9px] font-black text-gray-500 mb-1 uppercase tracking-widest flex items-center gap-1.5">
+                            Operational Brief
+                        </label>
+                        <textarea
+                            value={currentDept.description || ''}
+                            onChange={(e) => setCurrentDept({ ...currentDept, description: e.target.value })}
+                            rows={3}
+                            placeholder="Detailed functional parameters..."
+                            className="ent-input w-full p-2.5 text-[11px] font-bold resize-none"
+                        />
+                    </div>
+
+                    <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-md border border-gray-100">
+                        <input
+                            id="isActive"
+                            type="checkbox"
+                            checked={currentDept.isActive}
+                            onChange={(e) => setCurrentDept({ ...currentDept, isActive: e.target.checked })}
+                            className="h-4 w-4 text-primary-600 border-gray-300 rounded-md focus:ring-primary-500"
+                        />
+                        <label htmlFor="isActive" className="text-[9px] font-black text-gray-700 uppercase tracking-widest cursor-pointer">
+                            Current Operational Status (ACTIVE)
+                        </label>
+                    </div>
+
+                    <div className="flex justify-end gap-3 mt-8 pt-6 border-t border-gray-100">
+                        <button
+                            type="button"
+                            onClick={() => setShowModal(false)}
+                            className="text-[10px] font-black text-gray-500 hover:text-gray-700 uppercase tracking-widest"
+                        >
+                            Abort
+                        </button>
+                        <button
+                            type="submit"
+                            disabled={saving}
+                            className="px-6 py-2 bg-primary-600 text-white rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-primary-700 transition-all flex items-center gap-2"
+                        >
+                            {saving ? 'SYNCHRONIZING...' : (isEditing ? 'Commit Changes' : 'Execute Creation')}
+                        </button>
+                    </div>
+                </form>
+            </Dialog>
 
             <ConfirmDialog
                 isOpen={!!showDeleteConfirm}

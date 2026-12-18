@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { leavesApi, LeaveType } from '@/lib/api/attendance';
-import { Plus, Clock, CheckCircle, XCircle, AlertCircle, AlertTriangle, FileText, Calendar, Info, Trash2 } from 'lucide-react';
+import { Plus, Clock, CheckCircle, AlertCircle, AlertTriangle, FileText, Calendar, Info, Trash2 } from 'lucide-react';
 import { LeaveBalanceCards } from '@/components/hrms/attendance/LeaveBalanceCards';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { PermissionGuard } from '@/components/PermissionGuard';
@@ -312,20 +313,13 @@ export default function MyLeavesPage() {
                 </div>
             </div>
 
-            {isModalOpen && (
-                <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-md shadow-2xl max-w-xl w-full border border-gray-200 overflow-hidden flex flex-col max-h-[90vh]">
-                        <div className="flex justify-between items-center p-4 bg-gray-50 border-b border-gray-200">
-                            <div>
-                                <h3 className="text-base font-bold text-gray-900">New Leave Application</h3>
-                                <p className="text-[10px] text-gray-500 uppercase tracking-widest font-semibold">Absence Protocol</p>
-                            </div>
-                            <button onClick={() => setIsModalOpen(false)} className="text-gray-400 hover:text-gray-600 p-1 hover:bg-gray-100 rounded-md transition-colors">
-                                <XCircle size={20} />
-                            </button>
-                        </div>
-
-                        <form onSubmit={handleSubmit} className="p-5 overflow-y-auto space-y-4">
+            <Dialog
+                isOpen={isModalOpen}
+                onClose={() => setIsModalOpen(false)}
+                title="New Leave Application"
+                maxWidth="xl"
+            >
+                        <form onSubmit={handleSubmit} className="space-y-4">
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="ent-form-group">
                                     <label className="text-xs font-bold text-gray-700 uppercase mb-1.5 block">Leave Type *</label>
@@ -459,9 +453,7 @@ export default function MyLeavesPage() {
                                 </Button>
                             </div>
                         </form>
-                    </div>
-                </div>
-            )}
+            </Dialog>
         </div>
     );
 }

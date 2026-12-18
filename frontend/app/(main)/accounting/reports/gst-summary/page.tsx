@@ -308,7 +308,7 @@ export default function GstSummaryPage() {
                         {data.transactions ? data.transactions.length : 0} Transactions
                     </span>
                 </div>
-                <div className="ent-table-container">
+                <div className="ent-table-container hidden md:block">
                     <table className="ent-table w-full">
                         <thead>
                             <tr>
@@ -392,6 +392,66 @@ export default function GstSummaryPage() {
                         </tfoot>
                     </table>
                 </div>
+
+                {/* Mobile card layout (< md): same data and totals as the table */}
+                <ul className="md:hidden divide-y divide-gray-100" aria-label="GST transactions">
+                    {(!data.transactions || data.transactions.length === 0) ? (
+                        <li className="px-6 py-12 text-center text-xs text-gray-500 italic">
+                            No sales transactions found for this period
+                        </li>
+                    ) : (
+                        <>
+                            {data.transactions.map((tx, i) => (
+                                <li key={i} className="p-4 space-y-2">
+                                    <div className="flex items-center justify-between gap-3">
+                                        <div className="min-w-0">
+                                            <p className="text-primary-700 font-bold text-[11px] truncate">{tx.invoiceNumber}</p>
+                                            <p className="text-[9px] font-medium text-gray-500">{format(new Date(tx.date), 'dd MMM yyyy')}</p>
+                                        </div>
+                                        <p className="text-sm font-mono font-black text-gray-900 tabular-nums shrink-0">{formatCurrency(tx.totalAmount)}</p>
+                                    </div>
+                                    <div className="min-w-0">
+                                        <p className="font-bold text-gray-900 text-[11px] truncate">{tx.clientName}</p>
+                                        <p className="text-[9px] text-gray-500 font-mono truncate">GSTIN: {tx.clientGstin}</p>
+                                    </div>
+                                    <dl className="grid grid-cols-3 gap-x-3 gap-y-1.5 font-mono text-[10px]">
+                                        <div className="col-span-3 flex justify-between border-b border-gray-100 pb-1">
+                                            <dt className="font-sans text-[9px] font-black uppercase tracking-widest text-gray-500">Taxable value</dt>
+                                            <dd className="font-medium text-gray-700 tabular-nums">{formatCurrency(tx.taxableValue)}</dd>
+                                        </div>
+                                        <div>
+                                            <dt className="font-sans text-[9px] font-black uppercase tracking-widest text-gray-500">CGST</dt>
+                                            <dd className="text-gray-600 tabular-nums">{tx.cgst > 0 ? formatCurrency(tx.cgst) : '-'}</dd>
+                                        </div>
+                                        <div>
+                                            <dt className="font-sans text-[9px] font-black uppercase tracking-widest text-gray-500">SGST</dt>
+                                            <dd className="text-gray-600 tabular-nums">{tx.sgst > 0 ? formatCurrency(tx.sgst) : '-'}</dd>
+                                        </div>
+                                        <div>
+                                            <dt className="font-sans text-[9px] font-black uppercase tracking-widest text-gray-500">IGST</dt>
+                                            <dd className="text-gray-600 tabular-nums">{tx.igst > 0 ? formatCurrency(tx.igst) : '-'}</dd>
+                                        </div>
+                                        <div className="col-span-3 flex justify-between pt-1">
+                                            <dt className="font-sans text-[9px] font-black uppercase tracking-widest text-gray-500">Total tax</dt>
+                                            <dd className="font-bold text-rose-600 tabular-nums">{formatCurrency(tx.totalTax)}</dd>
+                                        </div>
+                                    </dl>
+                                </li>
+                            ))}
+                            <li className="p-4 bg-gray-50 space-y-1.5">
+                                <p className="text-[9px] font-black uppercase tracking-widest text-gray-500">Totals</p>
+                                <dl className="grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[10px]">
+                                    <div className="flex justify-between col-span-2"><dt className="font-sans text-gray-500">Taxable</dt><dd className="tabular-nums">{formatCurrency(data.transactions.reduce((sum, t) => sum + t.taxableValue, 0))}</dd></div>
+                                    <div className="flex justify-between"><dt className="font-sans text-gray-500">CGST</dt><dd className="tabular-nums">{formatCurrency(data.transactions.reduce((sum, t) => sum + t.cgst, 0))}</dd></div>
+                                    <div className="flex justify-between"><dt className="font-sans text-gray-500">SGST</dt><dd className="tabular-nums">{formatCurrency(data.transactions.reduce((sum, t) => sum + t.sgst, 0))}</dd></div>
+                                    <div className="flex justify-between"><dt className="font-sans text-gray-500">IGST</dt><dd className="tabular-nums">{formatCurrency(data.transactions.reduce((sum, t) => sum + t.igst, 0))}</dd></div>
+                                    <div className="flex justify-between"><dt className="font-sans text-gray-500">Tax</dt><dd className="tabular-nums text-rose-600">{formatCurrency(data.transactions.reduce((sum, t) => sum + t.totalTax, 0))}</dd></div>
+                                    <div className="flex justify-between col-span-2 pt-1 border-t border-gray-200"><dt className="font-sans font-black text-gray-700">Total</dt><dd className="font-black tabular-nums">{formatCurrency(data.transactions.reduce((sum, t) => sum + t.totalAmount, 0))}</dd></div>
+                                </dl>
+                            </li>
+                        </>
+                    )}
+                </ul>
             </div>
 
             <div className="mt-8 p-6 bg-slate-900 rounded-md shadow-2xl relative overflow-hidden">

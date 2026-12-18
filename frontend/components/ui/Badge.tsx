@@ -14,8 +14,8 @@ export const Badge = ({ className = '', variant = 'default', ...props }: BadgePr
     const variants = {
         default: 'border-transparent bg-primary-600 text-white hover:bg-primary-700',
         secondary: 'border-transparent bg-slate-100 text-slate-900 hover:bg-slate-200',
-        destructive: 'border-transparent bg-red-500 text-white hover:bg-red-600',
-        success: 'border-transparent bg-green-500 text-white hover:bg-green-600',
+        destructive: 'border-transparent bg-red-600 text-white hover:bg-red-700',
+        success: 'border-transparent bg-green-700 text-white hover:bg-green-800',
         outline: 'text-slate-900 border-slate-200 bg-transparent'
     };
 

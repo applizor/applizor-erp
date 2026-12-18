@@ -6,12 +6,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 
-import { Plus, X, ExternalLink, CreditCard, DollarSign, Clock, CheckCircle, AlertCircle } from 'lucide-react';
+import { Plus, ExternalLink, CreditCard, DollarSign, Clock, CheckCircle, AlertCircle } from 'lucide-react';
 import { auth } from '@/lib/auth';
 import { paymentsApi, Payment } from '@/lib/api/payments';
 import { useCurrency } from '@/context/CurrencyContext';
 import { invoicesApi } from '@/lib/api/invoices';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { Dialog } from '@/components/ui/Dialog';
 import { formatDate } from '@/lib/format';
 
 export default function PaymentsPage() {
@@ -173,19 +174,12 @@ export default function PaymentsPage() {
       </div>
 
       {/* Modal - Redesigned for High Density */}
-      {showModal && (
-        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm overflow-y-auto h-full w-full z-50 flex items-center justify-center p-4">
-          <div className="relative bg-white rounded-md shadow-2xl max-w-md w-full animate-in fade-in zoom-in duration-300">
-            <div className="p-8">
-              <div className="flex justify-between items-center mb-6">
-                <h3 className="text-xl font-black text-slate-900 tracking-tight">
-                  Issue Payment Protocol
-                </h3>
-                <button onClick={() => setShowModal(false)} className="text-slate-400 hover:text-slate-600 transition-colors">
-                  <X size={20} />
-                </button>
-              </div>
-
+      <Dialog
+        isOpen={showModal}
+        onClose={() => setShowModal(false)}
+        title="Issue Payment Protocol"
+        maxWidth="md"
+      >
               <form onSubmit={handleCreatePaymentLink} className="space-y-5">
                 <div className="ent-form-group">
                   <label className="ent-label">Protocol Target (Invoice) *</label>
@@ -231,10 +225,7 @@ export default function PaymentsPage() {
                   </button>
                 </div>
               </form>
-            </div>
-          </div>
-        </div>
-      )}
+      </Dialog>
     </div>
   );
 }

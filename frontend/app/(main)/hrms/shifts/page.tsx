@@ -9,7 +9,8 @@ import { usePermission } from '@/hooks/usePermission';
 import { useConfirm } from '@/context/ConfirmationContext';
 import { PermissionGuard } from '@/components/PermissionGuard';
 import AccessDenied from '@/components/AccessDenied';
-import { Plus, Trash2, Clock, Calendar, Users, Settings2, Activity, X, Edit2 } from 'lucide-react';
+import { Plus, Trash2, Clock, Calendar, Users, Settings2, Activity, Edit2 } from 'lucide-react';
+import { Dialog } from '@/components/ui/Dialog';
 
 
 export default function ShiftsPage() {
@@ -233,19 +234,13 @@ export default function ShiftsPage() {
                 )}
             </div>
 
-            {showModal && (
-                <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-md shadow-2xl max-w-md w-full border border-gray-200 overflow-hidden">
-                        <div className="flex justify-between items-center p-4 bg-gray-50 border-b border-gray-200">
-                            <div>
-                                <h3 className="text-base font-bold text-gray-900">{isEditing ? 'Modify Shift' : 'New Shift Protocol'}</h3>
-                                <p className="text-[10px] text-gray-500 uppercase tracking-widest font-semibold">Operational Configuration</p>
-                            </div>
-                            <button onClick={() => setShowModal(false)} className="text-gray-400 hover:text-gray-600 p-1 hover:bg-gray-100 rounded-full transition-colors">
-                                <X className="w-5 h-5" />
-                            </button>
-                        </div>
-                        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+            <Dialog
+                isOpen={showModal}
+                onClose={() => setShowModal(false)}
+                title={isEditing ? 'Modify Shift' : 'New Shift Protocol'}
+                maxWidth="md"
+            >
+                <form onSubmit={handleSubmit} className="space-y-4">
                             <div className="ent-form-group">
                                 <label className="text-xs font-bold text-gray-700 uppercase mb-1.5 block">Shift Label</label>
                                 <input
@@ -354,10 +349,8 @@ export default function ShiftsPage() {
                                     {isEditing ? 'Update Shift' : 'Create Protocol'}
                                 </button>
                             </div>
-                        </form>
-                    </div>
-                </div>
-            )}
+                    </form>
+            </Dialog>
         </div>
     );
 }

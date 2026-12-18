@@ -23,6 +23,7 @@
  *   GET    /projects/:id/api/environments                   (Phase A3)
  *   POST/PUT /api-workspace/environments[/:envId]           (Phase A3)
  *   GET/PUT/DELETE /api-workspace/collections|folders/:id/access[/:grantId] (Phase A6)
+ *   GET/PUT/DELETE /api-workspace/docs/:docId/access[/:grantId]       (doc sharing)
  *   POST   /api-collection-io/import-postman                (Phase A7)
  *   GET    /api-collection-io/export-postman?collectionId=  (Phase A7)
  *
@@ -52,6 +53,25 @@ export const hasApiAccess = (
 ): boolean => {
     if (!level) return false;
     return API_ACCESS_RANK[level] >= API_ACCESS_RANK[required];
+};
+
+/** Display labels for levels (badges, selects, matrix headers). */
+export const API_ACCESS_LEVEL_LABELS: Record<ApiAccessLevel, string> = {
+    view: 'View',
+    execute: 'Run',
+    edit: 'Edit',
+    manage: 'Manage',
+};
+
+/** Highest level in a list (workspace-level UI approximation; the server enforces). */
+export const maxApiAccess = (
+    levels: Array<ApiAccessLevel | null | undefined>
+): ApiAccessLevel | null => {
+    let best: ApiAccessLevel | null = null;
+    levels.forEach((level) => {
+        if (level && (best === null || API_ACCESS_RANK[level] > API_ACCESS_RANK[best])) best = level;
+    });
+    return best;
 };
 
 // ---------------------------------------------------------------------------
@@ -126,9 +146,41 @@ export interface ApiDocRecord {
     content?: string;
     order?: number;
     children?: ApiDocRecord[];
+    /**
+     * Resolved access of the caller on this doc (doc ACL defaults + explicit
+     * grants). Docs the caller cannot see are filtered out by the backend.
+     */
+    myAccessLevel?: ApiAccessLevel | null;
     createdAt?: string;
     updatedAt?: string;
 }
+
+/** Flattened doc tree row (`depth` keeps the tree indentation for lists). */
+export interface FlatDocRecord extends ApiDocRecord {
+    depth: number;
+}
+
+/**
+ * The docs list endpoint returns a nested tree (`children`), so flatten it by
+ * walking children in order (depth preserved). Siblings sort by `order`, then title.
+ */
+export const flattenDocTree = (docs: ApiDocRecord[]): FlatDocRecord[] => {
+    const out: FlatDocRecord[] = [];
+    const sortDocs = (list: ApiDocRecord[]) =>
+        [...list].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.title.localeCompare(b.title));
+    const walk = (list: ApiDocRecord[], depth: number) => {
+        sortDocs(list).forEach((doc) => {
+            out.push({ ...doc, depth });
+            if (doc.children?.length) walk(doc.children, depth + 1);
+        });
+    };
+    walk(docs, 0);
+    return out;
+};
+
+/** Find one doc anywhere in the nested docs tree. */
+export const findDocRecord = (docs: ApiDocRecord[], id: string): FlatDocRecord | null =>
+    flattenDocTree(docs).find((doc) => doc.id === id) ?? null;
 
 export interface ApiDocInput {
     title: string;
@@ -190,8 +242,15 @@ export interface ApiHistoryEntry {
 // Access grants (Phase A6)
 // ---------------------------------------------------------------------------
 
-/** ACL table a grant call targets (collection-level or folder-level). */
-export type ApiAccessScope = 'collections' | 'folders';
+/** ACL table a grant call targets (collection, folder or standalone doc). */
+export type ApiAccessScope = 'collections' | 'folders' | 'docs';
+
+/** Singular noun for a scope, used in grant panel copy. */
+export const API_ACCESS_SCOPE_LABEL: Record<ApiAccessScope, string> = {
+    collections: 'collection',
+    folders: 'folder',
+    docs: 'documentation page',
+};
 
 export interface ApiAccessGrantUser {
     id: string;
@@ -583,6 +642,19 @@ export const apiWorkspaceApi = {
 
     deleteAccess: (scope: ApiAccessScope, targetId: string, grantId: string): Promise<void> =>
         api.delete(`/api-workspace/${scope}/${targetId}/access/${grantId}`).then(() => undefined),
+
+    // Doc access grants (ApiDocAccess, api-workspace/docs/:docId/access).
+    // Same grant shape as collection/folder grants; manage-level only.
+    listDocAccess: (docId: string): Promise<ApiAccessGrant[]> =>
+        api
+            .get(`/api-workspace/docs/${docId}/access`)
+            .then((res) => (Array.isArray(res.data) ? res.data : [])),
+
+    upsertDocAccess: (docId: string, input: ApiAccessGrantInput): Promise<ApiAccessGrant> =>
+        api.put(`/api-workspace/docs/${docId}/access`, input).then((res) => res.data),
+
+    deleteDocAccess: (docId: string, grantId: string): Promise<void> =>
+        api.delete(`/api-workspace/docs/${docId}/access/${grantId}`).then(() => undefined),
 
     /**
      * Company users for grant pickers. Verified route: `GET /api/auth`

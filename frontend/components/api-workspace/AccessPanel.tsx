@@ -19,6 +19,8 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useConfirm } from '@/hooks/useConfirm';
 import { useToast } from '@/hooks/useToast';
 import {
+    API_ACCESS_LEVEL_LABELS,
+    API_ACCESS_SCOPE_LABEL,
     apiErrorMessage,
     apiWorkspaceApi,
     hasApiAccess,
@@ -30,12 +32,9 @@ import {
 } from '@/lib/api/api-workspace';
 import { getProjectClientMembers } from '@/lib/api/portal-team';
 
-const LEVEL_OPTIONS: Array<{ value: ApiAccessLevel; label: string }> = [
-    { value: 'view', label: 'View' },
-    { value: 'execute', label: 'Run' },
-    { value: 'edit', label: 'Edit' },
-    { value: 'manage', label: 'Manage' },
-];
+const LEVEL_OPTIONS: Array<{ value: ApiAccessLevel; label: string }> = (
+    ['view', 'execute', 'edit', 'manage'] as ApiAccessLevel[]
+).map((value) => ({ value, label: API_ACCESS_LEVEL_LABELS[value] }));
 
 const grantMemberName = (grant: ApiAccessGrant): string => {
     if (grant.user) {
@@ -63,6 +62,10 @@ export interface AccessCandidate {
     value: string;
     label: string;
     description?: string;
+    /** Display name without the type suffix (access matrix headers). */
+    name?: string;
+    /** Identity kind, so consumers can style or group candidates. */
+    kind?: 'user' | 'client';
 }
 
 export interface AccessCandidateResult {
@@ -78,13 +81,13 @@ export interface AccessCandidateResult {
  */
 export interface AccessPanelApi {
     listAccess: (scope: ApiAccessScope, targetId: string) => Promise<ApiAccessGrant[]>;
-    upsertAccess: (scope: ApiAccessScope, targetId: string, input: ApiAccessGrantInput) => Promise<unknown>;
+    upsertAccess: (scope: ApiAccessScope, targetId: string, input: ApiAccessGrantInput) => Promise<ApiAccessGrant>;
     deleteAccess: (scope: ApiAccessScope, targetId: string, grantId: string) => Promise<void>;
     listCandidates: (projectId: string) => Promise<AccessCandidateResult>;
 }
 
 /** Staff default: workspace grant routes + company users and project client members. */
-const staffAccessApi: AccessPanelApi = {
+export const staffAccessApi: AccessPanelApi = {
     listAccess: (scope, targetId) => apiWorkspaceApi.listAccess(scope, targetId),
     upsertAccess: (scope, targetId, input) => apiWorkspaceApi.upsertAccess(scope, targetId, input),
     deleteAccess: (scope, targetId, grantId) => apiWorkspaceApi.deleteAccess(scope, targetId, grantId),
@@ -109,11 +112,15 @@ const staffAccessApi: AccessPanelApi = {
                     .map((member) => ({
                         value: `client:${member.clientTeamMemberId}`,
                         label: `${member.clientTeamMember?.name ?? 'Client member'} · Client`,
+                        name: member.clientTeamMember?.name ?? 'Client member',
+                        kind: 'client' as const,
                         description: [member.clientTeamMember?.email, member.role].filter(Boolean).join(' · '),
                     })),
                 ...users.map((user) => ({
                     value: `user:${user.id}`,
                     label: `${user.name || user.email || 'Staff user'} · Staff`,
+                    name: user.name || user.email || 'Staff user',
+                    kind: 'user' as const,
                     description: [user.email, user.isActive === false ? 'inactive' : null]
                         .filter(Boolean)
                         .join(' · '),
@@ -324,7 +331,7 @@ export function AccessPanel({ projectId, scope, targetId, targetName, myAccess, 
                         <Users size={12} aria-hidden="true" /> Access
                     </h3>
                     <p className="mt-0.5 text-[11px] font-medium text-slate-500">
-                        Explicit grants on this {scope === 'collections' ? 'collection' : 'folder'}. Project access still applies on top of these.
+                        Explicit grants on this {API_ACCESS_SCOPE_LABEL[scope]}. Project access still applies on top of these.
                     </p>
                 </div>
                 <button
@@ -433,7 +440,7 @@ export function AccessPanel({ projectId, scope, targetId, targetName, myAccess, 
                 <div className="rounded-md border border-dashed border-slate-200 px-4 py-6 text-center">
                     <UserRound size={18} className="mx-auto mb-2 text-slate-300" aria-hidden="true" />
                     <p className="text-xs font-medium text-slate-500">
-                        No explicit grants yet. Add a member above to share this {scope === 'collections' ? 'collection' : 'folder'}.
+                        No explicit grants yet. Add a member above to share this {API_ACCESS_SCOPE_LABEL[scope]}.
                     </p>
                 </div>
             ) : (

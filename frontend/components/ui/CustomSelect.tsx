@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useId, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Search, Check, X } from 'lucide-react';
 import { useTheme } from '@/context/ThemeContext';
@@ -59,11 +59,21 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
 
     const [isOpen, setIsOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
+    // Roving keyboard highlight inside the open listbox (independent of the
+    // committed `value`, which only changes on Enter/click).
+    const [activeIndex, setActiveIndex] = useState(-1);
     const containerRef = useRef<HTMLDivElement>(null);
+    const triggerRef = useRef<HTMLButtonElement>(null);
     const searchInputRef = useRef<HTMLInputElement>(null);
+    const optionRefs = useRef<(HTMLDivElement | null)[]>([]);
 
     const [dropdownStyle, setDropdownStyle] = useState<React.CSSProperties>({});
     const dropdownRef = useRef<HTMLDivElement>(null);
+
+    const baseId = useId();
+    const triggerId = `${baseId}-trigger`;
+    const listboxId = `${baseId}-listbox`;
+    const errorId = `${baseId}-error`;
 
     const selectedOption = options.find(opt => opt.value === value);
 
@@ -176,40 +186,219 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
         }
         if (!isOpen) {
             setSearchTerm('');
+            setActiveIndex(-1);
         }
     }, [isOpen, searchable]);
 
+    // Keep the highlighted option scrolled into view while navigating by keyboard.
+    useEffect(() => {
+        if (!isOpen || activeIndex < 0) return;
+        optionRefs.current[activeIndex]?.scrollIntoView({ block: 'nearest' });
+    }, [activeIndex, isOpen]);
+
+    const openDropdown = useCallback(() => {
+        if (disabled) return;
+        updatePosition();
+        setIsOpen(true);
+        // Start the keyboard highlight on the selected option (or the first one).
+        const selectedIndex = filteredOptions.findIndex(opt => opt.value === value);
+        setActiveIndex(selectedIndex >= 0 ? selectedIndex : (filteredOptions.length ? 0 : -1));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [disabled, value, options.length]);
+
+    const closeDropdown = useCallback((restoreFocus = true) => {
+        setIsOpen(false);
+        if (restoreFocus) {
+            // Restore focus to the trigger so keyboard users never lose their place.
+            requestAnimationFrame(() => triggerRef.current?.focus());
+        }
+    }, []);
+
     const handleToggle = () => {
-        if (!disabled) {
-            if (!isOpen) {
-                updatePosition();
-            }
-            setIsOpen(prev => !prev);
+        if (disabled) return;
+        if (isOpen) {
+            closeDropdown(false);
+        } else {
+            openDropdown();
         }
     };
 
     const handleSelect = (optionValue: string) => {
         onChange(optionValue);
-        setIsOpen(false);
+        closeDropdown();
     };
+
+    /** Shared key handling for the trigger and the in-dropdown search field. */
+    const handleListKeyDown = (event: React.KeyboardEvent) => {
+        if (!isOpen) {
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                openDropdown();
+            }
+            return;
+        }
+
+        switch (event.key) {
+            case 'ArrowDown':
+                event.preventDefault();
+                setActiveIndex(prev => (filteredOptions.length ? (prev + 1) % filteredOptions.length : -1));
+                break;
+            case 'ArrowUp':
+                event.preventDefault();
+                setActiveIndex(prev => (filteredOptions.length ? (prev - 1 + filteredOptions.length) % filteredOptions.length : -1));
+                break;
+            case 'Home':
+                event.preventDefault();
+                setActiveIndex(filteredOptions.length ? 0 : -1);
+                break;
+            case 'End':
+                event.preventDefault();
+                setActiveIndex(filteredOptions.length ? filteredOptions.length - 1 : -1);
+                break;
+            case 'Enter': {
+                event.preventDefault();
+                const option = filteredOptions[activeIndex];
+                if (option) handleSelect(option.value);
+                break;
+            }
+            case 'Escape':
+                event.preventDefault();
+                closeDropdown();
+                break;
+            case 'Tab':
+                // Tab moves focus naturally; just retire the popover.
+                closeDropdown(false);
+                break;
+            case ' ':
+                // Space types a space in the search field, but activates the
+                // highlighted option when the trigger itself has focus.
+                if (event.target === triggerRef.current) {
+                    event.preventDefault();
+                    const option = filteredOptions[activeIndex];
+                    if (option) handleSelect(option.value);
+                }
+                break;
+        }
+    };
+
+    const activeOption = filteredOptions[activeIndex];
+    const activeOptionId = activeOption ? `${baseId}-option-${activeOption.value}` : undefined;
+
+    const dropdown = (
+        <div
+            ref={dropdownRef}
+            style={dropdownStyle}
+            className={`bg-white border border-slate-200 rounded-md shadow-xl animate-in fade-in zoom-in duration-150 origin-top overflow-hidden flex flex-col${isGlass ? ' glass-overlay' : ''}`}
+        >
+            {searchable && (
+                <div className="p-2 border-b border-slate-100 flex items-center gap-2 sticky top-0 bg-white shrink-0">
+                    <Search className="w-3.5 h-3.5 text-slate-500 ml-1 shrink-0" aria-hidden="true" />
+                    <input
+                        ref={searchInputRef}
+                        type="text"
+                        className="w-full text-[11px] font-medium placeholder:text-slate-500 focus:outline-none bg-transparent"
+                        placeholder="Search..."
+                        aria-label="Search options"
+                        aria-controls={listboxId}
+                        aria-activedescendant={activeOptionId}
+                        value={searchTerm}
+                        onChange={(e) => { setSearchTerm(e.target.value); setActiveIndex(0); }}
+                        onKeyDown={handleListKeyDown}
+                        onClick={(e) => e.stopPropagation()}
+                        onTouchStart={(e) => e.stopPropagation()}
+                    />
+                    {searchTerm && (
+                        <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); setSearchTerm(''); setActiveIndex(0); }}
+                            aria-label="Clear search"
+                            className="p-1 hover:bg-slate-100 rounded-full shrink-0"
+                        >
+                            <X className="w-3 h-3 text-slate-500" aria-hidden="true" />
+                        </button>
+                    )}
+                </div>
+            )}
+
+            <div
+                id={listboxId}
+                role="listbox"
+                aria-label={label || ariaLabel || placeholder}
+                className="overflow-y-auto py-1 scrollbar-thin scrollbar-thumb-slate-200 flex-1 overscroll-contain"
+            >
+                {filteredOptions.length > 0 ? (
+                    filteredOptions.map((option, index) => (
+                        <div
+                            key={option.value}
+                            id={`${baseId}-option-${option.value}`}
+                            ref={(node) => { optionRefs.current[index] = node; }}
+                            role="option"
+                            aria-selected={value === option.value}
+                            tabIndex={-1}
+                            onMouseEnter={() => setActiveIndex(index)}
+                            onClick={() => handleSelect(option.value)}
+                            className={`
+                                flex items-center justify-between w-full px-3 py-2 text-left transition-colors cursor-pointer
+                                ${index === activeIndex ? 'bg-primary-50 text-primary-900' : value === option.value ? 'bg-primary-50/60 text-primary-900' : 'text-slate-700 hover:bg-slate-50'}
+                            `}
+                        >
+                            <div className="flex flex-col gap-0.5 overflow-hidden min-w-0 pr-1">
+                                <div className="flex items-start gap-2 min-w-0">
+                                    {option.icon && option.icon}
+                                    <span
+                                        className="text-[12px] font-semibold tracking-tight text-slate-800 break-words whitespace-normal leading-snug"
+                                        title={option.label}
+                                    >
+                                        {option.label}
+                                    </span>
+                                </div>
+                                {option.description && (
+                                    <span className="text-[10px] text-slate-500 font-medium break-words whitespace-normal">
+                                        {option.description}
+                                    </span>
+                                )}
+                            </div>
+                            {value === option.value && (
+                                <Check className="w-3.5 h-3.5 text-primary-600 shrink-0 ml-2" aria-hidden="true" />
+                            )}
+                        </div>
+                    ))
+                ) : (
+                    <div className="px-3 py-4 text-center text-[10px] text-slate-500 font-bold uppercase tracking-widest">
+                        No results found
+                    </div>
+                )}
+            </div>
+        </div>
+    );
 
     return (
         <div className={`relative ${className}`} ref={containerRef}>
             {label && (
-                <label className="ent-label mb-1.5 block">
+                <label htmlFor={triggerId} className="ent-label mb-1.5 block">
                     {label}
                 </label>
             )}
 
             <button
+                ref={triggerRef}
+                id={triggerId}
                 type="button"
                 onClick={handleToggle}
+                onKeyDown={handleListKeyDown}
                 disabled={disabled}
-                aria-label={ariaLabel}
+                role="combobox"
+                aria-haspopup="listbox"
+                aria-label={ariaLabel || (!label ? (selectedOption?.label || placeholder) : undefined)}
                 aria-expanded={isOpen}
+                aria-controls={isOpen ? listboxId : undefined}
+                aria-activedescendant={isOpen && !searchable ? activeOptionId : undefined}
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? errorId : undefined}
                 className={`
                     flex items-center justify-between w-full h-10 px-3 py-2
                     bg-white border rounded-md text-xs font-bold transition-all duration-200
+                    focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1
                     ${isOpen ? 'border-primary-500 ring-2 ring-primary-500/10' : 'border-slate-200'}
                     ${disabled ? 'opacity-50 cursor-not-allowed bg-slate-50' : 'hover:border-slate-300'}
                     ${error ? 'border-red-500' : ''}
@@ -220,90 +409,18 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                 <div className="flex items-center gap-2 min-w-0 flex-1 text-left">
                     {leftIcon && leftIcon}
                     <span
-                        className={`block truncate ${!selectedOption ? (isGlass ? 'text-[color:var(--glass-text-muted)] font-medium' : 'text-slate-400 font-medium') : ''}`}
+                        className={`block truncate ${!selectedOption ? (isGlass ? 'text-[color:var(--glass-text-muted)] font-medium' : 'text-slate-500 font-medium') : ''}`}
                         title={selectedOption?.label || undefined}
                     >
                         {selectedOption ? selectedOption.label : placeholder}
                     </span>
                 </div>
-                <ChevronDown className={`w-3.5 h-3.5 ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-slate-400'} transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
+                <ChevronDown className={`w-3.5 h-3.5 ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-slate-500'} transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
             </button>
 
-            {isOpen && createPortal(
-                <div
-                    ref={dropdownRef}
-                    style={dropdownStyle}
-                    className={`bg-white border border-slate-200 rounded-md shadow-xl animate-in fade-in zoom-in duration-150 origin-top overflow-hidden flex flex-col${isGlass ? ' glass-overlay' : ''}`}
-                >
-                    {searchable && (
-                        <div className="p-2 border-b border-slate-100 flex items-center gap-2 sticky top-0 bg-white shrink-0">
-                            <Search className="w-3.5 h-3.5 text-slate-400 ml-1 shrink-0" />
-                            <input
-                                ref={searchInputRef}
-                                type="text"
-                                className="w-full text-[11px] font-medium placeholder:text-slate-400 focus:outline-none bg-transparent"
-                                placeholder="Search..."
-                                value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
-                                onClick={(e) => e.stopPropagation()}
-                                onTouchStart={(e) => e.stopPropagation()}
-                            />
-                            {searchTerm && (
-                                <button
-                                    type="button"
-                                    onClick={(e) => { e.stopPropagation(); setSearchTerm(''); }}
-                                    className="p-1 hover:bg-slate-100 rounded-full shrink-0"
-                                >
-                                    <X className="w-3 h-3 text-slate-400" />
-                                </button>
-                            )}
-                        </div>
-                    )}
+            {isOpen && (portal ? createPortal(dropdown, document.body) : dropdown)}
 
-                    <div className="overflow-y-auto py-1 scrollbar-thin scrollbar-thumb-slate-200 flex-1 overscroll-contain">
-                        {filteredOptions.length > 0 ? (
-                            filteredOptions.map((option) => (
-                                <button
-                                    key={option.value}
-                                    type="button"
-                                    onClick={() => handleSelect(option.value)}
-                                    className={`
-                                        flex items-center justify-between w-full px-3 py-2 text-left transition-colors cursor-pointer
-                                        ${value === option.value ? 'bg-primary-50 text-primary-900' : 'text-slate-700 hover:bg-slate-50'}
-                                    `}
-                                >
-                                    <div className="flex flex-col gap-0.5 overflow-hidden min-w-0 pr-1">
-                                        <div className="flex items-start gap-2 min-w-0">
-                                            {option.icon && option.icon}
-                                            <span
-                                                className="text-[12px] font-semibold tracking-tight text-slate-800 break-words whitespace-normal leading-snug"
-                                                title={option.label}
-                                            >
-                                                {option.label}
-                                            </span>
-                                        </div>
-                                        {option.description && (
-                                            <span className="text-[9px] text-slate-400 font-medium break-words whitespace-normal">
-                                                {option.description}
-                                            </span>
-                                        )}
-                                    </div>
-                                    {value === option.value && (
-                                        <Check className="w-3.5 h-3.5 text-primary-600 shrink-0 ml-2" />
-                                    )}
-                                </button>
-                            ))
-                        ) : (
-                            <div className="px-3 py-4 text-center text-[10px] text-slate-400 font-bold uppercase tracking-widest">
-                                No results found
-                            </div>
-                        )}
-                    </div>
-                </div>,
-                document.body
-            )}
-
-            {error && <span className="text-[10px] text-red-500 font-bold mt-1 block">{error}</span>}
+            {error && <span id={errorId} className="text-[10px] text-red-600 font-bold mt-1 block">{error}</span>}
         </div>
     );
 };

@@ -173,7 +173,7 @@ export default function QuotationsPage() {
                         <QuotationEmptyState />
                     ) : (
                         <div className="ent-card overflow-hidden">
-                            <div className="ent-table-container">
+                            <div className="ent-table-container hidden md:block">
                                 <table className="ent-table">
                                     <thead>
                                         <tr>
@@ -248,6 +248,67 @@ export default function QuotationsPage() {
                                     </tbody>
                                 </table>
                             </div>
+
+                            {/* Mobile card layout (< md): same data and actions as the table */}
+                            <ul className="md:hidden divide-y divide-slate-100" aria-label="Quotations">
+                                {quotations.map((quotation) => (
+                                    <li key={quotation.id} className="p-4 space-y-3">
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="min-w-0">
+                                                <p className="text-xs font-black text-slate-900 tracking-tight truncate">{quotation.quotationNumber}</p>
+                                                <p className="text-[10px] font-bold text-slate-500 truncate">
+                                                    {quotation.lead?.name || quotation.client?.name || '-'}
+                                                    <span className="ml-1.5 text-[9px] uppercase tracking-widest text-slate-500">
+                                                        {quotation.lead ? 'Lead' : 'Client'}
+                                                    </span>
+                                                </p>
+                                            </div>
+                                            <span className={`ent-badge shrink-0 ${getStatusBadge(quotation.status)}`}>
+                                                {quotation.status}
+                                            </span>
+                                        </div>
+
+                                        <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
+                                            <div>
+                                                <dt className="text-[9px] font-black uppercase tracking-widest text-slate-500">Issued</dt>
+                                                <dd className="text-[11px] font-bold text-slate-700">{formatDate(quotation.quotationDate)}</dd>
+                                            </div>
+                                            <div>
+                                                <dt className="text-[9px] font-black uppercase tracking-widest text-slate-500">Expires</dt>
+                                                <dd className="text-[11px] font-bold text-slate-700">{formatDate(quotation.validUntil)}</dd>
+                                            </div>
+                                            <div>
+                                                <dt className="text-[9px] font-black uppercase tracking-widest text-slate-500">Value</dt>
+                                                <dd className="text-sm font-black text-slate-900 tabular-nums tracking-tight">{formatCurrency(quotation.total)}</dd>
+                                            </div>
+                                            <div>
+                                                <dt className="text-[9px] font-black uppercase tracking-widest text-slate-500">Views</dt>
+                                                <dd className="text-[11px] font-black text-slate-700 flex items-center gap-1">
+                                                    <Eye size={12} className="text-slate-500" aria-hidden="true" />
+                                                    {quotation.viewCount || 0}
+                                                </dd>
+                                            </div>
+                                        </dl>
+
+                                        <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                                            <Link
+                                                href={`/quotations/${quotation.id}`}
+                                                className="px-3 py-2 text-[10px] font-black uppercase tracking-widest bg-white border border-slate-200 text-primary-700 rounded-md"
+                                            >
+                                                View
+                                            </Link>
+                                            <PermissionGuard module="Quotation" action="delete">
+                                                <button
+                                                    onClick={() => handleDeleteClick(quotation)}
+                                                    className="px-3 py-2 text-[10px] font-black uppercase tracking-widest bg-white border border-rose-200 text-rose-600 rounded-md"
+                                                >
+                                                    Delete
+                                                </button>
+                                            </PermissionGuard>
+                                        </div>
+                                    </li>
+                                ))}
+                            </ul>
                         </div>
                     )}
 

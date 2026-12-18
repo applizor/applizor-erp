@@ -210,7 +210,7 @@ export default function CertificatesPage() {
                 </div>
             ) : (
                 <div className="bg-white rounded-md border border-gray-200 shadow-sm overflow-hidden">
-                    <div className="ent-table-container">
+                    <div className="ent-table-container hidden md:block">
                         <table className="ent-table min-w-full divide-y divide-gray-100">
                             <thead>
                                 <tr>
@@ -354,6 +354,109 @@ export default function CertificatesPage() {
                             </tbody>
                         </table>
                     </div>
+
+                    {/* Mobile card layout (< md): same data and actions as the table */}
+                    <ul className="md:hidden divide-y divide-gray-100" aria-label="Certificates">
+                        {certificates.map((cert) => {
+                            const isActionLoading = actionLoadingId === cert.id;
+                            return (
+                                <li key={cert.id} className="p-4 space-y-3">
+                                    <div className="flex items-start justify-between gap-3">
+                                        <div className="min-w-0">
+                                            <p className="font-mono text-[11px] font-bold text-primary-900 truncate">{cert.certificateNo}</p>
+                                            <p className="font-bold text-gray-900 text-[11px] truncate">{cert.title}</p>
+                                            <p className="text-[10px] text-gray-500 truncate">
+                                                {cert.employee ? `${cert.employee.firstName} ${cert.employee.lastName} • ${cert.employee.employeeId}` : 'Candidate / Other'}
+                                            </p>
+                                        </div>
+                                        <span className={`shrink-0 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider rounded-md ${cert.status === 'issued' ? 'bg-green-50 text-green-700 border border-green-200' :
+                                            cert.status === 'revoked' ? 'bg-red-50 text-red-700 border border-red-200' :
+                                                'bg-amber-50 text-amber-700 border border-amber-200'
+                                            }`}>
+                                            {cert.status}
+                                        </span>
+                                    </div>
+
+                                    <dl className="grid grid-cols-2 gap-2 text-[10px]">
+                                        <div>
+                                            <dt className="font-black uppercase tracking-widest text-gray-500">Type</dt>
+                                            <dd className="font-bold text-gray-700 uppercase">
+                                                {cert.type === 'course' ? 'Course' : cert.type === 'internship' ? 'Internship' : cert.type === 'experience' ? 'Experience' : 'Custom'}
+                                            </dd>
+                                        </div>
+                                        <div>
+                                            <dt className="font-black uppercase tracking-widest text-gray-500">Issued</dt>
+                                            <dd className="font-bold text-gray-700">{formatDate(cert.issuedDate, { locale: 'en-IN', day: '2-digit', month: 'short', year: 'numeric' })}</dd>
+                                        </div>
+                                    </dl>
+
+                                    {isActionLoading ? (
+                                        <div className="flex justify-end pt-2 border-t border-gray-100"><LoadingSpinner /></div>
+                                    ) : (
+                                        <div className="flex flex-wrap justify-end gap-1.5 pt-2 border-t border-gray-100">
+                                            <Link
+                                                href={`/hrms/certificates/${cert.id}`}
+                                                className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest text-gray-700 bg-white border border-gray-200 rounded-md"
+                                            >
+                                                View
+                                            </Link>
+                                            {cert.status === 'draft' && (
+                                                <button
+                                                    onClick={() => handleIssue(cert.id)}
+                                                    className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest text-amber-700 bg-amber-50 border border-amber-200 rounded-md"
+                                                >
+                                                    Issue
+                                                </button>
+                                            )}
+                                            {cert.status === 'issued' && (
+                                                <>
+                                                    {!cert.pdfPath ? (
+                                                        <button
+                                                            onClick={() => handleGeneratePdf(cert.id)}
+                                                            className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest text-blue-700 bg-blue-50 border border-blue-200 rounded-md"
+                                                        >
+                                                            Generate PDF
+                                                        </button>
+                                                    ) : (
+                                                        <button
+                                                            onClick={() => handleDownload(cert.id, cert.certificateNo)}
+                                                            className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest text-green-700 bg-green-50 border border-green-200 rounded-md"
+                                                        >
+                                                            Download
+                                                        </button>
+                                                    )}
+                                                    <button
+                                                        onClick={() => handleSendEmail(cert.id)}
+                                                        disabled={!cert.pdfPath}
+                                                        className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest text-purple-700 bg-purple-50 border border-purple-200 rounded-md disabled:opacity-50"
+                                                    >
+                                                        Email
+                                                    </button>
+                                                    <button
+                                                        onClick={() => handleRevoke(cert.id)}
+                                                        className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest text-rose-700 bg-rose-50 border border-rose-200 rounded-md"
+                                                    >
+                                                        Revoke
+                                                    </button>
+                                                </>
+                                            )}
+                                            {cert.status !== 'issued' && can('Certificate', 'delete') && (
+                                                <button
+                                                    onClick={() => handleDelete(cert.id)}
+                                                    className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest text-red-700 bg-red-50 border border-red-200 rounded-md"
+                                                >
+                                                    Delete
+                                                </button>
+                                            )}
+                                        </div>
+                                    )}
+                                </li>
+                            );
+                        })}
+                        {certificates.length === 0 && (
+                            <li className="px-6 py-12 text-center text-gray-500 text-xs font-bold">No certificates found.</li>
+                        )}
+                    </ul>
 
                     {/* Pagination */}
                     {totalPages > 1 && (

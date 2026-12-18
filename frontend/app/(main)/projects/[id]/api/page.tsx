@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useParams } from 'next/navigation';
 import {
-    AlertTriangle, Download, FileText, Plus, Power, RefreshCw, TerminalSquare, Trash2, Upload,
+    AlertTriangle, Download, FileText, Plus, Power, RefreshCw, Share2, TerminalSquare, Trash2, Upload,
     Variable, Lock, X,
 } from 'lucide-react';
 import AccessDenied from '@/components/AccessDenied';
@@ -34,11 +34,11 @@ import { useProjectPermissions } from '@/hooks/useProjectPermissions';
 import { useToast } from '@/hooks/useToast';
 import api from '@/lib/api';
 import {
-    API_IMPORT_MAX_BYTES, apiErrorMessage, apiWorkspaceApi, environmentVariables, hasApiAccess,
-    httpStatusOf, isMaskedSecret, normalizeImportSummary,
-    type ApiAccessLevel, type ApiCollectionNode, type ApiDocRecord, type ApiEnvironmentRecord,
-    type ApiEnvironmentVariable, type ApiExecutionResult, type ApiImportSummary, type ApiRequestDetail,
-    type ApiRequestSummary,
+    API_IMPORT_MAX_BYTES, apiErrorMessage, apiWorkspaceApi, environmentVariables, findDocRecord,
+    hasApiAccess, httpStatusOf, isMaskedSecret, normalizeImportSummary,
+    type ApiAccessLevel, type ApiAccessScope, type ApiCollectionNode, type ApiDocRecord,
+    type ApiEnvironmentRecord, type ApiEnvironmentVariable, type ApiExecutionResult,
+    type ApiImportSummary, type ApiRequestDetail, type ApiRequestSummary,
 } from '@/lib/api/api-workspace';
 
 type CreateTarget =
@@ -131,6 +131,14 @@ export default function ProjectApiWorkspacePage() {
     const [selection, setSelection] = useState<ApiTreeSelection | null>(null);
     /** Right-pane tab for collection/folder selections; Access only renders at manage level. */
     const [nodeTab, setNodeTab] = useState<'overview' | 'access'>('overview');
+    /** Share dialog target (doc grants, or the collection owning a request). */
+    const [shareTarget, setShareTarget] = useState<{
+        scope: ApiAccessScope;
+        id: string;
+        name: string;
+        myAccess: ApiAccessLevel;
+        notice?: string;
+    } | null>(null);
 
     const handleSelect = (next: ApiTreeSelection) => {
         setSelection(next);
@@ -174,6 +182,10 @@ export default function ProjectApiWorkspacePage() {
     }, [selection, detailVersion]);
 
     const requestEntry = selection?.kind === 'request' ? findRequestNode(collections, selection.id) : null;
+    /** Collection that owns the selected request (request ACL is inherited from it). */
+    const requestCollection = requestEntry
+        ? collections.find((collection) => collection.id === requestEntry.collectionId) ?? null
+        : null;
     // Guard against a stale detail from the previously selected request.
     const activeDetail =
         detail && selection?.kind === 'request' && detail.id === selection.id ? detail : null;
@@ -305,6 +317,13 @@ export default function ProjectApiWorkspacePage() {
         setDocsVersion((version) => version + 1);
         toast.success('Doc saved');
     };
+
+    const docEntry = selection?.kind === 'doc' ? findDocRecord(docs, selection.id) : null;
+    /** Resolved doc level (detail first, then the filtered list row). */
+    const docAccess: ApiAccessLevel | null = docDetail?.myAccessLevel ?? docEntry?.myAccessLevel ?? null;
+    /** edit content; falls back to the legacy project gate until myAccessLevel is served. */
+    const canEditDoc = docAccess ? hasApiAccess(docAccess, 'edit') : canManageProject;
+    const canShareDoc = hasApiAccess(docAccess, 'manage');
 
     // ------------------------------------------------------------------
     // Environments
@@ -811,6 +830,23 @@ export default function ProjectApiWorkspacePage() {
                                 onSaved={handleRequestSaved}
                                 onExecute={handleExecute}
                                 executing={executing}
+                                onShare={
+                                    requestCollection
+                                        ? () =>
+                                              setShareTarget({
+                                                  scope: 'collections',
+                                                  id: requestCollection.id,
+                                                  name: requestCollection.name,
+                                                  myAccess: requestCollection.myAccess,
+                                                  notice: 'Requests inherit access from their collection, so sharing happens there.',
+                                              })
+                                        : undefined
+                                }
+                                shareDisabledReason={
+                                    requestCollection && !hasApiAccess(requestCollection.myAccess, 'manage')
+                                        ? 'Manage access on the collection is required to share this request'
+                                        : undefined
+                                }
                             />
                             <ResponsePanel
                                 result={execution}
@@ -886,6 +922,25 @@ export default function ProjectApiWorkspacePage() {
                                                 <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-slate-500">
                                                     {selectedTreeNode.kind}
                                                 </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setNodeTab('access')}
+                                                    disabled={!canManageAccess}
+                                                    title={
+                                                        canManageAccess
+                                                            ? `Share this ${selectedTreeNode.kind}`
+                                                            : 'Manage access is required to share'
+                                                    }
+                                                    aria-disabled={!canManageAccess}
+                                                    className="ent-button-secondary ml-auto inline-flex items-center gap-1.5 !px-2.5 !py-1.5 text-[9px] uppercase tracking-wider disabled:cursor-not-allowed disabled:opacity-50"
+                                                >
+                                                    {canManageAccess ? (
+                                                        <Share2 size={11} aria-hidden="true" />
+                                                    ) : (
+                                                        <Lock size={11} aria-hidden="true" />
+                                                    )}
+                                                    Share
+                                                </button>
                                             </div>
                                             <p className="mt-1 text-xs font-medium text-slate-500">
                                                 {selectedTreeNode.node.description || 'No description.'}
@@ -961,18 +1016,57 @@ export default function ProjectApiWorkspacePage() {
                         ) : (
                             <>
                                 <section className="ent-card p-5" aria-label="Documentation page header">
-                                    <h2 className="flex items-center gap-2 text-lg font-black tracking-tight text-slate-900">
-                                        <FileText size={16} className="text-primary-500" aria-hidden="true" />
-                                        {docDetail?.title ?? 'Documentation'}
-                                    </h2>
-                                    <p className="mt-1 text-[10px] font-black uppercase tracking-widest text-slate-400">
-                                        Standalone documentation page
-                                    </p>
+                                    <div className="flex flex-wrap items-start justify-between gap-3">
+                                        <div className="min-w-0">
+                                            <h2 className="flex items-center gap-2 text-lg font-black tracking-tight text-slate-900">
+                                                <FileText size={16} className="text-primary-500" aria-hidden="true" />
+                                                {docDetail?.title ?? 'Documentation'}
+                                            </h2>
+                                            <p className="mt-1 flex flex-wrap items-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-400">
+                                                Standalone documentation page
+                                                {docAccess && <AccessBadge level={docAccess} compact />}
+                                            </p>
+                                        </div>
+                                        <div className="flex flex-col items-end gap-1">
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    selection?.kind === 'doc' &&
+                                                    setShareTarget({
+                                                        scope: 'docs',
+                                                        id: selection.id,
+                                                        name: docDetail?.title ?? 'Documentation',
+                                                        myAccess: docAccess ?? 'view',
+                                                    })
+                                                }
+                                                disabled={!canShareDoc}
+                                                title={
+                                                    canShareDoc
+                                                        ? 'Share this documentation page'
+                                                        : 'Manage access is required to share this doc'
+                                                }
+                                                aria-disabled={!canShareDoc}
+                                                className="ent-button-secondary inline-flex items-center gap-1.5 !px-3 !py-1.5 text-[10px] uppercase tracking-wider disabled:cursor-not-allowed disabled:opacity-50"
+                                            >
+                                                {canShareDoc ? (
+                                                    <Share2 size={12} aria-hidden="true" />
+                                                ) : (
+                                                    <Lock size={12} aria-hidden="true" />
+                                                )}
+                                                Share
+                                            </button>
+                                            {!canShareDoc && (
+                                                <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                                                    Manage access needed
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
                                 </section>
                                 <MarkdownDocPanel
                                     title="Content"
                                     markdown={docDetail?.content ?? ''}
-                                    canEdit={canManageProject}
+                                    canEdit={canEditDoc}
                                     onSave={handleSaveDoc}
                                     emptyLabel="This doc is empty. Edit to write the first section."
                                 />
@@ -991,6 +1085,31 @@ export default function ProjectApiWorkspacePage() {
                     )}
                 </div>
             </div>
+
+            {/* Share dialog: doc-level grants, or the collection owning a request */}
+            <Dialog
+                isOpen={Boolean(shareTarget)}
+                onClose={() => setShareTarget(null)}
+                title={shareTarget ? `Share “${shareTarget.name}”` : 'Share'}
+                maxWidth="2xl"
+            >
+                {shareTarget && (
+                    <>
+                        {shareTarget.notice && (
+                            <p className="mb-3 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-medium text-slate-600">
+                                {shareTarget.notice}
+                            </p>
+                        )}
+                        <AccessPanel
+                            projectId={projectId}
+                            scope={shareTarget.scope}
+                            targetId={shareTarget.id}
+                            targetName={shareTarget.name}
+                            myAccess={shareTarget.myAccess}
+                        />
+                    </>
+                )}
+            </Dialog>
 
             {/* Environment variables (secrets masked) + create/edit form (A3) */}
             <Dialog

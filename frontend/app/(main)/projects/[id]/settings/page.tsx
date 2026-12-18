@@ -28,6 +28,8 @@ import {
     type ProjectStatusCategory,
     type ProjectStatusRecord,
 } from '@/lib/api/project-statuses';
+import { apiWorkspaceApi } from '@/lib/api/api-workspace';
+import { ApiAccessSection } from '@/components/api-workspace/ApiAccessMatrix';
 import AccessDenied from '@/components/AccessDenied';
 
 const STATUS_COLOR_PATTERN = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
@@ -1146,6 +1148,30 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                             ))}
                         </tbody>
                     </table>
+                </div>
+            </div>
+
+            {/* 4. API Access (collections / folders / docs × members) */}
+            <div className="ent-card p-0 overflow-hidden">
+                <div className="p-6 border-b border-gray-100 bg-gray-50/50">
+                    <h3 className="text-sm font-black text-gray-900 uppercase tracking-widest flex items-center gap-2">
+                        <Shield size={14} className="text-primary-600" />
+                        API Access
+                    </h3>
+                    <p className="text-[10px] text-gray-500 mt-1 uppercase tracking-wide">
+                        Share API collections, folders and docs with company users and client team members
+                    </p>
+                </div>
+                <div className="p-6">
+                    {canViewSettings && (
+                        <ApiAccessSection
+                            projectId={params.id}
+                            loadWorkspace={async () => ({
+                                collections: await apiWorkspaceApi.listCollections(params.id),
+                                docs: await apiWorkspaceApi.listDocs(params.id),
+                            })}
+                        />
+                    )}
                 </div>
             </div>
         </div>

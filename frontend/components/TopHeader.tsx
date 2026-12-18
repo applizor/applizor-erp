@@ -378,6 +378,16 @@ export default function TopHeader() {
                     </div>
                 )}
 
+                {/* Mobile search entry point (the desktop field above is hidden below md) */}
+                <button
+                    type="button"
+                    onClick={() => window.dispatchEvent(new CustomEvent('open-command-palette'))}
+                    aria-label="Search"
+                    className="md:hidden p-2 text-slate-600 hover:bg-slate-50 rounded-lg transition-colors duration-200"
+                >
+                    <Search size={18} aria-hidden="true" />
+                </button>
+
                 <NotificationCenter />
 
                 <Link

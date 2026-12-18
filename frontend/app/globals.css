@@ -268,7 +268,7 @@
   }
 
   .stat-label {
-    @apply text-[9px] font-black uppercase tracking-[0.15em] text-slate-400;
+    @apply text-[9px] font-black uppercase tracking-[0.15em] text-slate-500;
   }
 
   .ent-form-group {
@@ -276,13 +276,13 @@
   }
 
   .ent-label {
-    @apply text-[9px] font-black uppercase tracking-widest text-slate-400 block ml-0.5;
+    @apply text-[9px] font-black uppercase tracking-widest text-slate-500 block ml-0.5;
   }
 
   .ent-input,
   .ent-select,
   .ent-textarea {
-    @apply w-full px-3 py-2 bg-white border border-slate-200 rounded-md text-xs font-bold text-slate-900 outline-none placeholder:text-slate-300 placeholder:font-medium;
+    @apply w-full px-3 py-2 bg-white border border-slate-200 rounded-md text-xs font-bold text-slate-900 outline-none placeholder:text-slate-500 placeholder:font-medium;
     transition: border-color var(--dur) var(--ease-out-soft),
       box-shadow var(--dur) var(--ease-out-soft),
       background-color var(--dur) var(--ease-out-soft);

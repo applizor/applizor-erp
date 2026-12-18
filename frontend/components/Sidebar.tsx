@@ -41,12 +41,30 @@ import {
     Clock,
     Palette,
     Plug,
-    Bell
+    Bell,
+    Lock,
+    FileMinus,
+    Landmark,
+    ClipboardCheck
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { usePermission } from '@/hooks/usePermission';
 import { useTheme } from '@/context/ThemeContext';
+import { usePlan } from '@/hooks/usePlan';
+
+interface NavItem {
+    name: string;
+    href: string;
+    icon: typeof LayoutDashboard;
+    category: string;
+    module?: string;
+    action?: string;
+    role?: string;
+    /** Key in the tenant plan's enabledModules (see hooks/usePlan.ts). */
+    planModule?: string;
+    permissions?: { module: string; action: string }[];
+}
 
 export default function Sidebar() {
     const pathname = usePathname();
@@ -82,69 +100,76 @@ export default function Sidebar() {
 
     // Static nav definition — hoisted out of render via useMemo so the whole
     // permission filtering below only recomputes when user/can actually change.
-    const navigation = useMemo(() => [
+    const navigation: NavItem[] = useMemo(() => [
         { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, category: 'Main' },
 
         // HRMS (People)
-        { name: 'Employees', href: '/hrms/employees', icon: Users, category: 'HRMS', module: 'Employee' },
-        { name: 'Teams', href: '/hrms/teams', icon: Users, category: 'HRMS', module: 'EmployeeTeam' },
-        { name: 'Departments', href: '/hrms/departments', icon: Layers, category: 'HRMS', module: 'Department', action: 'update' },
-        { name: 'Positions', href: '/hrms/positions', icon: Briefcase, category: 'HRMS', module: 'Position', action: 'update' },
-        { name: 'Assets', href: '/hrms/assets', icon: CreditCard, category: 'HRMS', module: 'Asset' },
-        { name: 'Attendance', href: '/hrms/my-attendance', icon: CalendarCheck, category: 'HRMS', module: 'Attendance' },
-        { name: 'Holidays', href: '/hrms/holidays', icon: CalendarCheck, category: 'HRMS', module: 'Holiday' },
-        { name: 'My Leaves', href: '/hrms/leaves', icon: Briefcase, category: 'HRMS', module: 'Leave' },
-        { name: 'Leave Approvals', href: '/hrms/leaves/approvals', icon: CalendarCheck, category: 'HRMS', module: 'Leave', action: 'update' },
-        { name: 'Leave Balances', href: '/hrms/leaves/balances', icon: PieChart, category: 'HRMS', module: 'LeaveBalance' },
-        { name: 'Shifts', href: '/hrms/shifts', icon: Activity, category: 'HRMS', module: 'Shift', action: 'update' },
-        { name: 'Shift Roster', href: '/hrms/roster', icon: CalendarCheck, category: 'HRMS', module: 'ShiftRoster' },
-        { name: 'All Attendance', href: '/hrms/admin', icon: Users, category: 'HRMS', module: 'Attendance' },
-        { name: 'Leave Types', href: '/hrms/leaves/types', icon: Layers, category: 'HRMS', module: 'LeaveType', action: 'update' },
-        { name: 'HR Policies', href: '/hrms/policies', icon: BookOpen, category: 'HRMS', module: 'Policy' },
-        { name: 'Certificates', href: '/hrms/certificates', icon: Award, category: 'HRMS', module: 'Certificate' },
+        { name: 'Employees', href: '/hrms/employees', icon: Users, category: 'HRMS', module: 'Employee', planModule: 'hrms' },
+        { name: 'Teams', href: '/hrms/teams', icon: Users, category: 'HRMS', module: 'EmployeeTeam', planModule: 'hrms' },
+        { name: 'Departments', href: '/hrms/departments', icon: Layers, category: 'HRMS', module: 'Department', action: 'update', planModule: 'hrms' },
+        { name: 'Positions', href: '/hrms/positions', icon: Briefcase, category: 'HRMS', module: 'Position', action: 'update', planModule: 'hrms' },
+        { name: 'Assets', href: '/hrms/assets', icon: CreditCard, category: 'HRMS', module: 'Asset', planModule: 'hrms' },
+        { name: 'Attendance', href: '/hrms/my-attendance', icon: CalendarCheck, category: 'HRMS', module: 'Attendance', planModule: 'hrms' },
+        { name: 'Holidays', href: '/hrms/holidays', icon: CalendarCheck, category: 'HRMS', module: 'Holiday', planModule: 'hrms' },
+        { name: 'My Leaves', href: '/hrms/leaves', icon: Briefcase, category: 'HRMS', module: 'Leave', planModule: 'hrms' },
+        { name: 'Leave Approvals', href: '/hrms/leaves/approvals', icon: CalendarCheck, category: 'HRMS', module: 'Leave', action: 'update', planModule: 'hrms' },
+        { name: 'Leave Balances', href: '/hrms/leaves/balances', icon: PieChart, category: 'HRMS', module: 'LeaveBalance', planModule: 'hrms' },
+        { name: 'Shifts', href: '/hrms/shifts', icon: Activity, category: 'HRMS', module: 'Shift', action: 'update', planModule: 'hrms' },
+        { name: 'Shift Roster', href: '/hrms/roster', icon: CalendarCheck, category: 'HRMS', module: 'ShiftRoster', planModule: 'hrms' },
+        { name: 'All Attendance', href: '/hrms/admin', icon: Users, category: 'HRMS', module: 'Attendance', planModule: 'hrms' },
+        { name: 'Leave Types', href: '/hrms/leaves/types', icon: Layers, category: 'HRMS', module: 'LeaveType', action: 'update', planModule: 'hrms' },
+        { name: 'HR Policies', href: '/hrms/policies', icon: BookOpen, category: 'HRMS', module: 'Policy', planModule: 'hrms' },
+        { name: 'Certificates', href: '/hrms/certificates', icon: Award, category: 'HRMS', module: 'Certificate', planModule: 'hrms' },
         { name: 'Roles & Permissions', href: '/settings/roles', icon: ShieldCheck, category: 'Settings', module: 'Role' },
 
         // Recruitment
-        { name: 'Job Openings', href: '/recruitment/jobs', icon: Briefcase, category: 'Recruitment', module: 'Recruitment' },
-        { name: 'Candidates', href: '/recruitment/candidates', icon: Users, category: 'Recruitment', module: 'Recruitment' },
-        { name: 'Interviews', href: '/recruitment/interviews', icon: UserCircle, category: 'Recruitment', module: 'Recruitment' },
-        { name: 'Kanban Board', href: '/recruitment/board', icon: LayoutDashboard, category: 'Recruitment', module: 'RecruitmentBoard' },
-        { name: 'Email Templates', href: '/recruitment/templates', icon: FileText, category: 'Recruitment', module: 'Recruitment', permissions: [{ module: 'Recruitment', action: 'read' }] },
+        { name: 'Job Openings', href: '/recruitment/jobs', icon: Briefcase, category: 'Recruitment', module: 'Recruitment', planModule: 'recruitment' },
+        { name: 'Candidates', href: '/recruitment/candidates', icon: Users, category: 'Recruitment', module: 'Recruitment', planModule: 'recruitment' },
+        { name: 'Interviews', href: '/recruitment/interviews', icon: UserCircle, category: 'Recruitment', module: 'Recruitment', planModule: 'recruitment' },
+        { name: 'Kanban Board', href: '/recruitment/board', icon: LayoutDashboard, category: 'Recruitment', module: 'RecruitmentBoard', planModule: 'recruitment' },
+        { name: 'Email Templates', href: '/recruitment/templates', icon: FileText, category: 'Recruitment', module: 'Recruitment', permissions: [{ module: 'Recruitment', action: 'read' }], planModule: 'recruitment' },
 
         // CRM (Sales)
-        { name: 'Leads', href: '/leads', icon: LineChart, category: 'CRM', module: 'Lead' },
-        { name: 'Clients', href: '/clients', icon: Users, category: 'CRM', module: 'Client' },
-        { name: 'Client Memberships', href: '/settings/memberships', icon: CreditCard, category: 'CRM', module: 'Client' },
-        { name: 'Quotations', href: '/quotations', icon: FileText, category: 'CRM', module: 'Lead' },
-        { name: 'Quote Templates', href: '/quotations/templates', icon: Copy, category: 'CRM', module: 'QuotationTemplate' },
-        { name: 'Contracts', href: '/crm/contracts', icon: ShieldCheck, category: 'CRM', module: 'Contract' },
+        { name: 'Leads', href: '/leads', icon: LineChart, category: 'CRM', module: 'Lead', planModule: 'crm' },
+        { name: 'Clients', href: '/clients', icon: Users, category: 'CRM', module: 'Client', planModule: 'crm' },
+        { name: 'Client Memberships', href: '/settings/memberships', icon: CreditCard, category: 'CRM', module: 'Client', planModule: 'crm' },
+        { name: 'Quotations', href: '/quotations', icon: FileText, category: 'CRM', module: 'Lead', planModule: 'crm' },
+        { name: 'Quote Templates', href: '/quotations/templates', icon: Copy, category: 'CRM', module: 'QuotationTemplate', planModule: 'crm' },
+        { name: 'Contracts', href: '/crm/contracts', icon: ShieldCheck, category: 'CRM', module: 'Contract', planModule: 'crm' },
 
         // Finance
-        { name: 'Invoices', href: '/invoices', icon: FileText, category: 'Finance', module: 'Invoice' },
+        { name: 'Invoices', href: '/invoices', icon: FileText, category: 'Finance', module: 'Invoice', planModule: 'invoices' },
+
+        // Expenses (auth + Expense permission only; no plan module)
+        { name: 'Expenses', href: '/expenses', icon: Receipt, category: 'Expenses', module: 'Expense' },
+        { name: 'Expense Approvals', href: '/expenses/approvals', icon: ClipboardCheck, category: 'Expenses', module: 'Expense' },
 
         // Payroll
-        { name: 'Payroll Cycles', href: '/payroll/run', icon: Banknote, category: 'Payroll', module: 'Payroll' },
-        { name: 'Statutory Config', href: '/payroll/config', icon: ShieldCheck, category: 'Payroll', module: 'Payroll' },
-        { name: 'Compliance Rules', href: '/payroll/rules', icon: Scale, category: 'Payroll', module: 'Payroll' },
-        { name: 'My Payslips', href: '/payroll/my-payslips', icon: FileSpreadsheet, category: 'Payroll', module: 'Payroll', action: 'read' },
-        { name: 'Salary Units', href: '/payroll/components', icon: Layers, category: 'Payroll', module: 'SalaryComponent' },
-        { name: 'Structure Admin', href: '/payroll/structure', icon: Edit, category: 'Payroll', module: 'SalaryStructure' },
-        { name: 'Bulk Assignment', href: '/payroll/structure/bulk', icon: CheckSquare, category: 'Payroll', module: 'SalaryStructure' },
-        { name: 'Salary Templates', href: '/payroll/templates', icon: Copy, category: 'Payroll', module: 'SalaryStructure' },
-        { name: 'Payroll Ledger', href: '/payroll/payslips', icon: FileSpreadsheet, category: 'Payroll', module: 'Payroll' },
+        { name: 'Payroll Cycles', href: '/payroll/run', icon: Banknote, category: 'Payroll', module: 'Payroll', planModule: 'payroll' },
+        { name: 'Statutory Config', href: '/payroll/config', icon: ShieldCheck, category: 'Payroll', module: 'Payroll', planModule: 'payroll' },
+        { name: 'Compliance Rules', href: '/payroll/rules', icon: Scale, category: 'Payroll', module: 'Payroll', planModule: 'payroll' },
+        { name: 'My Payslips', href: '/payroll/my-payslips', icon: FileSpreadsheet, category: 'Payroll', module: 'Payroll', action: 'read', planModule: 'payroll' },
+        { name: 'Salary Units', href: '/payroll/components', icon: Layers, category: 'Payroll', module: 'SalaryComponent', planModule: 'payroll' },
+        { name: 'Structure Admin', href: '/payroll/structure', icon: Edit, category: 'Payroll', module: 'SalaryStructure', planModule: 'payroll' },
+        { name: 'Bulk Assignment', href: '/payroll/structure/bulk', icon: CheckSquare, category: 'Payroll', module: 'SalaryStructure', planModule: 'payroll' },
+        { name: 'Salary Templates', href: '/payroll/templates', icon: Copy, category: 'Payroll', module: 'SalaryStructure', planModule: 'payroll' },
+        { name: 'Payroll Ledger', href: '/payroll/payslips', icon: FileSpreadsheet, category: 'Payroll', module: 'Payroll', planModule: 'payroll' },
 
         // Accounting
-        { name: 'Chart of Accounts', href: '/accounting/chart-of-accounts', icon: BookOpen, category: 'Accounting', module: 'Accounting' },
-        { name: 'Journal Entries', href: '/accounting/journal', icon: FileText, category: 'Accounting', module: 'Accounting' },
-        { name: 'Trial Balance', href: '/accounting/reports/trial-balance', icon: Scale, category: 'Accounting', module: 'Accounting' },
-        { name: 'Balance Sheet', href: '/accounting/reports/balance-sheet', icon: Building2, category: 'Accounting', module: 'Accounting' },
-        { name: 'Profit & Loss', href: '/accounting/reports/profit-loss', icon: LineChart, category: 'Accounting', module: 'Accounting' },
-        { name: 'GST Summary', href: '/accounting/reports/gst-summary', icon: FileText, category: 'Accounting', module: 'Accounting' },
-        { name: 'AR/AP Aging', href: '/accounting/reports/aging', icon: Clock, category: 'Accounting', module: 'Accounting' },
+        { name: 'Chart of Accounts', href: '/accounting/chart-of-accounts', icon: BookOpen, category: 'Accounting', module: 'Accounting', planModule: 'accounting' },
+        { name: 'Journal Entries', href: '/accounting/journal', icon: FileText, category: 'Accounting', module: 'Accounting', planModule: 'accounting' },
+        { name: 'Credit Notes', href: '/accounting/credit-notes', icon: FileMinus, category: 'Accounting', module: 'Accounting', planModule: 'accounting' },
+        { name: 'Reconciliation', href: '/accounting/reconciliation', icon: Landmark, category: 'Accounting', module: 'Accounting', planModule: 'accounting' },
+        { name: 'Trial Balance', href: '/accounting/reports/trial-balance', icon: Scale, category: 'Accounting', module: 'Accounting', planModule: 'accounting' },
+        { name: 'Balance Sheet', href: '/accounting/reports/balance-sheet', icon: Building2, category: 'Accounting', module: 'Accounting', planModule: 'accounting' },
+        { name: 'Profit & Loss', href: '/accounting/reports/profit-loss', icon: LineChart, category: 'Accounting', module: 'Accounting', planModule: 'accounting' },
+        { name: 'GST Summary', href: '/accounting/reports/gst-summary', icon: FileText, category: 'Accounting', module: 'Accounting', planModule: 'accounting' },
+        { name: 'GSTR-1 Export', href: '/accounting/reports/gstr-1', icon: FileSpreadsheet, category: 'Accounting', module: 'Accounting', planModule: 'accounting' },
+        { name: 'AR/AP Aging', href: '/accounting/reports/aging', icon: Clock, category: 'Accounting', module: 'Accounting', planModule: 'accounting' },
 
         // Ops & Docs
-        { name: 'Projects', href: '/projects', icon: LayoutDashboard, category: 'Operations', module: 'Project' },
-        { name: 'Tasks', href: '/tasks', icon: CheckSquare, category: 'Operations', module: 'ProjectTask' },
+        { name: 'Projects', href: '/projects', icon: LayoutDashboard, category: 'Operations', module: 'Project', planModule: 'projects' },
+        { name: 'Tasks', href: '/tasks', icon: CheckSquare, category: 'Operations', module: 'ProjectTask', planModule: 'projects' },
         { name: 'Calendar', href: '/calendar', icon: CalendarDays, category: 'Operations', module: 'Calendar' },
         { name: 'Timesheets', href: '/hrms/timesheets', icon: CalendarCheck, category: 'Operations', module: 'Timesheet' },
         { name: 'Documents', href: '/documents', icon: FileText, category: 'Operations', module: 'Document' },
@@ -152,11 +177,11 @@ export default function Sidebar() {
         { name: 'Email Center', href: '/emails', icon: Mail, category: 'Operations', module: 'Company' },
 
         // LMS (Learning Management)
-        { name: 'Students', href: '/lms/students', icon: Users, category: 'LMS', module: 'Student' },
-        { name: 'Courses', href: '/lms/courses', icon: BookOpen, category: 'LMS', module: 'Course' },
-        { name: 'Class Enrollments', href: '/lms/enrollments', icon: FileText, category: 'LMS', module: 'CourseEnrollment' },
-        { name: 'Online Classes', href: '/lms/classes', icon: CalendarDays, category: 'LMS', module: 'OnlineClass' },
-        { name: 'LMS Certificates', href: '/hrms/certificates', icon: Award, category: 'LMS', module: 'Certificate' },
+        { name: 'Students', href: '/lms/students', icon: Users, category: 'LMS', module: 'Student', planModule: 'lms' },
+        { name: 'Courses', href: '/lms/courses', icon: BookOpen, category: 'LMS', module: 'Course', planModule: 'lms' },
+        { name: 'Class Enrollments', href: '/lms/enrollments', icon: FileText, category: 'LMS', module: 'CourseEnrollment', planModule: 'lms' },
+        { name: 'Online Classes', href: '/lms/classes', icon: CalendarDays, category: 'LMS', module: 'OnlineClass', planModule: 'lms' },
+        { name: 'LMS Certificates', href: '/hrms/certificates', icon: Award, category: 'LMS', module: 'Certificate', planModule: 'lms' },
 
         // Settings
         { name: 'Company Settings', href: '/settings/company', icon: Briefcase, category: 'Settings', module: 'Company' },
@@ -192,6 +217,9 @@ export default function Sidebar() {
     };
 
     const { can } = usePermission();
+    // Plan-aware nav: module flags come from the tenant subscription (single
+    // source, normalized in hooks/usePlan.ts). Unknown plan data locks nothing.
+    const { isModuleLocked } = usePlan();
     const isStudent = user?.roles?.some(r => r.toLowerCase() === 'student');
 
     // Filter navigation based on permissions (memoized — only recomputes when
@@ -356,34 +384,54 @@ export default function Sidebar() {
                             `}>
                                 <nav className="space-y-1">
                                     {items.map((item) => {
-                                        const isActive = pathname === item.href ||
-                                            (item.href !== '/dashboard' && pathname?.startsWith(item.href + '/'));
+                                        // Plan-locked: keep the entry visible (discoverability) but
+                                        // route it to the upgrade page instead of a 403 screen.
+                                        // Student nav is already a minimal LMS set — leave it alone.
+                                        const planLocked = !isStudent && isModuleLocked(item.planModule);
+                                        const isActive = !planLocked && (pathname === item.href ||
+                                            (item.href !== '/dashboard' && pathname?.startsWith(item.href + '/')));
+                                        const href = planLocked ? '/settings/billing' : item.href;
+                                        const lockHint = planLocked
+                                            ? `${item.name} is not included in your current plan. Upgrade to unlock.`
+                                            : item.name;
 
                                         return (
                                             <Link
                                                 key={item.name}
-                                                href={item.href}
+                                                href={href}
                                                 ref={isActive ? activeLinkRef : null}
-                                                aria-label={!isExpanded ? item.name : undefined}
-                                                title={!isExpanded ? item.name : undefined}
+                                                aria-label={!isExpanded || planLocked ? lockHint : undefined}
+                                                title={!isExpanded || planLocked ? lockHint : undefined}
                                                 aria-current={isActive ? 'page' : undefined}
+                                                data-plan-locked={planLocked || undefined}
                                                 className={`
                                                     group flex items-center text-[11px] font-bold rounded-lg relative
                                                     transition-[background-color,color,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]
                                                     ${!isExpanded ? 'justify-center p-2.5' : 'px-3.5 py-2'}
                                                     ${isActive
                                                         ? 'bg-primary-600 text-white shadow-md shadow-primary-900/30'
-                                                        : isLightGlass
-                                                            ? 'text-slate-600 hover:text-primary-800 hover:bg-primary-50/70'
-                                                            : 'text-slate-400 hover:text-white hover:bg-white/5'}
+                                                        : planLocked
+                                                            ? isLightGlass
+                                                                ? 'text-slate-400 hover:text-primary-700 hover:bg-primary-50/60'
+                                                                : 'text-slate-500 hover:text-slate-200 hover:bg-white/5'
+                                                            : isLightGlass
+                                                                ? 'text-slate-600 hover:text-primary-800 hover:bg-primary-50/70'
+                                                                : 'text-slate-400 hover:text-white hover:bg-white/5'}
                                                 `}
                                                 onClick={() => setIsMobileMenuOpen(false)}
                                             >
                                                 {isActive && isExpanded && (
                                                     <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-5 rounded-r-full bg-primary-200" />
                                                 )}
-                                                <item.icon aria-hidden="true" className={`${!isExpanded ? 'mr-0' : 'mr-3'} h-4 w-4 flex-shrink-0 transition-colors duration-200 ${isActive ? 'text-white' : isLightGlass ? 'text-slate-500 group-hover:text-slate-900' : 'text-slate-500 group-hover:text-slate-200'}`} />
+                                                <item.icon aria-hidden="true" className={`${!isExpanded ? 'mr-0' : 'mr-3'} h-4 w-4 flex-shrink-0 transition-colors duration-200 ${isActive ? 'text-white' : planLocked ? 'text-slate-500' : isLightGlass ? 'text-slate-500 group-hover:text-slate-900' : 'text-slate-500 group-hover:text-slate-200'}`} />
                                                 {isExpanded && <span className="animate-fade-in-shimmer whitespace-nowrap">{item.name}</span>}
+                                                {planLocked && (
+                                                    <Lock
+                                                        size={12}
+                                                        aria-hidden="true"
+                                                        className={`flex-shrink-0 ${isExpanded ? 'ml-auto' : 'absolute right-1 bottom-1'} ${isLightGlass ? 'text-amber-500' : 'text-amber-400'}`}
+                                                    />
+                                                )}
                                             </Link>
                                         );
                                     })}

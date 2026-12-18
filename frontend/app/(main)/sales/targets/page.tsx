@@ -6,6 +6,7 @@ import { Target, TrendingUp, Plus, Calendar, User } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
 import { useCurrency } from '@/context/CurrencyContext';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { Dialog } from '@/components/ui/Dialog';
 import { formatDate } from '@/lib/format';
 
 export default function SalesTargetsPage() {
@@ -172,15 +173,13 @@ export default function SalesTargetsPage() {
             </div>
 
             {/* Modal */}
-            {isModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/50 backdrop-blur-sm">
-                    <div className="bg-white rounded-lg shadow-xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-                        <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
-                            <h3 className="text-sm font-black uppercase text-gray-900">Set Sales Target</h3>
-                            <button onClick={() => setIsModalOpen(false)} className="text-gray-400 hover:text-gray-600">×</button>
-                        </div>
-
-                        <form onSubmit={handleCreate} className="p-6">
+            <Dialog
+                isOpen={isModalOpen}
+                onClose={() => setIsModalOpen(false)}
+                title="Set Sales Target"
+                maxWidth="md"
+            >
+                        <form onSubmit={handleCreate}>
                             <div className="space-y-4">
                                 <div>
                                     <label className="ent-label block mb-1.5">Employee</label>
@@ -262,9 +261,7 @@ export default function SalesTargetsPage() {
                                 </button>
                             </div>
                         </form>
-                    </div>
-                </div>
-            )}
+            </Dialog>
         </div>
     );
 }

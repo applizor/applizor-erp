@@ -10,7 +10,7 @@ import {
     ChevronDown, ChevronRight, FileText, Folder, FolderOpen, FolderPlus, Lock, Plus, RefreshCw,
 } from 'lucide-react';
 import {
-    hasApiAccess, type ApiAccessLevel, type ApiCollectionNode, type ApiDocRecord, type ApiTreeFolder,
+    flattenDocTree, hasApiAccess, type ApiAccessLevel, type ApiCollectionNode, type ApiDocRecord, type ApiTreeFolder,
 } from '@/lib/api/api-workspace';
 
 export type ApiTreeSelection =
@@ -125,22 +125,9 @@ export function findRequestNode(
 }
 
 /**
- * The docs list endpoint returns a nested tree (`children`), so flatten it by
- * walking children in order (depth preserved). Siblings sort by `order`, then title.
+ * Docs rows are flattened by the shared helper (nested `children` tree ->
+ * depth-ordered list); the panel only renders them.
  */
-const flattenDocs = (docs: ApiDocRecord[]): Array<ApiDocRecord & { depth: number }> => {
-    const out: Array<ApiDocRecord & { depth: number }> = [];
-    const sortDocs = (list: ApiDocRecord[]) =>
-        [...list].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.title.localeCompare(b.title));
-    const walk = (list: ApiDocRecord[], depth: number) => {
-        sortDocs(list).forEach((doc) => {
-            out.push({ ...doc, depth });
-            if (doc.children?.length) walk(doc.children, depth + 1);
-        });
-    };
-    walk(docs, 0);
-    return out;
-};
 
 // ---------------------------------------------------------------------------
 // Small building blocks
@@ -375,7 +362,7 @@ export function ApiTreePanel({
         });
     };
 
-    const flatDocs = useMemo(() => flattenDocs(docs), [docs]);
+    const flatDocs = useMemo(() => flattenDocTree(docs), [docs]);
 
     return (
         <aside className="ent-card flex min-h-[420px] flex-col overflow-hidden p-0" aria-label="API workspace navigation">
@@ -558,6 +545,7 @@ export function ApiTreePanel({
                                     >
                                         <FileText size={12} className="shrink-0 text-slate-400" aria-hidden="true" />
                                         <span className="min-w-0 flex-1 truncate">{doc.title}</span>
+                                        {doc.myAccessLevel && <AccessBadge level={doc.myAccessLevel} compact />}
                                     </button>
                                 </li>
                             );

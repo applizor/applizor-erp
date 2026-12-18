@@ -15,7 +15,7 @@
  */
 import { useEffect, useState, type KeyboardEvent } from 'react';
 import {
-    AlertTriangle, Save, Send, RefreshCw, Lock,
+    AlertTriangle, Lock, Save, Send, RefreshCw, Share2, Trash2,
 } from 'lucide-react';
 import { Select } from '@/components/ui/Select';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
@@ -82,14 +82,28 @@ export interface RequestEditorProps {
     executing: boolean;
     /** Portal surface: fields stay disabled even with edit-level grants. */
     readOnly?: boolean;
+    /**
+     * Persists request changes. Defaults to the staff workspace route; the
+     * portal page passes its project-scoped wrapper instead.
+     */
+    updateRequest?: (requestId: string, input: ApiRequestInput) => Promise<unknown>;
+    /** Share action for the owning collection (manage-level only). */
+    onShare?: () => void;
+    /** Why sharing is unavailable (renders the button disabled with a lock). */
+    shareDisabledReason?: string;
+    /** Delete action (manage-level only; the page confirms first). */
+    onDelete?: () => void;
+    deleting?: boolean;
 }
 
 export function RequestEditor({
-    requestId, summary, detail, loading, error, onRetry, access, onSaved, onExecute, executing, readOnly = false,
+    requestId, summary, detail, loading, error, onRetry, access, onSaved, onExecute, executing,
+    readOnly = false, updateRequest, onShare, shareDisabledReason, onDelete, deleting = false,
 }: RequestEditorProps) {
     const toast = useToast();
     const canEdit = !readOnly && hasApiAccess(access, 'edit');
     const canExecute = hasApiAccess(access, 'execute');
+    const persistRequest = updateRequest ?? apiWorkspaceApi.updateRequest;
 
     const [name, setName] = useState(summary.name);
     const [method, setMethod] = useState(summary.method || 'GET');
@@ -220,7 +234,7 @@ export function RequestEditor({
 
         setSaving(true);
         try {
-            await apiWorkspaceApi.updateRequest(requestId, payload);
+            await persistRequest(requestId, payload);
             toast.success('Request saved');
             setDirty(false);
             setAuthDirty(false);
@@ -237,7 +251,7 @@ export function RequestEditor({
     };
 
     const handleSaveDocs = async (next: string) => {
-        await apiWorkspaceApi.updateRequest(requestId, { documentation: next });
+        await persistRequest(requestId, { documentation: next });
         setDocsMarkdown(next);
         toast.success('Documentation saved');
         onSaved();
@@ -297,6 +311,19 @@ export function RequestEditor({
                             <span className="sr-only">Unsaved changes</span>
                         </span>
                     )}
+                    {onShare && (
+                        <button
+                            type="button"
+                            onClick={onShare}
+                            disabled={Boolean(shareDisabledReason)}
+                            title={shareDisabledReason ?? 'Share the collection that owns this request'}
+                            aria-disabled={Boolean(shareDisabledReason)}
+                            className="ent-button-secondary inline-flex items-center gap-1.5 !px-3 !py-1.5 text-[10px] uppercase tracking-wider disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            {shareDisabledReason ? <Lock size={12} aria-hidden="true" /> : <Share2 size={12} aria-hidden="true" />}
+                            Share
+                        </button>
+                    )}
                     <button
                         type="button"
                         onClick={handleSave}
@@ -307,6 +334,19 @@ export function RequestEditor({
                         {saving ? <LoadingSpinner size="sm" /> : <Save size={12} aria-hidden="true" />}
                         Save
                     </button>
+                    {onDelete && (
+                        <button
+                            type="button"
+                            onClick={onDelete}
+                            disabled={deleting}
+                            title="Delete this request"
+                            aria-label="Delete this request"
+                            className="ent-button-danger inline-flex items-center gap-1.5 !px-3 !py-1.5 text-[10px] uppercase tracking-wider disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            {deleting ? <LoadingSpinner size="sm" /> : <Trash2 size={12} aria-hidden="true" />}
+                            Delete
+                        </button>
+                    )}
                 </div>
             </div>
 
