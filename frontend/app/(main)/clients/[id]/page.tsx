@@ -245,7 +245,8 @@ export default function ClientDetailPage() {
             const res = await api.get(`/clients/${client.id}/documents/${docId}/download`, {
                 responseType: 'blob'
             });
-            const blob = new Blob([res.data], { type: res.headers['content-type'] || 'application/octet-stream' });
+            const contentType = res.headers['content-type'];
+            const blob = new Blob([res.data], { type: typeof contentType === 'string' ? contentType : 'application/octet-stream' });
             const url = window.URL.createObjectURL(blob);
             const link = document.createElement('a');
             link.href = url;

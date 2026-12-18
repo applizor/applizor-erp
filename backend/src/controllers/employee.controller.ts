@@ -1,5 +1,4 @@
 import { Response } from 'express';
-import jwt from 'jsonwebtoken';
 import { Prisma } from '@prisma/client';
 import { StorageService } from '../services/storage.service';
 import prisma from '../prisma/client';
@@ -9,8 +8,6 @@ import { isAssignableRole, userIsPlatformAdmin } from '../utils/role-validation'
 import { validatePasswordPolicy } from '../utils/password-policy';
 import { encryptPII, decryptPII } from '../utils/crypto.util';
 import { seedLeaveBalance, reconcileLeaveBalancesForEmployee } from '../services/leave-balance.service';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'fallback_secret';
 
 const RESIDENCY_STATUSES = ['citizen', 'pr', 'temporary', 'foreign'];
 

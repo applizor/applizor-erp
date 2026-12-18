@@ -2,6 +2,8 @@
 
 Nayi session/agent ke liye ye file pehle padho. Detail ke liye `okf/index.md` se module file kholo; task-wise routing root `AGENTS.md` me hai.
 
+- **Latest (2026-12-18):** Backup & DR hardening — `backend/scripts/backup.sh` env-driven (custom-format dump + sha256 + 7/30/365 retention + optional S3), `restore_db.sh`/`get_remote_backup.sh` guarded (`CONFIRM_RESTORE=1`), naya `scripts/restore-drill.sh`; RPO 24h / RTO 4h proposal `okf/setup-architecture.md` ke "Backup & Disaster Recovery" section me.
+
 ## Abhi Kya Hua (2026-12-11 Documentation Setup)
 
 1. **Code sync**: `main` = `origin/main` @ `7dff1f4`, pehle se up-to-date tha.
@@ -45,3 +47,10 @@ Seed admin `admin@applizor.com` / `password123` (wired seeder) — production se
 ## Files Jo Abhi Dirty/Uncommitted Honge (expected)
 
 Deleted: purane `okf/**`, `docs/*.md`, `.agent/rules/**` (purane), `PROJECT_DETAILS.md` · Moved: `archive/*` (6 files) · Created/modified: `okf/**` (nayi), `.agent/rules/*` (3 nayi), `.agent/subagents.md`, `AGENTS.md`, `README.md`, `HANDOFF.md`, `CHANGELOG.md`, `TASK_TRACKER.md`, `scripts/preflight.sh`, `scripts/check-doc-links.py`, `backend/tests/unit/**` (naye tests + 1 mock fix). Pehle se maujood untracked files (test screenshots, backend/scripts scratch js, `.playwright-mcp/`) is setup se pehle se the — inhe haath mat lagao bina puche.
+
+## Secret Rotation (2026-12-18, ops-safety batch)
+
+- Purana DB password `applizor123` aur JWT fallback (`your-super-secret-jwt-key-change-in-production`) pehle tracked files me commit ho chuke the — inhe **compromised** maano aur rotate karo:
+  - **DB**: `ALTER USER applizor WITH PASSWORD '<naya>';` (ya naya user), phir `POSTGRES_PASSWORD` / `DB_PASSWORD` / `DATABASE_URL` (aur `backend/.env*`) update karke stack restart karo.
+  - **JWT**: naya secret `openssl rand -hex 48` se banao aur `JWT_SECRET` update karo. Isse saare purane tokens invalid ho jayenge (sabko re-login) — planned window me karo.
+- Naya setup: `bash setup.sh` ab secrets generate karta hai (root `.env` + `backend/.env`, dono gitignored). Dev compose ke liye `POSTGRES_PASSWORD` required hai; prod me `DB_PASSWORD` aur baaki secrets server environment se aate hain.

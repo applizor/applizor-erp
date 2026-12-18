@@ -24,8 +24,11 @@ export const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 // In-memory nonce replay guard: nonce -> expiry epoch ms.
 const usedNonces = new Map<string, number>();
 
-export const getOAuthStateSecret = (): string =>
-    process.env.OAUTH_STATE_SECRET || process.env.JWT_SECRET || 'dev-oauth-state-secret';
+export const getOAuthStateSecret = (): string => {
+    const secret = process.env.OAUTH_STATE_SECRET || process.env.JWT_SECRET;
+    if (!secret) throw new Error('OAUTH_STATE_SECRET or JWT_SECRET is required');
+    return secret;
+};
 
 const base64url = (value: Buffer | string): string =>
     Buffer.from(value)

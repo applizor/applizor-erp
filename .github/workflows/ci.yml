@@ -1,18 +1,77 @@
-name: Node.js CI
+name: CI
 
 on:
   push:
     branches:
       - main
-      - dev
   workflow_dispatch:
 
 permissions:
   contents: read
   packages: write
 
+# Ek time par ek deploy per ref. cancel-in-progress: false kyunki adhura deploy
+# cancel karna server ko inconsistent state me chhod sakta hai.
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
+  backend-quality:
+    name: Backend quality (typecheck + tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install dependencies
+        working-directory: backend
+        run: npm ci
+      - name: Typecheck
+        working-directory: backend
+        run: npx tsc --noEmit
+      - name: Tests
+        working-directory: backend
+        run: npx jest --ci
+
+  frontend-quality:
+    name: Frontend quality (lint + build)
+    runs-on: ubuntu-latest
+    env:
+      NEXT_PUBLIC_API_URL: http://localhost:5000/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Lint
+        working-directory: frontend
+        run: npm run lint
+      - name: Build
+        working-directory: frontend
+        run: npm run build
+
+  docker-build:
+    name: Validate production compose
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Sirf config validation (slow image build nahi). --no-interpolate/--no-env-resolution:
+      # repo me .env.production nahi hota aur CI me deploy secrets nahi chahiye; ye compose
+      # structure/schema validate karta hai.
+      - name: Validate docker-compose.prod.yml
+        run: docker compose -f docker-compose.prod.yml config --no-interpolate --no-env-resolution -q
+
   deploy:
+    needs: [backend-quality, frontend-quality, docker-build]
     runs-on: ubuntu-latest
     steps:
     - name: Execute Server-Side Build & Deploy
@@ -23,23 +82,23 @@ jobs:
         key: ${{ secrets.APPLIZOR_PEM_KEY }}
         command_timeout: 25m
         script: |
-          set -e
+          set -euo pipefail
           echo "🚀 Starting Zero-Downtime Deployment Process for iam.applizor.com..."
-          
+
           TARGET_DIR="/home/admin/web/iam.applizor.com/public_html"
           REPO_URL="https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/applizor/applizor-erp.git"
-          
+
           # STEP 1: Git operations directly as admin user
           sudo -u admin git config --global --add safe.directory "$TARGET_DIR"
           cd "$TARGET_DIR"
           if [ ! -d .git ]; then sudo -u admin git init; fi
           sudo -u admin git remote remove origin || true
           sudo -u admin git remote add origin "$REPO_URL"
-          
+
           # Fast Code Sync as admin
           sudo -u admin git fetch origin main
           sudo -u admin git reset --hard origin/main
-          
+
           # STEP 2: Ensure swap space exists to prevent OOM during builds
           if ! swapon --show | grep -q "swap"; then
             if [ ! -f /swapfile ]; then
@@ -50,7 +109,7 @@ jobs:
             fi
             sudo swapon /swapfile || true
           fi
-          
+
           # STEP 3: Ensure dependencies + sequential rolling build/update
           # 3A: Ensure the PDF service is running.
           # Without this container, backend's GOTENBERG_URL (http://gotenberg:3000)
@@ -70,13 +129,18 @@ jobs:
 
           sudo docker inspect -f '{{.State.Health.Status}}' applizor-gotenberg | grep -q healthy || echo "⚠️ Gotenberg not healthy yet — PDF generation may fail"
 
-          # 3B: Build Backend Image
+          # 3B: N-1 image retain karo (rollback ke liye), phir naya image build karo.
+          # Purana image `applizor-backend:previous` tag ke saath reh jata hai; scripts/rollback.sh
+          # usko wapas `applizor-backend-prod:latest` bana kar backend recreate karta hai.
+          echo "🏷️ Retaining current backend image as applizor-backend:previous..."
+          sudo docker tag applizor-backend-prod:latest applizor-backend:previous 2>/dev/null || echo "⚠️ No current backend image to retain (first deploy?)"
+
           echo "🔨 Building Backend image..."
           sudo docker compose -f docker-compose.prod.yml build backend
-          
+
           echo "🚀 Recreating Backend container with zero downtime..."
           sudo docker compose -f docker-compose.prod.yml up -d --no-deps backend
-          
+
           echo "Waiting for backend container to be healthy..."
           for i in $(seq 1 40); do
             if sudo docker compose -f docker-compose.prod.yml exec -T backend node -e "process.exit(0)" > /dev/null 2>&1; then
@@ -85,21 +149,43 @@ jobs:
             fi
             sleep 0.5
           done
-          
-          # 3C: Migrations and Seeds
+
+          # 3C: Pre-deploy DB backup, migrations and seeds
+          # pg_dump pehle; migrate fail ho to backup maujood hai.
+          echo "💾 Backing up database before migrations..."
+          mkdir -p backups
+          if command -v pg_dump >/dev/null 2>&1; then
+            DB_URL="$(sudo docker compose -f docker-compose.prod.yml exec -T backend printenv DATABASE_URL || true)"
+            if [ -z "${DB_URL:-}" ]; then
+              echo "❌ DATABASE_URL backend container se nahi mila; backup possible nahi."
+              exit 1
+            fi
+            # libpq Prisma-only query params (schema=public etc.) reject karta hai - hatao.
+            DB_URL="$(printf '%s' "$DB_URL" | sed -E 's/([?&])(schema|connection_limit|pool_timeout|pgbouncer)=[^&]*&?/\1/g; s/[?&]$//')"
+            BACKUP_FILE="backups/predeploy_$(date +%Y%m%d_%H%M%S).sql.gz"
+            if ! pg_dump "$DB_URL" | gzip > "${BACKUP_FILE}.tmp"; then
+              rm -f "${BACKUP_FILE}.tmp"
+              echo "❌ pg_dump backup fail hua - deploy rok diya."
+              exit 1
+            fi
+            mv "${BACKUP_FILE}.tmp" "$BACKUP_FILE"
+            echo "✅ Pre-deploy backup written: $BACKUP_FILE"
+          else
+            echo "⚠️ pg_dump server par installed nahi hai; pre-deploy backup SKIPPED. Install postgresql-client to enable."
+          fi
+
           echo "🔄 Running migrations..."
-          sudo docker compose -f docker-compose.prod.yml exec -T backend npx prisma migrate deploy || true
+          sudo docker compose -f docker-compose.prod.yml exec -T backend npx prisma migrate deploy
           echo "🌱 Seeding agent roles..."
           sudo docker compose -f docker-compose.prod.yml exec -T backend node dist/src/scripts/seed_agent_roles.js || echo "⚠️ Seed script non-critical"
-          sudo docker compose -f docker-compose.prod.yml exec -T backend node dist/src/scripts/restore_sanket.js || echo "⚠️ Restore failed"
-          
+
           # 3D: Build Frontend Image
           echo "🔨 Building Frontend image..."
           sudo docker compose -f docker-compose.prod.yml build frontend
-          
+
           echo "🚀 Recreating Frontend container with zero downtime..."
           sudo docker compose -f docker-compose.prod.yml up -d --no-deps frontend
-          
+
           echo "Waiting for frontend container to be healthy..."
           for i in $(seq 1 40); do
             if curl -s -f http://127.0.0.1:3000 > /dev/null 2>&1; then
@@ -108,7 +194,7 @@ jobs:
             fi
             sleep 0.5
           done
-          
+
           # STEP 4: Sync Static Assets for Host Nginx
           echo "⏳ Syncing Static Assets for Nginx..."
           sudo rm -rf $TARGET_DIR/.next/static $TARGET_DIR/_next/static $TARGET_DIR/public
@@ -116,12 +202,14 @@ jobs:
           sudo docker cp applizor-frontend-prod:/app/.next/static $TARGET_DIR/.next/ || echo "Retrying static sync..."
           sudo docker cp applizor-frontend-prod:/app/public $TARGET_DIR/ || echo "Retrying public sync..."
           sudo cp -r $TARGET_DIR/.next/static $TARGET_DIR/_next/ || true
-          
-          # Clean dangling build cache/images
-          sudo docker image prune -f || true
+
+          # NOTE: `docker image prune` yahan nahi chalate - previous backend image
+          # (`applizor-backend:previous`) rollback ke liye retain ki jati hai.
+          # Disk cleanup manual/scheduled karo (rolled-back deploys ke baad purane images hatao).
 
           # Ensure proper admin ownership
           sudo chown -R admin:admin $TARGET_DIR
           sudo chmod -R 755 $TARGET_DIR
-          
+
           echo "✅ DEPLOYMENT SUCCESSFUL WITH UPDATED CODE!"
+          echo "↩️  Rollback (agar zaroorat ho): sudo bash scripts/rollback.sh --local"

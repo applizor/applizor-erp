@@ -1,7 +1,19 @@
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 
-export const JWT_SECRET = process.env.JWT_SECRET || 'your-super-secret-jwt-key-change-in-production';
+/**
+ * JWT secret sirf environment se aata hai — koi fallback/default nahi.
+ * Missing secret par clear error (config/env.ts bhi JWT_SECRET ko required rakhta hai).
+ */
+const secret = process.env.JWT_SECRET;
+if (!secret) {
+  throw new Error(
+    'JWT_SECRET is required but missing. Set it in backend/.env (or .env.development/.env.production). ' +
+    'Generate one with: openssl rand -hex 48',
+  );
+}
+
+export const JWT_SECRET = secret;
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
 
 /** Token actor type. Claim-less (legacy) tokens resolve by id lookup in middleware. */

@@ -97,6 +97,36 @@ Graceful shutdown: SIGTERM/SIGINT → server.close → prisma disconnect → exi
 
 **New deployment se pehle `bash scripts/preflight.sh` chalana hai.** Gate: backend Jest tests + backend build (tsc) + frontend lint + frontend build + docs link-check, aur (server up ho to) live smoke. Koi bhi step fail = non-zero exit = **deployment blocked**. Server/DB unavailable ho to smoke `SKIP` report hota hai, PASS nahi. Current module-wise pass/fail status `TASK_TRACKER.md` me hai; test cases `test-cases.md` me. Deploy scripts (`deploy-ubuntu.sh`, docker prod) gate ke baad hi chalao.
 
+## Backup & Disaster Recovery
+
+Scripts: `backend/scripts/backup.sh` (dump), `restore_db.sh` + `get_remote_backup.sh` (restore), `scripts/restore-drill.sh` (drill).
+
+**Targets:** RPO **24h** (nightly backup), RTO **4h** (proposal: restore + verify + app restart; drill ke actual timing se confirm karna hai).
+
+**Backup** (postgres container se, compressed custom format + sha256 checksum):
+
+```bash
+DB_CONTAINER=applizor-postgres DB_USER=applizor DB_NAME=applizor_erp bash backend/scripts/backup.sh
+# server cron (nightly 02:00):
+# 0 2 * * * cd /path/to/applizor-erp && bash backend/scripts/backup.sh >> backups/backup.log 2>&1
+```
+
+Env: `BACKUP_DIR` (default `./backups`), `DB_CONTAINER` / `DB_USER` / `DB_NAME`, optional `BACKUP_S3_BUCKET` + `BACKUP_S3_PREFIX` (`aws s3 cp` upload; aws CLI required, warna script fail karta hai).
+
+**Retention (simple GFS by age):** 0–7 din → sab daily dumps; 7–30 din → har month ka newest; 30–365 din → har year ka newest; 365 din se purane delete. Sirf `backup_*.dump` + unki `.sha256` files delete hoti hain.
+
+**Restore:**
+
+- **Drill (safe, pehle ye chalao):** `bash scripts/restore-drill.sh` → latest `backup_*.dump` ko scratch DB `applizor_erp_restore_drill` me restore karta hai, `Company`/`User`/`Payroll` counts check karta hai, phir scratch DB drop karta hai. Exit code honest: checksum/restore/count fail = non-zero.
+- **Local target:** `CONFIRM_RESTORE=1 bash restore_db.sh <target_db> [dump_file]` → checksum verify (agar `.sha256` ho), target ka pre-restore backup `backups/pre_restore_*.dump`, phir drop/recreate + restore. Target DB name required hai (koi default nahi).
+- **Remote se fresh dump:** `REMOTE_HOST=user@host REMOTE_KEY=/path/key REMOTE_DB_HOST=<db-ip> PGPASSWORD=<pass> CONFIRM_RESTORE=1 bash get_remote_backup.sh` → dump `backups/remote_db_backup_<ts>.sql` me aata hai, phir local restore. `SSH_STRICT` default `yes`; `SSH_STRICT=no` sirf ephemeral host ke liye. Bina `CONFIRM_RESTORE=1` ke DROP DATABASE kabhi nahi hota.
+
+**Uploads volume:** DB backup user files cover nahi karta. Prod `uploads` volume ko alag se S3 me sync karo, warna DB restore ke baad documents/attachments missing honge:
+
+```bash
+aws s3 sync /var/lib/docker/volumes/<project>_uploads/_data s3://<bucket>/uploads/ --delete
+```
+
 ## Known Setup Gotchas
 
 - **Default seed credentials** (`admin@applizor.com` / seeded default password) sirf local dev ke liye hain. Production deploy se pehle password badalna hamesha zaroori hai; seed scripts env-based override nahi karte (T13 note). DB dumps/backups aur user uploads ab git-tracked nahi hain (unhe local rakho, migrate/restore ke liye `backend/backups` ya S3 use karo).

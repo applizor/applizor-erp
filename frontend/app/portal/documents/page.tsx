@@ -187,7 +187,8 @@ export default function PortalDocumentsPage() {
                                                         const res = await api.get(`/portal/documents/${doc.id}/download`, {
                                                             responseType: 'blob'
                                                         });
-                                                        const blob = new Blob([res.data], { type: res.headers['content-type'] || 'application/octet-stream' });
+                                                        const contentType = res.headers['content-type'];
+                                                        const blob = new Blob([res.data], { type: typeof contentType === 'string' ? contentType : 'application/octet-stream' });
                                                         const url = window.URL.createObjectURL(blob);
                                                         const link = document.createElement('a');
                                                         link.href = url;

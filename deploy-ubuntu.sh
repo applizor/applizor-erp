@@ -49,14 +49,18 @@ if [ ! -f backend/.env ]; then
         cp backend/.env.example backend/.env
         echo "✅ Backend .env copied from .env.example"
     else
-        cat > backend/.env << 'EOF'
-DATABASE_URL="postgresql://applizor:applizor123@postgres:5432/applizor_erp?schema=public"
+        # Koi default DB password hardcode nahi - POSTGRES_PASSWORD env se aana chahiye.
+        : "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD set karo (koi default password nahi hai)}"
+        # JWT secret runtime par generate hota hai (literal placeholder nahi likha jata).
+        JWT_SECRET="$(openssl rand -base64 32)"
+        cat > backend/.env << EOF
+DATABASE_URL="postgresql://applizor:${POSTGRES_PASSWORD}@${DB_HOST:-postgres}:${DB_PORT:-5432}/applizor_erp?schema=public"
 PORT=5000
 NODE_ENV=production
-JWT_SECRET=$(openssl rand -base64 32)
+JWT_SECRET=${JWT_SECRET}
 JWT_EXPIRES_IN=7d
 EOF
-        echo "✅ Backend .env initialized with defaults"
+        echo "✅ Backend .env initialized (POSTGRES_PASSWORD from env, random JWT_SECRET)"
     fi
 fi
 
@@ -76,26 +80,65 @@ fi
 echo "Building and starting production containers..."
 docker compose -f docker-compose.prod.yml up -d --build
 
-# 6. Verify and Run Database Migrations
-echo "Checking database connectivity..."
-# Wait for postgres to be healthy
+# 6. Verify backend is ready and run database migrations
+echo "Checking backend container..."
+# Prod compose me postgres service nahi hai (DB external hai), isliye backend container ready hone ka wait karte hain.
 MAX_RETRIES=30
 COUNT=0
-until [ "$(docker inspect -f '{{.State.Health.Status}}' applizor-postgres)" == "healthy" ]; do
-    if [ $COUNT -ge $MAX_RETRIES ]; then
-        echo "❌ Database failed to become healthy in time."
-        docker compose -f docker-compose.prod.yml logs postgres
+until docker compose -f docker-compose.prod.yml exec -T backend node -e "process.exit(0)" > /dev/null 2>&1; do
+    if [ "$COUNT" -ge "$MAX_RETRIES" ]; then
+        echo "❌ Backend failed to become ready in time."
+        docker compose -f docker-compose.prod.yml logs backend
         exit 1
     fi
-    echo "Waiting for database to be healthy... ($COUNT/$MAX_RETRIES)"
+    echo "Waiting for backend to be ready... ($COUNT/$MAX_RETRIES)"
     sleep 2
     COUNT=$((COUNT+1))
 done
 
 echo "Running Prisma operations..."
-docker compose -f docker-compose.prod.yml exec backend npx prisma generate
-docker compose -f docker-compose.prod.yml exec backend npx prisma db push --accept-data-loss # Only for initial deployment
-docker compose -f docker-compose.prod.yml exec backend npm run seed
+docker compose -f docker-compose.prod.yml exec -T backend npx prisma generate
+docker compose -f docker-compose.prod.yml exec -T backend npx prisma migrate deploy
+
+# Admin seed password: env se lo, warna random generate karo. seed.ts abhi hardcoded
+# password use karta hai, isliye seed ke baad admin ka password neeche update karte hain.
+SEED_ADMIN_PASSWORD="${SEED_ADMIN_PASSWORD:-$(openssl rand -base64 18)}"
+docker compose -f docker-compose.prod.yml exec -T -e SEED_ADMIN_PASSWORD="$SEED_ADMIN_PASSWORD" backend npm run seed
+
+# seed.ts admin password hardcode karta hai; agar abhi bhi default hai to env wale password se overwrite karo.
+ADMIN_PASSWORD_STATUS="$(docker compose -f docker-compose.prod.yml exec -T -e ADMIN_PASSWORD="$SEED_ADMIN_PASSWORD" backend node -e '
+const bcrypt = require("bcryptjs");
+const { PrismaClient } = require("@prisma/client");
+(async () => {
+  const prisma = new PrismaClient();
+  try {
+    const email = "admin@applizor.com";
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (!user) {
+      console.log("MISSING");
+      return;
+    }
+    if (!(await bcrypt.compare("password123", user.password))) {
+      console.log("KEPT");
+      return;
+    }
+    await prisma.user.update({
+      where: { email },
+      data: { password: await bcrypt.hash(process.env.ADMIN_PASSWORD, 10) },
+    });
+    console.log("SET");
+  } finally {
+    await prisma.$disconnect();
+  }
+})().catch((err) => { console.error(err); process.exit(1); });
+')"
+
+if [ "$ADMIN_PASSWORD_STATUS" = "SET" ]; then
+    echo "🔑 Admin login: admin@applizor.com / ${SEED_ADMIN_PASSWORD}"
+    echo "   (password sirf is baar print hua hai - safe jagah note karo aur first login par change karo)"
+else
+    echo "ℹ️ Admin password unchanged (status: ${ADMIN_PASSWORD_STATUS}) - SEED_ADMIN_PASSWORD apply nahi hua."
+fi
 
 echo ""
 echo "🎉 Applizor ERP has been deployed successfully!"
