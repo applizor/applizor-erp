@@ -10,6 +10,11 @@ import { errorHandler } from './middleware/errorHandler';
 import prisma from './prisma/client';
 import { config } from './config/env';
 import { apiLimiter, authLimiter, tenantApiLimiter } from './middleware/rateLimiter';
+import { requestIdMiddleware, requestLogger } from './middleware/requestContext';
+import { resolveTrustProxy } from './middleware/trustProxy';
+import { metricsHandler, metricsMiddleware } from './middleware/metrics';
+import { closeRateLimitRedis } from './middleware/rateLimitStore';
+import { logger } from './utils/logger';
 import { initEmailQueue } from './services/email.service';
 import { configurePassport } from './config/passport';
 import { bootstrapAllEmailTemplates } from './controllers/platform.controller';
@@ -24,6 +29,18 @@ import paymentRoutes from './routes/payment.routes';
 
 const app = express();
 
+// Behind nginx in production (docker-compose.prod.yml): trust exactly the
+// proxy hop(s) so req.ip is the real client, not the nginx container.
+// See middleware/trustProxy.ts for the TRUST_PROXY override.
+app.set('trust proxy', resolveTrustProxy());
+
+// Request correlation + access logging + metrics (audit A8). Registered first
+// so every downstream log line carries the request id and every request is
+// timed, including CORS rejections and errors.
+app.use(requestIdMiddleware);
+app.use(requestLogger);
+app.use(metricsMiddleware);
+
 // Middleware
 // CORS - properly restrictive
 const allowedOrigins = [
@@ -37,7 +54,7 @@ app.use(cors({
         if (!origin || allowedOrigins.includes(origin)) {
             callback(null, true);
         } else {
-            console.warn(`[CORS] Blocked origin: ${origin}`);
+            logger.warn('CORS blocked origin', { origin });
             callback(new Error('Not allowed by CORS'));
         }
     },
@@ -118,6 +135,8 @@ app.get('/health', async (req, res) => {
     }
   });
 });
+
+app.get('/metrics', metricsHandler);
 
 app.get('/api', (req, res) => {
   res.json({
@@ -340,11 +359,11 @@ app.use(errorHandler);
 
 // Handle unhandled rejections
 process.on('unhandledRejection', (reason: Error) => {
-    console.error('UNHANDLED REJECTION:', reason);
+    logger.error('unhandled rejection', reason);
 });
 
 process.on('uncaughtException', (err: Error) => {
-    console.error('UNCAUGHT EXCEPTION:', err);
+    logger.error('uncaught exception', err);
     process.exit(1);
 });
 
@@ -356,16 +375,16 @@ initSocket(server);
 
 // Graceful shutdown
 const gracefulShutdown = (signal: string) => {
-    console.log(`\n${signal} received. Shutting down gracefully...`);
+    logger.info(`${signal} received. Shutting down gracefully...`);
     server.close(() => {
-        prisma.$disconnect().then(() => {
-            console.log('Database connections closed.');
+        Promise.allSettled([prisma.$disconnect(), closeRateLimitRedis()]).then(() => {
+            logger.info('Database and Redis connections closed.');
             process.exit(0);
         });
     });
     // Force shutdown after 10 seconds
     setTimeout(() => {
-        console.error('Forced shutdown after timeout.');
+        logger.error('Forced shutdown after timeout.');
         process.exit(1);
     }, 10000);
 };
@@ -374,18 +393,19 @@ process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
 process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 
 server.listen(config.PORT, () => {
-  console.log(`🚀 Server running on port ${config.PORT}`);
-  console.log(`📊 Health check: http://localhost:${config.PORT}/health`);
-  console.log(`🔐 Auth API: http://localhost:${config.PORT}/api/auth`);
-  console.log(`🏢 Company API: http://localhost:${config.PORT}/api/company`);
-  console.log(`📄 Invoice API: http://localhost:${config.PORT}/api/invoices`);
-  console.log(`👥 Client API: http://localhost:${config.PORT}/api/clients`);
-  console.log(`📈 Lead API: http://localhost:${config.PORT}/api/leads`);
-  console.log(`💳 Payment API: http://localhost:${config.PORT}/api/payments`);
-  console.log(`👥 Department API: http://localhost:${config.PORT}/api/departments`);
-  console.log(`👔 Position API: http://localhost:${config.PORT}/api/positions`);
-  console.log(`👨‍💼 Employee API: http://localhost:${config.PORT}/api/employees`);
-  console.log(`🤝 Recruitment API: http://localhost:${config.PORT}/api/recruitment`);
+  logger.info(`Server running on port ${config.PORT}`);
+  logger.info(`Health check: http://localhost:${config.PORT}/health`);
+  logger.info(`Metrics: http://localhost:${config.PORT}/metrics`);
+  logger.info(`Auth API: http://localhost:${config.PORT}/api/auth`);
+  logger.info(`Company API: http://localhost:${config.PORT}/api/company`);
+  logger.info(`Invoice API: http://localhost:${config.PORT}/api/invoices`);
+  logger.info(`Client API: http://localhost:${config.PORT}/api/clients`);
+  logger.info(`Lead API: http://localhost:${config.PORT}/api/leads`);
+  logger.info(`Payment API: http://localhost:${config.PORT}/api/payments`);
+  logger.info(`Department API: http://localhost:${config.PORT}/api/departments`);
+  logger.info(`Position API: http://localhost:${config.PORT}/api/positions`);
+  logger.info(`Employee API: http://localhost:${config.PORT}/api/employees`);
+  logger.info(`Recruitment API: http://localhost:${config.PORT}/api/recruitment`);
 
   // Start background email queue processor
   initEmailQueue();

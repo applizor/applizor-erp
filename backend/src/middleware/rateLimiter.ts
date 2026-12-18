@@ -1,9 +1,17 @@
-import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
+import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
 import { Request } from 'express';
 import jwt from 'jsonwebtoken';
 import { config } from '../config/env';
+import { createRateLimitStore } from './rateLimitStore';
 
 const isDev = process.env.NODE_ENV !== 'production';
+
+// Shared Redis-backed counters when REDIS_URL is set (multi-instance safe);
+// undefined keeps the default in-memory store (single instance / dev / tests).
+const tenantStore = createRateLimitStore('rl:tenant:');
+const apiStore = createRateLimitStore('rl:api:');
+const publicCandidateStore = createRateLimitStore('rl:candidate:');
+const authStore = createRateLimitStore('rl:auth:');
 
 /**
  * Extracts a per-tenant rate limit key from the Authorization header.
@@ -40,6 +48,7 @@ export function tenantKeyGenerator(req: Request): string {
  * Production: 300 req / 15min per user. Dev: relaxed to 10,000.
  */
 export const tenantApiLimiter = rateLimit({
+    ...(tenantStore ? { store: tenantStore } : {}),
     windowMs: 15 * 60 * 1000, // 15 minutes
     max: isDev ? 10000 : 1000, // Increased from 300 to 1000
     keyGenerator: tenantKeyGenerator,
@@ -60,6 +69,7 @@ export const tenantApiLimiter = rateLimit({
  * Production: 500 req / 15min per IP. Dev: relaxed.
  */
 export const apiLimiter = rateLimit({
+    ...(apiStore ? { store: apiStore } : {}),
     windowMs: 15 * 60 * 1000,
     max: isDev ? 10000 : 500,
     keyGenerator: tenantKeyGenerator,
@@ -76,6 +86,7 @@ export const apiLimiter = rateLimit({
  * 10 applications / 10 min per IP, in-memory. Har environment me strict (spam surface).
  */
 export const publicCandidateLimiter = rateLimit({
+    ...(publicCandidateStore ? { store: publicCandidateStore } : {}),
     windowMs: 10 * 60 * 1000,
     max: 10,
     standardHeaders: true,
@@ -91,6 +102,7 @@ export const publicCandidateLimiter = rateLimit({
  * Production: 30 attempts / 15min per IP.
  */
 export const authLimiter = rateLimit({
+    ...(authStore ? { store: authStore } : {}),
     windowMs: 15 * 60 * 1000,
     max: isDev ? 10000 : 30,
     keyGenerator: tenantKeyGenerator,

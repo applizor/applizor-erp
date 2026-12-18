@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import { logger } from '../utils/logger';
 
 export class AppError extends Error {
     statusCode: number;
@@ -16,11 +17,7 @@ export const errorHandler = (err: Error | AppError, req: Request, res: Response,
     const statusCode = err instanceof AppError ? err.statusCode : 500;
     const message = err.message || 'Internal Server Error';
 
-    console.error(`[ERROR] ${req.method} ${req.path}:`, {
-        statusCode,
-        message: err.message,
-        stack: process.env.NODE_ENV === 'development' ? err.stack : undefined
-    });
+    logger.error(`${req.method} ${req.path} failed`, err, { statusCode });
 
     res.status(statusCode).json({
         success: false,
