@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-18 (Improvement batches) — onboarding, API workspace ACL, integration tests
+
+- **Onboarding (D2):** company-scoped `GET /api/onboarding/checklist` (6 setup steps), per-user `POST /dismiss|reset` (`User.onboardingDismissedAt`), dashboard Getting Started card, skippable 3-step setup wizard, shared `EmptyState` on 8 key pages, Setup Guide link in settings.
+- **API Workspace ACL fix:** company admins without an Employee row were denied (`403 API access denied`) on folder/request/execute. Staff defaults now grant `manage` for in-scope roles with full project control (Admin role, platform role, Project update/delete) before Employee+ProjectMember fallback; ad-hoc execute reuses the same single-sourced default (zero-collection projects included). Live-verified round-trip against the running backend.
+- **Integration test layer:** real-Postgres Jest config, `scripts/test-db-setup.sh`, tenant-scoping and journal-balance suites, unit-suite exclusion, CI integration job.
+- **Master-prompt context docs:** `docs/context/` thin verified indexes over `okf/` + genuine new DEPENDENCY_MAP / KNOWN_ISSUES / GLOSSARY.
+
+Verified: backend 210 suites / 1561 tests PASS, backend build 0 errors, frontend lint 0 errors, frontend build PASS, docs links PASS.
+
 ## 2026-12-12 (Phase A) — Security & money-integrity fixes (audit se)
 
 Full audit (`docs/audit/2026-12-12-full-audit-report.md`, 9 parallel subagents) ke baad Phase A ke garambh fixes, har task QA-reviewed (details `PROGRESS.md`):

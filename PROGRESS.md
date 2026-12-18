@@ -214,3 +214,17 @@ Final gate (2026-12-17): backend **188 suites / 1334 tests PASS**, backend build
 | Platform rule API eligibility | ✅ | eligibility create/update/apply preserved, validation; statutory unique index dropped (age bands) |
 
 Final gate: backend **207 suites / 1479 tests PASS**, backend build 0 errors, frontend lint 0 errors, frontend build PASS, docs links PASS.
+
+## Improvement Batches (2026-12-18) — onboarding, API workspace ACL, integration tests, context docs
+
+| Kaam | Status | Evidence |
+|------|--------|----------|
+| Onboarding (Batch 4) | ✅ | checklist 6 steps (company-scoped), dismiss/reset (`User.onboardingDismissedAt`), dashboard card, 3-step skippable wizard, EmptyState 8 pages, setup guide link. Live: 6/6, dismiss→true→reset→false, 401 bina auth |
+| API Workspace ACL fix | ✅ | Admin without Employee row 403 tha → staff default role-based manage (Admin/platform/Project update-delete, company-scoped), ad-hoc execute single-sourced helper. Live round-trip: collection/folder/request/execute(200 httpbin)/history/delete; zero-collection ad-hoc 200 |
+| Integration test layer (Batch 8) | ✅ | real Postgres (2 suites / 9 tests), jest.integration.config.js, test-db-setup.sh, unit exclusion, CI integration job |
+| Postman import/export | ✅ verified | v2.1 JSON import live: 1 folder, 2 requests, 0 warnings; export route project-scoped |
+| Master-prompt context docs | ✅ | docs/context/ 11 files (thin indexes + DEPENDENCY_MAP/KNOWN_ISSUES/GLOSSARY), docs links PASS |
+
+Final gate (2026-12-18): backend **210 suites / 1561 tests PASS**, backend build 0 errors, frontend lint 0 errors, frontend build PASS, docs links PASS.
+
+**Next:** remaining task-list batches (5 settings reachability, 6 mobile+a11y, 7 accounting screens, 9 observability, 10 SaaS correctness); T13 history adoption ka user decision pending (push forbidden).
