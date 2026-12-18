@@ -102,6 +102,13 @@ describe('resetPassword password policy', () => {
 
 describe('inviteUser temporary password', () => {
     it('generated temp password hamesha policy pass karta hai', async () => {
+        // D5: invite seat-check fail-closed hai, isliye valid subscription chahiye.
+        (prisma.tenantSubscription.findUnique as jest.Mock).mockResolvedValue({
+            status: 'trial',
+            trialEndsAt: null,
+            currentPeriodEnd: null,
+            plan: { maxUsers: 10 },
+        });
         const res = mockRes();
 
         await inviteUser({ user: { companyId: 'comp-1', roles: [] }, body: { email: 'new@acme.com' } } as any, res);

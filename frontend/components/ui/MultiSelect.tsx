@@ -21,6 +21,8 @@ interface MultiSelectProps {
     disabled?: boolean;
     className?: string;
     align?: 'left' | 'right';
+    /** Accessible name for the trigger when the visible label is not programmatically associated. */
+    ariaLabel?: string;
 }
 
 const isTouchDevice = () => {
@@ -43,6 +45,7 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
     disabled = false,
     className = '',
     align = 'left',
+    ariaLabel,
 }) => {
     const { theme } = useTheme();
     const isGlass = theme !== 'default';
@@ -200,6 +203,21 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
 
             <div
                 onClick={handleToggle}
+                onKeyDown={(e) => {
+                    if (disabled) return;
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleToggle();
+                    } else if (e.key === 'Escape' && isOpen) {
+                        setIsOpen(false);
+                    }
+                }}
+                role="button"
+                tabIndex={disabled ? -1 : 0}
+                aria-haspopup="listbox"
+                aria-expanded={isOpen}
+                aria-disabled={disabled}
+                aria-label={ariaLabel}
                 className={`
                     flex items-center justify-between w-full min-h-[40px] px-3 py-1.5
                     bg-white border rounded-md transition-all duration-200 cursor-pointer
@@ -220,9 +238,10 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
                                 <button
                                     type="button"
                                     onClick={(e) => handleRemove(e, option.value)}
+                                    aria-label={`Remove ${option.label}`}
                                     className="p-0.5 hover:bg-slate-300 rounded-full transition-colors"
                                 >
-                                    <X className="w-2.5 h-2.5" />
+                                    <X className="w-2.5 h-2.5" aria-hidden="true" />
                                 </button>
                             </span>
                         ))
@@ -246,6 +265,7 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
                         <input
                             ref={searchInputRef}
                             type="text"
+                            aria-label="Search options"
                             className="w-full text-[11px] font-medium placeholder:text-slate-400 focus:outline-none bg-transparent"
                             placeholder="Search..."
                             value={searchTerm}

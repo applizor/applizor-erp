@@ -2,7 +2,7 @@
 
 import { useToast } from '@/hooks/useToast';
 import { useState, useEffect, useMemo } from 'react';
-import { Building, MapPin, Globe, CreditCard, Save, Upload, Loader2, Link as LinkIcon, Phone, Mail, FileText, Shield, Hash, Check, X } from 'lucide-react';
+import { Building, MapPin, Globe, CreditCard, Save, Upload, Loader2, Link as LinkIcon, Phone, Mail, FileText, Shield, Hash, Check, X, Crosshair, AlertTriangle, Lock } from 'lucide-react';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import PageHeader from '@/components/ui/PageHeader';
 import { CustomSelect } from '@/components/ui/CustomSelect';
@@ -17,6 +17,7 @@ import api from '@/lib/api';
 import { resolveUrl } from '@/lib/utils/url';
 import { getCountryCode, getCountryCurrencyHints, getFiscalYearHint, CountryCurrencyHints, FiscalYearHint } from '@/lib/country';
 import { describeFiscalStart } from '@/lib/fiscal-year';
+import { formatDate } from '@/lib/format';
 
 interface CountryOption {
     id: string;
@@ -28,8 +29,9 @@ interface CountryOption {
 export default function CompanySettingsPage() {
     const toast = useToast();
     const [company, setCompany] = useState<any>(null);
-    const [activeTab, setActiveTab] = useState<'general' | 'invoiceSettings' | 'taxation' | 'units'>('general');
+    const [activeTab, setActiveTab] = useState<'general' | 'invoiceSettings' | 'taxation' | 'units' | 'accounting'>('general');
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState('');
     const [logoFile, setLogoFile] = useState<File | null>(null);
     const [logoPreview, setLogoPreview] = useState<string | null>(null);
     const [uploadingLogo, setUploadingLogo] = useState(false);
@@ -71,6 +73,7 @@ export default function CompanySettingsPage() {
     };
 
     const fetchCompany = async () => {
+        setLoadError('');
         try {
             const res = await api.get('/company');
             const raw = res.data?.company || {};
@@ -105,12 +108,32 @@ export default function CompanySettingsPage() {
             if (raw.continuationSheet) {
                 setContinuationPreview(resolveUrl(raw.continuationSheet));
             }
-        } catch (error) {
+        } catch (error: any) {
             console.error('Failed to fetch company details', error);
+            setLoadError(error?.response?.data?.error || 'Could not reach the company settings service.');
             toast.error('Failed to load company details');
         } finally {
             setLoading(false);
         }
+    };
+
+    // Geo-fence helper: fill latitude/longitude from the browser's location.
+    const handleUseCurrentLocation = () => {
+        if (!navigator.geolocation) {
+            toast.error('Geolocation is not supported in this browser');
+            return;
+        }
+        navigator.geolocation.getCurrentPosition(
+            (pos) => {
+                setCompany((prev: any) =>
+                    prev
+                        ? { ...prev, latitude: pos.coords.latitude.toFixed(6), longitude: pos.coords.longitude.toFixed(6) }
+                        : prev
+                );
+                toast.success('Coordinates filled from your current location');
+            },
+            () => toast.error('Could not read your location. Check browser permissions.')
+        );
     };
 
     const handleLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -225,11 +248,19 @@ export default function CompanySettingsPage() {
         e.preventDefault();
         setSaving(true);
         try {
-            await api.put('/company', company);
+            // GET returns resolved URLs for these assets; they are changed only via
+            // the dedicated upload endpoints, so never echo them back on save.
+            const payload = { ...company };
+            delete payload.letterhead;
+            delete payload.continuationSheet;
+            delete payload.digitalSignature;
+            await api.put('/company', payload);
             toast.success('Company profile updated successfully!');
-        } catch (error) {
+            // Re-fetch so server-side normalization (ids, numbers, config defaults) is reflected.
+            await fetchCompany();
+        } catch (error: any) {
             console.error(error);
-            toast.error('An error occurred while saving');
+            toast.error(error?.response?.data?.error || 'An error occurred while saving');
         } finally {
             setSaving(false);
         }
@@ -262,6 +293,8 @@ export default function CompanySettingsPage() {
         setCompany({
             ...company,
             currency: suggestedDefaults.currency,
+            timezone: suggestedDefaults.timezone,
+            locale: suggestedDefaults.locale,
             ...(suggestedFiscal
                 ? { fiscalYearStartMonth: suggestedFiscal.month, fiscalYearStartDay: suggestedFiscal.day }
                 : {}),
@@ -269,7 +302,7 @@ export default function CompanySettingsPage() {
         const fiscalNote = suggestedFiscal
             ? ` Fiscal year starts ${describeFiscalStart(suggestedFiscal.month, suggestedFiscal.day)}.`
             : '';
-        toast.success(`Currency set to ${suggestedDefaults.currency}.${fiscalNote} Timezone and locale are managed at company provisioning.`);
+        toast.success(`Currency, timezone and locale set to ${suggestedDefaults.currency} / ${suggestedDefaults.timezone} / ${suggestedDefaults.locale}.${fiscalNote} Save Configuration to persist.`);
         setSuggestedDefaults(null);
         setSuggestedFiscal(null);
     };
@@ -292,7 +325,25 @@ export default function CompanySettingsPage() {
         </div>
     );
 
-    if (!company) return <div className="p-20 text-center font-black text-gray-400 uppercase tracking-widest">Company Protocol Not Found</div>;
+    if (!company) return (
+        <div className="max-w-7xl mx-auto pb-20">
+            <div role="alert" className="ent-card p-10 flex flex-col items-center justify-center text-center gap-4">
+                <AlertTriangle className="w-8 h-8 text-amber-500" aria-hidden="true" />
+                <div>
+                    <p className="text-sm font-black text-gray-900 uppercase tracking-tight">Company settings could not be loaded</p>
+                    <p className="text-[11px] font-bold text-gray-500 mt-1">{loadError || 'No company record was returned for this account.'}</p>
+                </div>
+                <button
+                    type="button"
+                    onClick={fetchCompany}
+                    className="ent-button-secondary px-4 py-2 text-[10px] flex items-center gap-2"
+                >
+                    <Loader2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    Retry
+                </button>
+            </div>
+        </div>
+    );
 
     return (
         <div className="max-w-7xl mx-auto pb-20 space-y-6">
@@ -301,15 +352,17 @@ export default function CompanySettingsPage() {
                 subtitle="System Configuration & Branding"
                 icon={Building}
                 actions={
-                    (activeTab === 'general' || activeTab === 'invoiceSettings') ? (
-                        <button
-                            onClick={handleUpdateProfile}
-                            disabled={saving}
-                            className="px-5 py-2.5 bg-gray-900 text-white rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-black transition-all flex items-center gap-2 shadow-xl shadow-gray-900/10 active:scale-95 disabled:opacity-50"
-                        >
-                            {saving ? <Loader2 className="animate-spin w-4 h-4" /> : <Save className="w-4 h-4" />}
-                            {saving ? 'Synchronizing...' : 'Save Configuration'}
-                        </button>
+                    (activeTab === 'general' || activeTab === 'invoiceSettings' || activeTab === 'accounting') ? (
+                        <PermissionGuard module="Company" action="update">
+                            <button
+                                onClick={handleUpdateProfile}
+                                disabled={saving}
+                                className="px-5 py-2.5 bg-gray-900 text-white rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-black transition-all flex items-center gap-2 shadow-xl shadow-gray-900/10 active:scale-95 disabled:opacity-50"
+                            >
+                                {saving ? <Loader2 className="animate-spin w-4 h-4" /> : <Save className="w-4 h-4" />}
+                                {saving ? 'Synchronizing...' : 'Save Configuration'}
+                            </button>
+                        </PermissionGuard>
                     ) : null
                 }
             />
@@ -351,6 +404,15 @@ export default function CompanySettingsPage() {
                         }`}
                 >
                     Units of Measurement
+                </button>
+                <button
+                    onClick={() => setActiveTab('accounting')}
+                    className={`px-6 py-3 text-xs font-bold uppercase tracking-widest border-b-2 whitespace-nowrap transition-colors ${activeTab === 'accounting'
+                        ? 'border-primary-600 text-primary-700'
+                        : 'border-transparent text-gray-500 hover:text-gray-900 hover:border-gray-200'
+                        }`}
+                >
+                    Accounting Controls
                 </button>
             </div>
 
@@ -447,7 +509,7 @@ export default function CompanySettingsPage() {
 
                                 {/* First Page Letterhead */}
                                 <div className="w-full mb-6">
-                                    <label className="text-[9px] font-black text-gray-900 uppercase tracking-widest mb-2 block">1st Page Letterhead</label>
+                                    <label htmlFor="company-letterhead-file" className="text-[9px] font-black text-gray-900 uppercase tracking-widest mb-2 block">1st Page Letterhead</label>
                                     <div className="h-40 w-full border border-gray-100 rounded-md overflow-hidden flex items-center justify-center bg-white mb-2 relative group grayscale hover:grayscale-0 transition-all">
                                         {(letterheadFile?.type === 'application/pdf' || (company?.letterhead?.toLowerCase().endsWith('.pdf'))) ? (
                                             <div className="flex flex-col items-center gap-2">
@@ -463,6 +525,7 @@ export default function CompanySettingsPage() {
                                         )}
                                     </div>
                                     <input
+                                        id="company-letterhead-file"
                                         type="file"
                                         accept="image/*,application/pdf"
                                         onChange={handleLetterheadChange}
@@ -481,7 +544,7 @@ export default function CompanySettingsPage() {
 
                                 {/* Continuation Sheet */}
                                 <div className="w-full">
-                                    <label className="text-[9px] font-black text-gray-900 uppercase tracking-widest mb-2 block">Continuation Sheet</label>
+                                    <label htmlFor="company-continuation-file" className="text-[9px] font-black text-gray-900 uppercase tracking-widest mb-2 block">Continuation Sheet</label>
                                     <div className="h-40 w-full border border-gray-100 rounded-md overflow-hidden flex items-center justify-center bg-white mb-2 relative group grayscale hover:grayscale-0 transition-all">
                                         {(continuationFile?.type === 'application/pdf' || (company?.continuationSheet?.toLowerCase().endsWith('.pdf'))) ? (
                                             <div className="flex flex-col items-center gap-2">
@@ -497,6 +560,7 @@ export default function CompanySettingsPage() {
                                         )}
                                     </div>
                                     <input
+                                        id="company-continuation-file"
                                         type="file"
                                         accept="image/*,application/pdf"
                                         onChange={handleContinuationChange}
@@ -535,8 +599,9 @@ export default function CompanySettingsPage() {
                                 </h2>
                                 <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
                                     <div className="ent-form-group">
-                                        <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Display Name</label>
+                                        <label htmlFor="company-name" className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Display Name</label>
                                         <input
+                                            id="company-name"
                                             type="text"
                                             required
                                             value={company.name || ''}
@@ -545,8 +610,9 @@ export default function CompanySettingsPage() {
                                         />
                                     </div>
                                     <div className="ent-form-group">
-                                        <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Legal Registered Name</label>
+                                        <label htmlFor="company-legal-name" className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Legal Registered Name</label>
                                         <input
+                                            id="company-legal-name"
                                             type="text"
                                             value={company.legalName || ''}
                                             onChange={e => setCompany({ ...company, legalName: e.target.value })}
@@ -554,10 +620,11 @@ export default function CompanySettingsPage() {
                                         />
                                     </div>
                                     <div className="ent-form-group">
-                                        <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block flex items-center gap-1">
+                                        <label htmlFor="company-email" className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block flex items-center gap-1">
                                             <Mail size={10} /> Contact Email
                                         </label>
                                         <input
+                                            id="company-email"
                                             type="email"
                                             value={company.email || ''}
                                             onChange={e => setCompany({ ...company, email: e.target.value })}
@@ -565,10 +632,11 @@ export default function CompanySettingsPage() {
                                         />
                                     </div>
                                     <div className="ent-form-group">
-                                        <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block flex items-center gap-1">
+                                        <label htmlFor="company-phone" className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block flex items-center gap-1">
                                             <Phone size={10} /> Contact Phone
                                         </label>
                                         <input
+                                            id="company-phone"
                                             type="text"
                                             value={company.phone || ''}
                                             onChange={e => setCompany({ ...company, phone: e.target.value })}
@@ -589,10 +657,11 @@ export default function CompanySettingsPage() {
                                 </p>
                                 <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
                                     <div className="ent-form-group">
-                                        <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">
+                                        <label htmlFor="company-gstin" className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">
                                             {isIndia ? 'GSTIN / GST Number' : 'Tax ID'}
                                         </label>
                                         <input
+                                            id="company-gstin"
                                             type="text"
                                             value={company.gstin || ''}
                                             onChange={e => setCompany({ ...company, gstin: e.target.value.toUpperCase() })}
@@ -606,10 +675,11 @@ export default function CompanySettingsPage() {
                                     </div>
 
                                     <div className="ent-form-group">
-                                        <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">
+                                        <label htmlFor="company-pan" className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">
                                             PAN (Income Tax)
                                         </label>
                                         <input
+                                            id="company-pan"
                                             type="text"
                                             value={company.pan || ''}
                                             onChange={e => setCompany({ ...company, pan: e.target.value.toUpperCase() })}
@@ -621,10 +691,11 @@ export default function CompanySettingsPage() {
                                     </div>
 
                                     <div className="ent-form-group">
-                                        <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">
+                                        <label htmlFor="company-tan" className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">
                                             TAN (Tax Deduction No)
                                         </label>
                                         <input
+                                            id="company-tan"
                                             type="text"
                                             value={company.tan || ''}
                                             onChange={e => setCompany({ ...company, tan: e.target.value.toUpperCase() })}
@@ -636,10 +707,11 @@ export default function CompanySettingsPage() {
                                     </div>
 
                                     <div className="ent-form-group">
-                                        <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">
+                                        <label htmlFor="company-llpin" className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">
                                             LLPIN / CIN / Reg. No
                                         </label>
                                         <input
+                                            id="company-llpin"
                                             type="text"
                                             value={company.invoiceSettings?.llpin || ''}
                                             onChange={e => setCompany({
@@ -656,10 +728,11 @@ export default function CompanySettingsPage() {
                                     </div>
 
                                     <div className="ent-form-group">
-                                        <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block flex items-center gap-1">
+                                        <label htmlFor="company-website" className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block flex items-center gap-1">
                                             <Globe size={10} /> Official Website
                                         </label>
                                         <input
+                                            id="company-website"
                                             type="text"
                                             value={company.invoiceSettings?.website || ''}
                                             onChange={e => setCompany({
@@ -676,10 +749,11 @@ export default function CompanySettingsPage() {
                                     </div>
 
                                     <div className="ent-form-group">
-                                        <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">
+                                        <label htmlFor="company-signatory-name" className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">
                                             Authorized Signatory Name
                                         </label>
                                         <input
+                                            id="company-signatory-name"
                                             type="text"
                                             value={company.invoiceSettings?.signatoryName || ''}
                                             onChange={e => setCompany({
@@ -696,10 +770,11 @@ export default function CompanySettingsPage() {
                                     </div>
 
                                     <div className="ent-form-group sm:col-span-2 lg:col-span-3">
-                                        <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">
+                                        <label htmlFor="company-signatory-designation" className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">
                                             Signatory Designation / Role
                                         </label>
                                         <input
+                                            id="company-signatory-designation"
                                             type="text"
                                             value={company.invoiceSettings?.signatoryDesignation || ''}
                                             onChange={e => setCompany({
@@ -735,8 +810,9 @@ export default function CompanySettingsPage() {
                                 </h2>
                                 <div className="space-y-6">
                                     <div className="ent-form-group">
-                                        <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Street Address</label>
+                                        <label htmlFor="company-address" className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Street Address</label>
                                         <textarea
+                                            id="company-address"
                                             rows={2}
                                             value={company.address || ''}
                                             onChange={e => setCompany({ ...company, address: e.target.value })}
@@ -745,8 +821,9 @@ export default function CompanySettingsPage() {
                                     </div>
                                     <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
                                         <div className="ent-form-group">
-                                            <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">City / Metro</label>
+                                            <label htmlFor="company-city" className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">City / Metro</label>
                                             <input
+                                                id="company-city"
                                                 type="text"
                                                 value={company.city || ''}
                                                 onChange={e => setCompany({ ...company, city: e.target.value })}
@@ -754,8 +831,9 @@ export default function CompanySettingsPage() {
                                             />
                                         </div>
                                         <div className="ent-form-group">
-                                            <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">State / Prov</label>
+                                            <label htmlFor="company-state" className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">State / Prov</label>
                                             <input
+                                                id="company-state"
                                                 type="text"
                                                 value={company.state || ''}
                                                 onChange={e => setCompany({ ...company, state: e.target.value })}
@@ -763,8 +841,9 @@ export default function CompanySettingsPage() {
                                             />
                                         </div>
                                         <div className="ent-form-group">
-                                            <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Postal Code</label>
+                                            <label htmlFor="company-pincode" className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Postal Code</label>
                                             <input
+                                                id="company-pincode"
                                                 type="text"
                                                 value={company.pincode || ''}
                                                 onChange={e => setCompany({ ...company, pincode: e.target.value })}
@@ -772,13 +851,14 @@ export default function CompanySettingsPage() {
                                             />
                                         </div>
                                         <div className="ent-form-group">
-                                            <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Country</label>
+                                            <span className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Country</span>
                                             {countries.length > 0 ? (
                                                 <CustomSelect
                                                     options={countries.map(c => ({ label: `${c.name} (${c.code})`, value: c.code }))}
                                                     value={selectedCountryCode}
                                                     onChange={handleCountryChange}
                                                     placeholder={company.country || 'Select country'}
+                                                    ariaLabel="Country"
                                                     className="w-full"
                                                 />
                                             ) : (
@@ -792,7 +872,7 @@ export default function CompanySettingsPage() {
                                             )}
                                         </div>
                                         <div className="ent-form-group">
-                                            <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Base Currency</label>
+                                            <span className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Base Currency</span>
                                             <CustomSelect
                                                 options={[
                                                     { label: 'INR - Indian Rupee', value: 'INR' },
@@ -806,33 +886,38 @@ export default function CompanySettingsPage() {
                                                 ]}
                                                 value={company.currency || 'INR'}
                                                 onChange={val => setCompany({ ...company, currency: val })}
+                                                ariaLabel="Base currency"
                                                 className="w-full"
                                             />
                                         </div>
                                         <div className="ent-form-group">
-                                            <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Timezone</label>
+                                            <label htmlFor="company-timezone" className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Timezone</label>
                                             <input
+                                                id="company-timezone"
                                                 type="text"
                                                 value={company.timezone || ''}
-                                                readOnly
-                                                className="ent-input w-full bg-gray-50 text-gray-500 cursor-not-allowed"
-                                                placeholder="Set at provisioning"
+                                                onChange={e => setCompany({ ...company, timezone: e.target.value })}
+                                                aria-describedby="company-timezone-help"
+                                                className="ent-input w-full font-mono"
+                                                placeholder="e.g. Asia/Kolkata"
                                             />
-                                            <span className="text-[9px] text-gray-400 mt-1 block">Managed at company provisioning</span>
+                                            <span id="company-timezone-help" className="text-[9px] text-gray-400 mt-1 block">IANA timezone (e.g. Asia/Kolkata). Used for dates across the app.</span>
                                         </div>
                                         <div className="ent-form-group">
-                                            <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Locale</label>
+                                            <label htmlFor="company-locale" className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Locale</label>
                                             <input
+                                                id="company-locale"
                                                 type="text"
                                                 value={company.locale || ''}
-                                                readOnly
-                                                className="ent-input w-full bg-gray-50 text-gray-500 cursor-not-allowed"
-                                                placeholder="Set at provisioning"
+                                                onChange={e => setCompany({ ...company, locale: e.target.value })}
+                                                aria-describedby="company-locale-help"
+                                                className="ent-input w-full font-mono"
+                                                placeholder="e.g. en-IN"
                                             />
-                                            <span className="text-[9px] text-gray-400 mt-1 block">Managed at company provisioning</span>
+                                            <span id="company-locale-help" className="text-[9px] text-gray-400 mt-1 block">Language-region code (e.g. en-IN, en-US). Leave empty to clear.</span>
                                         </div>
                                         <div className="ent-form-group">
-                                            <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Weekly Off Days</label>
+                                            <span className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Weekly Off Days</span>
                                             <MultiSelect
                                                 options={[
                                                     { label: 'Monday', value: 'Monday' },
@@ -846,6 +931,7 @@ export default function CompanySettingsPage() {
                                                 value={company.offDays ? company.offDays.split(',').map((s: string) => s.trim()) : []}
                                                 onChange={vals => setCompany({ ...company, offDays: vals.join(', ') })}
                                                 placeholder="Select off days"
+                                                ariaLabel="Weekly off days"
                                             />
                                         </div>
                                     </div>
@@ -865,7 +951,7 @@ export default function CompanySettingsPage() {
                                                     )}
                                                 </div>
                                                 <p className="text-[9px] text-gray-400 mt-1.5">
-                                                    Nothing is overwritten automatically. Apply sets currency{suggestedFiscal ? ' and fiscal year start' : ''} on this form; timezone &amp; locale are set at company provisioning.
+                                                    Nothing is overwritten automatically. Apply fills currency, timezone and locale{suggestedFiscal ? ', plus the fiscal year start' : ''} on this form. Save Configuration to persist.
                                                 </p>
                                             </div>
                                             <div className="flex items-center gap-2 shrink-0">
@@ -889,6 +975,82 @@ export default function CompanySettingsPage() {
                                 </div>
                             </div>
 
+                            {/* Attendance Geo-fence: Company.latitude/longitude/radius (backend enforces on check-in/out) */}
+                            <div className="ent-card p-6">
+                                <h2 className="text-sm font-black text-gray-900 mb-6 flex items-center gap-2 uppercase tracking-tight border-b border-gray-100 pb-2">
+                                    <MapPin className="w-4 h-4 text-primary-600" />
+                                    Attendance Geo-fence
+                                </h2>
+                                <p className="text-[10px] text-gray-500 mb-6 uppercase font-bold tracking-tight">
+                                    Restrict attendance check-in and check-out to a physical office radius. Leave the coordinates empty to allow punching from anywhere.
+                                </p>
+                                <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
+                                    <div className="ent-form-group">
+                                        <label htmlFor="company-latitude" className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Office Latitude</label>
+                                        <input
+                                            id="company-latitude"
+                                            type="number"
+                                            min={-90}
+                                            max={90}
+                                            step="any"
+                                            value={company.latitude ?? ''}
+                                            onChange={e => setCompany({ ...company, latitude: e.target.value })}
+                                            className="ent-input w-full font-mono"
+                                            placeholder="e.g. 12.971599"
+                                            aria-describedby="company-geofence-help"
+                                        />
+                                    </div>
+                                    <div className="ent-form-group">
+                                        <label htmlFor="company-longitude" className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Office Longitude</label>
+                                        <input
+                                            id="company-longitude"
+                                            type="number"
+                                            min={-180}
+                                            max={180}
+                                            step="any"
+                                            value={company.longitude ?? ''}
+                                            onChange={e => setCompany({ ...company, longitude: e.target.value })}
+                                            className="ent-input w-full font-mono"
+                                            placeholder="e.g. 77.594566"
+                                            aria-describedby="company-geofence-help"
+                                        />
+                                    </div>
+                                    <div className="ent-form-group">
+                                        <label htmlFor="company-radius" className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Allowed Radius (metres)</label>
+                                        <input
+                                            id="company-radius"
+                                            type="number"
+                                            min={0}
+                                            step={1}
+                                            value={company.radius ?? ''}
+                                            onChange={e => setCompany({ ...company, radius: e.target.value })}
+                                            className="ent-input w-full font-mono"
+                                            placeholder="100"
+                                            aria-describedby="company-geofence-help"
+                                        />
+                                    </div>
+                                </div>
+                                <div className="mt-4 flex flex-wrap items-center gap-3">
+                                    <button
+                                        type="button"
+                                        onClick={handleUseCurrentLocation}
+                                        className="ent-button-secondary px-3 py-2 text-[9px] flex items-center gap-1.5"
+                                    >
+                                        <Crosshair size={12} aria-hidden="true" /> Use Current Location
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setCompany({ ...company, latitude: '', longitude: '', radius: '' })}
+                                        className="ent-button-secondary px-3 py-2 text-[9px] flex items-center gap-1.5"
+                                    >
+                                        <X size={12} aria-hidden="true" /> Clear Geo-fence
+                                    </button>
+                                    <span id="company-geofence-help" className="text-[9px] text-gray-400 font-bold uppercase tracking-tight">
+                                        Enforced on attendance check-in/out when coordinates are set. Clear + save disables it; an empty radius resets to the 100 m default.
+                                    </span>
+                                </div>
+                            </div>
+
                             {/* Section 3: Bank Details */}
                             <div className="ent-card p-6">
                                 <h2 className="text-sm font-black text-gray-900 mb-6 flex items-center gap-2 uppercase tracking-tight border-b border-gray-100 pb-2">
@@ -900,8 +1062,9 @@ export default function CompanySettingsPage() {
                                 </p>
                                 <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
                                     <div className="ent-form-group">
-                                        <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Bank Name</label>
+                                        <label htmlFor="company-bank-name" className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Bank Name</label>
                                         <input
+                                            id="company-bank-name"
                                             type="text"
                                             value={company.bankName || ''}
                                             onChange={e => setCompany({ ...company, bankName: e.target.value })}
@@ -910,8 +1073,9 @@ export default function CompanySettingsPage() {
                                         />
                                     </div>
                                     <div className="ent-form-group">
-                                        <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Account Holder Name</label>
+                                        <label htmlFor="company-bank-account-name" className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Account Holder Name</label>
                                         <input
+                                            id="company-bank-account-name"
                                             type="text"
                                             value={company.bankAccountName || ''}
                                             onChange={e => setCompany({ ...company, bankAccountName: e.target.value })}
@@ -920,8 +1084,9 @@ export default function CompanySettingsPage() {
                                         />
                                     </div>
                                     <div className="ent-form-group">
-                                        <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Account Number</label>
+                                        <label htmlFor="company-bank-account-number" className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Account Number</label>
                                         <input
+                                            id="company-bank-account-number"
                                             type="text"
                                             value={company.bankAccountNumber || ''}
                                             onChange={e => setCompany({ ...company, bankAccountNumber: e.target.value })}
@@ -930,8 +1095,9 @@ export default function CompanySettingsPage() {
                                         />
                                     </div>
                                     <div className="ent-form-group">
-                                        <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">IFSC / SWIFT Code</label>
+                                        <label htmlFor="company-bank-ifsc" className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">IFSC / SWIFT Code</label>
                                         <input
+                                            id="company-bank-ifsc"
                                             type="text"
                                             value={company.bankIfscCode || ''}
                                             onChange={e => setCompany({ ...company, bankIfscCode: e.target.value })}
@@ -940,8 +1106,9 @@ export default function CompanySettingsPage() {
                                         />
                                     </div>
                                     <div className="ent-form-group sm:col-span-2">
-                                        <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Branch Name & Address</label>
+                                        <label htmlFor="company-bank-branch" className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Branch Name & Address</label>
                                         <input
+                                            id="company-bank-branch"
                                             type="text"
                                             value={company.bankBranch || ''}
                                             onChange={e => setCompany({ ...company, bankBranch: e.target.value })}
@@ -964,8 +1131,9 @@ export default function CompanySettingsPage() {
 
                                 <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
                                     <div className="ent-form-group">
-                                        <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">1st Page Top Margin (px)</label>
+                                        <label htmlFor="company-pdf-margin-top" className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">1st Page Top Margin (px)</label>
                                         <input
+                                            id="company-pdf-margin-top"
                                             type="number"
                                             value={company.pdfMarginTop || 180}
                                             onChange={e => setCompany({ ...company, pdfMarginTop: parseInt(e.target.value) })}
@@ -974,8 +1142,9 @@ export default function CompanySettingsPage() {
                                         <span className="text-[9px] text-gray-400 mt-1 block">Space for Letterhead header</span>
                                     </div>
                                     <div className="ent-form-group">
-                                        <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Next Pages Top Margin (px)</label>
+                                        <label htmlFor="company-pdf-continuation-top" className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Next Pages Top Margin (px)</label>
                                         <input
+                                            id="company-pdf-continuation-top"
                                             type="number"
                                             value={company.pdfContinuationTop || 80}
                                             onChange={e => setCompany({ ...company, pdfContinuationTop: parseInt(e.target.value) })}
@@ -984,8 +1153,9 @@ export default function CompanySettingsPage() {
                                         <span className="text-[9px] text-gray-400 mt-1 block">Space for Continuation header</span>
                                     </div>
                                     <div className="ent-form-group">
-                                        <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Bottom Margin (px)</label>
+                                        <label htmlFor="company-pdf-margin-bottom" className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Bottom Margin (px)</label>
                                         <input
+                                            id="company-pdf-margin-bottom"
                                             type="number"
                                             value={company.pdfMarginBottom || 80}
                                             onChange={e => setCompany({ ...company, pdfMarginBottom: parseInt(e.target.value) })}
@@ -994,8 +1164,9 @@ export default function CompanySettingsPage() {
                                         <span className="text-[9px] text-gray-400 mt-1 block">Space for Footer</span>
                                     </div>
                                     <div className="ent-form-group">
-                                        <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Left Margin (px)</label>
+                                        <label htmlFor="company-pdf-margin-left" className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Left Margin (px)</label>
                                         <input
+                                            id="company-pdf-margin-left"
                                             type="number"
                                             value={company.pdfMarginLeft || 40}
                                             onChange={e => setCompany({ ...company, pdfMarginLeft: parseInt(e.target.value) })}
@@ -1003,8 +1174,9 @@ export default function CompanySettingsPage() {
                                         />
                                     </div>
                                     <div className="ent-form-group">
-                                        <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Right Margin (px)</label>
+                                        <label htmlFor="company-pdf-margin-right" className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Right Margin (px)</label>
                                         <input
+                                            id="company-pdf-margin-right"
                                             type="number"
                                             value={company.pdfMarginRight || 40}
                                             onChange={e => setCompany({ ...company, pdfMarginRight: parseInt(e.target.value) })}
@@ -1040,6 +1212,56 @@ export default function CompanySettingsPage() {
             {activeTab === 'units' && (
                 <div className="animate-fade-in space-y-6">
                     <UnitConfiguration />
+                </div>
+            )}
+
+            {activeTab === 'accounting' && (
+                <div className="animate-fade-in space-y-6">
+                    {/* Ledger lock: Company.accountingLockDate, enforced by accounting.service on posting. */}
+                    <div className="ent-card p-6 max-w-3xl">
+                        <h2 className="text-sm font-black text-gray-900 mb-6 flex items-center gap-2 uppercase tracking-tight border-b border-gray-100 pb-2">
+                            <Lock className="w-4 h-4 text-primary-600" />
+                            Ledger Lock
+                        </h2>
+                        <p className="text-[10px] text-gray-500 mb-6 uppercase font-bold tracking-tight">
+                            Journal entries dated on or before the lock date are rejected by the accounting engine. Use it after a period is closed. Set an earlier date to re-open a period; clear the date and save to remove the lock entirely.
+                        </p>
+                        <div className="ent-form-group max-w-xs">
+                            <label htmlFor="company-accounting-lock-date" className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Lock Entries Through</label>
+                            <input
+                                id="company-accounting-lock-date"
+                                type="date"
+                                value={company.accountingLockDate ? String(company.accountingLockDate).slice(0, 10) : ''}
+                                onChange={e => setCompany({ ...company, accountingLockDate: e.target.value })}
+                                className="ent-input w-full font-mono"
+                                aria-describedby="company-ledger-lock-help"
+                            />
+                            <span id="company-ledger-lock-help" className="text-[9px] text-gray-400 mt-1 block">
+                                Applies to every accounting posting in this company.
+                            </span>
+                        </div>
+                        <div className="mt-5 flex flex-wrap items-center gap-3">
+                            {company.accountingLockDate ? (
+                                <span className="ent-badge bg-amber-50 text-amber-700 border-amber-100">
+                                    <Lock size={10} aria-hidden="true" className="mr-1" />
+                                    Ledger locked through {formatDate(company.accountingLockDate)}
+                                </span>
+                            ) : (
+                                <span className="ent-badge bg-emerald-50 text-emerald-700 border-emerald-100">
+                                    No ledger lock set
+                                </span>
+                            )}
+                            {company.accountingLockDate ? (
+                                <button
+                                    type="button"
+                                    onClick={() => setCompany({ ...company, accountingLockDate: '' })}
+                                    className="ent-button-secondary px-3 py-2 text-[9px] flex items-center gap-1.5"
+                                >
+                                    <X size={12} aria-hidden="true" /> Clear Lock
+                                </button>
+                            ) : null}
+                        </div>
+                    </div>
                 </div>
             )}
         </div>

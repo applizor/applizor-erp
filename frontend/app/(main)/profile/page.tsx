@@ -73,7 +73,7 @@ export default function ProfilePage() {
                     <h3 className="text-sm font-black uppercase tracking-widest text-gray-700">Password</h3>
                 </div>
                 <p className="text-xs text-gray-500 mb-4">Change your account password</p>
-                <a href="/auth/forgot-password" className="text-xs font-bold text-primary-600 uppercase tracking-widest hover:underline">Reset Password →</a>
+                <a href="/forgot-password" className="text-xs font-bold text-primary-600 uppercase tracking-widest hover:underline">Reset Password →</a>
             </div>
         </div>
     );

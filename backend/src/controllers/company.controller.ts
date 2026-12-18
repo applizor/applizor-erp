@@ -4,11 +4,88 @@ import { AuthRequest } from '../middleware/auth';
 import { StorageService } from '../services/storage.service';
 import { stripCompanySecrets } from '../utils/company-safe';
 
+// D3 settings reachability helpers.
+// Semantics: undefined = untouched, null/'' = clear, warna parsed value.
+const DEFAULT_GEOFENCE_RADIUS = 100;
+
+type FieldUpdate<T> = { value?: T; error?: string };
+
+function parseOptionalNumber(
+  value: unknown,
+  field: string,
+  opts: { min: number; max: number; integer?: boolean }
+): FieldUpdate<number | null> {
+  if (value === undefined) return {};
+  if (value === null) return { value: null };
+  const raw = typeof value === 'string' ? value.trim() : value;
+  if (raw === '') return { value: null };
+  const num = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : NaN;
+  if (
+    !Number.isFinite(num) ||
+    num < opts.min ||
+    num > opts.max ||
+    (opts.integer && !Number.isInteger(num))
+  ) {
+    return {
+      error: `${field} must be ${opts.integer ? 'an integer' : 'a number'} between ${opts.min} and ${opts.max}`,
+    };
+  }
+  return { value: num };
+}
+
+function parseGeofenceRadius(value: unknown): FieldUpdate<number> {
+  if (value === undefined) return {};
+  // radius schema me non-nullable Int (default 100) hai: clear = default par reset.
+  if (value === null) return { value: DEFAULT_GEOFENCE_RADIUS };
+  const raw = typeof value === 'string' ? value.trim() : value;
+  if (raw === '') return { value: DEFAULT_GEOFENCE_RADIUS };
+  const num = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : NaN;
+  if (!Number.isInteger(num) || num < 0 || num > 100000) {
+    return { error: 'radius must be an integer between 0 and 100000' };
+  }
+  return { value: num };
+}
+
+function parseOptionalDate(value: unknown, field: string): FieldUpdate<Date | null> {
+  if (value === undefined) return {};
+  if (value === null || value === '') return { value: null };
+  if (typeof value !== 'string' && typeof value !== 'number' && !(value instanceof Date)) {
+    return { error: `${field} must be a valid date` };
+  }
+  const date = new Date(value as string | number | Date);
+  if (Number.isNaN(date.getTime())) return { error: `${field} must be a valid date` };
+  return { value: date };
+}
+
+function isValidTimezone(value: string): boolean {
+  if (!value || value.length > 64) return false;
+  // IANA name shape (offset-style "+05:30" Intl me valid hai par yahan reject).
+  if (!/^[A-Za-z][A-Za-z0-9_+\-]*(\/[A-Za-z0-9_+\-]+)*$/.test(value)) return false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isValidLocale(value: string): boolean {
+  if (!value || value.length > 35) return false;
+  try {
+    const canonical = Intl.getCanonicalLocales(value);
+    if (canonical.length !== 1) return false;
+    // Server isi locale se format kar sake (full-ICU Node).
+    return Intl.DateTimeFormat.supportedLocalesOf(canonical).length > 0;
+  } catch {
+    return false;
+  }
+}
+
 // MC-HYBRID-B: fiscal year + tax registration config validation.
 // taxRegistrations ek free-form JSON object hai (country suggested keys), par
 // values sirf strings - koi nested object/number/array nahi.
 function validateCompanyConfigFields(body: any): string | null {
-  const { fiscalYearStartMonth, fiscalYearStartDay, taxRegistrations } = body || {};
+  const { fiscalYearStartMonth, fiscalYearStartDay, taxRegistrations, timezone, locale } = body || {};
 
   if (fiscalYearStartMonth !== undefined && fiscalYearStartMonth !== null) {
     const month = Number(fiscalYearStartMonth);
@@ -35,6 +112,16 @@ function validateCompanyConfigFields(body: any): string | null {
         return `taxRegistrations.${key} must be a string`;
       }
     }
+  }
+
+  if (timezone !== undefined && timezone !== null && timezone !== '') {
+    if (typeof timezone !== 'string') return 'timezone must be a string';
+    if (!isValidTimezone(timezone.trim())) return 'timezone must be a valid IANA timezone';
+  }
+
+  if (locale !== undefined && locale !== null && locale !== '') {
+    if (typeof locale !== 'string') return 'locale must be a string';
+    if (!isValidLocale(locale.trim())) return 'locale must be a valid locale';
   }
 
   return null;
@@ -127,6 +214,8 @@ export const updateCompany = async (req: AuthRequest, res: Response) => {
       accountingLockDate, // Added for Ledger Lock
       offDays, // Added
       invoiceSettings,
+      timezone,
+      locale,
       // MC-HYBRID-B: fiscal year + country tax registrations
       fiscalYearStartMonth,
       fiscalYearStartDay,
@@ -135,6 +224,27 @@ export const updateCompany = async (req: AuthRequest, res: Response) => {
 
     const configError = validateCompanyConfigFields(req.body);
     if (configError) return res.status(400).json({ error: configError });
+
+    // D3: nullable settings fields - undefined untouched, null/'' clear.
+    const latitudeUpdate = parseOptionalNumber(latitude, 'latitude', { min: -90, max: 90 });
+    if (latitudeUpdate.error) return res.status(400).json({ error: latitudeUpdate.error });
+    const longitudeUpdate = parseOptionalNumber(longitude, 'longitude', { min: -180, max: 180 });
+    if (longitudeUpdate.error) return res.status(400).json({ error: longitudeUpdate.error });
+    const radiusUpdate = parseGeofenceRadius(radius);
+    if (radiusUpdate.error) return res.status(400).json({ error: radiusUpdate.error });
+    const accountingLockDateUpdate = parseOptionalDate(accountingLockDate, 'accountingLockDate');
+    if (accountingLockDateUpdate.error) return res.status(400).json({ error: accountingLockDateUpdate.error });
+
+    const timezoneUpdate = timezone === undefined
+      ? undefined
+      : timezone === null || timezone === ''
+        ? null
+        : String(timezone).trim();
+    const localeUpdate = locale === undefined
+      ? undefined
+      : locale === null || locale === ''
+        ? null
+        : String(locale).trim();
 
     let resolvedCountryId = req.body.countryId;
     let resolvedStateId = req.body.stateId;
@@ -175,7 +285,12 @@ export const updateCompany = async (req: AuthRequest, res: Response) => {
         countryId: resolvedCountryId || undefined,
         stateId: resolvedStateId || undefined,
         currency, // Added
-        allowedIPs, latitude: latitude ? parseFloat(latitude) : undefined, longitude: longitude ? parseFloat(longitude) : undefined, radius: radius ? parseInt(radius) : undefined,
+        allowedIPs,
+        latitude: latitudeUpdate.value,
+        longitude: longitudeUpdate.value,
+        radius: radiusUpdate.value,
+        timezone: timezoneUpdate,
+        locale: localeUpdate,
         legalName, gstin, pan, tan,
         bankName, bankAccountName, bankAccountNumber, bankIfscCode, bankBranch, // Added bank details
         enabledModules,
@@ -187,7 +302,7 @@ export const updateCompany = async (req: AuthRequest, res: Response) => {
         pdfMarginLeft: pdfMarginLeft ? parseInt(pdfMarginLeft) : undefined,
         pdfMarginRight: pdfMarginRight ? parseInt(pdfMarginRight) : undefined,
         pdfContinuationTop: pdfContinuationTop ? parseInt(pdfContinuationTop) : undefined,
-        accountingLockDate: accountingLockDate ? new Date(accountingLockDate) : undefined,
+        accountingLockDate: accountingLockDateUpdate.value,
         offDays, // Added
         invoiceSettings: invoiceSettings !== undefined ? invoiceSettings : undefined,
         // MC-HYBRID-B country config fields (schema me typed).

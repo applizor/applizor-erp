@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { register, login, getProfile, forgotPassword, resetPassword, listUsers, updateUser, inviteUser } from '../controllers/auth.controller';
+import { register, login, getProfile, forgotPassword, resetPassword, listUsers, updateUser, inviteUser, changePassword } from '../controllers/auth.controller';
 import { authenticate, checkPermission } from '../middleware/auth';
 import ssoRoutes from './sso.routes';
 
@@ -10,6 +10,7 @@ router.post('/login', login);
 router.get('/profile', authenticate, getProfile);
 router.post('/forgot-password', forgotPassword);
 router.post('/reset-password', resetPassword);
+router.post('/change-password', authenticate, changePassword);
 
 // SSO Authentication endpoints
 router.use('/sso', ssoRoutes);

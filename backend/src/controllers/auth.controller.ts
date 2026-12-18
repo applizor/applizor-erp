@@ -13,6 +13,7 @@ import { userIsPlatformAdmin } from '../utils/role-validation';
 import { initializeCompanyDefaults } from './platform.controller';
 import { getCompanyDefaultsForCountry } from '../services/locale.service';
 import { getCountryFiscalDefaults } from '../utils/fiscal-year';
+import { checkInviteSeat } from '../services/seat-limit.service';
 
 export const listUsers = async (req: AuthRequest, res: Response) => {
     try {
@@ -73,21 +74,11 @@ export const inviteUser = async (req: AuthRequest, res: Response) => {
         const existing = await prisma.user.findUnique({ where: { email: loginEmail } });
         if (existing) return res.status(409).json({ error: 'User already exists' });
 
-        // Enforce SaaS seat limit (count Users, not only Employees)
-        const subscription = await prisma.tenantSubscription.findUnique({
-            where: { companyId },
-            include: { plan: true },
-        });
-        if (subscription?.plan) {
-            if (subscription.status !== 'active' && subscription.status !== 'trial') {
-                return res.status(403).json({ error: `Subscription is ${subscription.status}. Contact admin.` });
-            }
-            const userCount = await prisma.user.count({ where: { companyId } });
-            if (userCount >= subscription.plan.maxUsers) {
-                return res.status(403).json({
-                    error: `User limit reached (${subscription.plan.maxUsers}/${subscription.plan.maxUsers}). Upgrade your plan.`,
-                });
-            }
+        // Enforce SaaS seat limit — company-scoped, fail-closed (D5).
+        // Rule/edge cases: services/seat-limit.service.ts
+        const seatCheck = await checkInviteSeat(companyId);
+        if (!seatCheck.allowed) {
+            return res.status(seatCheck.status).json({ error: seatCheck.error });
         }
 
         // Temp password bhi shared policy follow kare (hex me letter/number miss ho sakta hai).
@@ -606,5 +597,56 @@ export const resetPassword = async (req: Request, res: Response) => {
   } catch (error: any) {
     console.error('Reset password error:', error);
     res.status(500).json({ error: 'Failed to reset password' });
+  }
+};
+
+/**
+ * POST /api/auth/change-password (authenticated staff).
+ * Sirf logged-in user apna password badal sakta hai (target hamesha req.userId).
+ * Current password verify -> shared policy -> hash -> audit. Purane JWT `pwd`
+ * fingerprint mismatch par middleware se automatically revoke ho jate hain.
+ */
+export const changePassword = async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = req.userId || req.user?.userId || req.user?.id;
+    if (!userId) return res.status(401).json({ error: 'Unauthorized' });
+
+    const { currentPassword, newPassword } = req.body || {};
+
+    if (typeof currentPassword !== 'string' || !currentPassword) {
+      return res.status(400).json({ error: 'Current password is required' });
+    }
+
+    const passwordPolicyError = validatePasswordPolicy(newPassword);
+    if (passwordPolicyError) {
+      return res.status(400).json({ error: passwordPolicyError });
+    }
+
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const isValid = await comparePassword(currentPassword, user.password);
+    if (!isValid) {
+      return res.status(400).json({ error: 'Current password is incorrect' });
+    }
+
+    const hashedPassword = await hashPassword(newPassword);
+    await prisma.user.update({
+      where: { id: userId },
+      data: { password: hashedPassword },
+    });
+
+    await logAction(req, {
+      action: 'CHANGE_PASSWORD',
+      module: 'AUTH',
+      entityType: 'User',
+      entityId: userId,
+      details: 'User changed own password',
+    });
+
+    res.json({ message: 'Password updated successfully' });
+  } catch (error: any) {
+    console.error('Change password error:', error);
+    res.status(500).json({ error: 'Failed to change password' });
   }
 };

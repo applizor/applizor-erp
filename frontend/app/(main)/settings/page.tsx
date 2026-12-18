@@ -8,6 +8,7 @@ import { Settings, Building2, Users, MapPin, CreditCard, Wrench, FileText, Shiel
 const allSettingsItems = [
     { href: '/setup', label: 'Setup Guide', desc: 'Company, first project and team onboarding', icon: Rocket },
     { href: '/settings/company', label: 'Company Profile', desc: 'Logo, letterhead, tax info, units', icon: Building2 },
+    { href: '/settings/security', label: 'Security', desc: 'Account access, password and sessions', icon: Shield },
     { href: '/settings/roles', label: 'Roles & Permissions', desc: 'Manage user roles and access', icon: Shield },
     { href: '/settings/locations', label: 'Locations', desc: 'Branches and work locations', icon: MapPin },
     { href: '/settings/leave-types', label: 'Leave Types', desc: 'Configure leave policies', icon: Layers },
