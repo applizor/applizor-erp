@@ -40,7 +40,8 @@ import {
     Database,
     Clock,
     Palette,
-    Plug
+    Plug,
+    Bell
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useState, useEffect, useMemo, useRef } from 'react';
@@ -164,6 +165,7 @@ export default function Sidebar() {
         { name: 'SaaS Subscription', href: '/settings/billing', icon: CreditCard, category: 'Settings', module: 'Company' },
         { name: 'S3 Cloud Storage', href: '/settings/storage', icon: Database, category: 'Settings', module: 'Company' },
         { name: 'Email Settings', href: '/settings/email', icon: Mail, category: 'Settings', module: 'Company' },
+        { name: 'Notifications', href: '/settings/notifications', icon: Bell, category: 'Settings', module: 'Company' },
         { name: 'Integrations', href: '/settings/integrations', icon: Plug, category: 'Settings', module: 'Company' },
         // Personal preference — intentionally no module/role gate (every user can theme their own UI)
         { name: 'Appearance', href: '/settings/appearance', icon: Palette, category: 'Settings' },

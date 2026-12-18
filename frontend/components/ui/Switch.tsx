@@ -6,9 +6,11 @@ interface SwitchProps {
     disabled?: boolean;
     className?: string;
     size?: 'sm' | 'md' | 'lg';
+    /** Accessible name when the switch has no visible label of its own. */
+    ariaLabel?: string;
 }
 
-export function Switch({ checked, onCheckedChange, disabled = false, className = "", size = 'md' }: SwitchProps) {
+export function Switch({ checked, onCheckedChange, disabled = false, className = "", size = 'md', ariaLabel }: SwitchProps) {
     const sizes = {
         sm: {
             width: 'w-7',
@@ -37,6 +39,7 @@ export function Switch({ checked, onCheckedChange, disabled = false, className =
             type="button"
             role="switch"
             aria-checked={checked}
+            aria-label={ariaLabel}
             disabled={disabled}
             onClick={() => !disabled && onCheckedChange(!checked)}
             className={`

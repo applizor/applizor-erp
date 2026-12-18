@@ -9,6 +9,7 @@ import { PayrollService } from '../services/payroll.service';
 import { ComplianceService } from '../services/compliance.service';
 import { PayrollAccountingService } from '../services/payroll-accounting.service';
 import { sendPayslipEmail } from '../services/email.service';
+import { notifyUserEvent } from '../services/notification-preference.service';
 import { StatutoryRuleService } from '../services/statutory-rule.service';
 import { getAgeAt } from '../utils/fiscal-year';
 
@@ -487,6 +488,21 @@ export const processPayroll = async (req: AuthRequest, res: Response) => {
 
             return results;
         });
+
+        // Payslip ready → employee user ko preference-aware in-app + email (fire-and-forget).
+        const userIdByEmployeeId = new Map(employees.map(emp => [emp.id, emp.userId]));
+        void Promise.all(
+            payrolls.map((payroll: any) => {
+                const employeeUserId = userIdByEmployeeId.get(payroll.employeeId);
+                if (!employeeUserId) return Promise.resolve();
+                return notifyUserEvent(employeeUserId, 'payslip_ready', {
+                    title: 'Payslip ready',
+                    message: `Your payslip for ${payroll.month}/${payroll.year} is ready.`,
+                    link: '/payroll/my-payslips',
+                    emailSubject: `Payslip ready for ${payroll.month}/${payroll.year}`,
+                });
+            })
+        ).catch(error => console.error('Payslip ready notifications failed:', error));
 
         const reference = `PAYROLL-${year}-${month.toString().padStart(2, '0')}`;
         const existingEntry = await prisma.journalEntry.findFirst({

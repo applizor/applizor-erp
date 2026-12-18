@@ -1847,7 +1847,7 @@ export const notifyLeaveRequested = async (leave: any, employee: any, managerEma
         </div>
     `;
 
-    const html = getBaseTemplate('Leave Request', content, companyName, 'Review Request', `${process.env.FRONTEND_URL}/dashboard/leave`, {
+    const html = getBaseTemplate('Leave Request', content, companyName, 'Review Request', `${process.env.FRONTEND_URL}/hrms/leaves`, {
         themeKey: 'leave',
         heroLabel: 'Leave Request',
         heroSub: `${empName} · ${leave.leaveType?.name || 'Leave'}`
@@ -1904,7 +1904,7 @@ export const notifyNewTicket = async (ticket: any, creatorName: string, supportE
         ${ticket.description ? `<div style="background: #FFF7ED; border: 1px solid #FED7AA; border-radius: 8px; padding: 14px; margin-top: 12px; font-size: 13px; color: #92400E; line-height: 1.6;">${ticket.description.replace(/<[^>]*>?/g, '')}</div>` : ''}
     `;
 
-    const html = getBaseTemplate('New Support Ticket', content, companyName, 'View Ticket', `${process.env.FRONTEND_URL}/dashboard/helpdesk/${ticket.id}`, {
+    const html = getBaseTemplate('New Support Ticket', content, companyName, 'View Ticket', `${process.env.FRONTEND_URL}/helpdesk/${ticket.id}`, {
         themeKey: 'support',
         heroLabel: 'Support',
         heroSub: `Ticket #${ticket.id.slice(0, 8)}`
@@ -1932,7 +1932,7 @@ export const notifyTicketReply = async (ticket: any, reply: any, recipientEmail:
         </div>
     `;
 
-    const html = getBaseTemplate('Ticket Reply', content, companyName, 'View Ticket', `${process.env.FRONTEND_URL}/dashboard/helpdesk/${ticket.id}`, {
+    const html = getBaseTemplate('Ticket Reply', content, companyName, 'View Ticket', `${process.env.FRONTEND_URL}/helpdesk/${ticket.id}`, {
         themeKey: 'support',
         heroLabel: 'Support Update',
         heroSub: `Ticket #${ticket.id.slice(0, 8)}`

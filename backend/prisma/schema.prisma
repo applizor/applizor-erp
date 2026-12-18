@@ -21,6 +21,7 @@ model User {
   resetToken          String?
   resetTokenExpiry    DateTime?
   companyId           String?
+  notificationPreferences Json?
   auditLogs           AuditLog[]
   createdClients      Client[]              @relation("ClientCreator")
   createdContracts    Contract[]            @relation("ContractCreator")

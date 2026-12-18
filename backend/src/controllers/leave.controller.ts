@@ -5,6 +5,7 @@ import { logAction } from '../services/audit.service';
 import { PermissionService } from '../services/permission.service';
 import { StorageService } from '../services/storage.service'; // Added this import
 import { notifyLeaveRequested, notifyLeaveStatusUpdate } from '../services/email.service';
+import { notifyUserEvent } from '../services/notification-preference.service';
 import {
     seedLeaveBalance,
     computeLopByYear,
@@ -147,6 +148,64 @@ const extendedRangeFor = (start: Date, end: Date, includeQuarter: boolean) => {
         rangeEnd = new Date(end.getFullYear(), Math.floor(end.getMonth() / 3) * 3 + 3, 0);
     }
     return { rangeStart, rangeEnd };
+};
+
+/**
+ * Leave approve karne wale users (managers/HR): company-scoped roles jinke paas
+ * Leave update scope 'all' ya 'added' hai. 'owned' (self-service) approver nahi hai.
+ */
+const resolveLeaveApproverUsers = async (companyId: string, excludeUserId?: string) => {
+    return prisma.user.findMany({
+        where: {
+            companyId,
+            isActive: true,
+            ...(excludeUserId ? { id: { not: excludeUserId } } : {}),
+            roles: {
+                some: {
+                    role: {
+                        permissions: {
+                            some: { module: 'Leave', updateLevel: { in: ['all', 'added'] } },
+                        },
+                    },
+                },
+            },
+        },
+        select: { id: true, email: true },
+    });
+};
+
+/**
+ * Naya pending leave request → managers/HR ko preference-aware in-app + email.
+ * Email purane `notifyLeaveRequested` template se jata hai (same preference gate).
+ */
+const notifyLeaveRequestApprovers = async (params: {
+    companyId: string;
+    excludeUserId?: string;
+    leaveRequest: any;
+    employee: any;
+    leaveTypeName: string;
+    days: number;
+}) => {
+    try {
+        const approvers = await resolveLeaveApproverUsers(params.companyId, params.excludeUserId);
+        if (!approvers.length) {
+            console.warn('leave_requested notification skipped: no approver users with Leave update permission');
+            return;
+        }
+        const employeeName = `${params.employee.firstName || ''} ${params.employee.lastName || ''}`.trim() || 'Employee';
+        for (const approver of approvers) {
+            await notifyUserEvent(approver.id, 'leave_requested', {
+                title: 'New Leave Request',
+                message: `${employeeName} requested ${params.days} day(s) of ${params.leaveTypeName}.`,
+                link: '/hrms/leaves/approvals',
+                emailSender: approver.email
+                    ? (email) => notifyLeaveRequested(params.leaveRequest, params.employee, email)
+                    : undefined,
+            });
+        }
+    } catch (error) {
+        console.error('Failed to notify leave approvers:', error);
+    }
 };
 
 // Get all Leave Types
@@ -776,9 +835,17 @@ export const createLeaveRequest = async (req: AuthRequest, res: Response) => {
             });
         }
 
-
-
-
+        // Pending request → managers/HR ko preference-aware notification (best-effort).
+        if (status === 'pending') {
+            await notifyLeaveRequestApprovers({
+                companyId: targetEmployee.companyId,
+                excludeUserId: userId,
+                leaveRequest,
+                employee: targetEmployee,
+                leaveTypeName: leaveType.name,
+                days: calculatedDays,
+            });
+        }
 
         res.status(201).json(leaveRequest);
     } catch (error) {
@@ -1053,9 +1120,19 @@ export const updateLeaveStatus = async (req: AuthRequest, res: Response) => {
             try {
                 const employee = await prisma.employee.findUnique({
                     where: { id: leaveRequest.employeeId },
-                    select: { email: true, firstName: true }
+                    select: { email: true, firstName: true, lastName: true, userId: true, companyId: true }
                 });
-                if (employee?.email) {
+                if (employee?.userId) {
+                    await notifyUserEvent(employee.userId, 'leave_status', {
+                        title: `Leave ${leaveRequest.status}`,
+                        message: `Your leave request was ${leaveRequest.status}.`,
+                        link: '/hrms/leaves',
+                        emailSender: employee.email
+                            ? (email) => notifyLeaveStatusUpdate(leaveRequest, { ...employee, email })
+                            : undefined,
+                    });
+                } else if (employee?.email) {
+                    // User account nahi hai to preferences bhi nahi — purana template hi bhejo.
                     await notifyLeaveStatusUpdate(leaveRequest, employee);
                 }
             } catch (emailError) {

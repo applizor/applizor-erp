@@ -30,6 +30,10 @@ import {
     getSlackConfig,
     saveSlackConfig
 } from '../controllers/settings.controller';
+import {
+    getMyNotificationPreferences,
+    updateMyNotificationPreferences,
+} from '../controllers/notification-preference.controller';
 import { requireFeature } from '../middleware/enforcePlanLimit';
 
 const router = express.Router();
@@ -42,6 +46,10 @@ router.get('/integrations/microsoft/callback', handleMicrosoftGraphCallback);
 router.get('/integrations/slack/callback', handleSlackCallback);
 
 router.use(authenticate);
+
+// Notification Preferences (self-service; koi module permission nahi chahiye)
+router.get('/notifications', getMyNotificationPreferences);
+router.put('/notifications', updateMyNotificationPreferences);
 
 // Tax Rates
 // Read guard nahi: invoice/quotation forms bhi inhe call karte hain (non-admin sales roles ko Company.read ke bina dropdowns khaali milte).

@@ -254,6 +254,17 @@ export default function NotificationCenter() {
                             </div>
                         )}
                     </div>
+
+                    <div className="border-t border-gray-50 bg-gray-50/50 rounded-b-lg p-1.5">
+                        <Link
+                            href="/settings/notifications"
+                            onClick={() => setIsOpen(false)}
+                            className="flex items-center gap-2 px-3 py-2 rounded-md text-[11px] font-bold text-gray-500 hover:text-primary-600 hover:bg-white transition-colors"
+                        >
+                            <Bell size={12} aria-hidden="true" />
+                            Notification settings
+                        </Link>
+                    </div>
                 </div>
             )}
         </div>

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState, useEffect } from 'react';
 import api from '@/lib/api';
-import { Settings, Building2, Users, MapPin, CreditCard, Wrench, FileText, Shield, Layers, Activity, Mail, Database, Plug } from 'lucide-react';
+import { Settings, Building2, Users, MapPin, CreditCard, Wrench, FileText, Shield, Layers, Activity, Mail, Database, Plug, Bell } from 'lucide-react';
 
 const allSettingsItems = [
     { href: '/settings/company', label: 'Company Profile', desc: 'Logo, letterhead, tax info, units', icon: Building2 },
@@ -15,6 +15,7 @@ const allSettingsItems = [
     { href: '/settings/certificate-templates', label: 'Certificate Templates', desc: 'HR certificate designs', icon: FileText },
     { href: '/settings/audit-logs', label: 'Audit Logs', desc: 'System activity monitoring', icon: Activity },
     { href: '/settings/email', label: 'Email Config', desc: 'SMTP and email notification settings', icon: Mail },
+    { href: '/settings/notifications', label: 'Notifications', desc: 'Email and in-app alert preferences', icon: Bell },
     { href: '/settings/integrations', label: 'Integrations', desc: 'Microsoft 365, Teams, Slack connections', icon: Plug },
     { href: '/settings/payments', label: 'Payments', desc: 'Payment gateway configuration', icon: CreditCard, feature: 'whiteLabel' },
     { href: '/settings/storage', label: 'S3 Cloud Storage', desc: 'Configure AWS S3 and private storage credentials', icon: Database },

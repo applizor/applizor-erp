@@ -3,7 +3,32 @@ import prisma from '../prisma/client';
 import { AuthRequest } from '../middleware/auth';
 import { PermissionService } from '../services/permission.service';
 import { NotificationService } from '../services/notification.service';
+import { notifyUserEvent } from '../services/notification-preference.service';
 import { notifyNewTicket, notifyTicketReply } from '../services/email.service';
+
+/**
+ * Helpdesk ko dekhnay wale users (assignee/support): company-scoped roles
+ * jinke paas Ticket update scope 'all' ya 'added' hai.
+ */
+const resolveSupportUsers = async (companyId: string, excludeUserId?: string) => {
+    return prisma.user.findMany({
+        where: {
+            companyId,
+            isActive: true,
+            ...(excludeUserId ? { id: { not: excludeUserId } } : {}),
+            roles: {
+                some: {
+                    role: {
+                        permissions: {
+                            some: { module: 'Ticket', updateLevel: { in: ['all', 'added'] } },
+                        },
+                    },
+                },
+            },
+        },
+        select: { id: true, email: true },
+    });
+};
 
 /**
  * Helpdesk Ticket Controller (Enhanced)
@@ -33,11 +58,24 @@ export const createTicket = async (req: AuthRequest, res: Response) => {
             }
         });
 
-        // Notify Support
+        // Notify Support (preference-aware in-app + email; fallback env address jab koi support user na ho)
         try {
-            const supportEmail = process.env.SUPPORT_EMAIL || process.env.EMAIL_FROM || '';
-            if (supportEmail) {
-                await notifyNewTicket(ticket, `${user.firstName} ${user.lastName}`, supportEmail);
+            const supportUsers = await resolveSupportUsers(user.companyId, user.id);
+            for (const agent of supportUsers) {
+                await notifyUserEvent(agent.id, 'ticket_created', {
+                    title: `New Ticket: ${ticket.subject}`,
+                    message: `${user.firstName} ${user.lastName} created a support ticket.`,
+                    link: `/helpdesk/${ticket.id}`,
+                    emailSender: agent.email
+                        ? (email) => notifyNewTicket(ticket, `${user.firstName} ${user.lastName}`, email)
+                        : undefined,
+                });
+            }
+            if (supportUsers.length === 0) {
+                const supportEmail = process.env.SUPPORT_EMAIL || process.env.EMAIL_FROM || '';
+                if (supportEmail) {
+                    await notifyNewTicket(ticket, `${user.firstName} ${user.lastName}`, supportEmail);
+                }
             }
         } catch (emailError) {
             console.error('Failed to send new ticket email:', emailError);
@@ -229,28 +267,37 @@ export const addReply = async (req: AuthRequest, res: Response) => {
             data: { updatedAt: new Date() }
         });
 
-        // Notify relevant party
+        // Notify relevant party (preference-aware; sender ko chhod kar creator + assignee)
         try {
             const ticket = await prisma.ticket.findUnique({
                 where: { id },
                 include: {
-                    creator: { select: { email: true, firstName: true } },
-                    assignee: { select: { email: true, firstName: true } }
+                    creator: { select: { id: true, email: true, firstName: true } },
+                    assignee: { select: { id: true, email: true, firstName: true } }
                 }
             });
 
             if (ticket) {
-                let recipientEmail = '';
-                // If sender is creator, notify assignee (or support)
-                if (user.id === ticket.createdById) {
-                    recipientEmail = ticket.assignee?.email || process.env.SUPPORT_EMAIL || '';
-                } else {
-                    // Sender is agent/admin, notify creator
-                    recipientEmail = ticket.creator.email;
+                const recipients = new Map<string, { id: string; email: string; firstName: string }>();
+                for (const candidate of [ticket.creator, ticket.assignee]) {
+                    if (candidate && candidate.id !== user.id) recipients.set(candidate.id, candidate);
                 }
 
-                if (recipientEmail) {
-                    await notifyTicketReply(ticket, message, recipientEmail);
+                for (const recipient of recipients.values()) {
+                    await notifyUserEvent(recipient.id, 'ticket_reply', {
+                        title: `New reply on ticket: ${ticket.subject}`,
+                        message: `${user.firstName} ${user.lastName} replied to ticket #${ticket.id.slice(0, 8)}.`,
+                        link: `/helpdesk/${ticket.id}`,
+                        emailSender: recipient.email
+                            ? (email) => notifyTicketReply(ticket, message, email)
+                            : undefined,
+                    });
+                }
+
+                // Koi staff recipient nahi (e.g. assignee unassigned) → purana support fallback.
+                if (recipients.size === 0) {
+                    const supportEmail = process.env.SUPPORT_EMAIL || '';
+                    if (supportEmail) await notifyTicketReply(ticket, message, supportEmail);
                 }
             }
         } catch (emailError) {
