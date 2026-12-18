@@ -1,19 +1,18 @@
-import crypto from 'crypto';
 import prisma from '@/prisma/client';
 import { createEmployee, updateEmployee } from '@/controllers/employee.controller';
 import { createStudent, updateStudent } from '@/controllers/student.controller';
 import { inviteTeamMember, resendTeamInvite } from '@/controllers/portal-team.controller';
 import { inviteClientTeamMember } from '@/controllers/client-team.controller';
 import { hashPassword } from '@/utils/password';
-import { isStrongPassword } from '@/utils/password-policy';
 import { PermissionService } from '@/services/permission.service';
 import { sendPortalTeamInvite } from '@/services/email.service';
+import { issuePortalToken } from '@/services/portal-auth-token.service';
 
 // Batch R1 item 3: password policy remaining flows.
 // - employee create/update, student create/update: provided password reject hota hai
 //   agar policy fail ho (8 chars + letter + number).
-// - portal/client team invite: generated temp password ensureStrongTempPassword se
-//   policy-compliant banta hai.
+// - portal/client team invite (C1): koi temp password generate nahi hota; email me
+//   one-time set-password link jata hai.
 jest.mock('@/prisma/client', () => ({
     __esModule: true,
     default: {
@@ -38,6 +37,9 @@ jest.mock('@/services/leave-balance.service', () => ({
 }));
 jest.mock('@/services/audit.service', () => ({ logAction: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('@/services/email.service', () => ({ sendPortalTeamInvite: jest.fn().mockResolvedValue(undefined) }));
+jest.mock('@/services/portal-auth-token.service', () => ({
+    issuePortalToken: jest.fn(async () => ({ token: 'invite-raw-token', expiresAt: new Date() })),
+}));
 jest.mock('@/utils/password', () => ({ hashPassword: jest.fn() }));
 
 const mockPrisma = prisma as any;
@@ -49,11 +51,9 @@ const mockRes = () => {
     return res;
 };
 
-// Hex-only random bytes (koi digit nahi) — ensureStrongTempPassword ka RED case.
-const weakHexBytes = () => Buffer.from('deadbeefdeadbeef', 'hex');
-
 beforeEach(() => {
     jest.clearAllMocks();
+    (issuePortalToken as jest.Mock).mockResolvedValue({ token: 'invite-raw-token', expiresAt: new Date() });
     (hashPassword as jest.Mock).mockImplementation(async (p: string) => `hashed:${p}`);
     (PermissionService.hasBasicPermission as jest.Mock).mockReturnValue(true);
     mockPrisma.user.findUnique.mockResolvedValue({ id: 'admin1', companyId: 'comp-1' });
@@ -116,9 +116,8 @@ describe('student password policy', () => {
     });
 });
 
-describe('portal/client team generated temp password', () => {
-    it('portal team invite ka temp password policy-compliant hota hai', async () => {
-        jest.spyOn(crypto, 'randomBytes').mockReturnValue(weakHexBytes() as any);
+describe('portal/client team invite links (C1)', () => {
+    it('portal team invite sends a set-password link, never a temp password', async () => {
         mockPrisma.client.findFirst.mockResolvedValue(null);
         mockPrisma.clientTeamMember.findFirst.mockResolvedValue(null);
         mockPrisma.clientTeamMember.create.mockResolvedValue({ id: 'tm1' });
@@ -131,17 +130,16 @@ describe('portal/client team generated temp password', () => {
         } as any, res);
 
         expect(res.status).toHaveBeenCalledWith(201);
-        const plain = (hashPassword as jest.Mock).mock.calls[0][0];
-        expect(isStrongPassword(plain)).toBe(true);
-        expect(sendPortalTeamInvite).toHaveBeenCalledWith(expect.objectContaining({ temporaryPassword: plain }));
+        expect(hashPassword).not.toHaveBeenCalled();
+        const mail = (sendPortalTeamInvite as jest.Mock).mock.calls[0][0];
+        expect(mail.setPasswordUrl).toContain('/portal/set-password?token=invite-raw-token');
+        expect(mail.temporaryPassword).toBeUndefined();
     });
 
-    it('portal team invite resend ka temp password bhi policy-compliant hota hai', async () => {
-        jest.spyOn(crypto, 'randomBytes').mockReturnValue(weakHexBytes() as any);
+    it('portal team invite resend sends a new link without touching the password', async () => {
         mockPrisma.clientTeamMember.findFirst.mockResolvedValue({
             id: 'tm1', clientId: 'client-1', companyId: 'co-1', email: 'mia@acme.com', name: 'Mia', status: 'invited',
         });
-        mockPrisma.clientTeamMember.update.mockResolvedValue({ id: 'tm1' });
 
         const res = mockRes();
         await resendTeamInvite({
@@ -151,12 +149,12 @@ describe('portal/client team generated temp password', () => {
         } as any, res);
 
         expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ message: 'Invitation resent' }));
-        const plain = (hashPassword as jest.Mock).mock.calls[0][0];
-        expect(isStrongPassword(plain)).toBe(true);
+        expect(mockPrisma.clientTeamMember.update).not.toHaveBeenCalled();
+        const mail = (sendPortalTeamInvite as jest.Mock).mock.calls[0][0];
+        expect(mail.setPasswordUrl).toContain('/portal/set-password?token=invite-raw-token');
     });
 
-    it('client team invite ka temp password policy-compliant hota hai', async () => {
-        jest.spyOn(crypto, 'randomBytes').mockReturnValue(weakHexBytes() as any);
+    it('client team invite sends a set-password link, never a temp password', async () => {
         mockPrisma.client.findFirst
             .mockResolvedValueOnce({ id: 'client-1', companyId: 'co-1', name: 'Acme' })
             .mockResolvedValueOnce(null);
@@ -171,8 +169,9 @@ describe('portal/client team generated temp password', () => {
         } as any, res);
 
         expect(res.status).toHaveBeenCalledWith(201);
-        const plain = (hashPassword as jest.Mock).mock.calls[0][0];
-        expect(isStrongPassword(plain)).toBe(true);
-        expect(sendPortalTeamInvite).toHaveBeenCalledWith(expect.objectContaining({ temporaryPassword: plain }));
+        expect(hashPassword).not.toHaveBeenCalled();
+        const mail = (sendPortalTeamInvite as jest.Mock).mock.calls[0][0];
+        expect(mail.setPasswordUrl).toContain('/portal/set-password?token=invite-raw-token');
+        expect(mail.temporaryPassword).toBeUndefined();
     });
 });

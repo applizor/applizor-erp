@@ -1,18 +1,16 @@
 import { Response } from 'express';
-import crypto from 'crypto';
 import { AuthRequest } from '../middleware/auth';
 import prisma from '../prisma/client';
 import { PermissionService } from '../services/permission.service';
-import { hashPassword } from '../utils/password';
-import { ensureStrongTempPassword } from '../utils/password-policy';
 import { sendPortalTeamInvite } from '../services/email.service';
+import { issuePortalToken } from '../services/portal-auth-token.service';
 
 /**
  * Client Portal Team (P5): staff-side management of a client's portal team.
  *
  * Every query company + client scoped hoti hai ({ id, companyId } / { clientId, companyId })
- * taaki cross-tenant member kabhi na mile. Password kabhi response me nahi jata
- * (temp password sirf invite email me).
+ * taaki cross-tenant member kabhi na mile. Password kabhi response me nahi jata -
+ * invite email me sirf one-time set-password link jata hai (C1).
  */
 
 const MEMBER_STATUSES = ['active', 'disabled'] as const;
@@ -99,29 +97,30 @@ export const inviteClientTeamMember = async (req: AuthRequest, res: Response) =>
             return res.status(409).json({ error: 'A portal user with this email already exists' });
         }
 
-        const temporaryPassword = ensureStrongTempPassword(crypto.randomBytes(8).toString('hex'));
-        const hashedPassword = await hashPassword(temporaryPassword);
-
         const member = await prisma.clientTeamMember.create({
             data: {
                 companyId: companyId!,
                 clientId: id,
                 name,
                 email,
-                password: hashedPassword,
                 status: 'invited',
             },
             select: MEMBER_PUBLIC_SELECT,
         });
 
-        // Temp password sirf email me jata hai — response me kabhi nahi (T1 rule).
+        // C1: koi plaintext/temp password nahi - one-time set-password link.
         try {
             const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
+            const issued = await issuePortalToken({
+                clientTeamMemberId: member.id,
+                purpose: 'invite',
+                createdById: req.userId,
+            });
             await sendPortalTeamInvite({
                 to: email,
                 name,
                 clientName: client.name,
-                temporaryPassword,
+                setPasswordUrl: `${frontendUrl}/portal/set-password?token=${encodeURIComponent(issued.token)}`,
                 companyId: companyId!,
                 portalUrl: `${frontendUrl}/portal/login`,
             });

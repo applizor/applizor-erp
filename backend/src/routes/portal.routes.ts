@@ -1,5 +1,12 @@
 import express from 'express';
-import { login } from '../controllers/client.auth.controller';
+import {
+    login,
+    forgotPassword,
+    validateSetPasswordToken,
+    setPassword,
+    resetPassword,
+    changePassword,
+} from '../controllers/client.auth.controller';
 import {
     getDashboardSummary,
     getMyInvoices,
@@ -29,7 +36,14 @@ const router = express.Router();
 // Public routes
 router.post('/login', authLimiter, login);
 
+// Identity lifecycle (C1) — public, auth se pehle.
+router.post('/forgot-password', authLimiter, forgotPassword);
+router.get('/set-password', authLimiter, validateSetPasswordToken);
+router.post('/set-password', authLimiter, setPassword);
+router.post('/reset-password', authLimiter, resetPassword);
+
 // Protected routes
+router.put('/change-password', authenticateClient, changePassword);
 router.get('/dashboard', authenticateClient, getDashboardSummary);
 // Quotations (billing → main client only)
 router.get('/quotations', authenticateClient, requireMainClient, getMyQuotations);

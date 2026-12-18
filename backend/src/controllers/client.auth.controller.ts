@@ -1,7 +1,16 @@
 import { Request, Response } from 'express';
 import prisma from '../prisma/client';
-import { comparePassword } from '../utils/password';
+import { comparePassword, hashPassword } from '../utils/password';
 import { generateToken, passwordFingerprint } from '../utils/jwt';
+import { validatePasswordPolicy } from '../utils/password-policy';
+import { ClientAuthRequest } from '../middleware/client.auth';
+import { sendEmail } from '../services/email.service';
+import {
+    consumePortalToken,
+    issuePortalToken,
+    validatePortalToken,
+    PortalTokenPurpose,
+} from '../services/portal-auth-token.service';
 
 /**
  * Portal login (Client Portal Team, P2).
@@ -148,5 +157,203 @@ export const login = async (req: Request, res: Response) => {
     } catch (error: any) {
         console.error('Client login error:', error);
         res.status(500).json({ error: 'Login failed' });
+    }
+};
+
+// ─── Identity lifecycle (C1): forgot / set / reset / change password ───────
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const FORGOT_PASSWORD_MESSAGE = 'If the email exists, a reset link has been sent.';
+const INVALID_TOKEN_MESSAGE = 'Invalid or expired link. Please request a new one.';
+
+const normalizeEmail = (value: unknown): string => String(value ?? '').trim().toLowerCase();
+
+const frontendUrl = (): string => (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
+
+/** `a****n@example.com` style mask (email enumeration se bachne ke liye). */
+const maskEmail = (email: string | null): string | undefined => {
+    if (!email || !email.includes('@')) return undefined;
+    const [local, domain] = email.split('@');
+    if (!local || !domain) return undefined;
+    const visible = local.slice(0, Math.min(2, local.length));
+    return `${visible}${'*'.repeat(Math.max(1, local.length - visible.length))}@${domain}`;
+};
+
+/**
+ * POST /api/portal/forgot-password (public).
+ * Hamesha same 200 response - email exist karta hai ya nahi, pata nahi chalta.
+ * Reset token sirf tab banta hai jab Client ya ClientTeamMember mile.
+ */
+export const forgotPassword = async (req: Request, res: Response) => {
+    const generic = { message: FORGOT_PASSWORD_MESSAGE };
+    try {
+        const email = normalizeEmail(req.body?.email);
+        if (!email || !EMAIL_RE.test(email) || email.length > 254) {
+            return res.json(generic);
+        }
+
+        const [client, member] = await Promise.all([
+            prisma.client.findFirst({
+                where: { email: { equals: email, mode: 'insensitive' }, status: 'active', portalAccess: true },
+            }),
+            prisma.clientTeamMember.findFirst({
+                where: { email: { equals: email, mode: 'insensitive' }, status: 'active' },
+            }),
+        ]);
+
+        const actor = client
+            ? { clientId: client.id, clientTeamMemberId: undefined, companyId: client.companyId, email: client.email }
+            : member
+                ? { clientId: undefined, clientTeamMemberId: member.id, companyId: member.companyId, email: member.email }
+                : null;
+
+        if (actor && actor.email) {
+            const issued = await issuePortalToken({
+                clientId: actor.clientId,
+                clientTeamMemberId: actor.clientTeamMemberId,
+                purpose: 'reset',
+            });
+            const resetUrl = `${frontendUrl()}/portal/reset-password?token=${encodeURIComponent(issued.token)}`;
+
+            await sendEmail(
+                actor.email,
+                'Reset your Client Portal password',
+                `
+                    <h2>Password reset</h2>
+                    <p>We received a request to reset your Client Portal password.</p>
+                    <p><a href="${resetUrl}">Reset your password</a></p>
+                    <p>This link expires in 1 hour. If you did not request it, you can ignore this email.</p>
+                `,
+                [],
+                undefined,
+                undefined,
+                undefined,
+                true,
+                actor.companyId
+            );
+        }
+
+        return res.json(generic);
+    } catch (error) {
+        // Enumeration/timing leak na ho: error sirf log hota hai, response same rehta hai.
+        console.error('Portal forgot password error:', error);
+        return res.json(generic);
+    }
+};
+
+/** GET /api/portal/set-password?token= (public) - read-only validation. */
+export const validateSetPasswordToken = async (req: Request, res: Response) => {
+    try {
+        const token = typeof req.query.token === 'string' ? req.query.token : '';
+        const row = await validatePortalToken(token, 'invite');
+        if (!row) return res.json({ valid: false });
+
+        const email = maskEmail(row.email);
+        return res.json(email ? { valid: true, email } : { valid: true });
+    } catch (error) {
+        console.error('Portal set-password validation error:', error);
+        return res.json({ valid: false });
+    }
+};
+
+/** Set (invite) aur reset (forgot) ka shared flow. */
+const applyPasswordFromToken = async (
+    req: Request,
+    res: Response,
+    purpose: PortalTokenPurpose
+) => {
+    try {
+        const { token, password } = req.body || {};
+
+        const policyError = validatePasswordPolicy(password);
+        if (policyError) return res.status(400).json({ error: policyError });
+
+        // Pehle read-only validate taaki weak-password par token burn na ho.
+        const row = await validatePortalToken(token, purpose);
+        if (!row) return res.status(400).json({ error: INVALID_TOKEN_MESSAGE });
+        if (row.clientTeamMemberId && row.memberStatus === 'disabled') {
+            return res.status(400).json({ error: INVALID_TOKEN_MESSAGE });
+        }
+
+        const actor = await consumePortalToken(token, purpose);
+        if (!actor) return res.status(400).json({ error: INVALID_TOKEN_MESSAGE });
+
+        const hashedPassword = await hashPassword(password);
+
+        if (actor.clientId) {
+            await prisma.client.update({ where: { id: actor.clientId }, data: { password: hashedPassword } });
+        } else if (actor.clientTeamMemberId) {
+            await prisma.clientTeamMember.update({
+                where: { id: actor.clientTeamMemberId },
+                data: {
+                    password: hashedPassword,
+                    // Invite accept karte hi member login-eligible (active) ho jata hai.
+                    ...(row.memberStatus === 'invited' ? { status: 'active' } : {}),
+                },
+            });
+        } else {
+            return res.status(400).json({ error: INVALID_TOKEN_MESSAGE });
+        }
+
+        return res.json({
+            message: purpose === 'invite' ? 'Password set successfully' : 'Password reset successfully',
+        });
+    } catch (error) {
+        console.error('Portal password token flow error:', error);
+        return res.status(500).json({ error: 'Password update failed' });
+    }
+};
+
+/** POST /api/portal/set-password (public, invite token). */
+export const setPassword = (req: Request, res: Response) => applyPasswordFromToken(req, res, 'invite');
+
+/** POST /api/portal/reset-password (public, reset token). */
+export const resetPassword = (req: Request, res: Response) => applyPasswordFromToken(req, res, 'reset');
+
+/**
+ * PUT /api/portal/change-password (authenticated).
+ * Current password compare -> policy -> update. Wrong current = 400.
+ */
+export const changePassword = async (req: ClientAuthRequest, res: Response) => {
+    try {
+        const actor = req.portalActor;
+        if (!actor) return res.status(401).json({ error: 'Authentication required' });
+
+        const { currentPassword, newPassword } = req.body || {};
+
+        if (typeof currentPassword !== 'string' || !currentPassword) {
+            return res.status(400).json({ error: 'Current password is required' });
+        }
+
+        const policyError = validatePasswordPolicy(newPassword);
+        if (policyError) return res.status(400).json({ error: policyError });
+
+        // Actor row dobara load: request par password hash nahi hota.
+        const identity = actor.actorType === 'client'
+            ? await prisma.client.findUnique({ where: { id: actor.clientId } })
+            : actor.memberId
+                ? await prisma.clientTeamMember.findUnique({ where: { id: actor.memberId } })
+                : null;
+
+        if (!identity?.password) {
+            return res.status(400).json({ error: 'Current password is incorrect' });
+        }
+
+        const isValid = await comparePassword(currentPassword, identity.password);
+        if (!isValid) return res.status(400).json({ error: 'Current password is incorrect' });
+
+        const hashedPassword = await hashPassword(newPassword);
+
+        if (actor.actorType === 'client') {
+            await prisma.client.update({ where: { id: actor.clientId }, data: { password: hashedPassword } });
+        } else {
+            await prisma.clientTeamMember.update({ where: { id: actor.memberId }, data: { password: hashedPassword } });
+        }
+
+        return res.json({ message: 'Password updated successfully' });
+    } catch (error) {
+        console.error('Portal change password error:', error);
+        return res.status(500).json({ error: 'Password update failed' });
     }
 };

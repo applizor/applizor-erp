@@ -1,18 +1,16 @@
 import { Response } from 'express';
-import crypto from 'crypto';
 import prisma from '../prisma/client';
 import { ClientAuthRequest } from '../middleware/client.auth';
 import { getProjectAccess, isMainClient } from '../utils/portal-access';
-import { hashPassword } from '../utils/password';
-import { ensureStrongTempPassword } from '../utils/password-policy';
 import { sendPortalTeamInvite } from '../services/email.service';
+import { issuePortalToken } from '../services/portal-auth-token.service';
 
 /**
  * Client Portal Team (P5b): main client apni portal team manage karta hai.
  *
  * Sirf main client (`actorType === 'client'`) allowed hai. Har query parent
- * client + company scoped hoti hai. Password kabhi response me nahi jata
- * (temp password sirf invite email me) — T1 rule.
+ * client + company scoped hoti hai. Password kabhi response me nahi jata -
+ * invite email me sirf one-time set-password link jata hai (C1).
  */
 
 const MEMBER_STATUSES = ['active', 'disabled'] as const;
@@ -134,29 +132,30 @@ export const inviteTeamMember = async (req: ClientAuthRequest, res: Response) =>
             return res.status(409).json({ error: 'A portal user with this email already exists' });
         }
 
-        const temporaryPassword = ensureStrongTempPassword(crypto.randomBytes(8).toString('hex'));
-        const hashedPassword = await hashPassword(temporaryPassword);
-
         const member = await prisma.clientTeamMember.create({
             data: {
                 companyId: actor.companyId,
                 clientId: actor.clientId,
                 name,
                 email,
-                password: hashedPassword,
                 status: 'invited',
             },
             select: MEMBER_PUBLIC_SELECT,
         });
 
-        // Temp password sirf email me jata hai — response me kabhi nahi (T1 rule).
+        // C1: koi plaintext/temp password nahi - one-time set-password link.
         try {
             const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
+            const issued = await issuePortalToken({
+                clientTeamMemberId: member.id,
+                purpose: 'invite',
+                createdById: req.client?.id,
+            });
             await sendPortalTeamInvite({
                 to: email,
                 name,
                 clientName: req.client?.name || 'Client Portal',
-                temporaryPassword,
+                setPasswordUrl: `${frontendUrl}/portal/set-password?token=${encodeURIComponent(issued.token)}`,
                 companyId: actor.companyId,
                 portalUrl: `${frontendUrl}/portal/login`,
             });
@@ -242,22 +241,20 @@ export const resendTeamInvite = async (req: ClientAuthRequest, res: Response) =>
             return res.status(400).json({ error: 'Member already active' });
         }
 
-        const temporaryPassword = ensureStrongTempPassword(crypto.randomBytes(8).toString('hex'));
-        const hashedPassword = await hashPassword(temporaryPassword);
-
-        await prisma.clientTeamMember.update({
-            where: { id: member.id },
-            data: { password: hashedPassword },
-        });
-
-        // Temp password sirf email me jata hai — response me kabhi nahi (T1 rule).
+        // C1: password rotate nahi hota - naya one-time set-password link (purane
+        // unused invite tokens issue ke waqt invalidate ho jate hain).
         try {
             const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
+            const issued = await issuePortalToken({
+                clientTeamMemberId: member.id,
+                purpose: 'invite',
+                createdById: req.client?.id,
+            });
             await sendPortalTeamInvite({
                 to: member.email,
                 name: member.name,
                 clientName: req.client?.name || 'Client Portal',
-                temporaryPassword,
+                setPasswordUrl: `${frontendUrl}/portal/set-password?token=${encodeURIComponent(issued.token)}`,
                 companyId: actor.companyId,
                 portalUrl: `${frontendUrl}/portal/login`,
             });

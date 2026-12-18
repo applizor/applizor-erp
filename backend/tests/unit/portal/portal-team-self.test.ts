@@ -7,6 +7,7 @@
  */
 import prisma from '@/prisma/client';
 import { sendPortalTeamInvite } from '@/services/email.service';
+import { issuePortalToken } from '@/services/portal-auth-token.service';
 import { hashPassword } from '@/utils/password';
 import {
     getMyTeam,
@@ -40,6 +41,9 @@ jest.mock('@/prisma/client', () => ({
     },
 }));
 jest.mock('@/services/email.service', () => ({ sendPortalTeamInvite: jest.fn() }));
+jest.mock('@/services/portal-auth-token.service', () => ({
+    issuePortalToken: jest.fn(async () => ({ token: 'invite-raw-token', expiresAt: new Date('2026-01-02') })),
+}));
 jest.mock('@/utils/password', () => ({ hashPassword: jest.fn(async (p: string) => `hashed:${p}`) }));
 
 // ─── Fixtures ────────────────────────────────────────────────────────────────
@@ -168,6 +172,7 @@ beforeEach(() => {
     projectClientMembers = makeProjectClientMembers();
 
     (sendPortalTeamInvite as jest.Mock).mockResolvedValue({});
+    (issuePortalToken as jest.Mock).mockResolvedValue({ token: 'invite-raw-token', expiresAt: new Date('2026-01-02') });
     (hashPassword as jest.Mock).mockImplementation(async (p: string) => `hashed:${p}`);
 
     (prisma.client.findFirst as jest.Mock).mockImplementation(async ({ where }: any) =>
@@ -306,7 +311,7 @@ describe('portal team self-management (P5b)', () => {
             expect(prisma.clientTeamMember.create).not.toHaveBeenCalled();
         });
 
-        it('success: email normalized, scoped create, temp password only in the email', async () => {
+        it('success: email normalized, scoped create, set-password link only in the email', async () => {
             const res = mockRes();
             await inviteTeamMember(
                 mainClientReq({ body: { name: 'New Guy', email: 'NEW@Acme.com' } }),
@@ -317,7 +322,6 @@ describe('portal team self-management (P5b)', () => {
             const body = jsonPayload(res);
             expect(body.member.email).toBe('new@acme.com');
             expect(body.member.password).toBeUndefined();
-            expect(body.member.temporaryPassword).toBeUndefined();
             expect(body.temporaryPassword).toBeUndefined();
 
             const created = (prisma.clientTeamMember.create as jest.Mock).mock.calls[0][0].data;
@@ -330,13 +334,18 @@ describe('portal team self-management (P5b)', () => {
                     status: 'invited',
                 }),
             );
-            expect(created.password).toBe(`hashed:${(sendPortalTeamInvite as jest.Mock).mock.calls[0][0].temporaryPassword}`);
+            expect(created.password).toBeUndefined();
+            expect(issuePortalToken).toHaveBeenCalledWith(
+                expect.objectContaining({ clientTeamMemberId: body.member.id, purpose: 'invite', createdById: 'client-1' }),
+            );
 
             expect(sendPortalTeamInvite).toHaveBeenCalledTimes(1);
             const mail = (sendPortalTeamInvite as jest.Mock).mock.calls[0][0];
             expect(mail.to).toBe('new@acme.com');
             expect(mail.companyId).toBe('co-1');
-            expect(JSON.stringify(body)).not.toContain(mail.temporaryPassword);
+            expect(mail.setPasswordUrl).toContain('/portal/set-password?token=invite-raw-token');
+            expect(mail.temporaryPassword).toBeUndefined();
+            expect(JSON.stringify(body)).not.toContain('invite-raw-token');
         });
     });
 
@@ -414,7 +423,7 @@ describe('portal team self-management (P5b)', () => {
             expect(sendPortalTeamInvite).not.toHaveBeenCalled();
         });
 
-        it('invited member: rotates the password hash, emails the temp password, never returns it', async () => {
+        it('invited member: sends a fresh set-password link, never rotates the password or returns it', async () => {
             teamMembers.push(
                 baseTeamMember({
                     id: 'tm-inv',
@@ -430,24 +439,25 @@ describe('portal team self-management (P5b)', () => {
             const res = mockRes();
             await resendTeamInvite(mainClientReq({ params: { memberId: 'tm-inv' } }), res);
 
-            expect(prisma.clientTeamMember.update).toHaveBeenCalledTimes(1);
-            const updateArgs = (prisma.clientTeamMember.update as jest.Mock).mock.calls[0][0];
-            expect(updateArgs.where).toEqual({ id: 'tm-inv' });
-            expect(updateArgs.data.password).toMatch(/^hashed:/);
-            expect(teamMembers.find((m) => m.id === 'tm-inv')!.password).toBe(updateArgs.data.password);
+            expect(prisma.clientTeamMember.update).not.toHaveBeenCalled();
+            expect(teamMembers.find((m) => m.id === 'tm-inv')!.password).toBe('old-hash');
 
+            expect(issuePortalToken).toHaveBeenCalledWith(
+                expect.objectContaining({ clientTeamMemberId: 'tm-inv', purpose: 'invite', createdById: 'client-1' }),
+            );
             expect(sendPortalTeamInvite).toHaveBeenCalledTimes(1);
             const mail = (sendPortalTeamInvite as jest.Mock).mock.calls[0][0];
             expect(mail.to).toBe('ivy@acme.com');
             expect(mail.name).toBe('Ivy');
             expect(mail.companyId).toBe('co-1');
-            expect(updateArgs.data.password).toBe(`hashed:${mail.temporaryPassword}`);
+            expect(mail.setPasswordUrl).toContain('/portal/set-password?token=invite-raw-token');
+            expect(mail.temporaryPassword).toBeUndefined();
 
             const body = jsonPayload(res);
             expect(body).toEqual({ message: expect.any(String) });
             expect(body.temporaryPassword).toBeUndefined();
             expect(body.password).toBeUndefined();
-            expect(JSON.stringify(body)).not.toContain(mail.temporaryPassword);
+            expect(JSON.stringify(body)).not.toContain('invite-raw-token');
         });
     });
 

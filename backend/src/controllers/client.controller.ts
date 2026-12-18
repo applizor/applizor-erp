@@ -110,21 +110,34 @@ export const createClient = async (req: AuthRequest, res: Response) => {
     try {
         const companyName = client.companyName || 'Our';
         const { sendEmail } = await import('../services/email.service');
+        const { issuePortalToken } = await import('../services/portal-auth-token.service');
+
+        // C1: plaintext password kabhi email me nahi - one-time set-password link.
+        const issued = await issuePortalToken({
+            clientId: client.id,
+            purpose: 'invite',
+            createdById: userId,
+        });
+        const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
+        const setPasswordUrl = `${frontendUrl}/portal/set-password?token=${encodeURIComponent(issued.token)}`;
+
         await sendEmail(
             client.email,
-            `Welcome to ${companyName} Portal - Your Account Credentials`,
+            `Welcome to the ${companyName} Client Portal`,
             `
                 <h2>Welcome to the Client Portal</h2>
-                <p>Your account has been created.</p>
+                <p>Your portal account has been created.</p>
                 <p><strong>Email:</strong> ${client.email}</p>
-                <p><strong>Password:</strong> ${password}</p>
-                <p>Please login and change your password.</p>
+                <p>Set your password using the link below:</p>
+                <p><a href="${setPasswordUrl}">Set your password</a></p>
+                <p>This link expires in 24 hours and can be used only once.</p>
             `,
             [],
             undefined,
             undefined,
             undefined,
-            true
+            true,
+            user.companyId
         );
     } catch (emailErr) {
         console.error('Failed to send welcome email:', emailErr);

@@ -1709,12 +1709,13 @@ export const sendInterviewInvite = async (
     return sendEmail(to, subject, html, [], undefined, undefined, undefined, true, details.companyId, 'careers');
 };
 
-// Client Portal Team member invitation (P5): temp password sirf is email me jata hai.
+// Client Portal Team member invitation (P5/C1): koi plaintext password nahi -
+// sirf one-time set-password link (invite token).
 export const sendPortalTeamInvite = async (details: {
     to: string;
     name: string;
     clientName: string;
-    temporaryPassword: string;
+    setPasswordUrl: string;
     companyId?: string;
     portalUrl?: string;
 }) => {
@@ -1724,18 +1725,18 @@ export const sendPortalTeamInvite = async (details: {
     const content = `
         <div style="padding-top: 24px;">
           <p class="greeting">Dear <strong>${escapeHtml(details.name)}</strong>,</p>
-          <p class="greeting"><strong>${escapeHtml(details.clientName)}</strong> has invited you to their client portal on <strong>${escapeHtml(companyName)}</strong>. Use the credentials below to sign in for the first time.</p>
+          <p class="greeting"><strong>${escapeHtml(details.clientName)}</strong> has invited you to their client portal on <strong>${escapeHtml(companyName)}</strong>. Please set your password to sign in for the first time.</p>
         </div>
         <div class="data-card">
           <div class="data-card-header" style="background: #F0F9FF; color: #0369A1;">Portal Access</div>
           <div class="data-row"><span class="data-key">Portal</span><span class="data-val">${escapeHtml(details.clientName)}</span></div>
           <div class="data-row"><span class="data-key">Email</span><span class="data-val">${escapeHtml(details.to)}</span></div>
-          <div class="data-row"><span class="data-key">Temp Password</span><span class="data-val" style="font-family: monospace; font-weight: 800;">${escapeHtml(details.temporaryPassword)}</span></div>
+          <div class="data-row"><span class="data-key">Set Password</span><span class="data-val"><a href="${escapeHtml(details.setPasswordUrl)}" style="color: #1D4ED8; text-decoration: none; font-weight: 700;">Choose your password</a></span></div>
         </div>
-        <p style="font-size: 13px; color: #64748B;">Please sign in and change your password after your first login. If you were not expecting this invitation, you can safely ignore this email.</p>
+        <p style="font-size: 13px; color: #64748B;">This link expires in 24 hours and can be used only once. If you were not expecting this invitation, you can safely ignore this email.</p>
     `;
 
-    const html = getBaseTemplate('Client Portal Invitation', content, companyName, details.portalUrl ? 'Open Client Portal' : undefined, details.portalUrl, {
+    const html = getBaseTemplate('Client Portal Invitation', content, companyName, 'Set Password', details.setPasswordUrl, {
         themeKey: 'task',
         heroLabel: 'Client Portal',
         heroSub: details.clientName

@@ -8,6 +8,7 @@
 import prisma from '@/prisma/client';
 import { PermissionService } from '@/services/permission.service';
 import { sendPortalTeamInvite } from '@/services/email.service';
+import { issuePortalToken } from '@/services/portal-auth-token.service';
 import {
     getClientTeam,
     inviteClientTeamMember,
@@ -45,6 +46,9 @@ jest.mock('@/services/permission.service', () => ({
     PermissionService: { hasBasicPermission: jest.fn(), getPermissionScope: jest.fn() },
 }));
 jest.mock('@/services/email.service', () => ({ sendPortalTeamInvite: jest.fn() }));
+jest.mock('@/services/portal-auth-token.service', () => ({
+    issuePortalToken: jest.fn(async () => ({ token: 'invite-raw-token', expiresAt: new Date('2026-01-02') })),
+}));
 jest.mock('@/services/storage.service', () => ({ StorageService: {} }));
 jest.mock('@/services/notification.service', () => ({
     NotificationService: { emitProjectUpdate: jest.fn() },
@@ -177,6 +181,7 @@ beforeEach(() => {
     (PermissionService.hasBasicPermission as jest.Mock).mockReturnValue(true);
     (PermissionService.getPermissionScope as jest.Mock).mockReturnValue({ all: false });
     (sendPortalTeamInvite as jest.Mock).mockResolvedValue({});
+    (issuePortalToken as jest.Mock).mockResolvedValue({ token: 'invite-raw-token', expiresAt: new Date('2026-01-02') });
 
     (prisma.client.findFirst as jest.Mock).mockImplementation(async ({ where }: any) =>
         CLIENTS.find((c) => matchesWhere(c, where)) ?? null,
@@ -312,7 +317,7 @@ describe('client team staff APIs (P5)', () => {
             expect(prisma.clientTeamMember.create).not.toHaveBeenCalled();
         });
 
-        it('success: email normalized, temp password only in the email, never in the response', async () => {
+        it('success: email normalized, set-password link in the email (no password), never in the response', async () => {
             const res = mockRes();
             await inviteClientTeamMember(
                 caller({ params: { id: 'client-1' }, body: { name: 'New Guy', email: 'NEW@Acme.com' } }),
@@ -323,14 +328,20 @@ describe('client team staff APIs (P5)', () => {
             const body = jsonPayload(res);
             expect(body.member.email).toBe('new@acme.com');
             expect(body.member.password).toBeUndefined();
-            expect(body.member.temporaryPassword).toBeUndefined();
             expect(body.temporaryPassword).toBeUndefined();
+
+            const created = (prisma.clientTeamMember.create as jest.Mock).mock.calls[0][0].data;
+            expect(created.password).toBeUndefined();
+            expect(issuePortalToken).toHaveBeenCalledWith(
+                expect.objectContaining({ clientTeamMemberId: body.member.id, purpose: 'invite', createdById: 'u-1' }),
+            );
 
             expect(sendPortalTeamInvite).toHaveBeenCalledTimes(1);
             const mail = (sendPortalTeamInvite as jest.Mock).mock.calls[0][0];
             expect(mail.to).toBe('new@acme.com');
-            expect(mail.temporaryPassword).toEqual(expect.any(String));
-            expect(JSON.stringify(body)).not.toContain(mail.temporaryPassword);
+            expect(mail.setPasswordUrl).toContain('/portal/set-password?token=invite-raw-token');
+            expect(mail.temporaryPassword).toBeUndefined();
+            expect(JSON.stringify(body)).not.toContain('invite-raw-token');
         });
 
         it('bina Client/update permission → 403', async () => {

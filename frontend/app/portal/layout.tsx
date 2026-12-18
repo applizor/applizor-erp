@@ -18,13 +18,28 @@ import {
 import { useToast } from '@/hooks/useToast';
 import PortalNotificationCenter from '@/components/portal/PortalNotificationCenter';
 
+/**
+ * Portal auth screens portal gate ke bahar chalte hain: invite/welcome aur
+ * reset links par user ke paas company (staff) login nahi hota, token hi
+ * identity prove karta hai.
+ */
+const PUBLIC_AUTH_PATHS = [
+    '/portal/login',
+    '/portal/forgot-password',
+    '/portal/reset-password',
+    '/portal/set-password',
+];
+
 export default function PortalLayout({ children }: { children: React.ReactNode }) {
     const router = useRouter();
     const pathname = usePathname();
     const [user, setUser] = useState<any>(null);
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+    const isPublicAuthPath = PUBLIC_AUTH_PATHS.includes(pathname);
 
     useEffect(() => {
+        if (isPublicAuthPath) return;
+
         // Check auth
         const token = localStorage.getItem('token');
         const userData = localStorage.getItem('user');
@@ -42,9 +57,9 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
             localStorage.clear();
             router.push('/portal/login');
         }
-    }, []);
+    }, [isPublicAuthPath, router]);
 
-    if (pathname === '/portal/login') {
+    if (isPublicAuthPath) {
         return <>{children}</>;
     }
 
@@ -62,6 +77,8 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
         { name: 'My Contracts', href: '/portal/contracts', icon: FileSignature },
         { name: 'My Projects', href: '/portal/projects', icon: Briefcase },
         { name: 'Documents', href: '/portal/documents', icon: FileText },
+        // Profile dono actors ke liye (main client + member) — apna password yahan badalta hai.
+        { name: 'Profile', href: '/portal/profile', icon: User },
         // Team management sirf main client (client admin) ke liye — members ko nahi.
         ...(user?.type === 'client' || user?.isMainClient === true
             ? [{ name: 'Team', href: '/portal/team', icon: Users }]
