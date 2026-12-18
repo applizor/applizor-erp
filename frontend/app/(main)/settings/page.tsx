@@ -3,9 +3,10 @@
 import Link from 'next/link';
 import { useState, useEffect } from 'react';
 import api from '@/lib/api';
-import { Settings, Building2, Users, MapPin, CreditCard, Wrench, FileText, Shield, Layers, Activity, Mail, Database, Plug, Bell } from 'lucide-react';
+import { Settings, Building2, Users, MapPin, CreditCard, Wrench, FileText, Shield, Layers, Activity, Mail, Database, Plug, Bell, Rocket } from 'lucide-react';
 
 const allSettingsItems = [
+    { href: '/setup', label: 'Setup Guide', desc: 'Company, first project and team onboarding', icon: Rocket },
     { href: '/settings/company', label: 'Company Profile', desc: 'Logo, letterhead, tax info, units', icon: Building2 },
     { href: '/settings/roles', label: 'Roles & Permissions', desc: 'Manage user roles and access', icon: Shield },
     { href: '/settings/locations', label: 'Locations', desc: 'Branches and work locations', icon: MapPin },

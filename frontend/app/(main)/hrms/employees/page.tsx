@@ -12,6 +12,7 @@ import { usePermission } from '@/hooks/usePermission';
 import { useTheme } from '@/context/ThemeContext';
 import { Plus, Users, Clock, Zap, Search, Filter, Trash2, UserPlus, Fingerprint, Shield, Upload } from 'lucide-react';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { EmployeeListSkeleton } from '@/components/hrms/EmployeeListSkeleton';
 import PageHeader from '@/components/ui/PageHeader';
 import { CustomSelect } from '@/components/ui/CustomSelect';
@@ -207,10 +208,10 @@ export default function EmployeesPage() {
             {loading ? (
                 <EmployeeListSkeleton />
             ) : employees.length === 0 ? (
-                <div className={`flex flex-col items-center justify-center py-24 bg-gray-50/30 rounded-md border border-dashed border-gray-200${isGlass ? ' glass-card' : ''}`}>
-                    <Users className="w-8 h-8 text-gray-300 mb-3" />
-                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Zero Resources Detected in Lifecycle</p>
-                </div>
+                <EmptyState
+                    icon={Users}
+                    title="Zero Resources Detected in Lifecycle"
+                />
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                     {employees.map((emp) => (

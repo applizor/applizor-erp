@@ -22,6 +22,8 @@ model User {
   resetTokenExpiry    DateTime?
   companyId           String?
   notificationPreferences Json?
+  /// First-run setup checklist dismiss time (D2 onboarding). Null = visible.
+  onboardingDismissedAt DateTime?
   auditLogs           AuditLog[]
   createdClients      Client[]              @relation("ClientCreator")
   createdContracts    Contract[]            @relation("ContractCreator")

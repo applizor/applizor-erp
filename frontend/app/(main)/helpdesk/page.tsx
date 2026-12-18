@@ -7,6 +7,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import api from '@/lib/api';
 import { LifeBuoy, Plus, Search, Filter, MessageSquare, User, AlertCircle, CheckCircle } from 'lucide-react';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { Dialog } from '@/components/ui/Dialog';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -126,7 +127,7 @@ export default function HelpdeskPage() {
             {loading ? <LoadingSpinner /> : (
                 <div className="grid grid-cols-1 gap-4">
                     {tickets.length === 0 ? (
-                        <div className="text-center py-10 text-gray-400 text-sm">No tickets found.</div>
+                        <EmptyState title="No tickets found." className="!py-10" />
                     ) : (
                         tickets.map((ticket) => (
                             <Link key={ticket.id} href={`/helpdesk/${ticket.id}`} className="block">

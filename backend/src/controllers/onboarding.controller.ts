@@ -219,6 +219,149 @@ export const updateChecklistTask = async (req: AuthRequest, res: Response) => {
     }
 };
 
+// ---------------------------------------------------------------------------
+// D2: First-run tenant setup checklist (register ke baad naye tenant ke liye).
+// Recruitment onboarding (BGV/checklist) se alag hai: ye company-level setup
+// steps track karta hai, candidate se koi lena-dena nahi.
+// ---------------------------------------------------------------------------
+
+const nonEmptyString = (value: unknown): boolean =>
+    typeof value === 'string' && value.trim().length > 0;
+
+// taxRegistrations free-form JSON hai: object hone chahiye aur kam se kam ek
+// non-empty string value ho (khali object/khali strings count nahi hote).
+const hasNonEmptyTaxRegistrations = (value: unknown): boolean => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+    return Object.values(value as Record<string, unknown>).some(nonEmptyString);
+};
+
+// GET /api/onboarding/checklist
+export const getSetupChecklist = async (req: AuthRequest, res: Response) => {
+    try {
+        const companyId = req.user?.companyId;
+        if (!companyId) return res.status(400).json({ error: 'User must belong to a company' });
+
+        const [company, employeeCount, projectCount, userCount, clientCount] = await Promise.all([
+            prisma.company.findUnique({
+                where: { id: companyId },
+                select: {
+                    name: true,
+                    address: true,
+                    gstin: true,
+                    pan: true,
+                    taxRegistrations: true,
+                    emailConfig: true,
+                },
+            }),
+            prisma.employee.count({ where: { companyId } }),
+            prisma.project.count({ where: { companyId } }),
+            prisma.user.count({ where: { companyId } }),
+            prisma.client.count({ where: { companyId } }),
+        ]);
+
+        if (!company) return res.status(404).json({ error: 'Company not found' });
+
+        const companyProfileDone = Boolean(
+            nonEmptyString(company.name) &&
+            (nonEmptyString(company.address) ||
+                nonEmptyString(company.gstin) ||
+                nonEmptyString(company.pan) ||
+                hasNonEmptyTaxRegistrations(company.taxRegistrations))
+        );
+
+        const steps = [
+            {
+                key: 'company_profile',
+                title: 'Complete your company profile',
+                description: 'Add your company address and tax details (GSTIN/PAN or country registrations) so invoices and documents are correct.',
+                done: companyProfileDone,
+                href: '/settings/company',
+            },
+            {
+                key: 'first_employee',
+                title: 'Add your first employee',
+                description: 'Create employee records to run HRMS, attendance and payroll.',
+                done: employeeCount > 0,
+                href: '/hrms/employees',
+            },
+            {
+                key: 'first_project',
+                title: 'Create your first project',
+                description: 'Group tasks, timesheets and billing under a project.',
+                done: projectCount > 0,
+                href: '/projects',
+            },
+            {
+                key: 'invite_team',
+                title: 'Invite your team',
+                description: 'Invite teammates and assign roles so the work is not stuck with one person.',
+                done: userCount > 1,
+                href: '/settings/users',
+            },
+            {
+                key: 'first_client',
+                title: 'Add your first client',
+                description: 'Track clients, quotations, contracts and invoices in one place.',
+                done: clientCount > 0,
+                href: '/clients',
+            },
+            {
+                key: 'email_setup',
+                title: 'Set up email',
+                description: 'Configure SMTP or Microsoft 365 so invites, invoices and notifications can be sent.',
+                done: company.emailConfig != null,
+                href: '/settings/email',
+            },
+        ];
+
+        res.json({
+            steps,
+            completed: steps.filter((step) => step.done).length,
+            total: steps.length,
+            dismissed: req.user?.onboardingDismissedAt != null,
+        });
+    } catch (error: any) {
+        console.error('Get setup checklist error:', error);
+        res.status(500).json({ error: 'Failed to fetch setup checklist' });
+    }
+};
+
+// POST /api/onboarding/dismiss
+export const dismissSetupChecklist = async (req: AuthRequest, res: Response) => {
+    try {
+        const userId = req.userId;
+        if (!userId) return res.status(401).json({ error: 'Unauthorized' });
+
+        await prisma.user.update({
+            where: { id: userId },
+            data: { onboardingDismissedAt: new Date() },
+        });
+
+        res.json({ dismissed: true });
+    } catch (error: any) {
+        console.error('Dismiss setup checklist error:', error);
+        res.status(500).json({ error: 'Failed to dismiss setup checklist' });
+    }
+};
+
+// POST /api/onboarding/reset
+export const resetSetupChecklist = async (req: AuthRequest, res: Response) => {
+    try {
+        const userId = req.userId;
+        if (!userId) return res.status(401).json({ error: 'Unauthorized' });
+
+        await prisma.user.update({
+            where: { id: userId },
+            data: { onboardingDismissedAt: null },
+        });
+
+        res.json({ dismissed: false });
+    } catch (error: any) {
+        console.error('Reset setup checklist error:', error);
+        res.status(500).json({ error: 'Failed to reset setup checklist' });
+    }
+};
+
 // Retrieve Onboarding Status details
 export const getOnboardingStatus = async (req: AuthRequest, res: Response) => {
     try {

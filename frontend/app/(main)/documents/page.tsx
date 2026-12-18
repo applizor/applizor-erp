@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/Input';
 import { Drawer } from '@/components/ui/Drawer';
 import dynamic from 'next/dynamic';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { EmptyState } from '@/components/ui/EmptyState';
 
 // Heavy component — lazy-loaded client-side (bundle + first paint).
 // (Lexical chunks only download when a template modal opens.)
@@ -516,11 +517,11 @@ export default function DocumentsPage() {
                     {loadingTemplates ? (
                         <div className="flex justify-center py-20"><LoadingSpinner size="lg" /></div>
                     ) : templates.length === 0 ? (
-                        <div className="text-center py-20 bg-slate-50 rounded-lg border-2 border-dashed border-slate-200">
-                            <LayoutTemplate size={48} className="mx-auto text-slate-300 mb-4" />
-                            <h3 className="text-lg font-black text-slate-400 uppercase tracking-widest">No Templates Yet</h3>
-                            <p className="text-slate-500 text-xs mt-2">Create your first template to automate workflows.</p>
-                        </div>
+                        <EmptyState
+                            icon={LayoutTemplate}
+                            title="No Templates Yet"
+                            description="Create your first template to automate workflows."
+                        />
                     ) : (
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
                             {templates.map(t => (

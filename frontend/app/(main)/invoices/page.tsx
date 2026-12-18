@@ -8,6 +8,7 @@ import {
   Calendar, ChevronRight, FileText,
   DollarSign, Receipt, Info
 } from 'lucide-react';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { invoicesApi } from '@/lib/api/invoices';
 import { clientsApi } from '@/lib/api/clients';
@@ -308,13 +309,11 @@ export default function InvoicesPage() {
             </button>
           </div>
         ) : invoices.length === 0 ? (
-          <div className="py-20 flex flex-col items-center justify-center text-center">
-            <div className="w-16 h-16 bg-gray-50 rounded-md flex items-center justify-center mb-4">
-              <FileText size={32} className="text-gray-200" />
-            </div>
-            <h3 className="text-sm font-black text-gray-900 uppercase tracking-widest">No Documents Found</h3>
-            <p className="text-xs text-gray-400 font-medium mt-1">Adjustment of filters may yield results</p>
-          </div>
+          <EmptyState
+            icon={FileText}
+            title="No Documents Found"
+            description="Adjustment of filters may yield results"
+          />
         ) : (
           <div className="ent-table-container">
             <table className="ent-table">

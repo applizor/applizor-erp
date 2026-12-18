@@ -12,6 +12,7 @@ import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { usePermission } from '@/hooks/usePermission';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { formatDate } from '@/lib/format';
 
 export default function ProjectsPage() {
@@ -204,23 +205,20 @@ export default function ProjectsPage() {
                     <LoadingSpinner />
                 </div>
             ) : filteredProjects.length === 0 ? (
-                <div className="ent-card p-16 text-center border-dashed flex flex-col items-center justify-center bg-slate-50/50">
-                    <div className="w-20 h-20 bg-white rounded-full flex items-center justify-center mb-6 shadow-sm border border-slate-100">
-                        <Briefcase className="w-10 h-10 text-slate-300" />
-                    </div>
-                    <h3 className="text-sm font-black text-slate-900 uppercase tracking-widest">No Projects Found</h3>
-                    <p className="text-xs text-slate-500 font-medium mt-2 max-w-xs mx-auto">
-                        {search || statusFilter ? 'Adjust your filters to see more results.' : 'Launch a new initiative to get started.'}
-                    </p>
-                    {(search || statusFilter) && (
+                <EmptyState
+                    icon={Briefcase}
+                    title="No Projects Found"
+                    description={search || statusFilter ? 'Adjust your filters to see more results.' : 'Launch a new initiative to get started.'}
+                    action={(search || statusFilter) ? (
                         <button
+                            type="button"
                             onClick={() => { setSearch(''); setStatusFilter(''); }}
-                            className="mt-6 text-[10px] font-black text-primary-600 uppercase tracking-widest hover:underline"
+                            className="text-[10px] font-black text-primary-600 uppercase tracking-widest hover:underline"
                         >
                             Reset Filters
                         </button>
-                    )}
-                </div>
+                    ) : undefined}
+                />
             ) : (
                 <>
                     {view === 'table' ? (

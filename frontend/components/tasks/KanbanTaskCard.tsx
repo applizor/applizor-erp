@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { format, isValid, parseISO } from 'date-fns';
 import { KanbanMoveSelect, KanbanMoveOption } from '@/components/ui/KanbanMoveSelect';
+import { EmptyState } from '@/components/ui/EmptyState';
 
 export interface KanbanClientAssignee {
     clientTeamMemberId: string;
@@ -416,17 +417,10 @@ export function createKanbanTaskCloneRenderer(
 
 export function KanbanColumnEmpty({ isDraggingOver }: { isDraggingOver: boolean }) {
     return (
-        <div
-            className={`flex flex-col items-center justify-center py-10 px-4 text-center rounded-lg border border-dashed transition-colors duration-150 ${
-                isDraggingOver
-                    ? 'border-primary-300 bg-primary-50/50'
-                    : 'border-slate-200/80 bg-white/40'
-            }`}
-        >
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                {isDraggingOver ? 'Drop here' : 'Drop tasks here'}
-            </p>
-        </div>
+        <EmptyState
+            title={isDraggingOver ? 'Drop here' : 'Drop tasks here'}
+            className={`!py-8 !px-4 ${isDraggingOver ? '!border-primary-300' : ''}`}
+        />
     );
 }
 

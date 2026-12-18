@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { DashboardSkeleton } from '@/components/skeletons/DashboardSkeleton';
+import { GettingStartedChecklist } from '@/components/dashboard/GettingStartedChecklist';
 import { usePermission } from '@/hooks/usePermission';
 
 // Each role view is its own chunk: Recharts (admin/employee) and the LMS widgets
@@ -41,7 +42,8 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="animate-fade-in pb-20 px-2 lg:px-4">
+    <div className="animate-fade-in pb-20 px-2 lg:px-4 space-y-6">
+      {!isStudent && <GettingStartedChecklist />}
       {isStudent ? <StudentDashboard /> : isAdminView ? <AdminEnterpriseDashboard /> : <EmployeeDashboard />}
     </div>
   );
