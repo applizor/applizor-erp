@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from 'react';
 import api from '@/lib/api';
-import { Briefcase, Plus, Edit2, Trash2, Users, X, ChevronRight, Activity, Filter, Search } from 'lucide-react';
+import { Briefcase, Plus, Edit2, Trash2, Users, ChevronRight, Activity, Filter, Search } from 'lucide-react';
 import Link from 'next/link';
 import { CardSkeleton } from '@/components/ui/Skeleton';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { useToast } from '@/hooks/useToast';
+import { Dialog } from '@/components/ui/Dialog';
 
 interface JobOpening {
     id: string;
@@ -308,20 +309,13 @@ export default function JobsPage() {
             </div>
 
             {/* Create Modal */}
-            {isModalOpen && (
-                <div className="fixed inset-0 bg-gray-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-md shadow-2xl max-w-2xl w-full animate-in zoom-in-95 duration-200 overflow-hidden flex flex-col max-h-[90vh] border border-gray-200">
-                        <div className="px-8 py-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
-                            <div>
-                                <h3 className="text-lg font-black text-gray-900 tracking-tight uppercase">Initialize Requisition</h3>
-                                <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest mt-1">New Vacancy Protocol</p>
-                            </div>
-                            <button onClick={() => setIsModalOpen(false)} className="text-gray-400 hover:text-gray-900 transition-colors">
-                                <X size={20} />
-                            </button>
-                        </div>
-
-                        <form onSubmit={handleSubmit} className="p-8 overflow-y-auto space-y-6">
+            <Dialog
+                isOpen={isModalOpen}
+                onClose={() => setIsModalOpen(false)}
+                title="Initialize Requisition"
+                maxWidth="2xl"
+            >
+                        <form onSubmit={handleSubmit} className="space-y-6">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                 <div className="ent-form-group">
                                     <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Position Title <span className="text-rose-500">*</span></label>
@@ -407,9 +401,7 @@ export default function JobsPage() {
                                 </button>
                             </div>
                         </form>
-                    </div>
-                </div>
-            )}
+            </Dialog>
         </div>
     );
 }

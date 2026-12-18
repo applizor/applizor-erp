@@ -9,6 +9,7 @@ import { useRouter } from 'next/navigation';
 import { Plus, Edit2, Trash2, DollarSign, Percent, Archive, CheckCircle, Settings2, ChevronRight, Activity } from 'lucide-react';
 import { payrollApi, SalaryComponent } from '@/lib/api/payroll';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { Dialog } from '@/components/ui/Dialog';
 import api from '@/lib/api';
 import { useCurrency } from '@/context/CurrencyContext';
 
@@ -135,7 +136,7 @@ export default function PayrollComponentsPage() {
             </div>
 
             <div className="bg-white rounded-md border border-gray-200 shadow-sm overflow-hidden">
-                <div className="ent-table-container">
+                <div className="ent-table-container hidden md:block">
                     <table className="w-full text-xs text-left">
                         <thead className="bg-slate-50 border-b border-gray-100 text-[9px] font-black uppercase tracking-widest text-slate-500">
                             <tr>
@@ -216,18 +217,85 @@ export default function PayrollComponentsPage() {
                         </tbody>
                     </table>
                 </div>
+
+                {/* Mobile card layout (< md): same data and actions as the table */}
+                <ul className="md:hidden divide-y divide-gray-100" aria-label="Salary components">
+                    {components.length === 0 ? (
+                        <li className="px-5 py-16 text-center text-slate-500 italic font-medium">
+                            No salary components defined yet.
+                        </li>
+                    ) : (
+                        components.map((comp) => (
+                            <li key={comp.id} className="p-4 space-y-2">
+                                <div className="flex items-start justify-between gap-3">
+                                    <p className="font-black text-slate-900 uppercase tracking-tight text-[11px] truncate">{comp.name}</p>
+                                    <span className={`shrink-0 px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-widest border ${comp.type === 'earning'
+                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-100'
+                                        : 'bg-rose-50 text-rose-700 border-rose-100'
+                                        }`}>
+                                        {comp.type}
+                                    </span>
+                                </div>
+                                <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+                                    <div>
+                                        <dt className="text-[9px] font-black uppercase tracking-widest text-slate-500">Valuation</dt>
+                                        <dd className="text-[10px] font-bold text-slate-600 uppercase flex items-center gap-1">
+                                            {comp.calculationType === 'flat' ? <DollarSign size={12} className="text-primary-600" aria-hidden="true" /> : <Percent size={12} className="text-primary-600" aria-hidden="true" />}
+                                            {comp.calculationType === 'flat' ? 'Flat Magnitude' : 'Formula Computation'}
+                                        </dd>
+                                    </div>
+                                    <div>
+                                        <dt className="text-[9px] font-black uppercase tracking-widest text-slate-500">Default</dt>
+                                        <dd className="text-[11px] font-black text-slate-900 tabular-nums">
+                                            {comp.defaultValue !== null && comp.defaultValue !== undefined ? formatCurrency(comp.defaultValue) : '-'}
+                                            {comp.calculationType === 'percentage_basic' && '%'}
+                                        </dd>
+                                    </div>
+                                    <div className="col-span-2 min-w-0">
+                                        <dt className="text-[9px] font-black uppercase tracking-widest text-slate-500">Ledger account</dt>
+                                        <dd className="text-[10px] font-black text-slate-900 uppercase tracking-tight truncate">
+                                            {accounts.find(a => a.id === comp.ledgerAccountId)?.code || '---'}
+                                            <span className="ml-1.5 text-[9px] text-slate-500 font-bold">
+                                                {accounts.find(a => a.id === comp.ledgerAccountId)?.name || 'Not Mapped'}
+                                            </span>
+                                        </dd>
+                                    </div>
+                                </dl>
+                                <div className="flex items-center justify-between gap-3 pt-2 border-t border-gray-100">
+                                    <span className={`px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-widest border ${comp.isActive
+                                        ? 'bg-primary-50 text-primary-700 border-primary-100'
+                                        : 'bg-slate-50 text-slate-600 border-slate-100'}`}>
+                                        {comp.isActive ? 'OPERATIONAL' : 'ARCHIVED'}
+                                    </span>
+                                    <div className="flex items-center gap-3">
+                                        <button
+                                            onClick={() => handleOpenModal(comp)}
+                                            className="px-2.5 py-1.5 text-[9px] font-black text-primary-700 uppercase tracking-widest bg-white border border-primary-100 rounded-md"
+                                        >
+                                            Adjust
+                                        </button>
+                                        <button
+                                            onClick={() => handleDelete(comp.id)}
+                                            className="px-2.5 py-1.5 text-[9px] font-black text-rose-600 uppercase tracking-widest bg-white border border-rose-100 rounded-md"
+                                        >
+                                            Purge
+                                        </button>
+                                    </div>
+                                </div>
+                            </li>
+                        ))
+                    )}
+                </ul>
             </div>
 
             {/* Modal */}
-            {isModalOpen && (
-                <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm overflow-y-auto h-full w-full z-50 flex items-center justify-center p-4">
-                    <div className="ent-card max-w-sm w-full animate-in fade-in zoom-in duration-300 p-0 overflow-hidden">
-                        <div className="px-6 py-4 border-b border-slate-50 bg-slate-50/30">
-                            <h3 className="text-xs font-black text-slate-900 uppercase tracking-widest">
-                                {editingComponent ? 'Modify Component Node' : 'Register New Structure'}
-                            </h3>
-                        </div>
-                        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+            <Dialog
+                isOpen={isModalOpen}
+                onClose={() => setIsModalOpen(false)}
+                title={editingComponent ? 'Modify Component Node' : 'Register New Structure'}
+                maxWidth="sm"
+            >
+                        <form onSubmit={handleSubmit} className="space-y-4">
                             <div className="ent-form-group">
                                 <label className="ent-label">Component Identifier</label>
                                 <input
@@ -318,9 +386,7 @@ export default function PayrollComponentsPage() {
                                 </button>
                             </div>
                         </form>
-                    </div>
-                </div>
-            )}
+            </Dialog>
         </div>
     );
 }

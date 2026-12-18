@@ -6,8 +6,9 @@ import api from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { ShieldCheck, CreditCard, Users, Database, Building, CheckCircle2, ChevronRight, AlertTriangle, X } from 'lucide-react';
+import { ShieldCheck, CreditCard, Users, Database, Building, CheckCircle2, ChevronRight, AlertTriangle } from 'lucide-react';
 import { formatDate } from '@/lib/format';
+import { Dialog } from '@/components/ui/Dialog';
 
 interface TenantPlan {
   id: string;
@@ -387,30 +388,25 @@ export default function SaaSBillingPage() {
       </div>
 
       {/* Checkout Gateway selector modal */}
-      {isPayModalOpen && selectedPlan && (
-        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-md shadow-2xl w-full max-w-md overflow-hidden">
-            <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-slate-50">
-              <h3 className="text-sm font-black uppercase text-gray-900">
-                Select Subscription Gateway
-              </h3>
-              <button onClick={() => setIsPayModalOpen(false)} className="text-slate-400 hover:text-gray-900">
-                <X size={18} />
-              </button>
-            </div>
-            <div className="p-6 space-y-4">
+      <Dialog
+        isOpen={isPayModalOpen && !!selectedPlan}
+        onClose={() => setIsPayModalOpen(false)}
+        title="Select Subscription Gateway"
+        maxWidth="md"
+      >
+            <div className="space-y-4">
               <div className="bg-slate-50 p-4 rounded border border-slate-100">
-                <span className="text-[9px] text-slate-400 font-bold uppercase block mb-0.5">Selected Plan Tier</span>
-                <span className="text-sm font-black text-slate-800 uppercase">{selectedPlan.name}</span>
+                <span className="text-[9px] text-slate-500 font-bold uppercase block mb-0.5">Selected Plan Tier</span>
+                <span className="text-sm font-black text-slate-800 uppercase">{selectedPlan?.name}</span>
                 <span className="text-sm font-black text-indigo-600 block mt-1">
-                  {selectedPlan.currency} {parseFloat(selectedPlan.price).toFixed(2)} / {selectedPlan.billingInterval}
+                  {selectedPlan?.currency} {parseFloat(selectedPlan?.price || '0').toFixed(2)} / {selectedPlan?.billingInterval}
                 </span>
               </div>
 
               {checkoutLoading ? (
                 <div className="flex flex-col justify-center items-center py-6 space-y-2">
                   <LoadingSpinner />
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Contacting gateway provider...</span>
+                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Contacting gateway provider...</span>
                 </div>
               ) : (
                 <div className="space-y-3 pt-2">
@@ -421,9 +417,9 @@ export default function SaaSBillingPage() {
                   >
                     <div>
                       <span className="text-xs font-black text-slate-900 uppercase">Cashfree Checkout</span>
-                      <span className="text-[9px] text-slate-400 font-bold block mt-0.5">UPI, NetBanking, Domestic Cards (INR)</span>
+                      <span className="text-[9px] text-slate-500 font-bold block mt-0.5">UPI, NetBanking, Domestic Cards (INR)</span>
                     </div>
-                    <ChevronRight size={14} className="text-slate-400" />
+                    <ChevronRight size={14} className="text-slate-500" aria-hidden="true" />
                   </button>
 
                   {/* PayPal (USD) Option */}
@@ -433,16 +429,14 @@ export default function SaaSBillingPage() {
                   >
                     <div>
                       <span className="text-xs font-black text-slate-900 uppercase">PayPal Payment Protocol</span>
-                      <span className="text-[9px] text-slate-400 font-bold block mt-0.5">International Cards, PayPal Wallets (USD)</span>
+                      <span className="text-[9px] text-slate-500 font-bold block mt-0.5">International Cards, PayPal Wallets (USD)</span>
                     </div>
-                    <ChevronRight size={14} className="text-slate-400" />
+                    <ChevronRight size={14} className="text-slate-500" aria-hidden="true" />
                   </button>
                 </div>
               )}
             </div>
-          </div>
-        </div>
-      )}
+      </Dialog>
     </div>
   );
 }

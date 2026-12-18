@@ -560,7 +560,7 @@ export default function ClientDetailPage() {
             ) : activeTab === 'documents' ? (
                 // Documents Tab
                 <div className="ent-card overflow-hidden">
-                    <div className="overflow-x-auto">
+                    <div className="overflow-x-auto hidden md:block">
                         <table className="ent-table w-full">
                             <thead>
                                 <tr>
@@ -658,6 +658,80 @@ export default function ClientDetailPage() {
                             </tbody>
                         </table>
                     </div>
+
+                    {/* Mobile card layout (< md): same documents and actions as the table */}
+                    <ul className="md:hidden divide-y divide-slate-100" aria-label="Client documents">
+                        {documents.length === 0 ? (
+                            <li className="text-center py-8 text-slate-500 font-medium text-xs">
+                                No documents uploaded
+                            </li>
+                        ) : (
+                            documents.map((doc) => (
+                                <li key={doc.id} className="p-4 space-y-2">
+                                    <div className="flex items-start justify-between gap-3">
+                                        <div className="min-w-0">
+                                            <p className="font-bold text-slate-900 text-[11px] truncate">{doc.name}</p>
+                                            <p className="text-[9px] font-bold text-slate-500 uppercase tracking-widest">{doc.type}</p>
+                                        </div>
+                                        <span className={`shrink-0 px-2 py-1 rounded text-[9px] font-black uppercase tracking-widest
+                                            ${doc.status === 'approved' ? 'bg-emerald-100 text-emerald-700' :
+                                                doc.status === 'rejected' ? 'bg-rose-100 text-rose-700' :
+                                                    'bg-amber-100 text-amber-700'}`}>
+                                            {doc.status}
+                                        </span>
+                                    </div>
+                                    <p className="font-bold text-slate-600 font-mono text-[10px]">{formatDate(doc.createdAt)}</p>
+                                    {doc.rejectionReason && (
+                                        <p className="text-[10px] text-rose-600 flex items-center gap-1">
+                                            <AlertCircle size={10} aria-hidden="true" /> Reason: {doc.rejectionReason}
+                                        </p>
+                                    )}
+                                    <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-100">
+                                        <a
+                                            href={resolveUrl(doc.filePath)}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest border border-slate-200 text-slate-600 rounded-md"
+                                        >
+                                            View
+                                        </a>
+                                        <button
+                                            onClick={() => handleDownloadDocument(doc.id, doc.name, doc.filePath)}
+                                            className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest border border-slate-200 text-slate-600 rounded-md"
+                                        >
+                                            Download
+                                        </button>
+                                        {(doc.status === 'pending' || doc.status === 'submitted') && (
+                                            <>
+                                                <button
+                                                    onClick={() => handleApproveDocument(doc.id)}
+                                                    disabled={processingDoc}
+                                                    className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest border border-emerald-200 text-emerald-700 rounded-md disabled:opacity-50"
+                                                >
+                                                    Approve
+                                                </button>
+                                                <button
+                                                    onClick={() => openRejectDialog(doc.id)}
+                                                    disabled={processingDoc}
+                                                    className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest border border-rose-200 text-rose-600 rounded-md disabled:opacity-50"
+                                                >
+                                                    Reject
+                                                </button>
+                                            </>
+                                        )}
+                                        <PermissionGuard module="Client" action="delete">
+                                            <button
+                                                onClick={() => handleDeleteDocument(doc.id, doc.name)}
+                                                className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest border border-rose-200 text-rose-600 rounded-md"
+                                            >
+                                                Delete
+                                            </button>
+                                        </PermissionGuard>
+                                    </div>
+                                </li>
+                            ))
+                        )}
+                    </ul>
                 </div>
             ) : (
                 // Team Tab — Client Portal Team (portal login identity per client)
@@ -716,7 +790,7 @@ export default function ClientDetailPage() {
                                 Portal Team ({team.length})
                             </h2>
                         </div>
-                        <div className="overflow-x-auto">
+                        <div className="overflow-x-auto hidden md:block">
                             <table className="ent-table w-full">
                                 <thead>
                                     <tr>
@@ -795,6 +869,64 @@ export default function ClientDetailPage() {
                                 </tbody>
                             </table>
                         </div>
+
+                        {/* Mobile card layout (< md): same team data and actions as the table */}
+                        <ul className="md:hidden divide-y divide-slate-100" aria-label="Client portal team">
+                            {teamLoading ? (
+                                <li className="text-center py-8 text-slate-500 font-medium text-xs">Loading portal team...</li>
+                            ) : team.length === 0 ? (
+                                <li className="text-center py-8 text-slate-500 font-medium text-xs">No portal team members yet.</li>
+                            ) : (
+                                team.map((member) => (
+                                    <li key={member.id} className="p-4 space-y-2">
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="flex items-center gap-3 min-w-0">
+                                                <div className="w-8 h-8 rounded-md bg-white border border-gray-200 text-gray-700 font-black text-xs flex items-center justify-center shadow-sm shrink-0" aria-hidden="true">
+                                                    {member.name?.charAt(0)?.toUpperCase() || 'M'}
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <p className="font-bold text-slate-900 text-[11px] truncate">{member.name}</p>
+                                                    <p className="text-[10px] text-slate-500 truncate">{member.email}</p>
+                                                </div>
+                                            </div>
+                                            <span className={`ent-badge shrink-0 ${member.status === 'active' ? 'ent-badge-success' : member.status === 'invited' ? 'ent-badge-warning' : 'ent-badge-neutral'}`}>
+                                                {member.status}
+                                            </span>
+                                        </div>
+                                        <dl className="grid grid-cols-2 gap-2">
+                                            <div>
+                                                <dt className="text-[9px] font-black uppercase tracking-widest text-slate-500">Last login</dt>
+                                                <dd className="font-bold text-slate-600 font-mono text-[10px]">{member.lastLogin ? formatDate(member.lastLogin) : 'Never'}</dd>
+                                            </div>
+                                            <div>
+                                                <dt className="text-[9px] font-black uppercase tracking-widest text-slate-500">Added</dt>
+                                                <dd className="font-bold text-slate-600 font-mono text-[10px]">{formatDate(member.createdAt)}</dd>
+                                            </div>
+                                        </dl>
+                                        <PermissionGuard module="Client" action="update">
+                                            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                                                {member.status !== 'invited' && (
+                                                    <button
+                                                        onClick={() => handleToggleTeamMember(member)}
+                                                        disabled={busyTeamMemberId === member.id}
+                                                        className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest border border-slate-200 text-slate-600 rounded-md disabled:opacity-50"
+                                                    >
+                                                        {member.status === 'disabled' ? 'Enable' : 'Disable'}
+                                                    </button>
+                                                )}
+                                                <button
+                                                    onClick={() => handleRemoveTeamMember(member)}
+                                                    disabled={busyTeamMemberId === member.id}
+                                                    className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest border border-rose-200 text-rose-600 rounded-md disabled:opacity-50"
+                                                >
+                                                    Remove
+                                                </button>
+                                            </div>
+                                        </PermissionGuard>
+                                    </li>
+                                ))
+                            )}
+                        </ul>
                     </div>
                 </div>
             )}

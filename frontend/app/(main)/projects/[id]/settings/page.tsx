@@ -876,7 +876,8 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                             </p>
                         </div>
                     ) : (
-                        <div className="overflow-x-auto">
+                        <>
+                        <div className="overflow-x-auto hidden md:block">
                             <table className="ent-table">
                                 <caption className="sr-only">Workflow statuses for this project</caption>
                                 <thead>
@@ -1082,6 +1083,170 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                 </tbody>
                             </table>
                         </div>
+
+                        {/* Mobile card layout (< md): same data and inline editing as the table */}
+                        <ul className="md:hidden divide-y divide-gray-100" aria-label="Workflow statuses">
+                            {workflowStatuses.map((status, index) => {
+                                const isEditing = editingStatusId === status.id;
+                                const category = CATEGORY_BADGE[status.category];
+                                return (
+                                    <li key={status.id} className="p-4 space-y-2">
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="min-w-0">
+                                                <p className="text-xs font-bold text-gray-900 truncate">
+                                                    <span className="text-gray-500 mr-1 tabular-nums">{index + 1}.</span>
+                                                    {status.name}
+                                                    <span className="ml-1.5 font-mono text-[9px] text-gray-500">{status.key}</span>
+                                                    {status.isDefault && (
+                                                        <span className="ml-1.5 ent-badge bg-purple-50 text-purple-700 border-purple-200">Default</span>
+                                                    )}
+                                                </p>
+                                                <div className="flex items-center gap-2 mt-1 flex-wrap">
+                                                    <span className={`ent-badge ${category?.className || 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+                                                        {category?.label || status.category}
+                                                    </span>
+                                                    <span className="flex items-center gap-1 font-mono text-[9px] text-gray-500">
+                                                        <span className="h-3 w-3 rounded-full border border-black/10" style={{ backgroundColor: status.color }} aria-hidden="true" />
+                                                        {status.color}
+                                                    </span>
+                                                    {status.portalVisible ? (
+                                                        <span className="ent-badge bg-emerald-50 text-emerald-700 border-emerald-200 inline-flex items-center gap-1">
+                                                            <Eye size={10} aria-hidden="true" /> Portal
+                                                        </span>
+                                                    ) : (
+                                                        <span className="ent-badge bg-gray-100 text-gray-600 border-gray-200 inline-flex items-center gap-1">
+                                                            <EyeOff size={10} aria-hidden="true" /> Hidden
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        {isEditing ? (
+                                            <div className="space-y-2 pt-2 border-t border-gray-100">
+                                                <input
+                                                    className="ent-input w-full"
+                                                    value={editDraft.name}
+                                                    aria-label={`Status name for ${status.name}`}
+                                                    maxLength={80}
+                                                    onChange={(e) => setEditDraft((prev) => ({ ...prev, name: e.target.value }))}
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === 'Enter') { e.preventDefault(); void handleSaveStatus(status.id); }
+                                                        if (e.key === 'Escape') cancelEditStatus();
+                                                    }}
+                                                    disabled={savingStatusId === status.id}
+                                                />
+                                                <select
+                                                    className="ent-input w-full"
+                                                    value={editDraft.category}
+                                                    aria-label={`Category for ${status.name}`}
+                                                    onChange={(e) => setEditDraft((prev) => ({ ...prev, category: e.target.value as ProjectStatusCategory }))}
+                                                    disabled={savingStatusId === status.id}
+                                                >
+                                                    {PROJECT_STATUS_CATEGORIES.map((option) => (
+                                                        <option key={option.value} value={option.value}>{option.label}</option>
+                                                    ))}
+                                                </select>
+                                                <div className="flex items-center gap-2">
+                                                    <input
+                                                        type="color"
+                                                        aria-label={`Pick status color for ${status.name}`}
+                                                        value={colorPickerValue(editDraft.color)}
+                                                        onChange={(e) => setEditDraft((prev) => ({ ...prev, color: e.target.value }))}
+                                                        disabled={savingStatusId === status.id}
+                                                        className="h-8 w-10 rounded border border-gray-200 bg-white p-0.5"
+                                                    />
+                                                    <input
+                                                        className="ent-input flex-1 font-mono"
+                                                        value={editDraft.color}
+                                                        aria-label={`Hex color for ${status.name}`}
+                                                        onChange={(e) => setEditDraft((prev) => ({ ...prev, color: e.target.value }))}
+                                                        disabled={savingStatusId === status.id}
+                                                    />
+                                                </div>
+                                                <label className="inline-flex items-center gap-2 text-[10px] font-bold text-gray-600">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={editDraft.portalVisible}
+                                                        onChange={(e) => setEditDraft((prev) => ({ ...prev, portalVisible: e.target.checked }))}
+                                                        disabled={savingStatusId === status.id}
+                                                    />
+                                                    Visible in client portal
+                                                </label>
+                                                <div className="flex justify-end gap-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => void handleSaveStatus(status.id)}
+                                                        disabled={savingStatusId === status.id}
+                                                        className="px-3 py-1.5 text-[9px] font-black uppercase tracking-widest rounded border border-emerald-200 text-emerald-700 bg-emerald-50 disabled:opacity-40"
+                                                    >
+                                                        {savingStatusId === status.id ? 'Saving…' : 'Save'}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={cancelEditStatus}
+                                                        className="px-3 py-1.5 text-[9px] font-black uppercase tracking-widest rounded border border-gray-200 text-gray-600 bg-white"
+                                                    >
+                                                        Cancel
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <div className="flex justify-end gap-1.5 pt-2 border-t border-gray-100">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => void handleMoveStatus(status.id, -1)}
+                                                    disabled={!canEditSettings || reorderingStatuses || index === 0}
+                                                    aria-label={`Move ${status.name} up`}
+                                                    className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest rounded border border-gray-200 text-gray-600 disabled:opacity-30 disabled:pointer-events-none"
+                                                >
+                                                    Up
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => void handleMoveStatus(status.id, 1)}
+                                                    disabled={!canEditSettings || reorderingStatuses || index === workflowStatuses.length - 1}
+                                                    aria-label={`Move ${status.name} down`}
+                                                    className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest rounded border border-gray-200 text-gray-600 disabled:opacity-30 disabled:pointer-events-none"
+                                                >
+                                                    Down
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => startEditStatus(status)}
+                                                    disabled={!canEditSettings}
+                                                    aria-label={`Edit ${status.name}`}
+                                                    className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest rounded border border-primary-100 text-primary-700 bg-primary-50 disabled:opacity-30 disabled:pointer-events-none"
+                                                >
+                                                    Edit
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => void handleDeleteStatus(status)}
+                                                    disabled={!canEditSettings || status.isDefault || deletingStatusId === status.id}
+                                                    aria-label={`Delete ${status.name}`}
+                                                    className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest rounded border border-rose-100 text-rose-600 bg-rose-50 disabled:opacity-30 disabled:pointer-events-none"
+                                                >
+                                                    {deletingStatusId === status.id ? 'Deleting…' : 'Delete'}
+                                                </button>
+                                            </div>
+                                        )}
+
+                                        {(statusRowErrors[status.id] || (isEditing && editStatusError)) && (
+                                            <div className="bg-rose-50/40 rounded p-2 space-y-1">
+                                                {statusRowErrors[status.id] && (
+                                                    <p role="alert" className="text-[10px] font-bold text-rose-600">{statusRowErrors[status.id]}</p>
+                                                )}
+                                                {isEditing && editStatusError && (
+                                                    <p role="alert" className="text-[10px] font-bold text-rose-600">{editStatusError}</p>
+                                                )}
+                                            </div>
+                                        )}
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                        </>
                     )}
                 </div>
             </div>
@@ -1108,7 +1273,7 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                     </button>
                 </div>
 
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto hidden md:block">
                     <table className="w-full text-left border-collapse">
                         <thead>
                             <tr className="bg-gray-50 border-b border-gray-100">
@@ -1149,6 +1314,38 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                         </tbody>
                     </table>
                 </div>
+
+                {/* Mobile card layout (< md): same permission checkboxes as the matrix */}
+                <ul className="md:hidden divide-y divide-gray-100" aria-label="Project permissions">
+                    {PROJECT_PERMISSION_MODULES.map(module => (
+                        <li key={module.id} className="p-4 space-y-3">
+                            <div>
+                                <p className="font-bold text-gray-900 text-[11px]">{module.label}</p>
+                                <p className="text-[9px] text-gray-500 mt-0.5">{module.description}</p>
+                            </div>
+                            {PROJECT_ROLES.map(role => (
+                                <fieldset key={role.id}>
+                                    <legend className="text-[9px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
+                                        {role.label}
+                                    </legend>
+                                    <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+                                        {module.actions.map(action => (
+                                            <label key={action} className="flex items-center gap-1.5 text-[10px] uppercase tracking-wide font-bold text-gray-700">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={permissions[role.id]?.[module.id]?.[action] ?? false}
+                                                    onChange={() => togglePermission(role.id, module.id, action)}
+                                                    className="rounded border-gray-300 text-primary-600 focus:ring-primary-500 w-3.5 h-3.5"
+                                                />
+                                                {action}
+                                            </label>
+                                        ))}
+                                    </div>
+                                </fieldset>
+                            ))}
+                        </li>
+                    ))}
+                </ul>
             </div>
 
             {/* 4. API Access (collections / folders / docs × members) */}

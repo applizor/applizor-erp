@@ -1,9 +1,10 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { X, User, Mail, Phone, Briefcase, FileText } from 'lucide-react';
+import { User, Mail, Phone, Briefcase, FileText } from 'lucide-react';
 import { Candidate, candidatesApi, jobOpeningsApi, JobOpening } from '@/lib/api/recruitment';
 import { useToast } from '@/hooks/useToast';
+import { Dialog } from '@/components/ui/Dialog';
 
 interface CandidateModalProps {
     isOpen: boolean;
@@ -73,26 +74,14 @@ export default function CandidateModal({ isOpen, onClose, onSuccess, candidate }
         }
     };
 
-    if (!isOpen) return null;
-
     return (
-        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-            <div className="bg-white rounded-lg shadow-2xl max-w-lg w-full animate-in zoom-in-95 duration-200 overflow-hidden border border-slate-200">
-                <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
-                    <div>
-                        <h3 className="text-sm font-black text-slate-900 tracking-tight uppercase">
-                            {candidate ? 'Update Profile' : 'Intake Professional'}
-                        </h3>
-                        <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-0.5">
-                            {candidate ? `ID: ${candidate.id.substring(0, 8)}` : 'New Candidate Record'}
-                        </p>
-                    </div>
-                    <button onClick={onClose} className="p-1 hover:bg-slate-200 rounded-md transition-colors text-slate-400 hover:text-slate-600">
-                        <X size={16} />
-                    </button>
-                </div>
-
-                <form onSubmit={handleSubmit} className="p-6 space-y-5">
+        <Dialog
+            isOpen={isOpen}
+            onClose={onClose}
+            title={candidate ? 'Update Profile' : 'Intake Professional'}
+            maxWidth="lg"
+        >
+                <form onSubmit={handleSubmit} className="space-y-5">
                     <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-1">
                             <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 flex items-center gap-1">
@@ -192,7 +181,6 @@ export default function CandidateModal({ isOpen, onClose, onSuccess, candidate }
                         </button>
                     </div>
                 </form>
-            </div>
-        </div>
+        </Dialog>
     );
 }

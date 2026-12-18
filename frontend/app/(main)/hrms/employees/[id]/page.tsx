@@ -15,7 +15,6 @@ import {
     ChevronLeft,
     Edit,
     Save,
-    X,
     Download,
     Building2,
     Activity,
@@ -41,6 +40,7 @@ import DocumentPreviewModal from '@/components/hrms/DocumentPreviewModal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ReviewDocumentModal } from '@/components/hrms/ReviewDocumentModal';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { Dialog } from '@/components/ui/Dialog';
 import { KeyValueEditor, KeyValueRow, keyValueRowsToRecord, objectToKeyValueRows } from '@/components/ui/KeyValueEditor';
 import { getCountryCode, getSuggestedEmployeeStatutoryKeys } from '@/lib/country';
 import { formatDate } from '@/lib/format';
@@ -311,16 +311,13 @@ export default function EmployeeDetailsPage({ params }: { params: { id: string }
     return (
         <div className="animate-fade-in pb-20">
             {/* Modal: Template Selection */}
-            {showDocModal && (
-                <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm overflow-y-auto h-full w-full z-50 flex items-center justify-center p-4">
-                    <div className="ent-card max-w-sm w-full animate-in fade-in zoom-in duration-300 p-0 overflow-hidden">
-                        <div className="px-6 py-4 border-b border-slate-50 bg-slate-50/30 flex justify-between items-center">
-                            <h3 className="text-xs font-black text-slate-900 uppercase tracking-widest">Select Template</h3>
-                            <button onClick={() => setShowDocModal(false)} className="text-slate-400 hover:text-slate-600 transition-colors">
-                                <X size={18} />
-                            </button>
-                        </div>
-                        <div className="p-6 space-y-4">
+            <Dialog
+                isOpen={showDocModal}
+                onClose={() => setShowDocModal(false)}
+                title="Select Template"
+                maxWidth="sm"
+            >
+                        <div className="space-y-4">
                             <div className="ent-form-group">
                                 <label className="ent-label">Select Template</label>
                                 <CustomSelect
@@ -333,19 +330,17 @@ export default function EmployeeDetailsPage({ params }: { params: { id: string }
                                 />
                             </div>
                         </div>
-                        <div className="px-6 py-4 bg-slate-50/50 border-t border-slate-50 flex justify-end gap-2">
+                        <div className="mt-6 pt-4 border-t border-slate-100 flex justify-end gap-2">
                             <button onClick={() => setShowDocModal(false)} className="btn-secondary">Cancel</button>
                             <button
                                 onClick={handleProceedToPreview}
                                 className="btn-primary"
                             >
-                                <FileText size={14} className="mr-2" />
+                                <FileText size={14} className="mr-2" aria-hidden="true" />
                                 Next: Preview
                             </button>
                         </div>
-                    </div>
-                </div>
-            )}
+            </Dialog>
 
             {/* Modal: Document Preview & Publish */}
             {showPreviewModal && (

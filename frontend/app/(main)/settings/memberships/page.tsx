@@ -4,8 +4,9 @@ import { useState, useEffect } from 'react';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { Plus, Edit2, Trash2, XCircle, Search, Mail, Receipt, AlertCircle, ShieldAlert, CheckCircle, Clock } from 'lucide-react';
+import { Plus, Edit2, Trash2, Search, Mail, Receipt, AlertCircle, ShieldAlert, CheckCircle, Clock } from 'lucide-react';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { Dialog } from '@/components/ui/Dialog';
 import { useCurrency } from '@/context/CurrencyContext';
 import { usePermission } from '@/hooks/usePermission';
 import AccessDenied from '@/components/AccessDenied';
@@ -306,7 +307,7 @@ function MembershipsContent() {
                 </div>
             ) : (
                 <div className="bg-white rounded-md border border-gray-200 shadow-sm overflow-hidden">
-                    <div className="ent-table-container">
+                    <div className="ent-table-container hidden md:block">
                         <table className="min-w-full">
                             <thead>
                                 <tr className="border-b-2 border-gray-100 bg-slate-50">
@@ -406,22 +407,102 @@ function MembershipsContent() {
                             </tbody>
                         </table>
                     </div>
+
+                    {/* Mobile card layout (< md): same data and actions as the table */}
+                    <ul className="md:hidden divide-y divide-gray-100" aria-label="Client memberships">
+                        {filteredMemberships.map((mem) => {
+                            const isExpired = mem.status === 'expired' || (mem.endDate && new Date(mem.endDate) < new Date());
+                            return (
+                                <li key={mem.id} className="p-4 space-y-2">
+                                    <div className="flex items-start justify-between gap-3">
+                                        <div className="min-w-0">
+                                            <p className="text-[11px] font-bold text-gray-900 truncate">{mem.client?.name}</p>
+                                            <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest truncate">{mem.client?.companyName || 'No Company'}</p>
+                                        </div>
+                                        <span className={`shrink-0 text-[9px] font-black uppercase px-2.5 py-0.5 rounded ${
+                                            isExpired ? 'bg-red-50 text-red-600 border border-red-100' :
+                                                mem.status === 'active' ? 'bg-green-50 text-green-700 border border-green-100' :
+                                                    'bg-yellow-50 text-yellow-700 border border-yellow-100'
+                                        }`}>
+                                            {isExpired ? 'Expired' : mem.status}
+                                        </span>
+                                    </div>
+                                    <div className="min-w-0">
+                                        <p className="text-[11px] font-black text-primary-700 uppercase tracking-wider truncate">{mem.name}</p>
+                                        <p className="text-[10px] text-slate-500 font-bold">{mem.plan}</p>
+                                    </div>
+                                    <dl className="grid grid-cols-3 gap-x-3 gap-y-1">
+                                        <div>
+                                            <dt className="text-[9px] font-black uppercase tracking-widest text-slate-500">Amount</dt>
+                                            <dd className="text-[11px] font-bold text-slate-800 tabular-nums">{formatCurrency(mem.amount)}</dd>
+                                        </div>
+                                        <div>
+                                            <dt className="text-[9px] font-black uppercase tracking-widest text-slate-500">Cycle</dt>
+                                            <dd className="text-[9px] text-slate-600 font-extrabold uppercase">{mem.billingCycle}</dd>
+                                        </div>
+                                        <div>
+                                            <dt className="text-[9px] font-black uppercase tracking-widest text-slate-500">Next run</dt>
+                                            <dd className="text-[10px] font-semibold text-slate-600">{mem.nextBillingDate ? formatDate(mem.nextBillingDate) : '--'}</dd>
+                                        </div>
+                                    </dl>
+                                    <div className="flex justify-end gap-2 pt-2 border-t border-gray-100">
+                                        {can('Invoice', 'create') && (
+                                            <button
+                                                onClick={() => handleQuickInvoice(mem)}
+                                                aria-label="Quick generate renewal invoice"
+                                                className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest bg-slate-100 border border-slate-200 text-slate-600 rounded"
+                                            >
+                                                Invoice
+                                            </button>
+                                        )}
+                                        {can('Subscription', 'update') && (
+                                            <button
+                                                onClick={() => handleNotifyClient(mem)}
+                                                aria-label="Send renewal follow-up reminder email"
+                                                className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest bg-slate-100 border border-slate-200 text-slate-600 rounded"
+                                            >
+                                                Remind
+                                            </button>
+                                        )}
+                                        {can('Subscription', 'update') && (
+                                            <button
+                                                onClick={() => handleEdit(mem)}
+                                                aria-label="Edit membership details"
+                                                className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest bg-slate-100 border border-slate-200 text-primary-700 rounded"
+                                            >
+                                                Edit
+                                            </button>
+                                        )}
+                                        {can('Subscription', 'delete') && (
+                                            <button
+                                                onClick={() => handleDelete(mem.id)}
+                                                aria-label="Delete membership"
+                                                className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest bg-rose-50 border border-rose-100 text-rose-600 rounded"
+                                            >
+                                                Delete
+                                            </button>
+                                        )}
+                                    </div>
+                                </li>
+                            );
+                        })}
+                        {filteredMemberships.length === 0 && (
+                            <li className="text-center p-12 text-slate-500 font-bold text-xs">
+                                No client membership configurations found matching filters.
+                            </li>
+                        )}
+                    </ul>
                 </div>
             )}
 
             {/* Add / Edit Enrollment Modal */}
-            {isModalOpen && (
-                <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-md shadow-2xl w-full max-w-lg overflow-hidden animate-in fade-in duration-150">
-                        <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-slate-50">
-                            <h3 className="text-sm font-black uppercase text-gray-900">
-                                {editingMembership ? 'Modify Membership Details' : 'Enroll Client in Membership'}
-                            </h3>
-                            <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-gray-900">
-                                <XCircle size={18} />
-                            </button>
-                        </div>
-                        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+            <Dialog
+                isOpen={isModalOpen}
+                onClose={() => setIsModalOpen(false)}
+                title={editingMembership ? 'Modify Membership Details' : 'Enroll Client in Membership'}
+                maxWidth="lg"
+            >
+                        <form onSubmit={handleSubmit} className="space-y-4">
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="ent-form-group col-span-2">
                                     <label className="ent-label">Target Client</label>
@@ -551,9 +632,7 @@ function MembershipsContent() {
                                 </button>
                             </div>
                         </form>
-                    </div>
-                </div>
-            )}
+            </Dialog>
         </div>
     );
 }

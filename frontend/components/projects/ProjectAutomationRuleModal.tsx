@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useState } from 'react';
-import { X, Zap, ArrowRight, Mail } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
 import api from '@/lib/api';
-import Portal from '@/components/ui/Portal';
+import { Dialog } from '@/components/ui/Dialog';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 
 interface ProjectAutomationRuleModalProps {
@@ -61,27 +61,17 @@ export default function ProjectAutomationRuleModal({ projectId, rule, onClose, o
     };
 
     return (
-        <Portal>
-            <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[100] flex justify-center items-center p-4 animate-fade-in">
-                <div className="bg-white rounded-md shadow-2xl w-full max-w-lg overflow-hidden animate-zoom-in border border-slate-100 ring-1 ring-slate-900/5">
+        <Dialog
+            isOpen
+            onClose={onClose}
+            title={isEditing ? 'Edit Rule' : 'Automation Rule'}
+            maxWidth="lg"
+        >
+                    <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest -mt-3 mb-4">
+                        {isEditing ? 'Modify your smart workflow' : 'Configure Smart Integration Workflows'}
+                    </p>
 
-                    {/* Header */}
-                    <div className="px-6 py-5 border-b border-slate-100 flex justify-between items-start bg-white">
-                        <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-md bg-primary-900 text-white flex items-center justify-center shadow-md">
-                                <Zap size={18} />
-                            </div>
-                            <div>
-                                <h3 className="text-lg font-black text-slate-900 uppercase tracking-tight leading-none">{isEditing ? 'Edit Rule' : 'Automation Rule'}</h3>
-                                <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-1">{isEditing ? 'Modify your smart workflow' : 'Configure Smart Integration Workflows'}</p>
-                            </div>
-                        </div>
-                        <button onClick={onClose} className="text-slate-400 hover:text-slate-600 transition-colors p-1 hover:bg-slate-50 rounded-full">
-                            <X size={20} />
-                        </button>
-                    </div>
-
-                    <div className="p-6 space-y-6 max-h-[70vh] overflow-y-auto custom-scrollbar bg-slate-50/30">
+                    <div className="space-y-6 max-h-[70vh] overflow-y-auto custom-scrollbar">
                         {/* Name & Status */}
                         <div className="flex gap-4 items-end">
                             <div className="flex-1">
@@ -399,7 +389,7 @@ export default function ProjectAutomationRuleModal({ projectId, rule, onClose, o
 
                     </div>
 
-                    <div className="p-5 border-t border-slate-100 flex justify-end gap-3 bg-white">
+                    <div className="mt-6 pt-4 border-t border-slate-100 flex justify-end gap-3">
                         <button
                             onClick={onClose}
                             className="btn-secondary text-[10px]"
@@ -422,9 +412,7 @@ export default function ProjectAutomationRuleModal({ projectId, rule, onClose, o
                             onClose={() => setShowGuide(false)}
                         />
                     )}
-                </div>
-            </div>
-        </Portal>
+        </Dialog>
     );
 }
 

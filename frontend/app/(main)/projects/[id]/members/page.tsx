@@ -8,6 +8,7 @@ import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useProjectPermissions } from '@/hooks/useProjectPermissions';
 import {
     getClientTeam,
@@ -679,32 +680,15 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
             </div>
 
             {/* Delete Confirmation Modal */}
-            {
-                memberToDelete && (
-                    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
-                        <div className="bg-white rounded-lg shadow-xl p-6 w-full max-w-sm">
-                            <h3 className="text-lg font-black text-gray-900 mb-2">Remove Member?</h3>
-                            <p className="text-sm text-gray-500 mb-6">
-                                Are you sure you want to remove this member from the project? They will lose access to all tasks and files immediately.
-                            </p>
-                            <div className="flex justify-end gap-3">
-                                <button
-                                    onClick={() => setMemberToDelete(null)}
-                                    className="px-4 py-2 text-sm font-bold text-gray-600 hover:bg-gray-100 rounded transition-colors"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    onClick={confirmDelete}
-                                    className="px-4 py-2 text-sm font-bold text-white bg-rose-600 hover:bg-rose-700 rounded transition-colors"
-                                >
-                                    Remove Member
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                )
-            }
+            <ConfirmDialog
+                isOpen={!!memberToDelete}
+                onClose={() => setMemberToDelete(null)}
+                onConfirm={confirmDelete}
+                title="Remove Member?"
+                message="Are you sure you want to remove this member from the project? They will lose access to all tasks and files immediately."
+                confirmText="Remove Member"
+                type="danger"
+            />
         </>
     );
 }

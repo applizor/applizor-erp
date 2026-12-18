@@ -216,6 +216,8 @@ export default function PlatformAccountingPage() {
                     revenue posts here with reference SUB-&#123;orderId&#125;.
                   </p>
                 ) : (
+                  <>
+                  <div className="hidden md:block">
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b text-left text-[10px] uppercase tracking-wider text-gray-500">
@@ -256,6 +258,37 @@ export default function PlatformAccountingPage() {
                       ))}
                     </tbody>
                   </table>
+                  </div>
+
+                  {/* Mobile card layout (< md): same payment data as the table */}
+                  <ul className="md:hidden divide-y divide-gray-100" aria-label="Tenant subscription payments">
+                    {payments.map((p) => (
+                      <li key={p.subscriptionId} className="py-3 space-y-1.5">
+                        <div className="flex items-start justify-between gap-3">
+                          <p className="font-medium text-[11px] text-gray-900 min-w-0 truncate">{p.tenantName || p.tenantCompanyId}</p>
+                          <p className="text-[11px] font-black tabular-nums shrink-0">
+                            {p.amount != null ? `${p.currency || ''} ${Number(p.amount).toFixed(2)}` : '—'}
+                          </p>
+                        </div>
+                        <p className="text-[10px] text-gray-500">{p.planName || p.planCode || '—'} · {p.gateway || '—'}</p>
+                        <div className="flex items-center justify-between gap-3">
+                          {p.journalPosted ? (
+                            <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold uppercase text-emerald-700">
+                              {p.journalReference || 'Posted'}
+                            </span>
+                          ) : (
+                            <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-gray-500">
+                              Not posted
+                            </span>
+                          )}
+                          <span className="text-[10px] text-gray-500">
+                            {p.updatedAt ? format(new Date(p.updatedAt), 'dd MMM yyyy') : '—'}
+                          </span>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                  </>
                 )}
               </CardContent>
             </Card>
@@ -269,6 +302,7 @@ export default function PlatformAccountingPage() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="overflow-x-auto">
+                <div className="hidden md:block">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b text-left text-[10px] uppercase tracking-wider text-gray-500">
@@ -291,6 +325,20 @@ export default function PlatformAccountingPage() {
                     ))}
                   </tbody>
                 </table>
+                </div>
+
+                {/* Mobile card layout (< md): same account data as the table */}
+                <ul className="md:hidden divide-y divide-gray-100" aria-label="Platform chart of accounts">
+                  {accounts.map((a) => (
+                    <li key={a.id} className="py-2.5 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-mono text-[11px] text-gray-900 truncate">{a.code} · {a.name}</p>
+                        <p className="text-[10px] capitalize text-gray-500">{a.type}</p>
+                      </div>
+                      <p className="text-[11px] font-black tabular-nums shrink-0">{Number(a.balance || 0).toFixed(2)}</p>
+                    </li>
+                  ))}
+                </ul>
               </CardContent>
             </Card>
           )}

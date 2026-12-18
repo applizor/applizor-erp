@@ -5,6 +5,7 @@ import api from '@/lib/api';
 import { Calendar as CalendarIcon, Plus, Trash2, Edit2 } from 'lucide-react';
 import { useConfirm } from '@/context/ConfirmationContext';
 import { formatDate } from '@/lib/format';
+import { Dialog } from '@/components/ui/Dialog';
 
 interface Holiday {
     id: string;
@@ -128,14 +129,17 @@ export default function HolidaysPage() {
                 </ul>
             </div>
 
-            {isModalOpen && (
-                <div className="fixed inset-0 bg-gray-600 bg-opacity-50 flex items-center justify-center p-4 z-50">
-                    <div className="bg-white rounded-lg shadow-xl max-w-md w-full p-6">
-                        <h3 className="text-lg font-bold mb-4">{editingHoliday ? 'Edit Holiday' : 'Add New Holiday'}</h3>
+            <Dialog
+                isOpen={isModalOpen}
+                onClose={() => setIsModalOpen(false)}
+                title={editingHoliday ? 'Edit Holiday' : 'Add New Holiday'}
+                maxWidth="md"
+            >
                         <form onSubmit={handleSubmit} className="space-y-4">
                             <div>
-                                <label className="block text-sm font-medium text-gray-700">Name</label>
+                                <label htmlFor="holiday-name" className="block text-sm font-medium text-gray-700">Name</label>
                                 <input
+                                    id="holiday-name"
                                     type="text"
                                     required
                                     value={formData.name}
@@ -144,8 +148,9 @@ export default function HolidaysPage() {
                                 />
                             </div>
                             <div>
-                                <label className="block text-sm font-medium text-gray-700">Date</label>
+                                <label htmlFor="holiday-date" className="block text-sm font-medium text-gray-700">Date</label>
                                 <input
+                                    id="holiday-date"
                                     type="date"
                                     required
                                     value={formData.date}
@@ -178,9 +183,7 @@ export default function HolidaysPage() {
                                 </button>
                             </div>
                         </form>
-                    </div>
-                </div>
-            )}
+            </Dialog>
         </div>
     );
 }

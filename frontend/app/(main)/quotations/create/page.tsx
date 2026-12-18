@@ -642,7 +642,7 @@ export default function CreateQuotationPage() {
                         </div>
                     </div>
 
-                    <div className="ent-table-container">
+                    <div className="ent-table-container hidden md:block">
                         <table className="min-w-full divide-y divide-gray-100">
                             <thead className="bg-gray-50/50">
                                 <tr>
@@ -754,6 +754,124 @@ export default function CreateQuotationPage() {
                             </tbody>
                         </table>
                     </div>
+
+                    {/* Mobile card layout (< md): same editable line items as the table */}
+                    <ul className="md:hidden divide-y divide-gray-100 bg-white" aria-label="Line items">
+                        {items.map((item, index) => (
+                            <li key={index} className="p-4 space-y-3">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-[9px] font-black uppercase tracking-widest text-gray-500">Item {index + 1}</span>
+                                    {items.length > 1 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => removeItem(index)}
+                                            aria-label={`Remove item ${index + 1}`}
+                                            className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-md"
+                                        >
+                                            <Trash2 className="w-4 h-4" aria-hidden="true" />
+                                        </button>
+                                    )}
+                                </div>
+                                <div>
+                                    <label htmlFor={`m-item-desc-${index}`} className="ent-label">Description</label>
+                                    <input
+                                        id={`m-item-desc-${index}`}
+                                        type="text"
+                                        value={item.description}
+                                        onChange={(e) => updateItem(index, 'description', e.target.value)}
+                                        className="ent-input w-full"
+                                        placeholder="Item description"
+                                    />
+                                </div>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label htmlFor={`m-item-qty-${index}`} className="ent-label">Qty</label>
+                                        <input
+                                            id={`m-item-qty-${index}`}
+                                            type="number"
+                                            step="any"
+                                            value={item.quantity}
+                                            onChange={(e) => updateItem(index, 'quantity', e.target.value)}
+                                            className="ent-input w-full text-center"
+                                            min="0"
+                                        />
+                                    </div>
+                                    <div>
+                                        <span className="ent-label">UoM</span>
+                                        <CustomSelect
+                                            options={unitTypes.map(u => ({ label: `${u.name} (${u.symbol})`, value: u.symbol }))}
+                                            value={item.unit}
+                                            onChange={(val) => updateItem(index, 'unit', val)}
+                                            placeholder="-"
+                                            className="w-full"
+                                        />
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label htmlFor={`m-item-price-${index}`} className="ent-label">
+                                            Unit Price {isTaxInclusive && <span className="text-primary-600 lowercase tracking-normal">(incl. tax)</span>}
+                                        </label>
+                                        <input
+                                            id={`m-item-price-${index}`}
+                                            type="number"
+                                            step="any"
+                                            value={item.unitPrice}
+                                            onChange={(e) => updateItem(index, 'unitPrice', e.target.value)}
+                                            className="ent-input w-full text-right font-mono"
+                                            min="0"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label htmlFor={`m-item-hsn-${index}`} className="ent-label">HSN/SAC</label>
+                                        <input
+                                            id={`m-item-hsn-${index}`}
+                                            type="text"
+                                            value={item.hsnSacCode}
+                                            onChange={(e) => updateItem(index, 'hsnSacCode', e.target.value)}
+                                            className="ent-input w-full"
+                                            placeholder="HSN/SAC"
+                                        />
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label htmlFor={`m-item-disc-${index}`} className="ent-label">Disc %</label>
+                                        <input
+                                            id={`m-item-disc-${index}`}
+                                            type="number"
+                                            step="any"
+                                            value={item.discount}
+                                            onChange={(e) => updateItem(index, 'discount', e.target.value)}
+                                            className="ent-input w-full text-center text-rose-600 font-bold"
+                                            min="0"
+                                            max="100"
+                                        />
+                                    </div>
+                                    <div>
+                                        <span className="ent-label">Tax Rule</span>
+                                        <MultiSelect
+                                            options={taxRates.map(t => ({
+                                                label: `${t.name} (${Number(t.percentage)}%)`,
+                                                value: t.id,
+                                                description: `Rate: ${Number(t.percentage)}%`
+                                            }))}
+                                            value={item.taxRateIds || []}
+                                            onChange={(val) => updateItem(index, 'taxRateIds', val)}
+                                            placeholder="0%"
+                                            className="w-full"
+                                        />
+                                    </div>
+                                </div>
+                                <div className="flex items-center justify-between pt-2 border-t border-gray-100">
+                                    <span className="text-[9px] font-black uppercase tracking-widest text-gray-500">Net Amount</span>
+                                    <span className="text-sm font-bold text-gray-900 tabular-nums">
+                                        {formatCurrency(((Number(item.quantity) || 0) * (Number(item.unitPrice) || 0)) * (1 - (Number(item.discount) || 0) / 100))}
+                                    </span>
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
 
                     <div className="bg-gray-50/50 border-t border-gray-100 p-6">
                         <div className="flex justify-end">

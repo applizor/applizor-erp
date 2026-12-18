@@ -5,6 +5,7 @@ import { LogOut, FileText, Package, CheckCircle2, AlertCircle, Calendar, Downloa
 import { useToast } from '@/hooks/useToast';
 import { performanceApi } from '@/lib/api/performance';
 import { useCurrency } from '@/context/CurrencyContext';
+import { Dialog } from '@/components/ui/Dialog';
 
 export default function ExitManagementPage() {
     const { formatCurrency } = useCurrency();
@@ -313,16 +314,12 @@ export default function ExitManagementPage() {
             </div>
 
             {/* Initiate Exit Modal */}
-            {showExitModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-                    <div className="bg-white rounded-md shadow-2xl w-full max-w-md mx-4 p-6">
-                        <div className="flex justify-between items-center mb-6">
-                            <h3 className="text-xs font-black text-gray-900 uppercase tracking-widest">Initiate Resignation</h3>
-                            <button onClick={() => setShowExitModal(false)} className="p-1 hover:bg-gray-100 rounded">
-                                <X size={16} />
-                            </button>
-                        </div>
-
+            <Dialog
+                isOpen={showExitModal}
+                onClose={() => setShowExitModal(false)}
+                title="Initiate Resignation"
+                maxWidth="md"
+            >
                         {selectedEmployee && (
                             <div className="mb-4 p-3 bg-gray-50 rounded border border-gray-100">
                                 <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest">Employee</p>
@@ -332,8 +329,9 @@ export default function ExitManagementPage() {
 
                         <div className="space-y-4">
                             <div>
-                                <label className="text-[9px] font-black text-gray-500 uppercase tracking-widest block mb-1">Resignation Date</label>
+                                <label htmlFor="exit-resignation-date" className="text-[9px] font-black text-gray-500 uppercase tracking-widest block mb-1">Resignation Date</label>
                                 <input
+                                    id="exit-resignation-date"
                                     type="date"
                                     value={exitForm.resignationDate}
                                     onChange={(e) => setExitForm({ ...exitForm, resignationDate: e.target.value })}
@@ -341,8 +339,9 @@ export default function ExitManagementPage() {
                                 />
                             </div>
                             <div>
-                                <label className="text-[9px] font-black text-gray-500 uppercase tracking-widest block mb-1">Last Working Day</label>
+                                <label htmlFor="exit-last-working-day" className="text-[9px] font-black text-gray-500 uppercase tracking-widest block mb-1">Last Working Day</label>
                                 <input
+                                    id="exit-last-working-day"
                                     type="date"
                                     value={exitForm.lastWorkingDay}
                                     onChange={(e) => setExitForm({ ...exitForm, lastWorkingDay: e.target.value })}
@@ -350,8 +349,9 @@ export default function ExitManagementPage() {
                                 />
                             </div>
                             <div>
-                                <label className="text-[9px] font-black text-gray-500 uppercase tracking-widest block mb-1">Reason</label>
+                                <label htmlFor="exit-reason" className="text-[9px] font-black text-gray-500 uppercase tracking-widest block mb-1">Reason</label>
                                 <textarea
+                                    id="exit-reason"
                                     value={exitForm.reason}
                                     onChange={(e) => setExitForm({ ...exitForm, reason: e.target.value })}
                                     className="ent-input w-full"
@@ -376,9 +376,7 @@ export default function ExitManagementPage() {
                                 {submitting ? 'Processing...' : 'Confirm Exit'}
                             </button>
                         </div>
-                    </div>
-                </div>
-            )}
+            </Dialog>
         </div>
     );
 }

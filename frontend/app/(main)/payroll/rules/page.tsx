@@ -220,6 +220,10 @@ export default function CompanyRulesPage() {
     }
   };
 
+  // Custom overrides shadow the global default with the same code.
+  const overriddenCodes = new Set(rules.filter(r => r.companyId !== null).map(r => r.code));
+  const visibleRules = rules.filter(rule => !(rule.companyId === null && overriddenCodes.has(rule.code)));
+
   return (
     <div className="animate-fade-in pb-20">
       <div className="max-w-7xl mx-auto px-4 lg:px-8 py-8">
@@ -292,7 +296,7 @@ export default function CompanyRulesPage() {
               </div>
             </div>
 
-            <div className="ent-table-container">
+            <div className="ent-table-container hidden md:block">
               {loading ? (
                 <div className="py-20 flex justify-center"><LoadingSpinner /></div>
               ) : rules.length === 0 ? (
@@ -315,11 +319,7 @@ export default function CompanyRulesPage() {
                   </thead>
                   <tbody>
                     {(() => {
-                      const overriddenCodes = new Set(
-                        rules.filter(r => r.companyId !== null).map(r => r.code)
-                      );
-                      return rules
-                        .filter(rule => !(rule.companyId === null && overriddenCodes.has(rule.code)))
+                      return visibleRules
                         .map((rule) => {
                           const isCustom = !!rule.companyId;
                           return (
@@ -414,6 +414,97 @@ export default function CompanyRulesPage() {
                 </table>
               )}
             </div>
+
+            {/* Mobile card layout (< md): same data and actions as the table */}
+            <ul className="md:hidden divide-y divide-slate-100 bg-white border border-slate-200 rounded-md overflow-hidden" aria-label="Statutory rules">
+              {loading ? (
+                <li className="py-20 flex justify-center"><LoadingSpinner /></li>
+              ) : rules.length === 0 ? (
+                <li className="py-20 text-center text-slate-500 font-medium uppercase text-xs tracking-wider">
+                  No statutory rules defined for this country.
+                </li>
+              ) : visibleRules.map((rule) => {
+                const isCustom = !!rule.companyId;
+                return (
+                  <li key={rule.id} className={`p-4 space-y-2 ${isCustom ? 'bg-blue-50/10' : ''}`}>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-widest ${isCustom ? 'bg-blue-50 text-blue-700 border border-blue-200' : 'bg-slate-100 text-slate-600'}`}>
+                            {rule.code}
+                          </span>
+                          {isCustom && (
+                            <span className="text-[8px] bg-blue-600 text-white font-black px-1.5 py-0.5 rounded uppercase tracking-wider">Override</span>
+                          )}
+                        </div>
+                        <p className="text-xs font-black text-slate-900 tracking-tight mt-1 truncate">{rule.name}</p>
+                        <p className="text-[9px] font-bold text-slate-500 uppercase tracking-wider">Effective: {formatDate(rule.effectiveFrom)}</p>
+                      </div>
+                      <span className={`shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest border ${
+                        rule.isActive ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-slate-100 text-slate-500 border-slate-200'
+                      }`}>
+                        {rule.isActive ? 'Active' : 'Disabled'}
+                      </span>
+                    </div>
+                    <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+                      <div>
+                        <dt className="text-[9px] font-black uppercase tracking-widest text-slate-500">Category</dt>
+                        <dd className="text-[9px] font-black text-slate-600 uppercase tracking-widest">{rule.category}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-[9px] font-black uppercase tracking-widest text-slate-500">Calculation</dt>
+                        <dd className="text-[10px] font-bold text-slate-700 uppercase tracking-tight">
+                          {rule.ruleType === 'percentage' ? 'Percentage %' : rule.ruleType === 'slab' ? 'Slab Ranges' : 'Fixed Amount'}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-[9px] font-black uppercase tracking-widest text-slate-500">Rates</dt>
+                        <dd className="text-[10px] font-bold text-slate-900">
+                          {rule.ruleType === 'slab' ? (
+                            <span className="text-slate-500 italic">Slabs Dynamic ({(rule.slabData || []).length} ranges)</span>
+                          ) : (
+                            <>
+                              ee: <span className="text-primary-600">{rule.employeeRate !== null ? `${rule.employeeRate}%` : '—'}</span>
+                              <span className="mx-1.5 text-slate-300">|</span>
+                              er: <span className="text-emerald-600">{rule.employerRate !== null ? `${rule.employerRate}%` : '—'}</span>
+                            </>
+                          )}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-[9px] font-black uppercase tracking-widest text-slate-500">Wage ceiling</dt>
+                        <dd className="font-mono text-[10px] font-bold text-slate-600">{rule.wageCeiling !== null ? formatCurrency(rule.wageCeiling) : 'No Ceiling'}</dd>
+                      </div>
+                    </dl>
+                    <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                      {isCustom ? (
+                        <>
+                          <button
+                            onClick={() => handleEdit(rule)}
+                            className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest border border-slate-200 text-slate-600 rounded-md"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            onClick={() => handleDelete(rule.id)}
+                            className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest border border-rose-100 text-rose-600 rounded-md"
+                          >
+                            Remove
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          onClick={() => handleOverride(rule)}
+                          className="inline-flex items-center gap-1 px-2 py-1 text-[9px] font-black text-primary-700 bg-primary-50 rounded uppercase tracking-wider border border-primary-100/50"
+                        >
+                          <ArrowUpRight size={11} aria-hidden="true" /> Override Rule
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
           </div>
         </div>
       </div>

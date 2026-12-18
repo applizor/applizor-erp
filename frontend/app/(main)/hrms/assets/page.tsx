@@ -11,6 +11,7 @@ import api from '@/lib/api';
 import { CurrencySelect } from '@/components/ui/CurrencySelect';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { formatDate } from '@/lib/format';
+import { Dialog } from '@/components/ui/Dialog';
 
 interface Employee {
     id: string;
@@ -211,11 +212,12 @@ export default function AssetsPage() {
                 </div>
             )}
 
-            {showModal && (
-                <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50 flex items-center justify-center">
-                    <div className="relative bg-white rounded-lg shadow-xl max-w-md w-full mx-4">
-                        <div className="p-6">
-                            <h3 className="text-lg font-bold mb-4">{isEditing ? 'Edit Asset' : 'Add New Asset'}</h3>
+            <Dialog
+                isOpen={showModal}
+                onClose={() => setShowModal(false)}
+                title={isEditing ? 'Edit Asset' : 'Add New Asset'}
+                maxWidth="md"
+            >
                             <form onSubmit={handleSubmit} className="space-y-4">
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700">Asset Name *</label>
@@ -334,10 +336,7 @@ export default function AssetsPage() {
                                     </button>
                                 </div>
                             </form>
-                        </div>
-                    </div>
-                </div>
-            )}
+            </Dialog>
         </div>
     );
 }

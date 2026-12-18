@@ -1,9 +1,9 @@
 import React, { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
-import { X, Calendar, Target, Type } from 'lucide-react';
+import { Calendar, Target, Type } from 'lucide-react';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
-import Portal from '@/components/ui/Portal';
+import { Dialog } from '@/components/ui/Dialog';
 
 interface SprintEditModalProps {
     isOpen: boolean;
@@ -51,19 +51,8 @@ export default function SprintEditModal({ isOpen, onClose, sprint, onUpdate }: S
     if (!isOpen || !sprint) return null;
 
     return (
-        <Portal>
-            <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex justify-center items-center p-4 animate-fade-in">
-                <div className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-200">
-                    <div className="flex justify-between items-center p-4 border-b border-slate-100 bg-slate-50/50">
-                        <h3 className="text-sm font-black text-slate-900 uppercase tracking-widest flex items-center gap-2">
-                            Edit Sprint
-                        </h3>
-                        <button onClick={onClose} className="text-slate-400 hover:text-slate-600 transition-colors">
-                            <X size={18} />
-                        </button>
-                    </div>
-
-                    <form onSubmit={handleSubmit(onSubmit)} className="p-6 space-y-4">
+        <Dialog isOpen={isOpen} onClose={onClose} title="Edit Sprint" maxWidth="md">
+                    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
                         {/* Name */}
                         <div className="ent-form-group">
                             <label className="ent-label flex items-center gap-2 mb-1.5">
@@ -128,8 +117,6 @@ export default function SprintEditModal({ isOpen, onClose, sprint, onUpdate }: S
                             </button>
                         </div>
                     </form>
-                </div>
-            </div>
-        </Portal>
+        </Dialog>
     );
 }

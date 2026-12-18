@@ -5,6 +5,7 @@ import { accountingApi, LedgerAccount, downloadCsv } from '@/lib/api/accounting'
 import { BookOpen, Plus, Search, Layers, Activity, TrendingUp, Landmark, ShieldCheck, Pencil, Trash2, Download } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
 import { useCurrency } from '@/context/CurrencyContext';
+import { Dialog } from '@/components/ui/Dialog';
 
 type AccountForm = {
     code: string;
@@ -294,26 +295,19 @@ export default function ChartOfAccountsPage() {
                 </div>
             </div>
 
-            {isModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/50 backdrop-blur-sm">
-                    <div className="bg-white rounded-lg shadow-xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-                        <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
-                            <h3 className="text-sm font-black uppercase text-gray-900">
-                                {editingId ? 'Edit Account' : 'Add New Account'}
-                            </h3>
-                            <button
-                                onClick={() => setIsModalOpen(false)}
-                                className="text-gray-400 hover:text-gray-600"
-                            >
-                                ×
-                            </button>
-                        </div>
-                        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+            <Dialog
+                isOpen={isModalOpen}
+                onClose={() => setIsModalOpen(false)}
+                title={editingId ? 'Edit Account' : 'Add New Account'}
+                maxWidth="md"
+            >
+                        <form onSubmit={handleSubmit} className="space-y-4">
                             <div>
-                                <label className="block text-[9px] font-black uppercase text-gray-500 mb-1.5">
+                                <label htmlFor="coa-account-type" className="block text-[9px] font-black uppercase text-gray-500 mb-1.5">
                                     Account Type
                                 </label>
                                 <select
+                                    id="coa-account-type"
                                     className="ent-input w-full"
                                     value={form.type}
                                     onChange={(e) => setForm({ ...form, type: e.target.value })}
@@ -390,9 +384,7 @@ export default function ChartOfAccountsPage() {
                                 </button>
                             </div>
                         </form>
-                    </div>
-                </div>
-            )}
+            </Dialog>
         </div>
     );
 }

@@ -292,7 +292,7 @@ export default function JournalEntryPage() {
                 </div>
             </div>
 
-            <div className="ent-table-container">
+            <div className="ent-table-container hidden md:block">
                 <table className="ent-table">
                     <thead>
                         <tr>
@@ -354,6 +354,58 @@ export default function JournalEntryPage() {
                     </tbody>
                 </table>
             </div>
+
+            {/* Mobile card layout (< md): same data and actions as the table */}
+            <ul className="md:hidden divide-y divide-gray-100 bg-white border border-gray-200 rounded-md overflow-hidden" aria-label="Journal entries">
+                {isLoading ? (
+                    <li className="text-center py-8 text-gray-500 text-xs font-bold">Loading...</li>
+                ) : entries.length === 0 ? (
+                    <li className="text-center py-8 text-gray-500 italic text-xs">No journal entries found.</li>
+                ) : entries.map((entry) => {
+                    const total = entry.lines.reduce((sum, l) => sum + Number(l.debit), 0);
+                    const locked = isSystemLinked(entry.reference);
+                    return (
+                        <li key={entry.id} className="p-4 space-y-2">
+                            <div className="flex items-start justify-between gap-3">
+                                <div className="min-w-0">
+                                    <p className="font-bold text-gray-900 text-[11px] truncate">
+                                        {entry.reference}
+                                        {locked && (
+                                            <span className="ml-2 text-[8px] uppercase tracking-widest text-amber-700 font-black">System</span>
+                                        )}
+                                    </p>
+                                    <p className="text-[9px] text-gray-500 font-medium">{format(new Date(entry.date), 'dd MMM yyyy')}</p>
+                                </div>
+                                <p className="text-right font-mono font-bold text-primary-700 text-[11px] tabular-nums shrink-0">
+                                    {formatCurrency(total)}
+                                </p>
+                            </div>
+                            <p className="text-[10px] text-gray-600 italic line-clamp-2">{entry.description}</p>
+                            <div className="flex items-center justify-between pt-2 border-t border-gray-100">
+                                <span className="text-[9px] text-gray-500 font-bold uppercase tracking-widest">{entry.lines.length} Lines</span>
+                                <div className="flex items-center gap-2">
+                                    <button
+                                        onClick={() => openEdit(entry)}
+                                        disabled={locked}
+                                        className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest border border-slate-200 text-slate-600 rounded-md disabled:opacity-30 disabled:cursor-not-allowed"
+                                        title={locked ? 'System-linked entry' : 'Edit Entry'}
+                                    >
+                                        Edit
+                                    </button>
+                                    <button
+                                        onClick={() => handleDelete(entry)}
+                                        disabled={locked}
+                                        className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest border border-rose-100 text-rose-600 rounded-md disabled:opacity-30 disabled:cursor-not-allowed"
+                                        title={locked ? 'System-linked entry' : 'Delete Entry'}
+                                    >
+                                        Delete
+                                    </button>
+                                </div>
+                            </div>
+                        </li>
+                    );
+                })}
+            </ul>
 
             {isModalOpen && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/50 backdrop-blur-sm">

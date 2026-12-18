@@ -7,8 +7,9 @@ import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { Button } from '@/components/ui/Button';
 import { CustomSelect } from '@/components/ui/CustomSelect';
-import { Plus, Edit2, Trash2, CheckCircle, XCircle } from 'lucide-react';
+import { Plus, Edit2, Trash2, CheckCircle } from 'lucide-react';
 import { currencyLabel } from '@/lib/format';
+import { Dialog } from '@/components/ui/Dialog';
 
 export default function SubscriptionPlansPage() {
     const [plans, setPlans] = useState<any[]>([]);
@@ -190,18 +191,13 @@ export default function SubscriptionPlansPage() {
                 </div>
             )}
 
-            {isModalOpen && (
-                <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-md shadow-2xl w-full max-w-md overflow-hidden">
-                        <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-slate-50">
-                            <h3 className="text-sm font-black uppercase text-gray-900">
-                                {editingPlan ? 'Edit Plan' : 'New Subscription Plan'}
-                            </h3>
-                            <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-gray-900">
-                                <XCircle size={18} />
-                            </button>
-                        </div>
-                        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+            <Dialog
+                isOpen={isModalOpen}
+                onClose={() => setIsModalOpen(false)}
+                title={editingPlan ? 'Edit Plan' : 'New Subscription Plan'}
+                maxWidth="md"
+            >
+                        <form onSubmit={handleSubmit} className="space-y-4">
                             <div className="ent-form-group">
                                 <label className="ent-label">Plan Name</label>
                                 <input type="text" className="ent-input" value={name} onChange={e => setName(e.target.value)} required placeholder="e.g. Professional" />
@@ -272,9 +268,7 @@ export default function SubscriptionPlansPage() {
                                 </button>
                             </div>
                         </form>
-                    </div>
-                </div>
-            )}
+            </Dialog>
         </div>
     );
 }

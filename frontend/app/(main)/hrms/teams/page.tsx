@@ -11,6 +11,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import PageHeader from '@/components/ui/PageHeader';
+import { Dialog } from '@/components/ui/Dialog';
 
 interface TeamMember {
     id: string;
@@ -328,24 +329,12 @@ export default function TeamsPage() {
             </div>
 
             {/* Register/Modify Team Modal */}
-            {showModal && (
-                <div className="fixed inset-0 bg-gray-900/60 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-md shadow-2xl max-w-md w-full border border-gray-200 animate-in fade-in zoom-in duration-200">
-                        <div className="p-6">
-                            <div className="flex justify-between items-center mb-6">
-                                <div className="flex items-center gap-3">
-                                    <div className="w-8 h-8 rounded bg-primary-900 flex items-center justify-center text-white">
-                                        <Activity size={16} />
-                                    </div>
-                                    <h3 className="text-sm font-black text-gray-900 uppercase tracking-[0.1em]">
-                                        {isEditing ? 'Modify Team Node' : 'Initialize Team Node'}
-                                    </h3>
-                                </div>
-                                <button onClick={() => setShowModal(false)} className="text-gray-400 hover:text-gray-600">
-                                    <X size={18} />
-                                </button>
-                            </div>
-
+            <Dialog
+                isOpen={showModal}
+                onClose={() => setShowModal(false)}
+                title={isEditing ? 'Modify Team Node' : 'Initialize Team Node'}
+                maxWidth="md"
+            >
                             <form onSubmit={handleSubmit} className="space-y-5">
                                 <div className="ent-form-group">
                                     <label className="text-[9px] font-black text-gray-500 mb-1 uppercase tracking-widest flex items-center gap-1.5">
@@ -406,10 +395,7 @@ export default function TeamsPage() {
                                     </button>
                                 </div>
                             </form>
-                        </div>
-                    </div>
-                </div>
-            )}
+            </Dialog>
 
             {/* Manage Members Drawer/Modal */}
             {showMembersModal && selectedTeam && (

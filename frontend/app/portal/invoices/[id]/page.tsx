@@ -142,7 +142,7 @@ export default function InvoiceDetails({ params }: { params: { id: string } }) {
                         </div>
 
                         {/* Items Table */}
-                        <div className="border-t border-slate-100 ent-table-container">
+                        <div className="border-t border-slate-100 ent-table-container hidden md:block">
                             <table className="w-full text-left text-sm">
                                 <thead className="bg-slate-50 text-slate-500 font-medium">
                                     <tr>
@@ -194,6 +194,44 @@ export default function InvoiceDetails({ params }: { params: { id: string } }) {
                                 </tbody>
                             </table>
                         </div>
+
+                        {/* Mobile card layout (< md): same item data as the table */}
+                        <ul className="md:hidden border-t border-slate-100 divide-y divide-slate-100" aria-label="Invoice items">
+                            {invoice.items.map((item: any) => (
+                                <li key={item.id} className="px-4 py-3 space-y-1.5">
+                                    <div className="flex items-start justify-between gap-3">
+                                        <p className="font-medium text-slate-900 text-[11px] min-w-0">{item.description}</p>
+                                        <p className="font-bold text-slate-900 text-[11px] tabular-nums shrink-0">{money(Number(item.amount))}</p>
+                                    </div>
+                                    <p className="text-[9px] text-slate-500">HSN/SAC: {item.hsnSacCode || '--'}</p>
+                                    <dl className="grid grid-cols-4 gap-x-2 text-[10px]">
+                                        <div>
+                                            <dt className="text-[9px] uppercase tracking-widest text-slate-500">Qty</dt>
+                                            <dd className="font-bold text-slate-600">{item.quantity}</dd>
+                                        </div>
+                                        <div>
+                                            <dt className="text-[9px] uppercase tracking-widest text-slate-500">UoM</dt>
+                                            <dd className="text-slate-500 uppercase">{item.unit || '-'}</dd>
+                                        </div>
+                                        <div>
+                                            <dt className="text-[9px] uppercase tracking-widest text-slate-500">Rate</dt>
+                                            <dd className="text-slate-600 tabular-nums">{money(Number(item.rate))}</dd>
+                                        </div>
+                                        <div>
+                                            <dt className="text-[9px] uppercase tracking-widest text-slate-500">Disc</dt>
+                                            <dd className="font-bold text-rose-500">{Number(item.discount) > 0 ? `${Number(item.discount)}%` : '-'}</dd>
+                                        </div>
+                                    </dl>
+                                    {(item.appliedTaxes && item.appliedTaxes.length > 0) && (
+                                        <p className="text-[9px] text-slate-500">
+                                            Tax: {item.appliedTaxes.map((t: any, i: number) => (
+                                                <span key={i}>{t.name} ({Number(t.percentage)}%){i < item.appliedTaxes.length - 1 ? ', ' : ''}</span>
+                                            ))}
+                                        </p>
+                                    )}
+                                </li>
+                            ))}
+                        </ul>
 
                         {/* Totals */}
                         <div className="p-6 bg-slate-50/30 border-t border-slate-100">

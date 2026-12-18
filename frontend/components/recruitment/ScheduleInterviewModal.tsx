@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { X, Calendar, Clock, Link as LinkIcon, User } from 'lucide-react';
+import { Calendar, Clock, Link as LinkIcon, User } from 'lucide-react';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
+import { Dialog } from '@/components/ui/Dialog';
 
 interface ScheduleInterviewModalProps {
     isOpen: boolean;
@@ -61,26 +62,17 @@ export default function ScheduleInterviewModal({
         }
     };
 
-    if (!isOpen) return null;
-
     return (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/40 backdrop-blur-sm">
-            <div className="w-full max-w-md bg-white rounded-lg shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in duration-200">
-                <div className="bg-slate-50 px-5 py-4 border-b border-slate-100 flex justify-between items-center">
-                    <div>
-                        <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight">
-                            {interviewId ? 'Reschedule Interview' : 'Schedule Interview'}
-                        </h3>
-                        <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mt-0.5">
-                            Candidate: <span className="text-primary-600">{candidateName}</span>
-                        </p>
-                    </div>
-                    <button onClick={onClose} className="p-1 hover:bg-slate-200 rounded-md transition-colors text-slate-400 hover:text-slate-600">
-                        <X size={16} />
-                    </button>
-                </div>
-
-                <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        <Dialog
+            isOpen={isOpen}
+            onClose={onClose}
+            title={interviewId ? 'Reschedule Interview' : 'Schedule Interview'}
+            maxWidth="md"
+        >
+            <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest -mt-3 mb-4">
+                Candidate: <span className="text-primary-600">{candidateName}</span>
+            </p>
+                <form onSubmit={handleSubmit} className="space-y-4">
                     <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-1">
                             <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Round</label>
@@ -164,7 +156,6 @@ export default function ScheduleInterviewModal({
                         </button>
                     </div>
                 </form>
-            </div>
-        </div>
+        </Dialog>
     );
 }

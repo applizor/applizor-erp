@@ -4,8 +4,9 @@ import { useState, useEffect } from 'react';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { Plus, Edit2, Trash2, XCircle } from 'lucide-react';
+import { Plus, Edit2, Trash2 } from 'lucide-react';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { Dialog } from '@/components/ui/Dialog';
 
 export default function ServicesPage() {
     const [services, setServices] = useState<any[]>([]);
@@ -172,18 +173,13 @@ export default function ServicesPage() {
                 </div>
             )}
 
-            {isModalOpen && (
-                <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-md shadow-2xl w-full max-w-md overflow-hidden">
-                        <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-slate-50">
-                            <h3 className="text-sm font-black uppercase text-gray-900">
-                                {editingService ? 'Edit Service' : 'New Product/Service'}
-                            </h3>
-                            <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-gray-900">
-                                <XCircle size={18} />
-                            </button>
-                        </div>
-                        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+            <Dialog
+                isOpen={isModalOpen}
+                onClose={() => setIsModalOpen(false)}
+                title={editingService ? 'Edit Service' : 'New Product/Service'}
+                maxWidth="md"
+            >
+                        <form onSubmit={handleSubmit} className="space-y-4">
                             <div className="ent-form-group">
                                 <label className="ent-label">Service Name</label>
                                 <input type="text" className="ent-input" value={name} onChange={e => setName(e.target.value)} required placeholder="e.g. Retail ERP Software" />
@@ -225,9 +221,7 @@ export default function ServicesPage() {
                                 </button>
                             </div>
                         </form>
-                    </div>
-                </div>
-            )}
+            </Dialog>
         </div>
     );
 }
