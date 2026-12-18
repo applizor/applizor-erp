@@ -4,6 +4,7 @@ import { AuthRequest } from '../middleware/auth';
 import { PermissionService } from '../services/permission.service';
 import { getPostingAccount, POSTING_ROLES } from '../services/posting-account.service';
 import { createJournalEntry } from '../services/accounting.service';
+import { logAction } from '../services/audit.service';
 import { Prisma } from '@prisma/client';
 
 // PM-5b: config-less expense auto-approve fail-open band. Koi approval config
@@ -565,6 +566,22 @@ export const takeApprovalAction = async (req: AuthRequest, res: Response) => {
         const updatedExpense = await prisma.expense.findUnique({
             where: { id },
             include: { approvals: { orderBy: { level: 'asc' } } }
+        });
+
+        // Audit trail: approval action (journal posting apna audit row khud likhta hai).
+        await logAction(req, {
+            action: action === 'approve' ? 'APPROVE' : 'REJECT',
+            module: 'Expense',
+            entityType: 'Expense',
+            entityId: id,
+            details: `Expense ${action}d at level ${expense.currentLevel}/${expense.totalLevels}`,
+            changes: {
+                action,
+                comments: comments ?? null,
+                rejectionReason: rejectionReason ?? null,
+                amount: Number(expense.amount),
+                status: updatedExpense?.status
+            }
         });
 
         res.json({

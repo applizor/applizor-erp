@@ -231,6 +231,52 @@ export const getGstSummaryReport = async (req: AuthRequest, res: Response) => {
     }
 };
 
+// D4: GSTR-1 outward supplies export (JSON default, CSV optional).
+export const getGstr1Export = async (req: AuthRequest, res: Response) => {
+    try {
+        if (!PermissionService.hasBasicPermission(req.user, 'Accounting', 'read')) {
+            return res.status(403).json({ error: 'Access denied' });
+        }
+
+        const companyId = req.user!.companyId;
+        const { startDate, endDate, format } = req.query;
+
+        if (!startDate || !endDate) {
+            return res.status(400).json({ error: 'startDate and endDate are required' });
+        }
+
+        const start = new Date(startDate as string);
+        const end = new Date(endDate as string);
+        if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+            return res.status(400).json({ error: 'startDate and endDate must be valid dates' });
+        }
+        if (start > end) {
+            return res.status(400).json({ error: 'startDate must be before or equal to endDate' });
+        }
+
+        const data = await accountingService.getGstr1Data(companyId, start, end);
+        const exportFormat = String(format || 'json').toLowerCase();
+
+        if (exportFormat === 'csv') {
+            const csv = accountingService.generateGstr1Csv(data);
+            res.set({
+                'Content-Type': 'text/csv; charset=utf-8',
+                'Content-Disposition': `attachment; filename="GSTR1_${data.period}.csv"`,
+            });
+            // Excel opens UTF-8 CSV reliably with BOM
+            return res.send('\uFEFF' + csv);
+        }
+
+        if (exportFormat !== 'json') {
+            return res.status(400).json({ error: "format must be 'json' or 'csv'" });
+        }
+
+        res.json(data);
+    } catch (error) {
+        res.status(500).json({ error: 'Failed to generate GSTR-1 export' });
+    }
+};
+
 export const getJournalEntries = async (req: AuthRequest, res: Response) => {
     try {
         if (!PermissionService.hasBasicPermission(req.user, 'Accounting', 'read')) {

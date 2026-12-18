@@ -181,6 +181,11 @@ router.get('/folders/:folderId/access', apiWorkspaceController.listFolderAccess)
 router.put('/folders/:folderId/access', apiWorkspaceController.grantFolderAccess);
 router.delete('/folders/:folderId/access/:grantId', apiWorkspaceController.revokeFolderAccess);
 
+// Doc grants (manage on the doc; docs collection/folder grants inherit nahi karte)
+router.get('/docs/:docId/access', apiWorkspaceController.listDocAccess);
+router.put('/docs/:docId/access', apiWorkspaceController.grantDocAccess);
+router.delete('/docs/:docId/access/:grantId', apiWorkspaceController.revokeDocAccess);
+
 // ---------------------------------------------------------------------------
 // Client portal surface: /api/portal/projects/:id/api (mergeParams)
 // ---------------------------------------------------------------------------
@@ -211,6 +216,22 @@ portalApiWorkspaceRouter.get('/docs/:docId', apiWorkspaceController.getDoc);
 portalApiWorkspaceRouter.get('/environments', apiWorkspaceController.listProjectEnvironments);
 portalApiWorkspaceRouter.get('/history', listRequestHistory);
 
+// Write surface: same handlers as staff, har mutation ACL gate ke andar
+// (create/update = edit, delete/grants = manage, environments = manage ya main client).
+portalApiWorkspaceRouter.post('/collections/:collectionId/folders', apiWorkspaceController.createFolder);
+portalApiWorkspaceRouter.put('/folders/:folderId', apiWorkspaceController.updateFolder);
+portalApiWorkspaceRouter.delete('/folders/:folderId', apiWorkspaceController.deleteFolder);
+portalApiWorkspaceRouter.post('/collections/:collectionId/requests', apiWorkspaceController.createRequest);
+portalApiWorkspaceRouter.put('/requests/:requestId', apiWorkspaceController.updateRequest);
+portalApiWorkspaceRouter.delete('/requests/:requestId', apiWorkspaceController.deleteRequest);
+portalApiWorkspaceRouter.post('/docs', apiWorkspaceController.createProjectDoc);
+portalApiWorkspaceRouter.put('/docs/:docId', apiWorkspaceController.updateDoc);
+portalApiWorkspaceRouter.delete('/docs/:docId', apiWorkspaceController.deleteDoc);
+portalApiWorkspaceRouter.post('/environments', apiWorkspaceController.createEnvironment);
+portalApiWorkspaceRouter.put('/environments/:envId', apiWorkspaceController.updateEnvironment);
+portalApiWorkspaceRouter.delete('/environments/:envId', apiWorkspaceController.deleteEnvironment);
+portalApiWorkspaceRouter.post('/environments/:envId/activate', apiWorkspaceController.activateEnvironment);
+
 // Access grants: main client apni team ke liye (A6 handlers reuse; folder bhi).
 portalApiWorkspaceRouter.get(
     '/collections/:collectionId/access',
@@ -234,5 +255,10 @@ portalApiWorkspaceRouter.delete(
     requireClientAdmin,
     apiWorkspaceController.revokeFolderAccess,
 );
+
+// Doc grants: member apna level dekhta hai; grant/revoke manage par (main client default manage).
+portalApiWorkspaceRouter.get('/docs/:docId/access', apiWorkspaceController.listDocAccessForActor);
+portalApiWorkspaceRouter.put('/docs/:docId/access', apiWorkspaceController.grantDocAccess);
+portalApiWorkspaceRouter.delete('/docs/:docId/access/:grantId', apiWorkspaceController.revokeDocAccess);
 
 export default router;

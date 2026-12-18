@@ -8,51 +8,52 @@ datasource db {
 }
 
 model User {
-  id                  String                @id @default(uuid())
-  email               String                @unique
-  password            String
-  firstName           String
-  lastName            String
-  phone               String?
-  isActive            Boolean               @default(true)
-  lastLogin           DateTime?
-  createdAt           DateTime              @default(now())
-  updatedAt           DateTime              @updatedAt
-  resetToken          String?
-  resetTokenExpiry    DateTime?
-  companyId           String?
+  id                      String                @id @default(uuid())
+  email                   String                @unique
+  password                String
+  firstName               String
+  lastName                String
+  phone                   String?
+  isActive                Boolean               @default(true)
+  lastLogin               DateTime?
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+  resetToken              String?
+  resetTokenExpiry        DateTime?
+  companyId               String?
   notificationPreferences Json?
   /// First-run setup checklist dismiss time (D2 onboarding). Null = visible.
-  onboardingDismissedAt DateTime?
-  auditLogs           AuditLog[]
-  createdClients      Client[]              @relation("ClientCreator")
-  createdContracts    Contract[]            @relation("ContractCreator")
-  uploadedDocuments   Document[]            @relation("DocumentUploader")
-  createdEmployees    Employee[]            @relation("EmployeeCreator")
-  employee            Employee?
-  student             Student?
-  assignedLeads       Lead[]                @relation("LeadAssignee")
-  createdLeads        Lead[]                @relation("LeadCreator")
-  createdPolicies     Policy[]
-  projectNotes        ProjectNote[]
-  assignedQuotations  Quotation[]           @relation("QuotationAssignee")
-  createdQuotations   Quotation[]           @relation("QuotationCreator")
-  assignedTasks       Task[]                @relation("TaskAssignee")
-  createdTasks        Task[]                @relation("TaskCreator")
-  taskComments        TaskComment[]
-  taskHistory         TaskHistory[]
-  watchedTasks        TaskWatcher[]
-  taskAssignees       TaskAssignee[]
-  assignedTickets     Ticket[]              @relation("TicketAssignee")
-  createdTickets      Ticket[]              @relation("TicketCreator")
-  ticketComments      TicketComment[]
-  ticketMessages      TicketMessage[]
-  company             Company?              @relation(fields: [companyId], references: [id])
-  roles               UserRole[]
-  notifications       Notification[]
-  savedViews          SavedView[]
-  apiCollectionAccess ApiCollectionAccess[]
-  apiFolderAccess     ApiFolderAccess[]
+  onboardingDismissedAt   DateTime?
+  auditLogs               AuditLog[]
+  createdClients          Client[]              @relation("ClientCreator")
+  createdContracts        Contract[]            @relation("ContractCreator")
+  uploadedDocuments       Document[]            @relation("DocumentUploader")
+  createdEmployees        Employee[]            @relation("EmployeeCreator")
+  employee                Employee?
+  student                 Student?
+  assignedLeads           Lead[]                @relation("LeadAssignee")
+  createdLeads            Lead[]                @relation("LeadCreator")
+  createdPolicies         Policy[]
+  projectNotes            ProjectNote[]
+  assignedQuotations      Quotation[]           @relation("QuotationAssignee")
+  createdQuotations       Quotation[]           @relation("QuotationCreator")
+  assignedTasks           Task[]                @relation("TaskAssignee")
+  createdTasks            Task[]                @relation("TaskCreator")
+  taskComments            TaskComment[]
+  taskHistory             TaskHistory[]
+  watchedTasks            TaskWatcher[]
+  taskAssignees           TaskAssignee[]
+  assignedTickets         Ticket[]              @relation("TicketAssignee")
+  createdTickets          Ticket[]              @relation("TicketCreator")
+  ticketComments          TicketComment[]
+  ticketMessages          TicketMessage[]
+  company                 Company?              @relation(fields: [companyId], references: [id])
+  roles                   UserRole[]
+  notifications           Notification[]
+  savedViews              SavedView[]
+  apiCollectionAccess     ApiCollectionAccess[]
+  apiFolderAccess         ApiFolderAccess[]
+  apiDocAccess            ApiDocAccess[]
 
   @@index([email])
   @@index([companyId])
@@ -207,6 +208,8 @@ model Company {
   users                   User[]
   expenses                Expense[]
   expenseApprovalConfigs  ExpenseApprovalConfig[]
+  creditNotes             CreditNote[]
+  bankStatements          BankStatement[]
   countryData             Country?                 @relation(fields: [countryId], references: [id])
   stateData               State?                   @relation(fields: [stateId], references: [id])
   tenantSubscription      TenantSubscription?
@@ -302,6 +305,7 @@ model Client {
   teamMembers          ClientTeamMember[]
   notifications        Notification[]
   portalAuthTokens     PortalAuthToken[]
+  creditNotes          CreditNote[]
 
   @@index([companyId])
   @@index([email])
@@ -333,6 +337,7 @@ model ClientTeamMember {
   notifications       Notification[]
   apiCollectionAccess ApiCollectionAccess[]
   apiFolderAccess     ApiFolderAccess[]
+  apiDocAccess        ApiDocAccess[]
   portalAuthTokens    PortalAuthToken[]
 
   @@index([companyId, clientId])
@@ -1721,6 +1726,7 @@ model Invoice {
   activities         InvoiceActivity[]
   items              InvoiceItem[]
   payments           Payment[]
+  creditNotes        CreditNote[]
 
   @@unique([companyId, invoiceNumber])
   @@index([companyId])
@@ -1913,6 +1919,44 @@ model Payment {
   @@index([transactionId])
   @@index([status])
   @@index([paymentDate])
+}
+
+// D4: Sales credit note (customer return / price correction). Apply par GL journal
+// (reverse invoice posting) + optional invoice balance application hoti hai.
+// Number series InvoiceSequence prefix 'CN' se aati hai: CN-{year}-{5-digit}.
+model CreditNote {
+  id               String        @id @default(uuid())
+  companyId        String
+  clientId         String?
+  invoiceId        String?
+  creditNoteNumber String
+  creditNoteDate   DateTime      @db.Date
+  reason           String
+  status           String        @default("draft") // draft | applied
+  amount           Decimal       @db.Decimal(12, 2) // taxable value
+  taxAmount        Decimal       @default(0) @db.Decimal(12, 2)
+  totalAmount      Decimal       @db.Decimal(12, 2)
+  appliedAmount    Decimal       @default(0) @db.Decimal(12, 2)
+  currency         String        @default("INR")
+  /// [{ name: 'CGST', amount: 9.00 }] - GST output account split ke liye.
+  taxBreakup       Json?
+  notes            String?
+  journalEntryId   String?       @unique
+  appliedAt        DateTime?
+  createdById      String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  company          Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  client           Client?       @relation(fields: [clientId], references: [id])
+  invoice          Invoice?      @relation(fields: [invoiceId], references: [id])
+  journalEntry     JournalEntry? @relation(fields: [journalEntryId], references: [id])
+
+  @@unique([companyId, creditNoteNumber])
+  @@index([companyId])
+  @@index([invoiceId])
+  @@index([clientId])
+  @@index([status])
+  @@index([creditNoteDate])
 }
 
 model Document {
@@ -2115,6 +2159,7 @@ model LedgerAccount {
   journalLines           JournalEntryLine[]
   salaryComponents       SalaryComponent[]
   postingAccountMappings PostingAccountMapping[]
+  bankStatements         BankStatement[]
   company                Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@unique([companyId, code])
@@ -2148,6 +2193,7 @@ model JournalEntry {
   updatedAt   DateTime           @updatedAt
   company     Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
   lines       JournalEntryLine[]
+  creditNote  CreditNote?
 
   // PM-6: platform subscription posting (SUB-*) idempotent; NULL references Postgres me distinct hain.
   @@unique([companyId, reference])
@@ -2156,18 +2202,55 @@ model JournalEntry {
 }
 
 model JournalEntryLine {
-  id             String        @id @default(uuid())
+  id             String             @id @default(uuid())
   journalEntryId String
   accountId      String
-  debit          Decimal       @default(0) @db.Decimal(15, 2)
-  credit         Decimal       @default(0) @db.Decimal(15, 2)
+  debit          Decimal            @default(0) @db.Decimal(15, 2)
+  credit         Decimal            @default(0) @db.Decimal(15, 2)
   description    String?
   reconciledAt   DateTime?
-  account        LedgerAccount @relation(fields: [accountId], references: [id])
-  journalEntry   JournalEntry  @relation(fields: [journalEntryId], references: [id], onDelete: Cascade)
+  account        LedgerAccount      @relation(fields: [accountId], references: [id])
+  journalEntry   JournalEntry       @relation(fields: [journalEntryId], references: [id], onDelete: Cascade)
+  statementMatch BankStatementLine?
 
   @@index([journalEntryId])
   @@index([accountId])
+}
+
+// D4: Bank statement import + line-level matching ke liye persisted statement.
+// Bank CSV convention: debit = withdrawal (money out), credit = deposit (money in).
+model BankStatement {
+  id             String              @id @default(uuid())
+  companyId      String
+  accountId      String
+  fileName       String?
+  statementFrom  DateTime?           @db.Date
+  statementTo    DateTime?           @db.Date
+  openingBalance Decimal?            @db.Decimal(15, 2)
+  closingBalance Decimal?            @db.Decimal(15, 2)
+  createdAt      DateTime            @default(now())
+  company        Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  account        LedgerAccount       @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  lines          BankStatementLine[]
+
+  @@index([companyId])
+  @@index([accountId])
+}
+
+model BankStatementLine {
+  id            String            @id @default(uuid())
+  statementId   String
+  date          DateTime          @db.Date
+  description   String
+  reference     String?
+  debit         Decimal           @default(0) @db.Decimal(15, 2)
+  credit        Decimal           @default(0) @db.Decimal(15, 2)
+  matchedLineId String?           @unique
+  matchedAt     DateTime?
+  statement     BankStatement     @relation(fields: [statementId], references: [id], onDelete: Cascade)
+  matchedLine   JournalEntryLine? @relation(fields: [matchedLineId], references: [id], onDelete: SetNull)
+
+  @@index([statementId])
 }
 
 model Contract {
@@ -3188,6 +3271,27 @@ model ApiFolderAccess {
   @@index([userId])
 }
 
+// Doc-level sharing: same ACL shape as collection/folder, but docs project-level
+// tree me hain (collection/folder inheritance docs par apply nahi hoti).
+model ApiDocAccess {
+  id                 String            @id @default(uuid())
+  docId              String
+  clientTeamMemberId String?
+  userId             String?
+  level              String            @default("view")
+  grantedById        String?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  doc                ApiDoc            @relation(fields: [docId], references: [id], onDelete: Cascade)
+  clientTeamMember   ClientTeamMember? @relation(fields: [clientTeamMemberId], references: [id], onDelete: Cascade)
+  user               User?             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([docId, clientTeamMemberId])
+  @@unique([docId, userId])
+  @@index([clientTeamMemberId])
+  @@index([userId])
+}
+
 model ApiRequestHistory {
   id                  String   @id @default(uuid())
   requestId           String?
@@ -3207,17 +3311,18 @@ model ApiRequestHistory {
 }
 
 model ApiDoc {
-  id        String   @id @default(uuid())
+  id        String         @id @default(uuid())
   projectId String
   parentId  String?
   title     String
   content   String
   order     Int
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  parent    ApiDoc?  @relation("ApiDocTree", fields: [parentId], references: [id], onDelete: Cascade)
-  children  ApiDoc[] @relation("ApiDocTree")
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  project   Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  parent    ApiDoc?        @relation("ApiDocTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children  ApiDoc[]       @relation("ApiDocTree")
+  access    ApiDocAccess[]
 
   @@index([projectId])
   @@index([parentId])

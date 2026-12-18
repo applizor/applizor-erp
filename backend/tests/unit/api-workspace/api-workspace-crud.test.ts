@@ -504,16 +504,9 @@ describe('folders', () => {
         expect(res.statusCode).toBe(403);
     });
 
-    it('update needs manage (folder-level grant), delete needs manage', async () => {
+    it('update needs edit (folder-level grant), delete needs manage', async () => {
         folderGrants = [grantRow({ folderId: 'f-1', clientTeamMemberId: 'tm-1', level: 'edit' })];
 
-        const editDenied = await call(
-            apiWorkspaceController.updateFolder,
-            clientReq('client_member', { params: { folderId: 'f-1' }, body: { name: 'Users v2' } }),
-        );
-        expect(editDenied.statusCode).toBe(403);
-
-        folderGrants = [grantRow({ folderId: 'f-1', clientTeamMemberId: 'tm-1', level: 'manage' })];
         const updated = await call(
             apiWorkspaceController.updateFolder,
             clientReq('client_member', { params: { folderId: 'f-1' }, body: { name: 'Users v2' } }),
@@ -521,6 +514,13 @@ describe('folders', () => {
         expect(updated.statusCode).toBe(200);
         expect(updated.body.name).toBe('Users v2');
 
+        const deleteDenied = await call(
+            apiWorkspaceController.deleteFolder,
+            clientReq('client_member', { params: { folderId: 'f-1' } }),
+        );
+        expect(deleteDenied.statusCode).toBe(403);
+
+        folderGrants = [grantRow({ folderId: 'f-1', clientTeamMemberId: 'tm-1', level: 'manage' })];
         const allowed = await call(
             apiWorkspaceController.deleteFolder,
             clientReq('client_member', { params: { folderId: 'f-1' } }),

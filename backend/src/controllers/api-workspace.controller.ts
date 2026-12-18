@@ -22,9 +22,14 @@ import {
     ApiAccessLevel,
     ApiActor,
     assertProjectApiActor,
+    defaultDocApiAccessLevel,
+    defaultStaffApiAccessLevel,
     getApiAccessLevel,
+    getDocAccessLevels,
+    hasLevel,
     levelRank,
     requireApiAccess,
+    requireDocAccess,
     resolveApiActor,
 } from '../services/api-access.service';
 import { encryptPII } from '../utils/crypto.util';
@@ -224,19 +229,16 @@ async function assertFolderInCollection(folderId: string, collectionId: string):
 }
 
 /**
- * Project-level editor gate (environments, docs): staff project manager ya
- * main client. Collection-level grants yahan apply nahi hote; client team
- * member ke paas in resources par apna access nahi hai.
+ * Project-level manage gate (environments): main client ka default manage hai;
+ * staff ko project-level manage chahiye (role-based full control ya project
+ * manager). Client team member ke paas project-level resource par apna access
+ * nahi hota (doc grants sirf docs par lagte hain).
  */
-async function requireProjectEditor(
-    req: ApiWorkspaceRequest,
-    actor: ApiActor,
-    projectId: string,
-): Promise<void> {
+async function requireProjectManager(actor: ApiActor, projectId: string): Promise<void> {
     await assertProjectApiActor(actor, projectId);
     if (actor.kind === 'client') return; // main client
     if (actor.kind === 'client_member') throw new ApiAccessError(403, 'API access denied');
-    if (!(await callerCanModifyProject(req, projectId, 'update'))) {
+    if (!hasLevel(await defaultStaffApiAccessLevel(actor, projectId), 'manage')) {
         throw new ApiAccessError(403, 'Access denied: You are not a manager of this project');
     }
 }
@@ -341,7 +343,14 @@ const MAX_DOC_CONTENT = 200000;
 const MAX_DOC_CHAIN_DEPTH = 20;
 const MAX_DOC_TREE_DEPTH = 50;
 
-type DocNode = { id: string; title: string; parentId: string | null; order: number; children: DocNode[] };
+type DocNode = {
+    id: string;
+    title: string;
+    parentId: string | null;
+    order: number;
+    myAccess: ApiAccessLevel | null;
+    children: DocNode[];
+};
 
 function requiredTitle(value: unknown): string {
     if (typeof value !== 'string') throw new WorkspaceValidationError('title is required');
@@ -398,7 +407,10 @@ async function assertDocParentSafe(parentId: string, docId: string | null, proje
     }
 }
 
-function buildDocTree(rows: Array<{ id: string; title: string; parentId: string | null; order: number }>): DocNode[] {
+function buildDocTree(
+    rows: Array<{ id: string; title: string; parentId: string | null; order: number }>,
+    levels?: Map<string, ApiAccessLevel | null>,
+): DocNode[] {
     const byParent = new Map<string | null, typeof rows>();
     for (const row of rows) {
         const key = row.parentId ?? null;
@@ -419,6 +431,7 @@ function buildDocTree(rows: Array<{ id: string; title: string; parentId: string 
                     title: row.title,
                     parentId: row.parentId ?? null,
                     order: row.order,
+                    myAccess: levels?.get(row.id) ?? null,
                     children: build(row.id, depth + 1),
                 };
             });
@@ -785,8 +798,8 @@ export const updateFolder = async (req: ApiWorkspaceRequest, res: Response) => {
     try {
         const actor = getActor(req);
         const folderId = String(req.params.folderId || '');
-        // Spec: manage = collection/folder edit/delete (edit sirf requests ke liye).
-        await requireFolderLevel(actor, folderId, 'manage');
+        // Sharing spec: folder create/update = edit, folder delete = manage.
+        await requireFolderLevel(actor, folderId, 'edit');
 
         const data: Record<string, any> = {};
         if (req.body?.name !== undefined) data.name = requiredName(req.body.name);
@@ -992,9 +1005,12 @@ export const listProjectEnvironments = async (req: ApiWorkspaceRequest, res: Res
 export const createEnvironment = async (req: ApiWorkspaceRequest, res: Response) => {
     try {
         const actor = getActor(req);
-        const projectId = optionalId(req.body?.projectId, 'projectId');
+        // Portal route project id path me deta hai: body ka projectId scope ke liye kabhi trust nahi hota.
+        const paramProjectId =
+            typeof req.params?.id === 'string' && req.params.id ? req.params.id : undefined;
+        const projectId = paramProjectId ?? optionalId(req.body?.projectId, 'projectId');
         if (!projectId) throw new WorkspaceValidationError('projectId is required');
-        await requireProjectEditor(req, actor, projectId);
+        await requireProjectManager(actor, projectId);
 
         const name = requiredName(req.body?.name);
         const variables = req.body?.variables === undefined ? [] : validateEnvVariables(req.body.variables);
@@ -1020,7 +1036,7 @@ export const updateEnvironment = async (req: ApiWorkspaceRequest, res: Response)
         const actor = getActor(req);
         const envId = String(req.params.envId || '');
         const environment = await loadEnvironment(envId);
-        await requireProjectEditor(req, actor, environment.projectId);
+        await requireProjectManager(actor, environment.projectId);
 
         const data: Record<string, any> = {};
 
@@ -1047,7 +1063,7 @@ export const deleteEnvironment = async (req: ApiWorkspaceRequest, res: Response)
         const actor = getActor(req);
         const envId = String(req.params.envId || '');
         const environment = await loadEnvironment(envId);
-        await requireProjectEditor(req, actor, environment.projectId);
+        await requireProjectManager(actor, environment.projectId);
 
         await prisma.apiEnvironment.delete({ where: { id: envId } });
         res.json({ message: 'Environment deleted' });
@@ -1062,7 +1078,7 @@ export const activateEnvironment = async (req: ApiWorkspaceRequest, res: Respons
         const actor = getActor(req);
         const envId = String(req.params.envId || '');
         const environment = await loadEnvironment(envId);
-        await requireProjectEditor(req, actor, environment.projectId);
+        await requireProjectManager(actor, environment.projectId);
 
         // Deactivate + activate ek transaction me: kabhi do active env na rahein
         // aur failure par purana active environment bhi na khoye.
@@ -1084,6 +1100,17 @@ export const activateEnvironment = async (req: ApiWorkspaceRequest, res: Respons
 // Docs
 // ---------------------------------------------------------------------------
 
+/**
+ * Doc-level gate: doc load (404 unknown) + project gate (404 cross-company) +
+ * effective level (403 kam access). Doc grants collection/folder se inherit
+ * nahi hote (docs project-level tree me hain).
+ */
+async function requireDocLevel(actor: ApiActor, docId: string, level: ApiAccessLevel) {
+    const doc = await loadDoc(docId);
+    await requireDocAccess(actor, docId, level);
+    return doc;
+}
+
 /** GET /api/projects/:id/api/docs - docs tree (metadata only; content detail route se). */
 export const listProjectDocs = async (req: ApiWorkspaceRequest, res: Response) => {
     try {
@@ -1092,7 +1119,31 @@ export const listProjectDocs = async (req: ApiWorkspaceRequest, res: Response) =
         await assertProjectApiActor(actor, projectId);
 
         const docs = await prisma.apiDoc.findMany({ where: { projectId }, orderBy: { order: 'asc' } });
-        res.json(buildDocTree(docs));
+        const levels = await getDocAccessLevels(
+            actor,
+            projectId,
+            docs.map((doc) => doc.id),
+        );
+
+        // Inaccessible docs hidden. Ancestor sirf container ke roop me rehta hai
+        // jab uske andar koi visible descendant ho, taaki visible doc tree se na gire.
+        const visible = new Set<string>();
+        for (const doc of docs) if (levels.get(doc.id)) visible.add(doc.id);
+
+        const byId = new Map(docs.map((doc) => [doc.id, doc]));
+        for (const id of [...visible]) {
+            let cursor = byId.get(id)?.parentId ?? null;
+            let depth = 0;
+            const seen = new Set<string>([id]);
+            while (cursor && depth < MAX_DOC_CHAIN_DEPTH && !seen.has(cursor)) {
+                seen.add(cursor);
+                visible.add(cursor);
+                depth += 1;
+                cursor = byId.get(cursor)?.parentId ?? null;
+            }
+        }
+
+        res.json(buildDocTree(docs.filter((doc) => visible.has(doc.id)), levels));
     } catch (error) {
         errorResponse(res, error);
     }
@@ -1102,12 +1153,26 @@ export const createProjectDoc = async (req: ApiWorkspaceRequest, res: Response) 
     try {
         const actor = getActor(req);
         const projectId = String(req.params.id || '');
-        await requireProjectEditor(req, actor, projectId);
+        await assertProjectApiActor(actor, projectId);
 
         const title = requiredTitle(req.body?.title);
         const content = optionalString(req.body?.content, 'content', MAX_DOC_CONTENT) ?? '';
         const parentId = optionalId(req.body?.parentId, 'parentId') ?? null;
-        if (parentId) await assertDocParentSafe(parentId, null, projectId);
+
+        if (parentId) {
+            const parent = await loadDoc(parentId);
+            if (parent.projectId !== projectId) {
+                throw new WorkspaceValidationError('Parent doc must belong to the same project');
+            }
+            await assertDocParentSafe(parentId, null, projectId);
+            await requireDocAccess(actor, parentId, 'edit');
+        } else {
+            // Root doc ka koi parent nahi: project-level doc default chalta hai
+            // (project member view = denied, main client/manager manage = allowed).
+            const level = await defaultDocApiAccessLevel(actor, projectId);
+            if (!hasLevel(level, 'edit')) throw new ApiAccessError(403, 'API access denied');
+        }
+
         const order = optionalOrder(req.body?.order) ?? (await nextDocOrder(projectId, parentId));
 
         const doc = await prisma.apiDoc.create({ data: { projectId, parentId, title, content, order } });
@@ -1121,8 +1186,7 @@ export const getDoc = async (req: ApiWorkspaceRequest, res: Response) => {
     try {
         const actor = getActor(req);
         const docId = String(req.params.docId || '');
-        const doc = await loadDoc(docId);
-        await assertProjectApiActor(actor, doc.projectId);
+        const doc = await requireDocLevel(actor, docId, 'view');
 
         res.json(doc);
     } catch (error) {
@@ -1134,8 +1198,7 @@ export const updateDoc = async (req: ApiWorkspaceRequest, res: Response) => {
     try {
         const actor = getActor(req);
         const docId = String(req.params.docId || '');
-        const doc = await loadDoc(docId);
-        await requireProjectEditor(req, actor, doc.projectId);
+        const doc = await requireDocLevel(actor, docId, 'edit');
 
         const data: Record<string, any> = {};
 
@@ -1146,7 +1209,11 @@ export const updateDoc = async (req: ApiWorkspaceRequest, res: Response) => {
         if (req.body?.order !== undefined) data.order = optionalOrder(req.body.order);
         if (req.body?.parentId !== undefined) {
             const parentId = optionalId(req.body.parentId, 'parentId') ?? null;
-            if (parentId) await assertDocParentSafe(parentId, docId, doc.projectId);
+            if (parentId) {
+                await assertDocParentSafe(parentId, docId, doc.projectId);
+                // Naya parent bhi edit-level hona chahiye (invisible parent me move nahi).
+                await requireDocAccess(actor, parentId, 'edit');
+            }
             data.parentId = parentId;
         }
 
@@ -1161,8 +1228,7 @@ export const deleteDoc = async (req: ApiWorkspaceRequest, res: Response) => {
     try {
         const actor = getActor(req);
         const docId = String(req.params.docId || '');
-        const doc = await loadDoc(docId);
-        await requireProjectEditor(req, actor, doc.projectId);
+        await requireDocLevel(actor, docId, 'manage');
 
         await prisma.apiDoc.delete({ where: { id: docId } });
         res.json({ message: 'Doc deleted' });
@@ -1210,10 +1276,12 @@ function assertGrantActorAllowed(actor: ApiActor): void {
 
 /** Target same company ka ho (user.companyId / member.companyId), warna 400. */
 async function assertGrantTargetAllowed(actor: ApiActor, target: GrantTarget): Promise<void> {
+    // Portal actors (main client ya team member) sirf apni hi client team ko grant
+    // kar sakte hain; staff users ke grants staff surfaces par hote hain.
+    const clientActor = actor.kind === 'client' || actor.kind === 'client_member';
+
     if ('userId' in target) {
-        // Portal main client sirf apni client team ko manage karta hai; staff
-        // users ke grants staff surfaces par hote hain.
-        if (actor.kind === 'client') {
+        if (clientActor) {
             throw new WorkspaceValidationError('Only client team members can be granted from the portal');
         }
         const user = await prisma.user.findFirst({
@@ -1231,8 +1299,7 @@ async function assertGrantTargetAllowed(actor: ApiActor, target: GrantTarget): P
     if (!member || member.companyId !== actor.companyId) {
         throw new WorkspaceValidationError('Target team member must belong to your company');
     }
-    // Main client sirf apni team ko grant kar sakta hai.
-    if (actor.kind === 'client' && member.clientId !== actor.clientId) {
+    if (clientActor && member.clientId !== actor.clientId) {
         throw new WorkspaceValidationError('Target team member must belong to your client');
     }
 }
@@ -1401,6 +1468,99 @@ export const revokeFolderAccess = async (req: ApiWorkspaceRequest, res: Response
         if (!grant) throw new ApiAccessError(404, 'Access grant not found');
 
         await prisma.apiFolderAccess.delete({ where: { id: grant.id } });
+        res.json({ message: 'Access grant deleted' });
+    } catch (error) {
+        errorResponse(res, error);
+    }
+};
+
+// ---- Doc grants -----------------------------------------------------------
+
+export const listDocAccess = async (req: ApiWorkspaceRequest, res: Response) => {
+    try {
+        const actor = getActor(req);
+        const docId = String(req.params.docId || '');
+        await requireDocLevel(actor, docId, 'manage');
+
+        const grants = await prisma.apiDocAccess.findMany({
+            where: { docId },
+            include: ACCESS_GRANT_INCLUDE,
+            orderBy: { createdAt: 'asc' },
+        });
+        res.json(grants.map(shapeAccessGrant));
+    } catch (error) {
+        errorResponse(res, error);
+    }
+};
+
+/**
+ * Portal GET: manage (main client / manage grant) ko full grant list, baaki
+ * member ko sirf apna effective level (view-level self read).
+ */
+export const listDocAccessForActor = async (req: ApiWorkspaceRequest, res: Response) => {
+    try {
+        const actor = getActor(req);
+        const docId = String(req.params.docId || '');
+        const level = await requireDocAccess(actor, docId, 'view');
+
+        if (!hasLevel(level, 'manage')) {
+            return res.json({ docId, level });
+        }
+
+        const grants = await prisma.apiDocAccess.findMany({
+            where: { docId },
+            include: ACCESS_GRANT_INCLUDE,
+            orderBy: { createdAt: 'asc' },
+        });
+        return res.json(grants.map(shapeAccessGrant));
+    } catch (error) {
+        errorResponse(res, error);
+    }
+};
+
+export const grantDocAccess = async (req: ApiWorkspaceRequest, res: Response) => {
+    try {
+        const actor = getActor(req);
+        const docId = String(req.params.docId || '');
+        await requireDocLevel(actor, docId, 'manage');
+
+        const target = parseGrantTarget(req.body ?? {});
+        const level = parseGrantLevel(req.body?.level);
+        await assertGrantTargetAllowed(actor, target);
+
+        const grantedById = actorSubjectId(actor);
+        const grant =
+            'userId' in target
+                ? await prisma.apiDocAccess.upsert({
+                      where: { docId_userId: { docId, userId: target.userId } },
+                      create: { docId, userId: target.userId, level, grantedById },
+                      update: { level, grantedById },
+                  })
+                : await prisma.apiDocAccess.upsert({
+                      where: {
+                          docId_clientTeamMemberId: { docId, clientTeamMemberId: target.clientTeamMemberId },
+                      },
+                      create: { docId, clientTeamMemberId: target.clientTeamMemberId, level, grantedById },
+                      update: { level, grantedById },
+                  });
+
+        res.json(grant);
+    } catch (error) {
+        errorResponse(res, error);
+    }
+};
+
+export const revokeDocAccess = async (req: ApiWorkspaceRequest, res: Response) => {
+    try {
+        const actor = getActor(req);
+        const docId = String(req.params.docId || '');
+        const grantId = String(req.params.grantId || '');
+        await requireDocLevel(actor, docId, 'manage');
+
+        const grant = await prisma.apiDocAccess.findFirst({ where: { id: grantId, docId } });
+        if (!grant) throw new ApiAccessError(404, 'Access grant not found');
+
+        await prisma.apiDocAccess.delete({ where: { id: grant.id } });
         res.json({ message: 'Access grant deleted' });
     } catch (error) {
         errorResponse(res, error);

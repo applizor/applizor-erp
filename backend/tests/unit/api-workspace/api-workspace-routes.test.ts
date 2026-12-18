@@ -91,6 +91,31 @@ describe('portal API workspace router', () => {
             ]),
         );
     });
+
+    it('exposes the ACL-gated write surface (folders, requests, docs, environments, doc grants)', () => {
+        const keys = routeKeys(portalApiWorkspaceRouter as unknown as AnyRouter);
+
+        expect(keys).toEqual(
+            expect.arrayContaining([
+                'POST /collections/:collectionId/folders',
+                'PUT /folders/:folderId',
+                'DELETE /folders/:folderId',
+                'POST /collections/:collectionId/requests',
+                'PUT /requests/:requestId',
+                'DELETE /requests/:requestId',
+                'POST /docs',
+                'PUT /docs/:docId',
+                'DELETE /docs/:docId',
+                'POST /environments',
+                'PUT /environments/:envId',
+                'DELETE /environments/:envId',
+                'POST /environments/:envId/activate',
+                'GET /docs/:docId/access',
+                'PUT /docs/:docId/access',
+                'DELETE /docs/:docId/access/:grantId',
+            ]),
+        );
+    });
 });
 
 describe('project-scoped Postman import/export parity', () => {

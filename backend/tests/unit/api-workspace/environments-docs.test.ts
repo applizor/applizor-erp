@@ -16,6 +16,7 @@ jest.mock('@/prisma/client', () => ({
     apiRequest: { findFirst: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
     apiCollectionAccess: { findFirst: jest.fn() },
     apiFolderAccess: { findFirst: jest.fn() },
+    apiDocAccess: { findFirst: jest.fn(), findMany: jest.fn() },
     apiEnvironment: {
         findFirst: jest.fn(),
         findMany: jest.fn(),
@@ -77,6 +78,7 @@ let environments: Row[] = [];
 let docs: Row[] = [];
 let collectionGrants: Grant[] = [];
 let folderGrants: Grant[] = [];
+let docGrants: Row[] = [];
 let seq = 0;
 
 const grantRow = (data: Omit<Grant, 'id'>): Grant => ({ id: `grant-${++seq}`, ...data });
@@ -149,6 +151,7 @@ const resetFixtures = () => {
     seq = 0;
     collectionGrants = [];
     folderGrants = [];
+    docGrants = [];
 
     collections = [
         { id: 'col-1', projectId: PROJECT, name: 'Main API', description: 'Core API', documentation: null, order: 1 },
@@ -296,6 +299,8 @@ beforeEach(() => {
     (prisma.apiFolderAccess.findFirst as jest.Mock).mockImplementation(async (args: any) =>
         findFirst(folderGrants as unknown as Row[], args),
     );
+    (prisma.apiDocAccess.findFirst as jest.Mock).mockImplementation(async (args: any) => findFirst(docGrants, args));
+    (prisma.apiDocAccess.findMany as jest.Mock).mockImplementation(async (args: any) => findMany(docGrants, args));
 
     (prisma.apiEnvironment.findFirst as jest.Mock).mockImplementation(async (args: any) => findFirst(environments, args));
     (prisma.apiEnvironment.findMany as jest.Mock).mockImplementation(async (args: any) => findMany(environments, args));

@@ -259,12 +259,27 @@ export const isSystemLinkedReference = (reference?: string | null) => {
     return SYSTEM_REF_PREFIXES.some(prefix => ref.startsWith(prefix));
 };
 
+// Tax name -> output tax posting role. GST specific roles; VAT/GST/unknown naam country default par.
+export const taxOutputRoleForName = (name: string) => {
+    const n = (name || '').toUpperCase();
+    if (n.includes('CGST')) return POSTING_ROLES.TAX_OUTPUT_CGST;
+    if (n.includes('SGST')) return POSTING_ROLES.TAX_OUTPUT_SGST;
+    if (n.includes('IGST')) return POSTING_ROLES.TAX_OUTPUT_IGST;
+    return POSTING_ROLES.TAX_OUTPUT_DEFAULT;
+};
+
 const isOrphanSystemEntry = async (tx: any, reference?: string | null) => {
     if (!reference) return false;
     const ref = reference.trim().toUpperCase();
     if (ref.startsWith('INV-') || ref.startsWith('QTN-')) {
         const inv = await tx.invoice.findFirst({ where: { invoiceNumber: ref } });
         return !inv;
+    }
+    if (ref.startsWith('CN-')) {
+        const cn = await tx.creditNote?.findFirst
+            ? await tx.creditNote.findFirst({ where: { creditNoteNumber: ref } })
+            : null;
+        return !cn;
     }
     if (ref.startsWith('PAY-')) {
         const last6 = ref.replace('PAY-', '');
@@ -795,6 +810,200 @@ export const getGstSummary = async (companyId: string, startDate: Date, endDate:
     return { summary, b2bTransactions, b2cTransactions };
 };
 
+const round2Money = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+export interface Gstr1TaxLine {
+    name: string;
+    rate: number;
+    amount: number;
+}
+
+/**
+ * D4: GSTR-1 (outward supplies) invoice-based data. Ledger se nahi - invoice
+ * rows + applied tax snapshots se banti hai, credit notes (applied) CDNR/CDNUR
+ * me aati hain. B2B = client GSTIN present, B2C = baaki (rate-wise aggregate).
+ */
+export const getGstr1Data = async (companyId: string, startDate: Date, endDate: Date) => {
+    const start = new Date(startDate);
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(endDate);
+    end.setHours(23, 59, 59, 999);
+
+    const company = await prisma.company.findUnique({
+        where: { id: companyId },
+        select: { gstin: true, name: true }
+    });
+
+    const invoices = await prisma.invoice.findMany({
+        where: {
+            companyId,
+            invoiceDate: { gte: start, lte: end },
+            status: { in: ['sent', 'paid', 'partial'] }
+        },
+        include: { client: true, items: { include: { appliedTaxes: true } } },
+        orderBy: { invoiceDate: 'asc' }
+    });
+
+    const b2b: any[] = [];
+    const b2cMap = new Map<string, any>();
+    let invoiceTotalSum = 0;
+
+    for (const inv of invoices) {
+        invoiceTotalSum += Number(inv.total);
+        const taxMap = new Map<string, Gstr1TaxLine>();
+        for (const item of inv.items) {
+            for (const t of item.appliedTaxes) {
+                const name = t.name || 'Tax';
+                const rate = Number(t.percentage);
+                const key = `${name}:${rate}`;
+                const row = taxMap.get(key) || { name, rate, amount: 0 };
+                row.amount = round2Money(row.amount + Number(t.amount));
+                taxMap.set(key, row);
+            }
+        }
+
+        const taxes = [...taxMap.values()];
+        const cgst = round2Money(taxes.filter(t => t.name.toUpperCase().includes('CGST')).reduce((s, t) => s + t.amount, 0));
+        const sgst = round2Money(taxes.filter(t => t.name.toUpperCase().includes('SGST')).reduce((s, t) => s + t.amount, 0));
+        const igst = round2Money(taxes.filter(t => t.name.toUpperCase().includes('IGST')).reduce((s, t) => s + t.amount, 0));
+        const totalTax = round2Money(taxes.reduce((s, t) => s + t.amount, 0));
+        const taxableValue = Number(inv.subtotal);
+        const clientGstin = inv.client?.gstin?.trim() || null;
+
+        if (clientGstin && clientGstin.length > 5) {
+            b2b.push({
+                invoiceNumber: inv.invoiceNumber,
+                invoiceDate: inv.invoiceDate.toISOString().slice(0, 10),
+                clientName: inv.client?.name || 'Unknown',
+                clientGstin,
+                placeOfSupply: inv.client?.state || null,
+                invoiceValue: Number(inv.total),
+                taxableValue,
+                cgst,
+                sgst,
+                igst,
+                totalTax,
+                taxes
+            });
+        } else {
+            const taxRate = taxableValue > 0 ? Math.round((totalTax / taxableValue) * 10000) / 100 : 0;
+            const key = String(taxRate);
+            const agg = b2cMap.get(key) || {
+                type: 'OE', taxRate, taxableValue: 0, cgst: 0, sgst: 0, igst: 0, totalTax: 0
+            };
+            agg.taxableValue = round2Money(agg.taxableValue + taxableValue);
+            agg.cgst = round2Money(agg.cgst + cgst);
+            agg.sgst = round2Money(agg.sgst + sgst);
+            agg.igst = round2Money(agg.igst + igst);
+            agg.totalTax = round2Money(agg.totalTax + totalTax);
+            b2cMap.set(key, agg);
+        }
+    }
+
+    const creditNotes = await prisma.creditNote.findMany({
+        where: { companyId, status: 'applied', creditNoteDate: { gte: start, lte: end } },
+        include: { invoice: { include: { client: true } }, client: true },
+        orderBy: { creditNoteDate: 'asc' }
+    });
+
+    const cdnr: any[] = [];
+    const cdnur: any[] = [];
+
+    for (const cn of creditNotes) {
+        const client = cn.invoice?.client || cn.client;
+        const clientGstin = client?.gstin?.trim() || null;
+        const breakup: Array<{ name?: string; amount?: unknown }> = Array.isArray(cn.taxBreakup)
+            ? (cn.taxBreakup as any[])
+            : [];
+        const cgst = round2Money(breakup.filter(p => String(p.name || '').toUpperCase().includes('CGST')).reduce((s, p) => s + Number(p.amount || 0), 0));
+        const sgst = round2Money(breakup.filter(p => String(p.name || '').toUpperCase().includes('SGST')).reduce((s, p) => s + Number(p.amount || 0), 0));
+        const igst = round2Money(breakup.filter(p => String(p.name || '').toUpperCase().includes('IGST')).reduce((s, p) => s + Number(p.amount || 0), 0));
+        let totalTax = round2Money(cgst + sgst + igst);
+
+        // Breakup na ho par tax ho to wo unclassified GST hai - summary me dikhna chahiye.
+        const taxAmount = Number(cn.taxAmount);
+        if (Math.abs(totalTax - taxAmount) > 0.01) totalTax = taxAmount;
+
+        const row = {
+            creditNoteNumber: cn.creditNoteNumber,
+            creditNoteDate: cn.creditNoteDate.toISOString().slice(0, 10),
+            clientName: client?.name || 'Unknown',
+            clientGstin,
+            reason: cn.reason,
+            taxableValue: Number(cn.amount),
+            cgst,
+            sgst,
+            igst,
+            totalTax: round2Money(totalTax),
+            totalAmount: Number(cn.totalAmount)
+        };
+        if (clientGstin && clientGstin.length > 5) cdnr.push(row);
+        else cdnur.push(row);
+    }
+
+    const b2cs = [...b2cMap.values()].sort((a, b) => a.taxRate - b.taxRate);
+    const sumBy = (rows: any[], field: string) => round2Money(rows.reduce((s, r) => s + Number(r[field] || 0), 0));
+    const allInvoiceRows = [...b2b, ...b2cs];
+    const allCnRows = [...cdnr, ...cdnur];
+
+    return {
+        gstin: company?.gstin || null,
+        companyName: company?.name || null,
+        period: `${String(end.getMonth() + 1).padStart(2, '0')}${end.getFullYear()}`,
+        periodStart: start.toISOString().slice(0, 10),
+        periodEnd: end.toISOString().slice(0, 10),
+        generatedAt: new Date().toISOString(),
+        summary: {
+            invoiceCount: invoices.length,
+            b2bCount: b2b.length,
+            b2csCount: b2cs.length,
+            creditNoteCount: creditNotes.length,
+            invoiceValue: round2Money(invoiceTotalSum),
+            taxableValue: sumBy(allInvoiceRows, 'taxableValue'),
+            cgst: sumBy(allInvoiceRows, 'cgst'),
+            sgst: sumBy(allInvoiceRows, 'sgst'),
+            igst: sumBy(allInvoiceRows, 'igst'),
+            totalTax: sumBy(allInvoiceRows, 'totalTax'),
+            creditNoteValue: sumBy(allCnRows, 'totalAmount'),
+            creditNoteTaxableValue: sumBy(allCnRows, 'taxableValue'),
+            creditNoteCgst: sumBy(allCnRows, 'cgst'),
+            creditNoteSgst: sumBy(allCnRows, 'sgst'),
+            creditNoteIgst: sumBy(allCnRows, 'igst')
+        },
+        b2b,
+        b2cs,
+        cdnr,
+        cdnur
+    };
+};
+
+export const generateGstr1Csv = (data: Awaited<ReturnType<typeof getGstr1Data>>) => {
+    const headers = [
+        'Section', 'Document Number', 'Date', 'Client', 'GSTIN', 'Place of Supply',
+        'Taxable Value', 'CGST', 'SGST', 'IGST', 'Total Tax', 'Document Value'
+    ];
+    const rows: (string | number)[][] = [];
+
+    data.b2b.forEach(r => rows.push([
+        'B2B', r.invoiceNumber, r.invoiceDate, r.clientName, r.clientGstin || '', r.placeOfSupply || '',
+        r.taxableValue, r.cgst, r.sgst, r.igst, r.totalTax, r.invoiceValue
+    ]));
+    data.b2cs.forEach(r => rows.push([
+        'B2CS', `B2CS-${r.taxRate}`, '', '', '', '',
+        r.taxableValue, r.cgst, r.sgst, r.igst, r.totalTax, round2Money(r.taxableValue + r.totalTax)
+    ]));
+    data.cdnr.forEach(r => rows.push([
+        'CDNR', r.creditNoteNumber, r.creditNoteDate, r.clientName, r.clientGstin || '', '',
+        r.taxableValue, r.cgst, r.sgst, r.igst, r.totalTax, r.totalAmount
+    ]));
+    data.cdnur.forEach(r => rows.push([
+        'CDNUR', r.creditNoteNumber, r.creditNoteDate, r.clientName, '', '',
+        r.taxableValue, r.cgst, r.sgst, r.igst, r.totalTax, r.totalAmount
+    ]));
+
+    return rowsToCsv(headers, rows);
+};
+
 export const getBalanceSheet = async (companyId: string) => {
     // Balance Sheet is "As of Now" (using running balances)
     const accounts = await prisma.ledgerAccount.findMany({
@@ -1090,20 +1299,12 @@ export const postInvoiceToLedger = async (invoiceId: string, companyId?: string,
         });
     });
 
-    // Tax name -> role. GST specific roles; VAT/GST/unknown naam country default par.
-    const taxRoleForName = (name: string) => {
-        const n = name.toUpperCase();
-        if (n.includes('CGST')) return POSTING_ROLES.TAX_OUTPUT_CGST;
-        if (n.includes('SGST')) return POSTING_ROLES.TAX_OUTPUT_SGST;
-        if (n.includes('IGST')) return POSTING_ROLES.TAX_OUTPUT_IGST;
-        return POSTING_ROLES.TAX_OUTPUT_DEFAULT;
-    };
     const taxAccountByRole: Record<string, any> = {};
 
     for (const [taxName, amount] of Object.entries(taxMap)) {
         if (amount <= 0) continue;
 
-        const role = taxRoleForName(taxName);
+        const role = taxOutputRoleForName(taxName);
         if (!taxAccountByRole[role]) {
             taxAccountByRole[role] = await getPostingAccount(ownerCompanyId, role, tx);
         }
@@ -1146,6 +1347,92 @@ export const postInvoiceToLedger = async (invoiceId: string, companyId?: string,
         lines,
         true, // Auto Post
         undefined,
+        tx
+    );
+};
+
+/**
+ * D4: Credit note apply par GL posting (invoice posting ka mirror).
+ * Dr Sales (taxable), Dr Output GST accounts (tax breakup), Cr Debtors (total).
+ * Reference = creditNoteNumber (CN-...) - idempotent, manual edit se protected.
+ */
+export const postCreditNoteToLedger = async (creditNoteId: string, userId?: string, prismaTx?: any) => {
+    const tx = prismaTx || prisma;
+    const creditNote = await tx.creditNote.findUnique({
+        where: { id: creditNoteId },
+        include: { invoice: { include: { client: true } }, client: true }
+    });
+    if (!creditNote) throw new Error('Credit note not found');
+
+    // Idempotent retry: agar journal pehle se linked hai to wahi return karo.
+    if (creditNote.journalEntryId) {
+        const existing = await tx.journalEntry.findUnique({ where: { id: creditNote.journalEntryId } });
+        if (existing) return existing;
+    }
+
+    const amount = Number(creditNote.amount);
+    const taxAmount = Number(creditNote.taxAmount);
+    const totalAmount = Number(creditNote.totalAmount);
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+        throw new Error('Invalid credit note amount for ledger posting');
+    }
+    if (!Number.isFinite(taxAmount) || taxAmount < 0) {
+        throw new Error('Invalid credit note tax amount for ledger posting');
+    }
+    if (Math.abs(amount + taxAmount - totalAmount) > 0.01) {
+        throw new Error('Credit note totals inconsistent: amount + tax != total');
+    }
+
+    const salesAcc = await getPostingAccount(creditNote.companyId, POSTING_ROLES.SALES, tx);
+    const debtorAcc = await getPostingAccount(creditNote.companyId, POSTING_ROLES.DEBTOR, tx);
+
+    const lines: JournalLineInput[] = [
+        { accountId: salesAcc.id, debit: amount },
+        { accountId: debtorAcc.id, credit: totalAmount },
+    ];
+
+    const breakup: Array<{ name?: string; amount?: unknown }> = Array.isArray(creditNote.taxBreakup)
+        ? (creditNote.taxBreakup as any[])
+        : [];
+    const taxAccountByRole: Record<string, any> = {};
+    let postedTax = 0;
+
+    for (const part of breakup) {
+        const partAmount = Number(part?.amount);
+        if (!Number.isFinite(partAmount) || partAmount <= 0) continue;
+        const role = taxOutputRoleForName(String(part?.name || ''));
+        if (!taxAccountByRole[role]) {
+            taxAccountByRole[role] = await getPostingAccount(creditNote.companyId, role, tx);
+        }
+        lines.push({ accountId: taxAccountByRole[role].id, debit: partAmount });
+        postedTax += partAmount;
+    }
+
+    const remainder = Math.round((taxAmount - postedTax) * 100) / 100;
+    if (remainder > 0.01) {
+        // Breakup me split nahi mila - baaki tax country default output account par.
+        if (!taxAccountByRole[POSTING_ROLES.TAX_OUTPUT_DEFAULT]) {
+            taxAccountByRole[POSTING_ROLES.TAX_OUTPUT_DEFAULT] = await getPostingAccount(
+                creditNote.companyId,
+                POSTING_ROLES.TAX_OUTPUT_DEFAULT,
+                tx
+            );
+        }
+        lines.push({ accountId: taxAccountByRole[POSTING_ROLES.TAX_OUTPUT_DEFAULT].id, debit: remainder });
+    } else if (remainder < -0.01) {
+        throw new Error('Credit note tax breakup exceeds tax amount');
+    }
+
+    const clientName = creditNote.invoice?.client?.name || creditNote.client?.name;
+    return createJournalEntry(
+        creditNote.companyId,
+        new Date(creditNote.creditNoteDate),
+        `Credit note ${creditNote.creditNoteNumber}${clientName ? ` to ${clientName}` : ''}`,
+        creditNote.creditNoteNumber,
+        lines,
+        true,
+        userId,
         tx
     );
 };
@@ -1597,6 +1884,8 @@ const accountingService = {
     getBalanceSheet,
     getProfitAndLoss,
     getGstSummary,
+    getGstr1Data,
+    generateGstr1Csv,
     getAgingReportData,
     getAccountByCode,
     ensureAccount,
@@ -1604,6 +1893,7 @@ const accountingService = {
     deleteAccount,
     postInvoiceToLedger,
     postPaymentToLedger,
+    postCreditNoteToLedger,
     getJournalEntries,
     reconcileCompanyLedger,
     deleteLedgerPostings,

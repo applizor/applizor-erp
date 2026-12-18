@@ -345,3 +345,98 @@ export async function canManageGrants(actor: ApiActor, collectionId: string): Pr
     const level = await getApiAccessLevel(actor, { collectionId });
     return hasLevel(level, 'manage');
 }
+
+// ---------------------------------------------------------------------------
+// Docs (project-level doc tree): explicit ApiDocAccess grant > defaults
+// ---------------------------------------------------------------------------
+
+export type ApiDocTarget = { id: string; projectId: string };
+
+/**
+ * Doc default level (explicit doc grant ke bina):
+ * - staff full project control / project manager = manage,
+ * - staff project member = view (collections par execute hota hai),
+ * - main client = manage,
+ * - client team member = kuch nahi.
+ */
+export async function defaultDocApiAccessLevel(actor: ApiActor, projectId: string): Promise<ApiAccessLevel | null> {
+    if (actor.kind === 'client') return 'manage';
+    if (actor.kind === 'client_member') return null;
+    const level = await defaultStaffApiAccessLevel(actor, projectId);
+    return level === 'execute' ? 'view' : level;
+}
+
+/** Caller project gate kar chuka hota hai (doc already loaded). */
+export async function resolveDocAccessLevel(actor: ApiActor, doc: ApiDocTarget): Promise<ApiAccessLevel | null> {
+    if (!actor || !doc?.id) return null;
+
+    const subject = accessSubjectWhere(actor);
+    if (subject) {
+        const grant = await prisma.apiDocAccess.findFirst({
+            where: { docId: doc.id, ...subject },
+            select: { level: true },
+        });
+        const level = normalizeLevel(grant?.level);
+        if (level) return level;
+    }
+
+    return defaultDocApiAccessLevel(actor, doc.projectId);
+}
+
+/** Bulk listing ke liye: ek project ke docs ke effective levels (default ek hi baar compute). */
+export async function getDocAccessLevels(
+    actor: ApiActor,
+    projectId: string,
+    docIds: string[],
+): Promise<Map<string, ApiAccessLevel | null>> {
+    const levels = new Map<string, ApiAccessLevel | null>();
+    if (!actor || docIds.length === 0) return levels;
+
+    const defaultLevel = await defaultDocApiAccessLevel(actor, projectId);
+    const subject = accessSubjectWhere(actor);
+    const grants = subject
+        ? await prisma.apiDocAccess.findMany({
+              where: { docId: { in: docIds }, ...subject },
+              select: { docId: true, level: true },
+          })
+        : [];
+    const byDoc = new Map(grants.map((grant) => [grant.docId, normalizeLevel(grant.level)]));
+
+    for (const docId of docIds) levels.set(docId, byDoc.get(docId) ?? defaultLevel);
+    return levels;
+}
+
+/** Unknown doc / cross-company project = null (listing ke liye; no existence leak). */
+export async function getDocAccessLevel(actor: ApiActor, docId: string): Promise<ApiAccessLevel | null> {
+    if (!actor || !docId) return null;
+
+    const doc = await prisma.apiDoc.findFirst({ where: { id: docId }, select: { id: true, projectId: true } });
+    if (!doc) return null;
+
+    try {
+        await assertProjectApiActor(actor, doc.projectId);
+    } catch (error) {
+        if (error instanceof ApiAccessError && error.statusCode === 404) return null;
+        throw error;
+    }
+
+    return resolveDocAccessLevel(actor, doc);
+}
+
+/** Required doc level enforce: unknown/cross-company doc 404, level kam ho to 403. */
+export async function requireDocAccess(
+    actor: ApiActor,
+    docId: string,
+    required: ApiAccessLevel,
+): Promise<ApiAccessLevel> {
+    const doc = await prisma.apiDoc.findFirst({ where: { id: docId }, select: { id: true, projectId: true } });
+    if (!doc) throw new ApiAccessError(404, 'Doc not found');
+
+    await assertProjectApiActor(actor, doc.projectId);
+
+    const level = await resolveDocAccessLevel(actor, doc);
+    if (!level || !hasLevel(level, required)) {
+        throw new ApiAccessError(403, 'API access denied');
+    }
+    return level;
+}
