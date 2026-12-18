@@ -31,6 +31,7 @@ import {
     requireApiAccess,
     requireDocAccess,
     resolveApiActor,
+    resolveDocAccessLevel,
 } from '../services/api-access.service';
 import { encryptPII } from '../utils/crypto.util';
 
@@ -1330,6 +1331,43 @@ function shapeAccessGrant(row: any) {
     return shaped;
 }
 
+const SELF_DOWNGRADE_MESSAGE = 'You cannot lower your own access below manage. Ask another manager to change it.';
+
+/** Grant identity actor khud hai? Staff = userId; portal team member = clientTeamMemberId. */
+function isSelfGrant(
+    actor: ApiActor,
+    grant: { userId?: string | null; clientTeamMemberId?: string | null },
+): boolean {
+    if (actor.kind === 'staff') return !!grant.userId && grant.userId === actor.userId;
+    if (actor.kind === 'client_member') {
+        return !!grant.clientTeamMemberId && grant.clientTeamMemberId === actor.memberId;
+    }
+    return false; // main client ka koi grant identity nahi hoti
+}
+
+/**
+ * Footgun guard: khud ka access manage se neeche girana reject (warna actor khud
+ * us target ko dobara manage nahi kar payega). Doosri identities par koi rok nahi.
+ */
+function assertSelfGrantLevelAllowed(actor: ApiActor, target: GrantTarget, level: ApiAccessLevel): void {
+    const identity = 'userId' in target ? { userId: target.userId } : { clientTeamMemberId: target.clientTeamMemberId };
+    if (isSelfGrant(actor, identity) && !hasLevel(level, 'manage')) {
+        throw new WorkspaceValidationError(SELF_DOWNGRADE_MESSAGE);
+    }
+}
+
+/** Revoke se pehle: grant hatne ke baad ka level manage se neeche girta ho to reject. */
+async function assertSelfRevokeKeepsManage(
+    actor: ApiActor,
+    grant: { id: string; userId?: string | null; clientTeamMemberId?: string | null },
+    levelAfterRemoval: () => Promise<ApiAccessLevel | null>,
+): Promise<void> {
+    if (!isSelfGrant(actor, grant)) return;
+    if (!hasLevel(await levelAfterRemoval(), 'manage')) {
+        throw new WorkspaceValidationError(SELF_DOWNGRADE_MESSAGE);
+    }
+}
+
 // ---- Collection grants ----------------------------------------------------
 
 export const listCollectionAccess = async (req: ApiWorkspaceRequest, res: Response) => {
@@ -1359,6 +1397,7 @@ export const grantCollectionAccess = async (req: ApiWorkspaceRequest, res: Respo
         const target = parseGrantTarget(req.body ?? {});
         const level = parseGrantLevel(req.body?.level);
         await assertGrantTargetAllowed(actor, target);
+        assertSelfGrantLevelAllowed(actor, target, level);
 
         const grantedById = actorSubjectId(actor);
         const grant =
@@ -1394,6 +1433,10 @@ export const revokeCollectionAccess = async (req: ApiWorkspaceRequest, res: Resp
 
         const grant = await prisma.apiCollectionAccess.findFirst({ where: { id: grantId, collectionId } });
         if (!grant) throw new ApiAccessError(404, 'Access grant not found');
+
+        await assertSelfRevokeKeepsManage(actor, grant, () =>
+            getApiAccessLevel(actor, { collectionId }, { ignoreGrantId: grant.id }),
+        );
 
         await prisma.apiCollectionAccess.delete({ where: { id: grant.id } });
         res.json({ message: 'Access grant deleted' });
@@ -1431,6 +1474,7 @@ export const grantFolderAccess = async (req: ApiWorkspaceRequest, res: Response)
         const target = parseGrantTarget(req.body ?? {});
         const level = parseGrantLevel(req.body?.level);
         await assertGrantTargetAllowed(actor, target);
+        assertSelfGrantLevelAllowed(actor, target, level);
 
         const grantedById = actorSubjectId(actor);
         const grant =
@@ -1466,6 +1510,14 @@ export const revokeFolderAccess = async (req: ApiWorkspaceRequest, res: Response
 
         const grant = await prisma.apiFolderAccess.findFirst({ where: { id: grantId, folderId: folder.id } });
         if (!grant) throw new ApiAccessError(404, 'Access grant not found');
+
+        await assertSelfRevokeKeepsManage(actor, grant, () =>
+            getApiAccessLevel(
+                actor,
+                { collectionId: folder.collectionId, folderId: folder.id },
+                { ignoreGrantId: grant.id },
+            ),
+        );
 
         await prisma.apiFolderAccess.delete({ where: { id: grant.id } });
         res.json({ message: 'Access grant deleted' });
@@ -1527,6 +1579,7 @@ export const grantDocAccess = async (req: ApiWorkspaceRequest, res: Response) =>
         const target = parseGrantTarget(req.body ?? {});
         const level = parseGrantLevel(req.body?.level);
         await assertGrantTargetAllowed(actor, target);
+        assertSelfGrantLevelAllowed(actor, target, level);
 
         const grantedById = actorSubjectId(actor);
         const grant =
@@ -1559,6 +1612,11 @@ export const revokeDocAccess = async (req: ApiWorkspaceRequest, res: Response) =
 
         const grant = await prisma.apiDocAccess.findFirst({ where: { id: grantId, docId } });
         if (!grant) throw new ApiAccessError(404, 'Access grant not found');
+
+        const doc = await prisma.apiDoc.findFirst({ where: { id: docId }, select: { id: true, projectId: true } });
+        await assertSelfRevokeKeepsManage(actor, grant, async () =>
+            doc ? resolveDocAccessLevel(actor, doc, { ignoreGrantId: grant.id }) : null,
+        );
 
         await prisma.apiDocAccess.delete({ where: { id: grant.id } });
         res.json({ message: 'Access grant deleted' });

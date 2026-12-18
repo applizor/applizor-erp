@@ -374,6 +374,73 @@ describe('collection access grants', () => {
         expect(collectionGrants.map((grant) => grant.id)).toEqual([foreign.id]);
     });
 
+    it('rejects lowering your own grant below manage (self footgun)', async () => {
+        // u-manager ka default manage hai: khud ko edit dena = apna manage lock karna.
+        const lowered = await call(
+            apiWorkspaceController.grantCollectionAccess,
+            staffReq('u-manager', { params, body: { userId: 'u-manager', level: 'edit' } }),
+        );
+        expect(lowered.statusCode).toBe(400);
+        expect(lowered.body.error).toMatch(/cannot lower your own access below manage/i);
+        expect(collectionGrants).toEqual([]);
+
+        // Same level (manage) rakhna allowed hai.
+        const kept = await call(
+            apiWorkspaceController.grantCollectionAccess,
+            staffReq('u-manager', { params, body: { userId: 'u-manager', level: 'manage' } }),
+        );
+        expect(kept.statusCode).toBe(200);
+        expect(collectionGrants[0]).toMatchObject({ userId: 'u-manager', level: 'manage' });
+    });
+
+    it('rejects revoking your own manage grant when the fallback level is below manage', async () => {
+        // u-member ka default execute hai: self manage grant delete = khud ko lock out.
+        collectionGrants = [grantRow({ collectionId: 'col-1', userId: 'u-member', level: 'manage' })];
+
+        const res = await call(
+            apiWorkspaceController.revokeCollectionAccess,
+            staffReq('u-member', { params: { ...params, grantId: collectionGrants[0].id } }),
+        );
+
+        expect(res.statusCode).toBe(400);
+        expect(res.body.error).toMatch(/cannot lower your own access below manage/i);
+        expect(collectionGrants).toHaveLength(1);
+    });
+
+    it('allows revoking your own manage grant when the default level is still manage', async () => {
+        collectionGrants = [grantRow({ collectionId: 'col-1', userId: 'u-manager', level: 'manage' })];
+
+        const res = await call(
+            apiWorkspaceController.revokeCollectionAccess,
+            staffReq('u-manager', { params: { ...params, grantId: collectionGrants[0].id } }),
+        );
+
+        expect(res.statusCode).toBe(200);
+        expect(collectionGrants).toEqual([]);
+    });
+
+    it('keeps granting other identities unchanged (staff target, portal main client, non-manage actor)', async () => {
+        const otherStaff = await call(
+            apiWorkspaceController.grantCollectionAccess,
+            staffReq('u-manager', { params, body: { userId: 'u-member', level: 'view' } }),
+        );
+        expect(otherStaff.statusCode).toBe(200);
+        expect(collectionGrants[0]).toMatchObject({ userId: 'u-member', level: 'view' });
+
+        // Main client ka koi grant identity nahi hoti: team member grants self change nahi hain.
+        const portal = await call(
+            apiWorkspaceController.grantCollectionAccess,
+            clientReq('client', { params, body: { clientTeamMemberId: 'tm-2', level: 'view' } }),
+        );
+        expect(portal.statusCode).toBe(200);
+
+        const denied = await call(
+            apiWorkspaceController.grantCollectionAccess,
+            staffReq('u-member', { params, body: { clientTeamMemberId: 'tm-2', level: 'view' } }),
+        );
+        expect(denied.statusCode).toBe(403);
+    });
+
     it('400s a cross-company target and does not create a grant', async () => {
         const foreignUser = await call(
             apiWorkspaceController.grantCollectionAccess,
@@ -520,6 +587,44 @@ describe('folder access grants', () => {
         );
         expect(deleted.statusCode).toBe(200);
         expect(folderGrants.map((grant) => grant.folderId)).toEqual(['f-2']);
+    });
+
+    it('rejects lowering your own folder grant below manage', async () => {
+        const res = await call(
+            apiWorkspaceController.grantFolderAccess,
+            staffReq('u-manager', { params: { folderId: 'f-1' }, body: { userId: 'u-manager', level: 'edit' } }),
+        );
+
+        expect(res.statusCode).toBe(400);
+        expect(res.body.error).toMatch(/cannot lower your own access below manage/i);
+        expect(folderGrants).toEqual([]);
+    });
+
+    it('rejects revoking your own folder manage grant when the fallback is below manage', async () => {
+        folderGrants = [grantRow({ folderId: 'f-1', userId: 'u-member', level: 'manage' })];
+
+        const res = await call(
+            apiWorkspaceController.revokeFolderAccess,
+            staffReq('u-member', { params: { folderId: 'f-1', grantId: folderGrants[0].id } }),
+        );
+
+        expect(res.statusCode).toBe(400);
+        expect(folderGrants).toHaveLength(1);
+    });
+
+    it('allows revoking your own folder manage grant when a parent folder grant still gives manage', async () => {
+        folderGrants = [
+            grantRow({ folderId: 'f-1', userId: 'u-member', level: 'manage' }),
+            grantRow({ folderId: 'f-2', userId: 'u-member', level: 'manage' }),
+        ];
+
+        const res = await call(
+            apiWorkspaceController.revokeFolderAccess,
+            staffReq('u-member', { params: { folderId: 'f-2', grantId: folderGrants[1].id } }),
+        );
+
+        expect(res.statusCode).toBe(200);
+        expect(folderGrants.map((grant) => grant.folderId)).toEqual(['f-1']);
     });
 
     it('404s for a folder in a foreign-company collection', async () => {

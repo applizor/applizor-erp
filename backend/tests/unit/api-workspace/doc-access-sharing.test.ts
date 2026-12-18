@@ -97,6 +97,7 @@ const PLAIN_ROLE = {
 let userRoles: Array<{ userId: string; role: typeof ADMIN_ROLE | typeof PLAIN_ROLE }> = [];
 
 const users = [
+    { id: 'u-admin', companyId: COMPANY, firstName: 'Ada', lastName: 'Admin', email: 'ada@example.com' },
     { id: 'u-member', companyId: COMPANY, firstName: 'Mo', lastName: 'Member', email: 'mo@example.com' },
     { id: 'u-foreign', companyId: OTHER_COMPANY, firstName: 'Fay', lastName: 'Foreign', email: 'fay@example.com' },
 ];
@@ -847,6 +848,67 @@ describe('doc access grants', () => {
             clientReq('client_member', { params: { docId: 'd-1' }, body: { userId: 'u-member', level: 'view' } }),
         );
         expect(staffTarget.statusCode).toBe(400);
+    });
+
+    it('rejects lowering your own doc grant below manage (staff admin default manage)', async () => {
+        const res = await call(
+            apiWorkspaceController.grantDocAccess,
+            staffReq('u-admin', { params: { docId: 'd-1' }, body: { userId: 'u-admin', level: 'edit' } }),
+        );
+
+        expect(res.statusCode).toBe(400);
+        expect(res.body.error).toMatch(/cannot lower your own access below manage/i);
+        expect(docGrants).toEqual([]);
+    });
+
+    it('rejects revoking your own manage doc grant when the fallback is below manage; allows it when default is manage', async () => {
+        docGrants = [grantRow({ docId: 'd-1', userId: 'u-member', level: 'manage' })];
+        const denied = await call(
+            apiWorkspaceController.revokeDocAccess,
+            staffReq('u-member', { params: { docId: 'd-1', grantId: docGrants[0].id } }),
+        );
+        expect(denied.statusCode).toBe(400);
+        expect(docGrants).toHaveLength(1);
+
+        docGrants = [grantRow({ docId: 'd-2', userId: 'u-admin', level: 'manage' })];
+        const allowed = await call(
+            apiWorkspaceController.revokeDocAccess,
+            staffReq('u-admin', { params: { docId: 'd-2', grantId: docGrants[0].id } }),
+        );
+        expect(allowed.statusCode).toBe(200);
+        expect(docGrants).toEqual([]);
+    });
+
+    it('rejects a client team member lowering or revoking their own manage doc grant', async () => {
+        docGrants = [grantRow({ docId: 'd-1', clientTeamMemberId: 'tm-1', level: 'manage' })];
+
+        const lowered = await call(
+            apiWorkspaceController.grantDocAccess,
+            clientReq('client_member', { params: { docId: 'd-1' }, body: { clientTeamMemberId: 'tm-1', level: 'edit' } }),
+        );
+        expect(lowered.statusCode).toBe(400);
+
+        const revoked = await call(
+            apiWorkspaceController.revokeDocAccess,
+            clientReq('client_member', { params: { docId: 'd-1', grantId: docGrants[0].id } }),
+        );
+        expect(revoked.statusCode).toBe(400);
+        expect(docGrants).toHaveLength(1);
+    });
+
+    it('main client grant/revoke of team grants is not treated as a self change', async () => {
+        const grant = await call(
+            apiWorkspaceController.grantDocAccess,
+            clientReq('client', { params: { docId: 'd-1' }, body: { clientTeamMemberId: 'tm-2', level: 'view' } }),
+        );
+        expect(grant.statusCode).toBe(200);
+
+        const revoke = await call(
+            apiWorkspaceController.revokeDocAccess,
+            clientReq('client', { params: { docId: 'd-1', grantId: docGrants[0].id } }),
+        );
+        expect(revoke.statusCode).toBe(200);
+        expect(docGrants).toEqual([]);
     });
 
     it('portal GET returns the full list for manage and own level otherwise', async () => {

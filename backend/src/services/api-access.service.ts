@@ -235,13 +235,21 @@ type AccessSubject = { userId: string } | { clientTeamMemberId: string };
 type FolderNode = { id: string; parentId: string | null };
 
 /**
+ * Resolution options: ek specific grant row ko ignore karke level nikalna
+ * (self-revoke ka "after" level bina DB mutate kiye check karne ke liye).
+ */
+export type AccessResolutionOptions = { ignoreGrantId?: string };
+
+/**
  * Folder se upar collection tak nearest explicit grant dhundhta hai.
  * Visited set cycle ko todta hai; parent sirf same collection ka follow hota hai.
+ * `ignoreGrantId` wali row skip hoti hai (jaise wo delete ho chuki ho).
  */
 async function nearestFolderGrant(
     subject: AccessSubject,
     collectionId: string,
     start: FolderNode,
+    ignoreGrantId?: string,
 ): Promise<ApiAccessLevel | null> {
     const visited = new Set<string>();
     let current: FolderNode | null = start;
@@ -253,10 +261,12 @@ async function nearestFolderGrant(
 
         const row = await prisma.apiFolderAccess.findFirst({
             where: { folderId: current.id, ...subject },
-            select: { level: true },
+            select: { id: true, level: true },
         });
-        const level = normalizeLevel(row?.level);
-        if (level) return level;
+        if (row && row.id !== ignoreGrantId) {
+            const level = normalizeLevel(row.level);
+            if (level) return level;
+        }
 
         if (!current.parentId) break;
 
@@ -276,6 +286,7 @@ async function nearestFolderGrant(
 export async function getApiAccessLevel(
     actor: ApiActor,
     target: ApiAccessTarget,
+    options: AccessResolutionOptions = {},
 ): Promise<ApiAccessLevel | null> {
     if (!actor || !target?.collectionId) return null;
 
@@ -307,16 +318,19 @@ export async function getApiAccessLevel(
     if (subject) {
         // Sabse specific explicit grant: folder se upar nearest ancestor tak.
         if (folder) {
-            const folderLevel = await nearestFolderGrant(subject, collection.id, folder);
+            const folderLevel = await nearestFolderGrant(subject, collection.id, folder, options.ignoreGrantId);
             if (folderLevel) return folderLevel;
         }
 
         // Uske baad collection-level grant.
         const collectionGrant = await prisma.apiCollectionAccess.findFirst({
             where: { collectionId: collection.id, ...subject },
-            select: { level: true },
+            select: { id: true, level: true },
         });
-        const collectionLevel = normalizeLevel(collectionGrant?.level);
+        const collectionLevel =
+            collectionGrant && collectionGrant.id !== options.ignoreGrantId
+                ? normalizeLevel(collectionGrant.level)
+                : null;
         if (collectionLevel) return collectionLevel;
     }
 
@@ -367,16 +381,20 @@ export async function defaultDocApiAccessLevel(actor: ApiActor, projectId: strin
 }
 
 /** Caller project gate kar chuka hota hai (doc already loaded). */
-export async function resolveDocAccessLevel(actor: ApiActor, doc: ApiDocTarget): Promise<ApiAccessLevel | null> {
+export async function resolveDocAccessLevel(
+    actor: ApiActor,
+    doc: ApiDocTarget,
+    options: AccessResolutionOptions = {},
+): Promise<ApiAccessLevel | null> {
     if (!actor || !doc?.id) return null;
 
     const subject = accessSubjectWhere(actor);
     if (subject) {
         const grant = await prisma.apiDocAccess.findFirst({
             where: { docId: doc.id, ...subject },
-            select: { level: true },
+            select: { id: true, level: true },
         });
-        const level = normalizeLevel(grant?.level);
+        const level = grant && grant.id !== options.ignoreGrantId ? normalizeLevel(grant.level) : null;
         if (level) return level;
     }
 
