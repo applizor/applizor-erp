@@ -8,7 +8,7 @@ timestamp: 2026-12-11T00:00:00Z
 
 # Applizor ERP — AI Agent Instructions
 
-Is project ki saari knowledge **`okf/` bundle** me hai (fresh, 2026-12-11 ko code se verified: 123 models, 68 route files, 167 pages). Purani docs (`docs/`, purani `okf/`, `.agent/rules` duplicates) delete ho chuki hain; binary blueprints `archive/` me hain.
+Is project ki saari knowledge **`okf/` bundle** me hai (fresh; counts 2026-12-18 ko re-verified: 148 models, 74 route files, 187 pages). Purani docs (`docs/`, purani `okf/`, `.agent/rules` duplicates) delete ho chuki hain; binary blueprints `archive/` me hain.
 
 ## Loading Order (har task ke liye)
 

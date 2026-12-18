@@ -1,7 +1,7 @@
 ---
 type: BackendMap
 title: Backend Map — Models, Controllers, Services
-description: 142 Prisma models domain-wise, 90 controllers (dead duplicates marked), 43 services with exports, Prisma tenant extension, seeders, migrations, dead schema.
+description: 148 Prisma models domain-wise, 92 controllers (dead duplicates marked), 45 services with exports, Prisma tenant extension, seeders, migrations, dead schema.
 tags: [backend, prisma, models, services, controllers]
 timestamp: 2026-12-11T00:00:00Z
 ---
@@ -14,7 +14,9 @@ har environment me on rakhta hai. ⚠️ Kuch controllers apna `new PrismaClient
 (tenant scoping + auto-audit) **apply nahi hota**: permission.service, leave-carry-forward, asset,
 email-template, kanban, quotation-template, candidate, crm/* duplicates. Fresh code me hamesha shared client lo.
 
-## Prisma Models (142, 0 enums — saare status free strings)
+## Prisma Models (148, 0 enums — saare status free strings)
+
+> Group-wise lists neeche ek purane pass ki snapshot hain; canonical totals hamesha `bash scripts/doc-counts.sh` se lo.
 
 Auth (4): `User` (email unique, login link employee 1-1) · `Role` (companyId nullable = system roles, unique company+name) · `UserRole` · `RolePermission` (module × 4 levels, default none)
 Company (2): `Company` (dual country String+FК, isPlatform books flag, email/payment/storage/sso Config JSONs, letterhead/PDF margin fields, geo radius/offDays) · `Branch`
@@ -30,11 +32,11 @@ Helpdesk (3): `Ticket`, `TicketComment` (model dead, controller TicketMessage us
 Platform/SaaS (10): `Country`, `State`, `Currency`, `ExchangeRate` ⚠️ relation-less (plain ISO strings) · `TenantPlan` (global catalog, USD default) · `TenantSubscription` (company unique 1-1) · `StatutoryRule` (effective-dated, company override nullable) · `SubscriptionPlan`+`Service` (tenant products) · `SamlConfig` (1-1)
 Misc (3): `Notification` (companyId plain) · `AuditLog` · `EmailLog` (sentAt hi timestamp hai)
 
-Naye models (2026-12): `CronJobRun` (scheduler run records, Misc) · `SavedView` (projects) · `PostingAccountMapping` (accounting) · `ProjectStatus` (projects — custom workflows) · `ProjectActivity` (project activity trail) · `TaskChecklistItem` (task checklists) · `CustomFieldDefinition`/`CustomFieldValue` (custom fields) · `ClientTeamMember`/`ProjectClientMember`/`TaskClientAssignee` (portal team) · API workspace: `ApiCollection`/`ApiFolder`/`ApiRequest`/`ApiEnvironment`/`ApiCollectionAccess`/`ApiFolderAccess`/`ApiRequestHistory`/`ApiDoc`. `CoaTemplate`/`CoaTemplateEntry` (platform COA templates + posting roles) bhi schema me hain par purane bundle me list nahi the. Total ab **142** (grep-verified 2026-12-17).
+Naye models (2026-12): `CronJobRun` (scheduler run records, Misc) · `SavedView` (projects) · `PostingAccountMapping` (accounting) · `ProjectStatus` (projects — custom workflows) · `ProjectActivity` (project activity trail) · `TaskChecklistItem` (task checklists) · `CustomFieldDefinition`/`CustomFieldValue` (custom fields) · `ClientTeamMember`/`ProjectClientMember`/`TaskClientAssignee` (portal team) · API workspace: `ApiCollection`/`ApiFolder`/`ApiRequest`/`ApiEnvironment`/`ApiCollectionAccess`/`ApiFolderAccess`/`ApiRequestHistory`/`ApiDoc`. `CoaTemplate`/`CoaTemplateEntry` (platform COA templates + posting roles) bhi schema me hain par purane bundle me list nahi the. Total ab **148** (grep-verified 2026-12-18).
 
-Cross-cutting: soft-delete kahin nahi (hard delete; `isActive` sirf disable flag 35 models); 13 models bina createdAt, 32 bina updatedAt; money `Decimal` dominant par leave/ratings `Float`; `Json` config blobs 36 jagah; plain-string "FKs" ~20 jagah (DB enforce nahi karta — list module files me).
+Cross-cutting: soft-delete kahin nahi (hard delete; `isActive` sirf disable flag 37 models); 20 models bina createdAt, 43 bina updatedAt; money `Decimal` dominant par leave/ratings `Float`; `Json` fields 54 jagah; plain-string "FKs" ~20 jagah (DB enforce nahi karta — list module files me).
 
-## Controllers (90 files)
+## Controllers (92 files)
 
 Live controllers module-wise module files me listed hain (handlers 1-line). Is map me sirf structure:
 
@@ -44,7 +46,7 @@ Live controllers module-wise module files me listed hain (handlers 1-line). Is m
 - Portal: `portal.controller.ts` (dashboard/invoices/quotations/contracts/docs/milestones) + `portal.task.controller.ts` (tasks/comments/history) + `client.auth.controller.ts` (login).
 - Platform: `platform.controller.ts` (tenants/plans/rules/accounting wrappers/checkout) + `auth/sso/role/company/branch/settings/subscription(-plan)/contract(-template)/...`.
 
-## Services (43 files)
+## Services (45 files)
 
 | Service | Kaam (exports gist) |
 |---------|---------------------|

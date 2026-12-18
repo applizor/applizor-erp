@@ -1,6 +1,6 @@
 # Database Schema
 
-Purpose: Index of the 144 Prisma models by domain, tenancy shape and migrations. · Date: 2026-12-18 · Verified against: 523bae8 + working tree · Counts from commands run in this session
+Purpose: Index of the 148 Prisma models by domain, tenancy shape and migrations. · Date: 2026-12-18 · Verified against: 523bae8 + working tree · Counts from `scripts/doc-counts.sh` (re-run for the current tree)
 
 Canonical per-model detail (fields, relations, gotchas, dead models): [`okf/backend-map.md`](../../okf/backend-map.md). Source of truth: `backend/prisma/schema.prisma`.
 
@@ -8,12 +8,12 @@ Canonical per-model detail (fields, relations, gotchas, dead models): [`okf/back
 
 | Item | Command | Result |
 |------|---------|--------|
-| Models | `grep -c '^model ' backend/prisma/schema.prisma` | **144** |
+| Models | `grep -c '^model ' backend/prisma/schema.prisma` | **148** |
 | Enums | `grep -c '^enum ' backend/prisma/schema.prisma` | **0** (statuses are free strings) |
-| Models with `companyId` | script over schema model blocks | **64 / 144** |
-| Migrations | `ls -d backend/prisma/migrations/*/ \| wc -l` | **99** |
+| Models with `companyId` | script over schema model blocks | **66 / 148** |
+| Migrations | `ls -d backend/prisma/migrations/*/ \| wc -l` | **102** |
 
-## Models by Domain (index grouping; sum = 144)
+## Models by Domain (index grouping snapshot)
 
 Grouping is this file's index only; membership/detail `okf/backend-map.md` me hai.
 
@@ -38,7 +38,7 @@ Grouping is this file's index only; membership/detail `okf/backend-map.md` me ha
 
 ## Tenancy
 
-- Tenant scope = `companyId` column on 64 models (grep 2026-12-18).
+- Tenant scope = `companyId` column on 66 models (grep 2026-12-18).
 - Enforcement is the Prisma `$extends` extension in `backend/src/prisma/client.ts` (auto filter + `companyId` injection + auto `AuditLog`), fed by `AsyncLocalStorage` from `backend/src/utils/context.ts`. There is **no** Postgres RLS.
 - Some models carry `companyId` as a plain string without FK relation (e.g. ActiveTimer, Timesheet, Notification, Estimate per `okf/backend-map.md`), so the DB does not enforce referential integrity there.
 

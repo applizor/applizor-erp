@@ -242,3 +242,14 @@ Final gate (2026-12-18): backend **210 suites / 1561 tests PASS**, backend build
 Final gate (2026-12-18): backend **225 suites / 1731 tests PASS**, backend build 0 errors, frontend lint 0 errors, frontend build PASS, docs links PASS.
 
 **Next:** Batch 6 remainder (2 dense pages, ~45 modals), E-series hygiene, T13 adoption decision (push forbidden), manual smoke testing.
+
+## Code & Docs Hygiene (E2+E4+E5) (2026-12-18)
+
+| Task | Status | Evidence |
+|------|--------|----------|
+| E2 Counts single source + docs refresh | ✅ | `scripts/doc-counts.sh` = single source (models 148, migrations 102, routes 74, controllers 92, services 45, FE pages 187, FE components 128, BE test files 227, companyId 66); README/AGENTS/okf maps/docs/context refreshed; `python3 scripts/check-doc-links.py .` PASS (87 links) |
+| E4 CONTRIBUTING/LICENSE/PR template/dependabot | ✅ | `CONTRIBUTING.md`, `LICENSE` (ISC — backend/package.json license field se), `.github/PULL_REQUEST_TEMPLATE.md`, `.github/dependabot.yml` (npm backend+frontend, github-actions weekly; YAML validated) |
+| E5 Pre-commit hooks | ✅ | Root `package.json` (husky + lint-staged), `.husky/pre-commit` (executable), `scripts/check-secrets.sh` (staged scan: fake AWS key, private key, generic secret aur .env value detect hua; clean file OK). `npm install` nahi chalaya |
+
+**Not verified:** husky install aur lint-staged run (root/`frontend` me `npm install` chahiye), backend lint (backend me koi eslint/prettier config nahi hai), LICENSE copyright holder/year confirm karna.
+

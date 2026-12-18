@@ -3,8 +3,8 @@
 Multi-tenant ERP — HRMS, Payroll, Accounting, CRM/Sales, Projects, Recruitment, LMS, Documents,
 Helpdesk, client Portal aur Platform SaaS ek hi codebase me.
 
-- **Backend**: Express 4 + TypeScript + Prisma 5.22 + PostgreSQL — port 5000 (68 route files, 123 models)
-- **Frontend**: Next.js 14 App Router + React 18 — port 3000 (167 pages)
+- **Backend**: Express 4 + TypeScript + Prisma 5.22 + PostgreSQL — port 5000 (74 route files, 148 models)
+- **Frontend**: Next.js 14 App Router + React 18 — port 3000 (187 pages)
 - **PDF**: Gotenberg (Chromium + LibreOffice) · **Queue**: BullMQ/Redis (optional, inline fallback) · **Storage**: S3
 
 ## Quick Start

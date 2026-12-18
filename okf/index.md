@@ -1,7 +1,7 @@
 ---
 type: Index
 title: Applizor ERP — Knowledge Bundle (Fresh, Code-Verified)
-description: Single source of truth — 142 DB models, 73 route files, 90 controllers, 43 services, 170 frontend pages, 111 components (grep-verified 2026-12-17). Har module ki file isI bundle me hai.
+description: Single source of truth — 148 DB models, 74 route files, 92 controllers, 45 services, 187 frontend pages, 128 components, 27 API modules (grep-verified 2026-12-18; canonical counts `scripts/doc-counts.sh`). Har module ki file isI bundle me hai.
 tags: [erp, hrms, payroll, accounting, crm, lms, projects, recruitment, saas]
 timestamp: 2026-12-11T00:00:00Z
 ---
@@ -18,8 +18,8 @@ LMS, Documents, Helpdesk, client Portal aur Platform SaaS — ek hi codebase, co
 
 | Layer | Stack | Details |
 |-------|-------|---------|
-| Backend | Express 4 + TypeScript + Prisma 5.22 + PostgreSQL | Port 5000 — 73 route files, 90 controllers, 43 services |
-| Frontend | Next.js 14.0.4 App Router + React 18 + axios | Port 3000 — 170 pages, 111 components, 22 API modules |
+| Backend | Express 4 + TypeScript + Prisma 5.22 + PostgreSQL | Port 5000 — 74 route files, 92 controllers, 45 services |
+| Frontend | Next.js 14.0.4 App Router + React 18 + axios | Port 3000 — 187 pages, 128 components, 27 API modules |
 | PDF | Gotenberg (Chromium HTML→PDF + LibreOffice DOCX) + pdf-lib overlay | `pdf.service.ts` live path; letterhead Company-level |
 | Auth | JWT Bearer (7d, localStorage) + RBAC | 49 permission modules, Google/Microsoft SSO + SAML; portal client alag identity |
 | Queue | BullMQ (Redis, optional) | `email_dispatch` queue; bina Redis inline fallback + 30s sweep |
@@ -37,7 +37,7 @@ okf/
 ├── index.md                    ← You are here (master module map)
 ├── setup-architecture.md       ← Stack, env, run/deploy, preflight gate
 ├── routing-map.md              ← Frontend routes + backend API mounts poori list
-├── backend-map.md              ← 142 models, controllers/services map
+├── backend-map.md              ← 148 models, controllers/services map
 ├── frontend-map.md             ← Pages, components, API clients, contexts/hooks
 ├── test-cases.md               ← Har module ke test cases + pass criteria (Task 9)
 └── modules/
@@ -83,14 +83,14 @@ Root par aur files: `AGENTS.md` (agent loader + task routing) · `HANDOFF.md` (c
 | portal-public | Client portal fields (Client model par) | portal, portal.upload (2) | portal/* (11), public/* (2) |
 | platform-services | Notification, EmailLog/Template, AuditLog, Country/State/Currency/ExchangeRate (shared) | email, notification, integration, search, audit, upload, bulk-import (7) | emails, notifications, search, settings/audit-logs |
 
-Totals (2026-12-17 grep-verified): route files **73** · controllers **90** · services **43** · Prisma models **142** (0 enums) · frontend pages **170** · components **111**. 2026-12 ke naye models: `CronJobRun, SavedView, PostingAccountMapping, ClientTeamMember, ProjectClientMember, TaskClientAssignee, ProjectStatus, ProjectActivity, TaskChecklistItem, CustomFieldDefinition, CustomFieldValue` + API workspace group (`ApiCollection, ApiFolder, ApiRequest, ApiEnvironment, ApiCollectionAccess, ApiFolderAccess, ApiRequestHistory, ApiDoc`); `CoaTemplate`/`CoaTemplateEntry` bhi schema me hain (purane bundle me list nahi the).
+Totals (2026-12-18 grep-verified, canonical: `scripts/doc-counts.sh`): route files **74** · controllers **92** · services **45** · Prisma models **148** (0 enums) · frontend pages **187** · components **128**. 2026-12 ke naye models: `CronJobRun, SavedView, PostingAccountMapping, ClientTeamMember, ProjectClientMember, TaskClientAssignee, ProjectStatus, ProjectActivity, TaskChecklistItem, CustomFieldDefinition, CustomFieldValue` + API workspace group (`ApiCollection, ApiFolder, ApiRequest, ApiEnvironment, ApiCollectionAccess, ApiFolderAccess, ApiRequestHistory, ApiDoc`); `CoaTemplate`/`CoaTemplateEntry` bhi schema me hain (purane bundle me list nahi the).
 
 ## Quick Reference
 
 | Area | Key fact (verified) |
 |------|---------------------|
 | DB | PostgreSQL via Prisma; **0 enums** — status sab free strings; soft-delete nahi (`isActive` disable flag 35 models par) |
-| Tenancy | 63/142 models par `companyId` (grep 2026-12-17); enforcement Prisma extension se (DB RLS nahi); kuch models plain companyId bina FK (ActiveTimer, Timesheet, Notification, Estimate) |
+| Tenancy | 66/148 models par `companyId` (grep 2026-12-18); enforcement Prisma extension se (DB RLS nahi); kuch models plain companyId bina FK (ActiveTimer, Timesheet, Notification, Estimate) |
 | Auth | Staff JWT (`User`) aur portal JWT (`Client`/team member) same secret; ab optional `type` claim (staff/client/client_member) + `pwd` fingerprint, purane claim-less tokens valid — middleware alag hai; refresh token/cookies nahi |
 | RBAC | 49 modules (`SYSTEM_MODULES` role.controller.ts), levels none/all/added/owned/added_owned; bypass lists inconsistent hain — dekho auth-rbac Gotchas |
 | Payroll | Amounts `StatutoryRule` DB rows se (PT state-keyed slabs included); TDS slabs **code me hardcoded** (payroll Gotchas dekho) |

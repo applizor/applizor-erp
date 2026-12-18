@@ -1,0 +1,20 @@
+{
+  "name": "applizor-erp",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Repo tooling only (husky + lint-staged). App dependencies live in backend/ and frontend/.",
+  "scripts": {
+    "prepare": "husky",
+    "docs:counts": "bash scripts/doc-counts.sh",
+    "secrets:check": "bash scripts/check-secrets.sh"
+  },
+  "devDependencies": {
+    "husky": "^9.1.7",
+    "lint-staged": "^15.5.2"
+  },
+  "lint-staged": {
+    "frontend/**/*.{js,jsx,ts,tsx}": [
+      "frontend/node_modules/.bin/eslint --fix"
+    ]
+  }
+}

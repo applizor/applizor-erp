@@ -1,7 +1,7 @@
 ---
 type: Routing
 title: Routing Map — Frontend Pages + Backend API Mounts
-description: Har URL ka sahi thikana. Backend 73 route files ke mounts (server.ts order), public/unauthenticated endpoints flagged, frontend 170 page routes grouped.
+description: Har URL ka sahi thikana. Backend 74 route files ke mounts (server.ts order), public/unauthenticated endpoints flagged, frontend 187 page routes grouped.
 tags: [routing, api, frontend, routes]
 timestamp: 2026-12-11T00:00:00Z
 ---
@@ -88,7 +88,7 @@ Top-level non-API: `GET /health` (hamesha 200), `GET /api` (version banner), `GE
 
 ⚠️ Dead mount: `invoice-public.routes.ts` file hai par **kabhi mount/import nahi hoti** — asal public invoice routes `invoice.routes.ts` ke andar hain.
 
-## Frontend Routes (170 pages, `page.tsx` verified 2026-12-17)
+## Frontend Routes (187 pages, `page.tsx` verified 2026-12-18)
 
 Standalone/auth/public (7): `/`, `/login`, `/register`, `/forgot-password`, `/reset-password`, `/sso-callback`, `/careers/[companyId]`
 
@@ -116,7 +116,7 @@ Standalone/auth/public (7): `/`, `/login`, `/register`, `/forgot-password`, `/re
 | attendance | 2 | settings/config, settings/holidays |
 | public | 2 | invoices/[token], quotations/[token] |
 
-Sum: 7+10+26+18+14+14+11+8+8+6+6+6+7+7+4+4+3+2+2+2+2 = **167** ✓
+Sum (snapshot): 7+10+26+18+14+14+11+8+8+6+6+6+7+7+4+4+3+2+2+2+2 = **167**. Grouping purane pass ki hai; canonical total `bash scripts/doc-counts.sh` → `frontend pages` se lo.
 Modules detail har page ke liye module files me.
 
 ## Route-level Gotchas (quick list)

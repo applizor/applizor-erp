@@ -1,0 +1,6 @@
+#!/usr/bin/env sh
+# Husky pre-commit: lint staged files, phir secret scan.
+set -e
+
+npx --no-install lint-staged
+bash scripts/check-secrets.sh

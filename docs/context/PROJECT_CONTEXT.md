@@ -27,37 +27,37 @@ Canonical descriptions: [`README.md`](../../README.md) · [`okf/index.md`](../..
 
 | Item | Command | Result |
 |------|---------|--------|
-| Prisma models | `grep -c '^model ' backend/prisma/schema.prisma` | **144** |
+| Prisma models | `grep -c '^model ' backend/prisma/schema.prisma` | **148** |
 | Prisma enums | `grep -c '^enum ' backend/prisma/schema.prisma` | 0 |
-| Migrations | `ls -d backend/prisma/migrations/*/ \| wc -l` | **99** |
-| Backend route files | `ls backend/src/routes/*.ts \| wc -l` | **73** |
-| Backend controllers | `ls backend/src/controllers/*.ts \| wc -l` | **91** |
-| Backend services | `ls backend/src/services/*.ts \| wc -l` | **44** |
-| Frontend pages | `find frontend/app -name 'page.tsx' \| wc -l` | **175** |
-| Frontend components | `find frontend/components -name '*.tsx' \| wc -l` | **116** |
-| Backend test files | `find backend -name '*.test.ts' -not -path '*/node_modules/*' \| wc -l` | **209** |
+| Migrations | `ls -d backend/prisma/migrations/*/ \| wc -l` | **102** |
+| Backend route files | `ls backend/src/routes/*.ts \| wc -l` | **74** |
+| Backend controllers | `ls backend/src/controllers/*.ts \| wc -l` | **92** |
+| Backend services | `ls backend/src/services/*.ts \| wc -l` | **45** |
+| Frontend pages | `find frontend/app -name 'page.tsx' \| wc -l` | **187** |
+| Frontend components | `find frontend/components -name '*.tsx' \| wc -l` | **128** |
+| Backend test files | `find backend -name '*.test.ts' -not -path '*/node_modules/*' \| wc -l` | **227** |
 | Frontend test files | `find frontend -name '*.test.*' -not -path '*/node_modules/*' \| wc -l` | **0** |
 
-Older numbers in `README.md` / `AGENTS.md` / `okf/index.md` are snapshots from their own dates; the table above is what this session measured.
+Older numbers in `README.md` / `AGENTS.md` / `okf/index.md` were snapshots from their own dates; all were refreshed 2026-12-18. Canonical source for future refreshes: `scripts/doc-counts.sh`.
 
 ## Folder Map
 
 ```
 applizor-erp/
 ├── backend/                  Express API (port 5000)
-│   ├── prisma/               schema.prisma (144 models) · migrations/ (99) · seeds
+│   ├── prisma/               schema.prisma (148 models) · migrations/ (102) · seeds
 │   ├── scripts/              backup.sh + maintenance/debug scripts
 │   └── src/                  server.ts · socket.ts
-│       ├── routes/           73 route files (mount order: okf/routing-map.md)
-│       ├── controllers/      91 controllers
-│       ├── services/         44 services (business rules/engines)
+│       ├── routes/           74 route files (mount order: okf/routing-map.md)
+│       ├── controllers/      92 controllers
+│       ├── services/         45 services (business rules/engines)
 │       ├── middleware/       auth.ts · client.auth.ts · rateLimiter · enforcePlanLimit …
 │       ├── utils/            context.ts · jwt.ts · portal-access.ts · fiscal-year.ts …
 │       ├── prisma/           client.ts (tenant-scoping $extends)
 │       └── config/           env.ts
 ├── frontend/                 Next.js 14 App Router (port 3000)
-│   ├── app/                  175 page.tsx routes + globals.css
-│   ├── components/           116 .tsx components
+│   ├── app/                  187 page.tsx routes + globals.css
+│   ├── components/           128 .tsx components
 │   ├── lib/                  api.ts · api/ modules · format.ts · query-client.ts …
 │   ├── context/              auth/theme providers
 │   ├── hooks/
