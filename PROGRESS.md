@@ -228,3 +228,17 @@ Final gate: backend **207 suites / 1479 tests PASS**, backend build 0 errors, fr
 Final gate (2026-12-18): backend **210 suites / 1561 tests PASS**, backend build 0 errors, frontend lint 0 errors, frontend build PASS, docs links PASS.
 
 **Next:** remaining task-list batches (5 settings reachability, 6 mobile+a11y, 7 accounting screens, 9 observability, 10 SaaS correctness); T13 history adoption ka user decision pending (push forbidden).
+
+## Improvement Batches Round 2 (2026-12-18) — sharing ACL, accounting screens, settings, observability, nav, a11y
+
+| Batch | Status | Evidence |
+|-------|--------|----------|
+| API Workspace advanced sharing (spec `docs/superpowers/specs/2026-12-18-api-workspace-sharing-and-member-permissions.md`) | ✅ | `ApiDocAccess` + migration, doc resolver, doc grant APIs (staff+portal), portal member write surface edit/manage, access matrices staff & portal settings, doc share UI. api-workspace 8 suites / 224 tests |
+| Accounting completion (contract `docs/superpowers/specs/2026-12-18-accounting-screens-contract.md`) | ✅ | CreditNote (posting + apply), BankStatement import/match/unmatch, GSTR-1 JSON/CSV, expense approval audit + 10 FE routes. accounting 5 suites / 51 tests, migrations 102 |
+| Settings reachability (D3) | ✅ | timezone/locale persist, clearable geo-fence/ledger lock, security page + change-password, seat-limit invite, plan-aware sidebar, users/attendance endpoint fixes, forgot-password links |
+| Observability (A8+A9+A10) | ✅ | request-id logger, /metrics, trust proxy, Redis limiter store fallback, prod healthchecks + log rotation. 41 tests |
+| Mobile & a11y (C2/C3) | ◐ | 8 dense pages card layouts, mobile search, Select combobox, toast live regions, 9 modals migrated (≈45 remain), contrast fixes |
+
+Final gate (2026-12-18): backend **225 suites / 1731 tests PASS**, backend build 0 errors, frontend lint 0 errors, frontend build PASS, docs links PASS.
+
+**Next:** Batch 6 remainder (2 dense pages, ~45 modals), E-series hygiene, T13 adoption decision (push forbidden), manual smoke testing.

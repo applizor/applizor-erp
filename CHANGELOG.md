@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-18 (Round 2) — API sharing ACL, accounting screens, settings/security, observability, plan-aware nav, mobile+a11y
+
+- **API Workspace sharing:** `ApiDocAccess` model + doc-level resolver (explicit grant > defaults), doc grant APIs for staff and portal, portal member write surface (folders/requests/docs/environments) gated by `edit`/`manage`, access matrices in staff and portal project settings, doc share controls.
+- **Accounting completion:** credit notes (posting + apply-to-invoice), bank statement import/match/unmatch, GSTR-1 JSON/CSV export, expense approval audit trail, plus frontend screens for all four (contract: `docs/superpowers/specs/2026-12-18-accounting-screens-contract.md`).
+- **Settings reachability:** timezone/locale editable and persisted, clearable geo-fence and ledger lock, security page with change-password, invite seat limits enforced fail-closed, plan-aware sidebar with upgrade CTAs, corrected users/attendance endpoints and forgot-password links.
+- **Observability:** structured request-id logger, Prometheus `/metrics`, trust-proxy hop resolution, Redis rate-limit store with in-memory fallback, prod healthchecks + log rotation.
+- **Mobile & a11y:** card layouts on 8 dense tables, mobile search, ARIA combobox Select, toast live regions, 9 modals migrated to Dialog, computed contrast fixes.
+
+Verified: backend 225 suites / 1731 tests PASS, backend build 0 errors, frontend lint 0 errors, frontend build PASS, docs links PASS.
+
 ## 2026-12-18 (Improvement batches) — onboarding, API workspace ACL, integration tests
 
 - **Onboarding (D2):** company-scoped `GET /api/onboarding/checklist` (6 setup steps), per-user `POST /dismiss|reset` (`User.onboardingDismissedAt`), dashboard Getting Started card, skippable 3-step setup wizard, shared `EmptyState` on 8 key pages, Setup Guide link in settings.
