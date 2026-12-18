@@ -37,6 +37,39 @@ jobs:
         working-directory: backend
         run: npx jest --ci
 
+  integration:
+    name: Backend integration tests (real Postgres)
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD || 'ci-ephemeral-postgres' }}
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: applizor
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD || 'ci-ephemeral-postgres' }}
+          POSTGRES_DB: applizor_erp
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U applizor"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install dependencies
+        working-directory: backend
+        run: npm ci
+      - name: Integration tests (setup test DB + jest)
+        working-directory: backend
+        run: npm run test:integration
+
   frontend-quality:
     name: Frontend quality (lint + build)
     runs-on: ubuntu-latest
