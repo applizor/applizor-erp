@@ -3,6 +3,7 @@ import {
     API_ACCESS_LEVELS,
     assertProjectApiActor,
     canManageGrants,
+    defaultStaffApiAccessLevel,
     getApiAccessLevel,
     hasLevel,
     levelRank,
@@ -19,6 +20,7 @@ jest.mock('@/prisma/client', () => ({
     project: { findFirst: jest.fn() },
     employee: { findFirst: jest.fn() },
     projectMember: { findFirst: jest.fn() },
+    userRole: { findMany: jest.fn() },
     apiCollection: { findFirst: jest.fn() },
     apiFolder: { findFirst: jest.fn() },
     apiCollectionAccess: { findFirst: jest.fn() },
@@ -81,6 +83,69 @@ const projectMembers = [
     { projectId: PROJECT, employeeId: 'emp-member', role: 'member' },
 ];
 
+// Role-based staff defaults. Role.companyId === null = global/system role
+// (seed convention: system roles have no company).
+type RoleFixture = {
+    id: string;
+    name: string;
+    companyId: string | null;
+    isSystem: boolean;
+    permissions: Array<{ module: string; updateLevel?: string; deleteLevel?: string; readLevel?: string }>;
+};
+
+const ADMIN_ROLE: RoleFixture = { id: 'role-admin', name: 'Admin', companyId: null, isSystem: true, permissions: [] };
+const TENANT_ADMIN_ROLE: RoleFixture = {
+    id: 'role-tenant-admin',
+    name: 'Admin',
+    companyId: COMPANY,
+    isSystem: false,
+    permissions: [],
+};
+const OTHER_COMPANY_ADMIN_ROLE: RoleFixture = {
+    id: 'role-other-admin',
+    name: 'Admin',
+    companyId: OTHER_COMPANY,
+    isSystem: false,
+    permissions: [],
+};
+const SUPER_ADMIN_ROLE: RoleFixture = {
+    id: 'role-super-admin',
+    name: 'Super Admin',
+    companyId: null,
+    isSystem: true,
+    permissions: [],
+};
+const PROJECT_UPDATER_ROLE: RoleFixture = {
+    id: 'role-project-updater',
+    name: 'Project Lead',
+    companyId: COMPANY,
+    isSystem: false,
+    permissions: [{ module: 'Project', updateLevel: 'all' }],
+};
+const PROJECT_DELETER_ROLE: RoleFixture = {
+    id: 'role-project-deleter',
+    name: 'Project Admin',
+    companyId: COMPANY,
+    isSystem: false,
+    permissions: [{ module: 'Project', deleteLevel: 'all' }],
+};
+const PROJECT_READER_ROLE: RoleFixture = {
+    id: 'role-project-reader',
+    name: 'Project Viewer',
+    companyId: COMPANY,
+    isSystem: false,
+    permissions: [{ module: 'Project', readLevel: 'all' }],
+};
+const PLAIN_ROLE: RoleFixture = {
+    id: 'role-plain',
+    name: 'Employee',
+    companyId: COMPANY,
+    isSystem: false,
+    permissions: [{ module: 'Timesheet', readLevel: 'owned' }],
+};
+
+let userRoles: Array<{ userId: string; role: RoleFixture }> = [];
+
 const collections = [
     { id: 'col-1', projectId: PROJECT, name: 'Main collection' },
     { id: 'col-2', projectId: PROJECT, name: 'Second collection' },
@@ -137,6 +202,13 @@ const firstMatching = <T extends Record<string, any>>(rows: T[], where: Record<s
 const staffManager: ApiActor = { kind: 'staff', userId: 'u-manager', companyId: COMPANY };
 const staffMember: ApiActor = { kind: 'staff', userId: 'u-member', companyId: COMPANY };
 const staffOutsider: ApiActor = { kind: 'staff', userId: 'u-outsider', companyId: COMPANY };
+const staffAdmin: ApiActor = { kind: 'staff', userId: 'u-admin', companyId: COMPANY };
+const staffTenantAdmin: ApiActor = { kind: 'staff', userId: 'u-tenant-admin', companyId: COMPANY };
+const staffForeignAdmin: ApiActor = { kind: 'staff', userId: 'u-foreign-admin', companyId: COMPANY };
+const staffSuperAdmin: ApiActor = { kind: 'staff', userId: 'u-super-admin', companyId: COMPANY };
+const staffProjectUpdater: ApiActor = { kind: 'staff', userId: 'u-project-updater', companyId: COMPANY };
+const staffProjectDeleter: ApiActor = { kind: 'staff', userId: 'u-project-deleter', companyId: COMPANY };
+const staffProjectReader: ApiActor = { kind: 'staff', userId: 'u-project-reader', companyId: COMPANY };
 const otherCompanyStaff: ApiActor = { kind: 'staff', userId: 'u-manager', companyId: OTHER_COMPANY };
 const mainClient: ApiActor = { kind: 'client', clientId: 'client-1', companyId: COMPANY };
 const clientMember: ApiActor = { kind: 'client_member', clientId: 'client-1', memberId: 'tm-1', companyId: COMPANY };
@@ -151,6 +223,35 @@ describe('API workspace access resolver', () => {
     beforeEach(() => {
         collectionGrants = [];
         folderGrants = [];
+
+        userRoles = [
+            { userId: 'u-admin', role: ADMIN_ROLE },
+            { userId: 'u-tenant-admin', role: TENANT_ADMIN_ROLE },
+            { userId: 'u-foreign-admin', role: OTHER_COMPANY_ADMIN_ROLE },
+            { userId: 'u-super-admin', role: SUPER_ADMIN_ROLE },
+            { userId: 'u-project-updater', role: PROJECT_UPDATER_ROLE },
+            { userId: 'u-project-deleter', role: PROJECT_DELETER_ROLE },
+            { userId: 'u-project-reader', role: PROJECT_READER_ROLE },
+            { userId: 'u-manager', role: PLAIN_ROLE },
+            { userId: 'u-member', role: PLAIN_ROLE },
+            { userId: 'u-outsider', role: PLAIN_ROLE },
+        ];
+
+        (prisma.userRole.findMany as jest.Mock).mockImplementation(async (args: any) => {
+            const where = args?.where ?? {};
+            const roleWhere = where.role ?? {};
+            return userRoles
+                .filter((ur) => where.userId === undefined || ur.userId === where.userId)
+                .filter((ur) => {
+                    if (!roleWhere.OR) return true;
+                    return roleWhere.OR.some((cond: any) =>
+                        Object.entries(cond).every(
+                            ([key, value]) => value === undefined || (ur.role as any)[key] === value,
+                        ),
+                    );
+                })
+                .map((ur) => ({ role: ur.role }));
+        });
 
         (prisma.project.findFirst as jest.Mock).mockImplementation(async (args: any) => {
             const found = projects.find((p) => matchesProjectWhere(p, args?.where ?? {}));
@@ -276,6 +377,72 @@ describe('API workspace access resolver', () => {
 
         it('unknown collection returns null', async () => {
             await expect(getApiAccessLevel(staffManager, { collectionId: 'col-missing' })).resolves.toBeNull();
+        });
+    });
+
+    describe('staff role-based defaults', () => {
+        it('a global system Admin role without an Employee row has manage', async () => {
+            await expect(getApiAccessLevel(staffAdmin, { collectionId: 'col-1' })).resolves.toBe('manage');
+        });
+
+        it('a tenant Admin role has manage', async () => {
+            await expect(getApiAccessLevel(staffTenantAdmin, { collectionId: 'col-1' })).resolves.toBe('manage');
+        });
+
+        it('an Admin role of another company does not grant', async () => {
+            await expect(getApiAccessLevel(staffForeignAdmin, { collectionId: 'col-1' })).resolves.toBeNull();
+        });
+
+        it('a platform role has manage', async () => {
+            await expect(getApiAccessLevel(staffSuperAdmin, { collectionId: 'col-1' })).resolves.toBe('manage');
+        });
+
+        it('a role with Project update permission has manage', async () => {
+            await expect(getApiAccessLevel(staffProjectUpdater, { collectionId: 'col-1' })).resolves.toBe('manage');
+        });
+
+        it('a role with Project delete permission has manage', async () => {
+            await expect(getApiAccessLevel(staffProjectDeleter, { collectionId: 'col-1' })).resolves.toBe('manage');
+        });
+
+        it('a role with only Project read permission does not grant manage', async () => {
+            await expect(getApiAccessLevel(staffProjectReader, { collectionId: 'col-1' })).resolves.toBeNull();
+        });
+
+        it('a regular employee who is not a project member still has no access', async () => {
+            await expect(getApiAccessLevel(staffOutsider, { collectionId: 'col-1' })).resolves.toBeNull();
+        });
+
+        it("an Admin role does not grant on another company's project", async () => {
+            await expect(getApiAccessLevel(staffAdmin, { collectionId: 'col-foreign' })).resolves.toBeNull();
+        });
+
+        it('project member stays execute and manager stays manage with a plain role', async () => {
+            await expect(getApiAccessLevel(staffMember, { collectionId: 'col-1' })).resolves.toBe('execute');
+            await expect(getApiAccessLevel(staffManager, { collectionId: 'col-1' })).resolves.toBe('manage');
+        });
+    });
+
+    describe('defaultStaffApiAccessLevel (shared with ad-hoc execution)', () => {
+        it('an Admin without an Employee row resolves manage', async () => {
+            await expect(defaultStaffApiAccessLevel({ userId: 'u-admin', companyId: COMPANY }, PROJECT)).resolves.toBe(
+                'manage',
+            );
+        });
+
+        it('a regular employee who is not a project member resolves null', async () => {
+            await expect(
+                defaultStaffApiAccessLevel({ userId: 'u-outsider', companyId: COMPANY }, PROJECT),
+            ).resolves.toBeNull();
+        });
+
+        it('project member resolves execute and manager resolves manage', async () => {
+            await expect(defaultStaffApiAccessLevel({ userId: 'u-member', companyId: COMPANY }, PROJECT)).resolves.toBe(
+                'execute',
+            );
+            await expect(
+                defaultStaffApiAccessLevel({ userId: 'u-manager', companyId: COMPANY }, PROJECT),
+            ).resolves.toBe('manage');
         });
     });
 

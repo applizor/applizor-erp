@@ -37,6 +37,7 @@ import {
     ApiAccessError,
     ApiActor,
     assertProjectApiActor,
+    defaultStaffApiAccessLevel,
     getApiAccessLevel,
     hasLevel,
     requireApiAccess,
@@ -176,8 +177,10 @@ function parseExecutionInput(body: unknown): ExecutionInput {
 
 /**
  * Ad-hoc execution: project gate already passed. Allow jab ya to kisi bhi
- * collection par execute level ho (ACL/defaults), ya actor staff project
- * member ho (project me koi collection na ho tab bhi apni URL chala sake).
+ * collection par execute level ho (ACL/defaults), ya staff default level
+ * execute se kam na ho (Admin/platform role/Project permission Employee row
+ * ke bina bhi; manager/member project membership se). Staff default
+ * api-access.service me hi resolve hota hai - rule yahan duplicate nahi.
  */
 async function assertAdHocExecuteAccess(actor: ApiActor, projectId: string): Promise<void> {
     const collections = await prisma.apiCollection.findMany({
@@ -190,17 +193,8 @@ async function assertAdHocExecuteAccess(actor: ApiActor, projectId: string): Pro
     }
 
     if (actor.kind === 'staff') {
-        const employee = await prisma.employee.findFirst({
-            where: { userId: actor.userId, companyId: actor.companyId },
-            select: { id: true },
-        });
-        if (employee) {
-            const membership = await prisma.projectMember.findFirst({
-                where: { projectId, employeeId: employee.id },
-                select: { id: true },
-            });
-            if (membership) return;
-        }
+        const level = await defaultStaffApiAccessLevel(actor, projectId);
+        if (hasLevel(level, 'execute')) return;
     }
 
     throw new ApiAccessError(403, 'API access denied');

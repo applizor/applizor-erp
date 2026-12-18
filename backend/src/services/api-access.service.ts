@@ -8,8 +8,10 @@
  *    tak pahunch sakta hai (staff = same company; portal = getProjectAccess).
  * 2. ACL: sabse specific explicit grant jeetta hai.
  *    nearest folder grant (folder ka parent chain upar tak) > collection grant > defaults.
- * 3. Defaults: staff project manager/admin = manage, staff project member =
- *    execute, main client = manage, client team member = kuch nahi.
+ * 3. Defaults: staff Admin/platform role/Project update-delete permission =
+ *    manage (Employee row ke bina bhi), staff project manager/admin = manage,
+ *    staff project member = execute, main client = manage, client team member
+ *    = kuch nahi.
  *
  * Folder chain walk cycle-safe hai: visited set + max depth cap, aur ek folder
  * kabhi apni collection se bahar wale parent ko follow nahi karta.
@@ -24,6 +26,7 @@
 import type { Project } from '@prisma/client';
 import prisma from '../prisma/client';
 import { getProjectAccess, type PortalActor } from '../utils/portal-access';
+import { isPlatformRole } from '../utils/role-validation';
 
 export type ApiActor =
     | { kind: 'staff'; userId: string; companyId: string }
@@ -144,10 +147,70 @@ export async function assertProjectApiActor(actor: ApiActor, projectId: string):
     return project;
 }
 
+/**
+ * Role-level full project control: wahi decision jo route-level RBAC karta hai
+ * (`checkPermission('Project', 'update')` in middleware/auth.ts):
+ * - role named 'Admin' (existing tenant/global convention),
+ * - platform role (Super Admin / Platform Admin) bypass,
+ * - Project module par update ya delete level (non-'none').
+ *
+ * Query actor.companyId tak scoped hai: sirf apni company ke roles aur
+ * global/system roles (companyId null) count hote hain - dusri company ka
+ * 'Admin' kabhi bypass nahi kar sakta.
+ */
+async function roleGrantsFullProjectControl(actor: { userId: string; companyId: string }): Promise<boolean> {
+    // Role lookup additive permission source hai (route-level RBAC pehle hi
+    // enforce karta hai): model available na ho (partial client / purana test
+    // double) to koi role grant nahi maana jata aur purane Employee/ProjectMember
+    // defaults hi chalte hain - request isi wajah se fail nahi hoti.
+    const assignments =
+        (await prisma.userRole?.findMany({
+            where: {
+                userId: actor.userId,
+                role: { OR: [{ companyId: actor.companyId }, { companyId: null }] },
+            },
+            select: {
+                role: {
+                    select: {
+                        name: true,
+                        companyId: true,
+                        isSystem: true,
+                        permissions: { select: { module: true, updateLevel: true, deleteLevel: true } },
+                    },
+                },
+            },
+        })) ?? [];
+
+    return assignments.some(({ role }) => {
+        if (!role) return false;
+        if (role.name === 'Admin' || isPlatformRole(role)) return true;
+        return (role.permissions ?? []).some(
+            (p) => p.module === 'Project' && [p.updateLevel, p.deleteLevel].some((level) => !!level && level !== 'none'),
+        );
+    });
+}
+
 /** Project membership/portal defaults jab koi explicit ACL grant na ho. */
 async function defaultApiAccessLevel(actor: ApiActor, projectId: string): Promise<ApiAccessLevel | null> {
     if (actor.kind === 'client') return 'manage';
     if (actor.kind === 'client_member') return null;
+    return defaultStaffApiAccessLevel(actor, projectId);
+}
+
+/**
+ * Staff default level (project-scoped, explicit ACL grant ke bina):
+ * role-based full project control pehle, phir Employee + ProjectMember
+ * (manager/admin = manage, baaki member = execute). Ad-hoc execution bhi isi
+ * ko reuse karta hai taaki Admin-without-Employee rule ek hi jagah rahe.
+ */
+export async function defaultStaffApiAccessLevel(
+    actor: { userId: string; companyId: string },
+    projectId: string,
+): Promise<ApiAccessLevel | null> {
+    // Route-level RBAC pehle hi project action allow kar chuka hota hai; ACL ko
+    // wahi decision deny nahi karna chahiye. Admin/platform role ya Project
+    // update/delete permission = full control, Employee row ke bina bhi.
+    if (await roleGrantsFullProjectControl(actor)) return 'manage';
 
     const employee = await prisma.employee.findFirst({
         where: { userId: actor.userId, companyId: actor.companyId },

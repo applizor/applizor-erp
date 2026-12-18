@@ -20,6 +20,7 @@ jest.mock('@/prisma/client', () => ({
     auditLog: { create: jest.fn() },
     employee: { findFirst: jest.fn() },
     projectMember: { findFirst: jest.fn() },
+    userRole: { findMany: jest.fn() },
 }));
 
 jest.mock('axios');
@@ -570,6 +571,66 @@ describe('execution audit', () => {
         expect(prisma.auditLog.create).toHaveBeenCalledWith({
             data: expect.objectContaining({ companyId: COMPANY, userId: null, module: 'API_WORKSPACE', action: 'EXECUTE' }),
         });
+    });
+});
+
+// Ad-hoc execute on a project with no collections: ACL loop kuch nahi deta,
+// to staff default level (Admin/platform role/Project permission, phir
+// Employee+ProjectMember) decide karta hai.
+describe('POST /api/api-workspace/execute ad-hoc access (no collections)', () => {
+    const adHocBody = () => ({ projectId: PROJECT, method: 'GET', url: 'https://api.example.com/health' });
+
+    it('allows an Admin without an Employee row', async () => {
+        (prisma.apiCollection.findMany as jest.Mock).mockResolvedValue([]);
+        (prisma.employee.findFirst as jest.Mock).mockResolvedValue(null);
+        (prisma.userRole.findMany as jest.Mock).mockResolvedValue([
+            { role: { name: 'Admin', companyId: null, isSystem: true, permissions: [] } },
+        ]);
+
+        const res = await call(executeRequest, staffReq({ body: adHocBody() }));
+
+        expect(res.statusCode).toBe(200);
+        expect(axios.request).toHaveBeenCalled();
+    });
+
+    it('still 403s an employee who is not a project member', async () => {
+        (prisma.apiCollection.findMany as jest.Mock).mockResolvedValue([]);
+        (prisma.employee.findFirst as jest.Mock).mockResolvedValue({ id: 'emp-1' });
+        (prisma.projectMember.findFirst as jest.Mock).mockResolvedValue(null);
+        (prisma.userRole.findMany as jest.Mock).mockResolvedValue([
+            { role: { name: 'Employee', companyId: COMPANY, isSystem: false, permissions: [] } },
+        ]);
+
+        const res = await call(executeRequest, staffReq({ body: adHocBody() }));
+
+        expect(res.statusCode).toBe(403);
+        expect(res.body).toEqual({ error: 'API access denied' });
+        expect(axios.request).not.toHaveBeenCalled();
+    });
+
+    it('allows a project member', async () => {
+        (prisma.apiCollection.findMany as jest.Mock).mockResolvedValue([]);
+        (prisma.employee.findFirst as jest.Mock).mockResolvedValue({ id: 'emp-1' });
+        (prisma.projectMember.findFirst as jest.Mock).mockResolvedValue({ id: 'pm-1' });
+
+        const res = await call(executeRequest, staffReq({ body: adHocBody() }));
+
+        expect(res.statusCode).toBe(200);
+    });
+
+    it('keeps client portal member behaviour unchanged (403 without a collection grant)', async () => {
+        (apiAccess.resolveApiActor as jest.Mock).mockReturnValue({
+            kind: 'client_member',
+            clientId: 'client-1',
+            memberId: 'tm-1',
+            companyId: COMPANY,
+        });
+        (prisma.apiCollection.findMany as jest.Mock).mockResolvedValue([]);
+
+        const res = await call(executeRequest, staffReq({ body: adHocBody() }));
+
+        expect(res.statusCode).toBe(403);
+        expect(axios.request).not.toHaveBeenCalled();
     });
 });
 
