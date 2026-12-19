@@ -6,6 +6,7 @@ import { FileText, Plus, Trash2, RefreshCw, Pencil, Download } from 'lucide-reac
 import { useToast } from '@/hooks/useToast';
 import { format } from 'date-fns';
 import { useCurrency } from '@/context/CurrencyContext';
+import { Dialog } from '@/components/ui/Dialog';
 
 interface JournalLineForm {
     accountId: string;
@@ -407,22 +408,13 @@ export default function JournalEntryPage() {
                 })}
             </ul>
 
-            {isModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/50 backdrop-blur-sm">
-                    <div className="bg-white rounded-lg shadow-xl w-full max-w-4xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 max-h-[90vh] flex flex-col">
-                        <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
-                            <h3 className="text-sm font-black uppercase text-gray-900">
-                                {editingId ? 'Edit Journal Entry' : 'Post Journal Entry'}
-                            </h3>
-                            <button
-                                onClick={() => { setIsModalOpen(false); resetForm(); }}
-                                className="text-gray-400 hover:text-gray-600"
-                            >
-                                ×
-                            </button>
-                        </div>
-
-                        <div className="p-6 overflow-y-auto flex-1">
+            <Dialog
+                isOpen={isModalOpen}
+                onClose={() => { setIsModalOpen(false); resetForm(); }}
+                title={editingId ? 'Edit Journal Entry' : 'Post Journal Entry'}
+                maxWidth="4xl"
+            >
+                <div>
                             <div className="grid grid-cols-3 gap-4 mb-6">
                                 <div>
                                     <label className="block text-[9px] font-black uppercase text-gray-500 mb-1.5">Date</label>
@@ -543,7 +535,7 @@ export default function JournalEntryPage() {
                             </div>
                         </div>
 
-                        <div className="p-6 border-t border-gray-100 bg-gray-50/50 flex justify-end gap-3">
+                        <div className="-mx-6 -mb-6 mt-6 px-6 py-4 border-t border-gray-100 bg-gray-50/50 flex justify-end gap-3 rounded-b-md">
                             <button
                                 onClick={() => { setIsModalOpen(false); resetForm(); }}
                                 className="px-4 py-2 text-xs font-bold text-gray-600 hover:text-gray-900"
@@ -560,9 +552,7 @@ export default function JournalEntryPage() {
                                     : (editingId ? 'Save Changes' : 'Post Journal Entry')}
                             </button>
                         </div>
-                    </div>
-                </div>
-            )}
+            </Dialog>
         </div>
     );
 }

@@ -5,6 +5,15 @@ import { PermissionService } from '../services/permission.service';
 import { AttendanceSecurityService } from '../services/attendance-security.service';
 import { logAction } from '../services/audit.service';
 import {
+    AttendanceRegisterError,
+    attendanceRegisterFilename,
+    buildAttendanceRegisterCsv,
+    buildMusterMatrix,
+    parseRegisterMonthYear,
+    resolveAttendanceScopeFilter,
+} from '../services/attendance-register.service';
+import { sendCsv } from '../utils/report';
+import {
     addDaysToDateKey,
     dateKeyToDateOnly,
     getDateKeyInTimezone,
@@ -13,23 +22,14 @@ import {
     DEFAULT_TIMEZONE,
 } from '../services/locale.service';
 
+// Existing imports/tests ke liye re-export (implementation ab service me hai).
+export { isEmployeeActiveInMonth } from '../services/attendance-register.service';
+
 // HRMS: attendance day keys company timezone se bante hain (default Asia/Kolkata).
 const companyTimezone = (company: any) => company?.timezone || DEFAULT_TIMEZONE;
 
 // Manual marking me allowed statuses (frontend contract: present | absent | half-day | leave | late).
 const ALLOWED_ATTENDANCE_STATUSES = ['present', 'absent', 'half-day', 'late', 'leave', 'on-leave', 'holiday'];
-
-// Muster overlay precedence status field par (attendance priority > leave > absent > holiday).
-const ATTENDANCE_STATUS_PRIORITY: Record<string, number> = {
-    present: 4,
-    late: 4,
-    'half-day': 4,
-    leave: 3,
-    'on-leave': 3,
-    absent: 2,
-    holiday: 1,
-};
-const cellPriority = (cell: any) => ATTENDANCE_STATUS_PRIORITY[cell?.status] ?? 0;
 
 /**
  * Client coordinates ko safe parse karta hai: dono present, finite aur valid range.
@@ -46,22 +46,6 @@ function parseCoordinates(latitude: any, longitude: any): { lat: number; lon: nu
 
 function hasRawCoordinates(latitude: any, longitude: any): boolean {
     return latitude !== undefined && latitude !== null && longitude !== undefined && longitude !== null;
-}
-
-/**
- * Muster window: employee us month me kabhi active tha?
- * - exitDate ya ExitDetail.lastWorkingDay (HR-initiated exit) me se jo available ho,
- *   company-TZ date key se month start se compare hota hai.
- * - Inactive/resigned bina kisi exit date ke hamesha ke liye muster me nahi rehta.
- */
-export function isEmployeeActiveInMonth(
-    emp: { status?: string | null; exitDate?: Date | null; exitDetail?: { lastWorkingDay?: Date | null } | null },
-    monthStartKey: string,
-    timeZone: string = DEFAULT_TIMEZONE
-): boolean {
-    const exit = emp.exitDate ?? emp.exitDetail?.lastWorkingDay ?? null;
-    if (exit) return getDateKeyInTimezone(new Date(exit), timeZone) >= monthStartKey;
-    return emp.status === 'active';
 }
 
 // Helper to calculate distance
@@ -437,30 +421,13 @@ export const getAllAttendance = async (req: AuthRequest, res: Response) => {
 
         const where: any = {};
 
-        // 3. Apply Scope FIlters
+        // 3. Apply Scope Filters (shared helper: muster/register dono same set dekhte hain)
+        const scopeFilter = resolveAttendanceScopeFilter(scope, currentEmpId);
         if (!scope.all) {
-            const orConditions: any[] = [];
-            if (scope.owned && currentEmpId) {
-                orConditions.push({ employeeId: currentEmpId });
-            }
-            if (scope.added) {
-                // Attendance doesn't store 'createdById' usually, it's system generated or by employee.
-                // So 'Added' scope might fall back to "Employees I added".
-                // Let's Find Employees created by Me, then filter Attendance by those EmployeeIds.
-                // Logic: Attendance.employee.createdById = me.
-                // This is complex for a simple query.
-                // Let's Skip complex 'Added' logic for Attendance unless requested.
-                // Usually Managers just want to see their team? Team logic is usually Department based.
-                // For now, if "Added", let's assume we want to see "My Hires" attendance? Rare.
-                // Let's stick to Owned or All for Attendance typically. 
-                // If User has 'Both' or 'All', they see more.
-            }
-
-            if (orConditions.length > 0) {
-                where.OR = orConditions;
-            } else {
+            if (!scopeFilter.allowed) {
                 return res.json([]); // Block if no valid scope/conditions
             }
+            where.OR = [{ employeeId: scopeFilter.employeeId }];
         }
 
         // If specific date (List View) — @db.Date column, UTC-midnight calendar date.
@@ -531,187 +498,26 @@ export const getAllAttendance = async (req: AuthRequest, res: Response) => {
         }
 
         // Mode 2: Month/Year Muster Roll (Matrix Data)
+        // Matrix construction ab attendance-register.service me hai (D10-T6) - existing JSON
+        // contract unchanged hai; wahi service register CSV export bhi feed karti hai.
         if (month && year) {
-            // NOTE: For Muster Roll, we need to fetch Employees FIRST, then their attendance.
-            // The Scope Filter above `where` applies to Attendance directly.
-            // If `where.employeeId` implies fetching specific employees, pass it to employee query.
-
-            const m = parseInt(month as string);
-            const y = parseInt(year as string);
-            if (!Number.isInteger(m) || m < 1 || m > 12 || !Number.isInteger(y)) {
-                return res.status(400).json({ error: 'Invalid month or year' });
-            }
-
-            // Company-TZ month boundaries:
-            // - date-only columns (Attendance/Holiday) → UTC-midnight calendar dates
-            // - employee timestamps (dateOfJoining/exitDate) → month-start instant
-            const monthKeyPrefix = `${y}-${String(m).padStart(2, '0')}`;
-            const monthStartKey = `${monthKeyPrefix}-01`;
-            const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
-            const monthEndKey = `${monthKeyPrefix}-${String(lastDay).padStart(2, '0')}`;
-            const startDate = dateKeyToDateOnly(monthStartKey);
-            const endDate = dateKeyToDateOnly(monthEndKey);
-            const nextMonthStartInstant = zonedTimeToUtc(addDaysToDateKey(monthEndKey, 1), 0, 0, timeZone);
-
-            // 1. Fetch Employees (Apply Permission Scope HERE too?)
-            // If I can only see my own attendance, I should only see Myself here.
-
-            const companyId = req.user!.companyId;
-            // Month ke dauraan kabhi active rahe employees: DB sirf joining window
-            // filter karta hai, exit window JS me (ExitDetail fallback ke saath).
-            const empWhere: any = {
-                companyId,
-                dateOfJoining: { lt: nextMonthStartInstant },
-            };
-            if (scope.owned && !scope.all && currentEmpId) {
-                empWhere.id = currentEmpId;
-            }
-            // (Ignoring 'Added' for now as discussed)
-
-            // Apply Filters from UI
-            if (departmentId && departmentId !== 'all') {
-                empWhere.departmentId = departmentId;
-            }
-
-            const employeesRaw = await prisma.employee.findMany({
-                where: empWhere,
-                select: {
-                    id: true,
-                    employeeId: true,
-                    firstName: true,
-                    lastName: true,
-                    department: { select: { name: true } },
-                    dateOfJoining: true,
-                    exitDate: true,
-                    status: true,
-                    exitDetail: { select: { lastWorkingDay: true } },
-                },
-                orderBy: { firstName: 'asc' }
-            });
-            const employees = employeesRaw.filter(emp => isEmployeeActiveInMonth(emp, monthStartKey, timeZone));
-
-            // 2. Fetch Attendance
-            const attendanceLogs = await prisma.attendance.findMany({
-                where: {
-                    date: { gte: startDate, lte: endDate },
-                    employeeId: { in: employees.map(e => e.id) }
-                }
-            });
-
-            // 3. Fetch Approved Leaves
-            const leaveRequests = await prisma.leaveRequest.findMany({
-                where: {
-                    status: 'approved',
-                    employeeId: { in: employees.map(e => e.id) },
-                    OR: [
-                        { startDate: { gte: startDate, lte: endDate } },
-                        { endDate: { gte: startDate, lte: endDate } },
-                        { startDate: { lte: startDate }, endDate: { gte: endDate } }
-                    ]
-                },
-                include: { leaveType: true }
-            });
-
-            // 4. Fetch Holidays
-            const holidays = await prisma.holiday.findMany({
-                where: {
-                    date: { gte: startDate, lte: endDate },
-                    OR: [
-                        { companyId },
-                        { companyId: null }
-                    ]
-                }
-            });
-
-            // 5. Construct Matrix
-            const musterRoll: any = {};
-            const dateMap: Record<string, any> = {};
-
-            // Initialize map with employees
-            employees.forEach(emp => {
-                musterRoll[emp.id] = {
-                    employee: emp,
-                    attendance: {}
-                };
-            });
-
-            // Helper to fill data
-            // We iterate day by day? Or just fill what we have? 
-            // For efficiency, we just map the data we have and let Frontend fill gaps.
-            // Actually, blending logic is better on Server for "Status Priority".
-
-            // Populate Attendance (date-only column → UTC calendar day)
-            attendanceLogs.forEach(log => {
-                const day = log.date.getUTCDate();
-                if (musterRoll[log.employeeId]) {
-                    musterRoll[log.employeeId].attendance[day] = {
-                        status: log.status,
-                        checkIn: log.checkIn,
-                        checkOut: log.checkOut,
-                        isLate: log.status === 'late',
-                        isHalfDay: log.status === 'half-day'
-                    };
-                }
-            });
-
-            // Overlay Leaves (status precedence: present/late/half-day nahi badalte,
-            // sirf annotation; leave absent ko replace karti hai)
-            leaveRequests.forEach(leave => {
-                // Leave timestamps ko company-TZ date keys me convert karke iterate karo.
-                let currKey = getDateKeyInTimezone(new Date(leave.startDate), timeZone);
-                const endKey = getDateKeyInTimezone(new Date(leave.endDate), timeZone);
-                if (currKey < monthStartKey) currKey = monthStartKey;
-                const lastKey = endKey > monthEndKey ? monthEndKey : endKey;
-
-                while (currKey <= lastKey) {
-                    const day = Number(currKey.slice(8, 10));
-                    const empData = musterRoll[leave.employeeId];
-
-                    if (empData) {
-                        const existing = empData.attendance[day];
-                        if (existing && cellPriority(existing) >= 4) {
-                            existing.onLeaveButPresent = true;
-                            existing.leaveType = leave.leaveType.name;
-                            existing.durationType = leave.durationType;
-                        } else if (!existing || cellPriority(existing) < 3) {
-                            empData.attendance[day] = {
-                                status: 'leave',
-                                leaveType: leave.leaveType.name,
-                                isLeave: true,
-                                isPaid: leave.leaveType.isPaid,
-                                durationType: leave.durationType
-                            };
-                        }
-                    }
-                    currKey = addDaysToDateKey(currKey, 1);
-                }
-            });
-
-            // Overlay Holidays (sirf khaali cell par — manual absent/present overwrite nahi)
-            holidays.forEach(holiday => {
-                const day = holiday.date.getUTCDate();
-                Object.values(musterRoll).forEach((row: any) => {
-                    const existing = row.attendance[day];
-                    if (!existing || cellPriority(existing) < 1) {
-                        row.attendance[day] = {
-                            status: 'holiday',
-                            holidayName: holiday.name,
-                            isHoliday: true
-                        };
-                    }
-                });
-            });
-
-            return res.json({
-                meta: {
+            try {
+                const muster = await buildMusterMatrix({
+                    companyId: req.user!.companyId,
                     month,
                     year,
-                    daysInMonth: lastDay,
-                    offDays: companyConfig?.offDays || ""
-                },
-                matrix: Object.values(musterRoll),
-                holidays: holidays
-            });
+                    departmentId: departmentId as string | undefined,
+                    scopeEmployeeId: scopeFilter.employeeId,
+                    timeZone,
+                    offDays: companyConfig?.offDays,
+                });
+                return res.json(muster);
+            } catch (error) {
+                if (error instanceof AttendanceRegisterError) {
+                    return res.status(error.statusCode).json({ error: error.message });
+                }
+                throw error;
+            }
         }
 
         // Fallback catch-all
@@ -719,6 +525,64 @@ export const getAllAttendance = async (req: AuthRequest, res: Response) => {
     } catch (error) {
         console.error('Get all attendance error:', error);
         res.status(500).json({ error: 'Failed to fetch attendance records' });
+    }
+};
+
+// Attendance register CSV export (D10-T6, spec §3.3) - muster matrix ka CSV form.
+export const getAttendanceRegisterReport = async (req: AuthRequest, res: Response) => {
+    try {
+        // RBAC + scope (muster jaisa hi): koi scope nahi to 403.
+        const scope = PermissionService.getPermissionScope(req.user, 'Attendance', 'read');
+        if (!scope.all && !scope.owned && !scope.added) {
+            return res.status(403).json({ error: 'Access denied' });
+        }
+
+        const { month, year, departmentId } = req.query;
+        const period = parseRegisterMonthYear(month, year);
+
+        const companyConfig = await prisma.company.findUnique({
+            where: { id: req.user!.companyId },
+            select: { timezone: true, offDays: true }
+        });
+        const timeZone = companyTimezone(companyConfig);
+
+        const currentUserEmployee = await prisma.employee.findUnique({ where: { userId: req.user.id } });
+        const scopeFilter = resolveAttendanceScopeFilter(scope, currentUserEmployee?.id);
+
+        // Scope filter na ho (e.g. sirf 'added') to muster bhi empty set deta hai - CSV header-only.
+        const muster = scopeFilter.allowed
+            ? await buildMusterMatrix({
+                  companyId: req.user!.companyId,
+                  month,
+                  year,
+                  departmentId: typeof departmentId === 'string' ? departmentId : undefined,
+                  scopeEmployeeId: scopeFilter.employeeId,
+                  timeZone,
+                  offDays: companyConfig?.offDays,
+              })
+            : {
+                  meta: {
+                      month,
+                      year,
+                      daysInMonth: new Date(Date.UTC(period.year, period.month, 0)).getUTCDate(),
+                      offDays: companyConfig?.offDays || "",
+                  },
+                  matrix: [],
+                  holidays: [],
+              };
+
+        const { headers, rows } = buildAttendanceRegisterCsv(muster, { timeZone });
+        return sendCsv(res, {
+            filename: attendanceRegisterFilename(period.month, period.year),
+            headers,
+            rows,
+        });
+    } catch (error) {
+        if (error instanceof AttendanceRegisterError) {
+            return res.status(error.statusCode).json({ error: error.message });
+        }
+        console.error('Attendance register report error:', error);
+        return res.status(500).json({ error: 'Failed to generate attendance register report' });
     }
 };
 

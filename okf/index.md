@@ -1,7 +1,7 @@
 ---
 type: Index
 title: Applizor ERP — Knowledge Bundle (Fresh, Code-Verified)
-description: Single source of truth — 148 DB models, 74 route files, 92 controllers, 45 services, 187 frontend pages, 128 components, 27 API modules (grep-verified 2026-12-18; canonical counts `scripts/doc-counts.sh`). Har module ki file isI bundle me hai.
+description: Single source of truth — 154 DB models, 76 route files, 96 controllers, 48 services, 203 frontend pages, 147 components, 30 API modules (grep-verified 2026-12-18; canonical counts `scripts/doc-counts.sh`). Har module ki file isI bundle me hai.
 tags: [erp, hrms, payroll, accounting, crm, lms, projects, recruitment, saas]
 timestamp: 2026-12-11T00:00:00Z
 ---
@@ -18,8 +18,8 @@ LMS, Documents, Helpdesk, client Portal aur Platform SaaS — ek hi codebase, co
 
 | Layer | Stack | Details |
 |-------|-------|---------|
-| Backend | Express 4 + TypeScript + Prisma 5.22 + PostgreSQL | Port 5000 — 74 route files, 92 controllers, 45 services |
-| Frontend | Next.js 14.0.4 App Router + React 18 + axios | Port 3000 — 187 pages, 128 components, 27 API modules |
+| Backend | Express 4 + TypeScript + Prisma 5.22 + PostgreSQL | Port 5000 — 76 route files, 96 controllers, 48 services |
+| Frontend | Next.js 14.0.4 App Router + React 18 + axios | Port 3000 — 203 pages, 147 components, 30 API modules |
 | PDF | Gotenberg (Chromium HTML→PDF + LibreOffice DOCX) + pdf-lib overlay | `pdf.service.ts` live path; letterhead Company-level |
 | Auth | JWT Bearer (7d, localStorage) + RBAC | 49 permission modules, Google/Microsoft SSO + SAML; portal client alag identity |
 | Queue | BullMQ (Redis, optional) | `email_dispatch` queue; bina Redis inline fallback + 30s sweep |

@@ -451,6 +451,7 @@ async function main() {
         'Holiday', 'Contract', 'Accounting', 'NewsCMS', 'Policy',
         'Certificate', 'CertificateTemplate', // Certificate System
         'Student', 'Course', 'CourseEnrollment', 'OnlineClass', 'Lecture', 'Exam', // LMS Modules
+        'Ticket', 'KnowledgeBase', // Helpdesk & Knowledge Base (D6)
     ];
 
     // Admin Permissions - Full Access

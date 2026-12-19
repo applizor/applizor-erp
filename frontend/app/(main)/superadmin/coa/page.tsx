@@ -6,7 +6,8 @@ import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { Button } from '@/components/ui/Button';
 import { CustomSelect } from '@/components/ui/CustomSelect';
-import { Plus, Trash2, X, FolderMinus, FileText, CheckCircle2, ChevronRight } from 'lucide-react';
+import { Plus, Trash2, FolderMinus, CheckCircle2, ChevronRight } from 'lucide-react';
+import { Dialog } from '@/components/ui/Dialog';
 import AccessDenied from '@/components/AccessDenied';
 import { useSuperAdminAccess } from '@/hooks/useSuperAdminAccess';
 
@@ -399,17 +400,8 @@ export default function CoaPage() {
 
       {/* Template Modal */}
       {isTemplateModalOpen && (
-        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-md shadow-2xl w-full max-w-md overflow-hidden">
-            <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-slate-50">
-              <h3 className="text-sm font-black uppercase text-gray-900">
-                New Chart of Accounts Template
-              </h3>
-              <button onClick={() => setIsTemplateModalOpen(false)} className="text-slate-400 hover:text-gray-900">
-                <X size={18} />
-              </button>
-            </div>
-            <form onSubmit={handleCreateTemplate} className="p-6 space-y-4">
+        <Dialog isOpen={true} onClose={() => setIsTemplateModalOpen(false)} title="New Chart of Accounts Template" maxWidth="md">
+          <form onSubmit={handleCreateTemplate} className="space-y-4">
               <div className="ent-form-group">
                 <CustomSelect
                   label="Target Country"
@@ -451,24 +443,14 @@ export default function CoaPage() {
                   Create Template Structure
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
+          </form>
+        </Dialog>
       )}
 
       {/* Entry Modal */}
       {isEntryModalOpen && selectedTemplate && (
-        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-md shadow-2xl w-full max-w-md overflow-hidden">
-            <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-slate-50">
-              <h3 className="text-sm font-black uppercase text-gray-900 flex items-center gap-2">
-                <FileText size={16} className="text-slate-500" /> Add Account: {selectedTemplate.name}
-              </h3>
-              <button onClick={() => setIsEntryModalOpen(false)} className="text-slate-400 hover:text-gray-900">
-                <X size={18} />
-              </button>
-            </div>
-            <form onSubmit={handleAddEntry} className="p-6 space-y-4">
+        <Dialog isOpen={true} onClose={() => setIsEntryModalOpen(false)} title={`Add Account: ${selectedTemplate.name}`} maxWidth="md">
+          <form onSubmit={handleAddEntry} className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div className="ent-form-group">
                   <label className="ent-label">Account Code</label>
@@ -535,24 +517,14 @@ export default function CoaPage() {
                   Publish Account to Template
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
+          </form>
+        </Dialog>
       )}
 
       {/* Apply Template Modal */}
       {isApplyModalOpen && (
-        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-md shadow-2xl w-full max-w-md overflow-hidden">
-            <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-slate-50">
-              <h3 className="text-sm font-black uppercase text-gray-900 flex items-center gap-2">
-                <CheckCircle2 size={16} className="text-emerald-500" /> Apply COA to Tenant
-              </h3>
-              <button onClick={() => setIsApplyModalOpen(false)} className="text-slate-400 hover:text-gray-900">
-                <X size={18} />
-              </button>
-            </div>
-            <form onSubmit={handleApplyTemplate} className="p-6 space-y-4">
+        <Dialog isOpen={true} onClose={() => setIsApplyModalOpen(false)} title="Apply COA to Tenant" maxWidth="md">
+          <form onSubmit={handleApplyTemplate} className="space-y-4">
               <div className="bg-amber-50 border border-amber-200 text-amber-800 p-3.5 rounded text-[10px] font-bold uppercase tracking-wide leading-relaxed">
                 🚨 WARNING: Applying a Chart of Accounts template to a company will automatically construct its ledger accounts. Make sure you select the correct tenant.
               </div>
@@ -583,9 +555,8 @@ export default function CoaPage() {
                   Initialize Company Accounts
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
+          </form>
+        </Dialog>
       )}
     </div>
   );

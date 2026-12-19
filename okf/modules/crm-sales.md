@@ -10,13 +10,14 @@ timestamp: 2026-12-11T00:00:00Z
 
 ## Purpose
 
-Deal flow: lead capture → pipeline stages → client conversion → priced quotation (public link par
+Deal flow: lead capture → pipeline stages → client conversion → **deal** (opportunity pipeline) → priced quotation (public link par
 client sign bhi) → invoice (accounting) ya contract (alag creation) → sales targets tracking.
 
 ## Frontend
 
 - Clients (4): list, create (inline category/sub-category + logo/profile uploads), [id] detail (linked quotations + documents tab approve/reject/download/delete), [id]/edit.
 - Leads (6): index kanban redirect stub, kanban board (DnD, temperature cards), list ledger, create, [id] detail+activities, [id]/edit.
+- Deals (3): `/deals` kanban board + list view (filters, metrics strip, export nahi), `/deals/[id]` detail (activities, linked quotations/invoices, stage move); lead detail se convert-to-deal.
 - Quotations (7): list, create (880 lines — taxes/units/leads/clients/templates load, template apply/save-as), [id] detail (public link, duplicate, PDFs, send-email, convert, analytics), edit, templates CRUD.
 - Contracts UI `/crm/contracts/*` (8): list, create (client/project/template select, phir create+send), [id] (company signature pad, send/remind, PDF, activity), edit, templates CRUD.
 - Sales: `/sales/targets` (list+create, page **direct** `/sales/targets` call karta hai).
@@ -27,13 +28,14 @@ Libs: `clients.ts`, `leads.ts`, `quotations.ts` sahi hain; `sales.ts` (dead-brok
 
 ## Backend
 
-Mounts: `/api/clients` (+requireModule crm), `/api/client-categories` (auth only), `/api/leads` (+requireModule crm), `/api/quotations` (public token routes samet), `/api/quotation-templates`, `/api/contracts` (+portal contracts alag mount), `/api/contract-templates`, `/api/sales`.
+Mounts: `/api/clients` (+requireModule crm), `/api/client-categories` (auth only), `/api/leads` (+requireModule crm), `/api/deals` (+requireModule crm), `/api/quotations` (public token routes samet), `/api/quotation-templates`, `/api/contracts` (+portal contracts alag mount), `/api/contract-templates`, `/api/sales`.
 
 | File | Kaam |
 |------|------|
 | client.controller | CRUD (portal password bcrypt, welcome email portalAccess par), documents approve/reject/download/delete + notify email, logo/profile upload inline routes |
 | clientCategory.controller | Category/sub CRUD — PermissionService import hai par call nahi karta, koi RBAC check nahi |
 | lead.controller (1054 lines, live) | create/list scoped, kanban (`getLeadsKanban`: won/lost by status, baaki by stage), stage update, activities CRUD + complete, scheduleFollowUp, reengage email, **do convert endpoints** (enhanced + legacy) |
+| deal.controller (D8) | Deal CRUD (scoped), stage move (won/lost side effects + activity), activities CRUD/complete (parent-deal scope), kanban (5 columns, 200 cap), metrics (byStage/won/lost/winRate/byOwner); lead→deal conversion idempotent (`Deal.leadId` unique + P2002 re-read) |
 | controllers/crm/lead.controller + crm/sales.controller | ⚠️ dead duplicates, kabhi import nahi hote |
 | quotation.controller (1356) | create (numbering, tax/discount math inclusive/exclusive, currency convert, reminders setup), update (items tx replace), convert-to-invoice, duplicate, PDFs, send-email (30d token auto), analytics, public link generate/revoke |
 | quotation-public.controller | Token view (sent→viewed, viewCount, activity), accept/reject (signature+name+email), public PDFs (signed sirf accepted+signature par) |

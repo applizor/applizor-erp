@@ -13,6 +13,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { usePermission } from '@/hooks/usePermission';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { ExportButton } from '@/components/import-export/ExportButton';
 import { formatDate } from '@/lib/format';
 
 export default function ProjectsPage() {
@@ -110,14 +111,23 @@ export default function ProjectsPage() {
                         Manage strategic initiatives, timelines, and deliverables
                     </p>
                 </div>
-                {can('Project', 'create') && (
-                    <Link
-                        href="/projects/new"
-                        className="bg-slate-900 hover:bg-primary-600 text-white px-5 py-2.5 rounded-md text-xs font-black uppercase tracking-widest transition-all shadow-lg shadow-slate-900/10 flex items-center gap-2"
-                    >
-                        <Plus size={14} strokeWidth={3} /> New Project
-                    </Link>
-                )}
+                <div className="flex items-center gap-2">
+                    {canReadProjects && (
+                        <ExportButton
+                            filename="projects_export.csv"
+                            title="Exports all projects you can see (max 5,000)"
+                            request={() => api.get('/projects/export', { responseType: 'blob' })}
+                        />
+                    )}
+                    {can('Project', 'create') && (
+                        <Link
+                            href="/projects/new"
+                            className="bg-slate-900 hover:bg-primary-600 text-white px-5 py-2.5 rounded-md text-xs font-black uppercase tracking-widest transition-all shadow-lg shadow-slate-900/10 flex items-center gap-2"
+                        >
+                            <Plus size={14} strokeWidth={3} /> New Project
+                        </Link>
+                    )}
+                </div>
             </div>
 
             {/* Metric Cards — values derived from the loaded projects */}

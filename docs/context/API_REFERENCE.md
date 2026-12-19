@@ -6,7 +6,7 @@ Purpose: Inventory pointer to the API surface; endpoint-level detail belongs to 
 
 This file is an **index only**. Method + path + permission + request/response detail har module file me hai:
 
-- Full mount table (74 route files, mount order, auth legend, gotchas): [`okf/routing-map.md`](../../okf/routing-map.md)
+- Full mount table (76 route files, mount order, auth legend, gotchas): [`okf/routing-map.md`](../../okf/routing-map.md)
 - Endpoint-level detail: [`okf/modules/*.md`](../../okf/modules/) (`auth-rbac`, `platform-saas`, `settings`, `hrms`, `payroll`, `accounting`, `crm-sales`, `projects-tasks`, `recruitment`, `lms`, `documents`, `helpdesk`, `portal-public`, `platform-services`, `api-workspace`)
 
 ## API Shape

@@ -3,6 +3,7 @@ import { PermissionService } from '@/services/permission.service';
 import { NotificationService } from '@/services/notification.service';
 import { sendEmail } from '@/services/email.service';
 import { submitTimesheets, exportTimesheetsCsv } from '@/controllers/timesheet.controller';
+import { CSV_BOM, stripCsvBom } from '@/utils/csv';
 
 // P3b (audit P3 items 30 + MEDIUM "no approver notification on timesheet submit"):
 // timesheet CSV export + approver in-app/email notification on submission.
@@ -144,8 +145,24 @@ describe('P3b item 30: timesheet CSV export', () => {
             where: expect.objectContaining({ companyId: 'comp-1', status: 'approved' }),
         }));
         const csv: string = (res.send as jest.Mock).mock.calls[0][0];
-        expect(csv.split(/\r?\n/)[0]).toBe('id,date,employee,email,project,task,hours,billable,status');
-        expect(csv).toContain('ts1,2026-01-02,Asha Verma,a@x.com,Alpha,Dev,8,true,approved');
+        expect(csv.startsWith(CSV_BOM)).toBe(true);
+        const body = stripCsvBom(csv);
+        expect(body.split(/\r?\n/)[0]).toBe('id,date,employee,email,project,task,hours,billable,status');
+        expect(body).toContain('ts1,2026-01-02,Asha Verma,a@x.com,Alpha,Dev,8,true,approved');
+    });
+
+    it('5000 cap hit hone par X-Export-Truncated header set hota hai', async () => {
+        (prisma.timesheet.findMany as jest.Mock).mockResolvedValue(
+            Array.from({ length: 5000 }, (_, i) => ({
+                id: `ts${i}`, date: new Date('2026-01-02T00:00:00Z'), hours: 1, status: 'approved',
+                isBillable: false, project: null, task: null, employee: null,
+            })),
+        );
+
+        const res = mockRes();
+        await exportTimesheetsCsv(req({}, {}), res);
+
+        expect(res.setHeader).toHaveBeenCalledWith('X-Export-Truncated', 'true');
     });
 
     it('read permission na ho to 403 deta hai', async () => {

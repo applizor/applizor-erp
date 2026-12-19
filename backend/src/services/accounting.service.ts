@@ -4,6 +4,7 @@ import { Decimal } from '@prisma/client/runtime/library';
 import { PDFService } from './pdf.service';
 import { formatCurrencyWithCode, getLocaleConfig } from './locale.service';
 import { getPostingAccount, POSTING_ROLES } from './posting-account.service';
+import { escapeCsvFormula } from '../utils/csv';
 
 export type AccountType = 'asset' | 'liability' | 'equity' | 'income' | 'expense';
 
@@ -268,16 +269,16 @@ export const taxOutputRoleForName = (name: string) => {
     return POSTING_ROLES.TAX_OUTPUT_DEFAULT;
 };
 
-const isOrphanSystemEntry = async (tx: any, reference?: string | null) => {
+const isOrphanSystemEntry = async (tx: any, reference: string | null | undefined, companyId: string) => {
     if (!reference) return false;
     const ref = reference.trim().toUpperCase();
     if (ref.startsWith('INV-') || ref.startsWith('QTN-')) {
-        const inv = await tx.invoice.findFirst({ where: { invoiceNumber: ref } });
+        const inv = await tx.invoice.findFirst({ where: { invoiceNumber: ref, companyId } });
         return !inv;
     }
     if (ref.startsWith('CN-')) {
         const cn = await tx.creditNote?.findFirst
-            ? await tx.creditNote.findFirst({ where: { creditNoteNumber: ref } })
+            ? await tx.creditNote.findFirst({ where: { creditNoteNumber: ref, companyId } })
             : null;
         return !cn;
     }
@@ -444,7 +445,7 @@ export const updateJournalEntry = async (
         if (!entry) throw new Error('Journal Entry not found');
 
         if (isSystemLinkedReference(entry.reference)) {
-            const isOrphan = await isOrphanSystemEntry(tx, entry.reference);
+            const isOrphan = await isOrphanSystemEntry(tx, entry.reference, entry.companyId);
             if (!isOrphan) {
                 throw new Error(
                     `Cannot edit system-linked entry (${entry.reference}). Update the source invoice/payment/payroll instead so ledgers stay in sync.`
@@ -580,7 +581,10 @@ export const getAgingReportData = async (companyId: string, type: 'ar' | 'ap' = 
     return result;
 };
 
-const escapeCsv = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+// D10-T1: string cells formula-injection markers (=, +, -, @, TAB, CR) ke liye
+// `'` prefix se neutralize hote hain; numbers numeric rahte hain.
+const escapeCsv = (value: unknown) =>
+    `"${String(escapeCsvFormula(value) ?? '').replace(/"/g, '""')}"`;
 
 const rowsToCsv = (headers: string[], rows: (string | number)[][]) => {
     return [headers, ...rows].map(r => r.map(escapeCsv).join(',')).join('\n');
@@ -1192,7 +1196,7 @@ export const deleteJournalEntry = async (id: string, userId?: string, companyId?
         if (!entry) throw new Error('Journal Entry not found');
 
         if (isSystemLinkedReference(entry.reference)) {
-            const isOrphan = await isOrphanSystemEntry(tx, entry.reference);
+            const isOrphan = await isOrphanSystemEntry(tx, entry.reference, entry.companyId);
             if (!isOrphan) {
                 throw new Error(
                     `Cannot delete system-linked entry (${entry.reference}). Reverse or void the source invoice/payment/payroll so the ledger stays consistent.`

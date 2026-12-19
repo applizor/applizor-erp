@@ -8,6 +8,7 @@ import { usePermission } from '@/hooks/usePermission';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { PermissionGuard } from '@/components/PermissionGuard';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Dialog } from '@/components/ui/Dialog';
 import PageHeader from '@/components/ui/PageHeader';
 import { courseApi, lectureApi, examApi, Course, Lecture, Exam, ExamQuestion } from '@/lib/api/lms';
 import api from '@/lib/api';
@@ -451,17 +452,14 @@ export default function CourseDetailPage() {
             )}
 
             {/* ─── LECTURE MODAL ────────────────────────────────────────── */}
-            {lectureModal && (
-                <div className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center z-[9999] p-4">
-                    <div className="bg-white rounded-md border border-gray-200 shadow-xl w-full max-w-lg max-h-[90vh] overflow-hidden animate-in fade-in zoom-in-95 duration-150 flex flex-col">
-                        <div className="bg-primary-900 text-white p-4 flex justify-between items-center flex-shrink-0">
-                            <div>
-                                <h3 className="text-xs font-black uppercase tracking-widest">{editingLecture ? 'Edit Lecture' : 'Add Lecture'}</h3>
-                                <p className="text-[9px] opacity-75 mt-0.5">PRERECORDED VIDEO CONTENT</p>
-                            </div>
-                            <button onClick={() => setLectureModal(false)} className="text-white/60 hover:text-white text-sm">✕</button>
-                        </div>
-                        <form onSubmit={saveLecture} className="p-5 space-y-4 overflow-y-auto flex-1">
+            <Dialog
+                isOpen={lectureModal}
+                onClose={() => setLectureModal(false)}
+                title={editingLecture ? 'Edit Lecture' : 'Add Lecture'}
+                maxWidth="lg"
+            >
+                <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400 -mt-3 mb-4">Prerecorded video content</p>
+                        <form onSubmit={saveLecture} className="space-y-4">
                             <div className="grid grid-cols-2 gap-3">
                                 <div className="ent-form-group col-span-2">
                                     <label className="ent-label">Title *</label>
@@ -552,22 +550,17 @@ export default function CourseDetailPage() {
                                 </button>
                             </div>
                         </form>
-                    </div>
-                </div>
-            )}
+            </Dialog>
 
             {/* ─── EXAM MODAL ──────────────────────────────────────────── */}
-            {examModal && (
-                <div className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center z-[9999] p-4">
-                    <div className="bg-white rounded-md border border-gray-200 shadow-xl w-full max-w-2xl max-h-[90vh] overflow-hidden animate-in fade-in zoom-in-95 duration-150 flex flex-col">
-                        <div className="bg-primary-900 text-white p-4 flex justify-between items-center flex-shrink-0">
-                            <div>
-                                <h3 className="text-xs font-black uppercase tracking-widest">{editingExam ? 'Edit Exam' : 'Create Exam'}</h3>
-                                <p className="text-[9px] opacity-75 mt-0.5">MCQ ASSESSMENT WITH AUTO-GRADING</p>
-                            </div>
-                            <button onClick={() => setExamModal(false)} className="text-white/60 hover:text-white text-sm">✕</button>
-                        </div>
-                        <form onSubmit={saveExam} className="p-5 space-y-4 overflow-y-auto flex-1">
+            <Dialog
+                isOpen={examModal}
+                onClose={() => setExamModal(false)}
+                title={editingExam ? 'Edit Exam' : 'Create Exam'}
+                maxWidth="2xl"
+            >
+                <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400 -mt-3 mb-4">MCQ assessment with auto-grading</p>
+                        <form onSubmit={saveExam} className="space-y-4">
                             <div className="grid grid-cols-2 gap-3">
                                 <div className="ent-form-group col-span-2">
                                     <label className="ent-label">Exam Title *</label>
@@ -668,9 +661,7 @@ export default function CourseDetailPage() {
                                 </button>
                             </div>
                         </form>
-                    </div>
-                </div>
-            )}
+            </Dialog>
 
             {/* Confirm Dialogs */}
             <ConfirmDialog

@@ -8,7 +8,8 @@ import AccessDenied from '@/components/AccessDenied';
 import { useSuperAdminAccess } from '@/hooks/useSuperAdminAccess';
 import { Button } from '@/components/ui/Button';
 import { CustomSelect } from '@/components/ui/CustomSelect';
-import { Plus, Edit2, Trash2, X, Check, CheckCircle2 } from 'lucide-react';
+import { Plus, Edit2, Trash2, Check, CheckCircle2 } from 'lucide-react';
+import { Dialog } from '@/components/ui/Dialog';
 
 interface TenantPlan {
   id: string;
@@ -359,17 +360,8 @@ export default function PlansPage() {
 
       {/* Plan Form Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-md shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
-            <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-slate-50 flex-shrink-0">
-              <h3 className="text-sm font-black uppercase text-gray-900">
-                {editingPlan ? 'Edit Subscription Plan' : 'Create Global Subscription Plan'}
-              </h3>
-              <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-gray-900">
-                <X size={18} />
-              </button>
-            </div>
-            <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-5 flex-1">
+        <Dialog isOpen={true} onClose={() => setIsModalOpen(false)} title={editingPlan ? 'Edit Subscription Plan' : 'Create Global Subscription Plan'} maxWidth="2xl">
+          <form onSubmit={handleSubmit} className="space-y-5">
               <div className="grid grid-cols-2 gap-4">
                 <div className="ent-form-group">
                   <label className="ent-label">Plan Name</label>
@@ -479,9 +471,8 @@ export default function PlansPage() {
                   {editingPlan ? 'Save Service Plan Configuration' : 'Create & Publish Plan'}
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
+          </form>
+        </Dialog>
       )}
     </div>
   );

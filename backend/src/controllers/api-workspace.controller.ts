@@ -750,6 +750,19 @@ export const deleteCollection = async (req: ApiWorkspaceRequest, res: Response) 
         const collectionId = String(req.params.collectionId || '');
         await requireCollectionLevel(actor, collectionId, 'manage');
 
+        // Cascading delete guard: only an empty collection may be removed without force.
+        const [folders, requests] = await Promise.all([
+            prisma.apiFolder.count({ where: { collectionId } }),
+            prisma.apiRequest.count({ where: { collectionId } }),
+        ]);
+        const force = String(req.query?.force ?? '') === 'true';
+        if (!force && (folders > 0 || requests > 0)) {
+            throw new ApiAccessError(
+                409,
+                `Collection is not empty (${folders} folder(s), ${requests} request(s)). Delete its contents first, or retry with force=true.`
+            );
+        }
+
         await prisma.apiCollection.delete({ where: { id: collectionId } });
         res.json({ message: 'Collection deleted' });
     } catch (error) {
@@ -823,6 +836,19 @@ export const deleteFolder = async (req: ApiWorkspaceRequest, res: Response) => {
         const actor = getActor(req);
         const folderId = String(req.params.folderId || '');
         await requireFolderLevel(actor, folderId, 'manage');
+
+        // Cascading delete guard: only an empty folder may be removed without force.
+        const [subfolders, requests] = await Promise.all([
+            prisma.apiFolder.count({ where: { parentId: folderId } }),
+            prisma.apiRequest.count({ where: { folderId } }),
+        ]);
+        const force = String(req.query?.force ?? '') === 'true';
+        if (!force && (subfolders > 0 || requests > 0)) {
+            throw new ApiAccessError(
+                409,
+                `Folder is not empty (${subfolders} subfolder(s), ${requests} request(s)). Delete its contents first, or retry with force=true.`
+            );
+        }
 
         await prisma.apiFolder.delete({ where: { id: folderId } });
         res.json({ message: 'Folder deleted' });

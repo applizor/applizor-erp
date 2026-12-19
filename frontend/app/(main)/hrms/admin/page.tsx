@@ -4,9 +4,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { attendanceApi, holidaysApi, rostersApi } from '@/lib/api/attendance';
 import api from '@/lib/api'; // For employees
 import { departmentsApi, positionsApi, Department, Position } from '@/lib/api/hrms';
-import { Calendar, ChevronLeft, ChevronRight, Download, Filter, Users, X, Loader2, Trash2, Search } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight, Filter, Users, X, Loader2, Trash2, Search } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { useToast } from '@/hooks/useToast';
+import { usePermission } from '@/hooks/usePermission';
+import AccessDenied from '@/components/AccessDenied';
+import { ExportButton } from '@/components/import-export/ExportButton';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { Dialog } from '@/components/ui/Dialog';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { useConfirm } from '@/context/ConfirmationContext';
@@ -36,10 +40,12 @@ interface AttendanceRecord {
 export default function AdminAttendancePage() {
     const toast = useToast();
     const { confirm } = useConfirm();
+    const { can, user } = usePermission();
     const [employees, setEmployees] = useState<Employee[]>([]);
     const [attendanceMap, setAttendanceMap] = useState<Record<string, Record<string, AttendanceRecord>>>({});
     const [holidays, setHolidays] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState<string | null>(null);
     const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth());
     const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
     const [offDays, setOffDays] = useState<string[]>([]);
@@ -92,6 +98,7 @@ export default function AdminAttendancePage() {
     const loadData = async () => {
         try {
             setLoading(true);
+            setLoadError(null);
 
             const startDate = new Date(selectedYear, selectedMonth, 1);
             const endDate = new Date(selectedYear, selectedMonth + 1, 0);
@@ -176,8 +183,9 @@ export default function AdminAttendancePage() {
                 };
             });
             setAttendanceMap(map);
-        } catch (error) {
+        } catch (error: any) {
             console.error('Failed to load muster roll:', error);
+            setLoadError(error?.response?.data?.error || 'Failed to load attendance register');
         } finally {
             setLoading(false);
         }
@@ -388,6 +396,8 @@ export default function AdminAttendancePage() {
         setFilterAttStatus('');
     };
 
+    if (user && !can('Attendance', 'read')) return <AccessDenied />;
+
     return (
         <div className="p-6 h-[calc(100vh-64px)] overflow-hidden flex flex-col">
             <PageHeader
@@ -433,72 +443,27 @@ export default function AdminAttendancePage() {
                                     </span>
                                 )}
                             </button>
-                            <button
-                                onClick={() => {
-                                    try {
-                                        const monthLabel = formatDisplayDate(new Date(selectedYear, selectedMonth), { month: 'long', year: 'numeric' });
-                                        const dayHeaders = days.map((d) => d.getDate());
-                                        const header = ['Employee', 'Employee ID', 'Department', ...dayHeaders.map(String), 'Paid Days'];
-                                        const rows = filteredEmployees.map((emp) => {
-                                            const empRecord = attendanceMap[emp.id] || {};
-                                            const today = new Date();
-                                            today.setHours(23, 59, 59, 999);
-                                            let paid = 0;
-                                            const dayCells = days.map((day) => {
-                                                const dateKey = formatDate(day);
-                                                let status = empRecord[dateKey]?.status || '';
-                                                if (!status) {
-                                                    const isHoliday = holidays.find((h: any) => formatDate(new Date(h.date)) === dateKey);
-                                                    if (isHoliday) status = 'holiday';
-                                                    else if (isOffDay(day)) status = 'weekend';
-                                                }
-                                                const code =
-                                                    status === 'present' || status === 'late' ? (status === 'late' ? 'L' : 'P') :
-                                                    status === 'absent' ? 'A' :
-                                                    status === 'on-leave' || status === 'leave' ? 'OL' :
-                                                    status === 'holiday' ? 'H' :
-                                                    status === 'half-day' ? 'HD' :
-                                                    status === 'weekend' ? 'OFF' : '-';
-                                                if (day <= today) {
-                                                    if (status === 'present' || status === 'late') paid += 1;
-                                                    if (status === 'holiday' || status === 'weekend') paid += 1;
-                                                    if (status === 'on-leave' || status === 'leave') paid += (empRecord[dateKey] as any)?.isPaid === false ? 0 : 1;
-                                                    if (status === 'half-day') paid += 0.5;
-                                                }
-                                                return code;
-                                            });
-                                            return [
-                                                `${emp.firstName} ${emp.lastName}`,
-                                                emp.employeeId,
-                                                emp.department?.name || '',
-                                                ...dayCells,
-                                                String(paid),
-                                            ];
-                                        });
-                                        const csv = [header, ...rows]
-                                            .map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(','))
-                                            .join('\n');
-                                        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-                                        const url = URL.createObjectURL(blob);
-                                        const a = document.createElement('a');
-                                        a.href = url;
-                                        a.download = `attendance-register-${monthLabel.replace(/\s+/g, '-').toLowerCase()}.csv`;
-                                        a.click();
-                                        URL.revokeObjectURL(url);
-                                        toast.success('Muster roll exported');
-                                    } catch {
-                                        toast.error('Export failed');
-                                    }
-                                }}
-                                className="flex items-center gap-2 px-3 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 text-[10px] font-black uppercase tracking-widest shadow-sm"
-                            >
-                                <Download size={14} />
-                                <span>Export</span>
-                            </button>
+                            {can('Attendance', 'read') && (
+                                <ExportButton
+                                    label="Export"
+                                    filename={`attendance-register_${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}.csv`}
+                                    request={() => attendanceApi.downloadRegisterCsv(selectedMonth + 1, selectedYear, filterDepartment || undefined)}
+                                />
+                            )}
                         </div>
                     </div>
                 }
             />
+
+            {loadError && (
+                <div className="mb-4">
+                    <ErrorState
+                        title="Failed to load attendance register"
+                        message={loadError}
+                        onRetry={loadData}
+                    />
+                </div>
+            )}
 
             {showFilters && (
                 <div className="mb-4 bg-white border border-slate-200 rounded-md shadow-sm p-3 animate-fade-in">

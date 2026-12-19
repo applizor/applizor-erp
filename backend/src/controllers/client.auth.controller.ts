@@ -64,6 +64,7 @@ export const login = async (req: Request, res: Response) => {
                     type: 'client',
                     isMainClient: true,
                     clientId: client.id,
+                    companyId: client.company.id,
                     companyName: client.company.name,
                     // Main client (client admin) ke paas poore project rights hote hain
                     role: 'admin',
@@ -141,6 +142,7 @@ export const login = async (req: Request, res: Response) => {
                 type: 'client_member',
                 isMainClient: false,
                 clientId: member.clientId,
+                companyId: member.client.company.id,
                 companyName: member.client.company.name,
                 projects: projectRows.map((row) => ({
                     projectId: row.projectId,

@@ -27,10 +27,10 @@ import {
     AlertCircle,
     ChevronLeft,
     ChevronRight,
-    Download,
 } from 'lucide-react';
 import api from '@/lib/api';
 import { Button } from '@/components/ui/Button';
+import { ExportButton } from '@/components/import-export/ExportButton';
 import BulkTimeLogModal from '@/components/hrms/timesheets/BulkTimeLogModal';
 import TimesheetDetailModal from '@/components/hrms/timesheets/TimesheetDetailModal';
 import { PermissionGuard } from '@/components/PermissionGuard';
@@ -38,6 +38,7 @@ import { useToast } from '@/hooks/useToast';
 import { usePermission } from '@/hooks/usePermission';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Badge } from '@/components/ui/Badge';
+import { Pagination } from '@/components/ui/Pagination';
 import { Dialog } from '@/components/ui/Dialog';
 
 function statusBadgeVariant(status: string): 'success' | 'destructive' | 'secondary' {
@@ -222,76 +223,22 @@ export default function TimesheetsPage() {
         setPage(1);
     };
 
-    const exportToCSV = async () => {
-        try {
-            const params = new URLSearchParams();
-            params.set('limit', '500');
-            params.set('page', '1');
-            if (filterProject) params.set('projectId', filterProject);
-            if (filterEmployee) params.set('employeeId', filterEmployee);
-            if (filterStartDate) params.set('startDate', filterStartDate);
-            if (filterEndDate) params.set('endDate', filterEndDate);
-            if (filterStatus) params.set('status', filterStatus);
-            if (debouncedSearch) params.set('search', debouncedSearch);
-
-            const res = await api.get(`/timesheets?${params.toString()}`);
-            const rowsData = res.data?.data || res.data || [];
-            if (rowsData.length === 0) {
-                showError('No timesheets to export');
-                return;
-            }
-
-            const headers = [
-                'Date',
-                'Created At',
-                'Updated At',
-                'Employee Name',
-                'Employee Email',
-                'Project',
-                'Task',
-                'Hours',
-                'Status',
-                'Description',
-                'Billable',
-                'Start Time',
-                'End Time',
-            ];
-            const rows = rowsData.map((t: any) => [
-                format(new Date(t.date), 'yyyy-MM-dd'),
-                t.createdAt ? format(new Date(t.createdAt), 'yyyy-MM-dd HH:mm') : '',
-                t.updatedAt ? format(new Date(t.updatedAt), 'yyyy-MM-dd HH:mm') : '',
-                `${t.employee?.firstName || ''} ${t.employee?.lastName || ''}`.trim(),
-                t.employee?.email || '',
-                t.project?.name || 'No Project',
-                t.task?.title || (t.taskId ? '(Task unavailable)' : ''),
-                Number(t.hours).toFixed(2),
-                t.status || 'draft',
-                (t.description || '').replace(/"/g, '""'),
-                t.isBillable ? 'Yes' : 'No',
-                t.startTime ? format(new Date(t.startTime), 'HH:mm') : '',
-                t.endTime ? format(new Date(t.endTime), 'HH:mm') : '',
-            ]);
-
-            const csvContent = [
-                headers.join(','),
-                ...rows.map((row: string[]) => row.map(val => `"${String(val)}"`).join(','))
-            ].join('\n');
-
-            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.setAttribute('href', url);
-            link.setAttribute('download', `timesheets_${format(new Date(), 'yyyyMMdd_HHmmss')}.csv`);
-            link.style.visibility = 'hidden';
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            URL.revokeObjectURL(url);
-            success(`Exported ${rowsData.length} timesheet(s)`);
-        } catch {
-            showError('Failed to export timesheets');
-        }
-    };
+    // Server export: same filters as the list (the endpoint applies the same
+    // permission scope and caps at 5000 rows).
+    const requestExport = useCallback(
+        () => api.get('/timesheets/export', {
+            params: {
+                ...(filterProject ? { projectId: filterProject } : {}),
+                ...(filterEmployee ? { employeeId: filterEmployee } : {}),
+                ...(filterStartDate ? { startDate: filterStartDate } : {}),
+                ...(filterEndDate ? { endDate: filterEndDate } : {}),
+                ...(filterStatus ? { status: filterStatus } : {}),
+                ...(debouncedSearch ? { search: debouncedSearch } : {}),
+            },
+            responseType: 'blob',
+        }),
+        [filterProject, filterEmployee, filterStartDate, filterEndDate, filterStatus, debouncedSearch]
+    );
 
     const calendarDays = useMemo(() => {
         const start = startOfMonth(calendarMonth);
@@ -365,9 +312,11 @@ export default function TimesheetsPage() {
                             </div>
                         ) : (
                             <div className="flex gap-2">
-                                <Button variant="outline" onClick={exportToCSV}>
-                                    <Download size={14} className="mr-2" /> Export CSV
-                                </Button>
+                                <ExportButton
+                                    label="Export CSV"
+                                    filename="timesheets_export.csv"
+                                    request={requestExport}
+                                />
                                 <Button onClick={() => setIsLogModalOpen(true)}>
                                     <Plus size={16} className="mr-2" /> Log Time
                                 </Button>
@@ -698,33 +647,12 @@ export default function TimesheetsPage() {
                                 </table>
                             </div>
                             {pagination.totalPages > 1 && (
-                                <div className="flex items-center justify-between px-4 py-3 border-t border-slate-100 bg-slate-50/50">
-                                    <span className="text-xs text-slate-500 font-medium">
-                                        Showing {(pagination.page - 1) * pagination.limit + 1}–
-                                        {Math.min(pagination.page * pagination.limit, pagination.total)} of {pagination.total}
-                                    </span>
-                                    <div className="flex items-center gap-2">
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            disabled={page <= 1}
-                                            onClick={() => setPage(p => Math.max(1, p - 1))}
-                                        >
-                                            Previous
-                                        </Button>
-                                        <span className="text-xs font-bold text-slate-600">
-                                            {pagination.page} / {pagination.totalPages}
-                                        </span>
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            disabled={page >= pagination.totalPages}
-                                            onClick={() => setPage(p => p + 1)}
-                                        >
-                                            Next
-                                        </Button>
-                                    </div>
-                                </div>
+                                <Pagination
+                                    page={pagination.page}
+                                    pageSize={pagination.limit}
+                                    total={pagination.total}
+                                    onPageChange={setPage}
+                                />
                             )}
                         </>
                     )}

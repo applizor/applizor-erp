@@ -10,6 +10,7 @@ import { PermissionGuard } from '@/components/PermissionGuard';
 import { usePermission } from '@/hooks/usePermission';
 import { Plus, BookOpen, Search, Filter, Trash2, Edit2, Clock, User, CheckCircle, XCircle, PlayCircle, ChevronRight } from 'lucide-react';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Dialog } from '@/components/ui/Dialog';
 import PageHeader from '@/components/ui/PageHeader';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import Link from 'next/link';
@@ -398,18 +399,15 @@ function AdminCoursesView() {
             )}
 
             {/* Create/Edit Modal */}
-            {isModalOpen && (
-                <div className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center z-[9999] p-4">
-                    <div className="bg-white rounded-md border border-gray-200 shadow-xl w-full max-w-lg max-h-[90vh] overflow-hidden animate-in fade-in zoom-in-95 duration-150 flex flex-col">
-                        <div className="bg-primary-900 text-white p-4 flex justify-between items-center flex-shrink-0">
-                            <div>
-                                <h3 className="text-xs font-black uppercase tracking-widest">{editingCourse ? 'Edit Course Node' : 'Create Course'}</h3>
-                                <p className="text-[9px] opacity-75 mt-0.5">REGISTER CURRICULUM ITEM IN ERP</p>
-                            </div>
-                            <button onClick={handleCloseModal} className="text-white/60 hover:text-white text-sm">✕</button>
-                        </div>
+            <Dialog
+                isOpen={isModalOpen}
+                onClose={handleCloseModal}
+                title={editingCourse ? 'Edit Course Node' : 'Create Course'}
+                maxWidth="lg"
+            >
+                <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400 -mt-3 mb-4">Register curriculum item in ERP</p>
                         
-                        <form onSubmit={handleFormSubmit} className="p-5 space-y-4 overflow-y-auto flex-1">
+                <form onSubmit={handleFormSubmit} className="space-y-4">
                             <div className="grid grid-cols-2 gap-3">
                                 <div className="ent-form-group">
                                     <label className="ent-label">Course Code</label>
@@ -495,9 +493,7 @@ function AdminCoursesView() {
                                 </button>
                             </div>
                         </form>
-                    </div>
-                </div>
-            )}
+            </Dialog>
 
             <ConfirmDialog
                 isOpen={!!showDeleteConfirm}

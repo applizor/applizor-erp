@@ -31,6 +31,7 @@ import {
     type ApiAccessScope,
 } from '@/lib/api/api-workspace';
 import { getProjectClientMembers } from '@/lib/api/portal-team';
+import api from '@/lib/api';
 
 const LEVEL_OPTIONS: Array<{ value: ApiAccessLevel; label: string }> = (
     ['view', 'execute', 'edit', 'manage'] as ApiAccessLevel[]
@@ -86,25 +87,57 @@ export interface AccessPanelApi {
     listCandidates: (projectId: string) => Promise<AccessCandidateResult>;
 }
 
-/** Staff default: workspace grant routes + company users and project client members. */
+/** Staff default: workspace grant routes + project-assigned staff and project client members. */
 export const staffAccessApi: AccessPanelApi = {
     listAccess: (scope, targetId) => apiWorkspaceApi.listAccess(scope, targetId),
     upsertAccess: (scope, targetId, input) => apiWorkspaceApi.upsertAccess(scope, targetId, input),
     deleteAccess: (scope, targetId, grantId) => apiWorkspaceApi.deleteAccess(scope, targetId, grantId),
     listCandidates: async (projectId) => {
-        const [usersResult, membersResult] = await Promise.allSettled([
-            apiWorkspaceApi.listCompanyUsers(),
+        // Only people with access to this project can receive explicit grants:
+        // project team members (staff) and the project client's team members.
+        const [projectResult, membersResult] = await Promise.allSettled([
+            api.get(`/projects/${projectId}`),
             getProjectClientMembers(projectId),
         ]);
-        const users = usersResult.status === 'fulfilled' ? usersResult.value : [];
+        const projectMembers =
+            projectResult.status === 'fulfilled'
+                ? ((projectResult.value.data?.members ?? []) as Array<{
+                      employee?: {
+                          userId?: string | null;
+                          firstName?: string | null;
+                          lastName?: string | null;
+                          position?: { title?: string | null } | null;
+                      } | null;
+                  }>)
+                : [];
         const clientMembers = membersResult.status === 'fulfilled' ? membersResult.value : [];
         const failures: string[] = [];
-        if (usersResult.status === 'rejected') {
-            failures.push(apiErrorMessage(usersResult.reason, 'Failed to load company users'));
+        if (projectResult.status === 'rejected') {
+            failures.push(apiErrorMessage(projectResult.reason, 'Failed to load project members'));
         }
         if (membersResult.status === 'rejected') {
             failures.push(apiErrorMessage(membersResult.reason, 'Failed to load client team members'));
         }
+        const seenUserIds = new Set<string>();
+        const staffCandidates = projectMembers
+            .map((member) => member.employee)
+            .filter((employee): employee is NonNullable<typeof employee> => Boolean(employee?.userId))
+            .filter((employee) => {
+                if (seenUserIds.has(employee.userId!)) return false;
+                seenUserIds.add(employee.userId!);
+                return true;
+            })
+            .map((employee) => {
+                const name =
+                    [employee.firstName, employee.lastName].filter(Boolean).join(' ').trim() || 'Staff user';
+                return {
+                    value: `user:${employee.userId}`,
+                    label: `${name} · Staff`,
+                    name,
+                    kind: 'user' as const,
+                    description: employee.position?.title ?? undefined,
+                };
+            });
         return {
             candidates: [
                 ...clientMembers
@@ -116,15 +149,7 @@ export const staffAccessApi: AccessPanelApi = {
                         kind: 'client' as const,
                         description: [member.clientTeamMember?.email, member.role].filter(Boolean).join(' · '),
                     })),
-                ...users.map((user) => ({
-                    value: `user:${user.id}`,
-                    label: `${user.name || user.email || 'Staff user'} · Staff`,
-                    name: user.name || user.email || 'Staff user',
-                    kind: 'user' as const,
-                    description: [user.email, user.isActive === false ? 'inactive' : null]
-                        .filter(Boolean)
-                        .join(' · '),
-                })),
+                ...staffCandidates,
             ],
             error: failures.length ? failures.join(' · ') : null,
         };

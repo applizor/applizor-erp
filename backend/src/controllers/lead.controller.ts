@@ -3,6 +3,7 @@ import prisma from '../prisma/client';
 import { AuthRequest } from '../middleware/auth';
 import { PermissionService } from '../services/permission.service';
 import { notifyLeadAssigned } from '../services/email.service';
+import { parseDealExpectedCloseDate, parseDealName, parseDealValue } from '../utils/deal';
 
 const calculateLeadTemperature = (lead: any) => {
   const contacted = lead.lastContactedAt ? new Date(lead.lastContactedAt) : new Date(lead.createdAt);
@@ -237,7 +238,13 @@ export const getLead = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'Lead not found or access denied' });
     }
 
-    res.json({ lead: { ...lead, temperature: calculateLeadTemperature(lead) } });
+    // Additive hook (D8): linked deal, agar lead convert ho chuki hai.
+    const deal = await prisma.deal.findFirst({
+      where: { leadId: id },
+      select: { id: true, name: true, stage: true }
+    });
+
+    res.json({ lead: { ...lead, temperature: calculateLeadTemperature(lead), deal } });
   } catch (error: any) {
     console.error('Get lead error:', error);
     res.status(500).json({ error: 'Failed to get lead', details: error.message });
@@ -605,6 +612,12 @@ export const convertLeadToClientEnhanced = async (req: AuthRequest, res: Respons
         data: { clientId: client.id }
       });
 
+      // Additive hook (D8): lead ke deal ko bhi client se link karo (agar missing hai).
+      await tx.deal.updateMany({
+        where: { leadId: id, clientId: null },
+        data: { clientId: client.id }
+      });
+
       // Log activity
       await tx.leadActivity.create({
         data: {
@@ -631,6 +644,167 @@ export const convertLeadToClientEnhanced = async (req: AuthRequest, res: Respons
   } catch (error: any) {
     console.error('Convert lead error:', error);
     res.status(500).json({ error: 'Failed to convert lead', details: error.message });
+  }
+};
+
+// Convert Lead to Deal (idempotent via Deal.leadId unique)
+export const convertLeadToDeal = async (req: AuthRequest, res: Response) => {
+  try {
+    const { id } = req.params;
+    const userId = req.userId;
+    if (!userId) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    const user = req.user;
+    if (!user || !user.companyId) {
+      return res.status(400).json({ error: 'User must belong to a company' });
+    }
+
+    if (!PermissionService.hasBasicPermission(user, 'Lead', 'update')) {
+      return res.status(403).json({ error: 'Access denied: No update rights for Lead' });
+    }
+    if (!PermissionService.hasBasicPermission(user, 'Deal', 'create')) {
+      return res.status(403).json({ error: 'Access denied: No create rights for Deal' });
+    }
+
+    const scopeFilter = await PermissionService.getScopedWhereClause(
+      user, 'Lead', 'update', 'Lead', 'createdBy', 'assignedTo'
+    );
+
+    const companyId = user.companyId;
+    const { name, value, expectedCloseDate, ownerId } = req.body || {};
+
+    if (ownerId) {
+      const owner = await prisma.user.findFirst({ where: { id: ownerId, companyId } });
+      if (!owner) {
+        return res.status(400).json({ error: 'Invalid owner' });
+      }
+    }
+
+    let dealName: string | undefined;
+    if (name !== undefined && name !== null) {
+      const parsed = parseDealName(name);
+      if (!parsed.ok) return res.status(400).json({ error: parsed.error });
+      dealName = parsed.value;
+    }
+
+    const parsedValue = value !== undefined ? parseDealValue(value) : undefined;
+    if (parsedValue && !parsedValue.ok) {
+      return res.status(400).json({ error: parsedValue.error });
+    }
+    const dealValue = parsedValue && parsedValue.ok ? parsedValue.value : undefined;
+
+    const parsedDate = parseDealExpectedCloseDate(expectedCloseDate);
+    if (!parsedDate.ok) {
+      return res.status(400).json({ error: parsedDate.error });
+    }
+    const dealExpectedCloseDate = parsedDate.value ?? null;
+
+    // Ek transaction: deal create + quotation backfill + dono activities.
+    // Deal.leadId unique hi idempotency key hai (concurrent clicks ke liye P2002 catch).
+    const convert = () =>
+      prisma.$transaction(async (tx) => {
+        const lead = await tx.lead.findFirst({
+          where: { AND: [{ id }, scopeFilter] }
+        });
+
+        if (!lead) {
+          return null;
+        }
+
+        const existingDeal = await tx.deal.findFirst({ where: { leadId: id } });
+        if (existingDeal) {
+          return { alreadyConverted: true, deal: existingDeal };
+        }
+
+        const deal = await tx.deal.create({
+          data: {
+            companyId,
+            name: dealName ?? lead.name,
+            leadId: id,
+            clientId: lead.convertedToClientId ?? null,
+            value: dealValue !== undefined ? dealValue : lead.value,
+            currency: lead.currency,
+            probability: lead.probability,
+            expectedCloseDate: dealExpectedCloseDate,
+            source: lead.source,
+            priority: lead.priority,
+            tags: lead.tags,
+            ownerId: ownerId || lead.assignedTo || userId,
+            createdById: userId,
+          }
+        });
+
+        // Pehle se bani quotations ek hi baar deal se link hoti hain.
+        await tx.quotation.updateMany({
+          where: { leadId: id, dealId: null, companyId },
+          data: { dealId: deal.id }
+        });
+
+        await tx.leadActivity.create({
+          data: {
+            leadId: id,
+            type: 'conversion',
+            title: 'Lead converted to deal',
+            description: `Deal ID: ${deal.id}`,
+            createdBy: userId
+          }
+        });
+
+        await tx.dealActivity.create({
+          data: {
+            dealId: deal.id,
+            type: 'created',
+            title: 'Deal created from lead',
+            createdBy: userId
+          }
+        });
+
+        return { alreadyConverted: false, deal };
+      });
+
+    let result: Awaited<ReturnType<typeof convert>>;
+    try {
+      result = await convert();
+    } catch (error: any) {
+      // Concurrent request ne unique leadId race jeet li: wahi deal return karo.
+      // Losing transaction roll back ho chuki hai, is liye activities duplicate nahi hotin.
+      if (error?.code === 'P2002') {
+        const existingDeal = await prisma.deal.findFirst({
+          where: { leadId: id, companyId }
+        });
+        if (existingDeal) {
+          return res.status(200).json({
+            message: 'Lead already converted to deal',
+            deal: existingDeal,
+            alreadyConverted: true
+          });
+        }
+      }
+      throw error;
+    }
+
+    if (!result) {
+      return res.status(404).json({ error: 'Lead not found or access denied' });
+    }
+
+    if (result.alreadyConverted) {
+      return res.status(200).json({
+        message: 'Lead already converted to deal',
+        deal: result.deal,
+        alreadyConverted: true
+      });
+    }
+
+    res.status(201).json({
+      message: 'Lead converted to deal',
+      deal: result.deal,
+      alreadyConverted: false
+    });
+  } catch (error: any) {
+    console.error('Convert lead to deal error:', error);
+    res.status(500).json({ error: 'Failed to convert lead to deal', details: error.message });
   }
 };
 

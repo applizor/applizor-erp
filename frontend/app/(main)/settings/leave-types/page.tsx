@@ -7,7 +7,8 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useState, useEffect } from 'react';
 import { leaveTypesApi, LeaveType } from '@/lib/api/attendance';
 import { departmentsApi, positionsApi } from '@/lib/api/hrms';
-import { Trash2, Edit, Plus, Info, Check, X, Settings, ShieldAlert, Calendar, XCircle, AlertCircle, AlertTriangle, CheckCircle, Clock, Search, Filter, MapPin, Building2, Shield, Briefcase } from 'lucide-react';
+import { Trash2, Edit, Plus, Info, Check, X, Settings, ShieldAlert, Calendar, AlertCircle, AlertTriangle, CheckCircle, Clock, Search, Filter, MapPin, Building2, Shield, Briefcase } from 'lucide-react';
+import { Dialog } from '@/components/ui/Dialog';
 
 export default function LeaveTypesPage() {
     const toast = useToast();
@@ -270,22 +271,11 @@ export default function LeaveTypesPage() {
                 </div>
 
                 {isModalOpen && (
-                    <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm overflow-y-auto h-full w-full z-50 flex items-center justify-center p-4">
-                        <div className="relative bg-white rounded-md shadow-2xl max-w-lg w-full flex flex-col max-h-[90vh] overflow-hidden animate-in fade-in zoom-in duration-300">
-                            <div className="p-8 border-b border-slate-50">
-                                <div className="flex justify-between items-center">
-                                    <div>
-                                        <h3 className="text-xl font-black text-slate-900 tracking-tight">{isEditing ? 'Modify Policy Manifest' : 'Initialise Absence Policy'}</h3>
-                                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">Configure statutory boundaries & limits</p>
-                                    </div>
-                                    <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-slate-600 transition-colors">
-                                        <XCircle size={24} />
-                                    </button>
-                                </div>
-                            </div>
+                    <Dialog isOpen={true} onClose={() => setIsModalOpen(false)} title={isEditing ? 'Modify Policy Manifest' : 'Initialise Absence Policy'} maxWidth="lg">
+                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">Configure statutory boundaries & limits</p>
 
-                            {/* Tabs Header - Standardized for High Density */}
-                            <div className="flex bg-slate-50/50 p-1 mx-8 mt-6 rounded-md border border-slate-100">
+                        {/* Tabs Header - Standardized for High Density */}
+                        <div className="flex bg-slate-50/50 p-1 mt-6 rounded-md border border-slate-100">
                                 {[
                                     { id: 'general', label: 'Identity' },
                                     { id: 'entitlement', label: 'Valuation' },
@@ -302,8 +292,8 @@ export default function LeaveTypesPage() {
                                 ))}
                             </div>
 
-                            <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto">
-                                <div className="p-6 space-y-6">
+                            <form onSubmit={handleSubmit}>
+                                <div className="space-y-6">
 
                                     {/* General Tab */}
                                     {activeTab === 'general' && (
@@ -584,7 +574,7 @@ export default function LeaveTypesPage() {
                                     )}
                                 </div>
 
-                                <div className="p-8 border-t border-slate-50 flex items-center justify-end gap-3">
+                                <div className="pt-6 border-t border-slate-50 flex items-center justify-end gap-3">
                                     <button
                                         type="button"
                                         onClick={() => setIsModalOpen(false)}
@@ -600,8 +590,7 @@ export default function LeaveTypesPage() {
                                     </button>
                                 </div>
                             </form>
-                        </div>
-                    </div>
+                    </Dialog>
                 )}
             </div>
         </div>

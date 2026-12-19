@@ -23,7 +23,6 @@ import {
     Check,
     Copy,
     ExternalLink,
-    X,
     FileCheck,
     Globe,
     Upload,
@@ -31,6 +30,7 @@ import {
 } from 'lucide-react';
 import { getBaseUrl, resolveUrl } from '@/lib/utils/url';
 import AlertDialog from '@/components/ui/AlertDialog';
+import { Dialog } from '@/components/ui/Dialog';
 import api from '@/lib/api';
 import { useTheme } from '@/context/ThemeContext';
 
@@ -985,26 +985,18 @@ export default function PublicQuotationPage({ params }: { params: { token: strin
             )}
 
             {/* Accept Quotation Modal */}
-            {showAcceptModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm overflow-y-auto">
-                    <div className="bg-white rounded-xl shadow-2xl border border-slate-200 max-w-lg w-full p-6 sm:p-8 my-8 max-h-[90vh] overflow-y-auto">
-                        <div className="flex items-center justify-between pb-4 mb-4 border-b border-slate-100">
-                            <div className="flex items-center gap-2.5">
-                                <div className="p-2 bg-emerald-50 text-emerald-600 rounded-lg">
-                                    <PenTool size={18} />
-                                </div>
-                                <div>
-                                    <h3 className="text-base font-black text-slate-900 uppercase tracking-tight">Accept & Sign Quotation</h3>
-                                    <p className="text-xs text-slate-500">Proposal #{quotation.quotationNumber}</p>
-                                </div>
-                            </div>
-                            <button
-                                onClick={() => setShowAcceptModal(false)}
-                                className="p-1 rounded text-slate-400 hover:text-slate-600 hover:bg-slate-100"
-                            >
-                                <X size={18} />
-                            </button>
-                        </div>
+            <Dialog
+                isOpen={showAcceptModal}
+                onClose={() => setShowAcceptModal(false)}
+                title="Accept & Sign Quotation"
+                maxWidth="lg"
+            >
+                <div className="flex items-center gap-2.5 pb-4 mb-4 border-b border-slate-100">
+                    <div className="p-2 bg-emerald-50 text-emerald-600 rounded-lg">
+                        <PenTool size={18} />
+                    </div>
+                    <p className="text-xs text-slate-500">Proposal #{quotation.quotationNumber}</p>
+                </div>
 
                         <form onSubmit={handleAccept} className="space-y-4">
                             <div>
@@ -1166,28 +1158,20 @@ export default function PublicQuotationPage({ params }: { params: { token: strin
                                 </button>
                             </div>
                         </form>
-                    </div>
-                </div>
-            )}
+            </Dialog>
 
             {/* Decline Quotation Modal */}
-            {showRejectModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
-                    <div className="bg-white rounded-xl shadow-2xl border border-slate-200 max-w-md w-full p-6 sm:p-8">
-                        <div className="flex items-center justify-between pb-4 mb-4 border-b border-slate-100">
-                            <div className="flex items-center gap-2.5">
-                                <div className="p-2 bg-rose-50 text-rose-600 rounded-lg">
-                                    <XCircle size={18} />
-                                </div>
-                                <h3 className="text-base font-black text-slate-900 uppercase tracking-tight">Decline Quotation</h3>
-                            </div>
-                            <button
-                                onClick={() => setShowRejectModal(false)}
-                                className="p-1 rounded text-slate-400 hover:text-slate-600 hover:bg-slate-100"
-                            >
-                                <X size={18} />
-                            </button>
-                        </div>
+            <Dialog
+                isOpen={showRejectModal}
+                onClose={() => setShowRejectModal(false)}
+                title="Decline Quotation"
+                maxWidth="md"
+            >
+                <div className="flex items-center gap-2.5 pb-4 mb-4 border-b border-slate-100">
+                    <div className="p-2 bg-rose-50 text-rose-600 rounded-lg">
+                        <XCircle size={18} />
+                    </div>
+                </div>
 
                         <form onSubmit={handleReject} className="space-y-4">
                             <div>
@@ -1256,9 +1240,7 @@ export default function PublicQuotationPage({ params }: { params: { token: strin
                                 </button>
                             </div>
                         </form>
-                    </div>
-                </div>
-            )}
+            </Dialog>
 
             {/* Alert Dialog */}
             <AlertDialog

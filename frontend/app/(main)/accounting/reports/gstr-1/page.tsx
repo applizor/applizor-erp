@@ -254,7 +254,7 @@ export default function Gstr1ExportPage() {
                                 className="ent-table-container"
                             >
                                 {activeTab === 'b2b' && (
-                                    <table className="ent-table">
+                                    <table className="ent-table hidden md:table">
                                         <caption className="sr-only">B2B invoices</caption>
                                         <thead>
                                             <tr>
@@ -294,7 +294,7 @@ export default function Gstr1ExportPage() {
                                 )}
 
                                 {activeTab === 'b2cs' && (
-                                    <table className="ent-table">
+                                    <table className="ent-table hidden md:table">
                                         <caption className="sr-only">B2CS aggregated supplies</caption>
                                         <thead>
                                             <tr>
@@ -328,7 +328,7 @@ export default function Gstr1ExportPage() {
                                 )}
 
                                 {activeTab === 'cdnr' && (
-                                    <table className="ent-table">
+                                    <table className="ent-table hidden md:table">
                                         <caption className="sr-only">CDNR credit notes to registered clients</caption>
                                         <thead>
                                             <tr>
@@ -366,7 +366,7 @@ export default function Gstr1ExportPage() {
                                 )}
 
                                 {activeTab === 'cdnur' && (
-                                    <table className="ent-table">
+                                    <table className="ent-table hidden md:table">
                                         <caption className="sr-only">CDNUR credit notes to unregistered clients</caption>
                                         <thead>
                                             <tr>
@@ -400,6 +400,126 @@ export default function Gstr1ExportPage() {
                                         </tbody>
                                     </table>
                                 )}
+
+                                {/* Mobile card layout (< md): same rows as the tables above */}
+                                <ul className="md:hidden divide-y divide-slate-100" aria-label="GSTR-1 rows">
+                                    {activeTab === 'b2b' && (data.b2b.length === 0 ? (
+                                        <li className="py-8 text-center text-xs font-bold uppercase tracking-widest text-slate-400">No B2B supplies</li>
+                                    ) : data.b2b.map(row => (
+                                        <li key={row.invoiceNumber} className="space-y-2 p-4">
+                                            <div className="flex items-start justify-between gap-3">
+                                                <div className="min-w-0">
+                                                    <p className="truncate text-[11px] font-bold text-slate-900">{row.invoiceNumber}</p>
+                                                    <p className="text-[9px] font-bold uppercase tracking-widest text-slate-500">{formatDate(row.invoiceDate)}</p>
+                                                </div>
+                                                <div className="shrink-0 text-right">
+                                                    <p className="font-mono text-[11px] font-black tabular-nums text-slate-900">{formatCurrency(row.invoiceValue)}</p>
+                                                    <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400">Tax {formatCurrency(row.totalTax)}</p>
+                                                </div>
+                                            </div>
+                                            <div className="min-w-0">
+                                                <p className="truncate text-[11px] font-bold text-slate-700">{row.clientName}</p>
+                                                <p className="truncate text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                                                    GSTIN {row.clientGstin || '—'} · POS {row.placeOfSupply || '—'}
+                                                </p>
+                                            </div>
+                                            <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 border-t border-slate-100 pt-2 font-mono text-[10px]">
+                                                {([['Taxable', row.taxableValue], ['CGST', row.cgst], ['SGST', row.sgst], ['IGST', row.igst]] as [string, number][]).map(([label, value]) => (
+                                                    <div key={label} className="min-w-0">
+                                                        <dt className="font-sans text-[9px] font-black uppercase tracking-widest text-slate-400">{label}</dt>
+                                                        <dd className="truncate text-right tabular-nums text-slate-600">{formatCurrency(value)}</dd>
+                                                    </div>
+                                                ))}
+                                            </dl>
+                                        </li>
+                                    )))}
+
+                                    {activeTab === 'b2cs' && (data.b2cs.length === 0 ? (
+                                        <li className="py-8 text-center text-xs font-bold uppercase tracking-widest text-slate-400">No B2CS supplies</li>
+                                    ) : data.b2cs.map((row, index) => (
+                                        <li key={`${row.type}-${row.taxRate}-${index}`} className="space-y-2 p-4">
+                                            <div className="flex items-start justify-between gap-3">
+                                                <div className="min-w-0">
+                                                    <p className="truncate text-[11px] font-bold text-slate-900">{row.type}</p>
+                                                    <p className="inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-widest text-slate-500">
+                                                        <Percent size={10} className="text-slate-400" aria-hidden="true" /> Rate {row.taxRate}
+                                                    </p>
+                                                </div>
+                                                <div className="shrink-0 text-right">
+                                                    <p className="font-mono text-[11px] font-black tabular-nums text-slate-900">{formatCurrency(row.totalTax)}</p>
+                                                    <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400">Total tax</p>
+                                                </div>
+                                            </div>
+                                            <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 border-t border-slate-100 pt-2 font-mono text-[10px]">
+                                                {([['Taxable', row.taxableValue], ['CGST', row.cgst], ['SGST', row.sgst], ['IGST', row.igst]] as [string, number][]).map(([label, value]) => (
+                                                    <div key={label} className="min-w-0">
+                                                        <dt className="font-sans text-[9px] font-black uppercase tracking-widest text-slate-400">{label}</dt>
+                                                        <dd className="truncate text-right tabular-nums text-slate-600">{formatCurrency(value)}</dd>
+                                                    </div>
+                                                ))}
+                                            </dl>
+                                        </li>
+                                    )))}
+
+                                    {activeTab === 'cdnr' && (data.cdnr.length === 0 ? (
+                                        <li className="py-8 text-center text-xs font-bold uppercase tracking-widest text-slate-400">No CDNR credit notes</li>
+                                    ) : data.cdnr.map(row => (
+                                        <li key={row.creditNoteNumber} className="space-y-2 p-4">
+                                            <div className="flex items-start justify-between gap-3">
+                                                <div className="min-w-0">
+                                                    <p className="truncate text-[11px] font-bold text-slate-900">{row.creditNoteNumber}</p>
+                                                    <p className="text-[9px] font-bold uppercase tracking-widest text-slate-500">{formatDate(row.creditNoteDate)}</p>
+                                                </div>
+                                                <div className="shrink-0 text-right">
+                                                    <p className="font-mono text-[11px] font-black tabular-nums text-slate-900">{formatCurrency(row.totalAmount)}</p>
+                                                    <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400">Tax {formatCurrency(row.totalTax)}</p>
+                                                </div>
+                                            </div>
+                                            <div className="min-w-0">
+                                                <p className="truncate text-[11px] font-bold text-slate-700">{row.clientName}</p>
+                                                <p className="truncate text-[9px] font-bold uppercase tracking-widest text-slate-400">GSTIN {row.clientGstin || '—'}</p>
+                                            </div>
+                                            <p className="line-clamp-2 text-[10px] italic text-slate-500" title={row.reason}>{row.reason}</p>
+                                            <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 border-t border-slate-100 pt-2 font-mono text-[10px]">
+                                                {([['Taxable', row.taxableValue], ['CGST', row.cgst], ['SGST', row.sgst], ['IGST', row.igst]] as [string, number][]).map(([label, value]) => (
+                                                    <div key={label} className="min-w-0">
+                                                        <dt className="font-sans text-[9px] font-black uppercase tracking-widest text-slate-400">{label}</dt>
+                                                        <dd className="truncate text-right tabular-nums text-slate-600">{formatCurrency(value)}</dd>
+                                                    </div>
+                                                ))}
+                                            </dl>
+                                        </li>
+                                    )))}
+
+                                    {activeTab === 'cdnur' && (data.cdnur.length === 0 ? (
+                                        <li className="py-8 text-center text-xs font-bold uppercase tracking-widest text-slate-400">No CDNUR credit notes</li>
+                                    ) : data.cdnur.map(row => (
+                                        <li key={row.creditNoteNumber} className="space-y-2 p-4">
+                                            <div className="flex items-start justify-between gap-3">
+                                                <div className="min-w-0">
+                                                    <p className="truncate text-[11px] font-bold text-slate-900">{row.creditNoteNumber}</p>
+                                                    <p className="text-[9px] font-bold uppercase tracking-widest text-slate-500">{formatDate(row.creditNoteDate)}</p>
+                                                </div>
+                                                <div className="shrink-0 text-right">
+                                                    <p className="font-mono text-[11px] font-black tabular-nums text-slate-900">{formatCurrency(row.totalAmount)}</p>
+                                                    <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400">Tax {formatCurrency(row.totalTax)}</p>
+                                                </div>
+                                            </div>
+                                            <div className="min-w-0">
+                                                <p className="truncate text-[11px] font-bold text-slate-700">{row.clientName}</p>
+                                            </div>
+                                            <p className="line-clamp-2 text-[10px] italic text-slate-500" title={row.reason}>{row.reason}</p>
+                                            <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 border-t border-slate-100 pt-2 font-mono text-[10px]">
+                                                {([['Taxable', row.taxableValue], ['CGST', row.cgst], ['SGST', row.sgst], ['IGST', row.igst]] as [string, number][]).map(([label, value]) => (
+                                                    <div key={label} className="min-w-0">
+                                                        <dt className="font-sans text-[9px] font-black uppercase tracking-widest text-slate-400">{label}</dt>
+                                                        <dd className="truncate text-right tabular-nums text-slate-600">{formatCurrency(value)}</dd>
+                                                    </div>
+                                                ))}
+                                            </dl>
+                                        </li>
+                                    )))}
+                                </ul>
                             </div>
                         </div>
                     )}

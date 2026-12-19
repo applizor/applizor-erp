@@ -11,6 +11,7 @@ const isDev = process.env.NODE_ENV !== 'production';
 const tenantStore = createRateLimitStore('rl:tenant:');
 const apiStore = createRateLimitStore('rl:api:');
 const publicCandidateStore = createRateLimitStore('rl:candidate:');
+const publicHelpCenterStore = createRateLimitStore('rl:kb:');
 const authStore = createRateLimitStore('rl:auth:');
 
 /**
@@ -94,6 +95,22 @@ export const publicCandidateLimiter = rateLimit({
     message: {
         success: false,
         error: 'Too many applications from this IP. Please try again later.'
+    }
+});
+
+/**
+ * Public help center (KB) limiter - D6-B10, spec §8.5: 60 req/min per IP.
+ * IP-based (default key generator), public surface par har environment me same.
+ */
+export const publicHelpCenterLimiter = rateLimit({
+    ...(publicHelpCenterStore ? { store: publicHelpCenterStore } : {}),
+    windowMs: 60 * 1000,
+    max: 60,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        success: false,
+        error: 'Too many requests, please try again later.'
     }
 });
 

@@ -16,7 +16,7 @@ bulk CSV import, aur audit trail.
 
 ## Frontend
 
-- `/emails` Email Center (compose + history tabs, settings/email/logs se), `/notifications`, `/search` (⌘K TopHeader se bhi), `settings/email` (6-provider config + dept overrides + logs), `settings/storage`, `settings/audit-logs` ("Security Ledger" paginated table).
+- `/emails` Email Center (compose + history tabs, settings/email/logs se), `/notifications`, `/search` (⌘K TopHeader se bhi), `settings/email` (6-provider config + dept overrides + logs), `settings/email-templates` (list + editor/preview), `settings/storage`, `settings/audit-logs` ("Security Ledger" paginated table).
 - `NotificationCenter` component: socket toast + 30s polling fallback (⚠️ `PUT /notifications/read-all` broken form use karta hai — shadowed route, 404; `POST /mark-all-read` sahi hai).
 - Bulk import UI koi page nahi — `components/hrms/BulkImportModal.tsx` modal hai ⚠️ uska template URL singular `/api/bulk-import/template/{type}` hai jabki backend plural `/templates/{type}` (Bearer) hai → template download 404.
 - Toast system (dominant) vs AlertContext (1 importer) — do parallel notification UIs hain.
@@ -25,7 +25,7 @@ bulk CSV import, aur audit trail.
 
 | Service | Sach (code-verified) |
 |---------|----------------------|
-| email.service (1753 lines) | Providers: `smtp` nodemailer · `microsoft` Graph API (refresh→sendMail, shared-mailbox fallback) · `google` OAuth2+Gmail SMTP 465 · `ses` **SMTP** (SDK nahi) · `sendgrid` REST · `mailgun` REST form. Config resolution: tenant dept override > default > platform env fallback (**sirf microsoft/smtp** env se; baaki 4 sirf tenant JSON se). Dept from-address string se infer hota hai (accounts/billing/hr/…12). Templates: DB `EmailTemplate {{key}}` ya 17 hardcoded themes. ~35 `notify*` senders departments ke hisab se. companyId resolve na ho to **pehli company DB se** logging ke liye use hoti hai ⚠️ |
+| email.service (1753 lines) | Providers: `smtp` nodemailer · `microsoft` Graph API (refresh→sendMail, shared-mailbox fallback) · `google` OAuth2+Gmail SMTP 465 · `ses` **SMTP** (SDK nahi) · `sendgrid` REST · `mailgun` REST form. Config resolution: tenant dept override > default > platform env fallback (**sirf microsoft/smtp** env se; baaki 4 sirf tenant JSON se). Dept from-address string se infer hota hai (accounts/billing/hr/…12). Templates: DB `EmailTemplate {{key}}` (registry `email-template.registry.ts` = 9 types + declared variables + defaults ka single source; resolver isActive + updatedAt desc; single-pass renderer body values HTML-escape karta hai; editor/API `/api/settings/email-templates`, Company.read/update) ya hardcoded themes. ~35 `notify*` senders departments ke hisab se. companyId resolve na ho to **pehli company DB se** logging ke liye use hoti hai ⚠️ |
 | queue.service | BullMQ sirf jab `REDIS_URL` parse ho; `enqueueOrExecute` fallback inline run karta hai. Asal me ek hi queue exist karti hai: `email_dispatch` |
 | notification.service | DB row + socket `user:{userId}` emit `'notification'` (DB pehle commit, emit fail swallow); `emitProjectUpdate/emitCompanyUpdate`; mentions regex → automation MENTION_FOUND |
 | scheduler.service + cron-lock.service | 9 cron jobs neeche; har job Postgres advisory lock (`pg_try_advisory_xact_lock`, 32-bit hash key) ke andar — ek replica hi chalata hai |

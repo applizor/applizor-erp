@@ -7,7 +7,6 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { employeesApi, departmentsApi, Employee, Department } from '@/lib/api/hrms';
-import { PermissionGuard } from '@/components/PermissionGuard';
 import { usePermission } from '@/hooks/usePermission';
 import { useTheme } from '@/context/ThemeContext';
 import { Plus, Users, Clock, Zap, Search, Filter, Trash2, UserPlus, Fingerprint, Shield, Upload } from 'lucide-react';
@@ -148,7 +147,7 @@ export default function EmployeesPage() {
                                 className="ent-input w-full pl-9 py-1.5 text-[10px] font-black tracking-widest"
                             />
                         </div>
-                        <PermissionGuard module="Employee" action="create">
+                        {can('Employee', 'create') && (
                             <div className="flex items-center gap-2">
                                 <button
                                     type="button"
@@ -164,7 +163,7 @@ export default function EmployeesPage() {
                                     <Plus size={14} /> Register Resource
                                 </Link>
                             </div>
-                        </PermissionGuard>
+                        )}
                     </div>
                 }
             />

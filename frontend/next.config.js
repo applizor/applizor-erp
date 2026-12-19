@@ -1,6 +1,9 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Gate builds alag dist dir me: `NEXT_DIST_DIR=.next-build npm run build`.
+  // Warna build dev server ka .next overwrite kar deta hai (stale-chunk 404s).
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   env: {
     NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api',
   },

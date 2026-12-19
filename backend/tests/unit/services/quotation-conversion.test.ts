@@ -128,6 +128,36 @@ describe('B2b-1 quotation → invoice conversion', () => {
         expect(createSpy).not.toHaveBeenCalled();
     });
 
+    it('deal ka client lead self-heal se pehle resolve hota hai', async () => {
+        mockPrisma.quotation.findFirst.mockResolvedValue(quotation({
+            clientId: null,
+            leadId: 'lead-1',
+            dealId: 'deal-1',
+            deal: { clientId: 'c-deal' },
+        }));
+        mockPrisma.client.findFirst.mockResolvedValue({ id: 'c-deal', companyId: 'comp-1' });
+
+        await InvoiceService.convertQuotationToInvoice('q-1', 'comp-1');
+
+        expect(createSpy.mock.calls[0][0].clientId).toBe('c-deal');
+        expect(mockPrisma.lead.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('deal ke paas client nahi to lead self-heal fallback chalta hai', async () => {
+        mockPrisma.quotation.findFirst.mockResolvedValue(quotation({
+            clientId: null,
+            leadId: 'lead-1',
+            dealId: 'deal-1',
+            deal: { clientId: null },
+        }));
+        mockPrisma.lead.findFirst.mockResolvedValue({ id: 'lead-1', convertedToClientId: 'c-lead' });
+        mockPrisma.client.findFirst.mockResolvedValue({ id: 'c-lead', companyId: 'comp-1' });
+
+        await InvoiceService.convertQuotationToInvoice('q-1', 'comp-1');
+
+        expect(createSpy.mock.calls[0][0].clientId).toBe('c-lead');
+    });
+
     it('legacy scalar tax fallback: appliedTaxes khaali ho to taxRateId use hota hai', async () => {
         mockPrisma.quotation.findFirst.mockResolvedValue(quotation({
             isTaxInclusive: false,

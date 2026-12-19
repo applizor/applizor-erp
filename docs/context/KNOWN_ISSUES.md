@@ -65,12 +65,12 @@ Source: [`docs/audit/2026-12-18-improvement-task-list.md`](../audit/2026-12-18-i
 
 | Priority | Workstream | Task | Evidence/pointer |
 |----------|-----------|------|------------------|
-| P1 | Ops | A2 Quality gates CI me (PR workflow) | task-list A2 |
-| P1 | Ops | A3 Backup + DR automation (scheduled backup, uploads) | task-list A3 |
-| P1 | Ops | A4 Restore drill record + RPO/RTO doc | task-list A4 |
-| P1 | Ops | A5 Deploy rollback + concurrency (frontend rollback missing) | task-list A5 |
+| P1 | Ops | ~~A2 Quality gates CI me (PR workflow)~~ | resolved 2026-12-18: PR triggers + docs-links job |
+| P1 | Ops | ~~A3 Backup + DR automation (scheduled backup, uploads)~~ | scripts ready 2026-12-18 (backup.sh uploads + install-backup-cron.sh); server install pending |
+| P1 | Ops | ~~A4 Restore drill record + RPO/RTO doc~~ | drill PASS 2026-12-18, record okf/setup-architecture.md |
+| P1 | Ops | ~~A5 Deploy rollback + concurrency (frontend rollback missing)~~ | resolved 2026-12-18: frontend N-1 + rollback.sh |
 | P1 | Ops | A6 Hardcoded secrets hatao + rotate | task-list A6 |
-| P1 | Ops | A7 Dependencies patch + Node LTS | task-list A7 |
+| P1 | Ops | ~~A7 Dependencies patch + Node LTS~~ | Node 22 done 2026-12-18; residual major-gated advisories accepted (user decision 2026-12-18) |
 | P1 | Testing | B1 Integration test layer (real Postgres) | task-list B1 |
 | P1 | Frontend | C1 Portal identity lifecycle (forgot/change password, no plaintext) | task-list C1 |
 | P1 | Frontend | C2 Mobile pass top-10 dense pages + mobile search | task-list C2 |

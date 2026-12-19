@@ -137,7 +137,7 @@ Backend Jest: **179 suites passed / 1285 tests passed** (`cd backend && npx jest
 
 | TC | Scenario | Type | Expected |
 |----|----------|------|----------|
-| TC-DOC-01 | HTML template → generate-from-template PDF (Gotenberg up) | Smoke | PDF stream, letterhead overlay sirf me |
+| TC-DOC-01 | HTML template → generate-from-template PDF (Gotenberg up) | Smoke | PDF stream; letterhead overlay jab `useLetterhead` request ho aur company ke letterhead/continuation assets hon (image = CSS background, PDF = pdf-lib overlay; country gating nahi) |
 | TC-DOC-02 | DOCX upload → generate PDF | Smoke | PDF stream hota hai |
 | TC-DOC-03 | Letterhead image vs PDF modes | Manual | Pehla page letterhead, baaki continuation |
 | TC-DOC-04 | Certificate issue → generate-pdf → download/email | Manual | Stored PDF download, emailSentAt set |

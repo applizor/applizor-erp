@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
@@ -9,10 +10,11 @@ import { MicrosoftLogo } from '@/components/ui/MicrosoftLogo';
 import { PermissionGuard } from '@/components/PermissionGuard';
 import {
   Mail, Send, Loader2, CheckCircle, XCircle, AlertTriangle, RefreshCw, Plus, Trash2,
-  MailCheck, MailX, Clock, ChevronLeft, ChevronRight, Search, Eye, EyeOff,
+  MailCheck, MailX, Clock, Search, Eye, EyeOff, FileText,
   Building2, Shield, Zap, Server, Globe
 } from 'lucide-react';
 import { formatDateTime } from '@/lib/format';
+import { Pagination } from '@/components/ui/Pagination';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -522,7 +524,7 @@ export default function EmailSettingsPage() {
   return (
     <div className="space-y-6 pb-12">
       {/* Header */}
-      <div className="flex justify-between items-center bg-white p-5 rounded-md border border-gray-200 shadow-sm">
+      <div className="flex flex-wrap justify-between items-center gap-3 bg-white p-5 rounded-md border border-gray-200 shadow-sm">
         <div className="flex items-center gap-4">
           <div className="p-3 bg-blue-900 rounded-md shadow-lg"><Mail className="w-6 h-6 text-white" /></div>
           <div>
@@ -532,13 +534,22 @@ export default function EmailSettingsPage() {
             </p>
           </div>
         </div>
-        {activeTab === 'config' && (
-          <button onClick={handleSave} disabled={saving}
-            className="btn-primary py-2.5 px-6 text-xs font-black uppercase tracking-widest flex items-center gap-2">
-            {saving ? <Loader2 size={14} className="animate-spin" /> : null}
-            Save All
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/settings/email-templates"
+            className="btn-secondary py-2.5 px-4 text-xs font-black uppercase tracking-widest flex items-center gap-2"
+          >
+            <FileText size={14} />
+            Manage Templates
+          </Link>
+          {activeTab === 'config' && (
+            <button onClick={handleSave} disabled={saving}
+              className="btn-primary py-2.5 px-6 text-xs font-black uppercase tracking-widest flex items-center gap-2">
+              {saving ? <Loader2 size={14} className="animate-spin" /> : null}
+              Save All
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Tab Switcher */}
@@ -839,21 +850,12 @@ export default function EmailSettingsPage() {
 
           {/* Pagination */}
           {logsPagination.totalPages > 1 && (
-            <div className="flex items-center justify-between bg-white border border-slate-200 rounded-md p-3">
-              <p className="text-[10px] font-bold text-slate-500">
-                Page {logsPagination.page} of {logsPagination.totalPages} ({logsPagination.total} total)
-              </p>
-              <div className="flex gap-1">
-                <button disabled={logsPagination.page <= 1} onClick={() => loadLogs(logsPagination.page - 1)}
-                  className="p-1.5 rounded border border-slate-200 hover:bg-slate-100 disabled:opacity-30">
-                  <ChevronLeft size={14} />
-                </button>
-                <button disabled={logsPagination.page >= logsPagination.totalPages} onClick={() => loadLogs(logsPagination.page + 1)}
-                  className="p-1.5 rounded border border-slate-200 hover:bg-slate-100 disabled:opacity-30">
-                  <ChevronRight size={14} />
-                </button>
-              </div>
-            </div>
+            <Pagination
+              page={logsPagination.page}
+              pageSize={logsPagination.limit}
+              total={logsPagination.total}
+              onPageChange={loadLogs}
+            />
           )}
         </div>
       )}

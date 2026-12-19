@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import AccessDenied from '@/components/AccessDenied';
 import { AccessPanel } from '@/components/api-workspace/AccessPanel';
-import { ApiTreePanel, AccessBadge, findRequestNode, findTreeNode, type ApiTreeSelection } from '@/components/api-workspace/ApiTreePanel';
+import { ApiTreePanel, AccessBadge, findRequestNode, findTreeNode, isIdWithinTreeNode, type ApiTreeSelection } from '@/components/api-workspace/ApiTreePanel';
 import { HistoryPanel } from '@/components/api-workspace/HistoryPanel';
 import { RequestEditor } from '@/components/api-workspace/RequestEditor';
 import { ResponsePanel } from '@/components/api-workspace/ResponsePanel';
@@ -38,7 +38,7 @@ import {
     hasApiAccess, httpStatusOf, isMaskedSecret, normalizeImportSummary,
     type ApiAccessLevel, type ApiAccessScope, type ApiCollectionNode, type ApiDocRecord,
     type ApiEnvironmentRecord, type ApiEnvironmentVariable, type ApiExecutionResult,
-    type ApiImportSummary, type ApiRequestDetail, type ApiRequestSummary,
+    type ApiImportSummary, type ApiRequestDetail, type ApiRequestSummary, type ApiTreeFolder,
 } from '@/lib/api/api-workspace';
 
 type CreateTarget =
@@ -614,6 +614,69 @@ export default function ProjectApiWorkspacePage() {
     };
 
     // ------------------------------------------------------------------
+    // Delete collection / folder (manage-level tree rows)
+    // ------------------------------------------------------------------
+    const handleDeleteCollection = async (collection: ApiCollectionNode) => {
+        const approved = await confirm({
+            title: 'Delete collection',
+            message: `Delete "${collection.name}"? This cannot be undone.`,
+            type: 'danger',
+            confirmText: 'Delete',
+        });
+        if (!approved) return;
+        try {
+            try {
+                await apiWorkspaceApi.deleteCollection(collection.id);
+            } catch (error) {
+                if (httpStatusOf(error) !== 409) throw error;
+                const forced = await confirm({
+                    title: 'Collection is not empty',
+                    message: `${apiErrorMessage(error, 'Collection is not empty')} Force delete will permanently remove every folder and request inside.`,
+                    type: 'danger',
+                    confirmText: 'Force delete',
+                });
+                if (!forced) return;
+                await apiWorkspaceApi.deleteCollection(collection.id, true);
+            }
+            setSelection((current) => (current && isIdWithinTreeNode(collection, current.id) ? null : current));
+            setTreeVersion((version) => version + 1);
+            toast.success('Collection deleted');
+        } catch (error) {
+            toast.error(apiErrorMessage(error, 'Failed to delete collection'));
+        }
+    };
+
+    const handleDeleteFolder = async (folder: ApiTreeFolder) => {
+        const approved = await confirm({
+            title: 'Delete folder',
+            message: `Delete "${folder.name}"? This cannot be undone.`,
+            type: 'danger',
+            confirmText: 'Delete',
+        });
+        if (!approved) return;
+        try {
+            try {
+                await apiWorkspaceApi.deleteFolder(folder.id);
+            } catch (error) {
+                if (httpStatusOf(error) !== 409) throw error;
+                const forced = await confirm({
+                    title: 'Folder is not empty',
+                    message: `${apiErrorMessage(error, 'Folder is not empty')} Force delete will permanently remove every request and subfolder inside.`,
+                    type: 'danger',
+                    confirmText: 'Force delete',
+                });
+                if (!forced) return;
+                await apiWorkspaceApi.deleteFolder(folder.id, true);
+            }
+            setSelection((current) => (current && isIdWithinTreeNode(folder, current.id) ? null : current));
+            setTreeVersion((version) => version + 1);
+            toast.success('Folder deleted');
+        } catch (error) {
+            toast.error(apiErrorMessage(error, 'Failed to delete folder'));
+        }
+    };
+
+    // ------------------------------------------------------------------
     // Postman import / export (A7)
     // ------------------------------------------------------------------
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -812,6 +875,8 @@ export default function ProjectApiWorkspacePage() {
                         onCreateRequest={(collectionId, folderId) =>
                             openCreate({ kind: 'request', collectionId, folderId })
                         }
+                        onDeleteCollection={handleDeleteCollection}
+                        onDeleteFolder={handleDeleteFolder}
                     />
                 </div>
 

@@ -4,17 +4,18 @@ on:
   push:
     branches:
       - main
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
   packages: write
 
-# Ek time par ek deploy per ref. cancel-in-progress: false kyunki adhura deploy
-# cancel karna server ko inconsistent state me chhod sakta hai.
+# Ek time par ek run per ref. PRs me naya push purane run ko cancel kar sakta hai;
+# main par deploy adhura cancel nahi hota (server inconsistent ho sakta hai).
 concurrency:
-  group: deploy-${{ github.ref }}
-  cancel-in-progress: false
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend-quality:
@@ -103,8 +104,18 @@ jobs:
       - name: Validate docker-compose.prod.yml
         run: docker compose -f docker-compose.prod.yml config --no-interpolate --no-env-resolution -q
 
+  docs-links:
+    name: Docs links
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check relative markdown links
+        run: python3 scripts/check-doc-links.py .
+
   deploy:
-    needs: [backend-quality, frontend-quality, docker-build]
+    needs: [backend-quality, frontend-quality, docker-build, docs-links]
+    # PRs par sirf quality gates chalti hain; deploy sirf main par.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
     - name: Execute Server-Side Build & Deploy
@@ -167,6 +178,9 @@ jobs:
           # usko wapas `applizor-backend-prod:latest` bana kar backend recreate karta hai.
           echo "🏷️ Retaining current backend image as applizor-backend:previous..."
           sudo docker tag applizor-backend-prod:latest applizor-backend:previous 2>/dev/null || echo "⚠️ No current backend image to retain (first deploy?)"
+
+          echo "🏷️ Retaining current frontend image as applizor-frontend:previous..."
+          sudo docker tag applizor-frontend-prod:latest applizor-frontend:previous 2>/dev/null || echo "⚠️ No current frontend image to retain (first deploy?)"
 
           echo "🔨 Building Backend image..."
           sudo docker compose -f docker-compose.prod.yml build backend

@@ -18,13 +18,15 @@ import {
     Calendar,
     Users,
     CheckCircle2,
-    XCircle,
     LayoutGrid,
     MoreVertical,
     Zap,
     AlertCircle
 } from 'lucide-react';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { Dialog } from '@/components/ui/Dialog';
+import { ExportButton } from '@/components/import-export/ExportButton';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { usePermission } from '@/hooks/usePermission';
 import AccessDenied from '@/components/AccessDenied';
 import { PermissionGuard } from '@/components/PermissionGuard';
@@ -54,6 +56,7 @@ export default function AttendanceRegisterPage() {
     const [daysInMonth, setDaysInMonth] = useState(31);
     const [departments, setDepartments] = useState<any[]>([]);
     const [selectedDept, setSelectedDept] = useState('all');
+    const [loadError, setLoadError] = useState<string | null>(null);
 
     // Bulk Mark State
     const [showBulkModal, setShowBulkModal] = useState(false);
@@ -89,6 +92,7 @@ export default function AttendanceRegisterPage() {
     const loadRegister = async () => {
         try {
             setLoading(true);
+            setLoadError(null);
             const data = await attendanceApi.getMusterRoll(month, year, selectedDept);
             setMatrix(data.matrix);
             setDaysInMonth(data.meta.daysInMonth);
@@ -96,9 +100,9 @@ export default function AttendanceRegisterPage() {
                 setOffDays(data.meta.offDays.split(',').map((s: string) => s.trim()));
             }
             setPendingChanges({});
-        } catch (error) {
+        } catch (error: any) {
             console.error('Failed to load register:', error);
-            toast.error('Sync failed: Could not fetch matrix');
+            setLoadError(error?.response?.data?.error || 'Failed to load muster roll');
         } finally {
             setLoading(false);
         }
@@ -413,6 +417,14 @@ export default function AttendanceRegisterPage() {
 
                     <div className="h-8 w-px bg-gray-200 mx-1"></div>
 
+                    {can('Attendance', 'read') && (
+                        <ExportButton
+                            label="Export"
+                            filename={`attendance-register_${year}-${String(month).padStart(2, '0')}.csv`}
+                            request={() => attendanceApi.downloadRegisterCsv(month, year, selectedDept === 'all' ? undefined : selectedDept)}
+                        />
+                    )}
+
                     <button
                         onClick={() => setShowBulkModal(true)}
                         className="flex items-center gap-1.5 bg-slate-100 text-slate-700 px-3 py-2 rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-slate-200 transition-all active:scale-95 border border-slate-200"
@@ -443,6 +455,14 @@ export default function AttendanceRegisterPage() {
                     </PermissionGuard>
                 </div>
             </div>
+
+            {loadError && (
+                <ErrorState
+                    title="Failed to load muster roll"
+                    message={loadError}
+                    onRetry={loadRegister}
+                />
+            )}
 
             {/* Matrix View */}
             <div className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden flex-grow relative">
@@ -576,21 +596,14 @@ export default function AttendanceRegisterPage() {
             </div>
 
             {/* Bulk Mark Modal */}
-            {showBulkModal && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-                    <div className="absolute inset-0 bg-primary-950/40 backdrop-blur-sm" onClick={() => setShowBulkModal(false)}></div>
-                    <div className="bg-white w-full max-w-md rounded-xl shadow-2xl border border-slate-200 overflow-hidden relative animate-in fade-in zoom-in duration-200">
-                        <div className="bg-primary-900 p-4 text-white flex justify-between items-center">
-                            <div className="flex items-center gap-2">
-                                <Zap size={18} fill="white" />
-                                <h3 className="font-black uppercase text-sm tracking-widest">Smart Bulk Marker</h3>
-                            </div>
-                            <button onClick={() => setShowBulkModal(false)} className="hover:bg-white/10 p-1 rounded transition-colors">
-                                <XCircle size={18} />
-                            </button>
-                        </div>
+            <Dialog
+                isOpen={showBulkModal}
+                onClose={() => setShowBulkModal(false)}
+                title="Smart Bulk Marker"
+                maxWidth="md"
+            >
 
-                        <div className="p-6 space-y-5">
+                        <div className="space-y-5">
                             <div className="flex items-start gap-3 bg-amber-50 p-3 rounded-lg border border-amber-100">
                                 <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
                                 <p className="text-[10px] font-bold text-amber-800 leading-relaxed uppercase">
@@ -674,9 +687,7 @@ export default function AttendanceRegisterPage() {
                                 Stage Batch Changes
                             </button>
                         </div>
-                    </div>
-                </div>
-            )}
+            </Dialog>
         </div>
     );
 }

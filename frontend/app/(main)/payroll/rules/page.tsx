@@ -5,9 +5,10 @@ import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { CustomSelect } from '@/components/ui/CustomSelect';
-import { Plus, Edit2, Trash2, X, Globe, ShieldCheck, Scale, Info, ArrowUpRight, RotateCcw } from 'lucide-react';
+import { Plus, Edit2, Trash2, Globe, ShieldCheck, Scale, Info, ArrowUpRight, RotateCcw } from 'lucide-react';
 import SlabBracketEditor from '@/components/ui/SlabBracketEditor';
 import Portal from '@/components/ui/Portal';
+import { Dialog } from '@/components/ui/Dialog';
 import { formatDate } from '@/lib/format';
 import { useCurrency } from '@/context/CurrencyContext';
 
@@ -511,28 +512,17 @@ export default function CompanyRulesPage() {
 
       {/* Create/Edit Modal */}
       <Portal>
-        {isModalOpen && (
-          <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center z-[9999] p-4 animate-in fade-in duration-200">
-          <div className="bg-white rounded-xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200">
-            <div className="bg-slate-900 text-white px-6 py-4 flex justify-between items-center flex-shrink-0">
-              <div>
-                <h3 className="text-xs font-black uppercase tracking-widest">
-                  {editingRule ? 'Edit Custom Statutory Rule' : 'Create Custom Compliance Rule'}
-                </h3>
-                <p className="text-[9px] text-slate-400 font-bold uppercase tracking-wider mt-0.5">
-                  Setup tenant-specific statutory tax & deduction calculations
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="text-slate-400 hover:text-white transition-colors"
-              >
-                <X size={18} />
-              </button>
-            </div>
+        <Dialog
+          isOpen={isModalOpen}
+          onClose={() => setIsModalOpen(false)}
+          title={editingRule ? 'Edit Custom Statutory Rule' : 'Create Custom Compliance Rule'}
+          maxWidth="2xl"
+        >
+          <p className="text-[9px] text-slate-500 font-bold uppercase tracking-wider mb-4">
+            Setup tenant-specific statutory tax & deduction calculations
+          </p>
 
-            <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto flex-1">
+          <form onSubmit={handleSubmit} className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div className="ent-form-group">
                   <label className="ent-label">Rule Code (Unique per country) *</label>
@@ -677,10 +667,8 @@ export default function CompanyRulesPage() {
                   {editingRule ? 'Save Statutory Rules Configuration' : 'Create & Apply Compliance Override'}
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
-        )}
+          </form>
+        </Dialog>
       </Portal>
     </div>
   );

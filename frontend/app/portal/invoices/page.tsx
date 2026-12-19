@@ -8,10 +8,14 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { FileText, Download, Filter, Search } from 'lucide-react';
 import { formatCurrency, formatDate } from '@/lib/format';
+import { Pagination } from '@/components/ui/Pagination';
+
+const PAGE_SIZE = 10;
 
 export default function PortalInvoices() {
     const [invoices, setInvoices] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
+    const [page, setPage] = useState(1);
     const [stats, setStats] = useState({ total: 0, pages: 1 });
 
     // Filters
@@ -27,6 +31,8 @@ export default function PortalInvoices() {
         if (status !== 'all') params.status = status;
         if (dateRange.start) params.startDate = dateRange.start;
         if (dateRange.end) params.endDate = dateRange.end;
+        params.page = page;
+        params.limit = PAGE_SIZE;
 
         api.get('/portal/invoices', { params })
             .then((res: any) => {
@@ -37,12 +43,17 @@ export default function PortalInvoices() {
             .finally(() => setLoading(false));
     };
 
+    // Filter change => back to page 1 (the fetch effect below picks it up).
+    useEffect(() => {
+        setPage(1);
+    }, [search, status, dateRange]);
+
     useEffect(() => {
         const timer = setTimeout(() => {
             fetchInvoices();
         }, 500);
         return () => clearTimeout(timer);
-    }, [search, status, dateRange]);
+    }, [search, status, dateRange, page]);
 
     const handleExport = async () => {
         try {
@@ -243,9 +254,12 @@ export default function PortalInvoices() {
                 </div>
 
                 {stats.pages > 1 && (
-                    <div className="bg-slate-50/50 px-6 py-4 border-t border-slate-100/50 text-center text-xs text-slate-400 font-medium">
-                        Showing page 1 of {stats.pages}
-                    </div>
+                    <Pagination
+                        page={page}
+                        pageSize={PAGE_SIZE}
+                        total={stats.total}
+                        onPageChange={setPage}
+                    />
                 )}
             </div>
         </div>

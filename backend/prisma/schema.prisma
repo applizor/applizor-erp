@@ -33,6 +33,8 @@ model User {
   student                 Student?
   assignedLeads           Lead[]                @relation("LeadAssignee")
   createdLeads            Lead[]                @relation("LeadCreator")
+  ownedDeals              Deal[]                @relation("DealOwner")
+  createdDeals            Deal[]                @relation("DealCreator")
   createdPolicies         Policy[]
   projectNotes            ProjectNote[]
   assignedQuotations      Quotation[]           @relation("QuotationAssignee")
@@ -47,6 +49,7 @@ model User {
   createdTickets          Ticket[]              @relation("TicketCreator")
   ticketComments          TicketComment[]
   ticketMessages          TicketMessage[]
+  ticketAttachments       TicketAttachment[]     @relation("TicketAttachmentUploader")
   company                 Company?              @relation(fields: [companyId], references: [id])
   roles                   UserRole[]
   notifications           Notification[]
@@ -190,6 +193,7 @@ model Company {
   okrs                    OKR[]
   journalEntries          JournalEntry[]
   leads                   Lead[]
+  deals                   Deal[]
   accounts                LedgerAccount[]
   policies                Policy[]
   projects                Project[]
@@ -298,6 +302,7 @@ model Client {
   invoices             Invoice[]
   projects             Project[]
   quotations           Quotation[]
+  deals                Deal[]
   subscriptions        Subscription[]
   createdTasks         Task[]             @relation("ClientTaskCreator")
   taskComments         TaskComment[]
@@ -306,6 +311,8 @@ model Client {
   notifications        Notification[]
   portalAuthTokens     PortalAuthToken[]
   creditNotes          CreditNote[]
+  tickets              Ticket[]
+  ticketMessages       TicketMessage[]
 
   @@index([companyId])
   @@index([email])
@@ -339,6 +346,8 @@ model ClientTeamMember {
   apiFolderAccess     ApiFolderAccess[]
   apiDocAccess        ApiDocAccess[]
   portalAuthTokens    PortalAuthToken[]
+  tickets             Ticket[]
+  ticketMessages      TicketMessage[]
 
   @@index([companyId, clientId])
 }
@@ -421,6 +430,7 @@ model Lead {
   creator             User?          @relation("LeadCreator", fields: [createdBy], references: [id])
   activities          LeadActivity[]
   quotations          Quotation[]
+  deal                Deal?
 
   @@index([companyId])
   @@index([status])
@@ -463,6 +473,7 @@ model Quotation {
   companyId            String
   leadId               String?
   clientId             String?
+  dealId               String?
   quotationNumber      String              @unique
   title                String
   description          String?
@@ -511,6 +522,7 @@ model Quotation {
   client               Client?             @relation(fields: [clientId], references: [id])
   company              Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
   creator              User?               @relation("QuotationCreator", fields: [createdBy], references: [id])
+  deal                 Deal?               @relation(fields: [dealId], references: [id], onDelete: SetNull)
   lead                 Lead?               @relation(fields: [leadId], references: [id])
   activities           QuotationActivity[]
   items                QuotationItem[]
@@ -519,6 +531,7 @@ model Quotation {
   @@index([companyId])
   @@index([leadId])
   @@index([clientId])
+  @@index([dealId])
   @@index([status])
   @@index([status, nextReminderAt])
   @@index([status, validUntil])
@@ -1679,7 +1692,7 @@ model Invoice {
   id                 String            @id @default(uuid())
   companyId          String
   clientId           String
-  invoiceNumber      String            @unique
+  invoiceNumber      String
   invoiceDate        DateTime          @db.Date
   dueDate            DateTime          @db.Date
   status             String            @default("draft")
@@ -2199,6 +2212,7 @@ model JournalEntry {
   @@unique([companyId, reference])
   @@index([companyId])
   @@index([date])
+  @@index([companyId, date])
 }
 
 model JournalEntryLine {
@@ -2364,17 +2378,32 @@ model Ticket {
   resolvedAt      DateTime?
   assignedToId    String?
   clientContactId String?
-  createdById     String
+  createdById     String?
+  clientId        String?
+  clientMemberId  String?
+  source          String          @default("staff")
+  firstResponseDueAt      DateTime?
+  resolutionDueAt         DateTime?
+  firstRespondedAt        DateTime?
+  firstResponseBreachedAt DateTime?
+  resolutionBreachedAt    DateTime?
   assignee        User?           @relation("TicketAssignee", fields: [assignedToId], references: [id])
   company         Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  creator         User            @relation("TicketCreator", fields: [createdById], references: [id])
+  creator         User?           @relation("TicketCreator", fields: [createdById], references: [id])
+  client          Client?         @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  clientMember    ClientTeamMember? @relation(fields: [clientMemberId], references: [id], onDelete: SetNull)
   comments        TicketComment[]
   messages        TicketMessage[]
+  attachments     TicketAttachment[]
 
   @@index([companyId])
   @@index([status])
   @@index([assignedToId])
   @@index([createdById])
+  @@index([clientId])
+  @@index([companyId, status])
+  @@index([resolutionDueAt])
+  @@index([firstResponseDueAt])
 }
 
 model TicketComment {
@@ -2390,16 +2419,100 @@ model TicketComment {
 }
 
 model TicketMessage {
-  id         String   @id @default(uuid())
-  ticketId   String
-  senderId   String?
-  content    String
-  isInternal Boolean  @default(false)
-  createdAt  DateTime @default(now())
-  sender     User?    @relation(fields: [senderId], references: [id])
-  ticket     Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  id             String   @id @default(uuid())
+  ticketId       String
+  senderId       String?
+  senderType     String   @default("user")
+  clientId       String?
+  clientMemberId String?
+  content        String
+  isInternal     Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  sender         User?    @relation(fields: [senderId], references: [id])
+  client         Client?           @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  clientMember   ClientTeamMember? @relation(fields: [clientMemberId], references: [id], onDelete: SetNull)
+  ticket         Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  attachments TicketAttachment[]
 
   @@index([ticketId])
+}
+
+// D6-B4: ticket/reply attachments. Files private storage me rehti hain; download
+// sirf authorized ticket endpoint se (koi direct URL nahi).
+model TicketAttachment {
+  id           String   @id @default(uuid())
+  companyId    String
+  ticketId     String
+  messageId    String?
+  fileName     String
+  filePath     String
+  fileSize     Int
+  mimeType     String
+  uploadedById String?
+  createdAt    DateTime @default(now())
+
+  ticket   Ticket         @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  message  TicketMessage? @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  uploader User?          @relation("TicketAttachmentUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([ticketId])
+  @@index([messageId])
+  @@index([companyId])
+}
+
+// D6-B5: per-priority SLA policy (matrix spec §4.4). Rows lazily upsert hoti hain.
+model HelpdeskSlaPolicy {
+  id                   String   @id @default(uuid())
+  companyId            String
+  priority             String
+  firstResponseMinutes Int
+  resolutionMinutes    Int
+  isActive             Boolean  @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@unique([companyId, priority])
+  @@index([companyId])
+}
+
+// D6-B9: knowledge base (spec §4.5). Content plain text hai - HTML kabhi render nahi hota.
+model KbCategory {
+  id          String   @id @default(uuid())
+  companyId   String
+  name        String
+  slug        String
+  description String?
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  articles    KbArticle[]
+
+  @@unique([companyId, slug])
+  @@index([companyId])
+}
+
+model KbArticle {
+  id                String   @id @default(uuid())
+  companyId         String
+  categoryId        String?
+  title             String
+  slug              String
+  excerpt           String?
+  content           String
+  status            String   @default("draft")
+  isPublicForPortal Boolean  @default(true)
+  authorId          String?
+  views             Int      @default(0)
+  publishedAt       DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  category KbCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  @@unique([companyId, slug])
+  @@index([companyId, status])
+  @@index([categoryId])
 }
 
 model DocumentTemplate {
@@ -3326,4 +3439,66 @@ model ApiDoc {
 
   @@index([projectId])
   @@index([parentId])
+}
+
+model Deal {
+  id                String         @id @default(uuid())
+  companyId         String
+  name              String
+  description       String?
+  leadId            String?        @unique
+  clientId          String?
+  stage             String         @default("qualification") // qualification | proposal | negotiation | won | lost
+  value             Decimal?       @db.Decimal(12, 2)
+  currency          String         @default("INR")
+  probability       Int            @default(0)
+  expectedCloseDate DateTime?      @db.Date
+  closedAt          DateTime?
+  lostReason        String?
+  source            String?
+  priority          String         @default("medium") // low | medium | high
+  tags              String[]       @default([])
+  ownerId           String?
+  createdById       String?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  company           Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  lead              Lead?          @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  client            Client?        @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  owner             User?          @relation("DealOwner", fields: [ownerId], references: [id])
+  creator           User?          @relation("DealCreator", fields: [createdById], references: [id])
+  activities        DealActivity[]
+  quotations        Quotation[]
+
+  @@index([companyId])
+  @@index([stage])
+  @@index([clientId])
+  @@index([ownerId])
+  @@index([expectedCloseDate])
+  @@index([companyId, stage])
+}
+
+model DealActivity {
+  id          String    @id @default(uuid())
+  dealId      String
+  type        String
+  title       String
+  description String?
+  outcome     String?
+  scheduledAt DateTime?
+  completedAt DateTime?
+  dueDate     DateTime?
+  assignedTo  String?
+  createdBy   String
+  status      String    @default("pending") // pending | completed
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deal        Deal      @relation(fields: [dealId], references: [id], onDelete: Cascade)
+
+  @@index([dealId])
+  @@index([type])
+  @@index([scheduledAt])
+  @@index([status])
+  @@index([assignedTo])
+  @@index([dueDate])
 }

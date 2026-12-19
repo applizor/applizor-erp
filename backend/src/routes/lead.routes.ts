@@ -8,6 +8,7 @@ import {
   getLeadsKanban,
   updateLeadStage,
   convertLeadToClientEnhanced,
+  convertLeadToDeal,
   getLeadActivities,
   addLeadActivity,
   scheduleFollowUp,
@@ -40,6 +41,7 @@ router.put('/:id', updateLead);
 router.delete('/:id', deleteLead);
 router.put('/:id/stage', updateLeadStage);
 router.post('/:id/convert-to-client', convertLeadToClientEnhanced);
+router.post('/:id/convert-to-deal', convertLeadToDeal);
 router.get('/:id/activities', getLeadActivities);
 router.post('/:id/activities', addLeadActivity);
 router.put('/:id/activities/:activityId', updateActivity);

@@ -10,6 +10,7 @@ import { sanitizeCompanyIn } from '../utils/company-safe';
 import { sanitizeImageDataUri } from '../utils/html';
 import { accessibleProjectWhere, getProjectAccess, isMainClient } from '../utils/portal-access';
 import { portalTaskVisibilityWhere } from '../utils/task-visibility';
+import { escapeCsvFormula, withCsvBom } from '../utils/csv';
 import fs from 'fs';
 import path from 'path';
 
@@ -508,12 +509,12 @@ export const exportInvoices = async (req: ClientAuthRequest, res: Response) => {
 
         invoices.forEach(inv => {
             csvRows.push([
-                `"${inv.invoiceNumber}"`,
+                `"${escapeCsvFormula(inv.invoiceNumber)}"`,
                 new Date(inv.invoiceDate).toLocaleDateString(),
-                `"${inv.project?.name || 'N/A'}"`,
-                inv.status,
+                `"${escapeCsvFormula(inv.project?.name || 'N/A')}"`,
+                escapeCsvFormula(inv.status),
                 inv.total.toString(),
-                inv.currency
+                escapeCsvFormula(inv.currency)
             ]);
         });
 
@@ -521,7 +522,7 @@ export const exportInvoices = async (req: ClientAuthRequest, res: Response) => {
 
         res.setHeader('Content-Type', 'text/csv');
         res.setHeader('Content-Disposition', `attachment; filename="invoices_export.csv"`);
-        res.send(csvString);
+        res.send(withCsvBom(csvString));
 
     } catch (error) {
         console.error('Export error:', error);

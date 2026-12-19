@@ -15,6 +15,7 @@ const SYSTEM_MODULES = [
     'Holiday', 'Contract', 'Accounting', 'NewsCMS', 'Policy',
     'Certificate', 'CertificateTemplate',
     'Student', 'Course', 'CourseEnrollment', 'OnlineClass', 'Lecture', 'Exam',
+    'Ticket', 'KnowledgeBase', // Helpdesk & Knowledge Base (D6)
 ];
 
 interface PermissionInput {

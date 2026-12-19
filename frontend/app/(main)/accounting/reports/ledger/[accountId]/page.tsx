@@ -3,8 +3,10 @@
 import { useState, useEffect } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { accountingApi } from '@/lib/api/accounting';
-import { BookOpen, Download, Calendar, ArrowLeft } from 'lucide-react';
+import { BookOpen, Calendar, ArrowLeft } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
+import { usePermission } from '@/hooks/usePermission';
+import { ExportButton } from '@/components/import-export/ExportButton';
 import { useCurrency } from '@/context/CurrencyContext';
 import { startOfMonth } from 'date-fns/startOfMonth';
 import { endOfMonth } from 'date-fns/endOfMonth';
@@ -17,6 +19,8 @@ export default function GeneralLedgerPage() {
     const accountId = params.accountId as string;
     const toast = useToast();
     const { formatCurrency } = useCurrency();
+    const { can } = usePermission();
+    const canExport = can('Accounting', 'read');
 
     const [entries, setEntries] = useState<any[]>([]);
     const [account, setAccount] = useState<any>(null);
@@ -45,43 +49,6 @@ export default function GeneralLedgerPage() {
 
     // Calculate running balance logic if needed, or just show transactions
     let runningBalance = Number(account?.openingBalance || 0);
-
-    const handleExportCsv = () => {
-        try {
-            let balance = Number(account?.openingBalance || 0);
-            const rows = [
-                ['Date', 'Reference', 'Description', 'Debit', 'Credit', 'Balance'],
-                ...entries.map((line: any) => {
-                    const debit = Number(line.debit) || 0;
-                    const credit = Number(line.credit) || 0;
-                    if (account?.type === 'asset' || account?.type === 'expense') {
-                        balance += debit - credit;
-                    } else {
-                        balance += credit - debit;
-                    }
-                    return [
-                        line.journalEntry?.date ? format(new Date(line.journalEntry.date), 'yyyy-MM-dd') : (line.date || ''),
-                        line.journalEntry?.reference || line.reference || '',
-                        line.journalEntry?.description || line.description || '',
-                        String(debit),
-                        String(credit),
-                        String(balance.toFixed(2)),
-                    ];
-                }),
-            ];
-            const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
-            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `ledger-${account?.code || accountId}-${dateRange.startDate}-${dateRange.endDate}.csv`;
-            a.click();
-            URL.revokeObjectURL(url);
-            toast.success('Ledger exported');
-        } catch {
-            toast.error('Export failed');
-        }
-    };
 
     return (
         <div className="p-6">
@@ -121,10 +88,14 @@ export default function GeneralLedgerPage() {
                                 onChange={e => setDateRange({ ...dateRange, endDate: e.target.value })}
                             />
                         </div>
-                        <button onClick={handleExportCsv} className="btn-secondary flex items-center gap-2">
-                            <Download size={14} />
-                            Export
-                        </button>
+                        {canExport && (
+                            <ExportButton
+                                label="Export"
+                                filename={`statement_${account?.code || accountId}_${dateRange.startDate}_${dateRange.endDate}.csv`}
+                                title="Download the account statement as CSV (server-side running balance)"
+                                request={() => accountingApi.downloadStatement(accountId, dateRange)}
+                            />
+                        )}
                     </div>
                 </div>
             </div>

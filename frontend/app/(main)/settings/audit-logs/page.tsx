@@ -7,8 +7,6 @@ import {
     Globe,
     Monitor,
     Clock,
-    ChevronLeft,
-    ChevronRight,
     ShieldCheck,
     Activity,
     Search,
@@ -16,6 +14,7 @@ import {
 } from 'lucide-react';
 import api from '@/lib/api';
 import { formatDate, formatTime } from '@/lib/format';
+import { Pagination } from '@/components/ui/Pagination';
 
 export default function AuditLogsPage() {
     const [logs, setLogs] = useState<any[]>([]);
@@ -156,36 +155,12 @@ export default function AuditLogsPage() {
                     </div>
 
                     {/* Pagination - Redesigned for High Density */}
-                    <div className="px-6 py-4 bg-slate-50/50 border-t border-slate-50 flex items-center justify-between">
-                        <div className="hidden sm:block">
-                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
-                                Displaying <span className="text-slate-900">{(pagination.page - 1) * pagination.limit + 1}</span> - <span className="text-slate-900">{Math.min(pagination.page * pagination.limit, pagination.total)}</span> of <span className="text-slate-900">{pagination.total}</span> entries
-                            </p>
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <button
-                                onClick={() => setPagination({ ...pagination, page: Math.max(1, pagination.page - 1) })}
-                                disabled={pagination.page === 1}
-                                className="p-2 rounded-md border border-slate-200 bg-white text-slate-400 hover:text-primary-600 hover:border-primary-100 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-sm"
-                            >
-                                <ChevronLeft size={16} />
-                            </button>
-
-                            <div className="flex items-center gap-1 px-3 py-1 bg-white rounded-md border border-slate-200 shadow-sm">
-                                <span className="text-[10px] font-black text-primary-600">{pagination.page}</span>
-                                <span className="text-[10px] font-black text-slate-300">/</span>
-                                <span className="text-[10px] font-black text-slate-400">{pagination.pages}</span>
-                            </div>
-
-                            <button
-                                onClick={() => setPagination({ ...pagination, page: Math.min(pagination.pages, pagination.page + 1) })}
-                                disabled={pagination.page === pagination.pages}
-                                className="p-2 rounded-md border border-slate-200 bg-white text-slate-400 hover:text-primary-600 hover:border-primary-100 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-sm"
-                            >
-                                <ChevronRight size={16} />
-                            </button>
-                        </div>
-                    </div>
+                    <Pagination
+                        page={pagination.page}
+                        pageSize={pagination.limit}
+                        total={pagination.total}
+                        onPageChange={(nextPage) => setPagination({ ...pagination, page: nextPage })}
+                    />
                 </div>
             </div>
         </div>

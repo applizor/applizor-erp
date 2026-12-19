@@ -27,6 +27,7 @@ import {
     ApiTreePanel,
     findRequestNode,
     findTreeNode,
+    isIdWithinTreeNode,
     type ApiTreeSelection,
 } from '@/components/api-workspace/ApiTreePanel';
 import { HistoryPanel } from '@/components/api-workspace/HistoryPanel';
@@ -46,6 +47,7 @@ import {
     type ApiExecutionResult,
     type ApiRequestDetail,
     type ApiRequestSummary,
+    type ApiTreeFolder,
 } from '@/lib/api/api-workspace';
 import { portalApiWorkspace } from '@/lib/api/api-workspace-portal';
 import { getMyTeam } from '@/lib/api/portal-team';
@@ -471,6 +473,32 @@ export default function PortalProjectApiPage({ params }: { params: { id: string 
     // ------------------------------------------------------------------
     const [deletingSelection, setDeletingSelection] = useState(false);
 
+    /** Delete an empty node; non-empty (409) par second force confirmation. */
+    const deleteTreeNode = async (
+        kind: 'collection' | 'folder',
+        node: { id: string; name: string },
+    ): Promise<boolean> => {
+        const run = (force: boolean) =>
+            kind === 'collection'
+                ? portalApiWorkspace.deleteCollection(projectId, node.id, force)
+                : portalApiWorkspace.deleteFolder(projectId, node.id, force);
+        try {
+            await run(false);
+            return true;
+        } catch (error) {
+            if (httpStatusOf(error) !== 409) throw error;
+            const forced = await confirm({
+                title: `${kind === 'collection' ? 'Collection' : 'Folder'} is not empty`,
+                message: `${apiErrorMessage(error, 'Not empty')} Force delete will permanently remove everything inside "${node.name}".`,
+                type: 'danger',
+                confirmText: 'Force delete',
+            });
+            if (!forced) return false;
+            await run(true);
+            return true;
+        }
+    };
+
     const handleDeleteSelection = async () => {
         if (!selectionMeta || deletingSelection) return;
         const approved = await confirm({
@@ -482,10 +510,9 @@ export default function PortalProjectApiPage({ params }: { params: { id: string 
         if (!approved) return;
         setDeletingSelection(true);
         try {
-            if (selectionMeta.kind === 'collection') {
-                await portalApiWorkspace.deleteCollection(projectId, selectionMeta.id);
-            } else if (selectionMeta.kind === 'folder') {
-                await portalApiWorkspace.deleteFolder(projectId, selectionMeta.id);
+            if (selectionMeta.kind === 'collection' || selectionMeta.kind === 'folder') {
+                const deleted = await deleteTreeNode(selectionMeta.kind, selectionMeta);
+                if (!deleted) return;
             } else if (selectionMeta.kind === 'request') {
                 await portalApiWorkspace.deleteRequest(projectId, selectionMeta.id);
             } else {
@@ -499,6 +526,26 @@ export default function PortalProjectApiPage({ params }: { params: { id: string 
             toast.error(apiErrorMessage(error, 'Failed to delete'));
         } finally {
             setDeletingSelection(false);
+        }
+    };
+
+    /** Tree-row delete: same confirm / toast / selection-clear behavior as the selection delete. */
+    const handleDeleteTreeNode = async (kind: 'collection' | 'folder', node: ApiTreeFolder) => {
+        const approved = await confirm({
+            title: `Delete ${kind}`,
+            message: `Delete "${node.name}"? This cannot be undone.`,
+            type: 'danger',
+            confirmText: 'Delete',
+        });
+        if (!approved) return;
+        try {
+            const deleted = await deleteTreeNode(kind, node);
+            if (!deleted) return;
+            setSelection((current) => (current && isIdWithinTreeNode(node, current.id) ? null : current));
+            setTreeVersion((version) => version + 1);
+            toast.success('Deleted');
+        } catch (error) {
+            toast.error(apiErrorMessage(error, 'Failed to delete'));
         }
     };
 
@@ -592,6 +639,8 @@ export default function PortalProjectApiPage({ params }: { params: { id: string 
                         onCreateRequest={(collectionId, folderId) =>
                             openCreate({ kind: 'request', collectionId, folderId })
                         }
+                        onDeleteCollection={(collection) => handleDeleteTreeNode('collection', collection)}
+                        onDeleteFolder={(folder) => handleDeleteTreeNode('folder', folder)}
                         emptyLabel="Nothing has been shared with you yet."
                     />
                 </div>

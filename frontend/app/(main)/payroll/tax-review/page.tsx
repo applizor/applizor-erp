@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { useToast } from '@/hooks/useToast';
 import api from '@/lib/api';
 import { Check, X, Eye, FileText, Search, Loader2 } from 'lucide-react';
@@ -15,6 +16,7 @@ export default function TaxReviewDashboard() {
     const { fiscalYear } = useFiscalYear();
     const toast = useToast();
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState('');
     const [declarations, setDeclarations] = useState<any[]>([]);
     const [search, setSearch] = useState('');
     const [actionLoading, setActionLoading] = useState<string | null>(null);
@@ -26,10 +28,11 @@ export default function TaxReviewDashboard() {
     const loadPending = async () => {
         try {
             setLoading(true);
+            setLoadError('');
             const res = await api.get('/payroll/declarations/pending');
             setDeclarations(res.data);
-        } catch (error) {
-            toast.error('Failed to load pending reviews');
+        } catch (error: any) {
+            setLoadError(error?.response?.data?.error || 'Failed to load pending reviews');
         } finally {
             setLoading(false);
         }
@@ -98,6 +101,12 @@ export default function TaxReviewDashboard() {
                             <Loader2 size={32} className="animate-spin text-primary-600 mb-4" />
                             <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Loading pending reviews...</p>
                         </div>
+                    ) : loadError ? (
+                        <ErrorState
+                            title="Couldn't load pending reviews"
+                            message={loadError}
+                            onRetry={loadPending}
+                        />
                     ) : filtered.length === 0 ? (
                         <div className="flex flex-col items-center justify-center py-12 opacity-40">
                             <FileText size={40} className="text-gray-300 mb-4" />

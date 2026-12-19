@@ -5,6 +5,7 @@ import { BookOpen, Edit3, Save, Pin, Clock, Plus, Trash2, AlertTriangle, X } fro
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { Dialog } from '@/components/ui/Dialog';
 
 import dynamic from 'next/dynamic';
 import { formatDate, formatDateTime } from '@/lib/format';
@@ -204,35 +205,33 @@ export default function ProjectWiki({ params }: { params: { id: string } }) {
             </div>
 
             {/* Delete Confirmation Modal */}
-            {isDeleteDialogOpen && (
-                <div className="fixed inset-0 z-[100] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
-                    <div className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95">
-                        <div className="p-6">
-                            <div className="w-12 h-12 rounded-full bg-red-100 flex items-center justify-center mb-4">
-                                <AlertTriangle className="text-red-600" size={24} />
-                            </div>
-                            <h3 className="text-lg font-black text-slate-900 mb-2">Delete Wiki Page?</h3>
-                            <p className="text-slate-500 text-sm mb-6">
-                                Are you sure you want to delete <strong className="text-slate-700">{activeNote?.title}</strong>? This action cannot be undone.
-                            </p>
-                            <div className="flex gap-3 justify-end">
-                                <button
-                                    onClick={() => setIsDeleteDialogOpen(false)}
-                                    className="px-4 py-2 font-bold text-sm text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    onClick={handleDelete}
-                                    className="px-4 py-2 font-bold text-sm text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors flex items-center gap-2"
-                                >
-                                    <Trash2 size={16} /> Yes, Delete Page
-                                </button>
-                            </div>
-                        </div>
-                    </div>
+            <Dialog
+                isOpen={isDeleteDialogOpen}
+                onClose={() => setIsDeleteDialogOpen(false)}
+                title="Delete Wiki Page?"
+                maxWidth="md"
+            >
+                <div className="w-12 h-12 rounded-full bg-red-100 flex items-center justify-center mb-4">
+                    <AlertTriangle className="text-red-600" size={24} />
                 </div>
-            )}
+                <p className="text-slate-500 text-sm mb-6">
+                    Are you sure you want to delete <strong className="text-slate-700">{activeNote?.title}</strong>? This action cannot be undone.
+                </p>
+                <div className="flex gap-3 justify-end">
+                    <button
+                        onClick={() => setIsDeleteDialogOpen(false)}
+                        className="px-4 py-2 font-bold text-sm text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        onClick={handleDelete}
+                        className="px-4 py-2 font-bold text-sm text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors flex items-center gap-2"
+                    >
+                        <Trash2 size={16} /> Yes, Delete Page
+                    </button>
+                </div>
+            </Dialog>
         </div>
     )
 }

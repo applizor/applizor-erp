@@ -7,6 +7,7 @@ import api from '@/lib/api';
 import { departmentsApi, employeesApi } from '@/lib/api/hrms';
 import { Search, Filter, CheckSquare, Square, Save, Users, Layers, AlertCircle } from 'lucide-react';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { Dialog } from '@/components/ui/Dialog';
 
 export default function BulkAssignPage() {
     const toast = useToast();
@@ -202,41 +203,39 @@ export default function BulkAssignPage() {
             </div>
 
             {/* Assignment Modal */}
-            {showModal && (
-                <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-md shadow-xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in duration-200">
-                        <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/50">
-                            <h3 className="text-sm font-black text-slate-900 uppercase tracking-widest">Assign Salary Structure</h3>
-                        </div>
-                        <div className="p-6 space-y-4">
-                            <div className="p-3 bg-blue-50 border border-blue-100 rounded flex items-start gap-3">
-                                <Users size={16} className="text-blue-600 mt-0.5" />
-                                <div>
-                                    <p className="text-xs font-bold text-blue-900">Selected Employees: {selectedEmpIds.size}</p>
-                                    <p className="text-[10px] text-blue-700 mt-0.5">Existing structures will be overwritten.</p>
-                                </div>
-                            </div>
-
-                            <div className="ent-form-group">
-                                <label className="ent-label">Select Salary Template</label>
-                                <CustomSelect
-                                    options={[{ label: 'Select Template', value: '' }, ...templates.map(t => ({ label: t.name, value: t.id }))]}
-                                    value={selectedTemplate}
-                                    onChange={setSelectedTemplate}
-                                    className="w-full"
-                                />
-                            </div>
-                        </div>
-                        <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
-                            <button onClick={() => setShowModal(false)} className="btn-secondary">Cancel</button>
-                            <button onClick={handleAssign} disabled={assigning} className="btn-primary">
-                                {assigning ? <LoadingSpinner size="sm" className="mr-2" /> : <Save size={14} className="mr-2" />}
-                                Assign Structure
-                            </button>
+            <Dialog
+                isOpen={showModal}
+                onClose={() => setShowModal(false)}
+                title="Assign Salary Structure"
+                maxWidth="md"
+            >
+                <div className="space-y-4">
+                    <div className="p-3 bg-blue-50 border border-blue-100 rounded flex items-start gap-3">
+                        <Users size={16} className="text-blue-600 mt-0.5" />
+                        <div>
+                            <p className="text-xs font-bold text-blue-900">Selected Employees: {selectedEmpIds.size}</p>
+                            <p className="text-[10px] text-blue-700 mt-0.5">Existing structures will be overwritten.</p>
                         </div>
                     </div>
+
+                    <div className="ent-form-group">
+                        <label className="ent-label">Select Salary Template</label>
+                        <CustomSelect
+                            options={[{ label: 'Select Template', value: '' }, ...templates.map(t => ({ label: t.name, value: t.id }))]}
+                            value={selectedTemplate}
+                            onChange={setSelectedTemplate}
+                            className="w-full"
+                        />
+                    </div>
                 </div>
-            )}
+                <div className="-mx-6 -mb-6 mt-6 px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2 rounded-b-md">
+                    <button onClick={() => setShowModal(false)} className="btn-secondary">Cancel</button>
+                    <button onClick={handleAssign} disabled={assigning} className="btn-primary">
+                        {assigning ? <LoadingSpinner size="sm" className="mr-2" /> : <Save size={14} className="mr-2" />}
+                        Assign Structure
+                    </button>
+                </div>
+            </Dialog>
         </div>
     );
 }

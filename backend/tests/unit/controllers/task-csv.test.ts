@@ -1,6 +1,7 @@
 import prisma from '@/prisma/client';
 import { PermissionService } from '@/services/permission.service';
 import { exportTasksCsv, importTasksCsv } from '@/controllers/task.controller';
+import { CSV_BOM, stripCsvBom } from '@/utils/csv';
 
 // P3b (audit P3 item 30): task CSV export/import.
 jest.mock('@/prisma/client', () => ({
@@ -69,8 +70,41 @@ describe('P3b item 30: task CSV export', () => {
             }),
         }));
         const csv: string = (res.send as jest.Mock).mock.calls[0][0];
-        expect(csv.split(/\r?\n/)[0]).toBe('id,title,status,priority,type,assignees,estimate,dueDate,project');
-        expect(csv).toContain('t1,"Fix ""login""",todo,high,task,a@x.com;b@x.com,3,2026-02-01,Alpha');
+        expect(csv.startsWith(CSV_BOM)).toBe(true);
+        const body = stripCsvBom(csv);
+        expect(body.split(/\r?\n/)[0]).toBe('id,title,status,priority,type,assignees,estimate,dueDate,project');
+        expect(body).toContain('t1,"Fix ""login""",todo,high,task,a@x.com;b@x.com,3,2026-02-01,Alpha');
+        expect(res.setHeader).not.toHaveBeenCalledWith('X-Export-Truncated', 'true');
+    });
+
+    it('formula jaisi text cell escape hoti hai, numeric estimate untouched rehta hai', async () => {
+        (prisma.task.findMany as jest.Mock).mockResolvedValue([
+            {
+                id: 't2', title: '=SUM(A1:A2)', status: 'todo', priority: 'high', type: 'task',
+                storyPoints: -3, dueDate: null, project: null, assignee: null, assignees: [],
+            },
+        ]);
+
+        const res = mockRes();
+        await exportTasksCsv(req({}, {}), res);
+
+        const body = stripCsvBom((res.send as jest.Mock).mock.calls[0][0]);
+        expect(body).toContain(`'=SUM(A1:A2)`);
+        expect(body).toContain(',-3,'); // negative number numeric rehta hai, escape nahi hota
+    });
+
+    it('5000 cap hit hone par X-Export-Truncated header set hota hai', async () => {
+        (prisma.task.findMany as jest.Mock).mockResolvedValue(
+            Array.from({ length: 5000 }, (_, i) => ({
+                id: `t${i}`, title: `Task ${i}`, status: 'todo', priority: 'low', type: 'task',
+                storyPoints: null, dueDate: null, project: null, assignee: null, assignees: [],
+            })),
+        );
+
+        const res = mockRes();
+        await exportTasksCsv(req({}, {}), res);
+
+        expect(res.setHeader).toHaveBeenCalledWith('X-Export-Truncated', 'true');
     });
 
     it('koi task na mile to bhi header row wapas aati hai', async () => {
@@ -78,7 +112,7 @@ describe('P3b item 30: task CSV export', () => {
         const res = mockRes();
         await exportTasksCsv(req({}, {}), res);
         const csv: string = (res.send as jest.Mock).mock.calls[0][0];
-        expect(csv).toBe('id,title,status,priority,type,assignees,estimate,dueDate,project\n');
+        expect(csv).toBe(`${CSV_BOM}id,title,status,priority,type,assignees,estimate,dueDate,project\n`);
     });
 });
 
@@ -158,6 +192,27 @@ describe('P3b item 30: task CSV import', () => {
         await importTasksCsv(req({}, {}, {}, { file: { buffer: Buffer.from('status,priority\ntodo,high') } }), res);
         expect(res.status).toHaveBeenCalledWith(400);
         expect((res.json as jest.Mock).mock.calls[0][0]).toEqual({ error: 'Missing required CSV column: title' });
+    });
+
+    it('leading BOM strip hota hai (pehla header clean rehta hai)', async () => {
+        const csvWithBom = '\uFEFF' + ['title,projectId', 'BOM task,p1'].join('\n');
+        const res = mockRes();
+        await importTasksCsv(req({}, {}, {}, { file: { buffer: Buffer.from(csvWithBom) } }), res);
+
+        const payload = (res.json as jest.Mock).mock.calls[0][0];
+        expect(payload.successCount).toBe(1);
+        expect(prisma.task.create).toHaveBeenCalledWith(expect.objectContaining({
+            data: expect.objectContaining({ title: 'BOM task' }),
+        }));
+    });
+
+    it('NUL byte wali file 400 "File must be UTF-8 CSV" deti hai', async () => {
+        const res = mockRes();
+        await importTasksCsv(req({}, {}, {}, { file: { buffer: Buffer.from('title\u0000,status\nx,todo') } }), res);
+
+        expect(res.status).toHaveBeenCalledWith(400);
+        expect((res.json as jest.Mock).mock.calls[0][0]).toEqual({ error: 'File must be UTF-8 CSV' });
+        expect(prisma.task.create).not.toHaveBeenCalled();
     });
 
     // Custom workflows: project resolve hone ke baad validation ProjectStatus.key se.

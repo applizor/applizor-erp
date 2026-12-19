@@ -41,7 +41,7 @@ echo
 
 # 3) Frontend lint (config ho tabhi — bina config ke next lint interactive prompt mangta hai)
 echo "--- [3/6] Frontend lint (npm run lint) ---"
-if ls "$ROOT"/frontend/.eslintrc* "$ROOT"/frontend/eslint.config.* >/dev/null 2>&1; then
+if ls "$ROOT"/frontend/.eslintrc* "$ROOT"/frontend/eslint.config.* "$ROOT"/.eslintrc* "$ROOT"/eslint.config.* >/dev/null 2>&1; then
   if (cd "$ROOT/frontend" && npm run lint) >"$LOGDIR/frontend-lint.log" 2>&1; then
     pass "frontend lint"
   else
@@ -49,7 +49,7 @@ if ls "$ROOT"/frontend/.eslintrc* "$ROOT"/frontend/eslint.config.* >/dev/null 2>
     tail -30 "$LOGDIR/frontend-lint.log"
   fi
 else
-  skip "frontend lint" "koi ESLint config nahi hai (frontend/.eslintrc* missing) — pehle 'npx next lint' setup karo"
+  skip "frontend lint" "koi ESLint config nahi mila (frontend ya root) — pehle 'npx next lint' setup karo"
 fi
 echo
 

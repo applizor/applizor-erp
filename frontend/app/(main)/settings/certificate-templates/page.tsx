@@ -8,10 +8,11 @@ import { usePermission } from '@/hooks/usePermission';
 import AccessDenied from '@/components/AccessDenied';
 
 import { useState, useEffect } from 'react';
-import { Settings, Plus, Edit, Trash2, XCircle, ArrowLeft, Check, Play, Info } from 'lucide-react';
+import { Settings, Plus, Edit, Trash2, ArrowLeft, Check, Play, Info } from 'lucide-react';
 import Link from 'next/link';
 import { certificateTemplateApi, CertificateTemplate } from '@/lib/api/certificate';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { Dialog } from '@/components/ui/Dialog';
 
 export default function CertificateTemplatesPage() {
     const toast = useToast();
@@ -243,27 +244,13 @@ export default function CertificateTemplatesPage() {
             </div>
 
             {isModalOpen && (
-                <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm overflow-y-auto h-full w-full z-50 flex items-center justify-center p-4">
-                    <div className="relative bg-white rounded-md shadow-2xl max-w-3xl w-full flex flex-col max-h-[90vh] overflow-hidden animate-in fade-in zoom-in duration-200">
-                        <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
-                            <div>
-                                <h3 className="text-lg font-black text-slate-900 uppercase tracking-tight">
-                                    {isEditing ? 'Modify Template' : 'Create Template Layout'}
-                                </h3>
-                                <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mt-1">
-                                    Configure HTML & styles for certificate overlays
-                                </p>
-                            </div>
-                            <button
-                                onClick={() => setIsModalOpen(false)}
-                                className="text-gray-400 hover:text-gray-600"
-                            >
-                                <XCircle size={22} />
-                            </button>
-                        </div>
+                <Dialog isOpen={true} onClose={() => setIsModalOpen(false)} title={isEditing ? 'Modify Template' : 'Create Template Layout'} maxWidth="2xl">
+                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest -mt-2">
+                        Configure HTML & styles for certificate overlays
+                    </p>
 
-                        <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
-                            <div className="p-6 space-y-4 overflow-y-auto flex-1">
+                    <form onSubmit={handleSubmit}>
+                        <div className="space-y-4">
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     <div className="ent-form-group">
                                         <label className="ent-label">Template Name *</label>
@@ -341,7 +328,7 @@ export default function CertificateTemplatesPage() {
                                 </div>
                             </div>
 
-                            <div className="p-6 border-t border-gray-100 flex justify-end gap-3 bg-gray-50/50">
+                            <div className="pt-6 border-t border-gray-100 flex justify-end gap-3">
                                 <button
                                     type="button"
                                     onClick={() => setIsModalOpen(false)}
@@ -358,8 +345,7 @@ export default function CertificateTemplatesPage() {
                                 </button>
                             </div>
                         </form>
-                    </div>
-                </div>
+                </Dialog>
             )}
         </div>
     );

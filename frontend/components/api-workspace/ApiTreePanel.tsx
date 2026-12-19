@@ -7,7 +7,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-    ChevronDown, ChevronRight, FileText, Folder, FolderOpen, FolderPlus, Lock, Plus, RefreshCw,
+    ChevronDown, ChevronRight, FileText, Folder, FolderOpen, FolderPlus, Lock, Plus, RefreshCw, Trash2,
 } from 'lucide-react';
 import {
     flattenDocTree, hasApiAccess, type ApiAccessLevel, type ApiCollectionNode, type ApiDocRecord, type ApiTreeFolder,
@@ -96,6 +96,13 @@ export function findTreeNode(
     return null;
 }
 
+/** True when `id` is the node itself, a nested folder, or a request inside it. */
+export function isIdWithinTreeNode(node: ApiTreeFolder, id: string): boolean {
+    if (node.id === id) return true;
+    if (node.requests.some((request) => request.id === id)) return true;
+    return node.folders.some((child) => isIdWithinTreeNode(child, id));
+}
+
 export function findRequestNode(
     collections: ApiCollectionNode[],
     id: string
@@ -182,6 +189,8 @@ interface TreeRowProps {
     onSelect: (selection: ApiTreeSelection) => void;
     onCreateFolder: (collectionId: string, parentFolderId?: string) => void;
     onCreateRequest: (collectionId: string, folderId?: string) => void;
+    /** Manage-level delete affordance; omitted on surfaces that cannot delete. */
+    onDeleteFolder?: (folder: ApiTreeFolder, collectionId: string) => void;
     /** Portal / read-only surface: hides create affordances even on edit-level nodes. */
     readOnly?: boolean;
 }
@@ -214,12 +223,13 @@ function RequestRow({
 }
 
 function FolderRow({
-    node, collectionId, depth, expanded, toggleExpanded, selection, onSelect, onCreateFolder, onCreateRequest, readOnly = false,
+    node, collectionId, depth, expanded, toggleExpanded, selection, onSelect, onCreateFolder, onCreateRequest, onDeleteFolder, readOnly = false,
 }: TreeRowProps & { node: ApiTreeFolder; collectionId: string; depth: number }) {
     const selected = selection?.kind === 'folder' && selection.id === node.id;
     const hasChildren = node.folders.length > 0 || node.requests.length > 0;
     const isExpanded = expanded.has(node.id);
     const canEdit = !readOnly && hasApiAccess(node.myAccess, 'edit');
+    const canDelete = !readOnly && Boolean(onDeleteFolder) && hasApiAccess(node.myAccess, 'manage');
 
     return (
         <li role="treeitem" aria-expanded={hasChildren ? isExpanded : undefined} aria-selected={selected}>
@@ -248,14 +258,23 @@ function FolderRow({
                     <span className="min-w-0 flex-1 truncate">{node.name}</span>
                 </button>
                 <AccessBadge level={node.myAccess} compact />
-                {canEdit && (
+                {(canEdit || canDelete) && (
                     <span className={`${selected ? 'flex' : 'hidden'} items-center gap-0.5 group-hover:flex group-focus-within:flex`}>
-                        <RowAction label={`New folder in ${node.name}`} onClick={() => onCreateFolder(collectionId, node.id)}>
-                            <FolderPlus size={12} aria-hidden="true" />
-                        </RowAction>
-                        <RowAction label={`New request in ${node.name}`} onClick={() => onCreateRequest(collectionId, node.id)}>
-                            <Plus size={12} aria-hidden="true" />
-                        </RowAction>
+                        {canEdit && (
+                            <>
+                                <RowAction label={`New folder in ${node.name}`} onClick={() => onCreateFolder(collectionId, node.id)}>
+                                    <FolderPlus size={12} aria-hidden="true" />
+                                </RowAction>
+                                <RowAction label={`New request in ${node.name}`} onClick={() => onCreateRequest(collectionId, node.id)}>
+                                    <Plus size={12} aria-hidden="true" />
+                                </RowAction>
+                            </>
+                        )}
+                        {canDelete && (
+                            <RowAction label={`Delete folder ${node.name}`} onClick={() => onDeleteFolder?.(node, collectionId)}>
+                                <Trash2 size={12} aria-hidden="true" />
+                            </RowAction>
+                        )}
                     </span>
                 )}
             </div>
@@ -273,6 +292,7 @@ function FolderRow({
                             onSelect={onSelect}
                             onCreateFolder={onCreateFolder}
                             onCreateRequest={onCreateRequest}
+                            onDeleteFolder={onDeleteFolder}
                             readOnly={readOnly}
                         />
                     ))}
@@ -312,6 +332,9 @@ export interface ApiTreePanelProps {
     onSelect: (selection: ApiTreeSelection) => void;
     onCreateFolder: (collectionId: string, parentFolderId?: string) => void;
     onCreateRequest: (collectionId: string, folderId?: string) => void;
+    /** Manage-level delete affordances; omitted on surfaces that cannot delete. */
+    onDeleteCollection?: (collection: ApiCollectionNode) => void;
+    onDeleteFolder?: (folder: ApiTreeFolder, collectionId: string) => void;
     /** Portal / read-only surface: hides create affordances even on edit-level nodes. */
     readOnly?: boolean;
     /** Empty-state text (portal says "nothing shared" instead of "nothing created"). */
@@ -335,6 +358,8 @@ export function ApiTreePanel({
     onSelect,
     onCreateFolder,
     onCreateRequest,
+    onDeleteCollection,
+    onDeleteFolder,
     readOnly = false,
     emptyLabel = 'No collections yet.',
 }: ApiTreePanelProps) {
@@ -414,6 +439,8 @@ export function ApiTreePanel({
                             const hasChildren = collection.folders.length > 0 || collection.requests.length > 0;
                             const isExpanded = expanded.has(collection.id);
                             const canEdit = !readOnly && hasApiAccess(collection.myAccess, 'edit');
+                            const canDelete =
+                                !readOnly && Boolean(onDeleteCollection) && hasApiAccess(collection.myAccess, 'manage');
                             return (
                                 <li
                                     key={collection.id}
@@ -442,20 +469,32 @@ export function ApiTreePanel({
                                             <span className="min-w-0 flex-1 truncate">{collection.name}</span>
                                         </button>
                                         <AccessBadge level={collection.myAccess} compact />
-                                        {canEdit && (
+                                        {(canEdit || canDelete) && (
                                             <span className={`${selected ? 'flex' : 'hidden'} items-center gap-0.5 group-hover:flex group-focus-within:flex`}>
-                                                <RowAction
-                                                    label={`New folder in ${collection.name}`}
-                                                    onClick={() => onCreateFolder(collection.id)}
-                                                >
-                                                    <FolderPlus size={12} aria-hidden="true" />
-                                                </RowAction>
-                                                <RowAction
-                                                    label={`New request in ${collection.name}`}
-                                                    onClick={() => onCreateRequest(collection.id)}
-                                                >
-                                                    <Plus size={12} aria-hidden="true" />
-                                                </RowAction>
+                                                {canEdit && (
+                                                    <>
+                                                        <RowAction
+                                                            label={`New folder in ${collection.name}`}
+                                                            onClick={() => onCreateFolder(collection.id)}
+                                                        >
+                                                            <FolderPlus size={12} aria-hidden="true" />
+                                                        </RowAction>
+                                                        <RowAction
+                                                            label={`New request in ${collection.name}`}
+                                                            onClick={() => onCreateRequest(collection.id)}
+                                                        >
+                                                            <Plus size={12} aria-hidden="true" />
+                                                        </RowAction>
+                                                    </>
+                                                )}
+                                                {canDelete && (
+                                                    <RowAction
+                                                        label={`Delete collection ${collection.name}`}
+                                                        onClick={() => onDeleteCollection?.(collection)}
+                                                    >
+                                                        <Trash2 size={12} aria-hidden="true" />
+                                                    </RowAction>
+                                                )}
                                             </span>
                                         )}
                                     </div>
@@ -473,6 +512,7 @@ export function ApiTreePanel({
                                                     onSelect={onSelect}
                                                     onCreateFolder={onCreateFolder}
                                                     onCreateRequest={onCreateRequest}
+                                                    onDeleteFolder={onDeleteFolder}
                                                     readOnly={readOnly}
                                                 />
                                             ))}

@@ -1,3 +1,4 @@
+import type { AxiosResponse } from 'axios';
 import api from '../api';
 
 export interface LedgerAccount {
@@ -319,6 +320,125 @@ export interface Gstr1Data {
     cdnur: Gstr1CdnurRow[];
 }
 
+// ---------------------------------------------------------------------------
+// D10 reports: day book / cash flow / GSTR-3B / account statement
+// ---------------------------------------------------------------------------
+
+export type DayBookStatus = 'posted' | 'draft' | 'all';
+
+export interface ReportDateRangeParams {
+    startDate: string;
+    endDate: string;
+}
+
+export interface DayBookParams extends ReportDateRangeParams {
+    accountId?: string;
+    search?: string;
+    status?: DayBookStatus;
+    page?: number;
+    limit?: number;
+}
+
+export interface DayBookLine {
+    id: string;
+    accountId: string;
+    code: string;
+    name: string;
+    description: string | null;
+    debit: number;
+    credit: number;
+}
+
+export interface DayBookEntry {
+    id: string;
+    date: string;
+    reference: string | null;
+    description: string | null;
+    status: string;
+    totalDebit: number;
+    totalCredit: number;
+    lines: DayBookLine[];
+}
+
+export interface DayBookReport {
+    period: { startDate: string; endDate: string };
+    filters: { accountId: string | null; search: string | null; status: DayBookStatus };
+    totals: { debit: number; credit: number; entryCount: number; lineCount: number };
+    entries: DayBookEntry[];
+    pagination: { page: number; limit: number; total: number; totalPages: number };
+}
+
+export type CashFlowSectionKey = 'operating' | 'investing' | 'financing' | 'unclassified';
+
+export interface CashFlowAccountBalance {
+    id: string;
+    code: string;
+    name: string;
+    openingBalance: number;
+    closingBalance: number;
+}
+
+export interface CashFlowSummary {
+    openingBalance: number;
+    totalInflow: number;
+    totalOutflow: number;
+    netChange: number;
+    closingBalance: number;
+}
+
+export interface CashFlowLine {
+    accountId: string;
+    code: string;
+    name: string;
+    type: string;
+    inflow: number;
+    outflow: number;
+    net: number;
+}
+
+export interface CashFlowSection {
+    inflow: number;
+    outflow: number;
+    net: number;
+    lines: CashFlowLine[];
+}
+
+export interface CashFlowReport {
+    period: { startDate: string; endDate: string };
+    cashAccounts: CashFlowAccountBalance[];
+    summary: CashFlowSummary;
+    sections: Record<CashFlowSectionKey, CashFlowSection>;
+    meta: { entryCount: number; generatedAt: string };
+}
+
+export interface Gstr3bTaxHeads {
+    cgst: number;
+    sgst: number;
+    igst: number;
+}
+
+export interface Gstr3bOutward extends Gstr3bTaxHeads {
+    invoiceCount: number;
+    taxableValue: number;
+}
+
+export interface Gstr3bCreditNotes extends Gstr3bTaxHeads {
+    count: number;
+    taxableValue: number;
+}
+
+export interface Gstr3bReport {
+    period: { startDate: string; endDate: string };
+    gstin: string | null;
+    companyName: string | null;
+    outward: Gstr3bOutward;
+    creditNotes: Gstr3bCreditNotes;
+    netOutward: Gstr3bTaxHeads;
+    itc: Gstr3bTaxHeads;
+    netPayable: Gstr3bTaxHeads;
+    note: string;
+}
+
 const downloadBlob = (blob: Blob, filename: string) => {
     const url = window.URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -472,6 +592,47 @@ export const accountingApi = {
         const filename = match?.[1] || `GSTR1_${fallbackPeriod}.csv`;
         downloadBlob(response.data as Blob, filename);
     },
+
+    // ---- D10 reports: day book / cash flow / GSTR-3B / statement ----
+    getDayBook: (params: DayBookParams) =>
+        api.get<DayBookReport>('/accounting/reports/day-book', { params }).then(res => res.data),
+
+    /** Day book CSV (full Axios response so the caller can read the truncation header). */
+    downloadDayBook: (params: DayBookParams): Promise<AxiosResponse<Blob>> =>
+        api.get('/accounting/reports/day-book', {
+            params: { ...params, format: 'csv' },
+            responseType: 'blob'
+        }),
+
+    getCashFlow: (params: ReportDateRangeParams) =>
+        api.get<CashFlowReport>('/accounting/reports/cash-flow', { params }).then(res => res.data),
+
+    /** Cash-flow statement CSV (full Axios response). */
+    downloadCashFlow: (params: ReportDateRangeParams): Promise<AxiosResponse<Blob>> =>
+        api.get('/accounting/reports/cash-flow', {
+            params: { ...params, format: 'csv' },
+            responseType: 'blob'
+        }),
+
+    /** Account statement CSV with server-side running balance (full Axios response). */
+    downloadStatement: (
+        accountId: string,
+        params: ReportDateRangeParams
+    ): Promise<AxiosResponse<Blob>> =>
+        api.get(`/accounting/reports/statement/${accountId}`, {
+            params,
+            responseType: 'blob'
+        }),
+
+    getGstr3b: (params: ReportDateRangeParams) =>
+        api.get<Gstr3bReport>('/accounting/reports/gstr-3b', { params }).then(res => res.data),
+
+    /** GSTR-3B summary CSV (full Axios response). */
+    downloadGstr3bCsv: (params: ReportDateRangeParams): Promise<AxiosResponse<Blob>> =>
+        api.get('/accounting/reports/gstr-3b', {
+            params: { ...params, format: 'csv' },
+            responseType: 'blob'
+        }),
 
     getJournalEntries: () => api.get('/accounting/journal').then(res => res.data),
 

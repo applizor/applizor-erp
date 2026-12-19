@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { DollarSign, X, Briefcase, Calendar, Building } from 'lucide-react';
+import { DollarSign, Briefcase, Calendar, Building } from 'lucide-react';
+import { Dialog } from '@/components/ui/Dialog';
 
 interface OfferLetterModalProps {
     isOpen: boolean;
@@ -32,31 +33,17 @@ export default function OfferLetterModal({ isOpen, onClose, onSubmit, candidateN
         }
     };
 
-    if (!isOpen) return null;
-
     return (
-        <div className="fixed inset-0 bg-gray-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-            <div className="bg-white rounded-md shadow-2xl max-w-md w-full animate-in zoom-in-95 duration-200 overflow-hidden border border-gray-200">
-                <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
-                    <div className="flex items-center gap-2">
-                        <DollarSign className="w-4 h-4 text-emerald-600" />
-                        <div>
-                            <h3 className="text-sm font-black text-gray-900 tracking-tight uppercase leading-none">Generate Offer</h3>
-                            <p className="text-[9px] text-gray-500 font-bold uppercase tracking-widest mt-0.5">Compensation Proposal</p>
-                        </div>
-                    </div>
-                    <button onClick={onClose} className="text-gray-400 hover:text-gray-900 transition-colors">
-                        <X size={18} />
-                    </button>
-                </div>
+        <Dialog isOpen={isOpen} onClose={onClose} title="Generate Offer" maxWidth="md">
+            <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400 -mt-3 mb-4">Compensation Proposal</p>
 
-                <div className="px-6 py-3 bg-emerald-50/50 border-b border-emerald-100/50 text-center">
+                <div className="-mx-6 px-6 py-3 bg-emerald-50/50 border-b border-emerald-100/50 text-center mb-4">
                     <p className="text-[10px] font-bold text-emerald-800 uppercase tracking-wide">
                         Target Recipient: <span className="font-black">{candidateName}</span>
                     </p>
                 </div>
 
-                <form onSubmit={handleSubmit} className="p-6 space-y-5">
+                <form onSubmit={handleSubmit} className="space-y-5">
                     <div className="ent-form-group">
                         <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block flex items-center gap-1">
                             <Briefcase size={10} /> Position Title
@@ -129,7 +116,6 @@ export default function OfferLetterModal({ isOpen, onClose, onSubmit, candidateN
                         </button>
                     </div>
                 </form>
-            </div>
-        </div>
+        </Dialog>
     );
 }

@@ -803,14 +803,17 @@ export class InvoiceService {
      * Single source of truth for both conversion endpoints:
      * - preserves isTaxInclusive and the quotation's tax snapshot amounts,
      * - falls back to legacy scalar tax (taxRateId / tax %) when no snapshot rows exist,
-     * - self-heals lead-only quotations via lead.convertedToClientId, otherwise a
-     *   clear 400 (never an FK 500),
+     * - resolves the client from the quotation, its deal or the converted lead
+     *   (self-heal via lead.convertedToClientId), otherwise a clear 400 (never an FK 500),
      * - idempotent: a converted quotation returns the same invoice on repeat calls.
      */
     static async convertQuotationToInvoice(quotationId: string, companyId: string) {
         const quotation = await prisma.quotation.findFirst({
             where: { id: quotationId, companyId },
             include: {
+                deal: {
+                    select: { clientId: true }
+                },
                 items: {
                     include: {
                         appliedTaxes: true
@@ -834,8 +837,8 @@ export class InvoiceService {
             // Invoice was deleted → allow re-conversion.
         }
 
-        // Resolve the client: direct field, or self-heal from the converted lead.
-        let clientId = quotation.clientId;
+        // Resolve the client: direct field, the linked deal's client, or self-heal from the converted lead.
+        let clientId = quotation.clientId ?? quotation.deal?.clientId ?? null;
         if (!clientId && quotation.leadId) {
             const lead = await prisma.lead.findFirst({ where: { id: quotation.leadId, companyId } });
             if (lead?.convertedToClientId) {

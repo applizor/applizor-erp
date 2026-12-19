@@ -11,7 +11,7 @@ Canonical per-model detail (fields, relations, gotchas, dead models): [`okf/back
 | Models | `grep -c '^model ' backend/prisma/schema.prisma` | **148** |
 | Enums | `grep -c '^enum ' backend/prisma/schema.prisma` | **0** (statuses are free strings) |
 | Models with `companyId` | script over schema model blocks | **66 / 148** |
-| Migrations | `ls -d backend/prisma/migrations/*/ \| wc -l` | **102** |
+| Migrations | `ls -d backend/prisma/migrations/*/ \| wc -l` | **109** |
 
 ## Models by Domain (index grouping snapshot)
 

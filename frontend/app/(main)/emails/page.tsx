@@ -5,6 +5,7 @@ import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { Pagination } from '@/components/ui/Pagination';
 import { Mail, Send, History, RefreshCw, AlertTriangle, CheckCircle, Clock, Search, Users, Plus, ShieldCheck, Scale } from 'lucide-react';
 
 import dynamic from 'next/dynamic';
@@ -42,6 +43,7 @@ export default function EmailCenterPage() {
   const [stats, setStats] = useState<Stats>({ totalSent: 0, totalFailed: 0, totalPending: 0, total: 0 });
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [total, setTotal] = useState(0);
   const [statusFilter, setStatusFilter] = useState('all');
   const [deptFilter, setDeptFilter] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
@@ -78,6 +80,7 @@ export default function EmailCenterPage() {
       setLogs(res.data?.logs || []);
       setStats(res.data?.stats || { totalSent: 0, totalFailed: 0, totalPending: 0, total: 0 });
       setTotalPages(res.data?.pagination?.totalPages || 1);
+      setTotal(res.data?.pagination?.total || 0);
     } catch {
       toast.error('Failed to load email outbox logs');
     } finally {
@@ -719,25 +722,12 @@ export default function EmailCenterPage() {
 
               {/* Pagination controls */}
               {totalPages > 1 && (
-                <div className="px-5 py-4 border-t border-slate-100 flex justify-between items-center bg-slate-50/30">
-                  <span className="text-[10px] text-slate-500 font-bold uppercase">Page {page} of {totalPages}</span>
-                  <div className="flex gap-2">
-                    <button
-                      disabled={page === 1}
-                      onClick={() => setPage(p => p - 1)}
-                      className="px-3 py-1.5 border border-slate-200 rounded text-[9px] font-black uppercase tracking-widest text-slate-600 hover:bg-white disabled:opacity-50 transition-colors"
-                    >
-                      Prev
-                    </button>
-                    <button
-                      disabled={page === totalPages}
-                      onClick={() => setPage(p => p + 1)}
-                      className="px-3 py-1.5 border border-slate-200 rounded text-[9px] font-black uppercase tracking-widest text-slate-600 hover:bg-white disabled:opacity-50 transition-colors"
-                    >
-                      Next
-                    </button>
-                  </div>
-                </div>
+                <Pagination
+                  page={page}
+                  pageSize={10}
+                  total={total}
+                  onPageChange={setPage}
+                />
               )}
             </div>
           </div>

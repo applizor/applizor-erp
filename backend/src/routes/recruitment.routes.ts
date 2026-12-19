@@ -44,14 +44,6 @@ router.post('/interviews/:id/scorecard', authenticate, interviewController.saveS
 router.get('/interviews/:id/scorecard', authenticate, interviewController.getScorecard);
 router.delete('/interviews/:id', authenticate, interviewController.cancelInterview);
 
-// Email Template Routes
-import * as emailTemplateController from '../controllers/email-template.controller';
-router.post('/templates', authenticate, emailTemplateController.createTemplate);
-router.get('/templates', authenticate, emailTemplateController.getTemplates);
-router.put('/templates/:id', authenticate, emailTemplateController.updateTemplate);
-router.delete('/templates/:id', authenticate, emailTemplateController.deleteTemplate);
-router.post('/email/send', authenticate, emailTemplateController.sendMockEmail);
-
 // Offer Letter Routes
 router.post('/offers', authenticate, offerController.createOffer);
 router.get('/candidates/:candidateId/offer', authenticate, offerController.getOffer);

@@ -9,12 +9,16 @@ import { QueueService } from './queue.service';
 import { StorageService } from './storage.service';
 import { decryptPII, encryptPII } from '../utils/crypto.util';
 import { getOrSet, invalidate, TTL } from '../utils/config-cache';
+import { getTemplateTypeMeta } from './email-template.registry';
 
 // --- Email Template Resolver Helpers ---
+// Deterministic resolution (D11-B2): duplicates are possible (no DB unique on
+// companyId+type), so always take the newest active row.
 const getDbTemplate = async (companyId: string, type: string) => {
     try {
         return await prisma.emailTemplate.findFirst({
-            where: { companyId, type, isActive: true }
+            where: { companyId, type, isActive: true },
+            orderBy: { updatedAt: 'desc' }
         });
     } catch (err) {
         console.warn(`[EmailService] Failed to fetch template type=${type} for company=${companyId}:`, err);
@@ -22,20 +26,93 @@ const getDbTemplate = async (companyId: string, type: string) => {
     }
 };
 
-const replaceTemplatePlaceholders = (text: string, replacements: Record<string, string>) => {
-    let result = text;
-    for (const key of Object.keys(replacements)) {
-        const regex = new RegExp(`\\{\\{${key}\\}\\}`, 'g');
-        result = result.replace(regex, replacements[key] || '');
-    }
-    return result;
-};
-
 /** User-supplied values HTML templates me escape karo (stored XSS band). */
 const escapeHtml = (value: unknown): string =>
     String(value ?? '').replace(/[&<>"']/g, (ch) => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[ch] as string));
+
+// --- Shared Template Renderer (D11-B2) ---
+// Spec: docs/superpowers/specs/2026-12-18-email-template-editor.md §3.4.
+// 1. Single pass: replaced values are never re-scanned.
+// 2. Body values HTML-escaped; template body itself is trusted admin HTML.
+// 3. Subject values raw, then CR/LF collapsed to a space + trimmed.
+// 4. undefined/null declared variable -> ''.
+// 5. Unknown placeholder -> left literal + reported (sorted, unique).
+
+export interface RenderedEmailTemplate {
+    subject: string;
+    bodyHtml: string;
+    unknownPlaceholders: string[];
+}
+
+const renderPlaceholders = (
+    text: string,
+    values: Record<string, string>,
+    declaredKeys: Set<string>,
+    escapeValues: boolean,
+    unknown: Set<string>
+): string =>
+    // Fresh regex per call (global regexes are stateful); replace() is one pass.
+    text.replace(/\{\{([a-zA-Z][a-zA-Z0-9_]*)\}\}/g, (match, key: string) => {
+        if (!declaredKeys.has(key)) {
+            unknown.add(key);
+            return match;
+        }
+        const value = values[key] ?? '';
+        return escapeValues ? escapeHtml(value) : value;
+    });
+
+/**
+ * Renders one template content pair for a type. The type's registry entry
+ * defines which `{{keys}}` are declared; anything else stays literal and is
+ * reported in `unknownPlaceholders`.
+ */
+export const renderEmailTemplate = (
+    type: string,
+    template: { subject?: string | null; body?: string | null },
+    variables: Record<string, unknown> = {}
+): RenderedEmailTemplate => {
+    const declaredKeys = new Set((getTemplateTypeMeta(type)?.variables ?? []).map((variable) => variable.key));
+    const values: Record<string, string> = {};
+    for (const [key, value] of Object.entries(variables)) {
+        values[key] = value === undefined || value === null ? '' : String(value);
+    }
+
+    const unknown = new Set<string>();
+    const subject = renderPlaceholders(template.subject ?? '', values, declaredKeys, false, unknown)
+        .replace(/[\r\n]+/g, ' ')
+        .trim();
+    const bodyHtml = renderPlaceholders(template.body ?? '', values, declaredKeys, true, unknown);
+
+    return { subject, bodyHtml, unknownPlaceholders: Array.from(unknown).sort() };
+};
+
+/**
+ * Resolves the active template for (companyId, type), renders it and returns
+ * `{ subject, bodyHtml }`; `null` when there is no active row or the rendered
+ * body is blank, so the sender keeps its hardcoded email. A template lookup or
+ * render error never fails the email: warning + `null`.
+ */
+export const buildTemplateEmail = async (
+    companyId: string | undefined | null,
+    type: string,
+    variables: Record<string, unknown> = {}
+): Promise<{ subject: string; bodyHtml: string } | null> => {
+    if (!companyId) return null;
+    try {
+        const template = await getDbTemplate(companyId, type);
+        if (!template) return null;
+
+        const rendered = renderEmailTemplate(type, template, variables);
+        if (!rendered.bodyHtml.trim()) return null;
+
+        return { subject: rendered.subject, bodyHtml: rendered.bodyHtml };
+    } catch (err) {
+        console.warn(`[EmailService] Failed to render template type=${type} for company=${companyId}:`, err);
+        return null;
+    }
+};
 
 // --- Token Refresh Helpers ---
 
@@ -989,7 +1066,7 @@ const THEMES: Record<string, EmailTheme> = {
 };
 
 // ─── PREMIUM BASE TEMPLATE ───────────────────────────────────────────────────
-const getBaseTemplate = (
+export const getBaseTemplate = (
     title: string,
     content: string,
     companyName: string,
@@ -1066,29 +1143,27 @@ export const sendInvoiceEmail = async (to: string, invoiceData: any, pdfBuffer?:
     const typeLabel = invoiceData.type === 'quotation' ? 'Quotation' : 'Invoice';
     const title = isReminder ? 'Payment Reminder' : `${typeLabel} Received`;
     
-    // Look up template in database
+    // Template resolution (D11-B4): registry contract + shared renderer.
     const templateType = isReminder ? 'invoice_followup' : 'invoice';
-    const dbTemplate = await getDbTemplate(invoiceData.companyId, templateType);
+    const actionUrl = invoiceData.customPaymentUrl || publicUrl;
+    const templateEmail = await buildTemplateEmail(invoiceData.companyId, templateType, {
+        companyName,
+        clientName: invoiceData.client?.name || 'Valued Client',
+        invoiceNumber: invoiceData.invoiceNumber,
+        typeLabel,
+        amount: `${invoiceData.currency} ${Number(invoiceData.total).toLocaleString()}`,
+        dueDate: new Date(invoiceData.dueDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
+        publicUrl: actionUrl || '',
+        invoiceUrl: actionUrl || '',
+        description: invoiceData.description || ''
+    });
 
     let subject = '';
     let content = '';
 
-    const actionUrl = invoiceData.customPaymentUrl || publicUrl;
-
-    if (dbTemplate) {
-        const replacements = {
-            companyName,
-            clientName: invoiceData.client?.name || 'Valued Client',
-            invoiceNumber: invoiceData.invoiceNumber,
-            typeLabel,
-            amount: `${invoiceData.currency} ${Number(invoiceData.total).toLocaleString()}`,
-            dueDate: new Date(invoiceData.dueDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
-            publicUrl: actionUrl || '',
-            invoiceUrl: actionUrl || '',
-            description: invoiceData.description || ''
-        };
-        subject = replaceTemplatePlaceholders(dbTemplate.subject, replacements);
-        content = replaceTemplatePlaceholders(dbTemplate.body, replacements);
+    if (templateEmail) {
+        subject = templateEmail.subject;
+        content = templateEmail.bodyHtml;
     } else {
         // Fallback to hardcoded template
         subject = isReminder
@@ -1139,25 +1214,24 @@ export const sendQuotationToClient = async (quotationData: any, publicUrl: strin
 
     const companyName = await getCompanyName(quotationData.companyId);
     const clientName = quotationData.lead?.name || quotationData.client?.name || 'Valued Client';
-    
-    // Look up template in database
-    const dbTemplate = await getDbTemplate(quotationData.companyId, 'quotation');
+
+    // Template resolution (D11-B4)
+    const templateEmail = await buildTemplateEmail(quotationData.companyId, 'quotation', {
+        companyName,
+        clientName,
+        quotationNumber: quotationData.quotationNumber,
+        amount: `${quotationData.currency} ${Number(quotationData.total).toLocaleString()}`,
+        validUntil: quotationData.validUntil ? new Date(quotationData.validUntil).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'N/A',
+        publicUrl: publicUrl || '',
+        quotationUrl: publicUrl || ''
+    });
 
     let subject = '';
     let content = '';
 
-    if (dbTemplate) {
-        const replacements = {
-            companyName,
-            clientName,
-            quotationNumber: quotationData.quotationNumber,
-            amount: `${quotationData.currency} ${Number(quotationData.total).toLocaleString()}`,
-            validUntil: quotationData.validUntil ? new Date(quotationData.validUntil).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'N/A',
-            publicUrl: publicUrl || '',
-            quotationUrl: publicUrl || ''
-        };
-        subject = replaceTemplatePlaceholders(dbTemplate.subject, replacements);
-        content = replaceTemplatePlaceholders(dbTemplate.body, replacements);
+    if (templateEmail) {
+        subject = templateEmail.subject;
+        content = templateEmail.bodyHtml;
     } else {
         // Fallback to hardcoded template
         subject = `Quotation #${quotationData.quotationNumber} from ${companyName}`;
@@ -1200,23 +1274,22 @@ export const sendContractNotification = async (contract: any, publicUrl: string)
     }
 
     const companyName = await getCompanyName(contract.companyId);
-    
-    // Look up template in database
-    const dbTemplate = await getDbTemplate(contract.companyId, 'contract');
+
+    // Template resolution (D11-B4)
+    const templateEmail = await buildTemplateEmail(contract.companyId, 'contract', {
+        companyName,
+        clientName: contract.client.name,
+        contractTitle: contract.title,
+        publicUrl: publicUrl || '',
+        contractUrl: publicUrl || ''
+    });
 
     let subject = '';
     let content = '';
 
-    if (dbTemplate) {
-        const replacements = {
-            companyName,
-            clientName: contract.client.name,
-            contractTitle: contract.title,
-            publicUrl: publicUrl || '',
-            contractUrl: publicUrl || ''
-        };
-        subject = replaceTemplatePlaceholders(dbTemplate.subject, replacements);
-        content = replaceTemplatePlaceholders(dbTemplate.body, replacements);
+    if (templateEmail) {
+        subject = templateEmail.subject;
+        content = templateEmail.bodyHtml;
     } else {
         // Fallback to hardcoded template
         subject = `Action Required: Contract for Review — ${companyName}`;
@@ -1253,23 +1326,22 @@ export const sendContractReminder = async (contract: any, publicUrl: string) => 
     }
 
     const companyName = await getCompanyName(contract.companyId);
-    
-    // Look up template in database
-    const dbTemplate = await getDbTemplate(contract.companyId, 'contract_followup');
+
+    // Template resolution (D11-B4)
+    const templateEmail = await buildTemplateEmail(contract.companyId, 'contract_followup', {
+        companyName,
+        clientName: contract.client.name,
+        contractTitle: contract.title,
+        publicUrl: publicUrl || '',
+        contractUrl: publicUrl || ''
+    });
 
     let subject = '';
     let content = '';
 
-    if (dbTemplate) {
-        const replacements = {
-            companyName,
-            clientName: contract.client.name,
-            contractTitle: contract.title,
-            publicUrl: publicUrl || '',
-            contractUrl: publicUrl || ''
-        };
-        subject = replaceTemplatePlaceholders(dbTemplate.subject, replacements);
-        content = replaceTemplatePlaceholders(dbTemplate.body, replacements);
+    if (templateEmail) {
+        subject = templateEmail.subject;
+        content = templateEmail.bodyHtml;
     } else {
         // Fallback to hardcoded template
         subject = `Reminder: Action Required — Contract Review is Pending — ${companyName}`;
@@ -1435,26 +1507,25 @@ export const sendQuotationReminder = async (quotationData: any, publicUrl: strin
 
     const companyName = await getCompanyName(quotationData.companyId);
     const clientName = quotationData.lead?.name || 'Valued Client';
-    
-    // Look up template in database
-    const dbTemplate = await getDbTemplate(quotationData.companyId, 'quotation_followup');
+
+    // Template resolution (D11-B4)
+    const templateEmail = await buildTemplateEmail(quotationData.companyId, 'quotation_followup', {
+        companyName,
+        clientName,
+        quotationNumber: quotationData.quotationNumber,
+        amount: `${quotationData.currency} ${Number(quotationData.total).toLocaleString()}`,
+        validUntil: quotationData.validUntil ? new Date(quotationData.validUntil).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'N/A',
+        quotationDate: new Date(quotationData.quotationDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
+        publicUrl: publicUrl || '',
+        quotationUrl: publicUrl || ''
+    });
 
     let subject = '';
     let content = '';
 
-    if (dbTemplate) {
-        const replacements = {
-            companyName,
-            clientName,
-            quotationNumber: quotationData.quotationNumber,
-            amount: `${quotationData.currency} ${Number(quotationData.total).toLocaleString()}`,
-            validUntil: quotationData.validUntil ? new Date(quotationData.validUntil).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'N/A',
-            quotationDate: new Date(quotationData.quotationDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
-            publicUrl: publicUrl || '',
-            quotationUrl: publicUrl || ''
-        };
-        subject = replaceTemplatePlaceholders(dbTemplate.subject, replacements);
-        content = replaceTemplatePlaceholders(dbTemplate.body, replacements);
+    if (templateEmail) {
+        subject = templateEmail.subject;
+        content = templateEmail.bodyHtml;
     } else {
         // Fallback to hardcoded template
         subject = `Friendly Reminder: Quotation #${quotationData.quotationNumber} — ${companyName}`;
@@ -1683,10 +1754,24 @@ export const sendInterviewInvite = async (
     }
 ) => {
     const companyName = await getCompanyName(details.companyId);
-    const subject = `Interview Invitation: Round ${details.round} (${details.type}) — ${companyName}`;
     const dateStr = new Date(details.scheduledAt).toLocaleString('en-IN', { weekday: 'long', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-    const content = `
+    // Template resolution (D11-B4): interview_invite ab template-aware hai.
+    const templateEmail = await buildTemplateEmail(details.companyId, 'interview_invite', {
+        companyName,
+        candidateName: details.candidateName,
+        interviewRound: String(details.round),
+        interviewType: details.type,
+        scheduledAt: dateStr,
+        interviewer: details.interviewer,
+        meetingLink: details.meetingLink || ''
+    });
+
+    const subject = templateEmail
+        ? templateEmail.subject
+        : `Interview Invitation: Round ${details.round} (${details.type}) — ${companyName}`;
+
+    const fallbackContent = `
         <div style="padding-top: 24px;">
           <p class="greeting">Dear <strong>${details.candidateName}</strong>,</p>
           <p class="greeting">We are pleased to invite you to an interview. Please find the details below and ensure you are available at the scheduled time.</p>
@@ -1700,6 +1785,7 @@ export const sendInterviewInvite = async (
         </div>
         <p style="font-size: 13px; color: #64748B;">Please ensure you are available 5 minutes before the scheduled start time. We look forward to speaking with you.</p>
     `;
+    const content = templateEmail ? templateEmail.bodyHtml : fallbackContent;
 
     const html = getBaseTemplate('Interview Invitation', content, companyName, details.meetingLink ? 'Join Meeting' : undefined, details.meetingLink, {
         themeKey: 'hr',
@@ -1912,18 +1998,19 @@ export const notifyNewTicket = async (ticket: any, creatorName: string, supportE
     return sendEmail(supportEmail, subject, html, [], undefined, undefined, undefined, true, ticket.companyId, 'support');
 };
 
-export const notifyTicketReply = async (ticket: any, reply: any, recipientEmail: string) => {
+export const notifyTicketReply = async (ticket: any, reply: any, recipientEmail: string, link?: string) => {
     const companyName = await getCompanyName(ticket.companyId);
     const userName = reply.user?.firstName || reply.client?.name || 'Support';
     const subject = `New Reply on Ticket #${ticket.id.slice(0, 8)} — ${companyName}`;
+    const replyContent = String(reply.content ?? '').replace(/<[^>]*>?/g, '');
 
     const content = `
         <div style="padding-top: 24px;">
-          <p class="greeting"><strong>${userName}</strong> has replied to your support ticket <strong>#${ticket.id.slice(0, 8)}</strong>.</p>
+          <p class="greeting"><strong>${userName || 'Support'}</strong> has replied to your support ticket <strong>#${ticket.id.slice(0, 8)}</strong>.</p>
         </div>
         <div style="background: #F0F9FF; border-left: 4px solid #0EA5E9; border-radius: 0 8px 8px 0; padding: 16px 18px; margin: 16px 0;">
-          <p style="font-size: 10px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.1em; color: #0369A1; margin: 0 0 8px 0;">Reply from ${userName}</p>
-          <p style="color: #0C4A6E; margin: 0; font-size: 13px; line-height: 1.7;">${reply.message.replace(/<[^>]*>?/g, '')}</p>
+          <p style="font-size: 10px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.1em; color: #0369A1; margin: 0 0 8px 0;">Reply from ${userName || 'Support'}</p>
+          <p style="color: #0C4A6E; margin: 0; font-size: 13px; line-height: 1.7;">${replyContent}</p>
         </div>
         <div class="data-card">
           <div class="data-card-header" style="background: #FFF7ED; color: #9A3412;">Ticket Details</div>
@@ -1932,9 +2019,48 @@ export const notifyTicketReply = async (ticket: any, reply: any, recipientEmail:
         </div>
     `;
 
-    const html = getBaseTemplate('Ticket Reply', content, companyName, 'View Ticket', `${process.env.FRONTEND_URL}/helpdesk/${ticket.id}`, {
+    // Optional override (e.g. portal path `/portal/tickets/:id`); default = staff link.
+    const frontendUrl = process.env.FRONTEND_URL || '';
+    const ticketLink = link
+        ? (link.startsWith('http') ? link : `${frontendUrl}${link}`)
+        : `${frontendUrl}/helpdesk/${ticket.id}`;
+
+    const html = getBaseTemplate('Ticket Reply', content, companyName, 'View Ticket', ticketLink, {
         themeKey: 'support',
         heroLabel: 'Support Update',
+        heroSub: `Ticket #${ticket.id.slice(0, 8)}`
+    });
+    return sendEmail(recipientEmail, subject, html, [], undefined, undefined, undefined, true, ticket.companyId, 'support');
+};
+
+export const notifyTicketSlaBreach = async (ticket: any, recipientEmail: string) => {
+    const companyName = await getCompanyName(ticket.companyId);
+    const subject = `SLA Breach on Ticket #${ticket.id.slice(0, 8)} — ${companyName}`;
+
+    const breached = [
+        ticket.firstResponseBreachedAt ? 'First response' : null,
+        ticket.resolutionBreachedAt ? 'Resolution' : null,
+    ].filter(Boolean);
+    const breachLabel = breached.length ? breached.join(' & ') : 'SLA';
+
+    const content = `
+        <div style="padding-top: 24px;">
+          <p class="greeting">Ticket <strong>#${ticket.id.slice(0, 8)}</strong> has breached its <strong>${breachLabel}</strong> SLA and needs attention.</p>
+        </div>
+        <div class="data-card">
+          <div class="data-card-header" style="background: #FFF1F2; color: #9F1239;">SLA Details</div>
+          <div class="data-row"><span class="data-key">Ticket ID</span><span class="data-val" style="font-family: monospace;">#${ticket.id.slice(0, 8)}</span></div>
+          <div class="data-row"><span class="data-key">Subject</span><span class="data-val">${ticket.subject}</span></div>
+          <div class="data-row"><span class="data-key">Priority</span><span class="data-val">${ticket.priority || 'medium'}</span></div>
+          <div class="data-row"><span class="data-key">Breach</span><span class="data-val">${breachLabel}</span></div>
+          ${ticket.firstResponseDueAt ? `<div class="data-row"><span class="data-key">First response due</span><span class="data-val">${new Date(ticket.firstResponseDueAt).toISOString()}</span></div>` : ''}
+          ${ticket.resolutionDueAt ? `<div class="data-row"><span class="data-key">Resolution due</span><span class="data-val">${new Date(ticket.resolutionDueAt).toISOString()}</span></div>` : ''}
+        </div>
+    `;
+
+    const html = getBaseTemplate('SLA Breach', content, companyName, 'View Ticket', `${process.env.FRONTEND_URL}/helpdesk/${ticket.id}`, {
+        themeKey: 'support',
+        heroLabel: 'SLA Breach',
         heroSub: `Ticket #${ticket.id.slice(0, 8)}`
     });
     return sendEmail(recipientEmail, subject, html, [], undefined, undefined, undefined, true, ticket.companyId, 'support');

@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { ErrorState } from '@/components/ui/ErrorState';
 import api from '@/lib/api';
 import { Bell, CheckCheck, Mail, MailOpen, Loader2, Clock, UserPlus, FileText, DollarSign, MessageSquare } from 'lucide-react';
 
@@ -17,6 +18,7 @@ const iconMap: Record<string, any> = {
 export default function NotificationsPage() {
     const toast = useToast();
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState('');
     const [notifications, setNotifications] = useState<any[]>([]);
     const [markingAll, setMarkingAll] = useState(false);
 
@@ -25,9 +27,12 @@ export default function NotificationsPage() {
     const loadNotifications = async () => {
         try {
             setLoading(true);
+            setLoadError('');
             const res = await api.get('/notifications');
             setNotifications(Array.isArray(res.data) ? res.data : res.data?.data || []);
-        } catch { toast.error('Failed to load notifications'); }
+        } catch (error: any) {
+            setLoadError(error?.response?.data?.error || 'Failed to load notifications');
+        }
         finally { setLoading(false); }
     };
 
@@ -84,6 +89,13 @@ export default function NotificationsPage() {
                 )}
             </div>
 
+            {loadError ? (
+                <ErrorState
+                    title="Couldn't load notifications"
+                    message={loadError}
+                    onRetry={loadNotifications}
+                />
+            ) : (
             <div className="ent-card">
                 {loading ? (
                     <div className="p-12 flex flex-col items-center">
@@ -131,6 +143,7 @@ export default function NotificationsPage() {
                     </div>
                 )}
             </div>
+            )}
         </div>
     );
 }

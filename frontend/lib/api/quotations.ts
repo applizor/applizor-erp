@@ -19,6 +19,8 @@ export interface Quotation {
     description?: string;
     leadId?: string;
     clientId?: string;
+    /** Optional CRM deal link (D8, §3.7). */
+    dealId?: string;
     lead?: {
         id: string;
         name: string;
@@ -28,6 +30,11 @@ export interface Quotation {
         id: string;
         name: string;
     };
+    /** Present on `GET /quotations/:id` only. */
+    deal?: {
+        id: string;
+        name: string;
+    } | null;
     quotationDate: string;
     validUntil: string;
     subtotal: number;
@@ -51,6 +58,7 @@ export const quotationsApi = {
         status?: string;
         leadId?: string;
         clientId?: string;
+        dealId?: string;
         page?: number;
         limit?: number;
     }) => {

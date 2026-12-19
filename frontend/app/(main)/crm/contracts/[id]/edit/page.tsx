@@ -6,10 +6,11 @@ import api from '@/lib/api';
 import { getBaseUrl, resolveUrl } from '@/lib/utils/url';
 import PageHeader from '@/components/ui/PageHeader';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { Save, ArrowLeft, User, Calendar, FileText, LayoutTemplate, X, Check, Copy, Send } from 'lucide-react';
+import { Save, ArrowLeft, User, Calendar, FileText, LayoutTemplate, Check, Copy, Send } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
 import Link from 'next/link';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Dialog } from '@/components/ui/Dialog';
 
 import dynamic from 'next/dynamic';
 import { currencyLabel, formatDate } from '@/lib/format';
@@ -320,20 +321,15 @@ export default function EditContractPage({ params }: { params: { id: string } })
             />
 
             {/* Template Modal */}
-            {showTemplateModal && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in zoom-in duration-200">
-                    <div className="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[85vh] flex flex-col border border-slate-200 overflow-hidden">
-                        <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-slate-50">
-                            <div>
-                                <h3 className="font-black text-slate-900 uppercase tracking-widest text-sm">Select Template</h3>
-                                <p className="text-[10px] text-slate-500 font-bold mt-1">CHOOSE A STARTING POINT FOR YOUR CONTRACT</p>
-                            </div>
-                            <button onClick={() => setShowTemplateModal(false)} className="text-slate-400 hover:text-rose-500 transition-colors p-2 hover:bg-rose-50 rounded-full">
-                                <X size={20} />
-                            </button>
-                        </div>
-                        <div className="flex-1 overflow-y-auto p-6 space-y-4 bg-slate-50/50">
-                            {loadingTemplates ? (
+            <Dialog
+                isOpen={showTemplateModal}
+                onClose={() => setShowTemplateModal(false)}
+                title="Select Template"
+                maxWidth="2xl"
+            >
+                <p className="text-[10px] text-slate-500 font-bold mb-4">CHOOSE A STARTING POINT FOR YOUR CONTRACT</p>
+                <div className="-mx-6 -mb-6 flex-1 overflow-y-auto p-6 space-y-4 bg-slate-50/50 rounded-b-md">
+                    {loadingTemplates ? (
                                 <div className="flex justify-center py-12"><LoadingSpinner /></div>
                             ) : templates.length === 0 ? (
                                 <div className="text-center py-16">
@@ -362,10 +358,8 @@ export default function EditContractPage({ params }: { params: { id: string } })
                                     ))}
                                 </div>
                             )}
-                        </div>
-                    </div>
                 </div>
-            )}
+            </Dialog>
 
             <PageHeader
                 title="Edit Contract"

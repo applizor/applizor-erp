@@ -45,7 +45,8 @@ import {
     Lock,
     FileMinus,
     Landmark,
-    ClipboardCheck
+    ClipboardCheck,
+    Target
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useState, useEffect, useMemo, useRef } from 'react';
@@ -127,10 +128,10 @@ export default function Sidebar() {
         { name: 'Candidates', href: '/recruitment/candidates', icon: Users, category: 'Recruitment', module: 'Recruitment', planModule: 'recruitment' },
         { name: 'Interviews', href: '/recruitment/interviews', icon: UserCircle, category: 'Recruitment', module: 'Recruitment', planModule: 'recruitment' },
         { name: 'Kanban Board', href: '/recruitment/board', icon: LayoutDashboard, category: 'Recruitment', module: 'RecruitmentBoard', planModule: 'recruitment' },
-        { name: 'Email Templates', href: '/recruitment/templates', icon: FileText, category: 'Recruitment', module: 'Recruitment', permissions: [{ module: 'Recruitment', action: 'read' }], planModule: 'recruitment' },
 
         // CRM (Sales)
         { name: 'Leads', href: '/leads', icon: LineChart, category: 'CRM', module: 'Lead', planModule: 'crm' },
+        { name: 'Deals', href: '/deals', icon: Target, category: 'CRM', module: 'Deal', planModule: 'crm' },
         { name: 'Clients', href: '/clients', icon: Users, category: 'CRM', module: 'Client', planModule: 'crm' },
         { name: 'Client Memberships', href: '/settings/memberships', icon: CreditCard, category: 'CRM', module: 'Client', planModule: 'crm' },
         { name: 'Quotations', href: '/quotations', icon: FileText, category: 'CRM', module: 'Lead', planModule: 'crm' },
@@ -166,6 +167,9 @@ export default function Sidebar() {
         { name: 'GST Summary', href: '/accounting/reports/gst-summary', icon: FileText, category: 'Accounting', module: 'Accounting', planModule: 'accounting' },
         { name: 'GSTR-1 Export', href: '/accounting/reports/gstr-1', icon: FileSpreadsheet, category: 'Accounting', module: 'Accounting', planModule: 'accounting' },
         { name: 'AR/AP Aging', href: '/accounting/reports/aging', icon: Clock, category: 'Accounting', module: 'Accounting', planModule: 'accounting' },
+        { name: 'Day Book', href: '/accounting/reports/day-book', icon: CalendarDays, category: 'Accounting', module: 'Accounting', planModule: 'accounting' },
+        { name: 'Cash Flow', href: '/accounting/reports/cash-flow', icon: Activity, category: 'Accounting', module: 'Accounting', planModule: 'accounting' },
+        { name: 'GSTR-3B Summary', href: '/accounting/reports/gstr-3b', icon: FileSpreadsheet, category: 'Accounting', module: 'Accounting', planModule: 'accounting' },
 
         // Ops & Docs
         { name: 'Projects', href: '/projects', icon: LayoutDashboard, category: 'Operations', module: 'Project', planModule: 'projects' },
@@ -174,6 +178,7 @@ export default function Sidebar() {
         { name: 'Timesheets', href: '/hrms/timesheets', icon: CalendarCheck, category: 'Operations', module: 'Timesheet' },
         { name: 'Documents', href: '/documents', icon: FileText, category: 'Operations', module: 'Document' },
         { name: 'Helpdesk', href: '/helpdesk', icon: LifeBuoy, category: 'Operations', module: 'Ticket' },
+        { name: 'Knowledge Base', href: '/helpdesk/kb', icon: BookOpen, category: 'Operations', module: 'KnowledgeBase' },
         { name: 'Email Center', href: '/emails', icon: Mail, category: 'Operations', module: 'Company' },
 
         // LMS (Learning Management)
@@ -190,6 +195,7 @@ export default function Sidebar() {
         { name: 'SaaS Subscription', href: '/settings/billing', icon: CreditCard, category: 'Settings', module: 'Company' },
         { name: 'S3 Cloud Storage', href: '/settings/storage', icon: Database, category: 'Settings', module: 'Company' },
         { name: 'Email Settings', href: '/settings/email', icon: Mail, category: 'Settings', module: 'Company' },
+        { name: 'Email Templates', href: '/settings/email-templates', icon: FileText, category: 'Settings', module: 'Company' },
         { name: 'Notifications', href: '/settings/notifications', icon: Bell, category: 'Settings', module: 'Company' },
         { name: 'Integrations', href: '/settings/integrations', icon: Plug, category: 'Settings', module: 'Company' },
         // Personal preference — intentionally no module/role gate (every user can theme their own UI)

@@ -1,6 +1,7 @@
 import prisma from '@/prisma/client';
 import { PermissionService } from '@/services/permission.service';
 import { getSprintMetrics, getProjectWorkload, exportProjectsCsv } from '@/controllers/project.controller';
+import { CSV_BOM, stripCsvBom } from '@/utils/csv';
 
 // P3b (audit 2026-12-14, P3 items 22/23/30): sprint metrics, workload, portfolio CSV.
 jest.mock('@/prisma/client', () => ({
@@ -160,9 +161,25 @@ describe('P3b item 30: portfolio CSV export', () => {
         await exportProjectsCsv(req({}, {}), res);
 
         const csv: string = (res.send as jest.Mock).mock.calls[0][0];
-        expect(csv.split(/\r?\n/)[0]).toBe('id,name,client,status,priority,startDate,endDate,currency,members,tasks');
-        expect(csv).toContain('p1,Alpha,Acme,active,high,2026-01-01,,INR,2,4');
-        expect(csv).not.toContain('budget');
+        expect(csv.startsWith(CSV_BOM)).toBe(true);
+        const body = stripCsvBom(csv);
+        expect(body.split(/\r?\n/)[0]).toBe('id,name,client,status,priority,startDate,endDate,currency,members,tasks');
+        expect(body).toContain('p1,Alpha,Acme,active,high,2026-01-01,,INR,2,4');
+        expect(body).not.toContain('budget');
+    });
+
+    it('5000 cap hit hone par X-Export-Truncated header set hota hai', async () => {
+        (prisma.project.findMany as jest.Mock).mockResolvedValue(
+            Array.from({ length: 5000 }, (_, i) => ({
+                id: `p${i}`, name: `Project ${i}`, status: 'active', priority: 'low',
+                startDate: null, endDate: null, currency: 'INR', client: null, _count: { tasks: 0, members: 0 },
+            })),
+        );
+
+        const res = mockRes();
+        await exportProjectsCsv(req({}, {}), res);
+
+        expect(res.setHeader).toHaveBeenCalledWith('X-Export-Truncated', 'true');
     });
 
     it('non-all scope par sirf membership wale projects query hote hain', async () => {

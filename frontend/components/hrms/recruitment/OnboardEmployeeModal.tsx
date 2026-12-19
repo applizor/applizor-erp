@@ -6,8 +6,9 @@ import { useState, useEffect } from 'react';
 import { Candidate, OfferLetter } from '@/lib/api/recruitment';
 import { departmentsApi, Department, positionsApi, Position } from '@/lib/api/hrms';
 import AlertDialog from '@/components/ui/AlertDialog';
-import { UserPlus, X, User, Briefcase, Calendar, Shield, Lock } from 'lucide-react';
+import { User, Briefcase, Calendar, Shield, Lock } from 'lucide-react';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { Dialog } from '@/components/ui/Dialog';
 
 interface OnboardEmployeeModalProps {
     isOpen: boolean;
@@ -115,25 +116,11 @@ export default function OnboardEmployeeModal({ isOpen, onClose, onSubmit, candid
         }
     };
 
-    if (!isOpen) return null;
-
     return (
-        <div className="fixed inset-0 bg-gray-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-            <div className="bg-white rounded-md shadow-2xl max-w-2xl w-full animate-in zoom-in-95 duration-200 overflow-hidden border border-gray-200 max-h-[90vh] flex flex-col">
-                <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50/50 flex-shrink-0">
-                    <div className="flex items-center gap-2">
-                        <UserPlus className="w-5 h-5 text-primary-600" />
-                        <div>
-                            <h3 className="text-sm font-black text-gray-900 tracking-tight uppercase leading-none">Onboard Employee</h3>
-                            <p className="text-[9px] text-gray-500 font-bold uppercase tracking-widest mt-0.5">HRMS Intake Protocol</p>
-                        </div>
-                    </div>
-                    <button onClick={onClose} className="text-gray-400 hover:text-gray-900 transition-colors">
-                        <X size={18} />
-                    </button>
-                </div>
+        <Dialog isOpen={isOpen} onClose={onClose} title="Onboard Employee" maxWidth="2xl">
+            <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400 -mt-3 mb-4">HRMS Intake Protocol</p>
 
-                <form onSubmit={handleSubmit} className="p-6 space-y-6 overflow-y-auto">
+                <form onSubmit={handleSubmit} className="space-y-6">
 
                     <div className="space-y-4">
                         <div className="flex items-center gap-2 mb-2">
@@ -283,7 +270,6 @@ export default function OnboardEmployeeModal({ isOpen, onClose, onSubmit, candid
                     title={alertDialog.title}
                     message={alertDialog.message}
                 />
-            </div>
-        </div>
+        </Dialog>
     );
 }

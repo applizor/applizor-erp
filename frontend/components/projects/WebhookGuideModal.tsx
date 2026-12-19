@@ -1,8 +1,9 @@
 'use client';
 
 import React from 'react';
-import { X, Slack, Hash, Info, ExternalLink } from 'lucide-react';
+import { Slack, Hash, Info, ExternalLink } from 'lucide-react';
 import Portal from '@/components/ui/Portal';
+import { Dialog } from '@/components/ui/Dialog';
 
 interface WebhookGuideModalProps {
     type: 'slack' | 'teams';
@@ -12,26 +13,15 @@ interface WebhookGuideModalProps {
 export default function WebhookGuideModal({ type, onClose }: WebhookGuideModalProps) {
     return (
         <Portal>
-            <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md z-[110] flex justify-center items-center p-4 animate-fade-in">
-                <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden animate-zoom-in border border-slate-200">
-
-                    {/* Header */}
-                    <div className="px-6 py-5 bg-slate-50 border-b border-slate-200 flex justify-between items-center">
-                        <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-lg bg-primary-900 text-white flex items-center justify-center">
-                                <Info size={20} />
-                            </div>
-                            <div>
-                                <h3 className="text-lg font-black text-slate-900 uppercase tracking-tight leading-none">Webhook Guide</h3>
-                                <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-1">Setup Third-Party Integrations</p>
-                            </div>
-                        </div>
-                        <button onClick={onClose} className="p-2 hover:bg-white rounded-full transition-colors text-slate-400 hover:text-slate-600 border border-transparent hover:border-slate-200">
-                            <X size={20} />
-                        </button>
+            <Dialog isOpen={true} onClose={onClose} title="Webhook Guide" maxWidth="2xl">
+                <div className="flex items-center gap-3 mb-6">
+                    <div className="w-10 h-10 rounded-lg bg-primary-900 text-white flex items-center justify-center">
+                        <Info size={20} />
                     </div>
+                    <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">Setup Third-Party Integrations</p>
+                </div>
 
-                    <div className="p-8 space-y-10 max-h-[75vh] overflow-y-auto custom-scrollbar">
+                <div className="space-y-10 max-h-[65vh] overflow-y-auto custom-scrollbar">
 
                         {/* Slack Section */}
                         {type === 'slack' && (
@@ -94,18 +84,17 @@ export default function WebhookGuideModal({ type, onClose }: WebhookGuideModalPr
                                 <strong>PRO TIP:</strong> You can test your webhook by creating a "Task Created" rule first to see if the message arrives correctly in your channel.
                             </p>
                         </div>
-                    </div>
-
-                    <div className="p-5 bg-slate-50 border-t border-slate-200 flex justify-end">
-                        <button
-                            onClick={onClose}
-                            className="btn-primary px-8"
-                        >
-                            Got it!
-                        </button>
-                    </div>
                 </div>
-            </div>
+
+                <div className="pt-4 mt-6 border-t border-slate-200 flex justify-end">
+                    <button
+                        onClick={onClose}
+                        className="btn-primary px-8"
+                    >
+                        Got it!
+                    </button>
+                </div>
+            </Dialog>
         </Portal>
     );
 }

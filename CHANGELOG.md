@@ -1,5 +1,93 @@
 # Changelog
 
+## 2026-12-19/20 (D8) — CRM Deals pipeline
+
+- **Backend:** `Deal` + `DealActivity` models; Deal CRUD with `Deal`/`DealActivity` RBAC; stage move with won/lost side effects + activity log; activities CRUD/complete (parent-deal scoped); idempotent lead→deal conversion; kanban + metrics endpoints; quotation/invoice linkage (`Quotation.dealId`, delete guarded 409).
+- **Frontend:** deals API client + stage constants; create/edit + lost-reason dialogs; kanban board with drag/drop + keyboard moves and sidebar/command-palette entries; list view with filters, sorting and metrics strip; deal detail with activity timeline and linked quotations/invoices; lead convert button + quotation deal preselect.
+- Verified: backend 256 suites / 2252 tests PASS, frontend tsc 0, lint 0 errors, QA PASS.
+
+## 2026-12-19 (D6) — Helpdesk upgrade
+
+- **Backend:** `Ticket`/`KnowledgeBase` permission modules; ticket core hardening (scope re-checks, reply authz, validation, `resolvedAt`, reply-email bug); list pagination/search/CSV export; attachments (model + upload/download/delete with caps); SLA policies + deadline computation + 10-min breach cron; portal tickets (Client/ClientTeamMember source); KB categories/articles + public help-center read with rate limiter.
+- **Frontend:** Helpdesk list (shared states, Pagination, CSV export); ticket detail (attachments, internal notes, SLA card/badges, priority/assignee controls); SLA policies page; portal ticket pages; staff KB pages; portal + public help center.
+- Verified: `scripts/preflight.sh` GREEN (exit 0) — backend **251 suites / 2180 tests PASS**, backend build, frontend build, docs links, live health; frontend tsc 0, lint 0 errors.
+
+## 2026-12-18/19 (D10) — Reports expansion
+
+- **Backend:** `JournalEntry(companyId,date)` index; shared `utils/report.ts` (366-day range guard, CSV with formula escaping/BOM, 5000-row cap + `X-Export-Truncated`); new report endpoints: day book, cash flow, account statement (running balance), GSTR-3B summary; attendance register CSV with muster extraction (golden regression) and payroll register CSV.
+- **Frontend:** Day Book, Cash Flow aur GSTR-3B report pages; ledger statement server export; attendance register export on both muster pages; payroll register export; Sidebar/CommandPalette entries.
+- Verified: backend 240 suites / 2018 tests PASS, backend tsc 0, frontend tsc 0, lint 0 errors, docs links PASS.
+
+## 2026-12-18 (D9) — Import/Export UI everywhere + CSV hardening
+
+- **Shared FE:** `lib/download.ts` (blob download, filename from Content-Disposition, BOM strip, UTF-8 check) + `ExportButton` + `ImportDialog` (drop zone, template download via Bearer, outcome summary with row errors, never auto-closes).
+- **Wired:** employees bulk import (template 404 fixed), attendance import, tasks CSV export/import, projects export, timesheets server export (client CSV removed), roster CSV upload.
+- **Backend hardening:** CSV formula-injection guard on text cells, UTF-8 BOM on exports+templates, BOM strip + NUL reject on importers, RBAC on bulk-import routes, roster upload 5MB limit with temp cleanup, `X-Export-Truncated` at the 5000 cap (CORS-exposed).
+- Verified: backend 233 suites / 1867 tests PASS, backend tsc 0, frontend tsc 0, lint 0 errors, QA PASS.
+
+## 2026-12-18 (D11) — Email template editor
+
+- **Backend:** template registry (9 types + variables + defaults single source), single-pass renderer with HTML-escaped body values, deterministic resolver (`isActive` + `updatedAt desc`), `/api/settings/email-templates` API (list/types/preview/CRUD; `Company.read`/`Company.update`), 6 senders wired with unchanged hardcoded fallbacks, legacy recruitment template API removed.
+- **Frontend:** email template list page, editor with variable palette + sandboxed live preview, nav consolidation (recruitment templates page ab `/settings/email-templates` par redirect karta hai).
+- Verified: backend 229 suites / 1826 tests PASS, backend build 0 errors, frontend tsc 0, lint 0 errors, frontend build PASS (144/144 pages), QA PASS. Live: preview variable substitution, duplicate type 409, RBAC 401/403.
+
+## 2026-12-18 (Backlog remainder) — B5 factories, C5 ErrorState, C6 Pagination
+
+- **B5:** integration test factories (`tests/integration/factories.ts`: company/user/employee builders + tracked cleanup), `tenant-scoping` suite refactored; integration **3 suites / 11 tests PASS** on `applizor_erp_test` only.
+- **C5:** shared `ErrorState` (role=alert, retry with focus ring) + 6 pages migrated from console/toast-only load errors to visible error + retry.
+- **C6 (first half):** shared `Pagination` component (aria-current, page-size select, bounds-disabled) + 6 dense pages migrated across 5 modules; remaining ad-hoc pagers listed in the sub-task report.
+- **C7:** responsive table/card standard `.agent/rules/ui-rules.md` me documented + shared `MobileCardList` primitives; credit-notes page refactored (desktop table untouched).
+
+## 2026-12-18 (E2E smoke) — B2 Playwright
+
+- **B2:** frontend Playwright smoke suite (`@playwright/test`, `playwright.config.ts`, `npm run test:e2e`): login render, wrong-password 401, valid login → `/dashboard`, aur authenticated dashboard load with chunk-failure console assertion. 4/4 tests PASS, repeat-each=2 par 8/8 (no flake). `test-results/` + `playwright-report/` gitignored.
+
+## 2026-12-18 (Test hygiene) — B3 coverage thresholds + B4 forceExit
+
+- **B3:** backend `npm run test:coverage` (jest coverage config, `collectCoverageFrom` src) with thresholds below the measured baseline (statements 47 / branches 41 / functions 53 / lines 47 vs baseline 48.53/42.3/54.3/48.48); verified full coverage run exit 0.
+- **B4:** `forceExit` hataya; full suite ab bhi clean exit deta hai (225 suites / 1742 tests, EXIT=0) — koi open handle nahi.
+
+## 2026-12-18 (Perf setup) — k6 baseline
+
+- **A12:** `scripts/load/k6-baseline.js` (health + authenticated dashboard summary; `VUS`/`DURATION`/`BASE_URL` env; p95 + failure thresholds) aur `okf/setup-architecture.md` me "Load & Performance" docs (k6 + Lighthouse). CI wiring nahi — pehle real measurement.
+
+## 2026-12-18 (Env docs) — .env.example templates
+
+- Root `.env.example`, `backend/.env.example`, `frontend/.env.example` add kiye (placeholders only, koi secret nahi); `.gitignore` me `!**/.env.example` negation taaki templates track ho saken jabki real `.env*` ignored rahen. `okf/setup-architecture.md` me pointer.
+
+## 2026-12-18 (Dependencies) — Node 22 everywhere; residual major-gated advisories accepted
+
+- `frontend/Dockerfile.prod` node:18 → 22 (active Dockerfiles/CI pehle se 22 the).
+- `npm audit fix` (no `--force`) dono sides: sirf `glob` patch hua. Baaki advisories (next 16 critical, zod 4, nodemailer 10, cashfree-pg 6, uuid, bullmq) major upgrades maangte hain → user decision 2026-12-18: abhi accept risk, planned upgrade batch me karenge.
+
+## 2026-12-18 (Backup & DR) — uploads backup, scheduled cron, restore drill record
+
+- **Uploads backup:** `backend/scripts/backup.sh` ab DB dump ke saath uploads bhi archive karta hai (prod volume / dev bind auto-detect, sha256, same GFS retention, optional S3 upload).
+- **Scheduling:** naya `scripts/install-backup-cron.sh` (idempotent, `# applizor-backup` tagged entries) daily 02:17 backup + Sunday 03:17 restore drill; default sirf print, `--install` server par.
+- **Drill record:** 2026-12-18 restore drill PASS (checksum OK, restored Company=6/User=31/Payroll=14 live ke barabar, scratch DB dropped) — `okf/setup-architecture.md` me documented.
+
+## 2026-12-18 (Ops safety) — PR quality gates + frontend rollback
+
+- **CI:** `pull_request` par bhi quality gates (backend typecheck+tests, integration, frontend lint+build, compose validation, docs links); deploy job sirf `main` par chalta hai; PRs par purana run cancel-in-progress ho jata hai.
+- **Rollback:** deploy ab frontend N-1 image bhi retain karta hai; `scripts/rollback.sh` backend + frontend dono roll back karta hai (`ROLLBACK_BACKEND`/`ROLLBACK_FRONTEND` se single service), aur frontend rollback par host nginx static assets rolled-back image se sync hote hain.
+
+## 2026-12-18 (Issue fixes) — API share candidates, collection/folder delete, invoice numbering, dashboard density
+
+- **API workspace share:** access panel ab sirf project-assigned staff (project members) aur project client team members ko grant candidate dikhata hai; pehle company ke saare users (inactive bhi) aa rahe the.
+- **API workspace tree:** collections aur folders par delete action (manage-level only; read-only surfaces par nahi) staff aur portal dono me — danger confirm, toast, tree refresh, aur deleted node (ya descendant) ka selection clear. Non-empty node pehle 409 deta hai; doosri "Force delete" confirmation par `?force=true` se contents samet delete hota hai.
+- **Invoice numbering:** legacy global unique index `Invoice_invoiceNumber_key` hata diya jabki numbering per-company generate hoti thi → nayi company ka pehla invoice 500 deta tha. Migration `20261218203000_invoice_number_per_company`; `isOrphanSystemEntry` ab invoice/credit-note lookup `companyId` se scope karta hai.
+- **Dashboard:** KPI strip `xl` par 4, `2xl` par 6 columns — 100% zoom par labels truncate nahi hote.
+
+Verified: backend 225 suites / 1742 tests PASS, backend tsc exit 0, frontend tsc exit 0, frontend lint 0 errors.
+
+## 2026-12-18 (Batch 6 completion) — 48 modals → shared Dialog + mobile cards on last 2 dense pages
+
+- **Dialog migration:** 48 hand-rolled modals across superadmin (tenants, coa, rules, plans), settings (leave-types, certificate-templates), LMS, HRMS (teams, attendance, leaves), recruitment, projects, portal, quotations, CRM contracts, payroll, accounting journal, leads aur public quotation pages ab shared `Dialog` par (focus trap, Escape, scroll lock, glass theme, `aria-labelledby` title). Forms, handlers, state aur width mapping preserved; duplicated headers aur double padding hataye.
+- **Mobile cards (C2):** `accounting/reports/gstr-1` (4 tabs) aur `accounting/credit-notes` par `md` se neeche card lists, desktop tables untouched, same actions/permission gates/aria-labels, mobile loading skeleton.
+- **a11y leftovers:** bache hue 10 `fixed inset-0` sirf non-modal hain (rich-text dismissers, sidebar/portal nav backdrops, lazy-loading spinners, Dialog/AlertDialog/Drawer primitives khud).
+
+Verified: frontend `tsc --noEmit` exit 0, lint 0 errors (144 pre-existing exhaustive-deps warnings), frontend build PASS, QA gate PASS (Stage 1 spec compliance + Stage 2 build/security).
+
 ## 2026-12-18 (Round 2) — API sharing ACL, accounting screens, settings/security, observability, plan-aware nav, mobile+a11y
 
 - **API Workspace sharing:** `ApiDocAccess` model + doc-level resolver (explicit grant > defaults), doc grant APIs for staff and portal, portal member write surface (folders/requests/docs/environments) gated by `edit`/`manage`, access matrices in staff and portal project settings, doc share controls.

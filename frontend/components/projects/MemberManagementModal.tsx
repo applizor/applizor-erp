@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
-import { X, Search, UserPlus, Trash2, Shield, User } from 'lucide-react';
+import { Search, UserPlus, Trash2, Shield, User } from 'lucide-react';
 import { employeesApi } from '@/lib/api/employees';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { Dialog } from '@/components/ui/Dialog';
 
 interface MemberManagementModalProps {
     isOpen: boolean;
@@ -76,19 +77,15 @@ export function MemberManagementModal({ isOpen, onClose, projectId, currentMembe
     if (!isOpen) return null;
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-            <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-                <div className="flex justify-between items-center p-4 border-b border-gray-100 bg-gray-50">
-                    <div>
-                        <h2 className="text-sm font-black text-gray-900 uppercase tracking-widest">Manage Project Team</h2>
-                        <p className="text-[10px] text-gray-500 font-bold uppercase tracking-wide">Assign roles & access</p>
-                    </div>
-                    <button onClick={onClose} className="p-1 hover:bg-gray-200 rounded-md transition-colors text-gray-400 hover:text-gray-900">
-                        <X size={16} />
-                    </button>
-                </div>
+        <Dialog
+            isOpen={isOpen}
+            onClose={onClose}
+            title="Manage Project Team"
+            maxWidth="lg"
+        >
+            <p className="text-[10px] text-gray-500 font-bold uppercase tracking-wide -mt-3 mb-4">Assign roles & access</p>
 
-                <div className="p-4 space-y-6">
+                <div className="space-y-6">
                     {/* Search Section */}
                     <div className="space-y-2">
                         <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Add New Member</label>
@@ -182,7 +179,6 @@ export function MemberManagementModal({ isOpen, onClose, projectId, currentMembe
                         </div>
                     </div>
                 </div>
-            </div>
-        </div>
+        </Dialog>
     );
 }

@@ -29,6 +29,7 @@ import {
     reviewInvestment,
     getPendingReviews
 } from '../controllers/tax-declaration.controller';
+import { exportPayrollRegister } from '../controllers/reports/payroll-register.controller';
 import { authenticate } from '../middleware/auth';
 import { requireModule } from '../middleware/enforcePlanLimit';
 
@@ -64,6 +65,9 @@ router.post('/declarations/submit', submitTaxDeclaration);
 router.post('/declarations/investments/:id/review', reviewInvestment);
 router.get('/compliance/export', exportCompliance);
 router.get('/compliance/preflight', compliancePreflight);
+
+// D10-T7: payroll register CSV export - `/:id/*` routes se PEHLE register hona zaroori hai.
+router.get('/reports/register', exportPayrollRegister);
 
 router.post('/run/post-to-accounting', handlePayrollPosting);
 router.post('/run/disburse', disbursePayroll);

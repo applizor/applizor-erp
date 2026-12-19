@@ -7,6 +7,7 @@ import { useConfirm } from '@/hooks/useConfirm';
 import api from '@/lib/api';
 import { getBaseUrl } from '@/lib/utils/url';
 import Portal from '@/components/ui/Portal';
+import { Dialog } from '@/components/ui/Dialog';
 import CommentItem from '@/components/tasks/CommentItem';
 import { useSocket } from '@/context/SocketContext';
 import { formatDistanceToNow } from 'date-fns';
@@ -255,19 +256,11 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
 
     return (
         <Portal>
-            <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-md z-[100] flex justify-center items-center p-4 animate-fade-in">
-                <div className="bg-white rounded-none md:rounded-xl shadow-2xl w-full max-w-5xl h-full md:h-[90vh] flex flex-col md:flex-row overflow-y-auto md:overflow-hidden animate-zoom-in border border-slate-200">
+            <Dialog isOpen={true} onClose={onClose} title="Task Details" maxWidth="6xl">
+                <div className="flex flex-col md:flex-row md:h-[72vh] md:overflow-hidden">
 
                     {/* Left: Content */}
                     <div className="flex-1 flex flex-col md:h-full md:overflow-hidden bg-white">
-
-                        {/* Mobile Header / Close */}
-                        <div className="md:hidden flex justify-between items-center p-4 border-b border-slate-100">
-                            <span className="text-xs font-black uppercase text-slate-400">Task Details</span>
-                            <button onClick={onClose} className="p-2 bg-slate-50 rounded-full text-slate-500">
-                                <X size={18} />
-                            </button>
-                        </div>
 
                         <div className="flex-1 overflow-visible md:overflow-y-auto p-5 md:p-8 relative custom-scrollbar">
 
@@ -650,7 +643,7 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                     </div>
 
                 </div>
-            </div>
+            </Dialog>
         </Portal>
     );
 }

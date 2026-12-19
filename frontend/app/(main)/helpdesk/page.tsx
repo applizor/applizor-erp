@@ -1,203 +1,529 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { useToast } from '@/hooks/useToast';
-import { useTheme } from '@/context/ThemeContext';
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import api from '@/lib/api';
-import { LifeBuoy, Plus, Search, Filter, MessageSquare, User, AlertCircle, CheckCircle } from 'lucide-react';
-import { CustomSelect } from '@/components/ui/CustomSelect';
+import { useCallback, useEffect, useState } from 'react';
+import type { FormEvent, ReactNode } from 'react';
+import Link from 'next/link';
+import { Clock, LifeBuoy, MessageSquare, Plus } from 'lucide-react';
+import PageHeader from '@/components/ui/PageHeader';
+import AccessDenied from '@/components/AccessDenied';
+import { ExportButton } from '@/components/import-export/ExportButton';
+import { Pagination } from '@/components/ui/Pagination';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorState } from '@/components/ui/ErrorState';
+import { TableRowSkeleton } from '@/components/ui/Skeleton';
+import {
+    MobileCard,
+    MobileCardField,
+    MobileCardFields,
+    MobileCardHeader,
+    MobileCardList,
+    MobileCardSkeleton,
+} from '@/components/ui/MobileCardList';
 import { Dialog } from '@/components/ui/Dialog';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
 import { Textarea } from '@/components/ui/Textarea';
-import Link from 'next/link';
+import { usePermission } from '@/hooks/usePermission';
+import { useToast } from '@/hooks/useToast';
 import { formatDate } from '@/lib/format';
+import {
+    CompanyUserOption,
+    helpdeskApi,
+    TicketListParams,
+    TicketListResponse,
+    TicketPriority,
+    TicketSummary,
+} from '@/lib/api/helpdesk';
+import {
+    DEFAULT_HELPDESK_FILTERS,
+    HelpdeskFilterBar,
+    HelpdeskFilters,
+} from '@/components/helpdesk/HelpdeskFilterBar';
+import { SlaBadge, resolveSlaState } from '@/components/helpdesk/SlaBadge';
+
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
+
+const EMPTY_TICKET = {
+    subject: '',
+    category: 'IT',
+    priority: 'medium' as TicketPriority,
+    description: '',
+};
+
+// ---------------------------------------------------------------------------
+// Badges: token background + dot + text label (never color-only).
+// ---------------------------------------------------------------------------
+
+type Tone = 'sky' | 'amber' | 'emerald' | 'slate' | 'rose' | 'violet';
+
+const TONE_STYLES: Record<Tone, string> = {
+    sky: 'border-sky-200 bg-sky-50 text-sky-700',
+    amber: 'border-amber-200 bg-amber-50 text-amber-700',
+    emerald: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+    slate: 'border-slate-200 bg-slate-100 text-slate-600',
+    rose: 'border-rose-200 bg-rose-50 text-rose-700',
+    violet: 'border-violet-200 bg-violet-50 text-violet-700',
+};
+
+function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
+    return (
+        <span
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ${TONE_STYLES[tone]}`}
+        >
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" aria-hidden="true" />
+            {children}
+        </span>
+    );
+}
+
+const STATUS_TONES: Record<string, Tone> = {
+    open: 'sky',
+    'in-progress': 'amber',
+    resolved: 'emerald',
+    closed: 'slate',
+};
+
+const STATUS_LABELS: Record<string, string> = {
+    open: 'Open',
+    'in-progress': 'In progress',
+    resolved: 'Resolved',
+    closed: 'Closed',
+};
+
+const PRIORITY_TONES: Record<string, Tone> = {
+    low: 'slate',
+    medium: 'sky',
+    high: 'amber',
+    urgent: 'rose',
+};
+
+function StatusBadge({ status }: { status?: string }) {
+    if (!status) return <span className="text-slate-400">—</span>;
+    return <Badge tone={STATUS_TONES[status] ?? 'slate'}>{STATUS_LABELS[status] ?? status}</Badge>;
+}
+
+function PriorityBadge({ priority }: { priority?: string }) {
+    if (!priority) return <span className="text-slate-400">—</span>;
+    return <Badge tone={PRIORITY_TONES[priority] ?? 'slate'}>{priority}</Badge>;
+}
+
+/** SLA cell: shared badge (§9.1), em dash placeholder when there is no SLA clock. */
+function SlaCell({ ticket }: { ticket: TicketSummary }) {
+    const state = resolveSlaState(ticket);
+    if (state === 'none') return <span className="text-slate-400">—</span>;
+    return <SlaBadge state={state} />;
+}
+
+function SourceBadge({ source }: { source?: string }) {
+    if (source === 'portal') return <Badge tone="violet">Portal</Badge>;
+    return (
+        <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500">
+            Staff
+        </span>
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Formatting helpers
+// ---------------------------------------------------------------------------
+
+const fullName = (person: { firstName?: string; lastName?: string } | null): string =>
+    person ? `${person.firstName ?? ''} ${person.lastName ?? ''}`.trim() : '';
+
+const creatorLabel = (ticket: TicketSummary): string =>
+    ticket.creator
+        ? fullName(ticket.creator)
+        : ticket.client?.name ?? ticket.clientMember?.name ?? '—';
+
+/** Contract field first; B3 rows still expose Prisma `_count` (see lib/api/helpdesk). */
+const messageCount = (ticket: TicketSummary): number =>
+    ticket.messageCount ?? ticket._count?.messages ?? 0;
+
+const shortId = (id: string): string => id.slice(0, 8).toUpperCase();
+
+/** List/export params; search only reaches the API at 0 or >= 2 characters (§9.1). */
+const buildParams = (filters: HelpdeskFilters): TicketListParams => {
+    const q = filters.q.trim();
+    return {
+        status: (filters.status || undefined) as TicketListParams['status'],
+        priority: (filters.priority || undefined) as TicketListParams['priority'],
+        assignedToId: filters.assignedToId || undefined,
+        q: q.length >= 2 ? q : undefined,
+        slaState: filters.breached ? 'breached' : undefined,
+    };
+};
+
+function TicketsTableHead() {
+    return (
+        <thead>
+            <tr>
+                <th scope="col" className="text-left">Subject</th>
+                <th scope="col" className="text-left">Priority</th>
+                <th scope="col" className="text-left">Status</th>
+                <th scope="col" className="text-left">SLA</th>
+                <th scope="col" className="text-left">Source</th>
+                <th scope="col" className="text-left">Assignee</th>
+                <th scope="col" className="text-left">Creator</th>
+                <th scope="col" className="text-left">Created</th>
+                <th scope="col" className="text-right">Messages</th>
+            </tr>
+        </thead>
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Page
+// ---------------------------------------------------------------------------
 
 export default function HelpdeskPage() {
+    const { can } = usePermission();
+    const canRead = can('Ticket', 'read');
+    const canCreate = can('Ticket', 'create');
+    const canUpdate = can('Ticket', 'update');
     const toast = useToast();
-    const { theme } = useTheme();
-    const isGlass = theme !== 'default';
-    const [tickets, setTickets] = useState<any[]>([]);
+
+    const [filters, setFilters] = useState<HelpdeskFilters>(DEFAULT_HELPDESK_FILTERS);
+    const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(20);
+    const [result, setResult] = useState<TicketListResponse | null>(null);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+    const [reloadKey, setReloadKey] = useState(0);
+
+    const [assignees, setAssignees] = useState<CompanyUserOption[]>([]);
+    const [assigneesError, setAssigneesError] = useState('');
+
     const [isCreateOpen, setIsCreateOpen] = useState(false);
-    const [filterStatus, setFilterStatus] = useState('open');
-    const [stats, setStats] = useState({ open: 0, resolved: 0, total: 0 });
+    const [creating, setCreating] = useState(false);
+    const [formError, setFormError] = useState('');
+    const [newTicket, setNewTicket] = useState(EMPTY_TICKET);
 
-    const [newTicket, setNewTicket] = useState({ subject: '', category: 'IT', priority: 'medium', description: '' });
+    const reload = useCallback(() => setReloadKey((key) => key + 1), []);
 
+    const handleFilterChange = useCallback((patch: Partial<HelpdeskFilters>) => {
+        setFilters((prev) => ({ ...prev, ...patch }));
+        setPage(1);
+    }, []);
+
+    const handleClearFilters = useCallback(() => {
+        setFilters({ ...DEFAULT_HELPDESK_FILTERS });
+        setPage(1);
+    }, []);
+
+    const openCreate = () => {
+        setFormError('');
+        setIsCreateOpen(true);
+    };
+
+    // Ticket list: envelope `{ data, total, page, pageSize }` (§5.0).
     useEffect(() => {
-        loadTickets();
-    }, [filterStatus]);
+        if (!canRead) return;
+        let cancelled = false;
 
-    const loadTickets = async () => {
-        setLoading(true);
-        try {
-            const res = await api.get('/tickets', { params: { status: filterStatus } });
-            setTickets(res.data);
-
-            // Calculate stats from fetched tickets
-            const open = res.data.filter((t: any) => t.status === 'open').length;
-            const resolved = res.data.filter((t: any) => t.status === 'resolved').length;
-            setStats({ open, resolved, total: res.data.length });
-
-        } catch (error) {
-            console.error(error);
-            toast.error('Failed to load tickets');
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const handleCreate = async (e: React.FormEvent) => {
-        e.preventDefault();
-        try {
-            await api.post('/tickets', newTicket);
-            toast.success('Ticket created successfully');
-            setIsCreateOpen(false);
-            setNewTicket({ subject: '', category: 'IT', priority: 'medium', description: '' });
-            loadTickets();
-        } catch (error) {
-            toast.error('Failed to create ticket');
-        }
-    };
-
-    const priorityColors: Record<string, string> = isGlass
-        ? {
-            low: 'glass-badge',
-            medium: 'glass-badge text-[color:var(--glass-accent)]',
-            high: 'glass-badge text-[color:var(--glass-accent)]',
-            urgent: 'glass-badge text-[color:var(--glass-accent)]'
-        }
-        : {
-            low: 'bg-slate-100 text-slate-700',
-            medium: 'bg-blue-100 text-blue-700',
-            high: 'bg-orange-100 text-orange-700',
-            urgent: 'bg-rose-100 text-rose-700'
+        const load = async () => {
+            setLoading(true);
+            setError('');
+            try {
+                const response = await helpdeskApi.listTickets({
+                    ...buildParams(filters),
+                    page,
+                    pageSize,
+                });
+                if (!cancelled) {
+                    setResult(response);
+                    // Filters/pagination can leave the page past the last result page.
+                    if (response.data.length === 0 && response.page > 1) setPage(1);
+                }
+            } catch (err: any) {
+                if (!cancelled) {
+                    setError(err?.response?.data?.error || 'Failed to load tickets');
+                    setResult(null);
+                }
+            } finally {
+                if (!cancelled) setLoading(false);
+            }
         };
 
-    const statusColors: Record<string, string> = {
-        open: 'ent-badge-primary',
-        'in-progress': 'ent-badge-warning',
-        resolved: 'ent-badge-success',
-        closed: 'ent-badge-neutral'
+        load();
+        return () => {
+            cancelled = true;
+        };
+    }, [filters, page, pageSize, reloadKey, canRead]);
+
+    // Assignee options for the filter (existing company-user list endpoint).
+    useEffect(() => {
+        if (!canRead) return;
+        let cancelled = false;
+        helpdeskApi
+            .listAssignees()
+            .then((users) => {
+                if (!cancelled) setAssignees(users);
+            })
+            .catch(() => {
+                if (!cancelled) setAssigneesError('Assignee list unavailable');
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [canRead]);
+
+    const handleCreate = async (event: FormEvent) => {
+        event.preventDefault();
+        const subject = newTicket.subject.trim();
+        const description = newTicket.description.trim();
+        if (subject.length < 3) {
+            setFormError('Subject must be 3-200 characters');
+            return;
+        }
+        if (!description) {
+            setFormError('Description is required');
+            return;
+        }
+
+        setCreating(true);
+        setFormError('');
+        try {
+            await helpdeskApi.createTicket({
+                subject,
+                description,
+                category: newTicket.category,
+                priority: newTicket.priority,
+            });
+            toast.success('Ticket created');
+            setIsCreateOpen(false);
+            setNewTicket(EMPTY_TICKET);
+            setPage(1);
+            reload();
+        } catch (err: any) {
+            const message = err?.response?.data?.error || 'Failed to create ticket';
+            setFormError(message);
+            toast.error(message);
+        } finally {
+            setCreating(false);
+        }
     };
 
+    const subjectInvalid = formError.startsWith('Subject');
+    const descriptionInvalid = formError.startsWith('Description');
+
+    if (!canRead) return <AccessDenied />;
+
+    const tickets = result?.data ?? [];
+
     return (
-        <div className="space-y-6 p-6">
-            <div className={`flex flex-col lg:flex-row justify-between items-start lg:items-center bg-white p-5 rounded-md border border-gray-200 shadow-sm gap-4${isGlass ? ' glass-card' : ''}`}>
-                <div className="flex items-center gap-4">
-                    <div className="p-2.5 bg-primary-900 rounded-md shadow-lg">
-                        <LifeBuoy className="w-5 h-5 text-white" />
-                    </div>
-                    <div>
-                        <h2 className="text-lg font-black text-gray-900 tracking-tight leading-none uppercase">Support Command Center</h2>
-                        <p className="text-[10px] text-gray-500 font-bold mt-1.5 uppercase tracking-widest">
-                            Issue Tracking & Resolution
-                        </p>
-                    </div>
-                </div>
-
-                <div className="flex items-center gap-3">
-                    <div className="w-40">
-                        <div className="relative">
-                            <select
-                                className="ent-input w-full appearance-none pr-8 cursor-pointer"
-                                value={filterStatus}
-                                onChange={(e) => setFilterStatus(e.target.value)}
+        <div className="space-y-4">
+            <PageHeader
+                title="Helpdesk"
+                subtitle="Support tickets · track, assign and resolve"
+                icon={LifeBuoy}
+                actions={
+                    <>
+                        {canUpdate && (
+                            <Link
+                                href="/helpdesk/sla-policies"
+                                className="ent-button-secondary inline-flex items-center gap-1.5"
                             >
-                                <option value="open">Open Issues</option>
-                                <option value="resolved">Resolved</option>
-                                <option value="all">All Tickets</option>
-                            </select>
-                            <Filter className="absolute right-3 top-1/2 -translate-y-1/2 w-3 h-3 text-gray-400 pointer-events-none" />
-                        </div>
-                    </div>
-                    <button
-                        onClick={() => setIsCreateOpen(true)}
-                        className="px-4 py-2 bg-primary-900 text-white rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-black shadow-lg shadow-primary-900/10 flex items-center gap-2 transition-all active:scale-95"
-                    >
-                        <Plus size={14} /> New Ticket
-                    </button>
-                </div>
-            </div>
-
-            {loading ? <LoadingSpinner /> : (
-                <div className="grid grid-cols-1 gap-4">
-                    {tickets.length === 0 ? (
-                        <EmptyState title="No tickets found." className="!py-10" />
-                    ) : (
-                        tickets.map((ticket) => (
-                            <Link key={ticket.id} href={`/helpdesk/${ticket.id}`} className="block">
-                                <div className="ent-card group hover:border-primary-200 transition-all cursor-pointer">
-                                    <div className="p-5 flex flex-col md:flex-row gap-6 items-start md:items-center">
-                                        <div className="flex-1 space-y-2">
-                                            <div className="flex items-center gap-3">
-                                                <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider ${priorityColors[ticket.priority] || 'bg-gray-100'}`}>
-                                                    {ticket.priority} Priority
-                                                </span>
-                                                <span className="text-[9px] font-bold text-gray-400 uppercase tracking-widest">
-                                                    #{ticket.id.substring(0, 6).toUpperCase()} • {ticket.category}
-                                                </span>
-                                            </div>
-                                            <h3 className="text-sm font-black text-gray-900 uppercase tracking-tight group-hover:text-primary-600 transition-colors">
-                                                {ticket.subject}
-                                            </h3>
-                                            <p className="text-xs text-gray-500 line-clamp-1">
-                                                {ticket.description}
-                                            </p>
-                                        </div>
-
-                                        <div className="flex items-center gap-6 shrink-0 md:pl-6 w-full md:w-auto justify-between md:justify-end">
-                                            <div className="flex items-center gap-2">
-                                                <div className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 font-bold text-xs border border-white shadow-sm">
-                                                    {ticket.creator?.firstName?.[0] || '?'}
-                                                </div>
-                                                <div className="flex flex-col">
-                                                    <span className="text-[9px] font-bold text-gray-900 uppercase">{ticket.creator?.firstName}</span>
-                                                    <span className="text-[9px] text-gray-400 font-mono">{formatDate(ticket.createdAt)}</span>
-                                                </div>
-                                            </div>
-
-                                            <span className={`ent-badge ${statusColors[ticket.status]}`}>
-                                                {ticket.status?.toUpperCase()}
-                                            </span>
-
-                                            {ticket._count?.messages > 0 && (
-                                                <div className="flex items-center gap-1 text-gray-400 text-[10px] font-bold">
-                                                    <MessageSquare size={12} />
-                                                    {ticket._count.messages}
-                                                </div>
-                                            )}
-                                        </div>
-                                    </div>
-                                </div>
+                                <Clock size={14} aria-hidden="true" />
+                                SLA Policies
                             </Link>
-                        ))
+                        )}
+                        {canRead && (
+                            <ExportButton
+                                label="Export CSV"
+                                filename="tickets.csv"
+                                title="Download the filtered tickets as CSV"
+                                request={() => helpdeskApi.exportTickets(buildParams(filters))}
+                            />
+                        )}
+                        {canCreate && (
+                            <button
+                                type="button"
+                                onClick={openCreate}
+                                className="ent-button-primary inline-flex items-center gap-1.5"
+                            >
+                                <Plus size={14} aria-hidden="true" />
+                                New Ticket
+                            </button>
+                        )}
+                    </>
+                }
+            />
+
+            <HelpdeskFilterBar
+                filters={filters}
+                assignees={assignees}
+                assigneesError={assigneesError}
+                onChange={handleFilterChange}
+                onClear={handleClearFilters}
+            />
+
+            {error ? (
+                <ErrorState title="Couldn't load tickets" message={error} onRetry={reload} />
+            ) : !loading && tickets.length === 0 ? (
+                <EmptyState
+                    icon={LifeBuoy}
+                    title="No tickets found"
+                    description="No tickets match these filters. Adjust the filters or create a new ticket."
+                    action={
+                        canCreate ? (
+                            <button
+                                type="button"
+                                onClick={openCreate}
+                                className="ent-button-primary inline-flex items-center gap-1.5"
+                            >
+                                <Plus size={14} aria-hidden="true" />
+                                New Ticket
+                            </button>
+                        ) : undefined
+                    }
+                />
+            ) : (
+                <div className="ent-card overflow-hidden">
+                    <div className="ent-table-container hidden md:block">
+                        <table className="ent-table">
+                            <caption className="sr-only">Support tickets</caption>
+                            <TicketsTableHead />
+                            <tbody>
+                                {loading ? (
+                                    <TableRowSkeleton columns={9} rows={8} />
+                                ) : (
+                                    tickets.map((ticket) => (
+                                        <tr key={ticket.id}>
+                                            <td>
+                                                <Link
+                                                    href={`/helpdesk/${ticket.id}`}
+                                                    className="block max-w-[280px] truncate text-[11px] font-bold text-slate-900 transition-colors hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1 rounded"
+                                                >
+                                                    {ticket.subject}
+                                                </Link>
+                                                <span className="font-mono text-[9px] font-bold text-slate-500">
+                                                    #{shortId(ticket.id)}
+                                                </span>
+                                            </td>
+                                            <td>
+                                                <PriorityBadge priority={ticket.priority} />
+                                            </td>
+                                            <td>
+                                                <StatusBadge status={ticket.status} />
+                                            </td>
+                                            <td>
+                                                <SlaCell ticket={ticket} />
+                                            </td>
+                                            <td>
+                                                <SourceBadge source={ticket.source} />
+                                            </td>
+                                            <td className="whitespace-nowrap">
+                                                {ticket.assignee ? (
+                                                    fullName(ticket.assignee)
+                                                ) : (
+                                                    <span className="text-slate-500">Unassigned</span>
+                                                )}
+                                            </td>
+                                            <td className="max-w-[160px] truncate" title={creatorLabel(ticket)}>
+                                                {creatorLabel(ticket)}
+                                            </td>
+                                            <td className="whitespace-nowrap font-mono text-[10px] tabular-nums text-slate-500">
+                                                {formatDate(ticket.createdAt)}
+                                            </td>
+                                            <td className="text-right font-mono tabular-nums text-slate-500">
+                                                <span className="inline-flex items-center gap-1">
+                                                    <MessageSquare size={11} aria-hidden="true" />
+                                                    {messageCount(ticket)}
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    {loading ? (
+                        <MobileCardSkeleton label="Loading tickets" rows={4} />
+                    ) : (
+                        <MobileCardList label="Support tickets">
+                            {tickets.map((ticket) => (
+                                <MobileCard key={ticket.id}>
+                                    <MobileCardHeader
+                                        primary={
+                                            <Link
+                                                href={`/helpdesk/${ticket.id}`}
+                                                className="rounded transition-colors hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                                            >
+                                                {ticket.subject}
+                                            </Link>
+                                        }
+                                        secondary={`#${shortId(ticket.id)} · ${formatDate(ticket.createdAt)}`}
+                                        right={<StatusBadge status={ticket.status} />}
+                                    />
+                                    <MobileCardFields>
+                                        <MobileCardField
+                                            label="Priority"
+                                            value={<PriorityBadge priority={ticket.priority} />}
+                                        />
+                                        <MobileCardField label="SLA" value={<SlaCell ticket={ticket} />} />
+                                        <MobileCardField
+                                            label="Assignee"
+                                            value={ticket.assignee ? fullName(ticket.assignee) : 'Unassigned'}
+                                        />
+                                        <MobileCardField label="Source" value={<SourceBadge source={ticket.source} />} />
+                                        <MobileCardField label="Creator" value={creatorLabel(ticket)} />
+                                        <MobileCardField
+                                            label="Messages"
+                                            value={messageCount(ticket)}
+                                            mono
+                                            align="right"
+                                        />
+                                    </MobileCardFields>
+                                </MobileCard>
+                            ))}
+                        </MobileCardList>
+                    )}
+
+                    {result && result.total > 0 && (
+                        <Pagination
+                            page={result.page}
+                            pageSize={result.pageSize}
+                            total={result.total}
+                            onPageChange={setPage}
+                            onPageSizeChange={(size) => {
+                                setPageSize(size);
+                                setPage(1);
+                            }}
+                            pageSizeOptions={PAGE_SIZE_OPTIONS}
+                            disabled={loading}
+                        />
                     )}
                 </div>
             )}
 
-            <Dialog isOpen={isCreateOpen} onClose={() => setIsCreateOpen(false)} title="Submit Support Ticket">
-                <form onSubmit={handleCreate} className="space-y-4">
+            <Dialog isOpen={isCreateOpen} onClose={() => setIsCreateOpen(false)} title="New Support Ticket">
+                <form onSubmit={handleCreate} className="space-y-4" noValidate>
                     <div className="space-y-1.5">
-                        <Label>Subject</Label>
+                        <Label htmlFor="ticket-subject">
+                            Subject <span className="text-rose-500" aria-hidden="true">*</span>
+                        </Label>
                         <Input
+                            id="ticket-subject"
                             required
+                            minLength={3}
+                            maxLength={200}
                             value={newTicket.subject}
-                            onChange={(e: any) => setNewTicket({ ...newTicket, subject: e.target.value })}
+                            onChange={(e) => setNewTicket({ ...newTicket, subject: e.target.value })}
                             placeholder="Brief summary of the issue"
+                            aria-invalid={subjectInvalid || undefined}
+                            aria-describedby={subjectInvalid ? 'ticket-form-error' : undefined}
                         />
                     </div>
                     <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-1.5">
-                            <Label>Category</Label>
+                            <Label htmlFor="ticket-category">Category</Label>
                             <select
-                                className="ent-input w-full"
+                                id="ticket-category"
+                                className="ent-select"
                                 value={newTicket.category}
-                                onChange={e => setNewTicket({ ...newTicket, category: e.target.value })}
+                                onChange={(e) => setNewTicket({ ...newTicket, category: e.target.value })}
                             >
                                 <option value="IT">IT Hardware/Software</option>
                                 <option value="HR">HR / Payroll</option>
@@ -207,11 +533,14 @@ export default function HelpdeskPage() {
                             </select>
                         </div>
                         <div className="space-y-1.5">
-                            <Label>Priority</Label>
+                            <Label htmlFor="ticket-priority">Priority</Label>
                             <select
-                                className="ent-input w-full"
+                                id="ticket-priority"
+                                className="ent-select"
                                 value={newTicket.priority}
-                                onChange={e => setNewTicket({ ...newTicket, priority: e.target.value })}
+                                onChange={(e) =>
+                                    setNewTicket({ ...newTicket, priority: e.target.value as TicketPriority })
+                                }
                             >
                                 <option value="low">Low</option>
                                 <option value="medium">Medium</option>
@@ -221,19 +550,35 @@ export default function HelpdeskPage() {
                         </div>
                     </div>
                     <div className="space-y-1.5">
-                        <Label>Description</Label>
+                        <Label htmlFor="ticket-description">
+                            Description <span className="text-rose-500" aria-hidden="true">*</span>
+                        </Label>
                         <Textarea
+                            id="ticket-description"
                             required
+                            maxLength={20000}
                             value={newTicket.description}
-                            onChange={(e: any) => setNewTicket({ ...newTicket, description: e.target.value })}
+                            onChange={(e) => setNewTicket({ ...newTicket, description: e.target.value })}
                             placeholder="Detailed explanation..."
                             rows={4}
+                            aria-invalid={descriptionInvalid || undefined}
+                            aria-describedby={descriptionInvalid ? 'ticket-form-error' : undefined}
                         />
                     </div>
 
-                    <div className="pt-2 flex justify-end gap-2">
-                        <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)}>Cancel</Button>
-                        <Button type="submit">Submit Ticket</Button>
+                    {formError && (
+                        <p id="ticket-form-error" role="alert" className="text-[11px] font-bold text-rose-600">
+                            {formError}
+                        </p>
+                    )}
+
+                    <div className="flex justify-end gap-2 pt-2">
+                        <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)}>
+                            Cancel
+                        </Button>
+                        <Button type="submit" isLoading={creating}>
+                            Submit Ticket
+                        </Button>
                     </div>
                 </form>
             </Dialog>

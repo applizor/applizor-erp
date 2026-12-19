@@ -21,8 +21,8 @@ jest.mock('@/prisma/client', () => ({
     user: { findFirst: jest.fn() },
     clientTeamMember: { findFirst: jest.fn() },
     apiCollection: { findFirst: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
-    apiFolder: { findFirst: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
-    apiRequest: { findFirst: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
+    apiFolder: { findFirst: jest.fn(), findMany: jest.fn(), count: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
+    apiRequest: { findFirst: jest.fn(), findMany: jest.fn(), count: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
     apiCollectionAccess: { findFirst: jest.fn() },
     apiFolderAccess: { findFirst: jest.fn() },
     apiDoc: { findFirst: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
@@ -412,12 +412,18 @@ beforeEach(() => {
 
     (prisma.apiFolder.findFirst as jest.Mock).mockImplementation(async (args: any) => findFirst(folders, args));
     (prisma.apiFolder.findMany as jest.Mock).mockImplementation(async (args: any) => findMany(folders, args));
+    (prisma.apiFolder.count as jest.Mock).mockImplementation(async (args: any) =>
+        folders.filter((row: any) => Object.entries(args?.where ?? {}).every(([key, value]) => row[key] === value)).length,
+    );
     (prisma.apiFolder.create as jest.Mock).mockImplementation(createRow(() => folders, 'f'));
     (prisma.apiFolder.update as jest.Mock).mockImplementation(updateRow(() => folders));
     (prisma.apiFolder.delete as jest.Mock).mockImplementation(deleteRow(() => folders));
 
     (prisma.apiRequest.findFirst as jest.Mock).mockImplementation(async (args: any) => findFirst(requests, args));
     (prisma.apiRequest.findMany as jest.Mock).mockImplementation(async (args: any) => findMany(requests, args));
+    (prisma.apiRequest.count as jest.Mock).mockImplementation(async (args: any) =>
+        requests.filter((row: any) => Object.entries(args?.where ?? {}).every(([key, value]) => row[key] === value)).length,
+    );
     (prisma.apiRequest.create as jest.Mock).mockImplementation(createRow(() => requests, 'r'));
     (prisma.apiRequest.update as jest.Mock).mockImplementation(updateRow(() => requests));
     (prisma.apiRequest.delete as jest.Mock).mockImplementation(deleteRow(() => requests));
@@ -980,9 +986,16 @@ describe('portal write surface', () => {
         expect(deleteDenied.statusCode).toBe(403);
 
         folderGrants = [grantRow({ folderId: 'f-1', clientTeamMemberId: 'tm-1', level: 'manage' })];
-        const deleted = await call(
+        const blocked = await call(
             apiWorkspaceController.deleteFolder,
             clientReq('client_member', { params: { folderId: 'f-1' } }),
+        );
+        expect(blocked.statusCode).toBe(409);
+
+        // Non-empty guard: force=true par hi delete.
+        const deleted = await call(
+            apiWorkspaceController.deleteFolder,
+            clientReq('client_member', { params: { folderId: 'f-1' }, query: { force: 'true' } }),
         );
         expect(deleted.statusCode).toBe(200);
     });

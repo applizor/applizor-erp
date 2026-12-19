@@ -13,6 +13,8 @@ router.post('/check-in', authenticate, attendanceController.checkIn);
 router.post('/check-out', authenticate, attendanceController.checkOut);
 router.get('/my-attendance', authenticate, attendanceController.getMyAttendance);
 router.get('/all-attendance', authenticate, attendanceController.getAllAttendance);
+// D10-T6: attendance register CSV export (static path - dynamic routes se pehle).
+router.get('/reports/attendance-register', authenticate, attendanceController.getAttendanceRegisterReport);
 router.get('/today-status', authenticate, attendanceController.getTodayStatus);
 router.post('/attendance/manual', authenticate, attendanceController.manualMarkAttendance);
 router.delete('/attendance', authenticate, attendanceController.deleteAttendance);

@@ -2,15 +2,17 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { usePermission } from '@/hooks/usePermission';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useCurrency } from '@/context/CurrencyContext';
-import { Plus, Trash2, Calendar, FileText, ArrowLeft, Info, Save, Copy, Clock, DollarSign, Users, Briefcase, Calculator, Percent, Tag } from 'lucide-react';
+import { Plus, Trash2, Calendar, FileText, ArrowLeft, Info, Save, Copy, Clock, DollarSign, Users, Briefcase, Calculator, Percent, Tag, X } from 'lucide-react';
 import ProductSelector from '@/components/quotations/ProductSelector';
 import { quotationsApi } from '@/lib/api/quotations';
+import { dealsApi } from '@/lib/api/deals';
+import type { DealDetail } from '@/lib/api/deals';
 import AccessDenied from '@/components/AccessDenied';
 import { Button } from '@/components/ui/Button';
 import { CustomSelect } from '@/components/ui/CustomSelect';
@@ -29,6 +31,8 @@ const RichTextEditor = dynamic(() => import('@/components/ui/RichTextEditor'), {
 
 export default function CreateQuotationPage() {
     const router = useRouter();
+    const searchParams = useSearchParams();
+    const dealIdParam = searchParams.get('dealId');
     const toast = useToast();
 
     const { can, user } = usePermission();
@@ -39,6 +43,8 @@ export default function CreateQuotationPage() {
     const [targetType, setTargetType] = useState<'lead' | 'client'>('lead');
     const [leads, setLeads] = useState<any[]>([]);
     const [clients, setClients] = useState<any[]>([]);
+    // Deal aane par (`?dealId=`) yahi chip aur create payload ka source hai.
+    const [linkedDeal, setLinkedDeal] = useState<DealDetail | null>(null);
 
     // Components State
     const [templates, setTemplates] = useState<any[]>([]);
@@ -96,6 +102,36 @@ export default function CreateQuotationPage() {
         loadTemplates();
         fetchSettings();
     }, []);
+
+    // D8 preselect: deal fetch karo jab URL me `?dealId=` ho.
+    useEffect(() => {
+        const dealId = dealIdParam;
+        if (!dealId) return;
+        let cancelled = false;
+        (async () => {
+            try {
+                const { deal } = await dealsApi.get(dealId);
+                if (!cancelled) setLinkedDeal(deal);
+            } catch (error: any) {
+                if (!cancelled) toast.error(error.response?.data?.error || 'Failed to load deal');
+            }
+        })();
+        return () => { cancelled = true; };
+    }, [dealIdParam, toast]);
+
+    // Deal milte hi target preselect: pehle lead, warna client.
+    useEffect(() => {
+        if (!linkedDeal) return;
+        const leadId = linkedDeal.leadId;
+        const clientId = linkedDeal.clientId;
+        if (leadId) {
+            setTargetType('lead');
+            setFormData(prev => ({ ...prev, leadId, clientId: '' }));
+        } else if (clientId) {
+            setTargetType('client');
+            setFormData(prev => ({ ...prev, clientId, leadId: '' }));
+        }
+    }, [linkedDeal]);
 
     const fetchSettings = async () => {
         try {
@@ -338,7 +374,8 @@ export default function CreateQuotationPage() {
         const cleanFormData = {
             ...formData,
             leadId: targetType === 'lead' ? formData.leadId : undefined,
-            clientId: targetType === 'client' ? formData.clientId : undefined
+            clientId: targetType === 'client' ? formData.clientId : undefined,
+            dealId: linkedDeal?.id
         };
 
         if (validItems.length === 0) {
@@ -378,6 +415,31 @@ export default function CreateQuotationPage() {
     };
 
     const totals = calculateTotal();
+
+    // Deal ka lead/client paginated list me na ho to option me add karo,
+    // warna preselect kiya hua CustomSelect placeholder dikhayega.
+    const dealLead = linkedDeal?.lead ?? null;
+    const dealClient = linkedDeal?.client ?? null;
+    const leadOptions = [
+        ...(dealLead && !leads.some(l => l.id === dealLead.id)
+            ? [{ label: dealLead.name, value: dealLead.id }]
+            : []),
+        ...leads.map(lead => ({
+            label: `${lead.name} ${lead.company ? `- ${lead.company}` : ''}`,
+            value: lead.id,
+            description: lead.email
+        }))
+    ];
+    const clientOptions = [
+        ...(dealClient && !clients.some(c => c.id === dealClient.id)
+            ? [{ label: dealClient.name, value: dealClient.id }]
+            : []),
+        ...clients.map(client => ({
+            label: client.name,
+            value: client.id,
+            description: client.email || client.companyName
+        }))
+    ];
 
     return (
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -438,6 +500,22 @@ export default function CreateQuotationPage() {
                     <div className="p-6 grid grid-cols-1 gap-6 md:grid-cols-2">
                         {/* Left Column */}
                         <div className="space-y-6">
+                            {linkedDeal && (
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <span className="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-1 rounded-md bg-primary-50 border border-primary-100 text-[10px] font-black uppercase tracking-widest text-primary-700">
+                                        <Briefcase className="w-3 h-3" aria-hidden="true" />
+                                        Deal: {linkedDeal.name}
+                                        <button
+                                            type="button"
+                                            onClick={() => setLinkedDeal(null)}
+                                            aria-label={`Remove linked deal ${linkedDeal.name}`}
+                                            className="p-1.5 rounded hover:bg-primary-100 text-primary-500 hover:text-primary-700 transition-colors"
+                                        >
+                                            <X className="w-3 h-3" aria-hidden="true" />
+                                        </button>
+                                    </span>
+                                </div>
+                            )}
                             <div>
                                 <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
                                     Quotation For <span className="text-red-500">*</span>
@@ -475,11 +553,7 @@ export default function CreateQuotationPage() {
 
                                 {targetType === 'lead' ? (
                                     <CustomSelect
-                                        options={leads.map(lead => ({
-                                            label: `${lead.name} ${lead.company ? `- ${lead.company}` : ''}`,
-                                            value: lead.id,
-                                            description: lead.email
-                                        }))}
+                                        options={leadOptions}
                                         value={formData.leadId}
                                         onChange={(val) => setFormData({ ...formData, leadId: val })}
                                         placeholder="Select Lead..."
@@ -487,11 +561,7 @@ export default function CreateQuotationPage() {
                                     />
                                 ) : (
                                     <CustomSelect
-                                        options={clients.map(client => ({
-                                            label: client.name,
-                                            value: client.id,
-                                            description: client.email || client.companyName
-                                        }))}
+                                        options={clientOptions}
                                         value={formData.clientId}
                                         onChange={(val) => setFormData({ ...formData, clientId: val })}
                                         placeholder="Select Business Client..."

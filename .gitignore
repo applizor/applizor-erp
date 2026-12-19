@@ -21,6 +21,7 @@ build/
 .DS_Store
 *.pem
 **/.env*
+!**/.env.example
 
 # Debug
 npm-debug.log*
@@ -54,3 +55,14 @@ backend/backup_*.sql
 archive/*.sql
 *.dump
 *.sql.gz
+.next-build
+
+# Playwright artifacts
+frontend/test-results/
+frontend/playwright-report/
+
+# Agent / editor ephemeral artifacts
+.playwright-mcp/
+.superpowers/
+backend/coverage/
+*.code-workspace

@@ -13,6 +13,9 @@ import { FileText, Activity, ChevronRight, LayoutGrid, Search, Filter, Download,
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { useTheme } from '@/context/ThemeContext';
 import { formatDateTime } from '@/lib/format';
+import { ExportButton } from '@/components/import-export/ExportButton';
+import { usePermission } from '@/hooks/usePermission';
+import AccessDenied from '@/components/AccessDenied';
 
 export default function PayslipsPage() {
     const toast = useToast();
@@ -23,6 +26,8 @@ export default function PayslipsPage() {
     const [month, setMonth] = useState(new Date().getMonth() + 1);
     const [year, setYear] = useState(new Date().getFullYear());
     const [search, setSearch] = useState('');
+    const { can, user } = usePermission();
+    const canReadPayroll = can('Payroll', 'read');
 
     const {
         data: payrollsData,
@@ -88,6 +93,8 @@ export default function PayslipsPage() {
             .toUpperCase().includes(search.toUpperCase())
     );
 
+    if (user && !canReadPayroll) return <AccessDenied />;
+
     return (
         <div className="space-y-6">
             {/* Page Header (Compact) */}
@@ -107,6 +114,13 @@ export default function PayslipsPage() {
                         <Activity size={12} className="text-primary-600" />
                         <span>Records: {payrolls.length} Entries</span>
                     </div>
+                    {canReadPayroll && (
+                        <ExportButton
+                            label="Export Register"
+                            filename={`payroll-register_${year}-${String(month).padStart(2, '0')}.csv`}
+                            request={() => payrollApi.downloadRegisterCsv(month, year)}
+                        />
+                    )}
                     <Link href="/payroll/run">
                         <button className="btn-primary py-2 px-4 shadow-lg shadow-primary-900/10 active:scale-95">
                             <Plus size={14} className="mr-2" /> Initialize Batch

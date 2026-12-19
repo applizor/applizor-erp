@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
-import { X, Save, Calendar, DollarSign, Tag, Briefcase } from 'lucide-react';
+import { Save, Calendar, DollarSign, Tag, Briefcase } from 'lucide-react';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { Dialog } from '@/components/ui/Dialog';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 
 import { CurrencySelect } from '@/components/ui/CurrencySelect';
@@ -68,19 +69,15 @@ export function EditProjectModal({ isOpen, onClose, project, onUpdate }: EditPro
     if (!isOpen) return null;
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-            <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-                <div className="flex justify-between items-center p-4 border-b border-gray-100 bg-gray-50">
-                    <div>
-                        <h2 className="text-sm font-black text-gray-900 uppercase tracking-widest">Edit Project Configuration</h2>
-                        <p className="text-[10px] text-gray-500 font-bold uppercase tracking-wide">Update core parameters</p>
-                    </div>
-                    <button onClick={onClose} className="p-1 hover:bg-gray-200 rounded-md transition-colors text-gray-400 hover:text-gray-900">
-                        <X size={16} />
-                    </button>
-                </div>
+        <Dialog
+            isOpen={isOpen}
+            onClose={onClose}
+            title="Edit Project Configuration"
+            maxWidth="2xl"
+        >
+            <p className="text-[10px] text-gray-500 font-bold uppercase tracking-wide -mt-3 mb-4">Update core parameters</p>
 
-                <form onSubmit={handleSubmit} className="p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
+                <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div className="md:col-span-2 ent-form-group">
                         <label className="ent-label">Project Name</label>
                         <div className="relative">
@@ -216,7 +213,6 @@ export function EditProjectModal({ isOpen, onClose, project, onUpdate }: EditPro
                         </button>
                     </div>
                 </form>
-            </div>
-        </div>
+        </Dialog>
     );
 }

@@ -119,4 +119,15 @@ router.get('/notifications/unread-count', authenticateClient, portalNotification
 router.post('/notifications/mark-all-read', authenticateClient, portalNotificationController.markAllPortalNotificationsRead);
 router.put('/notifications/:id/read', authenticateClient, portalNotificationController.markPortalNotificationRead);
 
+// Support Tickets (D6-B8, §5.3): scope har route par authenticateClient ke PortalActor se.
+import * as portalTicketController from '../controllers/portal.ticket.controller';
+import { uploadTicketFiles } from '../utils/upload';
+
+router.get('/tickets', authenticateClient, portalTicketController.getPortalTickets);
+router.post('/tickets', authenticateClient, portalTicketController.createPortalTicket);
+router.get('/tickets/:id', authenticateClient, portalTicketController.getPortalTicketById);
+router.post('/tickets/:id/reply', authenticateClient, portalTicketController.replyPortalTicket);
+router.post('/tickets/:id/attachments', authenticateClient, uploadTicketFiles, portalTicketController.uploadPortalTicketAttachments);
+router.get('/tickets/:id/attachments/:attachmentId', authenticateClient, portalTicketController.downloadPortalTicketAttachment);
+
 export default router;

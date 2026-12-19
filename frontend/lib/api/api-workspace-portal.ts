@@ -162,8 +162,10 @@ export const portalApiWorkspace = {
             .put(PORTAL_API_MUTATION_PATHS.collection(projectId, collectionId), input)
             .then((res) => res.data),
 
-    deleteCollection: (projectId: string, collectionId: string): Promise<void> =>
-        api.delete(PORTAL_API_MUTATION_PATHS.collection(projectId, collectionId)).then(() => undefined),
+    deleteCollection: (projectId: string, collectionId: string, force = false): Promise<void> =>
+        api
+            .delete(PORTAL_API_MUTATION_PATHS.collection(projectId, collectionId), force ? { params: { force: true } } : undefined)
+            .then(() => undefined),
 
     createFolder: (
         projectId: string,
@@ -181,8 +183,10 @@ export const portalApiWorkspace = {
     ): Promise<unknown> =>
         api.put(PORTAL_API_MUTATION_PATHS.folder(projectId, folderId), input).then((res) => res.data),
 
-    deleteFolder: (projectId: string, folderId: string): Promise<void> =>
-        api.delete(PORTAL_API_MUTATION_PATHS.folder(projectId, folderId)).then(() => undefined),
+    deleteFolder: (projectId: string, folderId: string, force = false): Promise<void> =>
+        api
+            .delete(PORTAL_API_MUTATION_PATHS.folder(projectId, folderId), force ? { params: { force: true } } : undefined)
+            .then(() => undefined),
 
     createRequest: (
         projectId: string,

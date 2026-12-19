@@ -25,6 +25,8 @@ export const NOTIFICATION_EVENT_KEYS = [
     'invoice_paid',
     'ticket_created',
     'ticket_reply',
+    'ticket_assigned',
+    'ticket_sla_breach',
     'interview_scheduled',
     'offer_created',
     'payslip_ready',
@@ -42,8 +44,8 @@ export interface NotificationPreferences {
 /**
  * Default shape (documented constant): har event dono channels par ON.
  * Shared keys: leave_requested, leave_status, task_assigned, invoice_sent,
- * invoice_paid, ticket_created, ticket_reply, interview_scheduled,
- * offer_created, payslip_ready.
+ * invoice_paid, ticket_created, ticket_reply, ticket_assigned, ticket_sla_breach,
+ * interview_scheduled, offer_created, payslip_ready.
  */
 export const DEFAULT_NOTIFICATION_PREFERENCES: Readonly<NotificationPreferences> = Object.freeze({
     email: Object.freeze({
@@ -54,6 +56,8 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: Readonly<NotificationPreferences>
         invoice_paid: true,
         ticket_created: true,
         ticket_reply: true,
+        ticket_assigned: true,
+        ticket_sla_breach: true,
         interview_scheduled: true,
         offer_created: true,
         payslip_ready: true,
@@ -66,6 +70,8 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: Readonly<NotificationPreferences>
         invoice_paid: true,
         ticket_created: true,
         ticket_reply: true,
+        ticket_assigned: true,
+        ticket_sla_breach: true,
         interview_scheduled: true,
         offer_created: true,
         payslip_ready: true,

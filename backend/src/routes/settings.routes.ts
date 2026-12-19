@@ -34,6 +34,15 @@ import {
     getMyNotificationPreferences,
     updateMyNotificationPreferences,
 } from '../controllers/notification-preference.controller';
+import {
+    listEmailTemplates,
+    getEmailTemplateTypes,
+    getEmailTemplateById,
+    createEmailTemplate,
+    updateEmailTemplate,
+    deleteEmailTemplate,
+    previewEmailTemplate,
+} from '../controllers/email-template.controller';
 import { requireFeature } from '../middleware/enforcePlanLimit';
 
 const router = express.Router();
@@ -73,6 +82,16 @@ router.post('/email/test', checkPermission('Company', 'update'), testEmailConfig
 // Email Audit Logs
 router.get('/email/logs', checkPermission('Company', 'read'), getEmailLogs);
 router.post('/email/logs/:id/retry', checkPermission('Company', 'update'), retryEmail);
+
+// Email Templates (company configuration; D11)
+// `/types` and `/preview` must be registered before `/:id` (route shadowing).
+router.get('/email-templates', checkPermission('Company', 'read'), listEmailTemplates);
+router.get('/email-templates/types', checkPermission('Company', 'read'), getEmailTemplateTypes);
+router.post('/email-templates/preview', checkPermission('Company', 'read'), previewEmailTemplate);
+router.get('/email-templates/:id', checkPermission('Company', 'read'), getEmailTemplateById);
+router.post('/email-templates', checkPermission('Company', 'update'), createEmailTemplate);
+router.put('/email-templates/:id', checkPermission('Company', 'update'), updateEmailTemplate);
+router.delete('/email-templates/:id', checkPermission('Company', 'update'), deleteEmailTemplate);
 
 // Payment Configuration (gated by whiteLabel feature)
 router.get('/payments', requireFeature('whiteLabel'), checkPermission('Company', 'read'), getPaymentConfig);

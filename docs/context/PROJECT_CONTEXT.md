@@ -29,7 +29,7 @@ Canonical descriptions: [`README.md`](../../README.md) · [`okf/index.md`](../..
 |------|---------|--------|
 | Prisma models | `grep -c '^model ' backend/prisma/schema.prisma` | **148** |
 | Prisma enums | `grep -c '^enum ' backend/prisma/schema.prisma` | 0 |
-| Migrations | `ls -d backend/prisma/migrations/*/ \| wc -l` | **102** |
+| Migrations | `ls -d backend/prisma/migrations/*/ \| wc -l` | **109** |
 | Backend route files | `ls backend/src/routes/*.ts \| wc -l` | **74** |
 | Backend controllers | `ls backend/src/controllers/*.ts \| wc -l` | **92** |
 | Backend services | `ls backend/src/services/*.ts \| wc -l` | **45** |
@@ -45,12 +45,12 @@ Older numbers in `README.md` / `AGENTS.md` / `okf/index.md` were snapshots from 
 ```
 applizor-erp/
 ├── backend/                  Express API (port 5000)
-│   ├── prisma/               schema.prisma (148 models) · migrations/ (102) · seeds
+│   ├── prisma/               schema.prisma (154 models) · migrations/ (109) · seeds
 │   ├── scripts/              backup.sh + maintenance/debug scripts
 │   └── src/                  server.ts · socket.ts
-│       ├── routes/           74 route files (mount order: okf/routing-map.md)
-│       ├── controllers/      92 controllers
-│       ├── services/         45 services (business rules/engines)
+│       ├── routes/           76 route files (mount order: okf/routing-map.md)
+│       ├── controllers/      96 controllers
+│       ├── services/         48 services (business rules/engines)
 │       ├── middleware/       auth.ts · client.auth.ts · rateLimiter · enforcePlanLimit …
 │       ├── utils/            context.ts · jwt.ts · portal-access.ts · fiscal-year.ts …
 │       ├── prisma/           client.ts (tenant-scoping $extends)

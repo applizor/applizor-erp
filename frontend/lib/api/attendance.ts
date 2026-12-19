@@ -1,3 +1,4 @@
+import type { AxiosResponse } from 'axios';
 import api from '../api';
 
 export interface Attendance {
@@ -109,6 +110,16 @@ export const attendanceApi = {
         });
         return response.data;
     },
+    /**
+     * Server CSV export of the monthly muster (D10-T6 endpoint). Returns the
+     * full Axios response (not `data`) so callers can read Content-Disposition
+     * and X-Export-Truncated.
+     */
+    downloadRegisterCsv: (month: number, year: number, departmentId?: string): Promise<AxiosResponse<Blob>> =>
+        api.get('/attendance-leave/reports/attendance-register', {
+            params: { month, year, departmentId },
+            responseType: 'blob'
+        }),
     manualMark: async (assignments: any[]) => {
         const response = await api.post('/attendance-leave/attendance/manual', { assignments });
         return response.data;
@@ -205,6 +216,14 @@ export const rostersApi = {
     },
     updateBatch: async (assignments: { employeeId: string; shiftId: string; date: string }[]) => {
         const response = await api.post('/shift-rosters/batch', { assignments });
+        return response.data;
+    },
+    uploadCsv: async (file: File) => {
+        const formData = new FormData();
+        formData.append('file', file);
+        const response = await api.post('/shift-rosters/upload', formData, {
+            headers: { 'Content-Type': 'multipart/form-data' }
+        });
         return response.data;
     }
 };

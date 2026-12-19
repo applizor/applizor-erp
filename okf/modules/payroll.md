@@ -36,7 +36,7 @@ GET/PUT yahi se, POST payroll.routes par fallthrough), `/api/tax-declarations` (
 
 | File | Kaam |
 |------|------|
-| payroll.controller (1218 lines) | processPayroll engine, approve (per-employee journal), list/mine, statutory config get/save, structure upsert, templates CRUD+preview, bulk assign, payslip download/email/bulk, compliance export, run post/disburse |
+| payroll.controller (1218 lines) | processPayroll engine, approve (per-employee journal), list/mine, statutory config get/save, structure upsert, templates CRUD+preview, bulk assign, payslip download/email/bulk, compliance export, run post/disburse, register CSV export (`/reports/register`) |
 | salary-component.controller | Components CRUD — **soft delete**, `req.body` wholesale update, company filter update par nahi |
 | salary-structure.controller | Employee structure get/update (role authorize Admin/HR Manager) |
 | tax-declaration.controller | Submit rewrite-all-investments, reviewInvestment set approved amounts + recompute total |

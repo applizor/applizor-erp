@@ -5,6 +5,7 @@
  * board and the project task surfaces. Components should not hand-build task
  * URLs; they pass params here and Axios serialises them.
  */
+import type { AxiosResponse } from 'axios';
 import api from '@/lib/api';
 
 export interface TaskPagination {
@@ -82,6 +83,16 @@ export interface TaskListParams {
     dueTo?: string;
 }
 
+/**
+ * Result of `POST /tasks/import` (multipart `file`).
+ * Rows are committed one by one: successful rows are kept even when others fail.
+ */
+export interface TaskImportResult {
+    successCount: number;
+    failureCount: number;
+    failures: { row: number | string; error: string }[];
+}
+
 /** Partial body accepted by `PUT /tasks/:id` (backend validates each field). */
 export interface TaskPatch {
     title?: string;
@@ -135,6 +146,17 @@ export const tasksApi = {
 
     counts: (params: Omit<TaskListParams, 'status' | 'page' | 'limit'> = {}): Promise<Record<string, number>> =>
         api.get('/tasks/counts', { params }).then((res) => res.data),
+
+    /** Server CSV export (same scope/filters as the list, capped at 5000 rows). */
+    exportCsv: (params: TaskListParams = {}): Promise<AxiosResponse<Blob>> =>
+        api.get('/tasks/export', { params, responseType: 'blob' }),
+
+    /** Multipart CSV import; the backend reports per-row failures in the response body. */
+    importCsv: (file: File): Promise<AxiosResponse<TaskImportResult>> => {
+        const formData = new FormData();
+        formData.append('file', file);
+        return api.post('/tasks/import', formData);
+    },
 
     get: (taskId: string): Promise<TaskRecord> =>
         api.get(`/tasks/${taskId}`).then((res) => res.data),

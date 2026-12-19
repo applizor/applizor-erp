@@ -2,10 +2,11 @@
 
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { ErrorState } from '@/components/ui/ErrorState';
 
 import { useCallback, useEffect, useState } from 'react';
 import api from '@/lib/api';
-import { Save, MapPin, Globe, Crosshair, AlertTriangle, RefreshCw } from 'lucide-react';
+import { Save, MapPin, Globe, Crosshair, AlertTriangle } from 'lucide-react';
 
 // Backend contract (verified):
 //   GET /api/company → { company: { allowedIPs, latitude, longitude, radius, … } }
@@ -112,13 +113,11 @@ export default function AttendanceConfigPage() {
     if (loadError) {
         return (
             <div className="p-6 max-w-4xl mx-auto">
-                <div role="alert" className="ent-card p-10 flex flex-col items-center text-center gap-4">
-                    <AlertTriangle className="w-8 h-8 text-amber-500" aria-hidden="true" />
-                    <p className="text-[11px] font-bold text-gray-500">{loadError}</p>
-                    <button type="button" onClick={loadSettings} className="btn-secondary flex items-center gap-2">
-                        <RefreshCw size={12} aria-hidden="true" /> Retry
-                    </button>
-                </div>
+                <ErrorState
+                    title="Couldn't load attendance settings"
+                    message={loadError}
+                    onRetry={loadSettings}
+                />
             </div>
         );
     }

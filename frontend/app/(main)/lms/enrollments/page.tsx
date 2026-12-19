@@ -8,6 +8,7 @@ import { PermissionGuard } from '@/components/PermissionGuard';
 import { usePermission } from '@/hooks/usePermission';
 import { Plus, BookOpen, Users, Search, Filter, Trash2, Edit2, CheckCircle2, Award, Ban } from 'lucide-react';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Dialog } from '@/components/ui/Dialog';
 import PageHeader from '@/components/ui/PageHeader';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { formatDate } from '@/lib/format';
@@ -307,18 +308,15 @@ export default function EnrollmentsPage() {
             )}
 
             {/* Create/Edit Modal */}
-            {isModalOpen && (
-                <div className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center z-[9999] p-4">
-                    <div className="bg-white rounded-md border border-gray-200 shadow-xl w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-                        <div className="bg-primary-900 text-white p-4 flex justify-between items-center">
-                            <div>
-                                <h3 className="text-xs font-black uppercase tracking-widest">{editingEnrollment ? 'Edit Academic Metrics' : 'Enroll Student'}</h3>
-                                <p className="text-[9px] opacity-75 mt-0.5">ESTABLISH ATTRIBUTION MAP IN LMS DATABASE</p>
-                            </div>
-                            <button onClick={handleCloseModal} className="text-white/60 hover:text-white text-sm">✕</button>
-                        </div>
+            <Dialog
+                isOpen={isModalOpen}
+                onClose={handleCloseModal}
+                title={editingEnrollment ? 'Edit Academic Metrics' : 'Enroll Student'}
+                maxWidth="lg"
+            >
+                <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400 -mt-3 mb-4">Establish attribution map in LMS database</p>
                         
-                        <form onSubmit={handleFormSubmit} className="p-5 space-y-4">
+                <form onSubmit={handleFormSubmit} className="space-y-4">
                             <div className="grid grid-cols-2 gap-3">
                                 {!editingEnrollment ? (
                                     <>
@@ -442,9 +440,7 @@ export default function EnrollmentsPage() {
                                 </button>
                             </div>
                         </form>
-                    </div>
-                </div>
-            )}
+            </Dialog>
 
             <ConfirmDialog
                 isOpen={!!showDeleteConfirm}

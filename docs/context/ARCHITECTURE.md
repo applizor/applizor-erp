@@ -6,12 +6,12 @@ Purpose: Layered architecture, request lifecycle and tenancy enforcement. · Dat
 
 | Layer | Location | Responsibility |
 |-------|----------|----------------|
-| UI | `frontend/app/**/page.tsx` (187 pages), `frontend/components` (128 tsx) | Next.js 14 App Router screens; data via `frontend/lib/api.ts` (154 files import it) |
+| UI | `frontend/app/**/page.tsx` (203 pages), `frontend/components` (147 tsx) | Next.js 14 App Router screens; data via `frontend/lib/api.ts` (154 files import it) |
 | HTTP API | `backend/src/server.ts` → `backend/src/routes/*.routes.ts` (74 files) | Express 4, port 5000, prefix `/api`; mount order in `okf/routing-map.md` |
 | Controllers | `backend/src/controllers/*.controller.ts` (92) | Request validation, permission checks (`checkPermission`, `PermissionService`), plan gates (`requireModule`, `enforcePlanLimit`, `requireFeature`) |
 | Services | `backend/src/services/*.service.ts` (45) | Business rules/engines: payroll, accounting, posting, email, PDF, scheduler … |
 | Data access | `backend/src/prisma/client.ts` | Shared Prisma client with `$extends` tenant scoping + auto-audit |
-| Database | PostgreSQL via Prisma 5.22 | `backend/prisma/schema.prisma` (148 models), 102 migrations |
+| Database | PostgreSQL via Prisma 5.22 | `backend/prisma/schema.prisma` (154 models), 109 migrations |
 
 ## Request Lifecycle (end to end)
 
@@ -26,7 +26,7 @@ Purpose: Layered architecture, request lifecycle and tenancy enforcement. · Dat
 - `backend/src/utils/context.ts:10` — `companyContextStore = new AsyncLocalStorage<CompanyContext>()`.
 - `backend/src/middleware/auth.ts` enters the context after JWT verification; the Prisma extension reads it.
 - `backend/src/prisma/client.ts:8-11` detects tenant models dynamically (fields containing `companyId`).
-- 66 of 148 models declare `companyId` (grep 2026-12-18); enforcement is application-level (Prisma extension), **not** DB RLS.
+- 71 of 154 models declare `companyId` (grep 2026-12-18); enforcement is application-level (Prisma extension), **not** DB RLS.
 - All `src` code uses the shared client: `grep -rn 'new PrismaClient()' backend/src` → **0** occurrences (2026-12-18).
 
 ## Data Flow
@@ -38,7 +38,7 @@ Browser (Next.js 14 App Router, :3000)
 Next rewrites (/api, /uploads) ── or direct call ──► Express 4 (:5000)
    │  cors → helmet → rate limiters → json(50mb) → passport → /uploads static
    ▼
-routes/*.routes.ts  (74 route files; mounts: okf/routing-map.md)
+routes/*.routes.ts  (76 route files; mounts: okf/routing-map.md)
    ▼
 authenticate (middleware/auth.ts) ── JWT ──► AsyncLocalStorage { companyId, userId, ip, UA }
    ▼

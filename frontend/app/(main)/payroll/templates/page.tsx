@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { Plus, LayoutTemplate, ChevronRight, Edit, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import api from '@/lib/api';
@@ -13,6 +14,7 @@ export default function SalaryTemplateListPage() {
     const toast = useToast();
     const { confirm } = useConfirm();
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState('');
     const [templates, setTemplates] = useState<any[]>([]);
 
     useEffect(() => {
@@ -22,11 +24,12 @@ export default function SalaryTemplateListPage() {
     const loadTemplates = async () => {
         try {
             setLoading(true);
+            setLoadError('');
             const res = await api.get('/payroll/templates');
             setTemplates(res.data);
-        } catch (error) {
+        } catch (error: any) {
             console.error('Failed to load templates:', error);
-            toast.error('Failed to load templates');
+            setLoadError(error?.response?.data?.error || 'Failed to load salary templates');
         } finally {
             setLoading(false);
         }
@@ -86,6 +89,16 @@ export default function SalaryTemplateListPage() {
                     <tbody className="divide-y divide-gray-100">
                         {loading ? (
                             <TableRowSkeleton columns={4} rows={3} />
+                        ) : loadError ? (
+                            <tr>
+                                <td colSpan={4} className="p-6">
+                                    <ErrorState
+                                        title="Couldn't load salary templates"
+                                        message={loadError}
+                                        onRetry={loadTemplates}
+                                    />
+                                </td>
+                            </tr>
                         ) : templates.length === 0 ? (
                             <tr>
                                 <td colSpan={4} className="text-center p-10 text-slate-400">

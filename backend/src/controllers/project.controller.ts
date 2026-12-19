@@ -10,6 +10,7 @@ import { StorageService } from '../services/storage.service';
 import { recordProjectActivity } from '../services/project-activity.service';
 import { userIsPlatformAdmin } from '../utils/role-validation';
 import { DEFAULT_PROJECT_STATUSES } from '../utils/project-status';
+import { escapeCsvFormula, withCsvBom } from '../utils/csv';
 
 /**
  * P3b: unbounded lists ke liye additive `?limit` cap. Response shape array hi
@@ -1871,14 +1872,14 @@ export const exportProjectsCsv = async (req: AuthRequest, res: Response) => {
 
         const columns = ['id', 'name', 'client', 'status', 'priority', 'startDate', 'endDate', 'currency', 'members', 'tasks'];
         const rows = projects.map(project => ({
-            id: project.id,
-            name: project.name,
-            client: project.client?.name ?? '',
-            status: project.status,
-            priority: project.priority,
+            id: escapeCsvFormula(project.id),
+            name: escapeCsvFormula(project.name),
+            client: escapeCsvFormula(project.client?.name ?? ''),
+            status: escapeCsvFormula(project.status),
+            priority: escapeCsvFormula(project.priority),
             startDate: formatDateOnly(project.startDate),
             endDate: formatDateOnly(project.endDate),
-            currency: project.currency,
+            currency: escapeCsvFormula(project.currency),
             members: project._count?.members ?? 0,
             tasks: project._count?.tasks ?? 0,
         }));
@@ -1886,7 +1887,8 @@ export const exportProjectsCsv = async (req: AuthRequest, res: Response) => {
 
         res.setHeader('Content-Type', 'text/csv');
         res.setHeader('Content-Disposition', 'attachment; filename=projects_export.csv');
-        return res.send(csv);
+        if (projects.length >= 5000) res.setHeader('X-Export-Truncated', 'true');
+        return res.send(withCsvBom(csv));
     } catch (error) {
         console.error('Export projects error:', error);
         res.status(500).json({ error: 'Failed to export projects' });

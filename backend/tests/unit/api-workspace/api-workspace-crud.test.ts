@@ -11,8 +11,8 @@ jest.mock('@/prisma/client', () => ({
     employee: { findFirst: jest.fn() },
     projectMember: { findFirst: jest.fn() },
     apiCollection: { findFirst: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
-    apiFolder: { findFirst: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
-    apiRequest: { findFirst: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
+    apiFolder: { findFirst: jest.fn(), findMany: jest.fn(), count: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
+    apiRequest: { findFirst: jest.fn(), findMany: jest.fn(), count: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
     apiCollectionAccess: { findFirst: jest.fn() },
     apiFolderAccess: { findFirst: jest.fn() },
 }));
@@ -244,12 +244,18 @@ beforeEach(() => {
 
     (prisma.apiFolder.findFirst as jest.Mock).mockImplementation(async (args: any) => findFirst(folders, args));
     (prisma.apiFolder.findMany as jest.Mock).mockImplementation(async (args: any) => findMany(folders, args));
+    (prisma.apiFolder.count as jest.Mock).mockImplementation(async (args: any) =>
+        folders.filter((row: any) => Object.entries(args?.where ?? {}).every(([key, value]) => row[key] === value)).length,
+    );
     (prisma.apiFolder.create as jest.Mock).mockImplementation(createRow(folders, 'f'));
     (prisma.apiFolder.update as jest.Mock).mockImplementation(updateRow(folders));
     (prisma.apiFolder.delete as jest.Mock).mockImplementation(deleteRow(folders));
 
     (prisma.apiRequest.findFirst as jest.Mock).mockImplementation(async (args: any) => findFirst(requests, args));
     (prisma.apiRequest.findMany as jest.Mock).mockImplementation(async (args: any) => findMany(requests, args));
+    (prisma.apiRequest.count as jest.Mock).mockImplementation(async (args: any) =>
+        requests.filter((row: any) => Object.entries(args?.where ?? {}).every(([key, value]) => row[key] === value)).length,
+    );
     (prisma.apiRequest.create as jest.Mock).mockImplementation(createRow(requests, 'r'));
     (prisma.apiRequest.update as jest.Mock).mockImplementation(updateRow(requests));
     (prisma.apiRequest.delete as jest.Mock).mockImplementation(deleteRow(requests));
@@ -440,9 +446,17 @@ describe('PUT / DELETE /api/api-workspace/collections/:collectionId', () => {
         expect(denied.statusCode).toBe(403);
 
         collectionGrants = [grantRow({ collectionId: 'col-1', userId: 'u-member', level: 'manage' })];
-        const allowed = await call(apiWorkspaceController.deleteCollection, staffReq('u-member', { params }));
-        expect(allowed.statusCode).toBe(200);
-        expect(allowed.body).toEqual({ message: 'Collection deleted' });
+        const blocked = await call(apiWorkspaceController.deleteCollection, staffReq('u-member', { params }));
+        expect(blocked.statusCode).toBe(409);
+        expect(String(blocked.body.error)).toMatch(/not empty/i);
+
+        // Non-empty guard: force=true par hi cascade delete hoti hai.
+        const forced = await call(
+            apiWorkspaceController.deleteCollection,
+            staffReq('u-member', { params, query: { force: 'true' } }),
+        );
+        expect(forced.statusCode).toBe(200);
+        expect(forced.body).toEqual({ message: 'Collection deleted' });
         expect(collections.find((collection) => collection.id === 'col-1')).toBeUndefined();
     });
 
@@ -521,12 +535,20 @@ describe('folders', () => {
         expect(deleteDenied.statusCode).toBe(403);
 
         folderGrants = [grantRow({ folderId: 'f-1', clientTeamMemberId: 'tm-1', level: 'manage' })];
-        const allowed = await call(
+        const blocked = await call(
             apiWorkspaceController.deleteFolder,
             clientReq('client_member', { params: { folderId: 'f-1' } }),
         );
-        expect(allowed.statusCode).toBe(200);
-        expect(allowed.body).toEqual({ message: 'Folder deleted' });
+        expect(blocked.statusCode).toBe(409);
+        expect(String(blocked.body.error)).toMatch(/not empty/i);
+
+        // Non-empty guard: force=true par hi cascade delete hoti hai.
+        const forced = await call(
+            apiWorkspaceController.deleteFolder,
+            clientReq('client_member', { params: { folderId: 'f-1' }, query: { force: 'true' } }),
+        );
+        expect(forced.statusCode).toBe(200);
+        expect(forced.body).toEqual({ message: 'Folder deleted' });
     });
 
     it('404s for an unknown folder', async () => {

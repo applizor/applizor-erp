@@ -21,7 +21,7 @@ import {
     Activity, Award, Banknote, BookOpen, Briefcase, Building2, CalendarCheck, CalendarDays,
     CheckSquare, Clock, CornerDownLeft, CreditCard, Droplets, Edit, FileSpreadsheet,
     FileText, Flag, Layers, LayoutDashboard, LifeBuoy, LineChart, Mail, MoonStar, Palette,
-    PieChart, Receipt, Scale, Search, ShieldCheck, Sun, UserCheck, UserCircle, Users,
+    PieChart, Receipt, Scale, Search, ShieldCheck, Sun, Target, UserCheck, UserCircle, Users,
 } from 'lucide-react';
 import { Dialog } from './Dialog';
 import api from '@/lib/api';
@@ -75,6 +75,7 @@ const MODULE_NAV: { name: string; href: string; icon: PaletteIcon; module?: stri
     { name: 'Recruitment Board', href: '/recruitment/board', icon: LayoutDashboard, module: 'RecruitmentBoard' },
     // CRM / Sales
     { name: 'Leads', href: '/leads', icon: LineChart, module: 'Lead' },
+    { name: 'Deals', href: '/deals', icon: Target, module: 'Deal' },
     { name: 'Clients', href: '/clients', icon: Users, module: 'Client' },
     { name: 'Quotations', href: '/quotations', icon: FileText, module: 'Lead' },
     { name: 'Contracts', href: '/crm/contracts', icon: ShieldCheck, module: 'Contract' },
@@ -92,6 +93,9 @@ const MODULE_NAV: { name: string; href: string; icon: PaletteIcon; module?: stri
     { name: 'Profit & Loss', href: '/accounting/reports/profit-loss', icon: LineChart, module: 'Accounting' },
     { name: 'GST Summary', href: '/accounting/reports/gst-summary', icon: FileText, module: 'Accounting' },
     { name: 'AR/AP Aging', href: '/accounting/reports/aging', icon: Clock, module: 'Accounting' },
+    { name: 'Day Book', href: '/accounting/reports/day-book', icon: CalendarDays, module: 'Accounting' },
+    { name: 'Cash Flow', href: '/accounting/reports/cash-flow', icon: Activity, module: 'Accounting' },
+    { name: 'GSTR-3B Summary', href: '/accounting/reports/gstr-3b', icon: FileSpreadsheet, module: 'Accounting' },
     // Operations
     { name: 'Projects', href: '/projects', icon: LayoutDashboard, module: 'Project' },
     { name: 'Tasks', href: '/tasks', icon: CheckSquare, module: 'ProjectTask' },

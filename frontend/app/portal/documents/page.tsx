@@ -8,6 +8,7 @@ import { useToast } from '@/hooks/useToast';
 import { useConfirm } from '@/hooks/useConfirm';
 import { useTheme } from '@/context/ThemeContext';
 import { formatDate } from '@/lib/format';
+import { Dialog } from '@/components/ui/Dialog';
 
 // Used getBaseUrl() directly instead of static constants
 const SERVER_URL = getBaseUrl();
@@ -235,16 +236,13 @@ export default function PortalDocumentsPage() {
             </div>
 
             {/* Upload Modal */}
-            {isUploadModalOpen && (
-                <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50${isGlass ? '' : ' backdrop-blur-sm'}`}>
-                    <div className={`bg-white rounded-lg shadow-xl w-full max-w-md overflow-hidden${isGlass ? ' glass-overlay' : ''}`}>
-                        <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
-                            <h3 className="font-bold text-slate-800">Upload Document</h3>
-                            <button type="button" onClick={() => setIsUploadModalOpen(false)} aria-label="Close upload dialog" className="text-slate-400 hover:text-slate-600">
-                                <X size={20} aria-hidden="true" />
-                            </button>
-                        </div>
-                        <form onSubmit={handleUpload} className="p-6 space-y-4">
+            <Dialog
+                isOpen={isUploadModalOpen}
+                onClose={() => setIsUploadModalOpen(false)}
+                title="Upload Document"
+                maxWidth="md"
+            >
+                        <form onSubmit={handleUpload} className="space-y-4">
                             <div>
                                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1.5">Document Name</label>
                                 <input
@@ -314,9 +312,7 @@ export default function PortalDocumentsPage() {
                                 </button>
                             </div>
                         </form>
-                    </div>
-                </div>
-            )}
+            </Dialog>
         </div>
     );
 }

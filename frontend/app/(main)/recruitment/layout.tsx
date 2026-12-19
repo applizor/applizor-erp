@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 
-import { Briefcase, Users, LayoutDashboard, UserCircle, Copy } from 'lucide-react';
+import { Briefcase, Users, LayoutDashboard, UserCircle } from 'lucide-react';
 
 export default function RecruitmentLayout({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
@@ -14,7 +14,6 @@ export default function RecruitmentLayout({ children }: { children: React.ReactN
         { name: 'Candidates', href: '/recruitment/candidates', icon: Users },
         { name: 'Interviews', href: '/recruitment/interviews', icon: UserCircle },
         { name: 'Board', href: '/recruitment/board', icon: LayoutDashboard },
-        { name: 'Templates', href: '/recruitment/templates', icon: Copy },
     ];
 
     return (

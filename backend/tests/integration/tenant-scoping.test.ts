@@ -7,26 +7,24 @@
  */
 import {
   asCompany,
-  cleanupTestCompanies,
-  createTestCompany,
-  createTestUser,
   disconnectPrisma,
   prisma,
   uniqueSuffix,
   waitForAuditLog,
 } from './helpers';
+import { cleanupFactories, companyFactory, userFactory } from './factories';
 
 describe('tenant scoping extension (real Postgres)', () => {
-  let companyA: Awaited<ReturnType<typeof createTestCompany>>;
-  let companyB: Awaited<ReturnType<typeof createTestCompany>>;
-  let userA: Awaited<ReturnType<typeof createTestUser>>;
+  let companyA: Awaited<ReturnType<typeof companyFactory>>;
+  let companyB: Awaited<ReturnType<typeof companyFactory>>;
+  let userA: Awaited<ReturnType<typeof userFactory>>;
   let country: { id: string } | undefined;
   let globalRule: { id: string } | undefined;
 
   beforeAll(async () => {
-    companyA = await createTestCompany('Tenant A');
-    companyB = await createTestCompany('Tenant B');
-    userA = await createTestUser(companyA.id);
+    companyA = await companyFactory({ name: `Tenant A ${uniqueSuffix()}` });
+    companyB = await companyFactory({ name: `Tenant B ${uniqueSuffix()}` });
+    userA = await userFactory({ companyId: companyA.id });
 
     const suffix = uniqueSuffix();
     country = await prisma.country.create({
@@ -51,7 +49,7 @@ describe('tenant scoping extension (real Postgres)', () => {
       await prisma.statutoryRule.deleteMany({ where: { countryId: country.id } });
       await prisma.country.delete({ where: { id: country.id } });
     }
-    await cleanupTestCompanies();
+    await cleanupFactories();
     await disconnectPrisma();
   });
 

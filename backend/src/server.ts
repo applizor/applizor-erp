@@ -59,6 +59,8 @@ app.use(cors({
         }
     },
     credentials: true,
+    // Frontend ko export filename aur truncation flag read karne dete hain.
+    exposedHeaders: ['Content-Disposition', 'X-Export-Truncated'],
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
     allowedHeaders: ['Content-Type', 'Authorization'],
 }));
@@ -171,6 +173,9 @@ app.use('/api/client-categories', clientCategoryRoutes);
 import leadRoutes from './routes/lead.routes';
 app.use('/api/leads', leadRoutes);
 
+import dealRoutes from './routes/deal.routes';
+app.use('/api/deals', dealRoutes);
+
 app.use('/api/payments', paymentRoutes);
 
 import quotationRoutes from './routes/quotation.routes';
@@ -203,6 +208,9 @@ app.use('/api/shifts', shiftRoutes);
 
 import ticketRoutes from './routes/ticket.routes';
 app.use('/api/tickets', ticketRoutes);
+
+import kbRoutes from './routes/kb.routes';
+app.use('/api/kb', kbRoutes);
 
 import assetRoutes from './routes/asset.routes';
 app.use('/api/assets', assetRoutes);

@@ -48,7 +48,8 @@ export const scheduleInterview = async (req: AuthRequest, res: Response) => {
                 type,
                 scheduledAt: new Date(scheduledAt),
                 interviewer,
-                meetingLink // Pass link to email
+                meetingLink, // Pass link to email
+                companyId: req.user!.companyId
             });
         }
 
@@ -94,7 +95,8 @@ export const rescheduleInterview = async (req: AuthRequest, res: Response) => {
                 type,
                 scheduledAt: new Date(scheduledAt),
                 interviewer,
-                meetingLink
+                meetingLink,
+                companyId: req.user!.companyId
             });
         }
 

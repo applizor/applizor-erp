@@ -1,7 +1,7 @@
 ---
 type: BackendMap
 title: Backend Map — Models, Controllers, Services
-description: 148 Prisma models domain-wise, 92 controllers (dead duplicates marked), 45 services with exports, Prisma tenant extension, seeders, migrations, dead schema.
+description: 154 Prisma models domain-wise, 96 controllers (dead duplicates marked), 48 services with exports, Prisma tenant extension, seeders, migrations, dead schema.
 tags: [backend, prisma, models, services, controllers]
 timestamp: 2026-12-11T00:00:00Z
 ---

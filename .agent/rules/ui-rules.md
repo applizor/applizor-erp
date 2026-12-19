@@ -47,6 +47,39 @@ Next.js 14 App Router (React 18, TypeScript), port 3000. Poora frontend map `okf
 - Loading: skeletons (domain `*ListSkeleton` ya `components/skeletons/`), spinner `LoadingSpinner`. Empty states: domain `*EmptyState` components. Har list page me teeno states (loading/empty/denied) hone chahiye.
 - Socket realtime: `useSocket()` (SocketContext) — notifications auto toast+ping milte hain; project room join task/project pages me existing pattern dekho (`join-project`).
 
+## Responsive tables (dense list standard)
+
+Har dense list/report table do layouts me chalti hai: **desktop table (≥ md, 768px)** aur **mobile card list (< md)**. Ek hi data, ek hi actions, ek hi permission gates — sirf layout badalta hai. Shared primitives: `components/ui/MobileCardList.tsx` (`MobileCardList`, `MobileCard`, `MobileCardHeader`, `MobileCardFields`, `MobileCardField`, `MobileCardActions`, `MobileCardSkeleton`).
+
+**Breakpoint & structure**
+- Desktop: `ent-card overflow-hidden` ke andar `ent-table-container hidden md:block` + `table.ent-table` (`caption` sr-only ya table ka apna heading).
+- Mobile: usi `ent-card` ke andar `MobileCardList` (`<ul className="md:hidden divide-y divide-slate-100" aria-label="<entity>">`) aur `MobileCard`.
+- Sirf `md` breakpoint use karo (768px); `sm`/`lg` par split mat banao.
+- Card side par horizontal scroll bilkul nahi; `ent-table-container` (overflow-x-auto) sirf table side ke liye hai.
+
+**Card anatomy (order matters)**
+1. `MobileCardHeader` — primary field (record number, link, `truncate`) + secondary line (`text-[9px] uppercase tracking-widest text-slate-400`, e.g. currency · date) + right slot (`shrink-0 text-right`: amount `font-mono font-black tabular-nums` ya status badge).
+2. Status badge (agar table me hai) — wahi badge component jo desktop table use karti hai (`*StatusBadge`), token bg + text label; color-only kabhi nahi.
+3. Secondary fields — `MobileCardFields`/`MobileCardField` (2-col `dl` grid): `dt` = `text-[9px] font-black uppercase tracking-widest text-slate-400`, `dd` = `text-[11px] font-bold text-slate-700`. Money/qty `align="right" mono` (tabular-nums).
+4. `MobileCardActions` — right-aligned `flex-wrap` row, `border-t border-slate-100 pt-2`; har action jo table me hai (aur sirf wahi), same order, same `can*`/`<PermissionGuard>` gate, same `aria-label` (`View ${number}` etc.). Text buttons: `rounded-md border px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest` (≥24px target) — neutral slate, edit amber, delete rose.
+
+**No horizontal scroll at 320px**
+- Flex child jo grow karta hai: `min-w-0`; amount/badge/action group: `shrink-0`.
+- Har user-generated string (name, number, email, reason): `truncate` (ya `line-clamp-2` + `title`).
+- Rows ko `flex-wrap` do; card ke andar fixed `min-w-[...]` mat lagao.
+- Test: 320px viewport par document `scrollWidth === clientWidth` aur koi control clipped nahi.
+
+**States**
+- Loading: desktop skeleton table rows **aur** mobile `MobileCardSkeleton` ek hi branch me (`role="status"`, `aria-label="Loading <entity>"`, 3–4 rows).
+- Empty: shared `EmptyState` ek baar poore surface ke liye (dono breakpoints) — card list me duplicate empty message mat banao. Tabbed report me inline `<li>` message allowed hai.
+- Error: ek hi error card dono breakpoints ke liye; breakpoint-specific error mat banao.
+- Denied: page-level `AccessDenied` pehle gate par (table render hone se pehle).
+
+**Parity check (review)**
+- Table ke har column ka mobile representation hai, ya omission intentional/documented hai.
+- Row actions identical: gates, disabled states, aria-labels, hrefs.
+- Same badge/status formatting aur same formatters (`lib/format`).
+
 ## Verification (frontend)
 
 - Koi test framework nahi hai. Har UI change par: `npm run lint` (frontend) **aur** `npm run build` chalao — build lint/type ignore karta hai isliye sirf build green hona kaafi nahi.

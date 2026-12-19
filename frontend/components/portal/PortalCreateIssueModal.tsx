@@ -2,10 +2,11 @@
 
 import React, { useEffect, useState } from 'react';
 import { useForm, Controller } from 'react-hook-form';
-import { X, Paperclip, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Paperclip, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
 import api from '@/lib/api';
 import Portal from '@/components/ui/Portal';
+import { Dialog } from '@/components/ui/Dialog';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 import { getProjectTeamRoles, type ProjectClientMember } from '@/lib/api/portal-team';
@@ -89,25 +90,11 @@ export default function PortalCreateIssueModal({ projectId, onClose, onSuccess }
 
     return (
         <Portal>
-            <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex justify-center items-center p-4 animate-fade-in">
-                <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-zoom-in">
-
-                    {/* Header */}
-                    <div className="px-6 py-5 border-b border-slate-100 flex justify-between items-center bg-slate-50">
-                        <div>
-                            <h3 className="text-lg font-black text-slate-900 tracking-tight">Report New Issue</h3>
-                            <p className="text-xs text-slate-500 font-medium">Submit a bug report or feature request for this project.</p>
-                        </div>
-                        <button
-                            onClick={onClose}
-                            className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-200 rounded-full transition-colors"
-                        >
-                            <X size={20} />
-                        </button>
-                    </div>
+            <Dialog isOpen={true} onClose={onClose} title="Report New Issue" maxWidth="2xl">
+                    <p className="text-xs text-slate-500 font-medium -mt-3 mb-6">Submit a bug report or feature request for this project.</p>
 
                     {/* Form */}
-                    <div className="flex-1 overflow-y-auto p-6 md:p-8">
+                    <div className="max-h-[65vh] overflow-y-auto">
                         <form id="issue-form" onSubmit={handleSubmit(onSubmit)} className="space-y-6">
 
                              {/* Title */}
@@ -242,7 +229,7 @@ export default function PortalCreateIssueModal({ projectId, onClose, onSuccess }
                     </div>
 
                     {/* Footer */}
-                    <div className="px-6 py-4 border-t border-slate-100 flex justify-end gap-3 bg-slate-50">
+                    <div className="pt-4 mt-6 border-t border-slate-100 flex justify-end gap-3">
                         <button
                             onClick={onClose}
                             className="ent-button-secondary"
@@ -259,9 +246,7 @@ export default function PortalCreateIssueModal({ projectId, onClose, onSuccess }
                             Submit Issue
                         </button>
                     </div>
-
-                </div>
-            </div>
+            </Dialog>
         </Portal>
     );
 }

@@ -4,6 +4,7 @@ import { AuthRequest } from '../middleware/auth';
 import prisma from '../prisma/client';
 import { PermissionService } from '../services/permission.service';
 import { NotificationService } from '../services/notification.service';
+import { escapeCsvFormula, withCsvBom } from '../utils/csv';
 
 // Phase A (T4b): timer ownership — caller sirf apna timer pause/resume/stop kar sakta hai,
 // ya global Timesheet/update scope (all) wala manager.
@@ -353,21 +354,22 @@ export const exportTimesheetsCsv = async (req: AuthRequest, res: Response) => {
 
         const columns = ['id', 'date', 'employee', 'email', 'project', 'task', 'hours', 'billable', 'status'];
         const rows = timesheets.map(entry => ({
-            id: entry.id,
+            id: escapeCsvFormula(entry.id),
             date: entry.date.toISOString().slice(0, 10),
-            employee: `${entry.employee?.firstName || ''} ${entry.employee?.lastName || ''}`.trim(),
-            email: entry.employee?.email || '',
-            project: entry.project?.name || '',
-            task: entry.task?.title || '',
+            employee: escapeCsvFormula(`${entry.employee?.firstName || ''} ${entry.employee?.lastName || ''}`.trim()),
+            email: escapeCsvFormula(entry.employee?.email || ''),
+            project: escapeCsvFormula(entry.project?.name || ''),
+            task: escapeCsvFormula(entry.task?.title || ''),
             hours: Number(entry.hours),
             billable: entry.isBillable,
-            status: entry.status,
+            status: escapeCsvFormula(entry.status),
         }));
         const csv = rows.length > 0 ? Papa.unparse(rows, { columns }) : columns.join(',') + '\n';
 
         res.setHeader('Content-Type', 'text/csv');
         res.setHeader('Content-Disposition', 'attachment; filename=timesheets_export.csv');
-        return res.send(csv);
+        if (timesheets.length >= 5000) res.setHeader('X-Export-Truncated', 'true');
+        return res.send(withCsvBom(csv));
     } catch (error) {
         res.status(500).json({ error: 'Failed to export timesheets' });
     }

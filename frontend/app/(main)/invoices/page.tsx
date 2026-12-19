@@ -5,7 +5,7 @@ import Link from 'next/link';
 import {
   Search, Plus, Eye, Download, Mail, Filter,
   TrendingUp, Clock, AlertCircle, CheckCircle2,
-  Calendar, ChevronRight, FileText,
+  Calendar, FileText,
   DollarSign, Receipt, Info
 } from 'lucide-react';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/Button';
 import PageHeader from '@/components/ui/PageHeader';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Pagination } from '@/components/ui/Pagination';
 import { formatDate } from '@/lib/format';
 
 const PAGE_LIMIT = 25;
@@ -503,56 +504,12 @@ export default function InvoicesPage() {
 
         {/* Server-side Pagination */}
         {!loading && !isError && pagination.totalPages > 1 && (
-          <div className="bg-slate-50/50 px-6 py-4 flex items-center justify-between border-t border-slate-100/50">
-            <div className="flex-1 flex justify-between sm:hidden">
-              <button
-                onClick={() => setPage(prev => Math.max(1, prev - 1))}
-                disabled={pagination.page <= 1}
-                className="btn-secondary py-1.5"
-              >
-                Prev
-              </button>
-              <button
-                onClick={() => setPage(prev => Math.min(pagination.totalPages, prev + 1))}
-                disabled={pagination.page >= pagination.totalPages}
-                className="btn-secondary py-1.5"
-              >
-                Next
-              </button>
-            </div>
-            <div className="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
-              <div>
-                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
-                  <span className="text-slate-900">{(pagination.page - 1) * pagination.limit + 1}</span> —{' '}
-                  <span className="text-slate-900">
-                    {Math.min(pagination.page * pagination.limit, pagination.total)}
-                  </span> of{' '}
-                  <span className="text-slate-900">{pagination.total}</span> Entities
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setPage(prev => Math.max(1, prev - 1))}
-                  disabled={pagination.page <= 1}
-                  className="p-2 bg-white border border-slate-200 rounded-md text-slate-600 hover:bg-slate-50 disabled:opacity-30 transition-all shadow-sm"
-                  aria-label="Previous page"
-                >
-                  <ChevronRight size={16} className="rotate-180" />
-                </button>
-                <div className="px-4 py-1.5 bg-white border border-slate-200 rounded-md text-[10px] font-black text-slate-900">
-                  {pagination.page} / {pagination.totalPages}
-                </div>
-                <button
-                  onClick={() => setPage(prev => Math.min(pagination.totalPages, prev + 1))}
-                  disabled={pagination.page >= pagination.totalPages}
-                  className="p-2 bg-white border border-slate-200 rounded-md text-slate-600 hover:bg-slate-50 disabled:opacity-30 transition-all shadow-sm"
-                  aria-label="Next page"
-                >
-                  <ChevronRight size={16} />
-                </button>
-              </div>
-            </div>
-          </div>
+          <Pagination
+            page={pagination.page}
+            pageSize={pagination.limit}
+            total={pagination.total}
+            onPageChange={setPage}
+          />
         )}
       </div>
 

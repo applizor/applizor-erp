@@ -52,7 +52,9 @@ const employeeScopeWhere = (
 //   employeeId OR email, shiftId OR shiftName OR shiftCode, date (YYYY-MM-DD)
 // ─────────────────────────────────────────────────────────────
 function parseCSV(filePath: string): Record<string, string>[] {
-    const content = fs.readFileSync(filePath, 'utf-8');
+    // BOM strip: template download BOM-prefixed CSV deta hai; re-upload par
+    // pehla header warna "\uFEFFemployeeid" ban jata.
+    const content = fs.readFileSync(filePath, 'utf-8').replace(/^\uFEFF/, '');
     const lines = content.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
 
     if (lines.length < 2) return [];

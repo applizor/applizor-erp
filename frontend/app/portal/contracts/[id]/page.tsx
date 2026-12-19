@@ -10,6 +10,7 @@ import { useToast } from '@/hooks/useToast';
 import Link from 'next/link';
 import SignatureCanvas from 'react-signature-canvas';
 import { formatDate, formatDateTime } from '@/lib/format';
+import { Dialog } from '@/components/ui/Dialog';
 
 export default function ContractDetailPage() {
     const params = useParams();
@@ -183,85 +184,81 @@ export default function ContractDetailPage() {
             </div>
 
             {/* Signature Modal */}
-            {showSignatureModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-                    <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl border border-slate-200 overflow-hidden">
-                        <div className="p-5 border-b border-gray-100 bg-slate-50">
-                            <h3 className="font-black text-slate-900 uppercase tracking-widest text-sm">
-                                Sign Contract
-                            </h3>
-                            <p className="text-[10px] text-slate-500 font-bold mt-1">
-                                PROVIDE YOUR DIGITAL SIGNATURE
-                            </p>
+            <Dialog
+                isOpen={showSignatureModal}
+                onClose={() => setShowSignatureModal(false)}
+                title="Sign Contract"
+                maxWidth="2xl"
+            >
+                <p className="text-[10px] text-slate-500 font-bold -mt-3 mb-4">
+                    PROVIDE YOUR DIGITAL SIGNATURE
+                </p>
+
+                <div className="space-y-4">
+                    <div>
+                        <label className="ent-label">Full Name</label>
+                        <input
+                            type="text"
+                            value={signerName}
+                            onChange={(e) => setSignerName(e.target.value)}
+                            className="ent-input w-full"
+                            placeholder="Enter your full legal name"
+                        />
+                    </div>
+
+                    <div>
+                        <label className="ent-label">Signature</label>
+                        <div className="border-2 border-slate-200 rounded-lg bg-white">
+                            <SignatureCanvas
+                                ref={signaturePadRef}
+                                canvasProps={{
+                                    className: 'w-full h-48 cursor-crosshair',
+                                }}
+                            />
                         </div>
+                        <button
+                            onClick={clearSignature}
+                            className="text-xs text-slate-500 hover:text-slate-700 mt-2 font-bold"
+                        >
+                            Clear Signature
+                        </button>
+                    </div>
 
-                        <div className="p-6 space-y-4">
-                            <div>
-                                <label className="ent-label">Full Name</label>
-                                <input
-                                    type="text"
-                                    value={signerName}
-                                    onChange={(e) => setSignerName(e.target.value)}
-                                    className="ent-input w-full"
-                                    placeholder="Enter your full legal name"
-                                />
-                            </div>
-
-                            <div>
-                                <label className="ent-label">Signature</label>
-                                <div className="border-2 border-slate-200 rounded-lg bg-white">
-                                    <SignatureCanvas
-                                        ref={signaturePadRef}
-                                        canvasProps={{
-                                            className: 'w-full h-48 cursor-crosshair',
-                                        }}
-                                    />
-                                </div>
-                                <button
-                                    onClick={clearSignature}
-                                    className="text-xs text-slate-500 hover:text-slate-700 mt-2 font-bold"
-                                >
-                                    Clear Signature
-                                </button>
-                            </div>
-
-                            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-                                <p className="text-[10px] text-slate-600 font-bold">
-                                    By signing this contract, you agree to the terms and conditions outlined above.
-                                    Your signature will be legally binding.
-                                </p>
-                            </div>
-                        </div>
-
-                        <div className="p-5 border-t border-gray-100 bg-slate-50 flex justify-end gap-3">
-                            <button
-                                onClick={() => setShowSignatureModal(false)}
-                                className="ent-button-secondary"
-                                disabled={signing}
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                onClick={handleSignContract}
-                                className="btn-primary"
-                                disabled={signing}
-                            >
-                                {signing ? (
-                                    <>
-                                        <LoadingSpinner />
-                                        Signing...
-                                    </>
-                                ) : (
-                                    <>
-                                        <FileSignature size={14} className="mr-2" />
-                                        Sign Contract
-                                    </>
-                                )}
-                            </button>
-                        </div>
+                    <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                        <p className="text-[10px] text-slate-600 font-bold">
+                            By signing this contract, you agree to the terms and conditions outlined above.
+                            Your signature will be legally binding.
+                        </p>
                     </div>
                 </div>
-            )}
+
+                <div className="pt-4 mt-6 border-t border-gray-100 flex justify-end gap-3">
+                    <button
+                        onClick={() => setShowSignatureModal(false)}
+                        className="ent-button-secondary"
+                        disabled={signing}
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        onClick={handleSignContract}
+                        className="btn-primary"
+                        disabled={signing}
+                    >
+                        {signing ? (
+                            <>
+                                <LoadingSpinner />
+                                Signing...
+                            </>
+                        ) : (
+                            <>
+                                <FileSignature size={14} className="mr-2" />
+                                Sign Contract
+                            </>
+                        )}
+                    </button>
+                </div>
+            </Dialog>
         </div>
     );
 }

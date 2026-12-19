@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Search, Plus, Users, Filter, ArrowUpRight, CheckCircle2, Clock, AlertCircle, FileText, ChevronRight, MoreVertical, Building2, Eye, Edit, Trash2 } from 'lucide-react';
+import { Search, Plus, Users, Filter, ArrowUpRight, CheckCircle2, Clock, AlertCircle, FileText, MoreVertical, Building2, Eye, Edit, Trash2 } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { clientsApi } from '@/lib/api/clients';
 import { PermissionGuard } from '@/components/PermissionGuard';
@@ -10,6 +10,7 @@ import { ClientListSkeleton } from '@/components/clients/ClientListSkeleton';
 import { ClientEmptyState } from '@/components/clients/ClientEmptyState';
 import { ClientFilterBar } from '@/components/clients/ClientFilterBar';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Pagination } from '@/components/ui/Pagination';
 import { useToast } from '@/hooks/useToast';
 import PageHeader from '@/components/ui/PageHeader';
 
@@ -261,54 +262,12 @@ export default function ClientsPage() {
 
             {/* Pagination Portfolio */}
             {pagination.totalPages > 1 && (
-              <div className="bg-slate-50/50 px-6 py-4 flex items-center justify-between border-t border-slate-100/50">
-                <div className="flex-1 flex justify-between sm:hidden">
-                  <button
-                    onClick={() => setPage(prev => prev - 1)}
-                    disabled={pagination.page === 1}
-                    className="btn-secondary py-1.5"
-                  >
-                    Prev
-                  </button>
-                  <button
-                    onClick={() => setPage(prev => prev + 1)}
-                    disabled={pagination.page === pagination.totalPages}
-                    className="btn-secondary py-1.5"
-                  >
-                    Next
-                  </button>
-                </div>
-                <div className="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
-                  <div>
-                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
-                      <span className="text-slate-900">{((pagination.page - 1) * pagination.limit) + 1}</span> —{' '}
-                      <span className="text-slate-900">
-                        {Math.min(pagination.page * pagination.limit, pagination.total)}
-                      </span> of{' '}
-                      <span className="text-slate-900">{pagination.total}</span> Entities
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => setPage(prev => prev - 1)}
-                      disabled={pagination.page === 1}
-                      className="p-2 bg-white border border-slate-200 rounded-md text-slate-600 hover:bg-slate-50 disabled:opacity-30 transition-all shadow-sm"
-                    >
-                      <ChevronRight size={16} className="rotate-180" />
-                    </button>
-                    <div className="px-4 py-1.5 bg-white border border-slate-200 rounded-md text-[10px] font-black text-slate-900">
-                      {pagination.page} / {pagination.totalPages}
-                    </div>
-                    <button
-                      onClick={() => setPage(prev => prev + 1)}
-                      disabled={pagination.page === pagination.totalPages}
-                      className="p-2 bg-white border border-slate-200 rounded-md text-slate-600 hover:bg-slate-50 disabled:opacity-30 transition-all shadow-sm"
-                    >
-                      <ChevronRight size={16} />
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <Pagination
+                page={pagination.page}
+                pageSize={pagination.limit}
+                total={pagination.total}
+                onPageChange={setPage}
+              />
             )}
           </div>
         )}

@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Plus, Zap, Trash2, ArrowRight, Mail, Bell, History, X } from 'lucide-react';
+import { Plus, Zap, Trash2, ArrowRight, Mail, Bell, History } from 'lucide-react';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { Dialog } from '@/components/ui/Dialog';
 import ProjectAutomationRuleModal from '@/components/projects/ProjectAutomationRuleModal';
 import { useProjectPermissions } from '@/hooks/useProjectPermissions';
 import AccessDenied from '@/components/AccessDenied';
@@ -256,58 +257,50 @@ export default function ProjectAutomationPage({ params }: { params: { id: string
 
             {/* Execution logs popup */}
             {selectedRuleForLogs && (
-                <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[100] flex justify-center items-center p-4 animate-fade-in">
-                    <div className="bg-white rounded-md shadow-2xl w-full max-w-lg overflow-hidden animate-zoom-in border border-slate-100 ring-1 ring-slate-900/5">
-                        <div className="px-6 py-5 border-b border-slate-100 flex justify-between items-start">
-                            <div>
-                                <h3 className="text-sm font-black uppercase text-slate-900 leading-none">Execution History</h3>
-                                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mt-1.5">Rule: {selectedRuleForLogs.name}</p>
-                            </div>
-                            <button
-                                onClick={() => setSelectedRuleForLogs(null)}
-                                className="text-slate-400 hover:text-slate-600 p-1 hover:bg-slate-50 rounded-full"
-                            >
-                                <X size={20} />
-                            </button>
-                        </div>
-                        <div className="p-6 max-h-[50vh] overflow-y-auto custom-scrollbar space-y-3 bg-slate-50/50">
-                            {loadingLogs ? (
-                                <div className="py-8 text-center"><LoadingSpinner /></div>
-                            ) : logs.length === 0 ? (
-                                <div className="text-center py-8 text-slate-400 uppercase text-[10px] font-black tracking-widest">No executions recorded yet</div>
-                            ) : (
-                                <div className="space-y-2.5">
-                                    {logs.map((log) => (
-                                        <div key={log.id} className="bg-white p-4 rounded-lg border border-slate-200/80 shadow-sm">
-                                            <div className="flex justify-between items-center mb-2">
-                                                <span className={`text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded ${log.status === 'success' ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' : 'bg-rose-50 text-rose-700 border border-rose-100'}`}>
-                                                    {log.status}
-                                                </span>
-                                                <span className="text-[10px] text-slate-400 font-bold">
-                                                    {formatDateTime(log.executedAt)}
-                                                </span>
-                                            </div>
-                                            <p className="text-xs text-slate-700 font-semibold mb-1">{log.message}</p>
-                                            {log.details && (
-                                                <pre className="text-[9px] bg-slate-50 p-2.5 rounded border border-slate-150 overflow-x-auto text-slate-500 font-mono mt-2 select-all max-h-32">
-                                                    {JSON.stringify(log.details, null, 2)}
-                                                </pre>
-                                            )}
+                <Dialog
+                    isOpen={true}
+                    onClose={() => setSelectedRuleForLogs(null)}
+                    title="Execution History"
+                    maxWidth="lg"
+                >
+                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider -mt-3 mb-4">Rule: {selectedRuleForLogs.name}</p>
+                    <div className="max-h-[50vh] overflow-y-auto custom-scrollbar space-y-3">
+                        {loadingLogs ? (
+                            <div className="py-8 text-center"><LoadingSpinner /></div>
+                        ) : logs.length === 0 ? (
+                            <div className="text-center py-8 text-slate-400 uppercase text-[10px] font-black tracking-widest">No executions recorded yet</div>
+                        ) : (
+                            <div className="space-y-2.5">
+                                {logs.map((log) => (
+                                    <div key={log.id} className="bg-white p-4 rounded-lg border border-slate-200/80 shadow-sm">
+                                        <div className="flex justify-between items-center mb-2">
+                                            <span className={`text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded ${log.status === 'success' ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' : 'bg-rose-50 text-rose-700 border border-rose-100'}`}>
+                                                {log.status}
+                                            </span>
+                                            <span className="text-[10px] text-slate-400 font-bold">
+                                                {formatDateTime(log.executedAt)}
+                                            </span>
                                         </div>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-                        <div className="p-4 border-t border-slate-100 flex justify-end bg-white">
-                            <button
-                                onClick={() => setSelectedRuleForLogs(null)}
-                                className="btn-secondary text-[10px]"
-                            >
-                                Close
-                            </button>
-                        </div>
+                                        <p className="text-xs text-slate-700 font-semibold mb-1">{log.message}</p>
+                                        {log.details && (
+                                            <pre className="text-[9px] bg-slate-50 p-2.5 rounded border border-slate-150 overflow-x-auto text-slate-500 font-mono mt-2 select-all max-h-32">
+                                                {JSON.stringify(log.details, null, 2)}
+                                            </pre>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
                     </div>
-                </div>
+                    <div className="pt-4 mt-4 border-t border-slate-100 flex justify-end">
+                        <button
+                            onClick={() => setSelectedRuleForLogs(null)}
+                            className="btn-secondary text-[10px]"
+                        >
+                            Close
+                        </button>
+                    </div>
+                </Dialog>
             )}
         </div>
     );

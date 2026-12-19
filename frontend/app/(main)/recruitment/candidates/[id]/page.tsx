@@ -3,6 +3,7 @@
 import { useToast } from '@/hooks/useToast';
 import { useConfirm } from '@/context/ConfirmationContext';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { Dialog } from '@/components/ui/Dialog';
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -509,10 +510,12 @@ export default function CandidateDetailsPage({ params }: { params: { id: string 
             />
 
             {/* Feedback Modal */}
-            {feedbackModal.isOpen && (
-                <div className="fixed inset-0 bg-gray-600 bg-opacity-50 flex items-center justify-center p-4 z-50">
-                    <div className="bg-white rounded-lg shadow-xl max-w-md w-full p-6">
-                        <h3 className="text-lg font-bold mb-4">Record Interview Feedback</h3>
+            <Dialog
+                isOpen={feedbackModal.isOpen}
+                onClose={() => setFeedbackModal({ ...feedbackModal, isOpen: false })}
+                title="Record Interview Feedback"
+                maxWidth="md"
+            >
                         <div className="space-y-4">
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-1">Rating (1-5)</label>
@@ -550,9 +553,7 @@ export default function CandidateDetailsPage({ params }: { params: { id: string 
                                 </button>
                             </div>
                         </div>
-                    </div>
-                </div>
-            )}
+            </Dialog>
 
         </div>
     );

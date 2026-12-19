@@ -6,7 +6,7 @@ import { isPlatformRole, isReservedPlatformRoleName, userIsPlatformAdmin } from 
 
 export const SYSTEM_MODULES = [
     'Dashboard', 'Company', 'User', 'Role',
-    'Client', 'Lead', 'LeadActivity', 'Quotation', 'QuotationTemplate', 'Invoice', 'Payment', 'Subscription', 'Service',
+    'Client', 'Lead', 'LeadActivity', 'Deal', 'DealActivity', 'Quotation', 'QuotationTemplate', 'Invoice', 'Payment', 'Subscription', 'Service',
     'Department', 'Position', 'Employee', 'EmployeeTeam', 'Attendance', 'Leave', 'LeaveType', 'LeaveBalance', 'Shift', 'ShiftRoster', 'Payroll', 'Asset',
     'SalaryComponent', 'SalaryStructure', // New Payroll Modules
     'Recruitment', 'RecruitmentBoard',
@@ -17,6 +17,7 @@ export const SYSTEM_MODULES = [
     'Holiday', 'Contract', 'Accounting', 'NewsCMS', 'Policy',
     'Certificate', 'CertificateTemplate', // Certificate System
     'Student', 'Course', 'CourseEnrollment', 'OnlineClass', 'Lecture', 'Exam', // LMS Modules
+    'Ticket', 'KnowledgeBase', // Helpdesk & Knowledge Base (D6)
 ];
 
 const ACCESS_LEVELS = ['none', 'all', 'added', 'owned', 'added_owned']; // "added_owned" matches "Added & Owned"

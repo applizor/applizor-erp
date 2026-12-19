@@ -6,15 +6,20 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useEffect, useState } from 'react';
 import { attendanceApi, Attendance } from '@/lib/api/attendance';
 import { auth } from '@/lib/auth';
+import { usePermission } from '@/hooks/usePermission';
+import { ImportDialog } from '@/components/import-export/ImportDialog';
+import api from '@/lib/api';
 
-import { MapPin, Search, Calendar, Clock, User, Filter, Activity, LogOut, ChevronRight, LayoutGrid } from 'lucide-react';
+import { MapPin, Search, Calendar, Clock, User, Filter, Activity, LogOut, ChevronRight, LayoutGrid, Upload } from 'lucide-react';
 import { formatDate, formatTime } from '@/lib/format';
 
 export default function AttendancePage() {
     const toast = useToast();
+    const { can } = usePermission();
     const user = auth.getUser() as any;
     const isAdmin = user?.role === 'admin' || user?.role === 'hr_manager';
     const [activeTab, setActiveTab] = useState('my-attendance');
+    const [showImport, setShowImport] = useState(false);
 
     const [todayStatus, setTodayStatus] = useState<any>(null);
     const [myHistory, setMyHistory] = useState<Attendance[]>([]);
@@ -59,6 +64,15 @@ export default function AttendancePage() {
             toast.error('Audit sync failed');
         } finally {
             setLoading(false);
+        }
+    };
+
+    // Bulk import refreshes whichever ledger is on screen.
+    const refreshActiveList = () => {
+        if (activeTab === 'admin-logs') {
+            loadAdminData();
+        } else {
+            loadMyData();
         }
     };
 
@@ -375,31 +389,42 @@ export default function AttendancePage() {
                     </div>
                 </div>
 
-                <div className="flex bg-gray-100 p-1 rounded-md border border-gray-200">
-                    <button
-                        onClick={() => setActiveTab('my-attendance')}
-                        className={`flex items-center gap-2 py-2 px-4 rounded-md font-black text-[10px] uppercase tracking-widest transition-all ${activeTab === 'my-attendance' ? 'bg-white text-primary-900 shadow-md ring-1 ring-black/5' : 'text-gray-500 hover:text-gray-900'
-                            }`}
-                    >
-                        <User size={14} /> Registry Status
-                    </button>
-                    {isAdmin && (
+                <div className="flex flex-wrap items-center gap-2">
+                    {can('Attendance', 'create') && (
                         <button
-                            onClick={() => setActiveTab('admin-logs')}
-                            className={`flex items-center gap-2 py-2 px-4 rounded-md font-black text-[10px] uppercase tracking-widest transition-all ${activeTab === 'admin-logs' ? 'bg-white text-primary-900 shadow-md ring-1 ring-black/5' : 'text-gray-500 hover:text-gray-900'
+                            type="button"
+                            onClick={() => setShowImport(true)}
+                            className="flex items-center gap-2 py-2 px-4 rounded-md font-black text-[10px] uppercase tracking-widest bg-white border border-gray-200 text-gray-600 hover:text-gray-900 hover:border-gray-300 shadow-sm transition-all"
+                        >
+                            <Upload size={14} aria-hidden="true" /> Import
+                        </button>
+                    )}
+                    <div className="flex bg-gray-100 p-1 rounded-md border border-gray-200">
+                        <button
+                            onClick={() => setActiveTab('my-attendance')}
+                            className={`flex items-center gap-2 py-2 px-4 rounded-md font-black text-[10px] uppercase tracking-widest transition-all ${activeTab === 'my-attendance' ? 'bg-white text-primary-900 shadow-md ring-1 ring-black/5' : 'text-gray-500 hover:text-gray-900'
                                 }`}
                         >
-                            <LayoutGrid size={14} /> System Audit
+                            <User size={14} /> Registry Status
                         </button>
-                    )}
-                    {isAdmin && (
-                        <button
-                            onClick={() => window.location.href = '/hrms/attendance/register'}
-                            className="flex items-center gap-2 py-2 px-4 rounded-md font-black text-[10px] uppercase tracking-widest text-gray-500 hover:text-gray-900"
-                        >
-                            <Calendar size={14} /> Muster Roll
-                        </button>
-                    )}
+                        {isAdmin && (
+                            <button
+                                onClick={() => setActiveTab('admin-logs')}
+                                className={`flex items-center gap-2 py-2 px-4 rounded-md font-black text-[10px] uppercase tracking-widest transition-all ${activeTab === 'admin-logs' ? 'bg-white text-primary-900 shadow-md ring-1 ring-black/5' : 'text-gray-500 hover:text-gray-900'
+                                    }`}
+                            >
+                                <LayoutGrid size={14} /> System Audit
+                            </button>
+                        )}
+                        {isAdmin && (
+                            <button
+                                onClick={() => window.location.href = '/hrms/attendance/register'}
+                                className="flex items-center gap-2 py-2 px-4 rounded-md font-black text-[10px] uppercase tracking-widest text-gray-500 hover:text-gray-900"
+                            >
+                                <Calendar size={14} /> Muster Roll
+                            </button>
+                        )}
+                    </div>
                 </div>
             </div>
 
@@ -415,6 +440,26 @@ export default function AttendancePage() {
                     {activeTab === 'my-attendance' ? renderMyAttendance() : renderAdminLogs()}
                 </div>
             )}
+
+            <ImportDialog
+                isOpen={showImport}
+                onClose={() => setShowImport(false)}
+                title="Import Attendance"
+                description="Upload a CSV of attendance entries. Rows that fail validation are listed; successfully imported rows are kept."
+                template={{
+                    label: 'Template',
+                    filename: 'attendance_import_template.csv',
+                    request: () => api.get('/bulk-import/templates/attendance', { responseType: 'blob' }),
+                }}
+                upload={(file) => {
+                    const formData = new FormData();
+                    formData.append('file', file);
+                    return api.post('/bulk-import/attendance', formData);
+                }}
+                onSuccess={(outcome) => {
+                    if (outcome.successCount > 0) refreshActiveList();
+                }}
+            />
         </div>
     );
 }

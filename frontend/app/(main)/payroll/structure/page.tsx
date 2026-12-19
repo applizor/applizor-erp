@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { employeesApi } from '@/lib/api/hrms';
 import { payrollApi } from '@/lib/api/payroll';
 import { Users, Search, ChevronRight, Edit, Calculator, ShieldCheck, User } from 'lucide-react';
@@ -12,11 +12,11 @@ import { useCurrency } from '@/context/CurrencyContext';
 import { useTheme } from '@/context/ThemeContext';
 
 export default function SalaryStructureListPage() {
-    const toast = useToast();
     const { formatCurrency } = useCurrency();
     const { theme } = useTheme();
     const isGlass = theme !== 'default';
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState('');
     const [employees, setEmployees] = useState<any[]>([]);
     const [structures, setStructures] = useState<any[]>([]);
 
@@ -32,15 +32,16 @@ export default function SalaryStructureListPage() {
     const loadData = async (query?: string) => {
         try {
             setLoading(true);
+            setLoadError('');
             const [emps, structs] = await Promise.all([
                 employeesApi.getAll(query ? { search: query } : undefined),
                 api.get('/payroll/structures').then(res => res.data).catch(() => [])
             ]);
             setEmployees(emps);
             setStructures(structs);
-        } catch (error) {
+        } catch (error: any) {
             console.error('Failed to load data:', error);
-            toast.error('Sync failed');
+            setLoadError(error?.response?.data?.error || 'Failed to load salary structures');
         } finally {
             setLoading(false);
         }
@@ -111,6 +112,16 @@ export default function SalaryStructureListPage() {
                     <tbody>
                         {loading ? (
                             <TableRowSkeleton columns={5} rows={5} />
+                        ) : loadError ? (
+                            <tr>
+                                <td colSpan={5} className="p-6">
+                                    <ErrorState
+                                        title="Couldn't load salary structures"
+                                        message={loadError}
+                                        onRetry={() => loadData(searchQuery)}
+                                    />
+                                </td>
+                            </tr>
                         ) : employees.length === 0 ? (
                             <tr>
                                 <td colSpan={5} className="text-center py-8 text-xs font-bold text-slate-400 uppercase">

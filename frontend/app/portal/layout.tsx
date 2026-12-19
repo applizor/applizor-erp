@@ -13,6 +13,8 @@ import {
     User,
     Building2,
     FileSignature,
+    BookOpen,
+    LifeBuoy,
     Users
 } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
@@ -77,6 +79,8 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
         { name: 'My Contracts', href: '/portal/contracts', icon: FileSignature },
         { name: 'My Projects', href: '/portal/projects', icon: Briefcase },
         { name: 'Documents', href: '/portal/documents', icon: FileText },
+        { name: 'Support Tickets', href: '/portal/tickets', icon: LifeBuoy },
+        { name: 'Help Center', href: '/portal/help', icon: BookOpen },
         // Profile dono actors ke liye (main client + member) — apna password yahan badalta hai.
         { name: 'Profile', href: '/portal/profile', icon: User },
         // Team management sirf main client (client admin) ke liye — members ko nahi.

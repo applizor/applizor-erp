@@ -8,6 +8,7 @@ import { generatePublicLink } from '../controllers/quotation-public.controller';
 import { CronLockService, CronLockOptions } from './cron-lock.service';
 import { NotificationService } from './notification.service';
 import { nextReminderDate } from '../utils/reminder-frequency';
+import { checkTicketSlaBreaches } from '../controllers/ticket.controller';
 
 export class SchedulerService {
     static init() {
@@ -69,6 +70,11 @@ export class SchedulerService {
             const { trials, actives } = await this.expireSubscriptions();
             return trials + actives;
         });
+
+        // Helpdesk SLA breach check: har 10 minute (D6-B6, §6.3)
+        this.scheduleJob('*/10 * * * *', 'ticket_sla_breach_check', 'helpdesk SLA breach check', () =>
+            checkTicketSlaBreaches()
+        );
     }
 
     /**

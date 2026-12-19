@@ -9,6 +9,7 @@ import {
 } from '@/services/email.service';
 import {
     DEFAULT_NOTIFICATION_PREFERENCES,
+    NOTIFICATION_EVENT_KEYS,
     getNotificationPreferences,
     updateNotificationPreferences,
     shouldNotify,
@@ -50,6 +51,7 @@ jest.mock('@/prisma/client', () => ({
     journalEntry: { findFirst: jest.fn() },
     ticket: { create: jest.fn(), findFirst: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
     ticketMessage: { create: jest.fn() },
+    helpdeskSlaPolicy: { findUnique: jest.fn() },
 }));
 
 jest.mock('@/services/notification.service', () => ({
@@ -68,7 +70,7 @@ jest.mock('@/services/email.service', () => ({
 jest.mock('@/services/audit.service', () => ({ logAction: jest.fn() }));
 jest.mock('@/services/storage.service', () => ({ StorageService: {} }));
 jest.mock('@/services/permission.service', () => ({
-    PermissionService: { hasBasicPermission: jest.fn(), getPermissionScope: jest.fn() },
+    PermissionService: { hasBasicPermission: jest.fn(), getPermissionScope: jest.fn(), getScopedWhereClause: jest.fn() },
 }));
 jest.mock('@/services/leave-balance.service', () => ({
     seedLeaveBalance: jest.fn(),
@@ -168,6 +170,7 @@ beforeEach(() => {
     users = [];
     (PermissionService.hasBasicPermission as jest.Mock).mockReturnValue(true);
     (PermissionService.getPermissionScope as jest.Mock).mockReturnValue({ all: true });
+    (PermissionService.getScopedWhereClause as jest.Mock).mockResolvedValue({ companyId: 'comp-1' });
     (NotificationService.createNotification as jest.Mock).mockResolvedValue({ id: 'notif-1' });
     (sendEmail as jest.Mock).mockResolvedValue({ messageId: 'mail-1', status: 'queued' });
 });
@@ -177,6 +180,12 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 
 describe('notification preferences', () => {
+    it('helpdesk SLA/assignment event keys defaults me present hain', () => {
+        expect(NOTIFICATION_EVENT_KEYS).toEqual(expect.arrayContaining(['ticket_assigned', 'ticket_sla_breach']));
+        expect(DEFAULT_NOTIFICATION_PREFERENCES.email.ticket_sla_breach).toBe(true);
+        expect(DEFAULT_NOTIFICATION_PREFERENCES.inApp.ticket_assigned).toBe(true);
+    });
+
     it('stored preferences null → documented defaults', async () => {
         setupUsers([{ id: 'u1', email: 'u1@x.com', companyId: 'comp-1', notificationPreferences: null }]);
 
@@ -630,6 +639,7 @@ describe('ticket notifications', () => {
         (prisma.ticketMessage.create as jest.Mock).mockResolvedValue({ id: 'msg1', content: 'Fixed it' });
         (prisma.ticket.update as jest.Mock).mockResolvedValue(ticket);
         (prisma.ticket.findUnique as jest.Mock).mockResolvedValue(ticket);
+        (prisma.$transaction as jest.Mock).mockImplementation(async (cb: any) => cb(prisma));
         const res = mockRes();
 
         await addReply({

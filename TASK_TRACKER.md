@@ -57,20 +57,45 @@ Ye code issues hain jo is documentation setup me mile — docs inhe chhupate nah
 10. ~~TC-PAY (extra): Tax declaration `approved` status~~ — resolved: last pending investment par declaration approved hoti hai (payroll.md Gotchas).
 11. TC-HRMS (extra): Do exit flows `ExitDetail` unique par takrate hain.
 12. ~~Frontend ESLint config missing~~ — resolved: config present, lint exit 0. 2026-12-17: 0 errors, 151 warnings (sab `exhaustive-deps`; `rules-of-hooks` ab 0).
+13. TC-HRMS (extra): Employee create par leave balances 0 seed hue (3 employees, 2026-12-18 smoke) jabki same data par seed function dobara chalane se 4/2.5/1 aate hain — investigate.
 
 ## Deploy Summary
 
 - **Deploy Ready: NO** — jab tak (a) preflight full run PASS na ho, (b) smoke tier server chala kar PASS na ho, (c) manual TCs execute karke is tracker me Pass na likhe jayen. Known issues (upar) apne modules ko clean PASS nahi banne dete — user decide karega pehle fix ya risk accept karke deploy.
+
 - Preflight command: `bash scripts/preflight.sh` (exit 0 = gate green; SKIP steps pending maane jayenge, PASS nahi).
 - Auto tests ki freshest evidence neeche Deploy Summary table me hai; preflight ka full-run result yahan update hoga har run ke baad (date + counts ke saath).
 
 | Gate step | Status |
 |-----------|--------|
-| Backend Jest | **179 suites / 1285 tests Pass** (2026-12-17) — 1 suite load-fail: `password-policy.test.ts` missing `@/utils/password-policy` → preflight abhi BLOCKED |
-| Backend build | **Pass** (type-check) — 2026-12-17: `npx tsc --noEmit` exit 0 (swagger.js step 30s timeout deta hai) |
-| Frontend lint | **Pass** — `.eslintrc.json` present; 2026-12-17: exit 0, 0 errors, 151 warnings (sab exhaustive-deps) |
-| Frontend build | **Pass** (last recorded 2026-12-16, CHANGELOG) — is docs-sync pass me re-run nahi hua |
-| Docs links | **Pass** — 2026-12-17: 66 relative links resolve |
-| Live smoke | **SKIP/Pending** — server chalu karke verify-features.sh manual chalana baaki |
+| Backend Jest | **251 suites / 2180 tests Pass** (2026-12-19 preflight) |
+| Backend build | **Pass** — 2026-12-19 preflight |
+| Frontend lint | **Pass** — `.eslintrc.json` (repo root); 2026-12-18: exit 0, 0 errors, 144 warnings (sab exhaustive-deps) |
+| Frontend build | **Pass** — 2026-12-19 preflight (dev container restart ke baad) |
+| Docs links | **Pass** — 2026-12-19: sab relative links resolve |
+| Live smoke | **Partial** (2026-12-18) — 11 PASS, 1 PARTIAL, 3 SKIP, 1 Pending; details "Smoke Run" section |
 
 Phase A summary (2026-12-12): T1-T12 complete with QA PASS (details `PROGRESS.md`), T13 git-cleanup user decision par gated. Deploy Ready still **NO** until smoke/manual TCs pass.
+
+## Smoke Run (2026-12-18, live stack :5000/:3000)
+
+Server up tha; smoke TCs API/browser se chalaye gaye. Sirf `SMOKE TEST CO` (smoke-test@applizor.local, companyId 1285f613-…) me test data bana; restored real data ko haath nahi lagaya.
+
+| TC | Result | Evidence |
+|----|--------|----------|
+| TC-AUTH-01 | **PASS** | Login 200, token, `/dashboard` browser me render (sidebar + KPIs) |
+| TC-AUTH-02 | **PASS** | Galat password → 401, token nahi |
+| TC-AUTH-04 | **PASS** | Register se company + trial subscription + Admin role + defaults bane (SMOKE TEST CO) |
+| TC-SAAS-03 | **SKIP** | Restored DB me admin/superadmin password known nahi (test-login.sh ke admin123/password123 dono 401) |
+| TC-SET-03 | **SKIP** | S3 credentials dev me configured nahi |
+| TC-HRMS-05 | **PASS** | Apply 201 pending → approve 200 used 0→1 → revert used 1→0 exact restore; leave requests cleanup ke baad deleted. Obs: employee creation par balances 0 seed hue (seed function dobara chalane par 4/2.5/1 aate hain); `/my-balances` remaining carriedOver ignore karta hai (documented gotcha) |
+| TC-HRMS-07 | **PASS** | Batch publish: 1 valid row saved, 4 skipped with warnings (double-booking + rest &lt;11h dono detect), DB me sirf valid roster row |
+| TC-PAY-09 | **PASS** | 2 employees process→approve: dono `paid`; journals posted balanced (Dr=Cr 11586.59 each), PF/ESI/PT/Net Salary payables credits, trial balance Dr 25603.68 = Cr 25603.68. Note: 0.01 rounding plug salary expense par |
+| TC-ACC-03 | **PASS** | Invoice INV-2026-00022 send → JournalEntry ref same: Dr Debtors 1180 = Cr Sales 1000 + CGST 90 + SGST 90 (balanced, no duplicate). Defect mila: global `Invoice_invoiceNumber_key` vs per-company sequence → migration `20261218203000_invoice_number_per_company` se fix |
+| TC-ACC-07 | **PASS** (sequence) | 2-level expense: L1→L2 approve = approved; reject L2 = rejected (reason stored); out-of-order dono directions 403. Observed: final approval par journal post hota hai (ref EXP-&lt;id&gt;, Dr expense / Cr creditors) — purana TC expectation galat tha, `okf/modules/accounting.md` correct kiya |
+| TC-PRJ-01 | **SKIP** | Smoke company ke Starter trial plan me `projects` module nahi (403); module enable karke dobara chalayein |
+| TC-DOC-01 | **PASS** | Template → PDF 200, 16415 bytes, `%PDF-1.4`, 1 page |
+| TC-DOC-02 | **PASS** | DOCX upload → PDF 200, 13635 bytes, `%PDF-1.7`, 1 page |
+| TC-HLP-01 | **PARTIAL** | Ticket create 201, status open, thread empty → PASS; support email SKIP (koi email provider/support inbox configured nahi, smoke company me 1 hi user) |
+| TC-SVC-01 | Pending | Abhi nahi chalaya |
+| TC-SVC-03 | **PASS** | Template plural URL 200 (`/bulk-import/templates/employees`; singular 404 = known FE modal bug), import 3 rows → success 2 / failure 1 (invalid email), dono employees sirf smoke company me |

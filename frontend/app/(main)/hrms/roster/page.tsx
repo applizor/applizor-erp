@@ -4,7 +4,7 @@ import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useEffect, useState } from 'react';
 import api from '@/lib/api';
-import { holidaysApi, Holiday } from '@/lib/api/attendance';
+import { holidaysApi, rostersApi, Holiday } from '@/lib/api/attendance';
 import {
     ChevronLeft,
     ChevronRight,
@@ -19,6 +19,7 @@ import {
     Info,
     CalendarDays,
     RefreshCw,
+    Upload,
     X
 } from 'lucide-react';
 import { CustomSelect } from '@/components/ui/CustomSelect';
@@ -26,6 +27,7 @@ import { usePermission } from '@/hooks/usePermission';
 // import { RosterGrid } from './components/RosterGrid';
 import { useConfirm } from '@/context/ConfirmationContext';
 import { PermissionGuard } from '@/components/PermissionGuard';
+import { ImportDialog } from '@/components/import-export/ImportDialog';
 import AccessDenied from '@/components/AccessDenied';
 import { formatDate } from '@/lib/format';
 
@@ -73,6 +75,7 @@ export default function RosterPage() {
     const [currentWeek, setCurrentWeek] = useState(new Date());
     const [searchTerm, setSearchTerm] = useState('');
     const [offDays, setOffDays] = useState<string[]>([]);
+    const [importOpen, setImportOpen] = useState(false);
     const defaultShift = shifts.find(s => s.isDefault);
 
     useEffect(() => {
@@ -345,6 +348,17 @@ export default function RosterPage() {
                         </>
                     )}
 
+                    {can('ShiftRoster', 'update') && (
+                        <button
+                            onClick={() => setImportOpen(true)}
+                            className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-gray-300 text-gray-700 rounded text-[11px] font-bold hover:bg-gray-50 shadow-sm transition-all active:scale-95"
+                            title="Upload a roster CSV (employeeId,date,shiftName)"
+                        >
+                            <Upload size={13} />
+                            <span>IMPORT CSV</span>
+                        </button>
+                    )}
+
                     <PermissionGuard module="ShiftRoster" action="update">
                         <button
                             onClick={handleSave}
@@ -507,6 +521,37 @@ export default function RosterPage() {
                     </div>
                 </div>
             </div>
+
+            <ImportDialog
+                isOpen={importOpen}
+                onClose={() => setImportOpen(false)}
+                title="Import Roster CSV"
+                description={
+                    <>
+                        Columns: <code className="font-mono">employeeId,date,shiftName</code>. Employee matches by code or email,
+                        shift by id, name or code; use <code className="font-mono">off</code> or <code className="font-mono">-</code> as
+                        shiftName to clear an assignment. Existing rows for the same employee and date are overwritten.
+                    </>
+                }
+                template={{
+                    label: 'Download template',
+                    filename: 'shift_roster_import_template.csv',
+                    request: () => api.get('/bulk-import/templates/shift-roster', { responseType: 'blob' }),
+                }}
+                maxSizeMb={5}
+                upload={(file) => rostersApi.uploadCsv(file)}
+                normalize={(raw) => ({
+                    totalRows: typeof raw?.totalRows === 'number' ? raw.totalRows : undefined,
+                    successCount: Number(raw?.imported) || 0,
+                    failureCount: Number(raw?.skipped) || 0,
+                    failures: (Array.isArray(raw?.warnings) ? raw.warnings : []).map((w: any) => ({
+                        row: w?.row ?? w?.employeeId ?? '-',
+                        error: w?.error || 'Unknown error',
+                    })),
+                })}
+                onSuccess={() => { loadRoster(); }}
+                resultNote="Imported rows are saved immediately; there is no automatic rollback or retry. Fix the skipped rows above and upload again."
+            />
         </div>
     );
 }

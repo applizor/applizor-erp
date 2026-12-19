@@ -7,6 +7,7 @@ import { Flag, Calendar, CheckCircle, Plus, ArrowRight, LayoutList, Kanban } fro
 import { CurrencySelect } from '@/components/ui/CurrencySelect';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { Dialog } from '@/components/ui/Dialog';
 import { useProjectPermissions } from '@/hooks/useProjectPermissions';
 import { formatDate, formatDateTime } from '@/lib/format';
 import { useCurrency } from '@/context/CurrencyContext';
@@ -306,55 +307,53 @@ export default function ProjectMilestones({ params }: { params: { id: string } }
             }
 
             {/* Create Modal */}
-            {
-                showModal && (
-                    <div className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                        <div className="bg-white rounded-lg shadow-2xl p-6 w-full max-w-md animate-in fade-in zoom-in-95">
-                            <h3 className="text-lg font-black text-gray-900 uppercase mb-4">New Milestone</h3>
-                            <div className="space-y-4">
-                                <div className="ent-form-group">
-                                    <label className="ent-label">Title</label>
-                                    <input
-                                        type="text"
-                                        className="ent-input"
-                                        value={newMilestone.title}
-                                        onChange={e => setNewMilestone({ ...newMilestone, title: e.target.value })}
-                                    />
-                                </div>
-                                <div className="ent-form-group">
-                                    <label className="ent-label">Due Date</label>
-                                    <input
-                                        type="date"
-                                        className="ent-input"
-                                        value={newMilestone.dueDate}
-                                        onChange={e => setNewMilestone({ ...newMilestone, dueDate: e.target.value })}
-                                    />
-                                </div>
-                                <div className="ent-form-group">
-                                    <label className="ent-label">Billable Amount (Optional)</label>
-                                    <div className="flex gap-2">
-                                        <CurrencySelect
-                                            value={newMilestone.currency}
-                                            onChange={(val) => setNewMilestone({ ...newMilestone, currency: val })}
-                                            className="w-24"
-                                        />
-                                        <input
-                                            type="number"
-                                            className="ent-input flex-1"
-                                            value={newMilestone.amount}
-                                            onChange={e => setNewMilestone({ ...newMilestone, amount: e.target.value })}
-                                        />
-                                    </div>
-                                </div>
-                            </div>
-                            <div className="flex justify-end gap-2 mt-6">
-                                <button onClick={() => setShowModal(false)} className="btn-secondary">Cancel</button>
-                                <button onClick={handleCreate} className="btn-primary">Create Milestone</button>
-                            </div>
+            <Dialog
+                isOpen={showModal}
+                onClose={() => setShowModal(false)}
+                title="New Milestone"
+                maxWidth="md"
+            >
+                <div className="space-y-4">
+                    <div className="ent-form-group">
+                        <label className="ent-label">Title</label>
+                        <input
+                            type="text"
+                            className="ent-input"
+                            value={newMilestone.title}
+                            onChange={e => setNewMilestone({ ...newMilestone, title: e.target.value })}
+                        />
+                    </div>
+                    <div className="ent-form-group">
+                        <label className="ent-label">Due Date</label>
+                        <input
+                            type="date"
+                            className="ent-input"
+                            value={newMilestone.dueDate}
+                            onChange={e => setNewMilestone({ ...newMilestone, dueDate: e.target.value })}
+                        />
+                    </div>
+                    <div className="ent-form-group">
+                        <label className="ent-label">Billable Amount (Optional)</label>
+                        <div className="flex gap-2">
+                            <CurrencySelect
+                                value={newMilestone.currency}
+                                onChange={(val) => setNewMilestone({ ...newMilestone, currency: val })}
+                                className="w-24"
+                            />
+                            <input
+                                type="number"
+                                className="ent-input flex-1"
+                                value={newMilestone.amount}
+                                onChange={e => setNewMilestone({ ...newMilestone, amount: e.target.value })}
+                            />
                         </div>
                     </div>
-                )
-            }
+                </div>
+                <div className="flex justify-end gap-2 mt-6">
+                    <button onClick={() => setShowModal(false)} className="btn-secondary">Cancel</button>
+                    <button onClick={handleCreate} className="btn-primary">Create Milestone</button>
+                </div>
+            </Dialog>
         </div >
     );
 }

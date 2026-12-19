@@ -1,7 +1,7 @@
 ---
 type: Routing
 title: Routing Map — Frontend Pages + Backend API Mounts
-description: Har URL ka sahi thikana. Backend 74 route files ke mounts (server.ts order), public/unauthenticated endpoints flagged, frontend 187 page routes grouped.
+description: Har URL ka sahi thikana. Backend 76 route files ke mounts (server.ts order), public/unauthenticated endpoints flagged, frontend 203 page routes grouped.
 tags: [routing, api, frontend, routes]
 timestamp: 2026-12-11T00:00:00Z
 ---
@@ -88,7 +88,7 @@ Top-level non-API: `GET /health` (hamesha 200), `GET /api` (version banner), `GE
 
 ⚠️ Dead mount: `invoice-public.routes.ts` file hai par **kabhi mount/import nahi hoti** — asal public invoice routes `invoice.routes.ts` ke andar hain.
 
-## Frontend Routes (187 pages, `page.tsx` verified 2026-12-18)
+## Frontend Routes (203 pages, `page.tsx` verified 2026-12-18)
 
 Standalone/auth/public (7): `/`, `/login`, `/register`, `/forgot-password`, `/reset-password`, `/sso-callback`, `/careers/[companyId]`
 

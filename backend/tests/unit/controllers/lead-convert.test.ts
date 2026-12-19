@@ -31,6 +31,7 @@ const mockTx = {
     lead: { findFirst: jest.fn(), updateMany: jest.fn(), update: jest.fn() },
     client: { create: jest.fn(), findUnique: jest.fn() },
     quotation: { updateMany: jest.fn() },
+    deal: { updateMany: jest.fn() },
     leadActivity: { create: jest.fn() },
 };
 
@@ -61,6 +62,7 @@ beforeEach(() => {
     mockTx.client.create.mockResolvedValue({ id: 'c1', name: LEAD.name });
     mockTx.lead.update.mockResolvedValue({ ...LEAD, convertedToClientId: 'c1' });
     mockTx.quotation.updateMany.mockResolvedValue({ count: 1 });
+    mockTx.deal.updateMany.mockResolvedValue({ count: 1 });
     mockTx.leadActivity.create.mockResolvedValue({});
 });
 

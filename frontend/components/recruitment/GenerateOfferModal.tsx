@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { X, Briefcase, Building, DollarSign, Calendar, FileText } from 'lucide-react';
+import { Briefcase, Building, DollarSign, Calendar, FileText } from 'lucide-react';
+import { Dialog } from '@/components/ui/Dialog';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 
@@ -86,24 +87,13 @@ export default function GenerateOfferModal({ isOpen, onClose, candidateId, candi
         }
     };
 
-    if (!isOpen) return null;
-
     return (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-emerald-900/40 backdrop-blur-sm">
-            <div className="w-full max-w-md bg-white rounded-lg shadow-2xl border border-emerald-100 overflow-hidden animate-in fade-in zoom-in duration-200">
-                <div className="bg-emerald-50/50 px-5 py-4 border-b border-emerald-100 flex justify-between items-center">
-                    <div>
-                        <h3 className="text-sm font-black text-emerald-900 uppercase tracking-tight">Generate Offer</h3>
-                        <p className="text-[10px] font-bold text-emerald-600/60 uppercase tracking-widest mt-0.5">
-                            Candidate: <span className="text-emerald-700">{candidateName}</span>
-                        </p>
-                    </div>
-                    <button onClick={onClose} className="p-1 hover:bg-emerald-100 rounded-md transition-colors text-emerald-400 hover:text-emerald-600">
-                        <X size={16} />
-                    </button>
-                </div>
+        <Dialog isOpen={isOpen} onClose={onClose} title="Generate Offer" maxWidth="md">
+            <p className="text-[10px] font-bold text-emerald-600/60 uppercase tracking-widest -mt-3 mb-4">
+                Candidate: <span className="text-emerald-700">{candidateName}</span>
+            </p>
 
-                <form onSubmit={handleSubmit} className="p-5 space-y-4">
+                <form onSubmit={handleSubmit} className="space-y-4">
                     <div className="space-y-1">
                         <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1">
                             <Briefcase size={10} /> Position Title
@@ -193,7 +183,6 @@ export default function GenerateOfferModal({ isOpen, onClose, candidateId, candi
                         </button>
                     </div>
                 </form>
-            </div>
-        </div>
+        </Dialog>
     );
 }

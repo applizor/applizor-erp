@@ -15,6 +15,15 @@ import { clientsApi } from '@/lib/api/clients';
 import { formatCurrency, formatDate } from '@/lib/format';
 import { CreditNoteStatusBadge } from '@/components/accounting/CreditNoteStatusBadge';
 import { CreditNoteListSkeleton } from '@/components/accounting/CreditNoteListSkeleton';
+import {
+    MobileCardList,
+    MobileCard,
+    MobileCardHeader,
+    MobileCardFields,
+    MobileCardField,
+    MobileCardActions,
+    MobileCardSkeleton,
+} from '@/components/ui/MobileCardList';
 
 const STATUS_OPTIONS = [
     { label: 'All statuses', value: '' },
@@ -178,24 +187,27 @@ export default function CreditNotesPage() {
                     <button type="button" onClick={load} className="ent-button-primary mt-2">Retry</button>
                 </div>
             ) : isLoading ? (
-                <div className="ent-card overflow-hidden">
-                    <table className="ent-table">
-                        <thead>
-                            <tr>
-                                <th>Number</th>
-                                <th>Date</th>
-                                <th>Client</th>
-                                <th>Invoice</th>
-                                <th className="text-right">Total</th>
-                                <th>Status</th>
-                                <th className="text-center">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <CreditNoteListSkeleton rows={6} />
-                        </tbody>
-                    </table>
-                </div>
+                <>
+                    <div className="ent-card hidden overflow-hidden md:block">
+                        <table className="ent-table">
+                            <thead>
+                                <tr>
+                                    <th>Number</th>
+                                    <th>Date</th>
+                                    <th>Client</th>
+                                    <th>Invoice</th>
+                                    <th className="text-right">Total</th>
+                                    <th>Status</th>
+                                    <th className="text-center">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <CreditNoteListSkeleton rows={6} />
+                            </tbody>
+                        </table>
+                    </div>
+                    <MobileCardSkeleton label="Loading credit notes" rows={4} />
+                </>
             ) : notes.length === 0 ? (
                 <EmptyState
                     icon={FileMinus}
@@ -212,7 +224,7 @@ export default function CreditNotesPage() {
                 />
             ) : (
                 <div className="ent-card overflow-hidden">
-                    <div className="ent-table-container">
+                    <div className="ent-table-container hidden md:block">
                         <table className="ent-table">
                             <caption className="sr-only">Credit notes</caption>
                             <thead>
@@ -287,6 +299,74 @@ export default function CreditNotesPage() {
                             </tbody>
                         </table>
                     </div>
+
+                    {/* Mobile card layout (< md): same data and actions as the table */}
+                    <MobileCardList label="Credit notes">
+                        {notes.map(note => (
+                            <MobileCard key={note.id}>
+                                <MobileCardHeader
+                                    primary={
+                                        <Link href={`/accounting/credit-notes/${note.id}`} className="hover:text-primary-600">
+                                            {note.creditNoteNumber}
+                                        </Link>
+                                    }
+                                    secondary={`${note.currency} · ${formatDate(note.creditNoteDate)}`}
+                                    right={
+                                        <p className="font-mono text-[11px] font-black tabular-nums text-slate-900">
+                                            {formatCurrency(note.totalAmount, note.currency)}
+                                        </p>
+                                    }
+                                />
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <CreditNoteStatusBadge status={note.status} />
+                                    <span className="text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                                        Applied {note.appliedAt ? formatDate(note.appliedAt) : '—'}
+                                    </span>
+                                </div>
+                                <MobileCardFields>
+                                    <MobileCardField label="Client" value={note.client?.name || '—'} />
+                                    <MobileCardField
+                                        label="Invoice"
+                                        value={note.invoice ? (
+                                            <Link href={`/invoices/${note.invoice.id}`} className="text-primary-600 hover:text-primary-700">
+                                                {note.invoice.invoiceNumber}
+                                            </Link>
+                                        ) : '—'}
+                                    />
+                                </MobileCardFields>
+                                <MobileCardActions>
+                                    <Link
+                                        href={`/accounting/credit-notes/${note.id}`}
+                                        className="rounded-md border border-slate-200 px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest text-slate-600"
+                                        aria-label={`View ${note.creditNoteNumber}`}
+                                    >
+                                        View
+                                    </Link>
+                                    {note.status === 'draft' && (
+                                        <>
+                                            <Link
+                                                href={`/accounting/credit-notes/${note.id}?edit=1`}
+                                                className="rounded-md border border-amber-200 px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest text-amber-700"
+                                                aria-label={`Edit ${note.creditNoteNumber}`}
+                                            >
+                                                Edit
+                                            </Link>
+                                            {canDelete && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleDelete(note)}
+                                                    className="rounded-md border border-rose-200 px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest text-rose-600"
+                                                    aria-label={`Delete ${note.creditNoteNumber}`}
+                                                >
+                                                    Delete
+                                                </button>
+                                            )}
+                                        </>
+                                    )}
+                                </MobileCardActions>
+                            </MobileCard>
+                        ))}
+                    </MobileCardList>
                 </div>
             )}
         </div>

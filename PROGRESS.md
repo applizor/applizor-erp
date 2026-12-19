@@ -237,19 +237,107 @@ Final gate (2026-12-18): backend **210 suites / 1561 tests PASS**, backend build
 | Accounting completion (contract `docs/superpowers/specs/2026-12-18-accounting-screens-contract.md`) | ✅ | CreditNote (posting + apply), BankStatement import/match/unmatch, GSTR-1 JSON/CSV, expense approval audit + 10 FE routes. accounting 5 suites / 51 tests, migrations 102 |
 | Settings reachability (D3) | ✅ | timezone/locale persist, clearable geo-fence/ledger lock, security page + change-password, seat-limit invite, plan-aware sidebar, users/attendance endpoint fixes, forgot-password links |
 | Observability (A8+A9+A10) | ✅ | request-id logger, /metrics, trust proxy, Redis limiter store fallback, prod healthchecks + log rotation. 41 tests |
-| Mobile & a11y (C2/C3) | ◐ | 8 dense pages card layouts, mobile search, Select combobox, toast live regions, 9 modals migrated (≈45 remain), contrast fixes |
+| Mobile & a11y (C2/C3) | ✅ (QA PASS) | 10 dense pages card layouts (last 2: gstr-1, credit-notes), mobile search, Select combobox, toast live regions, 48 modals migrated to Dialog (Batch 6 remainder, QA PASS ses_d765e71d2ffekk3rHsBXIOoQcc), contrast fixes |
 
 Final gate (2026-12-18): backend **225 suites / 1731 tests PASS**, backend build 0 errors, frontend lint 0 errors, frontend build PASS, docs links PASS.
 
-**Next:** Batch 6 remainder (2 dense pages, ~45 modals), E-series hygiene, T13 adoption decision (push forbidden), manual smoke testing.
+**Next:** E-series hygiene, T13 adoption decision (push forbidden), manual smoke testing.
 
 ## Code & Docs Hygiene (E2+E4+E5) (2026-12-18)
 
 | Task | Status | Evidence |
 |------|--------|----------|
-| E2 Counts single source + docs refresh | ✅ | `scripts/doc-counts.sh` = single source (models 148, migrations 102, routes 74, controllers 92, services 45, FE pages 187, FE components 128, BE test files 227, companyId 66); README/AGENTS/okf maps/docs/context refreshed; `python3 scripts/check-doc-links.py .` PASS (87 links) |
+| E2 Counts single source + docs refresh | ✅ | `scripts/doc-counts.sh` = single source (models 148, migrations 103, routes 74, controllers 92, services 45, FE pages 187, FE components 128, BE test files 227, companyId 66); README/AGENTS/okf maps/docs/context refreshed; `python3 scripts/check-doc-links.py .` PASS (87 links) |
 | E4 CONTRIBUTING/LICENSE/PR template/dependabot | ✅ | `CONTRIBUTING.md`, `LICENSE` (ISC — backend/package.json license field se), `.github/PULL_REQUEST_TEMPLATE.md`, `.github/dependabot.yml` (npm backend+frontend, github-actions weekly; YAML validated) |
 | E5 Pre-commit hooks | ✅ | Root `package.json` (husky + lint-staged), `.husky/pre-commit` (executable), `scripts/check-secrets.sh` (staged scan: fake AWS key, private key, generic secret aur .env value detect hua; clean file OK). `npm install` nahi chalaya |
 
 **Not verified:** husky install aur lint-staged run (root/`frontend` me `npm install` chahiye), backend lint (backend me koi eslint/prettier config nahi hai), LICENSE copyright holder/year confirm karna.
+
+## Issue Fixes (2026-12-18) — API share candidates, tree delete UI, invoice numbering, dashboard density
+
+| Kaam | Status | Evidence |
+|------|--------|----------|
+| API workspace share candidates | ✅ | `AccessPanel` staff adapter ab sirf project-assigned staff (project members) + project client team members list karta hai; company-wide users (inactive bhi) nahi. tsc exit 0, lint 0 errors |
+| Collection/folder delete UI | ✅ | `ApiTreePanel` me manage-level Trash2 action (read-only par nahi), staff + portal pages me danger confirm, toast, tree refresh, deleted node/descendant selection clear. Non-empty collection/folder 409 deta hai; second "Force delete" confirmation par `?force=true` se cascade delete hota hai. api-workspace tests 8 suites / 235 tests PASS. tsc exit 0, lint 0 errors |
+| Invoice per-company unique | ✅ | Legacy global `Invoice_invoiceNumber_key` hataya (field-level `@unique` removed), migration `20261218203000_invoice_number_per_company`; `isOrphanSystemEntry` ab invoice + credit note lookup `companyId` se scope karta hai (dono call sites). Backend 225 suites / 1742 tests PASS, backend tsc exit 0 |
+| Dashboard KPI density | ✅ | KPI strip `xl` par 4, `2xl` par 6 columns — 100% zoom par labels truncate nahi hote |
+
+Smoke run (same day, live stack) details `TASK_TRACKER.md` ke "Smoke Run" section me: AUTH-01/02/04, HRMS-05, ACC-03, DOC-01/02 PASS; HLP-01 partial; SAAS-03/SET-03/PRJ-01 SKIP; HRMS-07/PAY-09/ACC-07/SVC-01/SVC-03 pending.
+
+## Backlog Continuation (2026-12-18) — ops safety, tests, frontend patterns
+
+| Kaam | Status | Evidence |
+|------|--------|----------|
+| A2 Quality gates on PRs | ✅ | `ci.yml` ab `pull_request` par bhi chalta hai; deploy job `if: event_name != 'pull_request' && ref == 'refs/heads/main'` se skip hota hai; naya `docs-links` job deploy ke `needs` me; PRs par concurrency cancel-in-progress |
+| A5 Frontend rollback | ✅ | Deploy ab `applizor-frontend:previous` image retain karta hai; `scripts/rollback.sh` backend + frontend dono rollback karta hai (`ROLLBACK_BACKEND`/`ROLLBACK_FRONTEND` se single service), frontend rollback par host nginx static assets rolled-back image se sync hote hain |
+| A3 Backup automation | ✅ (server install pending) | `backup.sh` ab uploads bhi archive karta hai (volume/path auto-detect, sha256, same GFS retention, optional S3); naya `scripts/install-backup-cron.sh` daily 02:17 backup + weekly drill instal karta hai (idempotent, real crontab untouched jab tak `--install` na ho). Local run: 15M dump + 22M uploads, checksums OK |
+| A4 Restore drill record | ✅ | 2026-12-18 drill PASS: checksum OK, restored Company=6 User=31 Payroll=14 = live, scratch DB dropped. Record `okf/setup-architecture.md` (Backup & DR) me |
+| A7 Dependencies + Node LTS | ⚠️ Accepted risk (user decision) | Node **22** sab active Dockerfiles/CI me (+ dead `Dockerfile.prod` bhi 18→22). Semver-safe `npm audit fix`: sirf `glob`. Residual advisories major upgrades maangte hain (next 16 critical, zod 4, nodemailer 10, cashfree-pg 6, uuid, bullmq) — user ne 2026-12-18 ko defer karaya. Audit: backend 7 (4 high, 3 mod), frontend 3 (1 critical, 2 high) |
+| A11 Deployment docs + env example | ✅ | Root `.env.example`, `backend/.env.example`, `frontend/.env.example` (placeholders only) + `.gitignore` negation `!**/.env.example`; `okf/setup-architecture.md` me pointer. Deploy docs pehle se setup-architecture me hain |
+| A12 Load/perf measurement setup | ✅ | `scripts/load/k6-baseline.js` (/health + authenticated /dashboard/summary, env-driven VUS/DURATION, thresholds) + `okf/setup-architecture.md` "Load & Performance" section (k6 + Lighthouse). CI me nahi — pehle measure, phir budgets |
+| B3 Coverage thresholds | ✅ | `npm run test:coverage` script + jest config `collectCoverageFrom`/thresholds. Baseline 2026-12-18: statements 48.53 / branches 42.3 / functions 54.3 / lines 48.48; thresholds 47/41/53/47. Verified full coverage run exit 0 |
+| B4 forceExit cleanup | ✅ | `forceExit` hataya; full suite clean exit (225 suites / 1742 tests, EXIT=0, 2026-12-18) — koi open handle nahi |
+| B2 Frontend e2e smoke | ✅ | Playwright setup (`@playwright/test` devDep, `playwright.config.ts`, `test:e2e` script): auth (login render, wrong password 401, valid login → /dashboard) + dashboard token-injection with chunk-failure console assert. `npx playwright test` 4/4 PASS, `--repeat-each=2` 8/8. Artifacts gitignored |
+| B5 Test factories | ✅ | `tests/integration/factories.ts` (company/user/employee builders + tracked cleanup), tenant-scoping suite refactored, nayi factories suite. Integration 3 suites / 11 tests PASS (`applizor_erp_test` only, main DB untouched) |
+| C5 Error/retry pattern | ✅ | Shared `ErrorState` (role=alert, retry button focus ring) + 6 pages migrated (attendance config, payroll templates/structure/tax-review, notifications, helpdesk) from console/toast-only load errors to visible error + retry |
+| C6 Shared Pagination | ✅ | `components/ui/Pagination.tsx` (aria-current, page-size select, bounds-disabled) + 9 dense pages migrated across modules (invoices, clients, leads, timesheets, audit-logs, settings/email, emails, superadmin/tenants, portal invoices). Remaining: hrms/certificates (needs backend total), TaskBoard (different interaction). tsc 0, lint no new warnings |
+| C7 Responsive table standard | ✅ | `.agent/rules/ui-rules.md` me standard documented + `components/ui/MobileCardList.tsx` primitives (List/Card/Header/Fields/Field/Actions/Skeleton) + credit-notes page refactored to use them. tsc 0, lint clean |
+
+## Email Template Editor (D11) (2026-12-18)
+
+Spec: `docs/superpowers/specs/2026-12-18-email-template-editor.md`. B1–B6 + F1–F4 done; **QA PASS** (zero fixes).
+
+| Layer | Kya aa gaya |
+|------|-------------|
+| Backend | `email-template.registry.ts` (9 types, variables, defaults single source) · single-pass renderer (body values HTML-escaped, subject sanitized) + deterministic resolver (`isActive` + `updatedAt desc`) · `/api/settings/email-templates` 7 routes (`Company.read`/`update`) · 6 senders wired (hardcoded fallback intact) · legacy recruitment template API removed |
+| Frontend | API client · list page · editor + variable palette + sandboxed iframe preview · nav consolidation (recruitment templates page redirect) |
+
+Live verify (backend restart ke baad): `/types` 200, list 200, preview variables render, duplicate type 409, PUT 200, bina token 401.
+Gate: backend **229 suites / 1826 tests PASS**, backend build 0 errors, frontend tsc 0, lint 0 errors, frontend build PASS (144/144 pages).
+
+## Import/Export UI (D9) (2026-12-18)
+
+Spec: `docs/superpowers/specs/2026-12-18-import-export-ui.md`. D9-1…D9-9 done; **QA PASS** (zero fixes).
+
+| Layer | Kya aa gaya |
+|------|-------------|
+| Shared FE | `lib/download.ts` (blob download, Content-Disposition filename, BOM strip, UTF-8 check) · `ExportButton` · `ImportDialog` (drop zone, Bearer template download, outcome summary + row errors, never auto-closes) |
+| Wired surfaces | employees bulk import (template 404 fix) · attendance import · tasks CSV export/import · projects export · timesheets server export (client CSV removed) · roster CSV upload |
+| Backend hardening | CSV formula-injection guard (text cells only) · UTF-8 BOM exports/templates · BOM strip + NUL reject importers · bulk-import RBAC · roster 5MB limit + temp cleanup · `X-Export-Truncated` at 5000 cap (CORS-exposed) |
+
+Follow-ups orchestrator ne kiye: CORS `exposedHeaders`, shift-roster `parseCSV` BOM strip, unreferenced `TaskExportButton.tsx` delete.
+Gate: backend **233 suites / 1867 tests PASS**, backend tsc 0, frontend tsc 0, lint 0 errors.
+
+## Reports Expansion (D10) (2026-12-18/19)
+
+Spec: `docs/superpowers/specs/2026-12-18-reports-expansion.md`. T0–T12 done; QA static audit PASS (koi code defect nahi), Stage 2 orchestrator ne verify kiya.
+
+| Layer | Kya aa gaya |
+|------|-------------|
+| Backend | `JournalEntry(companyId,date)` index (migration 104) · shared `utils/report.ts` (range validation 366d, CSV, caps) + accounting CSV hardening · day book · cash flow (posting-role cash accounts, cents-exact allocation) · account statement (running balance) · GSTR-3B summary · attendance register CSV (muster extraction, golden-tested) · payroll register CSV |
+| Frontend | Day Book · Cash Flow · GSTR-3B pages · ledger server statement export · attendance register export (2 pages) · payroll register export · nav entries (Sidebar + CommandPalette) |
+
+Gate: backend **240 suites / 2018 tests PASS**, backend tsc 0, schema valid, migrations up to date, frontend tsc 0, lint 0 errors, docs links PASS.
+
+## Helpdesk Upgrade (D6) (2026-12-19)
+
+Spec: `docs/superpowers/specs/2026-12-19-helpdesk-upgrade.md`. B1–B10 + U1–U7 done, plus orchestrator fixes (portal login `companyId`, detail `sla` block, attachments include, preflight lint detection). Final gate: `scripts/preflight.sh` **GREEN** (exit 0).
+
+| Layer | Kya aa gaya |
+|------|-------------|
+| Backend | `Ticket` + `KnowledgeBase` permission modules · ticket core hardening (scope/authz/validation/`resolvedAt`/reply-email bug) · list pagination/search/CSV export · attachments (schema + endpoints + caps + authorized download) · SLA policies + computation + breach cron (`*/10`) · portal tickets (schema + endpoints) · KB categories/articles + public read (rate-limited) |
+| Frontend | Helpdesk list (C5/C7, Pagination, export) · detail thread + attachments + internal toggle + SLA card/badges + priority/assignee controls · SLA policies page · portal ticket pages · staff KB pages · portal + public help center |
+
+Gate evidence: preflight exit 0 (backend Jest **251 suites / 2180 tests PASS**, backend build, frontend build, docs links, live health) · migrations 108 · frontend tsc 0, lint 0 errors.
+
+## CRM Deals Pipeline (D8) (2026-12-19/20)
+
+Spec: `docs/superpowers/specs/2026-12-19-crm-deals-pipeline.md`. B1–B7 + F1–F6 done; **QA PASS** (zero fixes).
+
+| Layer | Kya aa gaya |
+|------|-------------|
+| Backend | `Deal` + `DealActivity` models (migration 109) · Deal CRUD + RBAC (`Deal`/`DealActivity`) · stage move (won/lost side effects + activity, reopen) · activities CRUD/complete (parent-deal scoped) · lead→deal idempotent conversion (`Deal.leadId` unique + P2002 re-read) · kanban (5 columns, 200 cap) + metrics · quotation/invoice linkage (`Quotation.dealId` SetNull, delete 409 jab linked ho) |
+| Frontend | Typed API client + stage constants · deal/lost-reason dialogs · kanban board + nav entries · list view (filters, sortable headers, metrics strip) · detail page (activities timeline, linked quotations/invoices) · lead convert button + quotation `dealId` preselect |
+
+Gate: backend **256 suites / 2252 tests PASS** (host), frontend tsc 0, lint 0 errors, CRM unit 62/62. QA PASS (ses_d70687d80ffeq5hQyKRv6ygSDt).
 

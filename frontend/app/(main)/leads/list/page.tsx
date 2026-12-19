@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Search, Plus, Eye, Edit, Trash2, LayoutGrid, ChevronRight, ArrowLeft, ArrowRight, Activity, Filter, FileText, TrendingUp } from 'lucide-react';
+import { Search, Plus, Eye, Edit, Trash2, LayoutGrid, ChevronRight, Activity, Filter, FileText, TrendingUp } from 'lucide-react';
 import api from '@/lib/api';
 import { usePermission } from '@/hooks/usePermission';
 import { PermissionGuard } from '@/components/PermissionGuard';
@@ -11,6 +11,7 @@ import { LeadListSkeleton } from '@/components/leads/LeadListSkeleton';
 import { LeadEmptyState } from '@/components/leads/LeadEmptyState';
 import { LeadFilterBar } from '@/components/leads/LeadFilterBar';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Pagination } from '@/components/ui/Pagination';
 import { useToast } from '@/hooks/useToast';
 import { useCurrency } from '@/context/CurrencyContext';
 import PageHeader from '@/components/ui/PageHeader';
@@ -340,30 +341,12 @@ export default function LeadsListPage() {
 
                         {/* Pagination Engine */}
                         {pagination.totalPages > 1 && (
-                            <div className="bg-gray-50 px-6 py-4 flex items-center justify-between border-t border-gray-100">
-                                <div className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
-                                    Displaying <span className="text-gray-900">{Math.min(pagination.page * pagination.limit, pagination.total)}</span> of <span className="text-gray-900">{pagination.total}</span> Identified Entities
-                                </div>
-                                <div className="flex items-center gap-2">
-                                    <button
-                                        onClick={() => setPagination(prev => ({ ...prev, page: prev.page - 1 }))}
-                                        disabled={pagination.page === 1}
-                                        className="p-2 bg-white border border-gray-200 rounded-md text-gray-600 hover:bg-gray-50 disabled:opacity-30 transition-all shadow-sm active:scale-95"
-                                    >
-                                        <ArrowLeft size={16} />
-                                    </button>
-                                    <div className="px-4 py-1.5 bg-white border border-gray-200 rounded-md text-[10px] font-black text-gray-900 uppercase">
-                                        Page {pagination.page} / {pagination.totalPages}
-                                    </div>
-                                    <button
-                                        onClick={() => setPagination(prev => ({ ...prev, page: prev.page + 1 }))}
-                                        disabled={pagination.page === pagination.totalPages}
-                                        className="p-2 bg-white border border-gray-200 rounded-md text-gray-600 hover:bg-gray-50 disabled:opacity-30 transition-all shadow-sm active:scale-95"
-                                    >
-                                        <ArrowRight size={16} />
-                                    </button>
-                                </div>
-                            </div>
+                            <Pagination
+                                page={pagination.page}
+                                pageSize={pagination.limit}
+                                total={pagination.total}
+                                onPageChange={(nextPage) => setPagination(prev => ({ ...prev, page: nextPage }))}
+                            />
                         )}
                     </div>
                 )}

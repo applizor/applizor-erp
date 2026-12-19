@@ -343,7 +343,7 @@ export default function AdminEnterpriseDashboard() {
       </div>
 
       {/* KPI strip — every number comes straight from GET /dashboard/summary */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6 gap-3">
         <KpiCard
           label="Outstanding AR"
           value={formatCurrency(totalDue)}

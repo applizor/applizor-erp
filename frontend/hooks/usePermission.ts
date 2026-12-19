@@ -13,6 +13,8 @@ export type PermissionModule =
     | 'Client'
     | 'Lead'
     | 'LeadActivity'
+    | 'Deal'
+    | 'DealActivity'
     | 'Quotation'
     | 'QuotationTemplate'
     | 'Invoice'
@@ -54,7 +56,9 @@ export type PermissionModule =
     | 'CourseEnrollment'
     | 'OnlineClass'
     | 'Lecture'
-    | 'Exam';
+    | 'Exam'
+    | 'Ticket'
+    | 'KnowledgeBase';
 
 export const usePermission = () => {
     const { user } = useAuth();

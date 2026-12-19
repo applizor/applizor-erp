@@ -6,7 +6,8 @@ import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { Button } from '@/components/ui/Button';
 import { CustomSelect } from '@/components/ui/CustomSelect';
-import { Plus, Edit2, Trash2, X, Globe, ShieldCheck } from 'lucide-react';
+import { Plus, Edit2, Trash2, Globe, ShieldCheck } from 'lucide-react';
+import { Dialog } from '@/components/ui/Dialog';
 import SlabBracketEditor from '@/components/ui/SlabBracketEditor';
 import AccessDenied from '@/components/AccessDenied';
 import { useSuperAdminAccess } from '@/hooks/useSuperAdminAccess';
@@ -322,17 +323,8 @@ export default function RulesPage() {
 
       {/* Rules Form Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-md shadow-2xl w-full max-w-xl overflow-hidden flex flex-col max-h-[90vh]">
-            <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-slate-50 flex-shrink-0">
-              <h3 className="text-sm font-black uppercase text-gray-900">
-                {editingRule ? 'Edit Statutory Compliance Rule' : 'New Country Compliance Rule'}
-              </h3>
-              <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-gray-900">
-                <X size={18} />
-              </button>
-            </div>
-            <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-4 flex-1">
+        <Dialog isOpen={true} onClose={() => setIsModalOpen(false)} title={editingRule ? 'Edit Statutory Compliance Rule' : 'New Country Compliance Rule'} maxWidth="xl">
+          <form onSubmit={handleSubmit} className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div className="ent-form-group">
                   <CustomSelect
@@ -489,9 +481,8 @@ export default function RulesPage() {
                   {editingRule ? 'Save Statutory Rules Configuration' : 'Create & Apply Compliance Rule'}
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
+          </form>
+        </Dialog>
       )}
     </div>
   );

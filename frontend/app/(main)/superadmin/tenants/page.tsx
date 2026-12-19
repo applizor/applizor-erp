@@ -6,10 +6,11 @@ import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import AccessDenied from '@/components/AccessDenied';
 import { useSuperAdminAccess } from '@/hooks/useSuperAdminAccess';
-import { Button } from '@/components/ui/Button';
 import { CustomSelect } from '@/components/ui/CustomSelect';
-import { Plus, Search, Edit2, Trash2, Ban, Check, X, Building, Activity, UserPlus, Copy, KeyRound } from 'lucide-react';
+import { Pagination } from '@/components/ui/Pagination';
+import { Plus, Search, Edit2, Trash2, Ban, Check, Activity, UserPlus, Copy, KeyRound } from 'lucide-react';
 import Portal from '@/components/ui/Portal';
+import { Dialog } from '@/components/ui/Dialog';
 import { formatDate } from '@/lib/format';
 
 interface Tenant {
@@ -59,6 +60,7 @@ export default function TenantsPage() {
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [total, setTotal] = useState(0);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [planFilter, setPlanFilter] = useState('');
@@ -123,6 +125,7 @@ export default function TenantsPage() {
       });
       setTenants(res.data.tenants || []);
       setTotalPages(res.data.pagination.totalPages || 1);
+      setTotal(res.data.pagination.total || 0);
     } catch (error) {
       toast.error('Failed to load tenants');
     } finally {
@@ -605,17 +608,12 @@ export default function TenantsPage() {
 
           {/* Pagination */}
           {totalPages > 1 && (
-            <div className="flex justify-between items-center p-4 bg-slate-50 border-t border-slate-100">
-              <Button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1} variant="outline" size="sm">
-                Previous Page
-              </Button>
-              <span className="text-xs text-slate-500 font-bold">
-                Page {page} of {totalPages}
-              </span>
-              <Button onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page === totalPages} variant="outline" size="sm">
-                Next Page
-              </Button>
-            </div>
+            <Pagination
+              page={page}
+              pageSize={10}
+              total={total}
+              onPageChange={setPage}
+            />
           )}
         </div>
       )}
@@ -623,17 +621,8 @@ export default function TenantsPage() {
       {/* Onboard Modal */}
       <Portal>
         {isOnboardOpen && (
-          <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[9999] flex items-center justify-center p-4">
-            <div className="bg-white rounded-md shadow-2xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh]">
-              <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-slate-50 flex-shrink-0">
-                <h3 className="text-sm font-black uppercase text-gray-900 flex items-center gap-2">
-                  <Building size={16} className="text-slate-500" /> Onboard New Tenant Company
-                </h3>
-                <button onClick={() => setIsOnboardOpen(false)} className="text-slate-400 hover:text-gray-900">
-                  <X size={18} />
-                </button>
-              </div>
-              <form onSubmit={handleOnboard} className="p-6 overflow-y-auto space-y-4 flex-1">
+          <Dialog isOpen={true} onClose={() => setIsOnboardOpen(false)} title="Onboard New Tenant Company" maxWidth="lg">
+            <form onSubmit={handleOnboard} className="space-y-4">
                 <div className="grid grid-cols-2 gap-4">
                   <div className="ent-form-group">
                     <label className="ent-label">Company Name</label>
@@ -786,26 +775,16 @@ export default function TenantsPage() {
                     {submitting ? 'Onboarding...' : 'Onboard & Launch Tenant'}
                   </button>
                 </div>
-              </form>
-            </div>
-          </div>
+            </form>
+          </Dialog>
         )}
       </Portal>
 
       {/* Edit Profile Modal */}
       <Portal>
         {isEditOpen && selectedTenant && (
-          <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[9999] flex items-center justify-center p-4">
-            <div className="bg-white rounded-md shadow-2xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh]">
-              <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-slate-50 flex-shrink-0">
-                <h3 className="text-sm font-black uppercase text-gray-900 flex items-center gap-2">
-                  <Building size={16} className="text-slate-500" /> Edit Tenant Company Profile
-                </h3>
-                <button onClick={() => { setIsEditOpen(false); resetOnboardForm(); }} className="text-slate-400 hover:text-gray-900">
-                  <X size={18} />
-                </button>
-              </div>
-              <form onSubmit={handleEditUpdate} className="p-6 overflow-y-auto space-y-4 flex-1">
+          <Dialog isOpen={true} onClose={() => { setIsEditOpen(false); resetOnboardForm(); }} title="Edit Tenant Company Profile" maxWidth="lg">
+            <form onSubmit={handleEditUpdate} className="space-y-4">
                 <div className="grid grid-cols-2 gap-4">
                   <div className="ent-form-group">
                     <label className="ent-label">Company Name</label>
@@ -895,26 +874,16 @@ export default function TenantsPage() {
                     Save Profile Settings
                   </button>
                 </div>
-              </form>
-            </div>
-          </div>
+            </form>
+          </Dialog>
         )}
       </Portal>
 
       {/* Subscription Update Modal */}
       <Portal>
         {isSubOpen && selectedTenant && (
-          <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[9999] flex items-center justify-center p-4">
-            <div className="bg-white rounded-md shadow-2xl w-full max-w-md overflow-hidden">
-              <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-slate-50">
-                <h3 className="text-sm font-black uppercase text-gray-900 flex items-center gap-2">
-                  <Activity size={16} className="text-slate-500" /> Subscription: {selectedTenant.name}
-                </h3>
-                <button onClick={() => setIsSubOpen(false)} className="text-slate-400 hover:text-gray-900">
-                  <X size={18} />
-                </button>
-              </div>
-              <form onSubmit={handleSubUpdate} className="p-6 space-y-4">
+          <Dialog isOpen={true} onClose={() => setIsSubOpen(false)} title={`Subscription: ${selectedTenant.name}`} maxWidth="md">
+            <form onSubmit={handleSubUpdate} className="space-y-4">
                 <div className="ent-form-group">
                   <CustomSelect
                     label="Assigned Service Plan"
@@ -970,26 +939,16 @@ export default function TenantsPage() {
                     Save Subscription Settings
                   </button>
                 </div>
-              </form>
-            </div>
-          </div>
+            </form>
+          </Dialog>
         )}
       </Portal>
 
       {/* Provision Admin Modal (orphans) */}
       <Portal>
         {isProvisionOpen && selectedTenant && (
-          <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[9999] flex items-center justify-center p-4">
-            <div className="bg-white rounded-md shadow-2xl w-full max-w-md overflow-hidden">
-              <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-amber-50">
-                <h3 className="text-sm font-black uppercase text-gray-900 flex items-center gap-2">
-                  <UserPlus size={16} className="text-amber-600" /> Provision Admin: {selectedTenant.name}
-                </h3>
-                <button onClick={() => { setIsProvisionOpen(false); resetOnboardForm(); }} className="text-slate-400 hover:text-gray-900">
-                  <X size={18} />
-                </button>
-              </div>
-              <form onSubmit={handleProvisionAdmin} className="p-6 space-y-4">
+          <Dialog isOpen={true} onClose={() => { setIsProvisionOpen(false); resetOnboardForm(); }} title={`Provision Admin: ${selectedTenant.name}`} maxWidth="md">
+            <form onSubmit={handleProvisionAdmin} className="space-y-4">
                 <p className="text-[11px] text-slate-500 font-medium">
                   This company has no login users. Create an Admin account so the client can sign in.
                 </p>
@@ -1026,26 +985,16 @@ export default function TenantsPage() {
                 <button type="submit" className="btn-primary w-full py-3" disabled={submitting}>
                   {submitting ? 'Creating...' : 'Create Admin User'}
                 </button>
-              </form>
-            </div>
-          </div>
+            </form>
+          </Dialog>
         )}
       </Portal>
 
       {/* Credentials reveal */}
       <Portal>
         {credentials && (
-          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[10000] flex items-center justify-center p-4">
-            <div className="bg-white rounded-md shadow-2xl w-full max-w-md overflow-hidden">
-              <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-emerald-50">
-                <h3 className="text-sm font-black uppercase text-gray-900 flex items-center gap-2">
-                  <KeyRound size={16} className="text-emerald-600" /> Admin Credentials Ready
-                </h3>
-                <button onClick={() => setCredentials(null)} className="text-slate-400 hover:text-gray-900">
-                  <X size={18} />
-                </button>
-              </div>
-              <div className="p-6 space-y-4">
+          <Dialog isOpen={true} onClose={() => setCredentials(null)} title="Admin Credentials Ready" maxWidth="md">
+            <div className="space-y-4">
                 {credentials.companyName && (
                   <p className="text-xs font-bold text-slate-600 uppercase tracking-wide">{credentials.companyName}</p>
                 )}
@@ -1078,9 +1027,8 @@ export default function TenantsPage() {
                 <button type="button" onClick={() => setCredentials(null)} className="btn-primary w-full py-3">
                   Done
                 </button>
-              </div>
             </div>
-          </div>
+          </Dialog>
         )}
       </Portal>
     </div>

@@ -530,8 +530,10 @@ export const apiWorkspaceApi = {
     ): Promise<unknown> =>
         api.put(`/api-workspace/collections/${collectionId}`, input).then((res) => res.data),
 
-    deleteCollection: (collectionId: string): Promise<void> =>
-        api.delete(`/api-workspace/collections/${collectionId}`).then(() => undefined),
+    deleteCollection: (collectionId: string, force = false): Promise<void> =>
+        api
+            .delete(`/api-workspace/collections/${collectionId}`, force ? { params: { force: true } } : undefined)
+            .then(() => undefined),
 
     // Folders
     createFolder: (
@@ -546,8 +548,10 @@ export const apiWorkspaceApi = {
     ): Promise<unknown> =>
         api.put(`/api-workspace/folders/${folderId}`, input).then((res) => res.data),
 
-    deleteFolder: (folderId: string): Promise<void> =>
-        api.delete(`/api-workspace/folders/${folderId}`).then(() => undefined),
+    deleteFolder: (folderId: string, force = false): Promise<void> =>
+        api
+            .delete(`/api-workspace/folders/${folderId}`, force ? { params: { force: true } } : undefined)
+            .then(() => undefined),
 
     // Requests
     createRequest: (

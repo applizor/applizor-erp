@@ -28,6 +28,7 @@ export const createQuotation = async (req: AuthRequest, res: Response) => {
         const {
             leadId,
             clientId,
+            dealId,
             title,
             description,
             validUntil,
@@ -44,6 +45,18 @@ export const createQuotation = async (req: AuthRequest, res: Response) => {
         const normalizedReminderFrequency = normalizeReminderFrequency(reminderFrequency);
         if (reminderFrequency && !normalizedReminderFrequency) {
             return res.status(400).json({ error: 'Invalid reminderFrequency. Allowed: daily, weekly, 3_days' });
+        }
+
+        // Optional deal link must belong to the caller's company.
+        let linkedDeal: { id: string; currency: string } | null = null;
+        if (dealId) {
+            linkedDeal = await prisma.deal.findFirst({
+                where: { id: dealId, companyId: user.companyId },
+                select: { id: true, currency: true }
+            });
+            if (!linkedDeal) {
+                return res.status(400).json({ error: 'Invalid deal' });
+            }
         }
 
         // Generate quotation number
@@ -132,7 +145,7 @@ export const createQuotation = async (req: AuthRequest, res: Response) => {
 
         // Fetch company currency
 
-        // Fetch Client or Lead to determine currency
+        // Fetch Client, Lead or Deal to determine currency (client → lead → deal → company)
         let currency = 'INR';
         if (clientId) {
             const client = await prisma.client.findUnique({
@@ -146,6 +159,8 @@ export const createQuotation = async (req: AuthRequest, res: Response) => {
                 select: { currency: true }
             });
             if (lead?.currency) currency = lead.currency;
+        } else if (linkedDeal) {
+            if (linkedDeal.currency) currency = linkedDeal.currency;
         } else {
             const company = await prisma.company.findUnique({
                 where: { id: user.companyId },
@@ -177,6 +192,7 @@ export const createQuotation = async (req: AuthRequest, res: Response) => {
                 createdBy: user.id,
                 leadId,
                 clientId,
+                dealId,
                 quotationNumber,
                 title,
                 description,
@@ -238,7 +254,7 @@ export const getQuotations = async (req: AuthRequest, res: Response) => {
             return res.status(400).json({ error: 'User must belong to a company' });
         }
 
-        const { status, leadId, clientId, page = 1, limit = 10 } = req.query;
+        const { status, leadId, clientId, dealId, page = 1, limit = 10 } = req.query;
 
         // Check permission
         if (!PermissionService.hasBasicPermission(user, 'Quotation', 'read')) {
@@ -258,6 +274,7 @@ export const getQuotations = async (req: AuthRequest, res: Response) => {
 
         if (status) where.status = status;
         if (leadId) where.leadId = leadId;
+        if (dealId) where.dealId = dealId;
         if (clientId) {
             where.OR = [
                 { clientId: clientId },
@@ -325,6 +342,12 @@ export const getQuotation = async (req: AuthRequest, res: Response) => {
                 },
                 lead: true,
                 client: true,
+                deal: {
+                    select: {
+                        id: true,
+                        name: true
+                    }
+                },
                 company: {
                     select: {
                         id: true,
@@ -1221,6 +1244,7 @@ export const duplicateQuotation = async (req: AuthRequest, res: Response) => {
                     createdBy: user.id,
                     leadId: original.leadId,
                     clientId: original.clientId,
+                    dealId: original.dealId,
                     quotationNumber,
                     title: `${original.title} (Copy)`,
                     description: original.description,

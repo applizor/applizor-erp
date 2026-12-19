@@ -16,7 +16,8 @@
     "seed:coa": "tsx prisma/seed-coa.ts",
     "test": "jest",
     "test:db:setup": "bash ../scripts/test-db-setup.sh",
-    "test:integration": "npm run test:db:setup && jest --config jest.integration.config.js --runInBand"
+    "test:integration": "npm run test:db:setup && jest --config jest.integration.config.js --runInBand",
+    "test:coverage": "jest --coverage"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

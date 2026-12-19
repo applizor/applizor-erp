@@ -14,13 +14,14 @@ import { DragDropContext, DropResult } from '@hello-pangea/dnd';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import {
-    Briefcase, Copy, Edit2, LayoutGrid, Link as LinkIcon, List as ListIcon, Plus, Trash2,
+    Briefcase, Copy, Edit2, LayoutGrid, Link as LinkIcon, List as ListIcon, Plus, Trash2, Upload,
 } from 'lucide-react';
 import {
     TaskFilterBar, DEFAULT_TASK_FILTERS, buildTaskDateQueryParams,
     type TaskBoardFilters, type TaskDatePreset,
 } from '@/components/tasks/TaskFilterBar';
-import { TaskExportButton } from '@/components/tasks/TaskExportButton';
+import { ExportButton } from '@/components/import-export/ExportButton';
+import { ImportDialog } from '@/components/import-export/ImportDialog';
 import { SavedViewsMenu } from '@/components/tasks/SavedViewsMenu';
 import {
     KanbanTaskCard, KanbanColumnEmpty, columnDroppableClass,
@@ -290,6 +291,9 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
     const project: Record<string, any> | null = projectId ? (projectData ?? null) : null;
     const projectPermissions = useProjectPermissions(project);
 
+    const canRead = isProjectScope
+        ? projectPermissions.can('tasks', 'view')
+        : globalPermissions.can('ProjectTask', 'read');
     const canCreate = isProjectScope
         ? projectPermissions.can('tasks', 'create')
         : globalPermissions.can('ProjectTask', 'create');
@@ -409,6 +413,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
     const [isDetailOpen, setIsDetailOpen] = useState(false);
     const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
     const [isBulkLogOpen, setIsBulkLogOpen] = useState(false);
+    const [isImportOpen, setIsImportOpen] = useState(false);
     const [quickLogTask, setQuickLogTask] = useState<KanbanTask | null>(null);
     const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
     const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
@@ -1129,7 +1134,6 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
         : Object.values(taskCounts).reduce((a, b) => a + b, 0) || allLoadedTasks.length;
 
     const boardContextProjectId = projectId || (selectedProjectId !== 'all' ? selectedProjectId : '');
-    const exportMembers = projectId ? (project?.members || []) : projectMembers;
 
     const scheduledRefreshRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const scheduleRefresh = useCallback(() => {
@@ -1214,15 +1218,25 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                             <ListIcon size={13} aria-hidden="true" /> List
                         </button>
                     </div>
-                    <TaskExportButton
-                        context={{
-                            projectId: projectId || selectedProjectId,
-                            sprintId: selectedSprintId,
-                            filters,
-                            members: exportMembers,
-                            includeProjectColumn: !projectId,
-                        }}
-                    />
+                    {canRead && (
+                        <ExportButton
+                            label="Export CSV"
+                            filename="tasks_export.csv"
+                            request={() => tasksApi.exportCsv(baseParams)}
+                        />
+                    )}
+                    {canCreate && (
+                        <button
+                            type="button"
+                            onClick={() => setIsImportOpen(true)}
+                            aria-label="Import CSV"
+                            title="Import tasks from CSV"
+                            className="ent-button-secondary inline-flex items-center gap-1.5"
+                        >
+                            <Upload size={14} aria-hidden="true" />
+                            <span className="hidden md:inline">Import CSV</span>
+                        </button>
+                    )}
                     {canCreate && (
                         <button
                             type="button"
@@ -1698,6 +1712,30 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                     taskId: quickLogTask?.id,
                     taskTitle: quickLogTask?.title,
                 }}
+            />
+
+            <ImportDialog
+                isOpen={isImportOpen}
+                onClose={() => setIsImportOpen(false)}
+                title="Import tasks from CSV"
+                description={(
+                    <p>
+                        Required column: <strong>title</strong>. Optional: status, priority, type,
+                        assignees (emails, separated by ; or ,), estimate, dueDate (YYYY-MM-DD) and
+                        project (exact project name). Max 1,000 rows.
+                    </p>
+                )}
+                upload={(file) => tasksApi.importCsv(file)}
+                onSuccess={(outcome) => {
+                    if (outcome.successCount > 0) invalidateTasks();
+                }}
+                resultNote={(
+                    <>
+                        Rows are imported one by one; failed rows are listed only. The exported
+                        <code className="mx-1 rounded bg-slate-100 px-1">id</code>
+                        column is ignored, so re-importing an exported file creates duplicate tasks.
+                    </>
+                )}
             />
 
             {/* Per-card dropdown menu */}

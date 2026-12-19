@@ -3,9 +3,10 @@
 import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
-import { Trash2, Edit, Edit2, Calendar, Phone, Mail, MapPin, User, Building, MessageSquare, Clock, ArrowLeft, CheckCircle, XCircle, AlertCircle, Plus, Send, TrendingUp, UserPlus, Globe, FileText, Tag, Activity, X, ChevronRight } from 'lucide-react';
+import { Trash2, Edit, Edit2, Calendar, Phone, Mail, MapPin, User, Building, MessageSquare, Clock, ArrowLeft, CheckCircle, XCircle, AlertCircle, Plus, Send, TrendingUp, UserPlus, Globe, FileText, Tag, Activity, ChevronRight, Briefcase } from 'lucide-react';
 import { useConfirm } from '@/context/ConfirmationContext';
 import api from '@/lib/api';
+import { dealsApi } from '@/lib/api/deals';
 import { useToast } from '@/hooks/useToast';
 import { usePermission } from '@/hooks/usePermission';
 import { PermissionGuard } from '@/components/PermissionGuard';
@@ -13,6 +14,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useCurrency } from '@/context/CurrencyContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { Dialog } from '@/components/ui/Dialog';
 import { formatDate, formatDateTime } from '@/lib/format';
 
 export default function LeadDetailPage() {
@@ -28,6 +30,8 @@ export default function LeadDetailPage() {
     const [deleting, setDeleting] = useState(false);
     const [converting, setConverting] = useState(false);
     const [convertDialog, setConvertDialog] = useState(false);
+    const [convertingToDeal, setConvertingToDeal] = useState(false);
+    const [dealConvertDialog, setDealConvertDialog] = useState(false);
     const [showActivityModal, setShowActivityModal] = useState(false);
     const [savingActivity, setSavingActivity] = useState(false);
     const [reengaging, setReengaging] = useState(false);
@@ -96,6 +100,22 @@ export default function LeadDetailPage() {
             toast.error(error.response?.data?.error || 'Conversion protocol failed');
         } finally {
             setConverting(false);
+        }
+    };
+
+    const handleConvertToDeal = async () => {
+        if (!lead) return;
+        setDealConvertDialog(false);
+        setConvertingToDeal(true);
+        try {
+            const result = await dealsApi.convertLead(lead.id);
+            toast.success(result.alreadyConverted ? 'Lead already converted to deal' : 'Lead converted to deal');
+            await loadLead(lead.id);
+            await loadActivities(lead.id);
+        } catch (error: any) {
+            toast.error(error.response?.data?.error || 'Deal conversion failed');
+        } finally {
+            setConvertingToDeal(false);
         }
     };
 
@@ -271,7 +291,7 @@ export default function LeadDetailPage() {
                     )}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     {can('Lead', 'update') && lead.temperature === 'cold' && lead.email && (
                         <button
                             onClick={handleReengage}
@@ -289,6 +309,24 @@ export default function LeadDetailPage() {
                         >
                             <UserPlus size={14} /> {converting ? 'PROTOCOL IN PROGRESS...' : 'Commit to Client Registry'}
                         </button>
+                    )}
+                    {lead.deal ? (
+                        <Link
+                            href={`/deals/${lead.deal.id}`}
+                            className="px-4 py-2 bg-primary-50 hover:bg-primary-100 text-primary-700 font-black text-[10px] uppercase tracking-widest flex items-center gap-2 rounded-md transition-all"
+                        >
+                            <Briefcase size={14} /> View Deal
+                        </Link>
+                    ) : (
+                        can('Lead', 'update') && can('Deal', 'create') && (
+                            <button
+                                onClick={() => setDealConvertDialog(true)}
+                                disabled={convertingToDeal}
+                                className="px-4 py-2 bg-primary-900 hover:bg-primary-800 text-white font-black text-[10px] uppercase tracking-widest flex items-center gap-2 rounded-md transition-all disabled:opacity-50"
+                            >
+                                <Briefcase size={14} /> {convertingToDeal ? 'CONVERTING...' : 'Convert to Deal'}
+                            </button>
+                        )
                     )}
                     <PermissionGuard module="Lead" action="update">
                         <Link
@@ -505,17 +543,14 @@ export default function LeadDetailPage() {
             </div>
 
             {/* Modals & Dialogs */}
-            {showActivityModal && (
-                <div className="fixed inset-0 bg-gray-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-                    <div className="bg-white rounded-md shadow-2xl max-w-lg w-full p-8 animate-in zoom-in-95 duration-200">
-                        <div className="flex items-center justify-between mb-8">
-                            <div>
-                                <h3 className="text-lg font-black text-gray-900 uppercase tracking-tight">{editingActivity ? 'Modify Movement' : 'Record Strategic Action'}</h3>
-                                <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest mt-1">Registry Synchronization Protocol</p>
-                            </div>
-                            <button onClick={() => setShowActivityModal(false)} className="text-gray-400 hover:text-gray-900"><X size={20} /></button>
-                        </div>
-                        <form onSubmit={handleAddActivity} className="space-y-5">
+            <Dialog
+                isOpen={showActivityModal}
+                onClose={() => setShowActivityModal(false)}
+                title={editingActivity ? 'Modify Movement' : 'Record Strategic Action'}
+                maxWidth="lg"
+            >
+                <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest mb-6">Registry Synchronization Protocol</p>
+                <form onSubmit={handleAddActivity} className="space-y-5">
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="ent-form-group">
                                     <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Protocol Type</label>
@@ -560,9 +595,7 @@ export default function LeadDetailPage() {
                                 </button>
                             </div>
                         </form>
-                    </div>
-                </div>
-            )}
+            </Dialog>
 
             <ConfirmDialog
                 isOpen={convertDialog}
@@ -574,6 +607,18 @@ export default function LeadDetailPage() {
                 cancelText="Abort"
                 type="warning"
                 isLoading={converting}
+            />
+
+            <ConfirmDialog
+                isOpen={dealConvertDialog}
+                onClose={() => setDealConvertDialog(false)}
+                onConfirm={handleConvertToDeal}
+                title="Convert Lead to Deal"
+                message={`Create a deal from "${lead?.name}"? The deal starts in Qualification; value and expected close date can be edited on the deal.`}
+                confirmText="Convert to Deal"
+                cancelText="Cancel"
+                type="warning"
+                isLoading={convertingToDeal}
             />
 
             <ConfirmDialog
@@ -589,10 +634,12 @@ export default function LeadDetailPage() {
             />
 
             {/* Outcome Modal */}
-            {outcomeModal.isOpen && (
-                <div className="fixed inset-0 bg-gray-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-                    <div className="bg-white rounded-md shadow-2xl max-w-md w-full p-6 animate-in zoom-in-95 duration-200">
-                        <h3 className="text-lg font-black text-gray-900 uppercase tracking-tight mb-4">Activity Outcome</h3>
+            <Dialog
+                isOpen={outcomeModal.isOpen}
+                onClose={() => setOutcomeModal({ ...outcomeModal, isOpen: false })}
+                title="Activity Outcome"
+                maxWidth="md"
+            >
                         <div className="ent-form-group mb-6">
                             <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Outcome Details (Optional)</label>
                             <textarea
@@ -618,9 +665,7 @@ export default function LeadDetailPage() {
                                 Complete Activity
                             </button>
                         </div>
-                    </div>
-                </div>
-            )}
+            </Dialog>
         </div>
     );
 }

@@ -3,6 +3,7 @@ import Papa from 'papaparse';
 import { Decimal } from '@prisma/client/runtime/library';
 import prisma from '../prisma/client';
 import { AuthRequest } from '../middleware/auth';
+import { hasNulByte, stripCsvBom, withCsvBom } from '../utils/csv';
 
 const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -28,7 +29,11 @@ export const importEmployees = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ error: 'No file uploaded' });
     }
 
-    const csvContent = req.file.buffer.toString('utf8');
+    if (hasNulByte(req.file.buffer)) {
+      return res.status(400).json({ error: 'File must be UTF-8 CSV' });
+    }
+
+    const csvContent = stripCsvBom(req.file.buffer.toString('utf8'));
     const parsed = Papa.parse(csvContent, {
       header: true,
       skipEmptyLines: true,
@@ -217,7 +222,11 @@ export const importAttendance = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ error: 'No file uploaded' });
     }
 
-    const csvContent = req.file.buffer.toString('utf8');
+    if (hasNulByte(req.file.buffer)) {
+      return res.status(400).json({ error: 'File must be UTF-8 CSV' });
+    }
+
+    const csvContent = stripCsvBom(req.file.buffer.toString('utf8'));
     const parsed = Papa.parse(csvContent, {
       header: true,
       skipEmptyLines: true,
@@ -377,7 +386,11 @@ export const importShiftRoster = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ error: 'No file uploaded' });
     }
 
-    const csvContent = req.file.buffer.toString('utf8');
+    if (hasNulByte(req.file.buffer)) {
+      return res.status(400).json({ error: 'File must be UTF-8 CSV' });
+    }
+
+    const csvContent = stripCsvBom(req.file.buffer.toString('utf8'));
     const parsed = Papa.parse(csvContent, {
       header: true,
       skipEmptyLines: true,
@@ -534,7 +547,7 @@ export const downloadEmployeeTemplate = async (req: AuthRequest, res: Response) 
 
   res.setHeader('Content-Type', 'text/csv');
   res.setHeader('Content-Disposition', 'attachment; filename=employee_import_template.csv');
-  return res.send(csv);
+  return res.send(withCsvBom(csv));
 };
 
 export const downloadAttendanceTemplate = async (req: AuthRequest, res: Response) => {
@@ -557,7 +570,7 @@ export const downloadAttendanceTemplate = async (req: AuthRequest, res: Response
 
   res.setHeader('Content-Type', 'text/csv');
   res.setHeader('Content-Disposition', 'attachment; filename=attendance_import_template.csv');
-  return res.send(csv);
+  return res.send(withCsvBom(csv));
 };
 
 export const downloadShiftRosterTemplate = async (req: AuthRequest, res: Response) => {
@@ -576,5 +589,5 @@ export const downloadShiftRosterTemplate = async (req: AuthRequest, res: Respons
 
   res.setHeader('Content-Type', 'text/csv');
   res.setHeader('Content-Disposition', 'attachment; filename=shift_roster_import_template.csv');
-  return res.send(csv);
+  return res.send(withCsvBom(csv));
 };

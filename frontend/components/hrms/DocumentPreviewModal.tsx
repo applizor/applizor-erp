@@ -1,11 +1,11 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { X, CheckCircle, Download, FileText, ZoomIn, ZoomOut, Maximize, Minimize } from 'lucide-react';
+import { CheckCircle, Download, FileText, ZoomIn, ZoomOut, Maximize, Minimize } from 'lucide-react';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { getBaseUrl } from '@/lib/utils/url';
 import { Switch } from '@/components/ui/Switch';
-import Portal from '@/components/ui/Portal';
+import { Dialog } from '@/components/ui/Dialog';
 
 import { useToast } from '@/hooks/useToast';
 import api from '@/lib/api';
@@ -116,22 +116,12 @@ export default function DocumentPreviewModal({ templateId, employeeId, onClose, 
     const continuationBg = getImageUrl(companyData?.continuationSheet);
 
     return (
-        <Portal>
-            <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[9999] flex items-center justify-center p-4">
-                <div className="bg-white rounded-xl shadow-2xl w-full max-w-7xl h-[95vh] flex flex-col animate-in fade-in zoom-in duration-300 border border-slate-200 overflow-hidden">
+        <Dialog isOpen={true} onClose={onClose} title="Document Preview" maxWidth="7xl">
+            <div className="-m-6 flex flex-col h-[80vh]">
 
-                    {/* Header */}
-                    <div className="px-6 py-4 border-b border-slate-200 flex justify-between items-center bg-slate-50/80 backdrop-blur-md sticky top-0 z-50">
-                        <div className="flex items-center gap-4 flex-shrink-0">
-                            <div className="p-2.5 bg-primary-900 text-white rounded-lg shadow-lg shadow-primary-900/20">
-                                <FileText size={20} strokeWidth={2.5} />
-                            </div>
-                            <div className="min-w-0">
-                                <h3 className="text-lg font-black text-slate-900 uppercase tracking-tight leading-none truncate">Document Preview</h3>
-                                <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-1 truncate">Review Content & Layout</p>
-                            </div>
-                        </div>
-
+                    {/* Toolbar */}
+                    <div className="px-6 py-3 border-b border-slate-200 flex items-center justify-between gap-6 bg-slate-50/80 flex-shrink-0">
+                        <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest truncate">Review Content & Layout</p>
                         <div className="flex items-center gap-6 flex-shrink-0">
                             {/* Zoom Controls */}
                             <div className="hidden md:flex items-center bg-white border border-slate-200 rounded-lg p-1 shadow-sm">
@@ -166,14 +156,6 @@ export default function DocumentPreviewModal({ templateId, employeeId, onClose, 
                                 />
                             </div>
 
-                            <div className="h-8 w-px bg-slate-200 mx-2" />
-
-                            <button
-                                onClick={onClose}
-                                className="text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-full p-2 transition-colors"
-                            >
-                                <X size={24} />
-                            </button>
                         </div>
                     </div>
 
@@ -236,8 +218,7 @@ export default function DocumentPreviewModal({ templateId, employeeId, onClose, 
                             </button>
                         </div>
                     </div>
-                </div>
             </div>
-        </Portal>
+        </Dialog>
     );
 }

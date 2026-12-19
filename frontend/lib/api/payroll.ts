@@ -1,3 +1,4 @@
+import type { AxiosResponse } from 'axios';
 import api from '../api';
 
 export interface SalaryComponent {
@@ -43,6 +44,9 @@ export interface SalaryTemplate {
     name: string;
     description?: string;
 }
+
+/** Payroll register export status filter (the backend default is `all`). */
+export type PayrollRegisterStatus = 'draft' | 'processed' | 'paid' | 'all';
 
 /** GET /payroll/compliance/preflight?type&month&year */
 export interface CompliancePreflightResult {
@@ -145,5 +149,21 @@ export const payrollApi = {
             params: { type, month, year }
         });
         return response.data;
-    }
+    },
+    // GET /payroll/reports/register?month&year&departmentId&status → payroll register CSV (capped at 5000 rows)
+    downloadRegisterCsv: (
+        month: number,
+        year: number,
+        departmentId?: string,
+        status?: PayrollRegisterStatus
+    ): Promise<AxiosResponse<Blob>> =>
+        api.get('/payroll/reports/register', {
+            params: {
+                month,
+                year,
+                ...(departmentId && departmentId !== 'all' ? { departmentId } : {}),
+                ...(status ? { status } : {})
+            },
+            responseType: 'blob'
+        })
 };

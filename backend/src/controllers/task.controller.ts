@@ -11,6 +11,7 @@ import { TeamsService } from '../services/teams.service';
 import { recordProjectActivity } from '../services/project-activity.service';
 import { resolveDefaultProjectStatusKey } from '../utils/project-status';
 import { parseTaskVisibility } from '../utils/task-visibility';
+import { escapeCsvFormula, hasNulByte, stripCsvBom, withCsvBom } from '../utils/csv';
 import {
     ValidatedCustomFieldValue,
     getTaskCustomFieldValueMap,
@@ -1804,24 +1805,25 @@ export const exportTasksCsv = async (req: AuthRequest, res: Response) => {
             : [];
 
         const rows = tasks.map(task => ({
-            id: task.id,
-            title: task.title,
-            status: task.status,
-            priority: task.priority,
-            type: task.type,
-            assignees: Array.from(new Set([
+            id: escapeCsvFormula(task.id),
+            title: escapeCsvFormula(task.title),
+            status: escapeCsvFormula(task.status),
+            priority: escapeCsvFormula(task.priority),
+            type: escapeCsvFormula(task.type),
+            assignees: escapeCsvFormula(Array.from(new Set([
                 task.assignee?.email,
                 ...task.assignees.map(assignee => assignee.user?.email),
-            ].filter(Boolean))).join(';'),
+            ].filter(Boolean))).join(';')),
             estimate: task.storyPoints ?? '',
             dueDate: task.dueDate ? task.dueDate.toISOString().slice(0, 10) : '',
-            project: task.project?.name ?? '',
+            project: escapeCsvFormula(task.project?.name ?? ''),
         }));
         const csv = rows.length > 0 ? Papa.unparse(rows, { columns: TASK_CSV_COLUMNS }) : TASK_CSV_COLUMNS.join(',') + '\n';
 
         res.setHeader('Content-Type', 'text/csv');
         res.setHeader('Content-Disposition', 'attachment; filename=tasks_export.csv');
-        return res.send(csv);
+        if (tasks.length >= 5000) res.setHeader('X-Export-Truncated', 'true');
+        return res.send(withCsvBom(csv));
     } catch (error) {
         res.status(500).json({ error: 'Failed to export tasks' });
     }
@@ -1838,8 +1840,9 @@ export const exportTasksCsv = async (req: AuthRequest, res: Response) => {
 export const importTasksCsv = async (req: AuthRequest, res: Response) => {
     try {
         if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+        if (hasNulByte(req.file.buffer)) return res.status(400).json({ error: 'File must be UTF-8 CSV' });
 
-        const parsed = Papa.parse(req.file.buffer.toString('utf8'), { header: true, skipEmptyLines: true });
+        const parsed = Papa.parse(stripCsvBom(req.file.buffer.toString('utf8')), { header: true, skipEmptyLines: true });
         const rows = parsed.data as any[];
         if (rows.length === 0) return res.status(400).json({ error: 'CSV file is empty' });
         if (rows.length > 1000) return res.status(400).json({ error: 'Too many rows (max 1000)' });

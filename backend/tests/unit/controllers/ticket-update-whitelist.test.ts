@@ -14,10 +14,11 @@ jest.mock('@/prisma/client', () => ({
 }));
 
 jest.mock('@/services/permission.service', () => ({
-    PermissionService: { hasBasicPermission: jest.fn() },
+    PermissionService: { hasBasicPermission: jest.fn(), getScopedWhereClause: jest.fn() },
 }));
 
 jest.mock('@/services/notification.service', () => ({ NotificationService: {} }));
+jest.mock('@/services/notification-preference.service', () => ({ notifyUserEvent: jest.fn() }));
 jest.mock('@/services/email.service', () => ({ notifyNewTicket: jest.fn(), notifyTicketReply: jest.fn() }));
 
 const mockRes = () => {
@@ -37,6 +38,7 @@ const req = (body: any) => ({
 beforeEach(() => {
     jest.clearAllMocks();
     (PermissionService.hasBasicPermission as jest.Mock).mockReturnValue(true);
+    (PermissionService.getScopedWhereClause as jest.Mock).mockResolvedValue({ companyId: 'comp-1' });
     (prisma.ticket.findFirst as jest.Mock).mockResolvedValue({ id: 'ticket-1', companyId: 'comp-1' });
     (prisma.ticket.update as jest.Mock).mockImplementation(async ({ data }: any) => ({ id: 'ticket-1', ...data }));
     (prisma.user.findFirst as jest.Mock).mockResolvedValue({ id: 'user-2' });
@@ -82,6 +84,8 @@ describe('updateTicket whitelist (PM-5b item 6)', () => {
                 status: 'closed',
                 category: 'Billing',
                 assignedToId: 'user-2',
+                // D6-B2: close par resolvedAt lifecycle set hota hai.
+                resolvedAt: expect.any(Date),
             },
         });
     });

@@ -14,7 +14,7 @@ timestamp: 2026-12-11T00:00:00Z
 |-------|------|------------|
 | Frontend | Next.js 14.0.4 (App Router), React 18, axios, Tailwind 3.4 | `localhost:3000`; build me lint/type errors ignore hote hain (`ignoreBuildErrors`) |
 | Backend | Express 4 + TypeScript, Prisma 5.22 | `localhost:5000`, API prefix `/api` |
-| Database | PostgreSQL (`DATABASE_URL`) | Prisma schema `backend/prisma/schema.prisma` (148 models, 0 enums) |
+| Database | PostgreSQL (`DATABASE_URL`) | Prisma schema `backend/prisma/schema.prisma` (154 models, 0 enums) |
 | PDF | Gotenberg container | Chromium HTML→PDF + LibreOffice DOCX convert; `GOTENBERG_URL` required |
 | Queue | Redis + BullMQ (optional) | Bina `REDIS_URL` email inline execute hota hai + 30s sweep |
 | Storage | S3-compatible (per-tenant `Company.storageConfig`, warna `AWS_*` env) | Service S3-only hai; local fallback code me nahi |
@@ -30,7 +30,7 @@ timestamp: 2026-12-11T00:00:00Z
 
 ## Environment Variables
 
-Backend `.env` / `.env.development` / `.env.production` (`backend/src/config/env.ts` teeno load karta hai):
+Backend `.env` / `.env.development` / `.env.production` (`backend/src/config/env.ts` teeno load karta hai). Ready-made templates: root `.env.example`, `backend/.env.example`, `frontend/.env.example` (sirf placeholders, koi secret nahi) — copy karke values bharo; real `.env*` gitignored hain.
 
 **Required (na mile to process exit 1):** `DATABASE_URL`, `JWT_SECRET`, `FRONTEND_URL`, `GOTENBERG_URL`
 ⚠️ `GOTENBERG_URL` required list me bhi hai aur default bhi rakha hai (`http://gotenberg:3000`) — default kabhi apply nahi hota kyunki required check pehle exit karta hai.
@@ -99,9 +99,11 @@ Graceful shutdown: SIGTERM/SIGINT → server.close → prisma disconnect → exi
 
 ## Backup & Disaster Recovery
 
-Scripts: `backend/scripts/backup.sh` (dump), `restore_db.sh` + `get_remote_backup.sh` (restore), `scripts/restore-drill.sh` (drill).
+Scripts: `backend/scripts/backup.sh` (DB dump + uploads archive), `restore_db.sh` + `get_remote_backup.sh` (restore), `scripts/restore-drill.sh` (drill), `scripts/install-backup-cron.sh` (scheduled backup + weekly drill).
 
 **Targets:** RPO **24h** (nightly backup), RTO **4h** (proposal: restore + verify + app restart; drill ke actual timing se confirm karna hai).
+
+**Drill record:** 2026-12-18 — `scripts/restore-drill.sh` PASS (checksum OK; restored Company=6 User=31 Payroll=14 = live; scratch DB dropped).
 
 **Backup** (postgres container se, compressed custom format + sha256 checksum):
 
@@ -111,9 +113,11 @@ DB_CONTAINER=applizor-postgres DB_USER=applizor DB_NAME=applizor_erp bash backen
 # 0 2 * * * cd /path/to/applizor-erp && bash backend/scripts/backup.sh >> backups/backup.log 2>&1
 ```
 
-Env: `BACKUP_DIR` (default `./backups`), `DB_CONTAINER` / `DB_USER` / `DB_NAME`, optional `BACKUP_S3_BUCKET` + `BACKUP_S3_PREFIX` (`aws s3 cp` upload; aws CLI required, warna script fail karta hai).
+Env: `BACKUP_DIR` (default `./backups`), `DB_CONTAINER` / `DB_USER` / `DB_NAME`, optional `BACKUP_S3_BUCKET` + `BACKUP_S3_PREFIX` (`aws s3 cp` upload; aws CLI required, warna script fail karta hai). Uploads: `UPLOADS_SOURCE` (volume name ya host path; default backend container ke `/app/uploads` mount se auto-detect), `UPLOADS_BACKUP_S3_PREFIX` (default `uploads-backups`), `BACKUP_SKIP_UPLOADS=1`.
 
-**Retention (simple GFS by age):** 0–7 din → sab daily dumps; 7–30 din → har month ka newest; 30–365 din → har year ka newest; 365 din se purane delete. Sirf `backup_*.dump` + unki `.sha256` files delete hoti hain.
+**Scheduled backups:** `bash scripts/install-backup-cron.sh --install` (daily 02:17 backup + Sunday 03:17 restore drill, `# applizor-backup` tagged lines; `--print`/`--remove` bhi). Existing crontab entries untouched rehti hain; server par install karna hai (abhi is machine par install nahi kiya).
+
+**Retention (simple GFS by age):** 0–7 din → sab daily dumps; 7–30 din → har month ka newest; 30–365 din → har year ka newest; 365 din se purane delete. Same tiers `backup_*.dump` aur `uploads_*.tar.gz` dono par (unki `.sha256` files saath delete hoti hain).
 
 **Restore:**
 
@@ -121,11 +125,22 @@ Env: `BACKUP_DIR` (default `./backups`), `DB_CONTAINER` / `DB_USER` / `DB_NAME`,
 - **Local target:** `CONFIRM_RESTORE=1 bash restore_db.sh <target_db> [dump_file]` → checksum verify (agar `.sha256` ho), target ka pre-restore backup `backups/pre_restore_*.dump`, phir drop/recreate + restore. Target DB name required hai (koi default nahi).
 - **Remote se fresh dump:** `REMOTE_HOST=user@host REMOTE_KEY=/path/key REMOTE_DB_HOST=<db-ip> PGPASSWORD=<pass> CONFIRM_RESTORE=1 bash get_remote_backup.sh` → dump `backups/remote_db_backup_<ts>.sql` me aata hai, phir local restore. `SSH_STRICT` default `yes`; `SSH_STRICT=no` sirf ephemeral host ke liye. Bina `CONFIRM_RESTORE=1` ke DROP DATABASE kabhi nahi hota.
 
-**Uploads volume:** DB backup user files cover nahi karta. Prod `uploads` volume ko alag se S3 me sync karo, warna DB restore ke baad documents/attachments missing honge:
+**Uploads volume:** DB backup user files cover nahi karta, isliye `backup.sh` ab uploads bhi archive karta hai (prod named `uploads` volume ya dev bind path auto-detect; `uploads_<ts>.tar.gz` + sha256 + same retention + optional S3). Offsite ke liye `BACKUP_S3_BUCKET` set karo; volume ka manual sync zaroorat par:
 
 ```bash
 aws s3 sync /var/lib/docker/volumes/<project>_uploads/_data s3://<bucket>/uploads/ --delete
 ```
+
+## Load & Performance (A12)
+
+Baseline load script: `scripts/load/k6-baseline.js` (k6 chahiye: `brew install k6` ya `apt install k6`). Ye `/health` + authenticated `/dashboard/summary` par constant-VUs baseline chalata hai; thresholds pehli measured run ke baad tune karo.
+
+```bash
+SMOKE_PASSWORD='<dev password>' k6 run scripts/load/k6-baseline.js
+# Optional: BASE_URL, SMOKE_EMAIL, VUS, DURATION
+```
+
+Frontend performance: Chrome DevTools Lighthouse, ya `npx lighthouse http://localhost:3000 --view` (Chrome required). CI me abhi ye nahi chalta; numbers pehle measure honge phir budgets tay honge.
 
 ## Known Setup Gotchas
 

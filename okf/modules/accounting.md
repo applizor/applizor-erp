@@ -11,12 +11,12 @@ timestamp: 2026-12-11T00:00:00Z
 ## Purpose
 
 Company ki books: chart of accounts, manual journals, system-generated postings (invoice/payment/payroll),
-reports (trial balance, balance sheet, P&L, GST summary, aging, general ledger) with CSV/PDF export —
+reports (trial balance, balance sheet, P&L, GST summary, aging, general ledger, day book, cash flow, account statement, GSTR-3B) with CSV/PDF export —
 aur usi ke saath invoicing, gateway payments, aur employee expenses.
 
 ## Frontend
 
-- `accounting/*` (8): chart-of-accounts (CRUD + Sync/Reconcile + Export CSV), journal (manual/auto entries + export), reports/* (trial-balance, balance-sheet, profit-loss, gst-summary, aging — har par Sync Ledgers + Export CSV/PDF), reports/ledger/[accountId] (account statement).
+- `accounting/*` (8): chart-of-accounts (CRUD + Sync/Reconcile + Export CSV), journal (manual/auto entries + export), reports/* (trial-balance, balance-sheet, profit-loss, gst-summary, aging, day-book, cash-flow, gstr-3b — har par Sync Ledgers + Export CSV/PDF jahan supported), reports/ledger/[accountId] (account statement + server CSV).
 - `invoices/*` (4): list (stats, batch send/status, cancel/delete), create, [id] detail (send, PDF, payments record/delete, public link, duplicate, cancel, convert quotation), [id]/edit.
 - `payments` page: payments list + payment link issue.
 - Public: `/public/invoices/[token]` (view/download/pay).
@@ -60,7 +60,7 @@ Default account codes jo service lazy-seed karta hai: 1000 Cash, 1001 Bank, 1200
 
 1. **Invoice→payment→ledger**: create draft → send (PDF+email+publicToken, async status sent + journal) ya generate-link (sent, token, post pending) → client public page kholta hai (viewCount+activity) → pay (pending Payment + gateway checkout, whiteLabel required) → verify/webhook → Payment success, Dr Bank/Cr Debtors, invoice paidAmount/status paid|partial. Manual path `POST /invoices/:id/payments` synchronous tx me wahi karta hai.
 2. **Manual journal**: create hamesha posted hota hai (draft option asal me nahi) — create hote hi balances badal jate hain. Update/delete par balances revert→replace→reapply.
-3. **Expense**: submit → amount par configs match → approvals levels bante hain (0 levels = auto-approved) → current approver approve/reject sequential → terminal. **Yahan khatm — koi journal, koi payout marking code me nahi.**
+3. **Expense**: submit → amount par configs match → approvals levels bante hain (0 levels = auto-approved) → current approver approve/reject sequential (out-of-order 403) → terminal. Final approval par `postExpenseToLedger` journal post karta hai (ref `EXP-<id>`; Dr expense account / Cr Sundry Creditors); reject/pending par koi journal nahi.
 4. **Reconcile**: `POST /accounting/reconcile` missing invoice postings backfill karke saare balances zero se recompute karta hai; statement marking alag endpoint hai (bina company check ke ids par).
 5. **Recurring invoices**: scheduler daily 01:00 due recurring clone karta hai (dueDate = today+30d hardcoded), dono next-date fields advance.
 

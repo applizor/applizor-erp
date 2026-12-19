@@ -7,6 +7,7 @@ import { Check, X, Clock, User, Plus, Calendar, AlertCircle, AlertTriangle, XCir
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { useAlert } from '@/context/AlertContext';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Dialog } from '@/components/ui/Dialog';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { formatDate } from '@/lib/format';
 
@@ -421,26 +422,15 @@ export default function LeaveApprovalsPage() {
 
             {/* Detail Modal */}
             {detailRequest && (
-                <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setDetailRequest(null)}>
-                    <div className="bg-white rounded-md shadow-2xl max-w-lg w-full border border-gray-200 overflow-hidden" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex justify-between items-center p-4 bg-gray-50 border-b border-gray-200">
-                            <div className="flex items-center gap-3">
-                                <div className="w-9 h-9 rounded bg-primary-900 flex items-center justify-center text-white font-bold text-xs">
-                                    {detailRequest.employee.firstName[0]}{detailRequest.employee.lastName[0]}
-                                </div>
-                                <div>
-                                    <h3 className="text-sm font-black text-gray-900 uppercase">Leave Application</h3>
-                                    <p className="text-[9px] font-bold text-gray-500 uppercase tracking-widest">
-                                        {detailRequest.employee.firstName} {detailRequest.employee.lastName}
-                                    </p>
-                                </div>
-                            </div>
-                            <button onClick={() => setDetailRequest(null)} className="text-gray-400 hover:text-gray-600 p-1 hover:bg-gray-100 rounded-full transition-colors">
-                                <XCircle size={20} />
-                            </button>
-                        </div>
+                <Dialog
+                    isOpen={true}
+                    onClose={() => setDetailRequest(null)}
+                    title="Leave Application"
+                    maxWidth="lg"
+                >
+                    <p className="text-[9px] font-bold text-gray-500 uppercase tracking-widest">{detailRequest.employee.firstName} {detailRequest.employee.lastName}</p>
 
-                        <div className="p-5 space-y-4">
+                        <div className="space-y-4">
                             {/* Status */}
                             <div className="flex justify-between items-center">
                                 <span className={`ent-badge font-black uppercase text-[10px] tracking-widest ${detailRequest.status === 'approved' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' :
@@ -567,7 +557,7 @@ export default function LeaveApprovalsPage() {
                             </div>
                         </div>
 
-                        <div className="border-t border-gray-100 p-3 flex justify-end">
+                        <div className="-mx-6 -mb-6 mt-4 border-t border-gray-100 p-3 flex justify-end">
                             <button
                                 onClick={() => setDetailRequest(null)}
                                 className="px-4 py-2 text-xs font-bold text-gray-500 hover:text-gray-700 uppercase tracking-widest transition-colors"
@@ -575,24 +565,18 @@ export default function LeaveApprovalsPage() {
                                 Close
                             </button>
                         </div>
-                    </div>
-                </div>
+                </Dialog>
             )}
 
-            {isAssignModalOpen && (
-                <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-md shadow-2xl max-w-xl w-full border border-gray-200 overflow-hidden flex flex-col max-h-[90vh]">
-                        <div className="flex justify-between items-center p-4 bg-gray-50 border-b border-gray-200">
-                            <div>
-                                <h3 className="text-base font-bold text-gray-900">Assign Absence</h3>
-                                <p className="text-[10px] text-gray-500 uppercase tracking-widest font-semibold">Administrative Override</p>
-                            </div>
-                            <button onClick={() => setIsAssignModalOpen(false)} className="text-gray-400 hover:text-gray-600 p-1 hover:bg-gray-100 rounded-full transition-colors">
-                                <XCircle size={20} />
-                            </button>
-                        </div>
+            <Dialog
+                isOpen={isAssignModalOpen}
+                onClose={() => setIsAssignModalOpen(false)}
+                title="Assign Absence"
+                maxWidth="xl"
+            >
+                <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400 -mt-3 mb-4">Administrative Override</p>
 
-                        <form onSubmit={handleAssignSubmit} className="p-5 overflow-y-auto space-y-4">
+                <form onSubmit={handleAssignSubmit} className="space-y-4">
                             <div className="ent-form-group">
                                 <label className="text-xs font-bold text-gray-700 uppercase mb-1.5 block">Select Personnel *</label>
                                 <CustomSelect
@@ -706,9 +690,7 @@ export default function LeaveApprovalsPage() {
                                 </button>
                             </div>
                         </form>
-                    </div>
-                </div>
-            )}
+            </Dialog>
         </div>
     );
 }
