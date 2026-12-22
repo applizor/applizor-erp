@@ -200,7 +200,10 @@ jobs:
           # 3C: Pre-deploy DB backup, migrations and seeds
           # pg_dump pehle; migrate fail ho to backup maujood hai.
           echo "💾 Backing up database before migrations..."
-          mkdir -p backups
+          # Backups dir SSH user ke liye writable rakho: pichhle deploy ka
+          # `chown -R admin:admin` ise write-protect kar deta hai.
+          sudo mkdir -p backups
+          sudo chown "$(id -un):$(id -gn)" backups
           if command -v pg_dump >/dev/null 2>&1; then
             DB_URL="$(sudo docker compose -f docker-compose.prod.yml exec -T backend printenv DATABASE_URL || true)"
             if [ -z "${DB_URL:-}" ]; then
@@ -222,7 +225,11 @@ jobs:
           fi
 
           echo "🔄 Running migrations..."
-          sudo docker compose -f docker-compose.prod.yml exec -T backend npx prisma migrate deploy
+          if ! sudo docker compose -f docker-compose.prod.yml exec -T backend npx prisma migrate deploy; then
+            echo "❌ Migration failed - naya backend old schema par chalne se pehle rollback..."
+            sudo ROLLBACK_FRONTEND=0 bash scripts/rollback.sh --local || echo "⚠️ Rollback fail hua - MANUAL check karo!"
+            exit 1
+          fi
           echo "🌱 Seeding agent roles..."
           sudo docker compose -f docker-compose.prod.yml exec -T backend node dist/src/scripts/seed_agent_roles.js || echo "⚠️ Seed script non-critical"
 
