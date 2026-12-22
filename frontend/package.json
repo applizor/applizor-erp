@@ -41,7 +41,7 @@
     "date-fns": "^3.0.6",
     "dompurify": "^3.5.1",
     "lexical": "^0.39.0",
-    "lucide-react": "^0.303.0",
+    "lucide-react": "^1.94.0",
     "next": "^14.2.35",
     "react": "^18.2.0",
     "react-big-calendar": "^1.8.6",
