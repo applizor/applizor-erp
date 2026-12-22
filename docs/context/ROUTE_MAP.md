@@ -2,7 +2,7 @@
 
 Purpose: Thin index of top-level route sections; full mounts and page routes live in the canonical file. · Date: 2026-12-18 · Verified against: 523bae8 + working tree · Counts from commands run in this session
 
-Canonical (do not duplicate): [`okf/routing-map.md`](../../okf/routing-map.md) has the complete backend mount table (76 route files, mount order, auth legend) and the grouped frontend page list (203 `page.tsx` routes).
+Canonical (do not duplicate): [`okf/routing-map.md`](../../okf/routing-map.md) has the complete backend mount table (80 route files, mount order, auth legend) and the grouped frontend page list (208 `page.tsx` routes).
 
 Endpoint-level detail (METHOD + path + permission) is in [`okf/modules/*.md`](../../okf/modules/). This file only lists the top-level sections.
 

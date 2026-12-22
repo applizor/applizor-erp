@@ -13,10 +13,11 @@ timestamp: 2026-12-11T00:00:00Z
 Monthly salary computation: employee structure ke components → gross, attendance LOP adjust,
 statutory deductions (PF/ESI/PT rules engine se), TDS (code me hardcoded slabs), net pay →
 payslip PDF/email, GL posting, bank disbursement journal, EPFO ECR + ESIC exports.
+Depth (D7): employee loans/EMI + settlement, salary revisions/arrears/bonus, FnF settlement, Form-16.
 
 ## Frontend
 
-`payroll/*` 14 pages + layout tabs: run ("Payroll Engine" — process + post-to-accounting), payslips
+`payroll/*` 19 pages + layout tabs: run ("Payroll Engine" — process + post-to-accounting), payslips
 ("Remuneration Ledger" — approve/download/email), my-payslips, components ("Component Registry" + ledger
 account mapping), structure (admin list) + structure/[employeeId] wizard + structure/bulk,
 templates (+create/[id]), config ("Statutory Configuration" + PTSlabsConfig component ⚠️ unused by calc),

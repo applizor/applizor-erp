@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { LogOut, FileText, Package, CheckCircle2, AlertCircle, Calendar, Download, DollarSign, ArrowRight, Search, X, Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
 import { performanceApi } from '@/lib/api/performance';
@@ -215,14 +216,22 @@ export default function ExitManagementPage() {
                         </div>
                     ) : (
                     <div className="bg-white rounded-md border border-gray-200 shadow-xl overflow-hidden">
-                        <div className="bg-slate-900 p-8 text-white flex justify-between items-start">
+                        <div className="bg-slate-900 p-8 text-white flex justify-between items-start gap-4">
                             <div>
                                 <h3 className="text-xl font-black uppercase tracking-tight">Full & Final Settlement</h3>
                                 <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">{selectedEmployee.firstName} {selectedEmployee.lastName} ({selectedEmployee.employeeId})</p>
                             </div>
-                            <button className="flex items-center gap-2 px-3 py-1.5 bg-white/10 hover:bg-white/20 rounded border border-white/20 transition-all text-[9px] font-black uppercase tracking-widest">
-                                <Download size={12} /> Get Digitally Signed PDF
-                            </button>
+                            <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+                                <Link
+                                    href={`/payroll/fnf?employeeId=${selectedEmployee.id}`}
+                                    className="flex items-center gap-2 px-3 py-1.5 bg-white/10 hover:bg-white/20 rounded border border-white/20 transition-all text-[9px] font-black uppercase tracking-widest"
+                                >
+                                    Open FnF Settlement <ArrowRight size={12} aria-hidden="true" />
+                                </Link>
+                                <button className="flex items-center gap-2 px-3 py-1.5 bg-white/10 hover:bg-white/20 rounded border border-white/20 transition-all text-[9px] font-black uppercase tracking-widest">
+                                    <Download size={12} /> Get Digitally Signed PDF
+                                </button>
+                            </div>
                         </div>
 
                         <div className="p-8 space-y-8">

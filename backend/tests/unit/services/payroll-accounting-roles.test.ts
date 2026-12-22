@@ -20,6 +20,9 @@ jest.mock('@/services/accounting.service', () => {
     const actual = jest.requireActual('@/services/accounting.service');
     return { ...actual, createJournalEntry: jest.fn() };
 });
+jest.mock('@/services/payroll-settlement.service', () => ({
+    PayrollSettlementService: { settlePayroll: jest.fn() },
+}));
 
 const ROLE_ACCOUNTS: Record<string, string> = {
     salary_payable: 'acct-salary-payable',

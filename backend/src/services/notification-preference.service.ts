@@ -30,6 +30,9 @@ export const NOTIFICATION_EVENT_KEYS = [
     'interview_scheduled',
     'offer_created',
     'payslip_ready',
+    'loan_status', // D7: loan approve/reject/close updates
+    'fnf_settlement', // D7: full & final settlement approved/paid
+    'form16_ready', // D7: Form-16 issued
 ] as const;
 
 export type NotificationEventKey = typeof NOTIFICATION_EVENT_KEYS[number];
@@ -45,7 +48,8 @@ export interface NotificationPreferences {
  * Default shape (documented constant): har event dono channels par ON.
  * Shared keys: leave_requested, leave_status, task_assigned, invoice_sent,
  * invoice_paid, ticket_created, ticket_reply, ticket_assigned, ticket_sla_breach,
- * interview_scheduled, offer_created, payslip_ready.
+ * interview_scheduled, offer_created, payslip_ready, loan_status, fnf_settlement,
+ * form16_ready.
  */
 export const DEFAULT_NOTIFICATION_PREFERENCES: Readonly<NotificationPreferences> = Object.freeze({
     email: Object.freeze({
@@ -61,6 +65,9 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: Readonly<NotificationPreferences>
         interview_scheduled: true,
         offer_created: true,
         payslip_ready: true,
+        loan_status: true,
+        fnf_settlement: true,
+        form16_ready: true,
     }),
     inApp: Object.freeze({
         leave_requested: true,
@@ -75,6 +82,9 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: Readonly<NotificationPreferences>
         interview_scheduled: true,
         offer_created: true,
         payslip_ready: true,
+        loan_status: true,
+        fnf_settlement: true,
+        form16_ready: true,
     }),
 });
 

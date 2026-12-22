@@ -180,6 +180,105 @@ export const previewDocument = async (req: AuthRequest, res: Response) => {
     }
 };
 
+export type DocumentRecordError = 'employee_not_found' | 'content_missing';
+
+export interface CreateDocumentRecordOptions {
+    companyId: string;
+    uploadedById: string;
+    template: any;
+    employeeId?: string;
+    clientId?: string;
+    useLetterhead?: boolean;
+    customContent?: string;
+    saveAsDraft?: boolean;
+}
+
+export interface CreateDocumentRecordResult {
+    document?: any;
+    error?: DocumentRecordError;
+}
+
+/**
+ * D12-B3: single `/publish` aur bulk generation ka shared core.
+ *
+ * - employee hamesha caller ki company me resolve hota hai (cross-tenant => employee_not_found)
+ * - `Document.companyId` hamesha caller ki company hoti hai (employee/client data se kabhi nahi)
+ * - storage key company-prefixed aur unique hai (do tenants same naam se collide na karein)
+ * - template content ya legacy DOCX dono support hote hain
+ */
+export async function createDocumentRecord(options: CreateDocumentRecordOptions): Promise<CreateDocumentRecordResult> {
+    const { companyId, uploadedById, template } = options;
+
+    // D12-B3: employee hamesha caller ki company me resolve hota hai.
+    // Pehle lookup bina company filter ke tha -> cross-tenant employee ka
+    // data/companyId document me chala jata tha.
+    if (options.employeeId) {
+        const employee = await prisma.employee.findFirst({
+            where: { id: options.employeeId, companyId },
+            select: { id: true },
+        });
+        if (!employee) {
+            return { error: 'employee_not_found' };
+        }
+    }
+
+    const data: any = await buildDocumentContext(options.employeeId, options.clientId, companyId);
+    if (options.employeeId && !data.employee) {
+        return { error: 'employee_not_found' };
+    }
+
+    data.useLetterhead = !!options.useLetterhead;
+    data.pdfMarginTop = template.pdfMarginTop;
+    data.pdfMarginBottom = template.pdfMarginBottom;
+    data.pdfMarginLeft = template.pdfMarginLeft;
+    data.pdfMarginRight = template.pdfMarginRight;
+    data.pdfContinuationTop = template.pdfContinuationTop;
+
+    let pdfBuffer: Buffer | null = null;
+    const finalContent = options.customContent || template.content;
+
+    if (finalContent) {
+        pdfBuffer = await PDFService.generateGenericPDF(finalContent, data);
+    } else if (template.filePath) {
+        const templateBuffer = await StorageService.getFileBuffer(template.filePath, companyId);
+        if (templateBuffer) {
+            const docxBuffer = await DocumentGenerationService.generateDocx(templateBuffer, data);
+            pdfBuffer = await DocumentGenerationService.convertToPdf(docxBuffer);
+        }
+    }
+
+    if (!pdfBuffer) {
+        return { error: 'content_missing' };
+    }
+
+    const recipientName = data.employee
+        ? `${data.employee.firstName}_${data.employee.lastName || ''}`
+        : (data.client ? data.client.name : 'Document');
+    const safeRecipient = String(recipientName).replace(/[^a-zA-Z0-9-_]/g, '_');
+    const safeTemplateName = String(template.name || 'template').replace(/[^a-zA-Z0-9-_]/g, '_');
+    const fileName = `documents/${companyId}/${safeRecipient}_${safeTemplateName}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.pdf`;
+
+    const fileUrl = await StorageService.uploadFile(pdfBuffer, fileName, 'application/pdf', companyId);
+    const status = options.saveAsDraft ? 'draft' : 'pending_signature';
+
+    const document = await prisma.document.create({
+        data: {
+            companyId,
+            employeeId: options.employeeId || undefined,
+            clientId: options.clientId || undefined,
+            name: `${template.name} - ${new Date().toLocaleDateString()}`,
+            type: template.type,
+            filePath: fileUrl,
+            fileSize: pdfBuffer.length,
+            status: status,
+            workflowType: 'signature_required',
+            uploadedById
+        }
+    });
+
+    return { document };
+}
+
 export const createDocument = async (req: AuthRequest, res: Response) => {
     try {
         const { templateId, employeeId, clientId, useLetterhead, customContent, saveAsDraft } = req.body;
@@ -196,55 +295,25 @@ export const createDocument = async (req: AuthRequest, res: Response) => {
         const template = await prisma.documentTemplate.findUnique({ where: { id: templateId } });
         if (!template) return res.status(404).json({ error: 'Template not found' });
 
-        const data: any = await buildDocumentContext(employeeId, clientId, user.companyId);
-        data.useLetterhead = !!useLetterhead;
-        data.pdfMarginTop = template.pdfMarginTop;
-        data.pdfMarginBottom = template.pdfMarginBottom;
-        data.pdfMarginLeft = template.pdfMarginLeft;
-        data.pdfMarginRight = template.pdfMarginRight;
-        data.pdfContinuationTop = template.pdfContinuationTop;
+        const result = await createDocumentRecord({
+            companyId: user.companyId,
+            uploadedById: user.id,
+            template,
+            employeeId,
+            clientId,
+            useLetterhead,
+            customContent,
+            saveAsDraft,
+        });
 
-        let pdfBuffer: Buffer | null = null;
-        const finalContent = customContent || template.content;
-
-        if (finalContent) {
-            pdfBuffer = await PDFService.generateGenericPDF(finalContent, data);
-        } else if (template.filePath) {
-            const templateBuffer = await StorageService.getFileBuffer(template.filePath);
-            if (templateBuffer) {
-                const docxBuffer = await DocumentGenerationService.generateDocx(templateBuffer, data);
-                pdfBuffer = await DocumentGenerationService.convertToPdf(docxBuffer);
-            }
+        if (result.error === 'employee_not_found') {
+            return res.status(404).json({ error: 'Employee not found' });
         }
-
-        if (!pdfBuffer) {
+        if (result.error === 'content_missing') {
             return res.status(500).json({ error: 'Content missing or failed to generate PDF' });
         }
 
-        const recipientName = data.employee 
-            ? `${data.employee.firstName}_${data.employee.lastName || ''}`
-            : (data.client ? data.client.name : 'Document');
-        const fileName = `documents/${recipientName.replace(/\s+/g, '_')}_${template.name.replace(/\s+/g, '_')}_${Date.now()}.pdf`;
-
-        const fileUrl = await StorageService.uploadFile(pdfBuffer, fileName, 'application/pdf');
-        const status = saveAsDraft ? 'draft' : 'pending_signature';
-
-        const document = await prisma.document.create({
-            data: {
-                companyId: data.company?.id || undefined,
-                employeeId: employeeId || undefined,
-                clientId: clientId || undefined,
-                name: `${template.name} - ${new Date().toLocaleDateString()}`,
-                type: template.type,
-                filePath: fileUrl,
-                fileSize: pdfBuffer.length,
-                status: status,
-                workflowType: 'signature_required',
-                uploadedById: user.id
-            }
-        });
-
-        res.json(document);
+        res.json(result.document);
     } catch (error: any) {
         res.status(500).json({ error: error.message });
     }

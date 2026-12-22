@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-20 (D7) — HRMS/Payroll depth
+
+- **Backend:** employee loans (EMI schedule, interest, disbursement + settlement journals), salary revisions → arrears, manual arrears + bonus with statutory preview, payroll engine hooks (frozen order, claim-before-compute, TDS `extraTaxableIncome`), FnF settlement (gratuity/encashment/notice/loan recovery, idempotent journal), Form-16 (India-only, TDS breakdown, issue numbering, PDF). 7 new models + migration 110; `Loan`/`FnF` RBAC modules.
+- **Frontend:** loans page, adjustments page (revisions/arrears/bonus), FnF list + detail, Form-16 page, my-payslips tabs, payroll layout tabs + exit FnF link.
+- Verified: preflight GREEN (exit 0) — backend 268 suites / 2459 tests PASS, backend build, frontend build, docs links, live health; frontend tsc 0, lint 0 errors.
+
 ## 2026-12-19/20 (D8) — CRM Deals pipeline
 
 - **Backend:** `Deal` + `DealActivity` models; Deal CRUD with `Deal`/`DealActivity` RBAC; stage move with won/lost side effects + activity log; activities CRUD/complete (parent-deal scoped); idempotent lead→deal conversion; kanban + metrics endpoints; quotation/invoice linkage (`Quotation.dealId`, delete guarded 409).

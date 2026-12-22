@@ -6,6 +6,21 @@ import { StatutoryRuleService } from './statutory-rule.service';
 /** Statutory identification ke liye minimal component shape (SalaryComponent se compatible). */
 export type StatutoryComponentRef = { name: string; statutoryCode?: string | null };
 
+/**
+ * India TDS ka annual breakdown (D7-T08). Form-16 Part B isi shape se banti hai,
+ * taaki statement aur TDS engine ek hi math use karein.
+ */
+export interface IndiaTdsBreakdown {
+    taxableIncome: number;
+    taxBeforeRebate: number;
+    /** 87A rebate + marginal relief (surcharge se pehle ki effective reduction). */
+    rebate: number;
+    surchargeRate: number;
+    surcharge: number;
+    cess: number;
+    totalTax: number;
+}
+
 export class PayrollService {
     /**
      * Calculate Salary Structure dynamically from a Template
@@ -418,7 +433,7 @@ export class PayrollService {
         monthlyGross: number,
         month: number,
         year: number,
-        preloaded?: { config?: any; declaration?: any; countryId?: string | null; countryCode?: string | null }
+        preloaded?: { config?: any; declaration?: any; countryId?: string | null; countryCode?: string | null; extraTaxableIncome?: number }
     ) {
         // F15: preloaded config/declaration ho to dobara DB nahi padhta.
         const config = preloaded?.config !== undefined ? preloaded.config : await this.getStatutoryConfig(companyId);
@@ -459,12 +474,13 @@ export class PayrollService {
         if (countryCode === 'IN') {
             return this.calculateIndiaTDS(employeeId, companyId, monthlyGross, month, year, preloaded, fiscal);
         }
-        return this.calculateRuleBasedIncomeTax(employeeId, companyId, monthlyGross, month, year, countryId, fiscal);
+        return this.calculateRuleBasedIncomeTax(employeeId, companyId, monthlyGross, month, year, countryId, fiscal, preloaded?.extraTaxableIncome ?? 0);
     }
 
     /**
      * India TDS (existing, corrected slabs): FY 2025-26 slabs, regime-wise standard deduction,
      * 87A rebate, marginal relief, surcharge, 4% cess, YTD-adjusted monthly split.
+     * Annual computation pure helper ({@link computeIndiaTdsBreakdown}) me extracted hai (D7-T08).
      */
     private static async calculateIndiaTDS(
         employeeId: string,
@@ -472,7 +488,7 @@ export class PayrollService {
         monthlyGross: number,
         month: number,
         year: number,
-        preloaded?: { declaration?: any },
+        preloaded?: { declaration?: any; extraTaxableIncome?: number },
         fiscal: FiscalYearInfo = getFiscalYear({ year, month })
     ) {
         // 1. Financial year fiscal helper se (Company config; IN default Apr-Mar).
@@ -491,10 +507,44 @@ export class PayrollService {
 
         // 2. YTD rows (fiscal window) + annual projection:
         //    actual YTD gross + remaining months x monthly gross; YTD rows na hon to 12 x monthly.
+        //    D7-T09: extraTaxableIncome (arrears + taxable bonus − applied recovery) annual
+        //    projection me add hota hai - TDS usi annual computation se nikalta hai.
         const ytd = await this.getYtdPayrollTotals(employeeId, fiscal);
-        const annualGross = ytd.count > 0
+        const annualGross = Math.max(0, (ytd.count > 0
             ? ytd.gross + fiscal.remainingMonths * monthlyGross
-            : monthlyGross * 12;
+            : monthlyGross * 12) + (Number(preloaded?.extraTaxableIncome) || 0));
+
+        // 3-7. Slabs, 87A rebate + marginal relief, surcharge, cess (pure, shared with Form-16).
+        const breakdown = this.computeIndiaTdsBreakdown({ regime, annualGross, annualInvestments });
+
+        // 8. YTD already deducted tax (fiscal window, cross-FY safe) + remaining months (inclusive).
+        const alreadyDeducted = ytd.tax;
+        const remainingMonths = fiscal.remainingMonths;
+        if (remainingMonths <= 0) return 0;
+
+        // 9. Monthly TDS = (TotalTax - AlreadyDeducted) / RemainingMonths
+        const monthlyTDS = Math.max(0, Math.floor((breakdown.totalTax - alreadyDeducted) / remainingMonths));
+
+        return monthlyTDS;
+    }
+
+    /**
+     * Pure India TDS annual computation (D7-T08): FY 2025-26 slabs, regime-wise standard
+     * deduction, old-regime 2L investment cap, 87A rebate, marginal relief, surcharge and
+     * 4% cess. DB-free - Form-16 Part B isi ko reuse karti hai.
+     *
+     * Chain exact hai: totalTax = floor((taxBeforeRebate - rebate) * (1 + surchargeRate) * 1.04)
+     * jahan `rebate` me 87A rebate + marginal relief dono shaamil hain.
+     */
+    static computeIndiaTdsBreakdown(params: {
+        regime?: string | null;
+        annualGross: number;
+        annualInvestments?: number;
+    }): IndiaTdsBreakdown {
+        const regime = params.regime || 'new';
+        const annualGross = params.annualGross;
+        const annualInvestments = params.annualInvestments ?? 0;
+
         const standardDeduction = regime === 'new' ? 75000 : 50000;
 
         let taxableIncome = Math.max(0, annualGross - standardDeduction);
@@ -503,61 +553,65 @@ export class PayrollService {
             taxableIncome = Math.max(0, taxableIncome - Math.min(annualInvestments, 200000));
         }
 
-        // 3. Apply FY 2025-26 Slab Logic
-        let annualTax = 0;
+        // Apply FY 2025-26 Slab Logic
+        let taxBeforeRebate = 0;
         if (regime === 'new') {
             // New Regime FY 2025-26 slabs
-            if (taxableIncome > 2400000) annualTax = (taxableIncome - 2400000) * 0.30 + 300000;
-            else if (taxableIncome > 2000000) annualTax = (taxableIncome - 2000000) * 0.25 + 200000;
-            else if (taxableIncome > 1600000) annualTax = (taxableIncome - 1600000) * 0.20 + 120000;
-            else if (taxableIncome > 1200000) annualTax = (taxableIncome - 1200000) * 0.15 + 60000;
-            else if (taxableIncome > 800000) annualTax = (taxableIncome - 800000) * 0.10 + 20000;
-            else if (taxableIncome > 400000) annualTax = (taxableIncome - 400000) * 0.05;
+            if (taxableIncome > 2400000) taxBeforeRebate = (taxableIncome - 2400000) * 0.30 + 300000;
+            else if (taxableIncome > 2000000) taxBeforeRebate = (taxableIncome - 2000000) * 0.25 + 200000;
+            else if (taxableIncome > 1600000) taxBeforeRebate = (taxableIncome - 1600000) * 0.20 + 120000;
+            else if (taxableIncome > 1200000) taxBeforeRebate = (taxableIncome - 1200000) * 0.15 + 60000;
+            else if (taxableIncome > 800000) taxBeforeRebate = (taxableIncome - 800000) * 0.10 + 20000;
+            else if (taxableIncome > 400000) taxBeforeRebate = (taxableIncome - 400000) * 0.05;
         } else {
             // Old Regime FY 2025-26 slabs (cumulative bases continuity ke liye):
             // 3L@5% = 15000; 6L@10% -> 45000; 9L@15% -> 90000; 12L@20% -> 150000; >15L 30%
-            if (taxableIncome > 1500000) annualTax = (taxableIncome - 1500000) * 0.30 + 150000;
-            else if (taxableIncome > 1200000) annualTax = (taxableIncome - 1200000) * 0.20 + 90000;
-            else if (taxableIncome > 900000) annualTax = (taxableIncome - 900000) * 0.15 + 45000;
-            else if (taxableIncome > 600000) annualTax = (taxableIncome - 600000) * 0.10 + 15000;
-            else if (taxableIncome > 300000) annualTax = (taxableIncome - 300000) * 0.05;
+            if (taxableIncome > 1500000) taxBeforeRebate = (taxableIncome - 1500000) * 0.30 + 150000;
+            else if (taxableIncome > 1200000) taxBeforeRebate = (taxableIncome - 1200000) * 0.20 + 90000;
+            else if (taxableIncome > 900000) taxBeforeRebate = (taxableIncome - 900000) * 0.15 + 45000;
+            else if (taxableIncome > 600000) taxBeforeRebate = (taxableIncome - 600000) * 0.10 + 15000;
+            else if (taxableIncome > 300000) taxBeforeRebate = (taxableIncome - 300000) * 0.05;
         }
 
-        // 4. Section 87A Rebate
+        // Section 87A Rebate
+        let taxAfterRebate = taxBeforeRebate;
         if (regime === 'new' && taxableIncome <= 700000) {
-            annualTax = Math.max(0, annualTax - 25000);
+            taxAfterRebate = Math.max(0, taxAfterRebate - 25000);
         } else if (regime === 'old' && taxableIncome <= 500000) {
-            annualTax = Math.max(0, annualTax - 12500);
+            taxAfterRebate = Math.max(0, taxAfterRebate - 12500);
         }
 
-        // 5. Marginal Relief (rebate threshold ke thoda upar): tax kabhi
+        // Marginal Relief (rebate threshold ke thoda upar): tax kabhi
         // (taxableIncome - threshold) se zyada na ho.
         const rebateThreshold = regime === 'new' ? 700000 : 500000;
-        if (taxableIncome > rebateThreshold && annualTax > taxableIncome - rebateThreshold) {
-            annualTax = taxableIncome - rebateThreshold;
+        if (taxableIncome > rebateThreshold && taxAfterRebate > taxableIncome - rebateThreshold) {
+            taxAfterRebate = taxableIncome - rebateThreshold;
         }
 
-        // 6. Surcharge (income threshold par, tax ke upar; new regime me 25% cap)
+        // Effective rebate = 87A + marginal relief, taaki chain reconstruct ho sake.
+        const rebate = taxBeforeRebate - taxAfterRebate;
+
+        // Surcharge (income threshold par, tax ke upar; new regime me 25% cap)
         // 50L = 5,000,000 · 1cr = 10,000,000 · 2cr = 20,000,000 · 5cr = 50,000,000
         let surchargeRate = 0;
         if (taxableIncome > 50000000) surchargeRate = regime === 'new' ? 0.25 : 0.37;
         else if (taxableIncome > 20000000) surchargeRate = 0.25;
         else if (taxableIncome > 10000000) surchargeRate = 0.15;
         else if (taxableIncome > 5000000) surchargeRate = 0.10;
-        annualTax = annualTax * (1 + surchargeRate);
+        const taxAfterSurcharge = taxAfterRebate * (1 + surchargeRate);
 
-        // 7. Health & Education Cess (4%)
-        annualTax = Math.floor(annualTax * 1.04);
+        // Health & Education Cess (4%)
+        const totalTax = Math.floor(taxAfterSurcharge * 1.04);
 
-        // 8. YTD already deducted tax (fiscal window, cross-FY safe) + remaining months (inclusive).
-        const alreadyDeducted = ytd.tax;
-        const remainingMonths = fiscal.remainingMonths;
-        if (remainingMonths <= 0) return 0;
-
-        // 9. Monthly TDS = (TotalTax - AlreadyDeducted) / RemainingMonths
-        const monthlyTDS = Math.max(0, Math.floor((annualTax - alreadyDeducted) / remainingMonths));
-
-        return monthlyTDS;
+        return {
+            taxableIncome,
+            taxBeforeRebate,
+            rebate,
+            surchargeRate,
+            surcharge: taxAfterSurcharge - taxAfterRebate,
+            cess: totalTax - taxAfterSurcharge,
+            totalTax,
+        };
     }
 
     /**
@@ -573,6 +627,7 @@ export class PayrollService {
         year: number,
         countryId: string | null,
         fiscal: FiscalYearInfo = getFiscalYear({ year, month }),
+        extraTaxableIncome = 0,
     ): Promise<number> {
         // Indian TDS kisi aur country par mat chalao: country ke tax rules hi base hain.
         if (!countryId) return 0;
@@ -592,9 +647,9 @@ export class PayrollService {
         // Annual space me evaluate: engine ka period adjustment skip (period 'monthly')
         // kyunki wage yahan already annual hai; income tax hamesha progressive (marginal).
         const ytd = await this.getYtdPayrollTotals(employeeId, fiscal);
-        const annualGross = ytd.count > 0
+        const annualGross = Math.max(0, (ytd.count > 0
             ? ytd.gross + fiscal.remainingMonths * monthlyGross
-            : monthlyGross * 12;
+            : monthlyGross * 12) + (Number(extraTaxableIncome) || 0));
         let annualTax = 0;
         for (const rule of taxRules) {
             const result = StatutoryRuleService.evaluateRule({
@@ -626,6 +681,21 @@ export class PayrollService {
      */
     private static readonly YTD_TAX_LABEL_PATTERN = /TDS|INCOME[_ ]TAX|PAYE|FEDERAL[_ ]TAX|TAX[_ ]DEDUCTED/i;
 
+    /**
+     * Deductions breakdown se tax lines ka sum (D7-T08) - wahi label pattern jo YTD
+     * already-deducted tax ke liye use hota hai (TDS / INCOME TAX / PAYE / FEDERAL TAX /
+     * TAX DEDUCTED, case-insensitive). Non-tax deductions (PF, PT, ESI...) ignore hote hain.
+     */
+    static sumTaxFromBreakdown(breakdown: Record<string, unknown> | null | undefined): number {
+        let tax = 0;
+        for (const [name, amt] of Object.entries(breakdown || {})) {
+            if (this.YTD_TAX_LABEL_PATTERN.test(name)) {
+                tax += Number(amt) || 0;
+            }
+        }
+        return tax;
+    }
+
     private static async getYtdPayrollTotals(
         employeeId: string,
         fiscal: FiscalYearInfo,
@@ -645,12 +715,7 @@ export class PayrollService {
         let tax = 0;
         for (const pp of previousPayrolls) {
             gross += Number(pp.grossSalary) || 0;
-            const breakdown = pp.deductionsBreakdown as Record<string, number> || {};
-            for (const [name, amt] of Object.entries(breakdown)) {
-                if (this.YTD_TAX_LABEL_PATTERN.test(name)) {
-                    tax += Number(amt) || 0;
-                }
-            }
+            tax += this.sumTaxFromBreakdown(pp.deductionsBreakdown as Record<string, unknown> | null);
         }
         return { count: previousPayrolls.length, gross, tax };
     }

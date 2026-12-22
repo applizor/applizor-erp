@@ -2,6 +2,7 @@ import { Response } from 'express';
 import { AuthRequest } from '../middleware/auth';
 import prisma from '../prisma/client';
 import { logAction } from '../services/audit.service';
+import { upsertSalaryStructure } from '../services/salary-structure.service';
 
 // Get Employee Salary Structure
 export const getEmployeeStructure = async (req: AuthRequest, res: Response) => {
@@ -47,49 +48,16 @@ export const updateEmployeeStructure = async (req: AuthRequest, res: Response) =
         const employee = await prisma.employee.findUnique({ where: { id: employeeId } });
         if (!employee) return res.status(404).json({ error: 'Employee not found' });
 
-        // Transaction to update details and components
-        const structure = await prisma.$transaction(async (tx) => {
-            // 1. Upsert Structure Header
-            const struct = await tx.employeeSalaryStructure.upsert({
-                where: { employeeId },
-                create: {
-                    employeeId,
-                    netSalary: netSalary || 0,
-                    ctc: ctc || 0,
-                    templateId: templateId || null,
-                    effectiveDate: effectiveDate ? new Date(effectiveDate) : new Date()
-                },
-                update: {
-                    netSalary: netSalary || 0,
-                    ctc: ctc || 0,
-                    templateId: templateId || null,
-                    effectiveDate: effectiveDate ? new Date(effectiveDate) : new Date()
-                }
-            });
-
-            // 2. Delete existing components mappings
-            await tx.employeeSalaryComponent.deleteMany({
-                where: { structureId: struct.id }
-            });
-
-            // 3. Create new mappings
-            if (components && components.length > 0) {
-                await tx.employeeSalaryComponent.createMany({
-                    data: components.map((c: any) => ({
-                        structureId: struct.id,
-                        componentId: c.componentId || c.salaryComponentId,
-                        monthlyAmount: c.monthlyAmount !== undefined ? c.monthlyAmount : c.amount
-                    }))
-                });
-            }
-
-            // 4. Update Employee CTC field for quick access
-            await tx.employee.update({
-                where: { id: employeeId },
-                data: { salary: ctc }
-            });
-
-            return struct;
+        // Shared structure upsert (D7-T06). Existing behavior preserved: this
+        // endpoint defaults ctc/netSalary to 0 and effectiveDate to now (even on update).
+        const structure = await upsertSalaryStructure({
+            employeeId,
+            ctc: ctc || 0,
+            netSalary: netSalary || 0,
+            templateId,
+            effectiveDate: effectiveDate || new Date(),
+            components,
+            employeeSalary: ctc,
         });
 
         await logAction(req, {

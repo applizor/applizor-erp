@@ -6,9 +6,8 @@ Last updated: 2026-12-12. Read this first every session, then the active spec (`
 
 - Branch `main` @ `83a51cd` (docs setup commit pushed). Iske baad Phase A fixes uncommitted hain — commit sirf user bolne par.
 - **Full audit done (2026-12-12):** 9 parallel subagents — 24 Critical deduped, multi-country matrix (IN aadha / US partial / GB broken / AE galat population / SG broken), performance ranked list, roadmap Phase A/B/C report me hai.
-- **Docker stack chal raha hai** (docker-compose.dev.yml + temp port override gotenberg 8001 / redis 6380 kyunki 8000/6379 dusre project ne pakde hain):
-  backend :5000 healthy, frontend :3000 HTTP 200, gotenberg :8001 up, postgres :5432 healthy, redis :6380.
-- **Remote DB synced locally**: `bash get_remote_backup.sh` se 78MB dump → local `applizor_erp` restore. Verified counts: Company 4, User 25, Employee 20, Client 8. `prisma migrate deploy` = no pending. `isolateCompany.ts` NAHI chalaya (user ne poora data manga tha) — chaahe to baad me chala sakte ho.
+- **Podman stack chal raha hai** (2026-12-20: Docker delete ho gaya, ab Podman Desktop machine `podman-machine-default`; `podman compose -f docker-compose.dev.yml`): backend :5000 healthy, frontend :3000 HTTP 200, gotenberg :8000 up, postgres :5432 healthy, redis :6379. CLI `/opt/podman/bin` par hai (PATH me add karna padta hai).
+- **Remote DB synced locally (2026-12-20)**: production server `ubuntu@65.1.30.126` (key `~/Documents/applizor/applizor.pem`) ke backend container ke `DATABASE_URL` se `pg_dump` → `backups/remote_db_backup_20261220_111604.sql.gz` (15M) → local `applizor_erp` restore → `prisma migrate deploy` (110 migrations). Verified counts: Company 4, User 25, Employee 20, Invoice 17. Purana Docker volume data podman machine me nahi aaya tha isliye ye fresh sync zaroori tha.
 - Live test user (sirf local DB me): `phasea-test@example.com` (register se bana, PhaseA Test Co).
 
 ## Phase A Progress (security/money fixes, plan: docs/superpowers/plans/2026-12-12-phase-a-security-fixes.md)
@@ -340,4 +339,15 @@ Spec: `docs/superpowers/specs/2026-12-19-crm-deals-pipeline.md`. B1–B7 + F1–
 | Frontend | Typed API client + stage constants · deal/lost-reason dialogs · kanban board + nav entries · list view (filters, sortable headers, metrics strip) · detail page (activities timeline, linked quotations/invoices) · lead convert button + quotation `dealId` preselect |
 
 Gate: backend **256 suites / 2252 tests PASS** (host), frontend tsc 0, lint 0 errors, CRM unit 62/62. QA PASS (ses_d70687d80ffeq5hQyKRv6ygSDt).
+
+## HRMS/Payroll Depth (D7) (2026-12-20)
+
+Spec: `docs/superpowers/specs/2026-12-20-hrms-payroll-depth.md`. T01–T18 done; final gate `scripts/preflight.sh` **GREEN** (exit 0).
+
+| Layer | Kya aa gaya |
+|------|-------------|
+| Backend | 7 models (EmployeeLoan, LoanInstallment, SalaryRevision, Arrears, EmployeeBonus, FnFSettlement, Form16Statement; migration 110) · `Loan`/`FnF` RBAC modules + posting roles + notification keys · loan service/API (EMI schedule, disbursement journal) · salary revisions → arrears · manual arrears + bonus (statutory preview) · payroll engine hooks (arrears/bonus/loan EMI/negative-arrears recovery/TDS `extraTaxableIncome`; settlement journal `LOAN-SETTLE-{payrollId}`) · FnF settlement (gratuity/encashment/notice/loan recovery, `FNF-…` journal) · Form-16 (India-only, TDS engine breakdown, issue numbering, PDF) |
+| Frontend | loans page · adjustments page (revisions/arrears/bonus tabs) · FnF list + detail · Form-16 page · my-payslips tabs (Loans, Tax Documents) · payroll layout tabs + exit FnF link |
+
+Gate evidence: preflight exit 0 (backend **268 suites / 2459 tests PASS**, backend build, frontend build, docs links, live health) · frontend lint 0 errors, tsc 0.
 

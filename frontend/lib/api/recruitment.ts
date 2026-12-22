@@ -145,3 +145,56 @@ export const offersApi = {
         return response.data;
     }
 };
+
+// Funnel report (D12-F1 backend contract, spec §4.1/§4.2).
+export type FunnelStageKey = 'applied' | 'screening' | 'interview' | 'offer' | 'hired' | 'rejected';
+
+export interface FunnelStage {
+    key: FunnelStageKey;
+    label: string;
+    count: number;
+}
+
+export interface FunnelConversion {
+    from: FunnelStageKey;
+    to: FunnelStageKey;
+    /** One decimal, e.g. 50.0; 0 when the source stage is empty (never NaN). */
+    rate: number;
+}
+
+export interface FunnelOffers {
+    pending: number;
+    accepted: number;
+    rejected: number;
+}
+
+export interface FunnelReport {
+    /** from/to are null when no date filter was applied. */
+    range: { from: string | null; to: string | null; timezone: string };
+    jobOpeningId: string | null;
+    total: number;
+    stages: FunnelStage[];
+    conversion: FunnelConversion[];
+    offers: FunnelOffers;
+    generatedAt: string;
+}
+
+export interface FunnelParams {
+    jobOpeningId?: string;
+    /** YYYY-MM-DD, inclusive, interpreted in the company timezone by the API. */
+    from?: string;
+    to?: string;
+}
+
+export const funnelApi = {
+    get: async (params: FunnelParams = {}): Promise<FunnelReport> => {
+        const response = await api.get<FunnelReport>('/recruitment/funnel', { params });
+        return response.data;
+    },
+    /** CSV blob for `ExportButton` (it reads Content-Disposition from the response). */
+    exportCsv: (params: FunnelParams = {}) =>
+        api.get<Blob>('/recruitment/funnel', {
+            params: { ...params, format: 'csv' },
+            responseType: 'blob'
+        })
+};

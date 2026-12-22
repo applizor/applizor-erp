@@ -2,19 +2,35 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Banknote, FileSpreadsheet, Layers, PieChart, Edit, Activity } from 'lucide-react';
+import { Banknote, FileSpreadsheet, Layers, PieChart, Edit, Activity, FileText, LogOut, Scale, WalletCards } from 'lucide-react';
+import { usePermission, type PermissionAction, type PermissionModule } from '@/hooks/usePermission';
+
+type PayrollTab = {
+    name: string;
+    href: string;
+    icon: typeof Banknote;
+    /** When set, the tab is only rendered if the user holds this permission. */
+    permission?: { module: PermissionModule; action: PermissionAction };
+};
 
 export default function PayrollLayout({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
+    const { can } = usePermission();
 
-    const tabs = [
+    const tabs: PayrollTab[] = [
         { name: 'Payroll Cycles', href: '/payroll/run', icon: Banknote },
         { name: 'Salary Units', href: '/payroll/components', icon: Layers },
         { name: 'Structure Admin', href: '/payroll/structure', icon: Edit },
         { name: 'Payroll Ledger', href: '/payroll/payslips', icon: FileSpreadsheet },
         { name: 'My Payslips', href: '/payroll/my-payslips', icon: PieChart },
+        { name: 'Adjustments', href: '/payroll/adjustments', icon: Scale, permission: { module: 'Payroll', action: 'read' } },
+        { name: 'Loans', href: '/payroll/loans', icon: WalletCards, permission: { module: 'Loan', action: 'read' } },
+        { name: 'FnF', href: '/payroll/fnf', icon: LogOut, permission: { module: 'FnF', action: 'read' } },
+        { name: 'Tax Forms', href: '/payroll/form16', icon: FileText, permission: { module: 'Payroll', action: 'read' } },
         { name: 'Accounting', href: '/accounting/chart-of-accounts', icon: Activity },
     ];
+
+    const visibleTabs = tabs.filter((tab) => !tab.permission || can(tab.permission.module, tab.permission.action));
 
     return (
         <div className="min-h-screen bg-white">
@@ -34,13 +50,14 @@ export default function PayrollLayout({ children }: { children: React.ReactNode 
                     </div>
 
                     {/* Navigation Tabs */}
-                    <nav className="flex space-x-6 overflow-x-auto no-scrollbar" aria-label="Tabs">
-                        {tabs.map((tab) => {
+                    <nav className="flex space-x-6 overflow-x-auto no-scrollbar" aria-label="Payroll sections">
+                        {visibleTabs.map((tab) => {
                             const isActive = pathname === tab.href || (tab.href !== '/payroll' && pathname?.startsWith(tab.href + '/'));
                             return (
                                 <Link
                                     key={tab.name}
                                     href={tab.href}
+                                    aria-current={isActive ? 'page' : undefined}
                                     className={`
                                         whitespace-nowrap py-4 px-1 border-b-2 font-black text-[10px] uppercase tracking-widest transition-all flex items-center gap-2
                                         ${isActive
@@ -48,7 +65,7 @@ export default function PayrollLayout({ children }: { children: React.ReactNode 
                                             : 'border-transparent text-gray-400 hover:text-gray-600 hover:border-gray-200'}
                                     `}
                                 >
-                                    <tab.icon size={12} />
+                                    <tab.icon size={12} aria-hidden="true" />
                                     {tab.name}
                                 </Link>
                             );

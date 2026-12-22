@@ -7,6 +7,7 @@ const SYSTEM_MODULES = [
     'Client', 'Lead', 'LeadActivity', 'Quotation', 'QuotationTemplate', 'Invoice', 'Payment', 'Subscription', 'Service',
     'Department', 'Position', 'Employee', 'Attendance', 'Leave', 'LeaveType', 'LeaveBalance', 'Shift', 'ShiftRoster', 'Payroll', 'Asset',
     'SalaryComponent', 'SalaryStructure',
+    'Loan', 'FnF', // D7 HRMS/Payroll Depth
     'Recruitment', 'RecruitmentBoard',
     'Performance', 'OKR',
     'Document', 'DocumentTemplate',

@@ -32,6 +32,9 @@ export const POSTING_ROLES = {
     // PM-5b: expense approval posting (Dr expense / Cr creditor).
     EXPENSE_DEFAULT: 'expense_default',
     CREDITOR_DEFAULT: 'creditor_default',
+    // D7: loan disbursement/settlement aur interest recognition.
+    LOAN_RECEIVABLE: 'loan_receivable',
+    INTEREST_INCOME: 'interest_income',
 } as const;
 
 export type PostingRole = typeof POSTING_ROLES[keyof typeof POSTING_ROLES];
@@ -63,6 +66,9 @@ export const LEGACY_ROLE_ACCOUNTS: Record<string, { code: string; name: string; 
     [POSTING_ROLES.TDS_PAYABLE]: { code: '2300', name: 'TDS Payable', type: 'liability' },
     [POSTING_ROLES.EXPENSE_DEFAULT]: { code: '5200', name: 'General & Admin Expense', type: 'expense' },
     [POSTING_ROLES.CREDITOR_DEFAULT]: { code: '2000', name: 'Sundry Creditors', type: 'liability' },
+    // D7: loan receivable (asset) aur interest income - legacy COA codes.
+    [POSTING_ROLES.LOAN_RECEIVABLE]: { code: '1250', name: 'Employee Loans Receivable', type: 'asset' },
+    [POSTING_ROLES.INTEREST_INCOME]: { code: '4200', name: 'Interest Income', type: 'income' },
 };
 
 // Role ke liye code preference - is order me pehla existing account jeetta hai.

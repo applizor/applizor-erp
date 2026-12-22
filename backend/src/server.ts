@@ -224,11 +224,23 @@ app.use('/api/document-templates', documentTemplateRoutes);
 import salaryComponentRoutes from './routes/salary-component.routes';
 import salaryStructureRoutes from './routes/salary-structure.routes';
 import payrollRoutes from './routes/payroll.routes';
+// D7-T12: sub-path routers payroll.routes se PEHLE mount hote hain, warna
+// `/api/payroll` ka `/:id` unke static paths ko shadow kar sakta hai.
+import payrollLoanRoutes from './routes/payroll-loan.routes';
+import payrollFnfRoutes from './routes/payroll-fnf.routes';
+import payrollTaxFormsRoutes from './routes/payroll-tax-forms.routes';
+// D7-T12: adjustment router base `/api/payroll` share karta hai, isliye
+// payroll.routes ke BAAD (per-route middleware, no router.use).
+import payrollAdjustmentRoutes from './routes/payroll-adjustment.routes';
 import taxDeclarationRoutes from './routes/tax-declaration.routes';
 import accountingRoutes from './routes/accounting.routes';
 app.use('/api/payroll/components', salaryComponentRoutes);
 app.use('/api/payroll/structure', salaryStructureRoutes);
+app.use('/api/payroll/loans', payrollLoanRoutes);
+app.use('/api/payroll/fnf', payrollFnfRoutes);
+app.use('/api/payroll/form16', payrollTaxFormsRoutes);
 app.use('/api/payroll', payrollRoutes);
+app.use('/api/payroll', payrollAdjustmentRoutes);
 app.use('/api/tax-declarations', taxDeclarationRoutes);
 
 import salesRoutes from './routes/sales.routes';
@@ -315,12 +327,14 @@ import enrollmentRoutes from './routes/enrollment.routes';
 import classRoutes from './routes/class.routes';
 import lectureRoutes from './routes/lecture.routes';
 import examRoutes from './routes/exam.routes';
+import assignmentRoutes from './routes/assignment.routes';
 app.use('/api/lms/students', studentRoutes);
 app.use('/api/lms/courses', courseRoutes);
 app.use('/api/lms/enrollments', enrollmentRoutes);
 app.use('/api/lms/classes', classRoutes);
 app.use('/api/lms/lectures', lectureRoutes);
 app.use('/api/lms/exams', examRoutes);
+app.use('/api/lms/assignments', assignmentRoutes);
 
 import coaTemplateRoutes from './routes/coa-template.routes';
 app.use('/api/platform/coa', coaTemplateRoutes);

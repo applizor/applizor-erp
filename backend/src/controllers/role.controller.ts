@@ -9,6 +9,7 @@ export const SYSTEM_MODULES = [
     'Client', 'Lead', 'LeadActivity', 'Deal', 'DealActivity', 'Quotation', 'QuotationTemplate', 'Invoice', 'Payment', 'Subscription', 'Service',
     'Department', 'Position', 'Employee', 'EmployeeTeam', 'Attendance', 'Leave', 'LeaveType', 'LeaveBalance', 'Shift', 'ShiftRoster', 'Payroll', 'Asset',
     'SalaryComponent', 'SalaryStructure', // New Payroll Modules
+    'Loan', 'FnF', // D7 HRMS/Payroll Depth
     'Recruitment', 'RecruitmentBoard',
     'Performance', 'OKR', // Phase B & C
     'Document', 'DocumentTemplate',
@@ -16,7 +17,7 @@ export const SYSTEM_MODULES = [
     'Timesheet', // Phase 9
     'Holiday', 'Contract', 'Accounting', 'NewsCMS', 'Policy',
     'Certificate', 'CertificateTemplate', // Certificate System
-    'Student', 'Course', 'CourseEnrollment', 'OnlineClass', 'Lecture', 'Exam', // LMS Modules
+    'Student', 'Course', 'CourseEnrollment', 'OnlineClass', 'Lecture', 'Exam', 'Assignment', // LMS Modules
     'Ticket', 'KnowledgeBase', // Helpdesk & Knowledge Base (D6)
 ];
 

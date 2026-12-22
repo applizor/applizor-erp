@@ -1,6 +1,7 @@
 import prisma from '../prisma/client';
 import { createJournalEntry } from './accounting.service';
 import { getPostingAccount, POSTING_ROLES } from './posting-account.service';
+import { PayrollSettlementService } from './payroll-settlement.service';
 
 export class PayrollAccountingService {
     /**
@@ -153,6 +154,16 @@ export class PayrollAccountingService {
             where: { id: { in: payrolls.map(p => p.id) } },
             data: { status: 'paid', processedAt: new Date() }
         });
+
+        // D7-D7: per-payroll settlement (loan journal + arrears/bonus settled),
+        // best-effort - ek failure baaki payrolls ko nahi rokta.
+        for (const payroll of payrolls) {
+            try {
+                await PayrollSettlementService.settlePayroll(payroll.id, userId);
+            } catch (settleError) {
+                console.error(`Payroll settlement failed for ${payroll.id}:`, settleError);
+            }
+        }
 
         return entry;
     }

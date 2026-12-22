@@ -14,7 +14,7 @@ timestamp: 2026-12-11T00:00:00Z
 |-------|------|------------|
 | Frontend | Next.js 14.0.4 (App Router), React 18, axios, Tailwind 3.4 | `localhost:3000`; build me lint/type errors ignore hote hain (`ignoreBuildErrors`) |
 | Backend | Express 4 + TypeScript, Prisma 5.22 | `localhost:5000`, API prefix `/api` |
-| Database | PostgreSQL (`DATABASE_URL`) | Prisma schema `backend/prisma/schema.prisma` (154 models, 0 enums) |
+| Database | PostgreSQL (`DATABASE_URL`) | Prisma schema `backend/prisma/schema.prisma` (161 models, 0 enums) |
 | PDF | Gotenberg container | Chromium HTML→PDF + LibreOffice DOCX convert; `GOTENBERG_URL` required |
 | Queue | Redis + BullMQ (optional) | Bina `REDIS_URL` email inline execute hota hai + 30s sweep |
 | Storage | S3-compatible (per-tenant `Company.storageConfig`, warna `AWS_*` env) | Service S3-only hai; local fallback code me nahi |

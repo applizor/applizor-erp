@@ -125,3 +125,174 @@ describe('B1b payroll TDS', () => {
         });
     });
 });
+
+// D7-T08: TDS computation ka pure breakdown extraction + tax-label sum helper.
+describe('D7-T08 India TDS breakdown', () => {
+    /** taxable income target se annualGross nikalta hai (calculateTDS wahi conversion karta hai). */
+    const breakdownForTaxable = (taxable: number, regime: 'new' | 'old', investments = 0) => {
+        const std = regime === 'new' ? NEW_STD : OLD_STD;
+        const annualGross = taxable + std + (regime === 'old' ? Math.min(investments, 200000) : 0);
+        return PayrollService.computeIndiaTdsBreakdown({ regime, annualGross, annualInvestments: investments });
+    };
+
+    describe('computeIndiaTdsBreakdown (pure)', () => {
+        it('new regime ₹8L taxable: slab 20000 + 4% cess', () => {
+            const b = breakdownForTaxable(800000, 'new');
+            expect(b.taxableIncome).toBe(800000);
+            expect(b.taxBeforeRebate).toBeCloseTo(20000, 6);
+            expect(b.rebate).toBe(0);
+            expect(b.surchargeRate).toBe(0);
+            expect(b.surcharge).toBe(0);
+            expect(b.cess).toBeCloseTo(800, 6);
+            expect(b.totalTax).toBe(20800);
+        });
+
+        it('new regime ₹12L taxable: 60000 + 4% cess', () => {
+            const b = breakdownForTaxable(1200000, 'new');
+            expect(b.taxBeforeRebate).toBeCloseTo(60000, 6);
+            expect(b.cess).toBeCloseTo(2400, 6);
+            expect(b.totalTax).toBe(62400);
+        });
+
+        it('old regime ₹9L taxable: continuity base 45000, cess 1800', () => {
+            const b = breakdownForTaxable(900000, 'old');
+            expect(b.taxBeforeRebate).toBeCloseTo(45000, 6);
+            expect(b.surchargeRate).toBe(0);
+            expect(b.cess).toBeCloseTo(1800, 6);
+            expect(b.totalTax).toBe(46800);
+        });
+
+        it('87A rebate: new ₹7L taxable → slab 15000 pura rebate, tax 0', () => {
+            const b = breakdownForTaxable(700000, 'new');
+            expect(b.taxBeforeRebate).toBeCloseTo(15000, 6);
+            expect(b.rebate).toBeCloseTo(15000, 6);
+            expect(b.totalTax).toBe(0);
+        });
+
+        it('87A rebate: old ₹5L taxable → slab 10000 pura rebate, tax 0', () => {
+            const b = breakdownForTaxable(500000, 'old');
+            expect(b.taxBeforeRebate).toBeCloseTo(10000, 6);
+            expect(b.rebate).toBeCloseTo(10000, 6);
+            expect(b.totalTax).toBe(0);
+        });
+
+        it('marginal relief: ₹7,00,001 taxable par rebate = slab − 1, tax 1', () => {
+            // slab = 300001*5% = 15000.05; 87A nahi (7L se zyada); relief se tax = 1
+            const b = breakdownForTaxable(700001, 'new');
+            expect(b.taxBeforeRebate).toBeCloseTo(15000.05, 6);
+            expect(b.rebate).toBeCloseTo(14999.05, 6);
+            expect(b.totalTax).toBe(1);
+        });
+
+        it('surcharge 10%: new ₹60L taxable', () => {
+            const b = breakdownForTaxable(6000000, 'new');
+            expect(b.taxBeforeRebate).toBeCloseTo(1380000, 6);
+            expect(b.surchargeRate).toBe(0.10);
+            expect(b.surcharge).toBeCloseTo(138000, 6);
+            expect(b.cess).toBeCloseTo(60720, 6);
+            expect(b.totalTax).toBe(1578720);
+        });
+
+        it('surcharge rate thresholds (new 25% cap, old 37% above 5cr)', () => {
+            expect(breakdownForTaxable(5000000, 'new').surchargeRate).toBe(0);
+            expect(breakdownForTaxable(5000001, 'new').surchargeRate).toBe(0.10);
+            expect(breakdownForTaxable(10000001, 'new').surchargeRate).toBe(0.15);
+            expect(breakdownForTaxable(20000001, 'new').surchargeRate).toBe(0.25);
+            expect(breakdownForTaxable(50000001, 'new').surchargeRate).toBe(0.25);
+            expect(breakdownForTaxable(50000001, 'old').surchargeRate).toBe(0.37);
+        });
+
+        it('old regime investment 2L par cap hota hai', () => {
+            const capped = breakdownForTaxable(950000, 'old', 500000);
+            expect(capped.taxableIncome).toBe(950000);
+            expect(capped).toEqual(breakdownForTaxable(950000, 'old', 200000));
+        });
+
+        it('chain exact: taxBeforeRebate − rebate + surcharge + cess = totalTax', () => {
+            const cases: Array<[number, 'new' | 'old']> = [
+                [450000, 'new'], [700000, 'new'], [700001, 'new'], [800000, 'new'],
+                [1200000, 'new'], [6000000, 'new'], [50000001, 'new'],
+                [500000, 'old'], [900000, 'old'], [10000001, 'old'], [50000001, 'old'],
+            ];
+            for (const [taxable, regime] of cases) {
+                const b = breakdownForTaxable(taxable, regime);
+                expect(b.taxBeforeRebate - b.rebate + b.surcharge + b.cess).toBeCloseTo(b.totalTax, 6);
+            }
+        });
+
+        it('regime missing → new regime default', () => {
+            expect(PayrollService.computeIndiaTdsBreakdown({ annualGross: 875000 }))
+                .toEqual(PayrollService.computeIndiaTdsBreakdown({ regime: 'new', annualGross: 875000 }));
+        });
+    });
+
+    describe('calculateTDS delegation', () => {
+        beforeEach(() => {
+            (prisma.statutoryConfig.findUnique as jest.Mock).mockResolvedValue({ tdsEnabled: true });
+            (prisma.taxDeclaration.findFirst as jest.Mock).mockResolvedValue(null);
+            (prisma.payroll.findMany as jest.Mock).mockResolvedValue([]);
+            (prisma.company.findUnique as jest.Mock).mockResolvedValue({ countryId: 'country-in' });
+            (prisma.country.findUnique as jest.Mock).mockResolvedValue({ code: 'IN' });
+            (prisma.statutoryRule.findMany as jest.Mock).mockResolvedValue([]);
+        });
+
+        it('March (remainingMonths=1) par monthly TDS = breakdown.totalTax', async () => {
+            const tds = await PayrollService.calculateTDS('emp-1', 'comp-1', 80000, 3, 2027);
+            const b = PayrollService.computeIndiaTdsBreakdown({ regime: 'new', annualGross: 960000 });
+            expect(tds).toBe(b.totalTax); // 29640
+        });
+
+        it('YTD deducted tax subtract hota hai aur non-tax labels ignore hote hain', async () => {
+            // June 2026: remainingMonths=10; annualGross = 80000 + 10*80000 = 8,80,000
+            // taxable 805000 → slab 20500 → totalTax 21320; YTD TDS 1000 (PT 200 count nahi hota)
+            // monthly = floor((21320 − 1000) / 10) = 2032
+            (prisma.payroll.findMany as jest.Mock).mockResolvedValue([
+                { grossSalary: 80000, deductionsBreakdown: { TDS: 1000, 'Professional Tax': 200 } },
+            ]);
+            expect(await PayrollService.calculateTDS('emp-1', 'comp-1', 80000, 6, 2026)).toBe(2032);
+        });
+
+        it('extraTaxableIncome (D7-T09) annual projection me add hota hai', async () => {
+            const base = await PayrollService.calculateTDS('emp-1', 'comp-1', 80000, 3, 2027);
+            const withArrears = await PayrollService.calculateTDS('emp-1', 'comp-1', 80000, 3, 2027, {
+                extraTaxableIncome: 200000,
+            });
+            const expected = PayrollService.computeIndiaTdsBreakdown({ regime: 'new', annualGross: 960000 + 200000 });
+            expect(withArrears).toBe(expected.totalTax);
+            expect(withArrears).toBeGreaterThan(base);
+        });
+
+        it('negative extraTaxableIncome taxable income kam karta hai (0 par clamp)', async () => {
+            const withRecovery = await PayrollService.calculateTDS('emp-1', 'comp-1', 80000, 3, 2027, {
+                extraTaxableIncome: -100000,
+            });
+            const expected = PayrollService.computeIndiaTdsBreakdown({ regime: 'new', annualGross: 960000 - 100000 });
+            expect(withRecovery).toBe(expected.totalTax);
+        });
+    });
+
+    describe('sumTaxFromBreakdown', () => {
+        it('tax labels sum karta hai (case-insensitive), baaki deductions ignore', () => {
+            expect(PayrollService.sumTaxFromBreakdown({
+                TDS: 100,
+                'Income Tax': 200,
+                PAYE: 50,
+                'Federal Tax': 25,
+                'Tax Deducted': 10,
+                'Professional Tax': 999,
+                'Provident Fund': 500,
+            })).toBe(385);
+            expect(PayrollService.sumTaxFromBreakdown({ tds: 10, 'income tax': 5 })).toBe(15);
+        });
+
+        it('null / undefined / empty → 0', () => {
+            expect(PayrollService.sumTaxFromBreakdown(null)).toBe(0);
+            expect(PayrollService.sumTaxFromBreakdown(undefined)).toBe(0);
+            expect(PayrollService.sumTaxFromBreakdown({})).toBe(0);
+        });
+
+        it('numeric strings chalti hain, null value 0 hoti hai', () => {
+            expect(PayrollService.sumTaxFromBreakdown({ TDS: '250.5', 'Income Tax': null })).toBe(250.5);
+        });
+    });
+});

@@ -3,6 +3,8 @@ import * as jobOpeningController from '../controllers/job-opening.controller';
 import * as candidateController from '../controllers/candidate.controller';
 import * as interviewController from '../controllers/interview.controller';
 import * as offerController from '../controllers/offer.controller';
+import * as funnelController from '../controllers/funnel.controller';
+import * as referralController from '../controllers/referral.controller';
 import { authenticate } from '../middleware/auth';
 import { publicCandidateLimiter } from '../middleware/rateLimiter';
 
@@ -20,6 +22,15 @@ router.get('/public/jobs/:companyId', jobOpeningController.getPublicJobOpenings)
 import * as kanbanController from '../controllers/kanban.controller';
 router.get('/kanban', authenticate, kanbanController.getKanbanBoard);
 router.put('/candidates/:candidateId/stage', authenticate, kanbanController.updateCandidateStage);
+
+// Funnel Report Route (D12-F1) — before the candidate /:id routes.
+router.get('/funnel', authenticate, funnelController.getFunnelReport);
+
+// Referral Routes (D12-R1)
+router.post('/candidates/:candidateId/referral', authenticate, referralController.createReferral);
+router.get('/referrals', authenticate, referralController.getReferrals);
+router.put('/referrals/:id', authenticate, referralController.updateReferral);
+router.delete('/referrals/:id', authenticate, referralController.deleteReferral);
 
 // Candidate Routes
 router.get('/public/captcha', publicCandidateLimiter, candidateController.getPublicCaptcha);

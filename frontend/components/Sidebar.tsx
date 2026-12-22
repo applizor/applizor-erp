@@ -46,7 +46,8 @@ import {
     FileMinus,
     Landmark,
     ClipboardCheck,
-    Target
+    Target,
+    Filter
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useState, useEffect, useMemo, useRef } from 'react';
@@ -128,6 +129,7 @@ export default function Sidebar() {
         { name: 'Candidates', href: '/recruitment/candidates', icon: Users, category: 'Recruitment', module: 'Recruitment', planModule: 'recruitment' },
         { name: 'Interviews', href: '/recruitment/interviews', icon: UserCircle, category: 'Recruitment', module: 'Recruitment', planModule: 'recruitment' },
         { name: 'Kanban Board', href: '/recruitment/board', icon: LayoutDashboard, category: 'Recruitment', module: 'RecruitmentBoard', planModule: 'recruitment' },
+        { name: 'Funnel Report', href: '/recruitment/reports', icon: Filter, category: 'Recruitment', module: 'Recruitment', planModule: 'recruitment' },
 
         // CRM (Sales)
         { name: 'Leads', href: '/leads', icon: LineChart, category: 'CRM', module: 'Lead', planModule: 'crm' },

@@ -5,6 +5,16 @@ import { AuthRequest } from '../middleware/auth';
 
 const STATUTORY_CODE_PATTERN = /^[a-z0-9_]{1,50}$/;
 
+/**
+ * D7-D8: automated payroll adjustment line labels. In names se SalaryComponent
+ * create/rename nahi ho sakta, warna payroll breakdown lines collide karti hain.
+ */
+export const RESERVED_PAYROLL_LABELS = ['Loan EMI', 'Arrears', 'Arrears Recovery', 'Bonus'];
+export const RESERVED_PAYROLL_LABEL_ERROR = 'This name is reserved for automated payroll adjustments';
+
+const isReservedPayrollLabel = (name: unknown): boolean =>
+    typeof name === 'string' && RESERVED_PAYROLL_LABELS.includes(name.trim());
+
 /** statutoryCode: null/'' = clear, string = lowercase canonical code (pf/esi/pt/tds/custom rule code). */
 const parseStatutoryCode = (value: unknown): { value?: string | null; error?: string } => {
     if (value === undefined) return {};
@@ -21,6 +31,9 @@ export const createComponent = async (req: AuthRequest, res: Response) => {
         const { name, type, calculationType, defaultValue, isTaxable, statutoryCode } = req.body;
         const parsedStatutoryCode = parseStatutoryCode(statutoryCode);
         if (parsedStatutoryCode.error) return res.status(400).json({ error: parsedStatutoryCode.error });
+        if (isReservedPayrollLabel(name)) {
+            return res.status(400).json({ error: RESERVED_PAYROLL_LABEL_ERROR });
+        }
 
         const component = await prisma.salaryComponent.create({
             data: {
@@ -58,6 +71,10 @@ export const updateComponent = async (req: AuthRequest, res: Response) => {
             where: { id, companyId: req.user!.companyId }
         });
         if (!existing) return res.status(404).json({ error: 'Component not found' });
+        // D7-D8: automated payroll labels reserved hain (rename par bhi).
+        if ('name' in req.body && isReservedPayrollLabel(req.body.name)) {
+            return res.status(400).json({ error: RESERVED_PAYROLL_LABEL_ERROR });
+        }
         // Field whitelist — companyId jaise fields body se kabhi nahi badalte
         const allowed = ['name', 'type', 'calculationType', 'defaultValue', 'isTaxable', 'ledgerAccountId'];
         const data: any = {};

@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { Plus, Edit, Trash2, FileText, Search, Settings, Copy, Info, X, LayoutTemplate, PenTool, Eye, Check, Download, Send, Scale } from 'lucide-react';
+import { Plus, Edit, Trash2, FileText, Search, Settings, Copy, Info, X, LayoutTemplate, PenTool, Eye, Check, Download, Send, Scale, Layers } from 'lucide-react';
 import api from '@/lib/api';
 import { Button } from '@/components/ui/Button';
 import { Label } from '@/components/ui/Label';
@@ -12,6 +12,8 @@ import { Drawer } from '@/components/ui/Drawer';
 import dynamic from 'next/dynamic';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { PermissionGuard } from '@/components/PermissionGuard';
+import { BulkGenerateDialog } from '@/components/documents/BulkGenerateDialog';
 
 // Heavy component — lazy-loaded client-side (bundle + first paint).
 // (Lexical chunks only download when a template modal opens.)
@@ -81,6 +83,7 @@ export default function DocumentsPage() {
     // --- TEMPLATE STATE ---
     const [templates, setTemplates] = useState<any[]>([]);
     const [loadingTemplates, setLoadingTemplates] = useState(false);
+    const [isBulkGenerateOpen, setIsBulkGenerateOpen] = useState(false);
     const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
     const [savingTemplate, setSavingTemplate] = useState(false);
     const [editorContent, setEditorContent] = useState('');
@@ -508,7 +511,12 @@ export default function DocumentsPage() {
             {/* --- TEMPLATES TAB --- */}
             {activeTab === 'templates' && (
                 <div className="space-y-6 animate-fade-in">
-                    <div className="flex justify-end">
+                    <div className="flex flex-wrap justify-end gap-3">
+                        <PermissionGuard module="Document" action="create">
+                            <Button variant="outline" onClick={() => setIsBulkGenerateOpen(true)}>
+                                <Layers size={16} className="mr-2" /> Bulk Generate
+                            </Button>
+                        </PermissionGuard>
                         <Button onClick={openCreateTemplate} className="btn-primary">
                             <Plus size={16} className="mr-2" /> New Template
                         </Button>
@@ -856,6 +864,14 @@ export default function DocumentsPage() {
                     </div>
                 </div>
             </Drawer>
+
+            {/* BULK GENERATE DIALOG (one template → many employees) */}
+            <BulkGenerateDialog
+                isOpen={isBulkGenerateOpen}
+                onClose={() => setIsBulkGenerateOpen(false)}
+                templates={templates}
+                employees={employees}
+            />
 
         </div>
     );

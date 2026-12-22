@@ -173,6 +173,7 @@ model Company {
   roles                   Role[]
   branches                Branch[]
   candidates              Candidate[]
+  referrals               Referral[]
   clients                 Client[]
   clientTeamMembers       ClientTeamMember[]
   clientCategories        ClientCategory[]
@@ -200,6 +201,12 @@ model Company {
   quotations              Quotation[]
   salaryComponents        SalaryComponent[]
   salaryTemplates         SalaryTemplate[]
+  employeeLoans           EmployeeLoan[]
+  salaryRevisions         SalaryRevision[]
+  arrears                 Arrears[]
+  employeeBonuses         EmployeeBonus[]
+  fnfSettlements          FnFSettlement[]
+  form16Statements        Form16Statement[]
   salesTargets            SalesTarget[]
   shifts                  Shift[]
   statutoryConfig         StatutoryConfig?
@@ -226,6 +233,8 @@ model Company {
   onlineClasses           OnlineClass[]
   lectures                Lecture[]
   exams                   Exam[]
+  assignments             Assignment[]
+  assignmentSubmissions   AssignmentSubmission[]
   statutoryRules          StatutoryRule[]
   employeeTeams           EmployeeTeam[]
   savedViews              SavedView[]
@@ -1296,6 +1305,13 @@ model Employee {
   certificates           Certificate[]
   expenses               Expense[]
   expenseApprovals       ExpenseApproval[]
+  employeeLoans          EmployeeLoan[]
+  salaryRevisions        SalaryRevision[]
+  arrears                Arrears[]
+  employeeBonuses        EmployeeBonus[]
+  fnfSettlements         FnFSettlement[]
+  form16Statements       Form16Statement[]
+  referrals              Referral[]
 
   @@unique([companyId, employeeId])
   @@index([companyId])
@@ -1501,24 +1517,27 @@ model ShiftRoster {
 }
 
 model Payroll {
-  id                  String    @id @default(uuid())
+  id                  String            @id @default(uuid())
   employeeId          String
   month               Int
   year                Int
-  basicSalary         Decimal   @db.Decimal(12, 2)
-  allowances          Decimal   @default(0) @db.Decimal(12, 2)
-  deductions          Decimal   @default(0) @db.Decimal(12, 2)
+  basicSalary         Decimal           @db.Decimal(12, 2)
+  allowances          Decimal           @default(0) @db.Decimal(12, 2)
+  deductions          Decimal           @default(0) @db.Decimal(12, 2)
   earningsBreakdown   Json?
   deductionsBreakdown Json?
   employerBreakdown   Json?
-  employerTotal       Decimal   @default(0) @db.Decimal(12, 2)
-  grossSalary         Decimal   @db.Decimal(12, 2)
-  netSalary           Decimal   @db.Decimal(12, 2)
-  status              String    @default("draft")
+  employerTotal       Decimal           @default(0) @db.Decimal(12, 2)
+  grossSalary         Decimal           @db.Decimal(12, 2)
+  netSalary           Decimal           @db.Decimal(12, 2)
+  status              String            @default("draft")
   processedAt         DateTime?
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
-  employee            Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  employee            Employee          @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  loanInstallments    LoanInstallment[]
+  arrears             Arrears[]
+  bonuses             EmployeeBonus[]
 
   @@unique([employeeId, month, year])
   @@index([year, month])
@@ -1655,6 +1674,193 @@ model EmployeeSalaryComponent {
   structure     EmployeeSalaryStructure @relation(fields: [structureId], references: [id], onDelete: Cascade)
 
   @@unique([structureId, componentId])
+}
+
+// D7 payroll depth: loans & advances with amortization schedule (spec §3.1).
+model EmployeeLoan {
+  id                   String            @id @default(uuid())
+  companyId            String
+  employeeId           String
+  loanNumber           String // LOAN-{YYYY}-{NNNN}
+  type                 String            @default("loan") // loan | advance
+  principal            Decimal           @db.Decimal(12, 2)
+  annualRate           Decimal           @default(0) @db.Decimal(5, 2)
+  tenureMonths         Int
+  emiAmount            Decimal           @db.Decimal(12, 2)
+  outstandingPrincipal Decimal           @db.Decimal(12, 2)
+  disbursedOn          DateTime          @db.Date
+  firstEmiMonth        Int
+  firstEmiYear         Int
+  status               String            @default("pending") // pending | active | closed | cancelled
+  reason               String?
+  bankAccountId        String?
+  approvedById         String?
+  approvedAt           DateTime?
+  closedAt             DateTime?
+  createdById          String?
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+  company              Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee             Employee          @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  installments         LoanInstallment[]
+
+  @@unique([companyId, loanNumber])
+  @@index([companyId, status])
+  @@index([employeeId, status])
+}
+
+model LoanInstallment {
+  id            String       @id @default(uuid())
+  loanId        String
+  installmentNo Int
+  dueMonth      Int
+  dueYear       Int
+  principalDue  Decimal      @db.Decimal(12, 2)
+  interestDue   Decimal      @db.Decimal(12, 2)
+  totalDue      Decimal      @db.Decimal(12, 2)
+  status        String       @default("pending") // pending | included | paid | settled
+  payrollId     String?
+  paidAt        DateTime?
+  loan          EmployeeLoan @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  payroll       Payroll?     @relation(fields: [payrollId], references: [id], onDelete: SetNull)
+
+  @@unique([loanId, installmentNo])
+  @@index([dueYear, dueMonth, status])
+  @@index([payrollId])
+}
+
+// D7 payroll depth: effective-dated salary revisions, arrears and one-time bonuses (spec §3.2).
+model SalaryRevision {
+  id                   String    @id @default(uuid())
+  companyId            String
+  employeeId           String
+  effectiveDate        DateTime  @db.Date
+  previousCtc          Decimal?  @db.Decimal(12, 2)
+  newCtc               Decimal   @db.Decimal(12, 2)
+  previousMonthlyGross Decimal   @db.Decimal(12, 2)
+  newMonthlyGross      Decimal   @db.Decimal(12, 2)
+  templateId           String?
+  status               String    @default("applied") // applied | cancelled
+  notes                String?
+  createdById          String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+  company              Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee             Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  arrears              Arrears[]
+
+  @@index([companyId, employeeId, effectiveDate])
+}
+
+model Arrears {
+  id             String          @id @default(uuid())
+  companyId      String
+  employeeId     String
+  revisionId     String?
+  month          Int
+  year           Int
+  amount         Decimal         @db.Decimal(12, 2) // signed: + earning, - recovery
+  adjustedAmount Decimal         @default(0) @db.Decimal(12, 2)
+  reason         String?
+  status         String          @default("pending") // pending | included | settled | cancelled
+  payrollId      String?
+  createdById    String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  company        Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee       Employee        @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  revision       SalaryRevision? @relation(fields: [revisionId], references: [id], onDelete: SetNull)
+  payroll        Payroll?        @relation(fields: [payrollId], references: [id], onDelete: SetNull)
+
+  @@unique([revisionId, month, year])
+  @@index([companyId, status])
+  @@index([employeeId, status])
+}
+
+model EmployeeBonus {
+  id          String   @id @default(uuid())
+  companyId   String
+  employeeId  String
+  type        String   @default("other") // statutory | performance | festival | referral | other
+  amount      Decimal  @db.Decimal(12, 2)
+  month       Int
+  year        Int
+  reason      String?
+  taxable     Boolean  @default(true)
+  status      String   @default("pending") // pending | included | settled | cancelled
+  payrollId   String?
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  payroll     Payroll? @relation(fields: [payrollId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, status, year, month])
+  @@index([employeeId, status])
+}
+
+// D7 payroll depth: FnF settlement snapshots and Form-16 statements (spec §3.3).
+model FnFSettlement {
+  id              String      @id @default(uuid())
+  companyId       String
+  employeeId      String
+  exitDetailId    String?
+  lastWorkingDay  DateTime    @db.Date
+  status          String      @default("draft") // draft | approved | paid | cancelled
+  gratuity        Decimal     @default(0) @db.Decimal(12, 2)
+  leaveEncashment Decimal     @default(0) @db.Decimal(12, 2)
+  arrearsAmount   Decimal     @default(0) @db.Decimal(12, 2) // signed
+  bonusAmount     Decimal     @default(0) @db.Decimal(12, 2)
+  otherEarnings   Decimal     @default(0) @db.Decimal(12, 2)
+  noticeRecovery  Decimal     @default(0) @db.Decimal(12, 2)
+  loanRecovery    Decimal     @default(0) @db.Decimal(12, 2)
+  tds             Decimal     @default(0) @db.Decimal(12, 2)
+  otherDeductions Decimal     @default(0) @db.Decimal(12, 2)
+  grossPayable    Decimal     @default(0) @db.Decimal(12, 2)
+  totalDeductions Decimal     @default(0) @db.Decimal(12, 2)
+  netPayable      Decimal     @default(0) @db.Decimal(12, 2)
+  lines           Json?
+  notes           String?
+  journalEntryId  String?
+  approvedById    String?
+  approvedAt      DateTime?
+  paidAt          DateTime?
+  createdById     String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  company         Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee        Employee    @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  exitDetail      ExitDetail? @relation(fields: [exitDetailId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, status])
+  @@index([employeeId])
+}
+
+model Form16Statement {
+  id            String   @id @default(uuid())
+  companyId     String
+  employeeId    String
+  financialYear String // "2025-26"
+  certificateNo String? // F16-2025-26-0001, assigned at issue
+  regime        String   @default("new")
+  status        String   @default("generated") // generated | issued
+  grossSalary   Decimal  @db.Decimal(12, 2)
+  totalTds      Decimal  @db.Decimal(12, 2)
+  totalTax      Decimal  @db.Decimal(12, 2)
+  partA         Json?
+  partB         Json?
+  generatedById String?
+  generatedAt   DateTime @default(now())
+  issuedAt      DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  company       Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee      Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, financialYear])
+  @@unique([companyId, certificateNo])
+  @@index([companyId, financialYear])
 }
 
 model Account {
@@ -2060,6 +2266,7 @@ model Candidate {
   offerLetter            OfferLetter?
   backgroundVerification BackgroundVerification?
   onboardingChecklist    OnboardingChecklist?
+  referral               Referral?
 
   @@index([companyId])
   @@index([jobOpeningId])
@@ -2133,6 +2340,26 @@ model OfferLetter {
 
   @@index([candidateId])
   @@index([status])
+}
+
+model Referral {
+  id                  String    @id @default(uuid())
+  companyId           String
+  candidateId         String    @unique
+  referringEmployeeId String?
+  rewardAmount        Decimal?  @db.Decimal(12, 2)
+  rewardStatus        String    @default("pending") // pending | eligible | paid | void
+  notes               String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  company             Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  candidate           Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  referringEmployee   Employee? @relation(fields: [referringEmployeeId], references: [id], onDelete: SetNull)
+
+  @@index([companyId])
+  @@index([referringEmployeeId])
+  @@index([rewardStatus])
+  @@map("referrals")
 }
 
 model AuditLog {
@@ -2622,6 +2849,7 @@ model ExitDetail {
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
   employee            Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  fnfSettlements      FnFSettlement[]
 
   @@index([employeeId])
 }
@@ -2772,6 +3000,7 @@ model Student {
   certificates    Certificate[]
   lectureProgress LectureProgress[]
   examSubmissions ExamSubmission[]
+  assignmentSubmissions AssignmentSubmission[]
 
   @@unique([companyId, studentId])
   @@index([companyId])
@@ -2797,6 +3026,7 @@ model Course {
   classes     OnlineClass[]
   lectures    Lecture[]
   exams       Exam[]
+  assignments Assignment[]
 
   @@unique([companyId, courseCode])
   @@index([companyId])
@@ -2933,6 +3163,58 @@ model ExamSubmission {
   @@index([studentId])
   @@index([examId])
   @@map("exam_submissions")
+}
+
+model Assignment {
+  id             String                 @id @default(uuid())
+  companyId      String
+  courseId       String
+  title          String
+  description    String?
+  instructions   String?
+  attachmentPath String?
+  dueDate        DateTime?
+  allowLate      Boolean                @default(false)
+  maxScore       Float                  @default(100)
+  isActive       Boolean                @default(true)
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+  company        Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  course         Course                 @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  submissions    AssignmentSubmission[]
+
+  @@index([companyId])
+  @@index([courseId])
+  @@map("assignments")
+}
+
+model AssignmentSubmission {
+  id             String     @id @default(uuid())
+  companyId      String
+  assignmentId   String
+  studentId      String
+  content        String?
+  attachmentPath String?
+  fileName       String?
+  attemptCount   Int        @default(1)
+  isLate         Boolean    @default(false)
+  status         String     @default("submitted") // submitted | graded | returned
+  score          Float?
+  feedback       String?
+  gradedAt       DateTime?
+  gradedById     String?
+  submittedAt    DateTime   @default(now())
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  company        Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  assignment     Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  student        Student    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([assignmentId, studentId])
+  @@index([companyId])
+  @@index([studentId])
+  @@index([status])
+  @@map("assignment_submissions")
 }
 
 // =============================================================================

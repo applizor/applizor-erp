@@ -11,6 +11,8 @@ import { PayrollAccountingService } from '../services/payroll-accounting.service
 import { sendPayslipEmail } from '../services/email.service';
 import { notifyUserEvent } from '../services/notification-preference.service';
 import { StatutoryRuleService } from '../services/statutory-rule.service';
+import { upsertSalaryStructure } from '../services/salary-structure.service';
+import { PayrollSettlementService } from '../services/payroll-settlement.service';
 import { getAgeAt } from '../utils/fiscal-year';
 
 // --- Salary Component Master ---
@@ -135,51 +137,14 @@ export const upsertEmployeeSalaryStructure = async (req: AuthRequest, res: Respo
         const { employeeId } = req.params;
         const { ctc, netSalary, components, templateId, effectiveDate } = req.body; 
 
-        // Transaction to ensure atomicity
-        const result = await prisma.$transaction(async (tx) => {
-            // 1. Upsert Structure Header
-            const structure = await tx.employeeSalaryStructure.upsert({
-                where: { employeeId },
-                update: { 
-                    ctc, 
-                    netSalary,
-                    templateId: templateId || null,
-                    effectiveDate: effectiveDate ? new Date(effectiveDate) : undefined
-                },
-                create: { 
-                    employeeId, 
-                    ctc, 
-                    netSalary,
-                    templateId: templateId || null,
-                    effectiveDate: effectiveDate ? new Date(effectiveDate) : new Date()
-                }
-            });
-
-            // 2. Delete existing component mappings for this structure
-            await tx.employeeSalaryComponent.deleteMany({
-                where: { structureId: structure.id }
-            });
-
-            // 3. Create new mappings
-            if (components && components.length > 0) {
-                await tx.employeeSalaryComponent.createMany({
-                    data: components.map((c: any) => ({
-                        structureId: structure.id,
-                        // Fix for field mismatch: support both componentId and salaryComponentId
-                        componentId: c.componentId || c.salaryComponentId,
-                        // Fix for field mismatch: support both monthlyAmount and amount
-                        monthlyAmount: c.monthlyAmount !== undefined ? c.monthlyAmount : c.amount
-                    }))
-                });
-            }
-
-            // 4. Also update the salary field in Employee model for quick access listing
-            await tx.employee.update({
-                where: { id: employeeId },
-                data: { salary: ctc }
-            });
-
-            return structure;
+        // Shared structure upsert (D7-T06): header upsert + components replace + Employee.salary sync.
+        const result = await upsertSalaryStructure({
+            employeeId,
+            ctc,
+            netSalary,
+            templateId,
+            effectiveDate,
+            components,
         });
 
         res.json(result);
@@ -306,6 +271,72 @@ export const processPayroll = async (req: AuthRequest, res: Response) => {
             if (!declarationByEmployee.has(d.employeeId)) declarationByEmployee.set(d.employeeId, d);
         }
 
+        // D7-T09 hoist (F15 pattern): loan installments due is period tak, aur open
+        // arrears/bonuses - employee-wise Maps. Period filter: (year, month) <= payroll.
+        const payrollMonth = Number(month);
+        const payrollYear = Number(year);
+        const employeeIds = employees.map(e => e.id);
+        const loanPeriodFilters = [
+            { dueYear: { lt: payrollYear } },
+            { dueYear: payrollYear, dueMonth: { lte: payrollMonth } },
+        ];
+        const adjustmentPeriodFilters = [
+            { year: { lt: payrollYear } },
+            { year: payrollYear, month: { lte: payrollMonth } },
+        ];
+        const [dueInstallments, openArrears, openBonuses] = await Promise.all([
+            prisma.loanInstallment.findMany({
+                where: {
+                    status: { in: ['pending', 'included'] },
+                    loan: { companyId, status: 'active', employeeId: { in: employeeIds } },
+                    OR: loanPeriodFilters,
+                },
+                select: {
+                    id: true,
+                    totalDue: true,
+                    status: true,
+                    payrollId: true,
+                    loan: { select: { employeeId: true } },
+                },
+                orderBy: [{ dueYear: 'asc' }, { dueMonth: 'asc' }, { installmentNo: 'asc' }],
+            }),
+            prisma.arrears.findMany({
+                where: {
+                    companyId,
+                    employeeId: { in: employeeIds },
+                    status: { in: ['pending', 'included'] },
+                    OR: adjustmentPeriodFilters,
+                },
+                orderBy: { createdAt: 'asc' },
+            }),
+            prisma.employeeBonus.findMany({
+                where: {
+                    companyId,
+                    employeeId: { in: employeeIds },
+                    status: { in: ['pending', 'included'] },
+                    OR: adjustmentPeriodFilters,
+                },
+                orderBy: { createdAt: 'asc' },
+            }),
+        ]);
+        const groupByEmployee = <T>(rows: T[], key: (row: T) => string): Map<string, T[]> => {
+            const map = new Map<string, T[]>();
+            for (const row of rows) {
+                const k = key(row);
+                const list = map.get(k);
+                if (list) list.push(row);
+                else map.set(k, [row]);
+            }
+            return map;
+        };
+        const installmentsByEmployee = groupByEmployee(dueInstallments, i => i.loan.employeeId);
+        const arrearsByEmployee = groupByEmployee(openArrears, a => a.employeeId);
+        const bonusesByEmployee = groupByEmployee(openBonuses, b => b.employeeId);
+
+        const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+        const adjustments = { loanInstallments: 0, arrearsIncluded: 0, arrearsPartial: 0, bonusesIncluded: 0 };
+        const warnings: Array<{ employeeId: string; code: string; message: string }> = [];
+
         const payrolls = await prisma.$transaction(async (tx) => {
             const results = [];
 
@@ -359,6 +390,78 @@ export const processPayroll = async (req: AuthRequest, res: Response) => {
                         totalDeductions += amount;
                         deductionsBreakdown[component.name] = amount;
                     }
+                }
+            }
+
+            // --- D7-T09: claim-before-compute (D7-D6) ---
+            // (a) Provisional row sirf id ke liye; period me row na ho to zero-total draft.
+            const provisional = await tx.payroll.upsert({
+                where: {
+                    employeeId_month_year: {
+                        employeeId: emp.id,
+                        month: payrollMonth,
+                        year: payrollYear
+                    }
+                },
+                update: {},
+                create: {
+                    employeeId: emp.id,
+                    month: payrollMonth,
+                    year: payrollYear,
+                    basicSalary: 0,
+                    grossSalary: 0,
+                    netSalary: 0,
+                    status: 'draft',
+                },
+                select: { id: true },
+            });
+            const payrollId = provisional.id;
+
+            // (b) Conditional claims: sirf `pending` rows jeette hain; is payroll se pehle
+            // linked rows re-include hote hain (adjustedAmount reset). Concurrent runs me
+            // ek hi payroll claim kar sakta hai.
+            let loanEmiPaise = 0;
+            let loanInstallmentCount = 0;
+            for (const installment of installmentsByEmployee.get(emp.id) ?? []) {
+                if (installment.status === 'pending') {
+                    const claimed = await tx.loanInstallment.updateMany({
+                        where: { id: installment.id, status: 'pending' },
+                        data: { status: 'included', payrollId },
+                    });
+                    if (claimed.count === 0) continue;
+                } else if (!(installment.status === 'included' && installment.payrollId === payrollId)) {
+                    continue;
+                }
+                loanEmiPaise += Math.round(Number(installment.totalDue) * 100);
+                loanInstallmentCount += 1;
+            }
+
+            const arrearsRows: any[] = [];
+            for (const row of arrearsByEmployee.get(emp.id) ?? []) {
+                if (row.payrollId === payrollId) {
+                    if (Number(row.adjustedAmount) !== 0) {
+                        await tx.arrears.update({ where: { id: row.id }, data: { adjustedAmount: 0 } });
+                    }
+                    arrearsRows.push({ ...row, adjustedAmount: 0 });
+                } else if (row.status === 'pending') {
+                    const claimed = await tx.arrears.updateMany({
+                        where: { id: row.id, status: 'pending' },
+                        data: { status: 'included', payrollId },
+                    });
+                    if (claimed.count > 0) arrearsRows.push(row);
+                }
+            }
+
+            const bonusRows: any[] = [];
+            for (const row of bonusesByEmployee.get(emp.id) ?? []) {
+                if (row.payrollId === payrollId) {
+                    bonusRows.push(row);
+                } else if (row.status === 'pending') {
+                    const claimed = await tx.employeeBonus.updateMany({
+                        where: { id: row.id, status: 'pending' },
+                        data: { status: 'included', payrollId },
+                    });
+                    if (claimed.count > 0) bonusRows.push(row);
                 }
             }
 
@@ -419,52 +522,127 @@ export const processPayroll = async (req: AuthRequest, res: Response) => {
                 }
             }
 
-            // Integrate TDS (Advanced Tax)
-            const tdsAmount = await PayrollService.calculateTDS(emp.id, req.user!.companyId, grossEarned, Number(month), Number(year), { config: statutoryConfig, declaration: declarationByEmployee.get(emp.id) ?? null, countryId, countryCode });
-            if (tdsAmount > 0) {
+            // --- D7-T09: arrears + bonus earnings (D7-D5 step 3) ---
+            let positiveArrearsPaise = 0;
+            let taxableBonusPaise = 0;
+            let bonusTotalPaise = 0;
+            let arrearsIncludedCount = 0;
+            const negativeArrears: Array<{ id: string; remainingPaise: number; adjustedPaise: number }> = [];
+
+            for (const row of arrearsRows) {
+                const amountPaise = Math.round(Number(row.amount) * 100);
+                const adjustedPaise = Math.round(Number(row.adjustedAmount) * 100);
+                const remaining = amountPaise - adjustedPaise;
+                if (remaining > 0) {
+                    positiveArrearsPaise += remaining;
+                    await tx.arrears.update({ where: { id: row.id }, data: { adjustedAmount: amountPaise / 100 } });
+                    arrearsIncludedCount += 1;
+                } else if (remaining < 0) {
+                    negativeArrears.push({ id: row.id, remainingPaise: -remaining, adjustedPaise });
+                }
+            }
+            for (const row of bonusRows) {
+                const amountPaise = Math.round(Number(row.amount) * 100);
+                bonusTotalPaise += amountPaise;
+                if (row.taxable) taxableBonusPaise += amountPaise;
+            }
+
+            if (positiveArrearsPaise > 0) {
+                const value = positiveArrearsPaise / 100;
+                earningsBreakdown['Arrears'] = round2((earningsBreakdown['Arrears'] || 0) + value);
+                grossEarned += value;
+            }
+            if (bonusTotalPaise > 0) {
+                const value = bonusTotalPaise / 100;
+                earningsBreakdown['Bonus'] = round2((earningsBreakdown['Bonus'] || 0) + value);
+                grossEarned += value;
+            }
+
+            // --- D7-T09: loan EMI deduction (step 4) - full amount, never capped ---
+            if (loanEmiPaise > 0) {
+                const value = loanEmiPaise / 100;
+                deductionsBreakdown['Loan EMI'] = round2((deductionsBreakdown['Loan EMI'] || 0) + value);
+                totalDeductions += value;
+            }
+
+            // --- D7-T09: negative arrears recovery (step 5) - FIFO, capped so net >= 0 ---
+            let availablePaise = Math.max(0, Math.round(grossEarned * 100) - Math.round(totalDeductions * 100));
+            let recoveredPaise = 0;
+            let arrearsPartialCount = 0;
+            for (const item of negativeArrears) {
+                const applied = Math.min(item.remainingPaise, availablePaise);
+                availablePaise -= applied;
+                recoveredPaise += applied;
+                // adjustedAmount sign amount ke saath chalta hai (negative arrear me -):
+                // FnF `amount − adjustedAmount` se remaining nikalta hai.
+                const newAdjustedPaise = item.adjustedPaise - applied;
+                const fullyApplied = applied === item.remainingPaise;
+                if (fullyApplied) {
+                    arrearsIncludedCount += 1;
+                } else {
+                    // Partial: row pending rehti hai (payrollId linked, taaki reprocess
+                    // adjustedAmount reset kar sake) aur adjustedAmount accumulate hota hai.
+                    arrearsPartialCount += 1;
+                }
+                await tx.arrears.update({
+                    where: { id: item.id },
+                    data: fullyApplied
+                        ? { adjustedAmount: newAdjustedPaise / 100 }
+                        : { status: 'pending', adjustedAmount: newAdjustedPaise / 100 },
+                });
+            }
+            if (recoveredPaise > 0) {
+                const value = recoveredPaise / 100;
+                deductionsBreakdown['Arrears Recovery'] = round2((deductionsBreakdown['Arrears Recovery'] || 0) + value);
+                totalDeductions += value;
+            }
+
+            // --- TDS (step 6): extraTaxableIncome = positive arrears + taxable bonus + applied negative arrears ---
+            const extraTaxableIncome = (positiveArrearsPaise + taxableBonusPaise - recoveredPaise) / 100;
+            const calculatedTds = await PayrollService.calculateTDS(emp.id, req.user!.companyId, grossEarned, payrollMonth, payrollYear, { config: statutoryConfig, declaration: declarationByEmployee.get(emp.id) ?? null, countryId, countryCode, extraTaxableIncome });
+            // TDS cap: net kabhi negative TDS ki wajah se na ho.
+            const tdsCapPaise = Math.max(0, Math.round(grossEarned * 100) - Math.round(totalDeductions * 100));
+            let tdsPaise = Math.round(calculatedTds * 100);
+            if (tdsPaise > tdsCapPaise) {
+                if (tdsPaise > 0) {
+                    warnings.push({ employeeId: emp.id, code: 'TDS_CAPPED', message: 'TDS capped so net pay does not go negative' });
+                }
+                tdsPaise = tdsCapPaise;
+            }
+            if (tdsPaise > 0) {
                 const tdsComponent = structure.components.find(c =>
                     PayrollService.normalizeStatutoryCode(c.component.statutoryCode) === 'tds'
                 ) ?? structure.components.find(c => PayrollService.isTDS(c.component.name));
                 const tdsLabel = tdsComponent?.component.name || 'TDS';
-                deductionsBreakdown[tdsLabel] = tdsAmount;
-                totalDeductions += tdsAmount;
+                deductionsBreakdown[tdsLabel] = tdsPaise / 100;
+                totalDeductions += tdsPaise / 100;
             }
 
             const netSalary = grossEarned - totalDeductions;
 
+            // Warnings kabhi run abort nahi karte (D7-D5).
+            if (netSalary < 0) {
+                warnings.push({ employeeId: emp.id, code: 'NEGATIVE_NET', message: 'Deductions exceed earnings; net pay is negative' });
+            }
+            if (arrearsPartialCount > 0) {
+                warnings.push({ employeeId: emp.id, code: 'ARREARS_PARTIAL', message: 'Negative arrears partially recovered; remainder stays pending' });
+            }
+            adjustments.loanInstallments += loanInstallmentCount;
+            adjustments.arrearsIncluded += arrearsIncludedCount;
+            adjustments.arrearsPartial += arrearsPartialCount;
+            adjustments.bonusesIncluded += bonusRows.length;
+
             const processedBasic = (Object.entries(earningsBreakdown).find(([name]) => PayrollService.isBasic(name))?.[1] as number) || 0;
             const totalAllowances = grossEarned - processedBasic;
 
-            // F12: atomic upsert on unique(employeeId, month, year) — concurrent runs ek hi row update karte hain.
             // F11: employer contributions persist (GL posting in services ke liye).
             const employerBreakdown = statutory.employerContributions || {};
             const employerTotal = Object.values(employerBreakdown).reduce((sum: number, v: any) => sum + (Number(v) || 0), 0);
 
-            const payroll = await tx.payroll.upsert({
-                where: {
-                    employeeId_month_year: {
-                        employeeId: emp.id,
-                        month: Number(month),
-                        year: Number(year)
-                    }
-                },
-                update: {
-                    basicSalary: processedBasic,
-                    allowances: totalAllowances,
-                    deductions: totalDeductions,
-                    earningsBreakdown,
-                    deductionsBreakdown,
-                    employerBreakdown,
-                    employerTotal,
-                    grossSalary: grossEarned,
-                    netSalary,
-                    status: 'processed',
-                    processedAt: new Date()
-                },
-                create: {
-                    employeeId: emp.id,
-                    month: Number(month),
-                    year: Number(year),
+            // D7-D6 (d): final update of the provisional row - atomic per unique(employeeId, month, year).
+            const payroll = await tx.payroll.update({
+                where: { id: payrollId },
+                data: {
                     basicSalary: processedBasic,
                     allowances: totalAllowances,
                     deductions: totalDeductions,
@@ -518,7 +696,9 @@ export const processPayroll = async (req: AuthRequest, res: Response) => {
             message: `Processed payroll for ${payrolls.length} employees`, 
             payrolls, 
             isPosted,
-            journalId: existingEntry?.id 
+            journalId: existingEntry?.id,
+            adjustments,
+            warnings
         });
 
     } catch (error: any) {
@@ -825,6 +1005,14 @@ export const approvePayroll = async (req: AuthRequest, res: Response) => {
                 processedAt: new Date()
             }
         });
+
+        // D7-D7: settlement best-effort - failure payroll ko fail nahi karta; retry
+        // endpoint POST /api/payroll/loans/settle se dobara chal sakta hai.
+        try {
+            await PayrollSettlementService.settlePayroll(id, req.userId);
+        } catch (settleError) {
+            console.error('Payroll settlement failed:', settleError);
+        }
 
         res.json({ message: 'Payroll approved and accounting entry posted', payroll: updated });
     } catch (error) {

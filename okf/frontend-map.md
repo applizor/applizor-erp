@@ -1,7 +1,7 @@
 ---
 type: FrontendMap
 title: Frontend Map — Pages, Components, API Clients
-description: Next 14 app-router structure, 190 routes grouped (routing-map me poora list), sidebar module map, auth localStorage flow, 30 API modules with duplicates marked, contexts/hooks, component inventory, styling system.
+description: Next 14 app-router structure, 190 routes grouped (routing-map me poora list), sidebar module map, auth localStorage flow, 34 API modules with duplicates marked, contexts/hooks, component inventory, styling system.
 tags: [frontend, nextjs, components, api-client]
 timestamp: 2026-12-11T00:00:00Z
 ---

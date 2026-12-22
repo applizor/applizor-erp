@@ -64,6 +64,40 @@ export interface CertificateListResponse {
     totalPages: number;
 }
 
+// ─── Bulk actions (D12-B4) ────────────────────────────────────────────────────
+
+export type CertificateBulkAction = 'generate-pdf' | 'send-email';
+
+export type CertificateBulkItemStatus = 'succeeded' | 'skipped' | 'not_found' | 'failed';
+
+export type CertificateBulkSkipReason =
+    | 'pdf_exists'
+    | 'not_issued'
+    | 'recipient_missing'
+    | 'already_sent'
+    | 'pdf_missing';
+
+export interface CertificateBulkItemResult {
+    id: string;
+    status: CertificateBulkItemStatus;
+    pdfPath?: string;
+    reason?: CertificateBulkSkipReason;
+    error?: string;
+}
+
+export interface CertificateBulkSummary {
+    requested: number;
+    succeeded: number;
+    skipped: number;
+    notFound: number;
+    failed: number;
+}
+
+export interface CertificateBulkResponse {
+    summary: CertificateBulkSummary;
+    results: CertificateBulkItemResult[];
+}
+
 export interface CreateCertificateDto {
     type: string;
     recipientType?: string;
@@ -148,4 +182,12 @@ export const certificateApi = {
 
     downloadUrl: (id: string) =>
         `${process.env.NEXT_PUBLIC_API_URL}/certificates/${id}/download`,
+
+    // D12-B4 bulk endpoints: server caps ids at 25 per request and returns
+    // HTTP 200 with per-item results (partial failures are expected).
+    bulkGeneratePdf: (ids: string[], regenerate?: boolean) =>
+        api.post<CertificateBulkResponse>('/certificates/bulk/generate-pdf', { ids, regenerate }),
+
+    bulkSendEmail: (ids: string[], resend?: boolean) =>
+        api.post<CertificateBulkResponse>('/certificates/bulk/send-email', { ids, resend }),
 };

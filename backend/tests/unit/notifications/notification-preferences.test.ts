@@ -46,6 +46,9 @@ jest.mock('@/prisma/client', () => ({
     employeeLeaveBalance: { findFirst: jest.fn(), findUnique: jest.fn(), update: jest.fn(), create: jest.fn() },
     company: { findUnique: jest.fn() },
     payroll: { upsert: jest.fn(), findMany: jest.fn(), findUnique: jest.fn() },
+    loanInstallment: { findMany: jest.fn() },
+    arrears: { findMany: jest.fn() },
+    employeeBonus: { findMany: jest.fn() },
     country: { findFirst: jest.fn(), findUnique: jest.fn() },
     taxDeclaration: { findMany: jest.fn() },
     journalEntry: { findFirst: jest.fn() },
@@ -184,6 +187,29 @@ describe('notification preferences', () => {
         expect(NOTIFICATION_EVENT_KEYS).toEqual(expect.arrayContaining(['ticket_assigned', 'ticket_sla_breach']));
         expect(DEFAULT_NOTIFICATION_PREFERENCES.email.ticket_sla_breach).toBe(true);
         expect(DEFAULT_NOTIFICATION_PREFERENCES.inApp.ticket_assigned).toBe(true);
+    });
+
+    it('D7 event keys catalog aur dono channel defaults me present hain', () => {
+        const d7Keys = ['loan_status', 'fnf_settlement', 'form16_ready'] as const;
+
+        expect(NOTIFICATION_EVENT_KEYS).toEqual(expect.arrayContaining([...d7Keys]));
+        for (const key of d7Keys) {
+            expect(DEFAULT_NOTIFICATION_PREFERENCES.email[key]).toBe(true);
+            expect(DEFAULT_NOTIFICATION_PREFERENCES.inApp[key]).toBe(true);
+        }
+    });
+
+    it('unknown event keys abhi bhi ignore hote hain (merge + update + shouldNotify)', async () => {
+        setupUsers([{
+            id: 'u1',
+            notificationPreferences: { email: { made_up_event: false } },
+        }]);
+
+        const preferences = await getNotificationPreferences('u1');
+        expect(preferences).toEqual(DEFAULT_NOTIFICATION_PREFERENCES);
+        await expect(updateNotificationPreferences('u1', { email: { made_up_event: true } } as any))
+            .rejects.toMatchObject({ status: 400 });
+        await expect(shouldNotify('u1', 'made_up_event' as any, 'email')).resolves.toBe(false);
     });
 
     it('stored preferences null → documented defaults', async () => {
@@ -572,13 +598,20 @@ describe('payroll notifications', () => {
         (prisma.country.findFirst as jest.Mock).mockResolvedValue(null);
         (prisma.taxDeclaration.findMany as jest.Mock).mockResolvedValue([]);
         (prisma.journalEntry.findFirst as jest.Mock).mockResolvedValue(null);
+        (prisma.loanInstallment.findMany as jest.Mock).mockResolvedValue([]);
+        (prisma.arrears.findMany as jest.Mock).mockResolvedValue([]);
+        (prisma.employeeBonus.findMany as jest.Mock).mockResolvedValue([]);
         (prisma.$transaction as jest.Mock).mockImplementation(async (cb: any) => cb({
             payroll: {
-                upsert: jest.fn().mockImplementation(async ({ create }: any) => ({
-                    id: 'pay1', employeeId: create.employeeId, month: create.month, year: create.year,
-                    status: create.status, netSalary: create.netSalary,
+                upsert: jest.fn().mockResolvedValue({ id: 'pay1' }),
+                // D7-T09: final row update (provisional upsert ke baad).
+                update: jest.fn().mockImplementation(async ({ data }: any) => ({
+                    id: 'pay1', employeeId: 'emp1', month: 4, year: 2026, status: 'processed', ...data,
                 })),
             },
+            loanInstallment: { updateMany: jest.fn() },
+            arrears: { update: jest.fn(), updateMany: jest.fn() },
+            employeeBonus: { updateMany: jest.fn() },
         }));
         const res = mockRes();
 

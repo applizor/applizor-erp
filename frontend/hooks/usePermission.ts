@@ -35,6 +35,8 @@ export type PermissionModule =
     | 'Asset'
     | 'SalaryComponent'
     | 'SalaryStructure'
+    | 'Loan'
+    | 'FnF'
     | 'Recruitment'
     | 'RecruitmentBoard'
     | 'Performance'

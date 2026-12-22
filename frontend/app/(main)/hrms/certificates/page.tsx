@@ -11,6 +11,7 @@ import AccessDenied from '@/components/AccessDenied';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { certificateApi, Certificate } from '@/lib/api/certificate';
+import { CertificateBulkActions } from '@/components/hrms/CertificateBulkActions';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { formatDate } from '@/lib/format';
 
@@ -27,6 +28,12 @@ export default function CertificatesPage() {
     const [page, setPage] = useState(1);
     const [totalPages, setTotalPages] = useState(1);
     const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+    const [selectedIds, setSelectedIds] = useState<string[]>([]);
+
+    // D12-B4: selection is current-page scoped - a page or filter change clears it (spec §5.3).
+    useEffect(() => {
+        setSelectedIds([]);
+    }, [search, type, status, page]);
 
     useEffect(() => {
         if (user) {
@@ -46,6 +53,8 @@ export default function CertificatesPage() {
             });
             setCertificates(res.data.data);
             setTotalPages(res.data.totalPages);
+            // Keep only ids that are still on this page (deleted rows, refreshed data).
+            setSelectedIds(prev => prev.filter(id => res.data.data.some(cert => cert.id === id)));
         } catch (error: any) {
             toast.error(error.response?.data?.error || 'Failed to load certificates');
         } finally {
@@ -139,6 +148,19 @@ export default function CertificatesPage() {
         }
     };
 
+    // ─── Bulk selection (D12-B4) ──────────────────────────────────────────────
+    const canUpdate = can('Certificate', 'update');
+    const allSelected = certificates.length > 0 && selectedIds.length === certificates.length;
+    const someSelected = selectedIds.length > 0 && !allSelected;
+
+    const toggleSelectAll = () => {
+        setSelectedIds(allSelected ? [] : certificates.map(cert => cert.id));
+    };
+
+    const toggleSelect = (id: string) => {
+        setSelectedIds(prev => (prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]));
+    };
+
     if (user && !can('Certificate', 'read')) {
         return <AccessDenied />;
     }
@@ -204,6 +226,14 @@ export default function CertificatesPage() {
                 </div>
             </div>
 
+            {/* Bulk toolbar + result dialog (D12-B4); toolbar only shows with a selection */}
+            <CertificateBulkActions
+                certificates={certificates}
+                selectedIds={selectedIds}
+                onSelectionChange={setSelectedIds}
+                onCompleted={loadCertificates}
+            />
+
             {loading ? (
                 <div className="flex justify-center items-center py-16 bg-white rounded-md border border-gray-200">
                     <LoadingSpinner />
@@ -214,6 +244,20 @@ export default function CertificatesPage() {
                         <table className="ent-table min-w-full divide-y divide-gray-100">
                             <thead>
                                 <tr>
+                                    {canUpdate && (
+                                        <th className="w-10">
+                                            <label className="inline-flex cursor-pointer items-center justify-center p-1.5">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={allSelected}
+                                                    onChange={toggleSelectAll}
+                                                    ref={(el) => { if (el) el.indeterminate = someSelected; }}
+                                                    aria-label="Select all certificates on this page"
+                                                    className="w-3.5 h-3.5 cursor-pointer rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+                                                />
+                                            </label>
+                                        </th>
+                                    )}
                                     <th>Ref Number</th>
                                     <th>Recipient</th>
                                     <th>Document Type</th>
@@ -226,8 +270,22 @@ export default function CertificatesPage() {
                             <tbody className="divide-y divide-gray-100">
                                 {certificates.map((cert) => {
                                     const isActionLoading = actionLoadingId === cert.id;
+                                    const isSelected = selectedIds.includes(cert.id);
                                     return (
-                                        <tr key={cert.id} className="hover:bg-gray-50/50">
+                                        <tr key={cert.id} className={`hover:bg-gray-50/50 ${isSelected ? 'bg-primary-50/50' : ''}`}>
+                                            {canUpdate && (
+                                                <td className="w-10">
+                                                    <label className="inline-flex cursor-pointer items-center justify-center p-1.5">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={isSelected}
+                                                            onChange={() => toggleSelect(cert.id)}
+                                                            aria-label={`Select certificate ${cert.certificateNo}`}
+                                                            className="w-3.5 h-3.5 cursor-pointer rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+                                                        />
+                                                    </label>
+                                                </td>
+                                            )}
                                             <td className="font-mono text-primary-900 font-bold whitespace-nowrap">
                                                 {cert.certificateNo}
                                             </td>
@@ -346,7 +404,7 @@ export default function CertificatesPage() {
                                 })}
                                 {certificates.length === 0 && (
                                     <tr>
-                                        <td colSpan={7} className="px-6 py-12 text-center text-gray-500">
+                                        <td colSpan={canUpdate ? 8 : 7} className="px-6 py-12 text-center text-gray-500">
                                             No certificates found.
                                         </td>
                                     </tr>
@@ -355,19 +413,51 @@ export default function CertificatesPage() {
                         </table>
                     </div>
 
+                    {/* Mobile select-all (same current-page scope as the table header checkbox) */}
+                    {canUpdate && certificates.length > 0 && (
+                        <div className="md:hidden flex items-center justify-between gap-3 border-b border-gray-100 bg-gray-50/60 px-4 py-2.5">
+                            <label className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-gray-500">
+                                <input
+                                    type="checkbox"
+                                    checked={allSelected}
+                                    onChange={toggleSelectAll}
+                                    ref={(el) => { if (el) el.indeterminate = someSelected; }}
+                                    aria-label="Select all certificates on this page"
+                                    className="w-3.5 h-3.5 cursor-pointer rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+                                />
+                                Select all on this page
+                            </label>
+                            <span className="text-[10px] font-bold text-gray-400">{selectedIds.length} selected</span>
+                        </div>
+                    )}
+
                     {/* Mobile card layout (< md): same data and actions as the table */}
                     <ul className="md:hidden divide-y divide-gray-100" aria-label="Certificates">
                         {certificates.map((cert) => {
                             const isActionLoading = actionLoadingId === cert.id;
+                            const isSelected = selectedIds.includes(cert.id);
                             return (
-                                <li key={cert.id} className="p-4 space-y-3">
+                                <li key={cert.id} className={`p-4 space-y-3 ${isSelected ? 'bg-primary-50/40' : ''}`}>
                                     <div className="flex items-start justify-between gap-3">
-                                        <div className="min-w-0">
-                                            <p className="font-mono text-[11px] font-bold text-primary-900 truncate">{cert.certificateNo}</p>
-                                            <p className="font-bold text-gray-900 text-[11px] truncate">{cert.title}</p>
-                                            <p className="text-[10px] text-gray-500 truncate">
-                                                {cert.employee ? `${cert.employee.firstName} ${cert.employee.lastName} • ${cert.employee.employeeId}` : 'Candidate / Other'}
-                                            </p>
+                                        <div className="flex min-w-0 flex-1 items-start gap-2">
+                                            {canUpdate && (
+                                                <label className="inline-flex shrink-0 cursor-pointer items-center justify-center p-1.5">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={isSelected}
+                                                        onChange={() => toggleSelect(cert.id)}
+                                                        aria-label={`Select certificate ${cert.certificateNo}`}
+                                                        className="w-3.5 h-3.5 cursor-pointer rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+                                                    />
+                                                </label>
+                                            )}
+                                            <div className="min-w-0">
+                                                <p className="font-mono text-[11px] font-bold text-primary-900 truncate">{cert.certificateNo}</p>
+                                                <p className="font-bold text-gray-900 text-[11px] truncate">{cert.title}</p>
+                                                <p className="text-[10px] text-gray-500 truncate">
+                                                    {cert.employee ? `${cert.employee.firstName} ${cert.employee.lastName} • ${cert.employee.employeeId}` : 'Candidate / Other'}
+                                                </p>
+                                            </div>
                                         </div>
                                         <span className={`shrink-0 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider rounded-md ${cert.status === 'issued' ? 'bg-green-50 text-green-700 border border-green-200' :
                                             cert.status === 'revoked' ? 'bg-red-50 text-red-700 border border-red-200' :

@@ -87,6 +87,47 @@ describe('getPostingAccount', () => {
     });
 });
 
+// D7: loan aur interest posting roles (loans/advances + FnF settlement).
+describe('D7 posting roles', () => {
+    it('LOAN_RECEIVABLE legacy 1250 Employee Loans Receivable (asset) se resolve hota hai', async () => {
+        const acc = await getPostingAccount('c1', POSTING_ROLES.LOAN_RECEIVABLE);
+
+        expect(acc.id).toBe('acc-1250');
+        expect(prisma.ledgerAccount.upsert).toHaveBeenCalledWith(expect.objectContaining({
+            where: { companyId_code: { companyId: 'c1', code: '1250' } },
+            create: expect.objectContaining({
+                companyId: 'c1', code: '1250', name: 'Employee Loans Receivable', type: 'asset',
+            }),
+        }));
+    });
+
+    it('INTEREST_INCOME legacy 4200 Interest Income (income) se resolve hota hai', async () => {
+        const acc = await getPostingAccount('c1', POSTING_ROLES.INTEREST_INCOME);
+
+        expect(acc.id).toBe('acc-4200');
+        expect(prisma.ledgerAccount.upsert).toHaveBeenCalledWith(expect.objectContaining({
+            where: { companyId_code: { companyId: 'c1', code: '4200' } },
+            create: expect.objectContaining({
+                companyId: 'c1', code: '4200', name: 'Interest Income', type: 'income',
+            }),
+        }));
+    });
+
+    it('mapping hit par naye roles bhi mapped account use karte hain (legacy fallback nahi)', async () => {
+        (prisma.postingAccountMapping.findUnique as jest.Mock).mockResolvedValue({
+            id: 'map-loan',
+            companyId: 'c1',
+            role: POSTING_ROLES.LOAN_RECEIVABLE,
+            ledgerAccount: { id: 'acc-custom-loan', code: '1260', type: 'asset' },
+        });
+
+        const acc = await getPostingAccount('c1', POSTING_ROLES.LOAN_RECEIVABLE);
+
+        expect(acc.id).toBe('acc-custom-loan');
+        expect(prisma.ledgerAccount.upsert).not.toHaveBeenCalled();
+    });
+});
+
 describe('setPostingAccount', () => {
     it('unknown role reject karta hai', async () => {
         await expect(setPostingAccount('c1', 'not_a_role', 'acc-1')).rejects.toThrow(/Unknown posting role/);

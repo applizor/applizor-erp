@@ -4,6 +4,7 @@ import { AuthRequest } from '../middleware/auth';
 import prisma from '../prisma/client';
 import { PermissionService } from '../services/permission.service';
 import { RecruitmentService } from '../services/recruitment.service';
+import { CANDIDATE_REFERRAL_SELECT } from './referral.controller';
 
 // PM-5b: public careers apply par honeypot + signed arithmetic captcha.
 const CAPTCHA_TTL_MS = 10 * 60 * 1000;
@@ -64,24 +65,52 @@ export const createCandidate = async (req: AuthRequest, res: Response) => {
 
         const user = await prisma.user.findUnique({ where: { id: userId } });
         if (!user?.companyId) return res.status(400).json({ error: 'User/Company not found' });
+        const companyId = user.companyId;
 
-        const { firstName, lastName, email, phone, jobOpeningId, resumePath, notes } = req.body;
+        const { firstName, lastName, email, phone, jobOpeningId, resumePath, notes, referringEmployeeId } = req.body;
 
         if (jobOpeningId) {
             const existingApplication = await prisma.candidate.findFirst({
-                where: { email, jobOpeningId, companyId: user.companyId }
+                where: { email, jobOpeningId, companyId }
             });
             if (existingApplication) return res.status(400).json({ error: 'Candidate has already applied for this job' });
         }
 
-        const candidate = await prisma.candidate.create({
-            data: {
-                companyId: user.companyId,
-                firstName, lastName, email, phone, jobOpeningId, resumePath, notes,
-                status: 'applied',
-                currentStage: 'Applied'
-            },
-        });
+        // D12-R1: optional referral on create. Employee must belong to the caller's company.
+        let referrer: { id: string } | null = null;
+        if (referringEmployeeId !== undefined && referringEmployeeId !== null) {
+            if (typeof referringEmployeeId !== 'string' || !referringEmployeeId) {
+                return res.status(404).json({ error: 'Referring employee not found' });
+            }
+            referrer = await prisma.employee.findFirst({
+                where: { id: referringEmployeeId, companyId },
+                select: { id: true },
+            });
+            if (!referrer) return res.status(404).json({ error: 'Referring employee not found' });
+        }
+
+        const candidateData = {
+            companyId,
+            firstName, lastName, email, phone, jobOpeningId, resumePath, notes,
+            status: 'applied',
+            currentStage: 'Applied'
+        };
+
+        // Candidate + referral ek hi transaction me (spec §6.2).
+        const referrerId = referrer ? referrer.id : null;
+        const candidate = referrerId
+            ? await prisma.$transaction(async (tx: any) => {
+                const created = await tx.candidate.create({ data: candidateData });
+                await tx.referral.create({
+                    data: {
+                        companyId,
+                        candidateId: created.id,
+                        referringEmployeeId: referrerId,
+                    },
+                });
+                return created;
+            })
+            : await prisma.candidate.create({ data: candidateData });
 
         res.status(201).json(candidate);
     } catch (error) {
@@ -179,7 +208,8 @@ export const getCandidates = async (req: AuthRequest, res: Response) => {
             include: {
                 jobOpening: {
                     select: { title: true }
-                }
+                },
+                referral: { select: CANDIDATE_REFERRAL_SELECT },
             }
         });
 
@@ -209,7 +239,8 @@ export const getCandidateById = async (req: AuthRequest, res: Response) => {
                 interviews: {
                     orderBy: { scheduledAt: 'asc' }
                 },
-                offerLetter: true
+                offerLetter: true,
+                referral: { select: CANDIDATE_REFERRAL_SELECT },
             },
         });
 

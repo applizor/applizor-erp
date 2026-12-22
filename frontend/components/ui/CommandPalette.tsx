@@ -22,6 +22,7 @@ import {
     CheckSquare, Clock, CornerDownLeft, CreditCard, Droplets, Edit, FileSpreadsheet,
     FileText, Flag, Layers, LayoutDashboard, LifeBuoy, LineChart, Mail, MoonStar, Palette,
     PieChart, Receipt, Scale, Search, ShieldCheck, Sun, Target, UserCheck, UserCircle, Users,
+    Filter,
 } from 'lucide-react';
 import { Dialog } from './Dialog';
 import api from '@/lib/api';
@@ -73,6 +74,7 @@ const MODULE_NAV: { name: string; href: string; icon: PaletteIcon; module?: stri
     { name: 'Candidates', href: '/recruitment/candidates', icon: Users, module: 'Recruitment' },
     { name: 'Interviews', href: '/recruitment/interviews', icon: UserCircle, module: 'Recruitment' },
     { name: 'Recruitment Board', href: '/recruitment/board', icon: LayoutDashboard, module: 'RecruitmentBoard' },
+    { name: 'Funnel Report', href: '/recruitment/reports', icon: Filter, module: 'Recruitment' },
     // CRM / Sales
     { name: 'Leads', href: '/leads', icon: LineChart, module: 'Lead' },
     { name: 'Deals', href: '/deals', icon: Target, module: 'Deal' },

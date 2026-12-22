@@ -22,6 +22,9 @@ jest.mock('@/services/pdf.service', () => ({ PDFService: {} }));
 jest.mock('@/services/compliance.service', () => ({ ComplianceService: {} }));
 jest.mock('@/services/payroll-accounting.service', () => ({ PayrollAccountingService: {} }));
 jest.mock('@/services/email.service', () => ({ sendPayslipEmail: jest.fn() }));
+jest.mock('@/services/payroll-settlement.service', () => ({
+    PayrollSettlementService: { settlePayroll: jest.fn() },
+}));
 
 const mockRes = () => {
     const res: any = {};

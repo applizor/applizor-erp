@@ -364,3 +364,182 @@ export const examApi = {
         }>(`/lms/exams/${id}/submit`, { answers }),
 };
 
+// ─── Assignments ─────────────────────────────────────────────────────────────
+
+export type AssignmentSubmissionStatus = 'submitted' | 'graded' | 'returned';
+
+export interface AssignmentStudentSummary {
+    id: string;
+    studentId: string;
+    firstName: string;
+    lastName: string;
+    email: string;
+}
+
+export interface AssignmentSubmission {
+    id: string;
+    companyId: string;
+    assignmentId: string;
+    studentId: string;
+    content?: string | null;
+    attachmentPath?: string | null;
+    fileName?: string | null;
+    attemptCount: number;
+    isLate: boolean;
+    status: AssignmentSubmissionStatus;
+    score?: number | null;
+    feedback?: string | null;
+    gradedAt?: string | null;
+    gradedById?: string | null;
+    submittedAt: string;
+    createdAt: string;
+    updatedAt: string;
+    student?: AssignmentStudentSummary;
+}
+
+export interface Assignment {
+    id: string;
+    companyId: string;
+    courseId: string;
+    title: string;
+    description?: string | null;
+    instructions?: string | null;
+    attachmentPath?: string | null;
+    dueDate?: string | null;
+    allowLate: boolean;
+    maxScore: number;
+    isActive: boolean;
+    createdAt: string;
+    updatedAt: string;
+    course?: {
+        id: string;
+        title: string;
+    };
+    submissions?: AssignmentSubmission[];
+    _count?: {
+        submissions: number;
+    };
+    /** Student branch only: the caller's own submission, never another student's. */
+    mySubmission?: AssignmentSubmission | null;
+}
+
+export interface AssignmentInput {
+    courseId: string;
+    title: string;
+    description?: string | null;
+    instructions?: string | null;
+    attachmentPath?: string | null;
+    dueDate?: string | null;
+    allowLate?: boolean;
+    maxScore?: number;
+    isActive?: boolean;
+}
+
+export interface AssignmentSubmitInput {
+    content?: string;
+    file?: File;
+}
+
+export interface AssignmentGradeInput {
+    score: number;
+    feedback?: string;
+}
+
+export const mapAssignmentSubmission = (raw: AssignmentSubmission): AssignmentSubmission => {
+    if (!raw) return raw;
+    return {
+        ...raw,
+        content: raw.content ?? null,
+        attachmentPath: raw.attachmentPath ?? null,
+        fileName: raw.fileName ?? null,
+        score: raw.score ?? null,
+        feedback: raw.feedback ?? null,
+        gradedAt: raw.gradedAt ?? null,
+        gradedById: raw.gradedById ?? null
+    };
+};
+
+export const mapAssignment = (raw: Assignment): Assignment => {
+    if (!raw) return raw;
+    return {
+        ...raw,
+        description: raw.description ?? null,
+        instructions: raw.instructions ?? null,
+        attachmentPath: raw.attachmentPath ?? null,
+        dueDate: raw.dueDate ?? null,
+        submissions: raw.submissions ? raw.submissions.map(mapAssignmentSubmission) : undefined,
+        mySubmission: raw.mySubmission ? mapAssignmentSubmission(raw.mySubmission) : null
+    };
+};
+
+export const mapAssignmentPayload = (data: Partial<AssignmentInput>): Partial<AssignmentInput> => {
+    const payload: Partial<AssignmentInput> = { ...data };
+    if (typeof payload.title === 'string') payload.title = payload.title.trim();
+    // A cleared date input submits ''; the API accepts only an ISO date or null.
+    if (payload.dueDate === '') payload.dueDate = null;
+    return payload;
+};
+
+export const assignmentApi = {
+    /** Staff: all course assignments with `_count.submissions`. Student: active only, each with `mySubmission`. */
+    listByCourse: (courseId: string) =>
+        api.get<Assignment[]>(`/lms/assignments/course/${courseId}`).then(res => ({
+            ...res,
+            data: (res.data || []).map(mapAssignment)
+        })),
+
+    get: (id: string) =>
+        api.get<Assignment>(`/lms/assignments/${id}`).then(res => ({
+            ...res,
+            data: mapAssignment(res.data)
+        })),
+
+    create: (data: AssignmentInput) =>
+        api.post<Assignment>('/lms/assignments', mapAssignmentPayload(data)).then(res => ({
+            ...res,
+            data: mapAssignment(res.data)
+        })),
+
+    update: (id: string, data: Partial<AssignmentInput>) =>
+        api.put<Assignment>(`/lms/assignments/${id}`, mapAssignmentPayload(data)).then(res => ({
+            ...res,
+            data: mapAssignment(res.data)
+        })),
+
+    remove: (id: string) =>
+        api.delete<{ message: string }>(`/lms/assignments/${id}`),
+
+    /** Multipart submit/resubmit (student branch only). */
+    submit: (id: string, data: AssignmentSubmitInput) => {
+        const formData = new FormData();
+        if (data.content !== undefined) formData.append('content', data.content);
+        if (data.file) formData.append('file', data.file);
+        return api.post<AssignmentSubmission>(`/lms/assignments/${id}/submit`, formData).then(res => ({
+            ...res,
+            data: mapAssignmentSubmission(res.data)
+        }));
+    },
+
+    listSubmissions: (id: string, params?: { status?: AssignmentSubmissionStatus; studentId?: string }) =>
+        api.get<AssignmentSubmission[]>(`/lms/assignments/${id}/submissions`, { params }).then(res => ({
+            ...res,
+            data: (res.data || []).map(mapAssignmentSubmission)
+        })),
+
+    grade: (id: string, submissionId: string, data: AssignmentGradeInput) =>
+        api.put<AssignmentSubmission>(`/lms/assignments/${id}/submissions/${submissionId}/grade`, data).then(res => ({
+            ...res,
+            data: mapAssignmentSubmission(res.data)
+        })),
+
+    returnSubmission: (id: string, submissionId: string, feedback: string) =>
+        api.put<AssignmentSubmission>(`/lms/assignments/${id}/submissions/${submissionId}/return`, { feedback }).then(res => ({
+            ...res,
+            data: mapAssignmentSubmission(res.data)
+        })),
+
+    /** Blob response; save it with `saveBlobResponse` from `lib/download.ts`. */
+    downloadFile: (submissionId: string) =>
+        api.get<Blob>(`/lms/assignments/submissions/${submissionId}/file`, { responseType: 'blob' }),
+};
+

@@ -15,9 +15,13 @@ router.get('/health', healthCheck);
 router.post('/generate', authenticate, enforcePlanLimit('maxStorageGb'), upload.single('file'), generateDocument);
 
 import { generateFromTemplate, previewDocument, createDocument, uploadSignedDocument, reviewDocument, deleteDocument, publishDocument, updateDocument } from '../controllers/document.controller';
+import { bulkGenerateDocuments } from '../controllers/document-bulk.controller';
 router.post('/generate-from-template', authenticate, generateFromTemplate);
 router.post('/preview', authenticate, previewDocument);
 router.post('/publish', authenticate, createDocument);
+
+// Bulk generation - `/:id` routes se pehle declare (consistency; cap 25 items).
+router.post('/bulk-generate', authenticate, enforcePlanLimit('maxStorageGb'), bulkGenerateDocuments);
 
 // Workflow Routes
 router.post('/:id/publish', authenticate, publishDocument);

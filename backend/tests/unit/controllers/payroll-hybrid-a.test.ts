@@ -7,7 +7,10 @@ import { PermissionService } from '@/services/permission.service';
 // 2) employee DOB se age compute hoke eligibility context me jaati hai (SG CPF age band).
 
 const mockTx: any = {
-    payroll: { upsert: jest.fn() },
+    payroll: { upsert: jest.fn(), update: jest.fn() },
+    loanInstallment: { updateMany: jest.fn() },
+    arrears: { update: jest.fn(), updateMany: jest.fn() },
+    employeeBonus: { updateMany: jest.fn() },
 };
 
 jest.mock('@/prisma/client', () => ({
@@ -17,6 +20,9 @@ jest.mock('@/prisma/client', () => ({
     employee: { findMany: jest.fn() },
     journalEntry: { findFirst: jest.fn() },
     payroll: { upsert: jest.fn(), findMany: jest.fn(), updateMany: jest.fn() },
+    loanInstallment: { findMany: jest.fn() },
+    arrears: { findMany: jest.fn() },
+    employeeBonus: { findMany: jest.fn() },
     statutoryConfig: { findUnique: jest.fn(), create: jest.fn() },
     statutoryRule: { findMany: jest.fn() },
     taxDeclaration: { findMany: jest.fn(), findFirst: jest.fn() },
@@ -99,14 +105,23 @@ const runProcess = async () => {
     const res = mockRes();
     await processPayroll(req(), res);
     expect(res.status).not.toHaveBeenCalledWith(500);
-    return (mockTx.payroll.upsert as jest.Mock).mock.calls[0][0].create;
+    // D7-T09: final row update se computed fields padho (provisional upsert zero-total hota hai).
+    return (mockTx.payroll.update as jest.Mock).mock.calls[0][0].data;
 };
 
 beforeEach(() => {
     jest.clearAllMocks();
     (PermissionService.hasBasicPermission as jest.Mock).mockReturnValue(true);
     (prisma.$transaction as jest.Mock).mockImplementation((cb: any) => cb(mockTx));
-    mockTx.payroll.upsert.mockImplementation(async ({ create }: any) => ({ id: `pr-${create.employeeId}`, ...create }));
+    mockTx.payroll.upsert.mockResolvedValue({ id: 'pr-1' });
+    mockTx.payroll.update.mockImplementation(async ({ data }: any) => ({ id: 'pr-1', ...data }));
+    mockTx.loanInstallment.updateMany.mockResolvedValue({ count: 1 });
+    mockTx.arrears.updateMany.mockResolvedValue({ count: 1 });
+    mockTx.employeeBonus.updateMany.mockResolvedValue({ count: 1 });
+    mockTx.arrears.update.mockResolvedValue({});
+    (prisma.loanInstallment.findMany as jest.Mock).mockResolvedValue([]);
+    (prisma.arrears.findMany as jest.Mock).mockResolvedValue([]);
+    (prisma.employeeBonus.findMany as jest.Mock).mockResolvedValue([]);
 
     // Saare din off => koi LOP nahi, gross deterministic.
     (prisma.company.findUnique as jest.Mock).mockResolvedValue({
