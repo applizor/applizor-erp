@@ -112,7 +112,7 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
             left: `${left}px`,
             width: `${finalWidth}px`,
             maxHeight: `${maxHeight}px`,
-            zIndex: 99999,
+            zIndex: 1000000,
         });
     };
 

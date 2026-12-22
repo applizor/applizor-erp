@@ -125,7 +125,7 @@ const MENTION_TRIGGER_REGEX = /(?:^|[\s(])@([^\s@]*)$/;
 class MentionNode extends TextNode {
     __mentionId: string;
 
-    constructor(text: string, mentionId: string, key?: NodeKey) {
+    constructor(text: string = '', mentionId: string = '', key?: NodeKey) {
         super(text, key);
         this.__mentionId = mentionId;
     }
@@ -136,6 +136,16 @@ class MentionNode extends TextNode {
 
     static clone(node: MentionNode): MentionNode {
         return new MentionNode(node.__text, node.__mentionId, node.__key);
+    }
+
+    // Lexical JSON round-trip: constructor ke required args hone par ye zaroori hai
+    // (warna editor load par "MentionNode ... must implement a static importJSON" throw hota hai).
+    static importJSON(serializedNode: any): MentionNode {
+        return $createMentionNode(serializedNode.text || '', serializedNode.mentionId || '');
+    }
+
+    exportJSON(): any {
+        return { ...super.exportJSON(), mentionId: this.__mentionId };
     }
 
     getMentionId(): string {
