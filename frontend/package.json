@@ -32,7 +32,7 @@
     "@lexical/selection": "^0.39.0",
     "@lexical/table": "^0.39.0",
     "@lexical/text": "^0.39.0",
-    "@lexical/utils": "^0.39.0",
+    "@lexical/utils": "^0.54.0",
     "@lexical/yjs": "^0.39.0",
     "@tanstack/react-query": "^5.108.7",
     "@types/dompurify": "^3.0.5",
