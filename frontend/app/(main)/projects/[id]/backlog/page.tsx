@@ -1,21 +1,35 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams } from 'next/navigation';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import {
     Plus, ChevronDown, ChevronRight, MoreVertical,
     Calendar, Target, Play, CheckCircle2,
-    Bug, Bookmark, Layout, CheckSquare, Layers, Trash2, ListTree, Settings
+    Bug, Bookmark, Layout, CheckSquare, Layers, Trash2, ListTree, Settings, Check
 } from 'lucide-react';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
 import SprintEditModal from '@/components/projects/SprintEditModal';
 import { useProjectEvents } from '@/hooks/useProjectEvents';
 import { useProjectPermissions } from '@/hooks/useProjectPermissions';
+import { projectStatusesApi } from '@/lib/api/project-statuses';
 
 import dynamic from 'next/dynamic';
 import { formatDate } from '@/lib/format';
+
+const LEGACY_STATUS_OPTIONS = [
+    { value: 'todo', label: 'To Do' },
+    { value: 'in-progress', label: 'In Progress' },
+    { value: 'review', label: 'Review' },
+    { value: 'done', label: 'Done' },
+];
+
+interface Member {
+    userId: string;
+    firstName: string;
+    lastName: string;
+}
 
 // Heavy component — lazy-loaded client-side (bundle + first paint).
 const TaskDrawer = dynamic(() => import('@/components/tasks/TaskDrawer'), {
@@ -37,6 +51,7 @@ interface Task {
     sprintId: string | null;
     epic?: { title: string };
     assignee?: { firstName: string, lastName: string };
+    assignees?: { user?: { id: string, firstName?: string, lastName?: string } | null }[];
     _count?: { subtasks: number, comments: number, documents: number };
 }
 
@@ -63,8 +78,26 @@ export default function BacklogPage() {
     const [newTaskTitle, setNewTaskTitle] = useState('');
     const [isSprintModalOpen, setIsSprintModalOpen] = useState(false);
     const [selectedSprint, setSelectedSprint] = useState<Sprint | null>(null);
+    const [members, setMembers] = useState<Member[]>([]);
+    const [statusOptions, setStatusOptions] = useState(LEGACY_STATUS_OPTIONS);
     const toast = useToast();
     const { can } = useProjectPermissions(project);
+    const canCreateTasks = can('tasks', 'create');
+    const canEditTasks = can('tasks', 'edit');
+    const canDeleteTasks = can('tasks', 'delete');
+
+    // Project workflow statuses (fallback: legacy 4) for inline status change.
+    useEffect(() => {
+        if (!projectId) return;
+        let cancelled = false;
+        projectStatusesApi.list(projectId as string)
+            .then((list) => {
+                if (cancelled || !Array.isArray(list) || list.length === 0) return;
+                setStatusOptions(list.map((s) => ({ value: s.key, label: s.name })));
+            })
+            .catch(() => { /* legacy fallback stays */ });
+        return () => { cancelled = true; };
+    }, [projectId]);
 
     const fetchData = useCallback(async () => {
         if (!projectId) return;
@@ -84,6 +117,10 @@ export default function BacklogPage() {
             // pagination.totalTasks batata hai server par *kitne* tasks hain (cap ke baad bhi).
             setTaskTotal(Number(tasksPayload?.pagination?.totalTasks ?? allTasks.length) || 0);
             setProject(projectRes.data);
+            const projectMembers = Array.isArray(projectRes.data?.members) ? projectRes.data.members : [];
+            setMembers(projectMembers
+                .filter((m: any) => m?.employee?.userId)
+                .map((m: any) => ({ userId: m.employee.userId, firstName: m.employee.firstName, lastName: m.employee.lastName })));
 
             const sprintsData = (Array.isArray(sprintsRes.data) ? sprintsRes.data : []).map((s: any) => ({
                 ...s,
@@ -193,6 +230,20 @@ export default function BacklogPage() {
         setIsTaskModalOpen(true);
     };
 
+    // Inline row actions (status / assignee) - one task field at a time.
+    const updateTaskField = async (taskId: string, payload: Record<string, unknown>) => {
+        if (!canEditTasks) {
+            toast.error('You do not have permission to edit tasks in this project');
+            return;
+        }
+        try {
+            await api.put(`/tasks/${taskId}`, payload);
+            fetchData();
+        } catch (error: any) {
+            toast.error(error.response?.data?.message || 'Failed to update task');
+        }
+    };
+
     const handleQuickCreate = async (e: React.KeyboardEvent, sprintId: string | null) => {
         if (e.key === 'Enter' && newTaskTitle.trim()) {
             if (!can('tasks', 'create')) {
@@ -224,9 +275,6 @@ export default function BacklogPage() {
     if (loading) return <div className="p-8 text-center text-gray-500 font-bold uppercase tracking-widest text-xs animate-pulse">Loading Backlog...</div>;
 
     const loadedTaskCount = sprints.reduce((total, sprint) => total + sprint.tasks.length, 0) + backlogTasks.length;
-    const canCreateTasks = can('tasks', 'create');
-    const canEditTasks = can('tasks', 'edit');
-    const canDeleteTasks = can('tasks', 'delete');
 
     return (
         <div className="space-y-8">
@@ -326,7 +374,16 @@ export default function BacklogPage() {
                                         className="min-h-[40px] divide-y divide-gray-50"
                                     >
                                         {sprint.tasks.map((task, index) => (
-                                            <TaskItem key={task.id} task={task} index={index} onClick={() => openTaskDetail(task.id)} />
+                                            <TaskItem
+                                                key={task.id}
+                                                task={task}
+                                                index={index}
+                                                onClick={() => openTaskDetail(task.id)}
+                                                statusOptions={statusOptions}
+                                                members={members}
+                                                canEdit={canEditTasks}
+                                                onUpdate={updateTaskField}
+                                            />
                                         ))}
                                         {sprint.tasks.length === 0 && (
                                             <p className="p-4 text-center text-[10px] font-bold text-gray-400 uppercase tracking-widest italic">Plan your sprint by dragging issues here</p>
@@ -376,7 +433,16 @@ export default function BacklogPage() {
                                         className="min-h-[100px] divide-y divide-gray-50"
                                     >
                                         {backlogTasks.map((task, index) => (
-                                            <TaskItem key={task.id} task={task} index={index} onClick={() => openTaskDetail(task.id)} />
+                                            <TaskItem
+                                                key={task.id}
+                                                task={task}
+                                                index={index}
+                                                onClick={() => openTaskDetail(task.id)}
+                                                statusOptions={statusOptions}
+                                                members={members}
+                                                canEdit={canEditTasks}
+                                                onUpdate={updateTaskField}
+                                            />
                                         ))}
                                         {backlogTasks.length === 0 && (
                                             <p className="p-8 text-center text-[10px] font-bold text-gray-400 uppercase tracking-widest italic">Your backlog is clear! 🎉</p>
@@ -441,7 +507,23 @@ export default function BacklogPage() {
     );
 }
 
-function TaskItem({ task, index, onClick }: { task: Task, index: number, onClick: () => void }) {
+function TaskItem({ task, index, onClick, statusOptions, members, canEdit, onUpdate }: {
+    task: Task,
+    index: number,
+    onClick: () => void,
+    statusOptions: { value: string; label: string }[],
+    members: Member[],
+    canEdit: boolean,
+    onUpdate: (taskId: string, payload: Record<string, unknown>) => void,
+}) {
+    const currentAssignee = task.assignees?.find((a) => a.user?.id)?.user;
+    const assigneeName = currentAssignee
+        ? `${currentAssignee.firstName || ''} ${currentAssignee.lastName || ''}`.trim()
+        : task.assignee ? `${task.assignee.firstName} ${task.assignee.lastName}`.trim() : '';
+    const assigneeInitials = assigneeName
+        ? assigneeName.split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase()
+        : '?';
+    const statusLabel = statusOptions.find((option) => option.value === task.status)?.label || task.status;
     return (
         <Draggable draggableId={task.id} index={index}>
             {(provided, snapshot) => (
@@ -478,13 +560,22 @@ function TaskItem({ task, index, onClick }: { task: Task, index: number, onClick
                     </div>
 
                     <div className="flex items-center gap-6 flex-shrink-0">
-                        {/* Status */}
-                        <div className={`px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-widest border ${task.status === 'done' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' :
-                            task.status === 'in-progress' ? 'bg-blue-50 text-blue-700 border-blue-100' :
-                                'bg-gray-50 text-gray-500 border-gray-100'
-                            }`}>
-                            {task.status}
-                        </div>
+                        {/* Status - inline change (edit permission) */}
+                        <RowMenu
+                            ariaLabel={`Change status of ${task.title}`}
+                            disabled={!canEdit}
+                            trigger={<StatusPill status={task.status} label={statusLabel} />}
+                        >
+                            {(close) => statusOptions.map((option) => (
+                                <MenuItem
+                                    key={option.value}
+                                    active={option.value === task.status}
+                                    onClick={() => { onUpdate(task.id, { status: option.value }); close(); }}
+                                >
+                                    {option.label}
+                                </MenuItem>
+                            ))}
+                        </RowMenu>
 
                         {/* Story Points */}
                         {task.storyPoints > 0 && (
@@ -493,10 +584,41 @@ function TaskItem({ task, index, onClick }: { task: Task, index: number, onClick
                             </div>
                         )}
 
-                        {/* Assignee */}
-                        <div className="w-6 h-6 rounded bg-gray-900 text-white flex items-center justify-center text-[9px] font-black uppercase border-2 border-white shadow-sm">
-                            {task.assignee?.firstName?.[0] || '?'}
-                        </div>
+                        {/* Assignee - inline assign, hover par poora naam */}
+                        <RowMenu
+                            ariaLabel={`Assign ${task.title}`}
+                            disabled={!canEdit}
+                            trigger={(
+                                <span
+                                    title={assigneeName || 'Unassigned'}
+                                    className={`w-6 h-6 rounded text-white flex items-center justify-center text-[9px] font-black uppercase border-2 border-white shadow-sm ${assigneeName ? 'bg-gray-900' : 'bg-gray-300'}`}
+                                >
+                                    {assigneeInitials}
+                                </span>
+                            )}
+                        >
+                            {(close) => (
+                                <>
+                                    {assigneeName && (
+                                        <MenuItem onClick={() => { onUpdate(task.id, { assigneeIds: [] }); close(); }}>
+                                            Unassign
+                                        </MenuItem>
+                                    )}
+                                    {members.map((member) => (
+                                        <MenuItem
+                                            key={member.userId}
+                                            active={member.userId === currentAssignee?.id}
+                                            onClick={() => { onUpdate(task.id, { assigneeIds: [member.userId] }); close(); }}
+                                        >
+                                            {member.firstName} {member.lastName}
+                                        </MenuItem>
+                                    ))}
+                                    {members.length === 0 && (
+                                        <p className="px-3 py-2 text-[10px] font-bold text-gray-400">No project members</p>
+                                    )}
+                                </>
+                            )}
+                        </RowMenu>
 
                         {/* Subtasks */}
                         {(task._count?.subtasks || 0) > 0 && (
@@ -508,5 +630,90 @@ function TaskItem({ task, index, onClick }: { task: Task, index: number, onClick
                 </div>
             )}
         </Draggable>
+    );
+}
+
+const STATUS_PILL_STYLES: Record<string, string> = {
+    'todo': 'bg-gray-50 text-gray-500 border-gray-100',
+    'in-progress': 'bg-blue-50 text-blue-700 border-blue-100',
+    'review': 'bg-purple-50 text-purple-700 border-purple-100',
+    'done': 'bg-emerald-50 text-emerald-700 border-emerald-100',
+};
+
+function StatusPill({ status, label }: { status: string; label: string }) {
+    return (
+        <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-widest border ${STATUS_PILL_STYLES[status] || 'bg-gray-50 text-gray-500 border-gray-100'}`}>
+            {label}
+        </span>
+    );
+}
+
+/** Small accessible popover menu for inline row actions (Escape/outside click closes). */
+function RowMenu({ ariaLabel, trigger, children, disabled = false }: {
+    ariaLabel: string;
+    trigger: React.ReactNode;
+    children: (close: () => void) => React.ReactNode;
+    disabled?: boolean;
+}) {
+    const [open, setOpen] = useState(false);
+    const ref = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        if (!open) return;
+        const handlePointer = (event: MouseEvent) => {
+            if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false);
+        };
+        const handleKey = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') setOpen(false);
+        };
+        document.addEventListener('mousedown', handlePointer);
+        document.addEventListener('keydown', handleKey);
+        return () => {
+            document.removeEventListener('mousedown', handlePointer);
+            document.removeEventListener('keydown', handleKey);
+        };
+    }, [open]);
+
+    if (disabled) return <span>{trigger}</span>;
+
+    return (
+        <div ref={ref} className="relative" onClick={(event) => event.stopPropagation()}>
+            <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={open}
+                aria-label={ariaLabel}
+                onClick={() => setOpen((value) => !value)}
+                className="block"
+            >
+                {trigger}
+            </button>
+            {open && (
+                <div
+                    role="menu"
+                    className="absolute right-0 top-full z-30 mt-1 w-48 rounded-md border border-slate-200 bg-white py-1 shadow-xl"
+                >
+                    {children(() => setOpen(false))}
+                </div>
+            )}
+        </div>
+    );
+}
+
+function MenuItem({ onClick, active = false, children }: {
+    onClick: () => void;
+    active?: boolean;
+    children: React.ReactNode;
+}) {
+    return (
+        <button
+            type="button"
+            role="menuitem"
+            onClick={onClick}
+            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[11px] font-bold text-slate-700 hover:bg-slate-50"
+        >
+            <span className="w-3 shrink-0">{active ? <Check size={12} className="text-emerald-600" /> : null}</span>
+            <span className="truncate">{children}</span>
+        </button>
     );
 }
