@@ -64,7 +64,7 @@
     "pdf-lib": "^1.17.1",
     "pizzip": "^3.1.4",
     "rate-limit-redis": "^6.0.2",
-    "razorpay": "^2.9.6",
+    "razorpay": "^2.9.8",
     "socket.io": "^4.8.3",
     "uuid": "^9.0.1",
     "xml-crypto": "^6.4.0",
