@@ -21,7 +21,7 @@
     "@lexical/dragon": "^0.39.0",
     "@lexical/file": "^0.39.0",
     "@lexical/history": "^0.39.0",
-    "@lexical/html": "^0.39.0",
+    "@lexical/html": "^0.54.0",
     "@lexical/link": "^0.39.0",
     "@lexical/list": "^0.39.0",
     "@lexical/markdown": "^0.39.0",
