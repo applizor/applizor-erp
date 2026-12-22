@@ -32,6 +32,9 @@ ARG NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 
 RUN npm run build
+# public/ hamesha exist kare: runner stage ise copy karta hai. Repo me public/
+# na ho to Docker COPY "not found" par build fail ho jata hai.
+RUN mkdir -p public
 
 # Production image, copy all the files and run next
 FROM base AS runner
