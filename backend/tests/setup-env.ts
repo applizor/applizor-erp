@@ -18,3 +18,16 @@ dotenv.config({ path: path.join(root, '.env') });
 if (!process.env.JWT_SECRET) {
   process.env.JWT_SECRET = crypto.randomBytes(48).toString('hex');
 }
+
+// env.ts import par in vars ke bina process.exit(1) karta hai. CI me .env nahi
+// hota, isliye unit tests ke liye inert defaults. Integration config apna real
+// DATABASE_URL pehle hi set kar deta hai - isliye sirf missing hone par.
+if (!process.env.DATABASE_URL) {
+  process.env.DATABASE_URL = 'postgresql://test:test@localhost:5432/applizor_erp_test?schema=public';
+}
+if (!process.env.FRONTEND_URL) {
+  process.env.FRONTEND_URL = 'http://localhost:3000';
+}
+if (!process.env.GOTENBERG_URL) {
+  process.env.GOTENBERG_URL = 'http://localhost:8000';
+}
