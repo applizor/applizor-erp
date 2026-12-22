@@ -304,18 +304,18 @@ export default function BacklogPage() {
                     {/* Sprints */}
                     {sprints.map(sprint => (
                         <div key={sprint.id} className="ent-card overflow-hidden">
-                            <div className="bg-gray-50/80 p-4 flex justify-between items-center border-b border-gray-100">
-                                <div className="flex items-center gap-3">
-                                    <ChevronDown size={16} className="text-gray-400" />
-                                    <h3 className="text-sm font-black text-gray-900 uppercase tracking-wide">{sprint.name}</h3>
-                                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-2 py-0.5 bg-gray-100 rounded">
+                            <div className="bg-gray-50/80 p-3 sm:p-4 flex flex-wrap justify-between items-center gap-2 border-b border-gray-100">
+                                <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-wrap">
+                                    <ChevronDown size={16} className="text-gray-400 shrink-0" />
+                                    <h3 className="text-sm font-black text-gray-900 uppercase tracking-wide truncate max-w-[45vw] sm:max-w-none">{sprint.name}</h3>
+                                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-2 py-0.5 bg-gray-100 rounded whitespace-nowrap">
                                         {sprint.tasks.length} Issues
                                     </span>
                                     {sprint.status === 'active' && (
                                         <span className="text-[9px] font-black bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded uppercase tracking-widest">Active</span>
                                     )}
                                 </div>
-                                <div className="flex items-center gap-4">
+                                <div className="flex items-center gap-2 sm:gap-4 shrink-0 ml-auto">
                                     {canEditTasks && (
                                         <button
                                             onClick={() => updateSprintStatus(sprint.id, sprint.status === 'active' ? 'completed' : 'active')}
@@ -656,7 +656,19 @@ function RowMenu({ ariaLabel, trigger, children, disabled = false }: {
     disabled?: boolean;
 }) {
     const [open, setOpen] = useState(false);
+    const [dropUp, setDropUp] = useState(false);
     const ref = useRef<HTMLDivElement>(null);
+    const triggerRef = useRef<HTMLButtonElement>(null);
+
+    // Viewport ke bottom par menu clip na ho - neeche jagah kam ho to upar kholo.
+    const toggle = () => {
+        if (!open && triggerRef.current) {
+            const rect = triggerRef.current.getBoundingClientRect();
+            const spaceBelow = window.innerHeight - rect.bottom;
+            setDropUp(spaceBelow < 260 && rect.top > spaceBelow);
+        }
+        setOpen((value) => !value);
+    };
 
     useEffect(() => {
         if (!open) return;
@@ -679,11 +691,12 @@ function RowMenu({ ariaLabel, trigger, children, disabled = false }: {
     return (
         <div ref={ref} className="relative" onClick={(event) => event.stopPropagation()}>
             <button
+                ref={triggerRef}
                 type="button"
                 aria-haspopup="menu"
                 aria-expanded={open}
                 aria-label={ariaLabel}
-                onClick={() => setOpen((value) => !value)}
+                onClick={toggle}
                 className="block"
             >
                 {trigger}
@@ -691,7 +704,7 @@ function RowMenu({ ariaLabel, trigger, children, disabled = false }: {
             {open && (
                 <div
                     role="menu"
-                    className="absolute right-0 top-full z-30 mt-1 w-48 rounded-md border border-slate-200 bg-white py-1 shadow-xl"
+                    className={`absolute right-0 z-30 max-h-[60vh] w-48 overflow-y-auto rounded-md border border-slate-200 bg-white py-1 shadow-xl ${dropUp ? 'bottom-full mb-1' : 'top-full mt-1'}`}
                 >
                     {children(() => setOpen(false))}
                 </div>
