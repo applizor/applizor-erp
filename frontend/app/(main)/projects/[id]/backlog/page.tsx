@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useParams } from 'next/navigation';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
@@ -656,16 +657,23 @@ function RowMenu({ ariaLabel, trigger, children, disabled = false }: {
     disabled?: boolean;
 }) {
     const [open, setOpen] = useState(false);
-    const [dropUp, setDropUp] = useState(false);
-    const ref = useRef<HTMLDivElement>(null);
+    const [menuStyle, setMenuStyle] = useState<React.CSSProperties>({});
+    const anchorRef = useRef<HTMLDivElement>(null);
+    const menuRef = useRef<HTMLDivElement>(null);
     const triggerRef = useRef<HTMLButtonElement>(null);
 
-    // Viewport ke bottom par menu clip na ho - neeche jagah kam ho to upar kholo.
+    // Menu body me portal hota hai (parent ke overflow-hidden se clip na ho),
+    // isliye position trigger rect se calculate karke fixed lagti hai.
     const toggle = () => {
         if (!open && triggerRef.current) {
             const rect = triggerRef.current.getBoundingClientRect();
+            const width = 192;
             const spaceBelow = window.innerHeight - rect.bottom;
-            setDropUp(spaceBelow < 260 && rect.top > spaceBelow);
+            const openUp = spaceBelow < 260 && rect.top > spaceBelow;
+            const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
+            setMenuStyle(openUp
+                ? { position: 'fixed', left, width, bottom: window.innerHeight - rect.top + 4, maxHeight: Math.min(260, Math.max(60, rect.top - 12)), zIndex: 60 }
+                : { position: 'fixed', left, width, top: rect.bottom + 4, maxHeight: Math.max(120, Math.min(260, spaceBelow - 12)), zIndex: 60 });
         }
         setOpen((value) => !value);
     };
@@ -673,7 +681,9 @@ function RowMenu({ ariaLabel, trigger, children, disabled = false }: {
     useEffect(() => {
         if (!open) return;
         const handlePointer = (event: MouseEvent) => {
-            if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false);
+            const target = event.target as Node;
+            if (anchorRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+            setOpen(false);
         };
         const handleKey = (event: KeyboardEvent) => {
             if (event.key === 'Escape') setOpen(false);
@@ -689,7 +699,7 @@ function RowMenu({ ariaLabel, trigger, children, disabled = false }: {
     if (disabled) return <span>{trigger}</span>;
 
     return (
-        <div ref={ref} className="relative" onClick={(event) => event.stopPropagation()}>
+        <div ref={anchorRef} className="relative" onClick={(event) => event.stopPropagation()}>
             <button
                 ref={triggerRef}
                 type="button"
@@ -701,13 +711,16 @@ function RowMenu({ ariaLabel, trigger, children, disabled = false }: {
             >
                 {trigger}
             </button>
-            {open && (
+            {open && createPortal(
                 <div
+                    ref={menuRef}
                     role="menu"
-                    className={`absolute right-0 z-30 max-h-[60vh] w-48 overflow-y-auto rounded-md border border-slate-200 bg-white py-1 shadow-xl ${dropUp ? 'bottom-full mb-1' : 'top-full mt-1'}`}
+                    style={menuStyle}
+                    className="overflow-y-auto rounded-md border border-slate-200 bg-white py-1 shadow-xl"
                 >
                     {children(() => setOpen(false))}
-                </div>
+                </div>,
+                document.body
             )}
         </div>
     );
