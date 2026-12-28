@@ -29,7 +29,7 @@ else
 fi
 echo
 
-# 2) Backend build (tsc + swagger)
+# 2) Backend build (tsc)
 echo "--- [2/6] Backend build (npm run build) ---"
 if (cd "$ROOT/backend" && npm run build) >"$LOGDIR/backend-build.log" 2>&1; then
   pass "backend build"

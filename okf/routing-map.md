@@ -84,7 +84,7 @@ Auth legend: `auth` = `authenticate` JWT staff · `client` = `authenticateClient
 | `/api/currencies` | currency.routes | auth | accounting |
 | `/api/bulk-import` | bulk-import.routes | auth | platform-services |
 
-Top-level non-API: `GET /health` (hamesha 200), `GET /api` (version banner), `GET /api/system/docs` (swagger JSON), `/uploads` static, socket.io `/socket.io/`.
+Top-level non-API: `GET /health` (hamesha 200), `GET /api` (version banner), `/uploads` static, socket.io `/socket.io/`.
 
 ⚠️ Dead mount: `invoice-public.routes.ts` file hai par **kabhi mount/import nahi hoti** — asal public invoice routes `invoice.routes.ts` ke andar hain.
 

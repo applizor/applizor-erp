@@ -46,8 +46,8 @@ Frontend: `NEXT_PUBLIC_API_URL` (default `http://localhost:5000/api` — `next.c
 Backend (`backend/package.json`):
 
 ```bash
-npm run dev            # swagger gen; prisma generate; tsx watch src/server.ts
-npm run build          # swagger gen; tsc; swagger.json dist copies
+npm run dev            # npx prisma generate && tsx watch src/server.ts
+npm run build          # tsc -p tsconfig.build.json
 npm start              # node dist/server.js  ⚠️ asal build output dist/src/server.js hai (rootDir ".") — start se pehle verify karo
 npm run prisma:generate
 npm run prisma:migrate # prisma migrate dev
@@ -147,7 +147,6 @@ Frontend performance: Chrome DevTools Lighthouse, ya `npx lighthouse http://loca
 - **Default seed credentials** (`admin@applizor.com` / seeded default password) sirf local dev ke liye hain. Production deploy se pehle password badalna hamesha zaroori hai; seed scripts env-based override nahi karte (T13 note). DB dumps/backups aur user uploads ab git-tracked nahi hain (unhe local rakho, migrate/restore ke liye `backend/backups` ya S3 use karo).
 
 - `npm start` path mismatch: package `main/start` = `dist/server.js`, lekin `rootDir: "."` ki wajah se output `dist/src/server.js` banta hai.
-- Swagger generation fail ho to bhi build "pass" ho jata hai (script `;` se chain hai, exit 0) — runtime par `/api/system/docs` 503 de sakta hai.
 - `JWT_SECRET` env na ho to `env.ts` exit karta hai, lekin `utils/jwt.ts` me hardcoded fallback hai — dono jagah dhyaan do.
 - Rate limiter tenant key JWT claim `companyId` padhta hai jo token me hota hi nahi (sirf `{userId}` sign hota hai) — buckets effectively per-user hain.
 - Frontend build lint/type ignore karta hai — green build ka matlab code sahi hai, ye nahi.

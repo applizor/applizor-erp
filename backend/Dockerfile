@@ -1,5 +1,5 @@
-# Build Stage
-FROM node:22-alpine AS builder
+# Dependencies Stage
+FROM node:22-alpine AS deps
 
 WORKDIR /app
 
@@ -10,7 +10,8 @@ RUN apk add --no-cache openssl openssl-dev
 COPY package*.json ./
 RUN npm ci
 
-# Copy source
+# Full source stage (used by development target)
+FROM deps AS builder
 COPY . .
 
 # Development stage (stops here for fast builds)
@@ -18,8 +19,11 @@ FROM builder AS development
 RUN npx prisma generate
 # No build here, will run via volume + npm run dev
 
-# Production Build
-FROM builder AS build-prod
+# Production Build (copy only schema, configs, and src — excludes .env, tests, logs, uploads)
+FROM deps AS build-prod
+COPY tsconfig.json tsconfig.build.json ./
+COPY prisma ./prisma
+COPY src ./src
 RUN npx prisma generate
 RUN npm run build
 

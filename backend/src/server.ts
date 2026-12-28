@@ -348,34 +348,6 @@ app.use('/api/currencies', currencyRoutes);
 import bulkImportRoutes from './routes/bulk-import.routes';
 app.use('/api/bulk-import', bulkImportRoutes);
 
-
-
-function resolveSwaggerDocPath(): string | null {
-  const candidates = [
-    path.join(__dirname, 'swagger.json'),           // dist/src/swagger.json (if copied alongside compiled server)
-    path.join(__dirname, '..', 'swagger.json'),     // dist/swagger.json (production Docker layout)
-    path.join(process.cwd(), 'src', 'swagger.json'), // local dev (tsx/ts-node)
-    path.join(process.cwd(), 'dist', 'swagger.json'),
-  ];
-  for (const candidate of candidates) {
-    if (fs.existsSync(candidate)) return candidate;
-  }
-  return null;
-}
-
-app.get('/api/system/docs', (req, res) => {
-  const swaggerFile = resolveSwaggerDocPath();
-  if (swaggerFile) {
-    res.setHeader('Content-Type', 'application/json');
-    res.sendFile(swaggerFile);
-  } else {
-    res.status(503).json({
-      error: 'API documentation file not found on server. Run "node swagger.js" during build/deploy.',
-      hint: 'Expected swagger.json in dist/ or src/ directory.',
-    });
-  }
-});
-
 // Global error handler (must be last middleware)
 app.use(errorHandler);
 

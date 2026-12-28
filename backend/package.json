@@ -5,8 +5,7 @@
   "main": "dist/server.js",
   "scripts": {
     "dev": "npx prisma generate && tsx watch src/server.ts",
-    "swagger": "node swagger.js",
-    "build": "tsc && node -e \"require('fs').copyFileSync('src/swagger.json','dist/swagger.json')\" && node -e \"require('fs').copyFileSync('src/swagger.json','dist/src/swagger.json')\"",
+    "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
