@@ -22,7 +22,7 @@ services:
       NODE_ENV: production
       DATABASE_URL: ${DATABASE_URL:-postgresql://applizor:${DB_PASSWORD:?DB_PASSWORD is required}@${DB_HOST:-172.31.25.153}:${DB_PORT:-5432}/applizor_erp?schema=public}
       PORT: 5000
-      GOTENBERG_URL: http://gotenberg:3000
+      GOTENBERG_URL: ${GOTENBERG_URL:-http://gotenberg:3000}
     ports:
       - "${API_PORT:-5000}:5000"
     volumes:
@@ -38,23 +38,25 @@ services:
     networks:
       - applizor-network
 
-  # Gotenberg
+  # Gotenberg (internal-only on applizor-network — never expose port 3000/8000 publicly)
   gotenberg:
     image: gotenberg/gotenberg:8
     container_name: applizor-gotenberg
     restart: always
-    ports:
-      - "8000:3000"
     command:
       - "gotenberg"
       - "--chromium-disable-javascript=true"
       - "--chromium-allow-list=file:///tmp/.*"
-      - "--chromium-max-concurrency=2"
+      - "--chromium-max-concurrency=1"
+      - "--chromium-max-queue-size=10"
+      - "--chromium-restart-after=15"
+      - "--libreoffice-max-queue-size=10"
+      - "--libreoffice-restart-after=5"
     deploy:
       resources:
         limits:
-          cpus: '0.75'
-          memory: 1024M
+          cpus: '0.50'
+          memory: 768M
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
       interval: 30s
