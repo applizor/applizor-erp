@@ -112,27 +112,92 @@ jobs:
       - name: Check relative markdown links
         run: python3 scripts/check-doc-links.py .
 
-  deploy:
+  build-images:
+    name: Build & push production images (GHCR)
     needs: [backend-quality, frontend-quality, docker-build, docs-links]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      backend_image: ${{ steps.images.outputs.backend_image }}
+      frontend_image: ${{ steps.images.outputs.frontend_image }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set image tags
+        id: images
+        run: |
+          OWNER="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          echo "backend_repo=ghcr.io/${OWNER}/applizor-erp-backend" >> "$GITHUB_OUTPUT"
+          echo "frontend_repo=ghcr.io/${OWNER}/applizor-erp-frontend" >> "$GITHUB_OUTPUT"
+          echo "backend_image=ghcr.io/${OWNER}/applizor-erp-backend:${{ github.sha }}" >> "$GITHUB_OUTPUT"
+          echo "frontend_image=ghcr.io/${OWNER}/applizor-erp-frontend:${{ github.sha }}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build & push backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          target: runner
+          push: true
+          tags: |
+            ${{ steps.images.outputs.backend_image }}
+            ${{ steps.images.outputs.backend_repo }}:latest
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+      - name: Build & push frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          target: runner
+          push: true
+          build-args: |
+            NEXT_PUBLIC_API_URL=${{ vars.API_URL || 'https://api.iam.applizor.com/api' }}
+            API_PROXY_TARGET=http://backend:5000
+          tags: |
+            ${{ steps.images.outputs.frontend_image }}
+            ${{ steps.images.outputs.frontend_repo }}:latest
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+  deploy:
+    needs: [build-images]
     # PRs par sirf quality gates chalti hain; deploy sirf main par.
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
     steps:
-    - name: Execute Server-Side Build & Deploy
+    - name: Execute Server-Side Pull & Deploy (Zero VPS Build)
       uses: appleboy/ssh-action@v1.0.0
       with:
         host: ${{ secrets.APPLIZOR_IP }}
         username: ${{ secrets.APPLIZOR_USERNAME }}
         key: ${{ secrets.APPLIZOR_PEM_KEY }}
-        command_timeout: 25m
+        command_timeout: 15m
         script: |
           set -euo pipefail
-          echo "🚀 Starting Zero-Downtime Deployment Process for iam.applizor.com..."
+          echo "🚀 Starting Zero-Downtime Deployment Process for iam.applizor.com (pre-built GHCR images)..."
 
           TARGET_DIR="/home/admin/web/iam.applizor.com/public_html"
           REPO_URL="https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/applizor/applizor-erp.git"
+          BACKEND_IMAGE="${{ needs.build-images.outputs.backend_image }}"
+          FRONTEND_IMAGE="${{ needs.build-images.outputs.frontend_image }}"
 
-          # STEP 1: Git operations directly as admin user
+          cleanup_ghcr() {
+            sudo docker logout ghcr.io >/dev/null 2>&1 || true
+          }
+          trap cleanup_ghcr EXIT
+
+          # STEP 1: Git operations directly as admin user (text/compose/migrations only)
           sudo -u admin git config --global --add safe.directory "$TARGET_DIR"
           cd "$TARGET_DIR"
           if [ ! -d .git ]; then sudo -u admin git init; fi
@@ -143,22 +208,15 @@ jobs:
           sudo -u admin git fetch origin main
           sudo -u admin git reset --hard origin/main
 
-          # STEP 2: Ensure swap space exists to prevent OOM during builds
-          if ! swapon --show | grep -q "swap"; then
-            if [ ! -f /swapfile ]; then
-              echo "Creating 2GB swapfile..."
-              sudo fallocate -l 2G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=2048
-              sudo chmod 600 /swapfile
-              sudo mkswap /swapfile
-            fi
-            sudo swapon /swapfile || true
-          fi
+          # STEP 2: Pull pre-built images from GHCR BEFORE touching running containers
+          echo "📦 Logging into GHCR and pulling pre-built images..."
+          printf '%s' '${{ secrets.GITHUB_TOKEN }}' | sudo docker login ghcr.io -u '${{ github.actor }}' --password-stdin
+          sudo docker pull "$BACKEND_IMAGE"
+          sudo docker pull "$FRONTEND_IMAGE"
+          cleanup_ghcr
 
-          # STEP 3: Ensure dependencies + sequential rolling build/update
+          # STEP 3: Ensure dependencies + sequential rolling update (ZERO VPS build)
           # 3A: Ensure the PDF service is running.
-          # Without this container, backend's GOTENBERG_URL (http://gotenberg:3000)
-          # cannot resolve and every invoice PDF request fails with
-          # "getaddrinfo EAI_AGAIN gotenberg".
           echo "🚀 Starting Gotenberg PDF service..."
           sudo docker compose -f docker-compose.prod.yml up -d gotenberg
 
@@ -173,20 +231,20 @@ jobs:
 
           sudo docker inspect -f '{{.State.Health.Status}}' applizor-gotenberg | grep -q healthy || echo "⚠️ Gotenberg not healthy yet — PDF generation may fail"
 
-          # 3B: N-1 image retain karo (rollback ke liye), phir naya image build karo.
-          # Purana image `applizor-backend:previous` tag ke saath reh jata hai; scripts/rollback.sh
-          # usko wapas `applizor-backend-prod:latest` bana kar backend recreate karta hai.
+          # 3B: Retain N-1 images for rollback, then promote pulled GHCR images.
           echo "🏷️ Retaining current backend image as applizor-backend:previous..."
           sudo docker tag applizor-backend-prod:latest applizor-backend:previous 2>/dev/null || echo "⚠️ No current backend image to retain (first deploy?)"
 
           echo "🏷️ Retaining current frontend image as applizor-frontend:previous..."
           sudo docker tag applizor-frontend-prod:latest applizor-frontend:previous 2>/dev/null || echo "⚠️ No current frontend image to retain (first deploy?)"
 
-          echo "🔨 Building Backend image..."
-          sudo docker compose -f docker-compose.prod.yml build backend
+          echo "🏷️ Promoting pulled GHCR images to prod tags..."
+          sudo docker tag "$BACKEND_IMAGE" applizor-backend-prod:latest
+          sudo docker tag "$FRONTEND_IMAGE" applizor-frontend-prod:latest
+          sudo docker rmi "$BACKEND_IMAGE" "$FRONTEND_IMAGE" >/dev/null 2>&1 || true
 
           echo "🚀 Recreating Backend container with zero downtime..."
-          sudo docker compose -f docker-compose.prod.yml up -d --no-deps backend
+          sudo docker compose -f docker-compose.prod.yml up -d --no-deps --no-build backend
 
           echo "Waiting for backend container to be healthy..."
           for i in $(seq 1 40); do
@@ -198,10 +256,7 @@ jobs:
           done
 
           # 3C: Pre-deploy DB backup, migrations and seeds
-          # pg_dump pehle; migrate fail ho to backup maujood hai.
           echo "💾 Backing up database before migrations..."
-          # Backups dir SSH user ke liye writable rakho: pichhle deploy ka
-          # `chown -R admin:admin` ise write-protect kar deta hai.
           sudo mkdir -p backups
           sudo chown "$(id -un):$(id -gn)" backups
           if command -v pg_dump >/dev/null 2>&1; then
@@ -210,7 +265,6 @@ jobs:
               echo "❌ DATABASE_URL backend container se nahi mila; backup possible nahi."
               exit 1
             fi
-            # libpq Prisma-only query params (schema=public etc.) reject karta hai - hatao.
             DB_URL="$(printf '%s' "$DB_URL" | sed -E 's/([?&])(schema|connection_limit|pool_timeout|pgbouncer)=[^&]*&?/\1/g; s/[?&]$//')"
             BACKUP_FILE="backups/predeploy_$(date +%Y%m%d_%H%M%S).sql.gz"
             if ! pg_dump "$DB_URL" | gzip > "${BACKUP_FILE}.tmp"; then
@@ -233,12 +287,9 @@ jobs:
           echo "🌱 Seeding agent roles..."
           sudo docker compose -f docker-compose.prod.yml exec -T backend node dist/src/scripts/seed_agent_roles.js || echo "⚠️ Seed script non-critical"
 
-          # 3D: Build Frontend Image
-          echo "🔨 Building Frontend image..."
-          sudo docker compose -f docker-compose.prod.yml build frontend
-
+          # 3D: Recreate Frontend container (already pulled!)
           echo "🚀 Recreating Frontend container with zero downtime..."
-          sudo docker compose -f docker-compose.prod.yml up -d --no-deps frontend
+          sudo docker compose -f docker-compose.prod.yml up -d --no-deps --no-build frontend
 
           echo "Waiting for frontend container to be healthy..."
           for i in $(seq 1 40); do
@@ -256,10 +307,6 @@ jobs:
           sudo docker cp applizor-frontend-prod:/app/.next/static $TARGET_DIR/.next/ || echo "Retrying static sync..."
           sudo docker cp applizor-frontend-prod:/app/public $TARGET_DIR/ || echo "Retrying public sync..."
           sudo cp -r $TARGET_DIR/.next/static $TARGET_DIR/_next/ || true
-
-          # NOTE: `docker image prune` yahan nahi chalate - previous backend image
-          # (`applizor-backend:previous`) rollback ke liye retain ki jati hai.
-          # Disk cleanup manual/scheduled karo (rolled-back deploys ke baad purane images hatao).
 
           # Ensure proper admin ownership
           sudo chown -R admin:admin $TARGET_DIR
