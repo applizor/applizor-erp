@@ -50,9 +50,9 @@ export default function ProjectLayout({
 
     const allTabs = [
         { id: '', label: 'Overview', icon: LayoutDashboard, permission: 'tasks', action: 'view' },
-        { id: '/roadmap', label: 'Roadmap', icon: MapPin, permission: 'tasks', action: 'view' },
-        { id: '/backlog', label: 'Backlog', icon: BookOpen, permission: 'tasks', action: 'view' },
         { id: '/tasks', label: 'Board', icon: CheckSquare, permission: 'tasks', action: 'view' },
+        { id: '/backlog', label: 'Backlog', icon: BookOpen, permission: 'tasks', action: 'view' },
+        { id: '/roadmap', label: 'Roadmap', icon: MapPin, permission: 'tasks', action: 'view' },
         { id: '/milestones', label: 'Milestones', icon: Flag, permission: 'milestones', action: 'view' },
         { id: '/members', label: 'Members', icon: Users, permission: 'team', action: 'view' },
         { id: '/files', label: 'Files', icon: FileText, permission: 'tasks', action: 'view' },

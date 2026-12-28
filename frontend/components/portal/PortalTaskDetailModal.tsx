@@ -14,6 +14,15 @@ import { formatDistanceToNow } from 'date-fns';
 import { usePortalPermission } from '@/lib/portal-access';
 import { formatDate } from '@/lib/format';
 
+const isPortalCommentEmpty = (html: string): boolean => {
+    if (!html) return true;
+    const text = html
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/&nbsp;/gi, ' ')
+        .trim();
+    return text.length === 0;
+};
+
 const sanitizeHtml = (html?: string | null): string => {
     if (!html) return '';
     if (typeof window === 'undefined') return html.replace(/<[^>]*>/g, '');
@@ -557,24 +566,24 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                                                 </button>
                                             </div>
                                         )}
-                                        <div className="p-1">
-                                            <RichTextEditor
-                                                value={newComment}
-                                                onChange={setNewComment}
-                                                onPost={postComment}
-                                                placeholder={replyTo ? 'Type your reply...' : 'Add a comment...'}
-                                                className="min-h-[90px] border-none"
-                                            />
-                                        </div>
-                                        <div className="bg-slate-50 px-4 py-2.5 flex flex-wrap justify-between items-center gap-2 border-t border-slate-100">
-                                            <span className="text-[11px] text-slate-400">Type @ to mention someone</span>
+                                        <RichTextEditor
+                                            value={newComment}
+                                            onChange={setNewComment}
+                                            onPost={postComment}
+                                            compact
+                                            showPostButton={false}
+                                            placeholder={replyTo ? 'Write your reply...' : 'Write a comment...'}
+                                            className="border-none shadow-none rounded-none"
+                                        />
+                                        <div className="bg-slate-50 px-3.5 py-2 flex flex-wrap justify-between items-center gap-2 border-t border-slate-100">
+                                            <span className="text-[11px] text-slate-400">Visible to your project team · Ctrl+Enter to send</span>
                                             <button
                                                 type="button"
                                                 onClick={postComment}
-                                                disabled={!newComment.trim()}
-                                                className="btn-primary px-4 py-1.5 text-xs disabled:opacity-50 flex items-center gap-1.5"
+                                                disabled={isPortalCommentEmpty(newComment)}
+                                                className="btn-primary px-3.5 py-1.5 text-xs disabled:opacity-40 flex items-center gap-1.5"
                                             >
-                                                {replyTo ? 'Post Reply' : 'Send'} <Send size={12} />
+                                                <Send size={12} /> {replyTo ? 'Post Reply' : 'Comment'}
                                             </button>
                                         </div>
                                     </div>

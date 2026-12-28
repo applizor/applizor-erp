@@ -51,6 +51,10 @@ export interface TaskDrawerProps {
     canUpdate?: boolean;
     /** Task create permission (gates the create submit and subtask quick-add). */
     canCreate?: boolean;
+    /** Optional initial activity tab when opened from a quick-comment link. */
+    initialTab?: 'comments' | 'history' | 'worklog';
+    /** When true, auto-scroll the drawer to the activity section on open. */
+    focusActivity?: boolean;
 }
 
 interface TaskFormState {
@@ -147,7 +151,7 @@ function LiveTimerDisplay({ startTime, accumulatedTime = 0, isPaused = false, cl
 }
 
 export default function TaskDrawer({
-    taskId, projectId, onClose, onUpdate, canUpdate = true, canCreate = true,
+    taskId, projectId, onClose, onUpdate, canUpdate = true, canCreate = true, initialTab = 'comments', focusActivity = false,
 }: TaskDrawerProps) {
     const isNew = taskId === 'new';
     const isOpen = taskId !== null;
@@ -167,7 +171,22 @@ export default function TaskDrawer({
     const [form, setForm] = useState<TaskFormState>(EMPTY_FORM);
     const titleRef = useRef<HTMLTextAreaElement>(null);
     const [saveState, setSaveState] = useState<'idle' | 'pending' | 'saving' | 'saved' | 'error'>('idle');
-    const [activeTab, setActiveTab] = useState<'comments' | 'history' | 'worklog'>('comments');
+    const [activeTab, setActiveTab] = useState<'comments' | 'history' | 'worklog'>(initialTab);
+    const activitySectionRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        if (!taskId || taskId === 'new') return;
+        setActiveTab(initialTab);
+    }, [taskId, initialTab]);
+
+    useEffect(() => {
+        if (loading || !taskId || taskId === 'new' || !focusActivity) return;
+        // Wait for TaskCommentsPanel render before scrolling when deep-linked from Quick Comment.
+        const t = setTimeout(() => {
+            activitySectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 120);
+        return () => clearTimeout(t);
+    }, [loading, taskId, focusActivity]);
     const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
     const [commentCount, setCommentCount] = useState(0);
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -627,6 +646,15 @@ export default function TaskDrawer({
         [employees]
     );
 
+    const mentionUsers = useMemo(
+        () => employees.filter((e) => e.userId).map((e) => ({
+            id: e.userId as string,
+            name: `${e.firstName} ${e.lastName}`.trim(),
+            type: 'staff',
+        })),
+        [employees]
+    );
+
     const clientAssigneeOptions = useMemo(
         () => clientMembers.map((member) => ({
             label: member.clientTeamMember?.name || 'Client member',
@@ -889,7 +917,7 @@ export default function TaskDrawer({
 
                         {/* Activity tabs */}
                         {!isNew && taskId && (
-                            <div className="mt-12 pt-8 border-t border-slate-100">
+                            <div ref={activitySectionRef} className="mt-12 pt-8 border-t border-slate-100">
                                 <div className="flex justify-between items-center mb-6 border-b border-slate-100">
                                     <div className="flex items-center gap-6 overflow-x-auto whitespace-nowrap scrollbar-hide pr-4">
                                         <button
@@ -931,7 +959,7 @@ export default function TaskDrawer({
 
                                 <div role="tabpanel" aria-label={activeTab}>
                                     {activeTab === 'comments' && (
-                                        <TaskCommentsPanel taskId={taskId} onCountChange={setCommentCount} />
+                                        <TaskCommentsPanel taskId={taskId} onCountChange={setCommentCount} mentionUsers={mentionUsers} />
                                     )}
                                     {activeTab === 'history' && (
                                         <TaskHistoryPanel taskId={taskId} refreshKey={historyRefreshKey} />
@@ -1026,29 +1054,37 @@ export default function TaskDrawer({
                             </div>
                         </div>
 
-                        <div className={`rounded-lg p-3 border ${form.visibility === 'client' ? 'bg-emerald-50/70 border-emerald-200' : isGlass ? 'glass-panel' : 'bg-white border-slate-200'}`}>
-                            <label className="flex items-start gap-2.5 cursor-pointer">
-                                <input
-                                    type="checkbox"
-                                    checked={form.visibility === 'client'}
-                                    disabled={fieldsReadOnly}
-                                    onChange={(e) => {
-                                        const nextVis = e.target.checked ? 'client' : 'internal';
-                                        setField('visibility', nextVis);
-                                        if (!isNew) queuePatch({ visibility: nextVis });
-                                    }}
-                                    className="mt-0.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 disabled:cursor-not-allowed"
-                                />
-                                <div>
-                                    <span className="text-xs font-semibold text-slate-800 block">Visible to Client Portal</span>
-                                    <span className="text-[11px] text-slate-500 block leading-snug mt-0.5">
-                                        {form.visibility === 'client'
-                                            ? 'Shown on the client project board.'
-                                            : 'Hidden from the client (internal only).'}
-                                    </span>
+                        {(() => {
+                            const isClientCreated = Boolean(!isNew && (task?.createdClientId || task?.clientCreator));
+                            const isPortalShown = isClientCreated || form.visibility === 'client';
+                            return (
+                                <div className={`rounded-lg p-3 border ${isPortalShown ? 'bg-emerald-50/70 border-emerald-200' : isGlass ? 'glass-panel' : 'bg-white border-slate-200'}`}>
+                                    <label className={`flex items-start gap-2.5 ${isClientCreated || fieldsReadOnly ? 'cursor-default' : 'cursor-pointer'}`}>
+                                        <input
+                                            type="checkbox"
+                                            checked={isPortalShown}
+                                            disabled={fieldsReadOnly || isClientCreated}
+                                            onChange={(e) => {
+                                                const nextVis = e.target.checked ? 'client' : 'internal';
+                                                setField('visibility', nextVis);
+                                                if (!isNew) queuePatch({ visibility: nextVis });
+                                            }}
+                                            className="mt-0.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 disabled:cursor-not-allowed"
+                                        />
+                                        <div>
+                                            <span className="text-xs font-semibold text-slate-800 block">Visible to Client Portal</span>
+                                            <span className="text-[11px] text-slate-500 block leading-snug mt-0.5">
+                                                {isClientCreated
+                                                    ? 'Created by client — always visible on Client Portal.'
+                                                    : form.visibility === 'client'
+                                                        ? 'Shown on the client project board.'
+                                                        : 'Hidden from the client (internal only).'}
+                                            </span>
+                                        </div>
+                                    </label>
                                 </div>
-                            </label>
-                        </div>
+                            );
+                        })()}
 
                         <div>
                             <label htmlFor="task-points" className="text-[9px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">Story Points</label>

@@ -26,8 +26,12 @@ import { SavedViewsMenu } from '@/components/tasks/SavedViewsMenu';
 import {
     KanbanTaskCard, KanbanColumnEmpty, columnDroppableClass,
     createKanbanTaskCloneRenderer, KanbanCountBadge,
-    formatTaskDueDate, priorityBadgeClass, type KanbanTask,
+    formatTaskDueDate, type KanbanTask,
 } from '@/components/tasks/KanbanTaskCard';
+import {
+    InlineAssigneeMenu, InlinePriorityMenu, InlineQuickComment, InlineStatusMenu,
+    extractTaskAssignees, type TaskRowAssignee, type TaskRowMemberOption, type TaskRowStatusOption,
+} from '@/components/tasks/TaskRowControls';
 import BulkTimeLogModal from '@/components/hrms/timesheets/BulkTimeLogModal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Dialog } from '@/components/ui/Dialog';
@@ -249,7 +253,7 @@ function ListSkeletonRows({ rows = 6 }: { rows?: number }) {
         <>
             {Array.from({ length: rows }).map((_, i) => (
                 <tr key={i} aria-hidden="true">
-                    <td colSpan={7} className="py-2.5">
+                    <td colSpan={8} className="py-2.5">
                         <div className="h-5 w-full shimmer rounded" />
                     </td>
                 </tr>
@@ -405,6 +409,35 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
         () => columnDefs.map((column) => ({ value: column.id, label: column.title })),
         [columnDefs]
     );
+    const inlineStatusOptions = useMemo<TaskRowStatusOption[]>(
+        () => columnDefs.map((column) => ({
+            value: column.id,
+            label: column.title,
+            color: column.color,
+        })),
+        [columnDefs]
+    );
+    const rowMembersCacheRef = useRef<Map<string, TaskRowMemberOption[]>>(new Map());
+    const loadMembersForProject = useCallback(async (pid?: string | null): Promise<TaskRowMemberOption[]> => {
+        if (!pid) return [];
+        const cached = rowMembersCacheRef.current.get(pid);
+        if (cached) return cached;
+        try {
+            const res = await api.get(`/projects/${pid}`);
+            const raw = Array.isArray(res.data?.members) ? res.data.members : [];
+            const mapped: TaskRowMemberOption[] = raw
+                .filter((m: any) => m?.employee?.userId)
+                .map((m: any) => ({
+                    userId: m.employee.userId,
+                    firstName: m.employee.firstName || '',
+                    lastName: m.employee.lastName || '',
+                }));
+            rowMembersCacheRef.current.set(pid, mapped);
+            return mapped;
+        } catch {
+            return [];
+        }
+    }, []);
 
     // --- List state --------------------------------------------------------
     const [listPage, setListPage] = useState(1);
@@ -412,6 +445,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
     // --- Drawer / modal state ---------------------------------------------
     const [isDetailOpen, setIsDetailOpen] = useState(false);
     const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+    const [drawerFocusActivity, setDrawerFocusActivity] = useState(false);
     const [isBulkLogOpen, setIsBulkLogOpen] = useState(false);
     const [isImportOpen, setIsImportOpen] = useState(false);
     const [quickLogTask, setQuickLogTask] = useState<KanbanTask | null>(null);
@@ -637,6 +671,18 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
             }));
     }, [projectId, selectedProjectId, selectedProjectData]);
 
+    const inlineProjectMembers = useMemo<TaskRowMemberOption[]>(() => {
+        const source = projectId ? projectData : selectedProjectData;
+        const raw = Array.isArray(source?.members) ? source.members : [];
+        return raw
+            .filter((m: any) => m?.employee?.userId)
+            .map((m: any) => ({
+                userId: m.employee.userId,
+                firstName: m.employee.firstName || '',
+                lastName: m.employee.lastName || '',
+            }));
+    }, [projectId, projectData, selectedProjectData]);
+
     const sprintProjectId = projectId || (selectedProjectId !== 'all' ? selectedProjectId : '');
 
     const { data: sprintsData } = useQuery({
@@ -686,8 +732,9 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
         setIsDetailOpen(true);
     }, [deepLinkedTaskId]);
 
-    const openTask = useCallback((taskId: string) => {
+    const openTask = useCallback((taskId: string, opts?: { focusComments?: boolean }) => {
         setSelectedTaskId(taskId);
+        setDrawerFocusActivity(Boolean(opts?.focusComments));
         setIsDetailOpen(true);
         setActiveMenuId(null);
         if (projectId) {
@@ -700,6 +747,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
     const handleCloseDrawer = useCallback(() => {
         setIsDetailOpen(false);
         setSelectedTaskId(null);
+        setDrawerFocusActivity(false);
         if (projectId) {
             const url = new URL(window.location.href);
             url.searchParams.delete('taskId');
@@ -707,6 +755,45 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
         }
         if (view === 'list') invalidateTasks();
     }, [projectId, view, invalidateTasks]);
+
+    const handleInlineListPatch = useCallback(async (
+        taskId: string,
+        patch: { status?: string; priority?: string; assigneeIds?: string[] },
+        optimisticAssignees?: TaskRowAssignee[]
+    ) => {
+        if (!canUpdate) {
+            toast.error('You do not have permission to edit tasks');
+            return;
+        }
+        const prev = queryClient.getQueryData<any>(listQueryKey);
+        queryClient.setQueryData<any>(listQueryKey, (old: any) => {
+            if (!old || !Array.isArray(old.tasks)) return old;
+            return {
+                ...old,
+                tasks: old.tasks.map((t: BoardTask) => {
+                    if (t.id !== taskId) return t;
+                    const next: BoardTask = { ...t };
+                    if (patch.status !== undefined) next.status = patch.status;
+                    if (patch.priority !== undefined) next.priority = patch.priority;
+                    if (optimisticAssignees !== undefined) {
+                        next.assignees = optimisticAssignees.map((a) => ({ user: a }));
+                        next.assignee = optimisticAssignees[0] || undefined;
+                    }
+                    return next;
+                }),
+            };
+        });
+        try {
+            await tasksApi.update(taskId, patch);
+            if (patch.status !== undefined) {
+                void queryClient.invalidateQueries({ queryKey: ['tasks', 'counts'] });
+                void queryClient.invalidateQueries({ queryKey: ['tasks', 'board'] });
+            }
+        } catch (error: any) {
+            if (prev !== undefined) queryClient.setQueryData(listQueryKey, prev);
+            toast.error(error?.response?.data?.error || 'Failed to update task');
+        }
+    }, [canUpdate, queryClient, listQueryKey, toast]);
 
     useEffect(() => {
         const handlePopState = () => {
@@ -1588,6 +1675,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                                     <th scope="col">Status</th>
                                     <th scope="col">Priority</th>
                                     <th scope="col">Assignee</th>
+                                    <th scope="col">Comments</th>
                                     <th scope="col" className="text-right">Due</th>
                                     <th scope="col" className="text-right">Points</th>
                                 </tr>
@@ -1597,62 +1685,99 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
 
                                 {!listPagination.loading && listTasks.length === 0 && (
                                     <tr>
-                                        <td colSpan={7} className="text-center py-12 text-slate-400">
+                                        <td colSpan={8} className="text-center py-12 text-slate-400">
                                             <p className="text-xs font-bold uppercase tracking-widest">No tasks match these filters</p>
                                             <p className="text-[11px] mt-1 normal-case tracking-normal font-medium">Try clearing a filter or switching project.</p>
                                         </td>
                                     </tr>
                                 )}
 
-                                {listTasks.map((task) => (
-                                    <tr
-                                        key={task.id}
-                                        tabIndex={0}
-                                        onClick={() => openTask(task.id)}
-                                        onKeyDown={(e) => {
-                                            if (e.target !== e.currentTarget) return;
-                                            if (e.key === 'Enter' || e.key === ' ') {
-                                                e.preventDefault();
-                                                openTask(task.id);
-                                            }
-                                        }}
-                                        className="cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-inset"
-                                    >
-                                        <td onClick={(e) => e.stopPropagation()}>
-                                            <input
-                                                type="checkbox"
-                                                checked={selectedTaskIds.includes(task.id)}
-                                                onChange={() => toggleTaskSelection(task.id)}
-                                                aria-label={`Select ${task.title}`}
-                                            />
-                                        </td>
-                                        <td>
-                                            <div className="flex flex-col min-w-0">
-                                                <span className="text-[11px] font-bold text-slate-900 truncate max-w-[26rem]">{task.title}</span>
-                                                {!projectId && task.project && (
-                                                    <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest">{task.project.name}</span>
-                                                )}
-                                            </div>
-                                        </td>
-                                        <td><TaskStatusBadge status={task.status} definition={columnById[task.status]} /></td>
-                                        <td>
-                                            <span className={`text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded border ${priorityBadgeClass(task.priority)}`}>
-                                                {task.priority}
-                                            </span>
-                                        </td>
-                                        <td>
-                                            <span className="text-[10px] font-bold text-slate-600">
-                                                {task.assignee ? `${task.assignee.firstName} ${task.assignee.lastName}` : 'Unassigned'}
-                                            </span>
-                                        </td>
-                                        <td className="text-right tabular-nums whitespace-nowrap">
-                                            {task.dueDate ? formatTaskDueDate(task.dueDate) : '—'}
-                                        </td>
-                                        <td className="text-right tabular-nums">
-                                            {task.storyPoints ? task.storyPoints : '—'}
-                                        </td>
-                                    </tr>
-                                ))}
+                                {listTasks.map((task) => {
+                                    const rowAssignees = extractTaskAssignees(task);
+                                    const rowCommentCount = (task as any)?._count?.comments ?? 0;
+                                    const rowUnanswered = Boolean((task as any)?.hasUnansweredComment);
+                                    return (
+                                        <tr
+                                            key={task.id}
+                                            tabIndex={0}
+                                            onClick={() => openTask(task.id)}
+                                            onKeyDown={(e) => {
+                                                if (e.target !== e.currentTarget) return;
+                                                if (e.key === 'Enter' || e.key === ' ') {
+                                                    e.preventDefault();
+                                                    openTask(task.id);
+                                                }
+                                            }}
+                                            className="cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-inset"
+                                        >
+                                            <td onClick={(e) => e.stopPropagation()}>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={selectedTaskIds.includes(task.id)}
+                                                    onChange={() => toggleTaskSelection(task.id)}
+                                                    aria-label={`Select ${task.title}`}
+                                                />
+                                            </td>
+                                            <td>
+                                                <div className="flex flex-col min-w-0">
+                                                    <span className="text-[11px] font-bold text-slate-900 truncate max-w-[24rem]">{task.title}</span>
+                                                    {!projectId && task.project && (
+                                                        <span className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider">{task.project.name}</span>
+                                                    )}
+                                                </div>
+                                            </td>
+                                            <td onClick={(e) => e.stopPropagation()}>
+                                                <InlineStatusMenu
+                                                    status={task.status}
+                                                    options={inlineStatusOptions}
+                                                    taskTitle={task.title}
+                                                    disabled={!canUpdate}
+                                                    onChange={(nextStatus) => { void handleInlineListPatch(task.id, { status: nextStatus }); }}
+                                                />
+                                            </td>
+                                            <td onClick={(e) => e.stopPropagation()}>
+                                                <InlinePriorityMenu
+                                                    priority={task.priority}
+                                                    taskTitle={task.title}
+                                                    disabled={!canUpdate}
+                                                    onChange={(nextPriority) => { void handleInlineListPatch(task.id, { priority: nextPriority }); }}
+                                                />
+                                            </td>
+                                            <td onClick={(e) => e.stopPropagation()}>
+                                                <InlineAssigneeMenu
+                                                    assignees={rowAssignees}
+                                                    members={inlineProjectMembers}
+                                                    loadMembers={inlineProjectMembers.length === 0 && task.projectId
+                                                        ? () => loadMembersForProject(task.projectId)
+                                                        : undefined}
+                                                    taskTitle={task.title}
+                                                    disabled={!canUpdate}
+                                                    onChange={(nextIds, nextAssignees) => {
+                                                        void handleInlineListPatch(task.id, { assigneeIds: nextIds }, nextAssignees);
+                                                    }}
+                                                />
+                                            </td>
+                                            <td onClick={(e) => e.stopPropagation()}>
+                                                <InlineQuickComment
+                                                    taskId={task.id}
+                                                    taskTitle={task.title}
+                                                    count={rowCommentCount}
+                                                    hasUnanswered={rowUnanswered}
+                                                    onCommentAdded={() => {
+                                                        void queryClient.invalidateQueries({ queryKey: listQueryKey });
+                                                    }}
+                                                    onOpenFullThread={() => openTask(task.id, { focusComments: true })}
+                                                />
+                                            </td>
+                                            <td className="text-right tabular-nums whitespace-nowrap">
+                                                {task.dueDate ? formatTaskDueDate(task.dueDate) : '—'}
+                                            </td>
+                                            <td className="text-right tabular-nums">
+                                                {task.storyPoints ? task.storyPoints : '—'}
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
                             </tbody>
                         </table>
                     </div>
@@ -1693,6 +1818,8 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                 <TaskDrawer
                     taskId={selectedTaskId}
                     projectId={projectId || (selectedProjectId !== 'all' ? selectedProjectId : undefined)}
+                    initialTab="comments"
+                    focusActivity={drawerFocusActivity}
                     onClose={handleCloseDrawer}
                     onUpdate={scheduleRefresh}
                     canUpdate={canUpdate}

@@ -1,14 +1,16 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { MessageSquare, Reply, Trash2, Lock, MoreHorizontal, Check, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { Reply, Trash2, Lock, Check, X } from 'lucide-react';
 import DOMPurify from 'dompurify';
-import { formatDate } from '@/lib/format';
+import { formatDate, formatDateTime } from '@/lib/format';
 
-// Comment bodies are rich text (Lexical) rendered as HTML. Only the tags the
-// editor can produce are kept; everything else (scripts, event handlers,
-// iframes, javascript: URLs) is stripped before it reaches the DOM.
-const COMMENT_ALLOWED_TAGS = ['p', 'br', 'strong', 'em', 'u', 'a', 'ul', 'ol', 'li', 'span', 'code', 'pre', 'blockquote'];
+// Comment bodies are rich text (Lexical) rendered as HTML. Only safe formatting
+// tags are kept; scripts, event handlers, iframes, and javascript: URLs are stripped.
+const COMMENT_ALLOWED_TAGS = [
+    'p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'del', 'sub', 'sup',
+    'a', 'ul', 'ol', 'li', 'span', 'code', 'pre', 'blockquote', 'h1', 'h2', 'h3',
+];
 const COMMENT_ALLOWED_ATTR = ['href', 'target', 'rel', 'class', 'data-id'];
 
 // Links must never get window.opener access or a referrer.
@@ -31,10 +33,9 @@ const escapeHtml = (value: string) =>
 
 /**
  * Sanitise comment HTML before `dangerouslySetInnerHTML`.
- * During SSR DOMPurify has no DOM (it would return the input untouched), so the
- * server fallback strips tags and escapes the remainder instead.
+ * During SSR DOMPurify has no DOM, so the server fallback strips tags and escapes.
  */
-const sanitizeCommentHtml = (html: string): string => {
+export const sanitizeCommentHtml = (html: string): string => {
     if (!html) return '';
     if (typeof window === 'undefined') return escapeHtml(html.replace(/<[^>]*>/g, ''));
     return DOMPurify.sanitize(html, {
@@ -52,7 +53,7 @@ interface CommentItemProps {
 }
 
 function getInitials(name: string) {
-    return name.split(' ').map(w => w[0]).join('').substring(0, 2).toUpperCase();
+    return name.split(/\s+/).filter(Boolean).map(w => w[0]).join('').substring(0, 2).toUpperCase() || '?';
 }
 
 function getAvatarColor(name: string) {
@@ -93,16 +94,17 @@ export default function CommentItem({ comment, onReply, onDelete, currentUserId,
         : null;
 
     const authorName = comment.user
-        ? `${comment.user.firstName} ${comment.user.lastName}`
-        : comment.client ? `${comment.client.name} (Client)`
+        ? `${comment.user.firstName} ${comment.user.lastName}`.trim()
+        : comment.client ? `${comment.client.name}`
         : comment.clientMember ? `${comment.clientMember.name}`
         : guestName ? guestName
         : 'System';
 
     const isClient = !!comment.clientId || !!comment.clientMemberId || !!comment.clientMember;
     const isOwner = String(comment.userId) === String(currentUserId);
-    const canDelete = onDelete && (isOwner || !comment.user);
+    const canDelete = Boolean(onDelete && (isOwner || !comment.user));
     const avatarClass = getAvatarColor(authorName);
+    const fullTime = comment.createdAt ? formatDateTime(comment.createdAt) : '';
 
     const handleDelete = () => {
         if (confirmDelete) {
@@ -114,69 +116,88 @@ export default function CommentItem({ comment, onReply, onDelete, currentUserId,
     };
 
     return (
-        <div className={`group ${isReply ? 'ml-8 mt-2' : ''}`}>
-            <div className={`flex gap-3 ${comment.isInternal ? 'bg-indigo-50/40 rounded-lg p-3 border border-indigo-100/50' : ''}`}>
+        <div className="group">
+            <div className={`flex gap-3 rounded-lg border px-3.5 py-3 transition-colors ${
+                comment.isInternal
+                    ? 'bg-slate-50/80 border-slate-200/80'
+                    : isClient
+                        ? 'bg-amber-50/50 border-amber-200/70'
+                        : 'bg-white border-slate-200'
+            }`}>
                 {/* Avatar */}
-                <div className={`w-8 h-8 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${avatarClass}`}>
+                <div className={`${isReply ? 'w-6 h-6 text-[9px]' : 'w-7 h-7 text-[10px]'} rounded-full flex items-center justify-center font-semibold shrink-0 mt-0.5 ${avatarClass}`}>
                     {getInitials(authorName)}
                 </div>
 
                 {/* Content */}
                 <div className="flex-1 min-w-0">
                     {/* Header */}
-                    <div className="flex items-center gap-2 mb-0.5">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mb-1">
                         <span className="text-[13px] font-semibold text-slate-900">{authorName}</span>
-                        <span className="text-[11px] text-slate-400">{timeAgo(comment.createdAt)}</span>
+                        {comment.createdAt && (
+                            <time dateTime={comment.createdAt} title={fullTime} className="text-[11px] text-slate-400">
+                                {timeAgo(comment.createdAt)}
+                            </time>
+                        )}
                         {isClient && (
-                            <span className="text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full">
+                            <span className="text-[10px] font-medium text-amber-800 bg-amber-100/80 border border-amber-200 px-1.5 py-0.5 rounded-full">
                                 {comment.clientMember && !comment.clientId ? 'Client Team' : 'Client'}
                             </span>
                         )}
-                        {comment.isInternal && (
-                            <span className="text-[9px] font-bold text-indigo-600 bg-indigo-50 border border-indigo-100 px-1.5 py-0.5 rounded flex items-center gap-0.5">
-                                <Lock size={8} /> Internal
+                        {comment.isInternal ? (
+                            <span className="text-[10px] font-medium text-slate-600 bg-slate-200/70 px-1.5 py-0.5 rounded inline-flex items-center gap-1">
+                                <Lock size={9} aria-hidden="true" /> Internal
+                            </span>
+                        ) : !isClient && (
+                            <span className="text-[10px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-1.5 py-0.5 rounded">
+                                Visible to client
                             </span>
                         )}
                     </div>
 
                     {/* Body */}
                     <div
-                        className="text-[13px] text-slate-700 leading-relaxed mt-0.5"
+                        className="text-[13px] text-slate-700 leading-relaxed break-words [&_p]:mb-1.5 [&_p:last-child]:mb-0 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_blockquote]:border-l-2 [&_blockquote]:border-slate-300 [&_blockquote]:pl-3 [&_blockquote]:italic [&_blockquote]:text-slate-600 [&_code]:bg-slate-100 [&_code]:px-1 [&_code]:py-0.5 [&_code]:rounded [&_code]:text-[12px] [&_code]:font-mono [&_a]:text-primary-600 [&_a]:underline [&_.mention]:bg-primary-50 [&_.mention]:text-primary-700 [&_.mention]:font-medium [&_.mention]:px-1 [&_.mention]:rounded"
                         dangerouslySetInnerHTML={{
                             __html: sanitizeCommentHtml(isGuestComment ? comment.content.replace(/^\[[^\]]+\]\s*/, '') : comment.content),
                         }}
                     />
 
-                    {/* Actions */}
-                    <div className="flex items-center gap-3 mt-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                    {/* Actions (always subtly visible so touch/mobile users can reply & delete) */}
+                    <div className="flex items-center gap-3 mt-2 pt-1.5 border-t border-slate-200/50">
                         <button
+                            type="button"
                             onClick={() => onReply(comment)}
-                            className="flex items-center gap-1 text-[11px] text-slate-400 hover:text-blue-600 transition-colors"
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-primary-700 transition-colors"
                         >
-                            <Reply size={11} /> Reply
+                            <Reply size={11} aria-hidden="true" /> Reply
                         </button>
                         {canDelete && (
                             confirmDelete ? (
-                                <div className="flex items-center gap-1">
+                                <div className="flex items-center gap-2">
                                     <button
+                                        type="button"
                                         onClick={handleDelete}
-                                        className="flex items-center gap-1 text-[11px] text-red-500 hover:text-red-700 font-medium"
+                                        className="inline-flex items-center gap-1 text-[11px] text-rose-600 hover:text-rose-700 font-semibold"
                                     >
-                                        <Check size={11} /> Delete
+                                        <Check size={11} aria-hidden="true" /> Confirm delete
                                     </button>
                                     <button
+                                        type="button"
                                         onClick={() => setConfirmDelete(false)}
-                                        className="text-[11px] text-slate-400 hover:text-slate-600"
+                                        aria-label="Cancel delete"
+                                        className="inline-flex items-center gap-0.5 text-[11px] text-slate-500 hover:text-slate-700"
                                     >
-                                        <X size={11} />
+                                        <X size={11} aria-hidden="true" /> Cancel
                                     </button>
                                 </div>
                             ) : (
                                 <button
+                                    type="button"
                                     onClick={handleDelete}
-                                    className="flex items-center gap-1 text-[11px] text-slate-400 hover:text-red-500 transition-colors"
+                                    className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-rose-600 transition-colors"
                                 >
-                                    <Trash2 size={11} /> Delete
+                                    <Trash2 size={11} aria-hidden="true" /> Delete
                                 </button>
                             )
                         )}
@@ -184,9 +205,9 @@ export default function CommentItem({ comment, onReply, onDelete, currentUserId,
                 </div>
             </div>
 
-            {/* Replies */}
+            {/* Replies (single clean indent) */}
             {comment.replies && comment.replies.length > 0 && (
-                <div className="ml-4 border-l-2 border-slate-100 pl-4 mt-2 space-y-2">
+                <div className="ml-5 border-l-2 border-slate-200 pl-3.5 mt-2 space-y-2">
                     {comment.replies.map((reply: any) => (
                         <CommentItem
                             key={reply.id}

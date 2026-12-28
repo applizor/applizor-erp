@@ -34,6 +34,7 @@ export interface TaskRecord {
     sprintId?: string | null;
     epicId?: string | null;
     parentId?: string | null;
+    createdClientId?: string | null;
     position?: number;
     updatedAt?: string;
     createdAt?: string;
@@ -126,8 +127,10 @@ export interface TaskComment {
     isInternal?: boolean;
     userId?: string | null;
     clientId?: string | null;
+    clientMemberId?: string | null;
     user?: { id: string; firstName: string; lastName: string } | null;
     client?: { id: string; name: string } | null;
+    clientMember?: { id: string; name: string } | null;
     replies?: TaskComment[];
     [key: string]: unknown;
 }

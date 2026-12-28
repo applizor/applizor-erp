@@ -13,10 +13,10 @@ import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext
 import { OnChangePlugin } from '@lexical/react/LexicalOnChangePlugin';
 import { LexicalErrorBoundary } from '@lexical/react/LexicalErrorBoundary';
 import { $generateHtmlFromNodes, $generateNodesFromDOM } from '@lexical/html';
-import { $getRoot, $insertNodes, $getSelection, SELECTION_CHANGE_COMMAND, FORMAT_TEXT_COMMAND, COMMAND_PRIORITY_CRITICAL, FORMAT_ELEMENT_COMMAND, $createParagraphNode, $createTextNode, $isTextNode, LexicalNode, $isRangeSelection, KEY_DOWN_COMMAND, COMMAND_PRIORITY_HIGH, TextNode, $applyNodeReplacement, type DOMConversionMap, type DOMExportOutput, type EditorConfig, type NodeKey } from 'lexical';
+import { $getRoot, $insertNodes, $getSelection, SELECTION_CHANGE_COMMAND, FORMAT_TEXT_COMMAND, COMMAND_PRIORITY_CRITICAL, COMMAND_PRIORITY_LOW, UNDO_COMMAND, REDO_COMMAND, FORMAT_ELEMENT_COMMAND, $createParagraphNode, $createTextNode, $isTextNode, LexicalNode, $isRangeSelection, KEY_DOWN_COMMAND, COMMAND_PRIORITY_HIGH, TextNode, $applyNodeReplacement, type DOMConversionMap, type DOMExportOutput, type EditorConfig, type NodeKey } from 'lexical';
 import { HeadingNode, QuoteNode, $createHeadingNode, $createQuoteNode } from '@lexical/rich-text';
 import { TableNode, TableCellNode, TableRowNode } from '@lexical/table';
-import { ListItemNode, ListNode } from '@lexical/list';
+import { ListItemNode, ListNode, INSERT_UNORDERED_LIST_COMMAND, INSERT_ORDERED_LIST_COMMAND } from '@lexical/list';
 import { LinkNode, AutoLinkNode, TOGGLE_LINK_COMMAND } from '@lexical/link';
 import { AutoLinkPlugin } from '@lexical/react/LexicalAutoLinkPlugin';
 
@@ -60,7 +60,7 @@ import {
     List as ListIcon, ListOrdered, Link as LinkIcon,
     Table as TableIcon, Undo, Redo, MessageSquare,
     AlignLeft, AlignCenter, AlignRight, Heading1, Heading2, Quote, Subscript, Superscript,
-    ChevronDown, Type, Palette, Highlighter
+    ChevronDown, Type, Palette, Highlighter, Code, Strikethrough
 } from 'lucide-react';
 import { $patchStyleText } from '@lexical/selection';
 import { useTheme } from '@/context/ThemeContext';
@@ -393,7 +393,7 @@ function getPickerPosition(container: HTMLElement | null): { top: number; left: 
 }
 
 // --- TOOLBAR COMPONENT ---
-const Toolbar = ({ onPost }: { onPost?: () => void }) => {
+const Toolbar = ({ onPost, compact = false, showPostButton = true }: { onPost?: () => void; compact?: boolean; showPostButton?: boolean }) => {
     const [editor] = useLexicalComposerContext();
     const [activeFormats, setActiveFormats] = useState<string[]>([]);
     const [fontSizeOpen, setFontSizeOpen] = useState(false);
@@ -482,23 +482,44 @@ const Toolbar = ({ onPost }: { onPost?: () => void }) => {
     const Divider = () => <div className="w-px h-4 bg-slate-200 mx-1" />;
 
     return (
-        <div className="flex flex-wrap items-center gap-0.5 p-2 bg-white border-b border-slate-200 sticky top-0 z-10 shadow-sm">
+        <div className={`flex flex-wrap items-center gap-0.5 ${compact ? 'px-2 py-1.5 bg-slate-50/80' : 'p-2 bg-white shadow-sm'} border-b border-slate-200 sticky top-0 z-10`}>
             <div className="flex items-center gap-0.5">
                 <ToolbarBtn onClick={() => format(FORMAT_TEXT_COMMAND, 'bold')} icon={Bold} title="Bold (Ctrl+B)" />
                 <ToolbarBtn onClick={() => format(FORMAT_TEXT_COMMAND, 'italic')} icon={Italic} title="Italic (Ctrl+I)" />
                 <ToolbarBtn onClick={() => format(FORMAT_TEXT_COMMAND, 'underline')} icon={UnderlineIcon} title="Underline (Ctrl+U)" />
-                <ToolbarBtn onClick={() => format(FORMAT_TEXT_COMMAND, 'subscript')} icon={Subscript} title="Subscript" />
-                <ToolbarBtn onClick={() => format(FORMAT_TEXT_COMMAND, 'superscript')} icon={Superscript} title="Superscript" />
+                {compact ? (
+                    <>
+                        <ToolbarBtn onClick={() => format(FORMAT_TEXT_COMMAND, 'strikethrough')} icon={Strikethrough} title="Strikethrough" />
+                        <ToolbarBtn onClick={() => format(FORMAT_TEXT_COMMAND, 'code')} icon={Code} title="Inline code" />
+                    </>
+                ) : (
+                    <>
+                        <ToolbarBtn onClick={() => format(FORMAT_TEXT_COMMAND, 'subscript')} icon={Subscript} title="Subscript" />
+                        <ToolbarBtn onClick={() => format(FORMAT_TEXT_COMMAND, 'superscript')} icon={Superscript} title="Superscript" />
+                    </>
+                )}
             </div>
 
             <Divider />
 
             <div className="flex items-center gap-0.5">
-                <ToolbarBtn onClick={() => editor.update(() => { const selection = $getSelection(); if (selection) $insertNodes([$createHeadingNode('h1')]) })} icon={Heading1} title="Heading 1" />
-                <ToolbarBtn onClick={() => editor.update(() => { const selection = $getSelection(); if (selection) $insertNodes([$createHeadingNode('h2')]) })} icon={Heading2} title="Heading 2" />
-                <ToolbarBtn onClick={() => editor.update(() => { const selection = $getSelection(); if (selection) $insertNodes([$createQuoteNode()]) })} icon={Quote} title="Quote" />
+                {compact ? (
+                    <>
+                        <ToolbarBtn onClick={() => format(INSERT_UNORDERED_LIST_COMMAND, undefined)} icon={ListIcon} title="Bullet list" />
+                        <ToolbarBtn onClick={() => format(INSERT_ORDERED_LIST_COMMAND, undefined)} icon={ListOrdered} title="Numbered list" />
+                        <ToolbarBtn onClick={() => editor.update(() => { const selection = $getSelection(); if (selection) $insertNodes([$createQuoteNode()]); })} icon={Quote} title="Quote" />
+                    </>
+                ) : (
+                    <>
+                        <ToolbarBtn onClick={() => editor.update(() => { const selection = $getSelection(); if (selection) $insertNodes([$createHeadingNode('h1')]) })} icon={Heading1} title="Heading 1" />
+                        <ToolbarBtn onClick={() => editor.update(() => { const selection = $getSelection(); if (selection) $insertNodes([$createHeadingNode('h2')]) })} icon={Heading2} title="Heading 2" />
+                        <ToolbarBtn onClick={() => editor.update(() => { const selection = $getSelection(); if (selection) $insertNodes([$createQuoteNode()]) })} icon={Quote} title="Quote" />
+                    </>
+                )}
             </div>
 
+            {!compact && (
+            <>
             <Divider />
 
             <div className="flex items-center gap-0.5 relative">
@@ -604,6 +625,8 @@ const Toolbar = ({ onPost }: { onPost?: () => void }) => {
                 <ToolbarBtn onClick={() => format(FORMAT_ELEMENT_COMMAND, 'center')} icon={AlignCenter} title="Align Center" />
                 <ToolbarBtn onClick={() => format(FORMAT_ELEMENT_COMMAND, 'right')} icon={AlignRight} title="Align Right" />
             </div>
+            </>
+            )}
 
             <Divider />
 
@@ -643,13 +666,13 @@ const Toolbar = ({ onPost }: { onPost?: () => void }) => {
             <Divider />
 
             <div className="flex items-center gap-0.5">
-                <ToolbarBtn onClick={() => editor.dispatchCommand(Undo as any, undefined)} icon={Undo} title="Undo (Ctrl+Z)" />
-                <ToolbarBtn onClick={() => editor.dispatchCommand(Redo as any, undefined)} icon={Redo} title="Redo (Ctrl+Y)" />
+                <ToolbarBtn onClick={() => editor.dispatchCommand(UNDO_COMMAND, undefined)} icon={Undo} title="Undo (Ctrl+Z)" />
+                <ToolbarBtn onClick={() => editor.dispatchCommand(REDO_COMMAND, undefined)} icon={Redo} title="Redo (Ctrl+Y)" />
             </div>
 
             <div className="flex-1" />
 
-            {onPost && (
+            {onPost && showPostButton && (
                 <button
                     type="button"
                     onClick={onPost}
@@ -680,9 +703,13 @@ interface RichTextEditorProps {
      * Omitted or empty → the editor behaves exactly as before, no picker.
      */
     mentionUsers?: MentionUser[];
+    /** Simplified toolbar for comments/replies (no headings/color/align clutter). */
+    compact?: boolean;
+    /** Hide the toolbar Post button when the parent renders its own submit footer. */
+    showPostButton?: boolean;
 }
 
-const RichTextEditor = forwardRef(({ value, onChange, onPost, placeholder, className, apiRef, mentionUsers }: RichTextEditorProps, ref) => {
+const RichTextEditor = forwardRef(({ value, onChange, onPost, placeholder, className, apiRef, mentionUsers, compact = false, showPostButton = true }: RichTextEditorProps, ref) => {
     const editorBodyRef = useRef<HTMLDivElement>(null);
     const initialConfig = {
         namespace: 'ApplizorEditor',
@@ -718,15 +745,15 @@ const RichTextEditor = forwardRef(({ value, onChange, onPost, placeholder, class
     return (
         <LexicalComposer initialConfig={initialConfig}>
             <div className={`flex flex-col border border-slate-200 rounded-lg bg-white overflow-hidden shadow-sm hover:border-slate-300 transition-colors group/editor h-full ${className}`}>
-                <Toolbar onPost={onPost} />
+                <Toolbar onPost={onPost} compact={compact} showPostButton={showPostButton} />
                 <div ref={editorBodyRef} className="relative flex-1 overflow-hidden flex flex-col">
                     <RichTextPlugin
                         contentEditable={
                             <div className="flex-1 overflow-y-auto no-scrollbar scroll-smooth h-full relative">
-                                <ContentEditable className="outline-none min-h-[150px] p-5 text-slate-800 font-medium prose prose-slate max-w-none" />
+                                <ContentEditable className={`outline-none ${compact ? 'min-h-[84px] px-3.5 py-2.5 text-[13px]' : 'min-h-[150px] p-5'} text-slate-800 font-medium prose prose-slate max-w-none`} />
                             </div>
                         }
-                        placeholder={<div className="absolute top-5 left-5 text-slate-300 text-sm pointer-events-none italic select-none">{placeholder || 'Start typing...'}</div>}
+                        placeholder={<div className={`absolute ${compact ? 'top-2.5 left-3.5 text-[13px]' : 'top-5 left-5 text-sm'} text-slate-400 pointer-events-none select-none`}>{placeholder || 'Start typing...'}</div>}
                         ErrorBoundary={LexicalErrorBoundary}
                     />
                     <HistoryPlugin />
@@ -739,12 +766,13 @@ const RichTextEditor = forwardRef(({ value, onChange, onPost, placeholder, class
                     <ImagePlugin />
                     <AutoLinkPlugin matchers={MATCHERS} />
                     <EditorRefBridge ref={ref} apiRef={apiRef} />
+                    {onPost && <SubmitShortcutPlugin onPost={onPost} />}
                     {mentionUsers && mentionUsers.length > 0 && (
                         <MentionsPlugin users={mentionUsers} containerRef={editorBodyRef} />
                     )}
                 </div>
 
-                {onPost && (
+                {onPost && showPostButton && (
                     <div className="px-3 py-1.5 bg-slate-50 border-t border-slate-100 text-[9px] font-bold text-slate-400 uppercase tracking-widest flex items-center justify-between shrink-0">
                         <span>Markdown supported</span>
                         <span>Ctrl + Enter to post</span>
@@ -754,6 +782,30 @@ const RichTextEditor = forwardRef(({ value, onChange, onPost, placeholder, class
         </LexicalComposer>
     );
 });
+
+// Keyboard shortcut: Ctrl+Enter / Cmd+Enter submits via onPost (yields to mention picker at HIGH).
+function SubmitShortcutPlugin({ onPost }: { onPost: () => void }) {
+    const [editor] = useLexicalComposerContext();
+    const onPostRef = useRef(onPost);
+    onPostRef.current = onPost;
+
+    useEffect(() => {
+        return editor.registerCommand<KeyboardEvent>(
+            KEY_DOWN_COMMAND,
+            (event) => {
+                if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.isComposing) {
+                    event.preventDefault();
+                    onPostRef.current();
+                    return true;
+                }
+                return false;
+            },
+            COMMAND_PRIORITY_LOW
+        );
+    }, [editor]);
+
+    return null;
+}
 
 // Consolidated helper for state synchronization
 function ContentSyncPlugin({ html, onChange }: { html: string, onChange: (html: string) => void }) {
