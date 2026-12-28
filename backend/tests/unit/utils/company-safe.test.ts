@@ -57,4 +57,38 @@ describe('sanitizeCompanyIn', () => {
         expect(out[0].company.paymentConfig).toBeUndefined();
         expect(out[1].company.storageConfig).toBeUndefined();
     });
+
+    it('Date aur Prisma Decimal instances ko preserve karta hai (toJSON intact)', () => {
+        class FakeDecimal {
+            constructor(public readonly value: string) {}
+            toJSON() {
+                return this.value;
+            }
+        }
+        const invoiceDate = new Date('2026-12-01T00:00:00.000Z');
+        const total = new FakeDecimal('12500.50');
+        const payload = {
+            id: 'inv1',
+            invoiceDate,
+            total,
+            items: [{ quantity: new FakeDecimal('2'), unitPrice: new FakeDecimal('6250.25') }],
+            company: { ...company },
+            client: { id: 'cl1', password: 'hash', createdAt: invoiceDate },
+        };
+
+        const out: any = sanitizeCompanyIn(payload);
+        expect(out.invoiceDate).toBe(invoiceDate);
+        expect(out.invoiceDate instanceof Date).toBe(true);
+        expect(out.total).toBe(total);
+        expect(out.items[0].quantity).toBe(payload.items[0].quantity);
+        expect(out.client.createdAt).toBe(invoiceDate);
+        expect(out.client.password).toBeUndefined();
+        expect(out.company.emailConfig).toBeUndefined();
+
+        const serialized = JSON.parse(JSON.stringify(out));
+        expect(serialized.invoiceDate).toBe('2026-12-01T00:00:00.000Z');
+        expect(serialized.total).toBe('12500.50');
+        expect(serialized.items[0].quantity).toBe('2');
+        expect(serialized.items[0].unitPrice).toBe('6250.25');
+    });
 });

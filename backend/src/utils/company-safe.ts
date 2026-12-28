@@ -21,12 +21,20 @@ export function stripClientPassword<T>(client: T): T {
     return copy;
 }
 
+function isPlainObject(value: unknown): value is Record<string, any> {
+    if (!value || typeof value !== 'object') return false;
+    const proto = Object.getPrototypeOf(value);
+    return proto === Object.prototype || proto === null;
+}
+
 /** Payload me kahin bhi nested `company`/`client` keys hon to sanitize karta hai (recursive). */
 export function sanitizeCompanyIn<T>(payload: T): T {
     if (Array.isArray(payload)) {
         return payload.map((item) => sanitizeCompanyIn(item)) as T;
     }
-    if (!payload || typeof payload !== 'object') return payload;
+    // Preserve non-plain objects (Date, Prisma Decimal, Buffer, etc.) so their
+    // prototypes and .toJSON() methods stay intact during JSON serialization.
+    if (!isPlainObject(payload)) return payload;
     const copy: any = { ...(payload as any) };
     for (const key of Object.keys(copy)) {
         if (key === 'company') copy.company = stripCompanySecrets(copy.company);
