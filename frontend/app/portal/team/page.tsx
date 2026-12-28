@@ -11,14 +11,26 @@ import {
   CheckCircle2,
   Briefcase,
   Mail,
+  Pencil,
 } from 'lucide-react';
 import api from '@/lib/api';
 import PageHeader from '@/components/ui/PageHeader';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { Dialog } from '@/components/ui/Dialog';
+import { ErrorState } from '@/components/ui/ErrorState';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { Button } from '@/components/ui/Button';
+import {
+  MobileCard,
+  MobileCardActions,
+  MobileCardField,
+  MobileCardFields,
+  MobileCardHeader,
+  MobileCardList,
+} from '@/components/ui/MobileCardList';
 import { useToast } from '@/hooks/useToast';
 import { useConfirm } from '@/hooks/useConfirm';
-import { useTheme } from '@/context/ThemeContext';
 import { getPortalActor } from '@/lib/portal-access';
 import { formatDate } from '@/lib/format';
 import {
@@ -50,6 +62,12 @@ const STATUS_BADGE: Record<ClientTeamMemberStatus, string> = {
   disabled: 'ent-badge ent-badge-neutral',
 };
 
+const STATUS_LABEL: Record<ClientTeamMemberStatus, string> = {
+  invited: 'Invited',
+  active: 'Active',
+  disabled: 'Disabled',
+};
+
 const DEFAULT_FLAGS: ProjectClientMemberFlags = {
   canManageTasks: false,
   canReviewMilestones: false,
@@ -75,11 +93,10 @@ export default function PortalTeamPage() {
   const router = useRouter();
   const toast = useToast();
   const { confirm } = useConfirm();
-  const { theme } = useTheme();
-  const isGlass = theme !== 'default';
 
   const [allowed, setAllowed] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [members, setMembers] = useState<ClientTeamMember[]>([]);
   const [busyMemberId, setBusyMemberId] = useState<string | null>(null);
 
@@ -87,6 +104,11 @@ export default function PortalTeamPage() {
   const [inviteName, setInviteName] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviting, setInviting] = useState(false);
+
+  // Edit member name modal
+  const [editingMember, setEditingMember] = useState<ClientTeamMember | null>(null);
+  const [editName, setEditName] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
 
   // Per-project access
   const [projects, setProjects] = useState<PortalProjectOption[]>([]);
@@ -109,15 +131,19 @@ export default function PortalTeamPage() {
     setAllowed(true);
     loadMembers();
     loadProjects();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const loadMembers = async () => {
     try {
       setLoading(true);
+      setLoadError(null);
       const team = await getMyTeam();
-      setMembers(team || []);
+      setMembers(Array.isArray(team) ? team : []);
     } catch (error: any) {
-      toast.error(error.response?.data?.error || 'Failed to load team');
+      const msg = error?.response?.data?.error || 'Failed to load team';
+      setLoadError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -144,9 +170,9 @@ export default function PortalTeamPage() {
     try {
       setProjectRolesLoading(true);
       const rows = await getProjectTeamRoles(projectId);
-      setProjectRoles(rows || []);
+      setProjectRoles(Array.isArray(rows) ? rows : []);
     } catch (error: any) {
-      toast.error(error.response?.data?.error || 'Failed to load project access');
+      toast.error(error?.response?.data?.error || 'Failed to load project access');
       setProjectRoles([]);
     } finally {
       setProjectRolesLoading(false);
@@ -173,9 +199,36 @@ export default function PortalTeamPage() {
       setInviteEmail('');
       loadMembers();
     } catch (error: any) {
-      toast.error(error.response?.data?.error || 'Failed to invite member');
+      toast.error(error?.response?.data?.error || 'Failed to invite member');
     } finally {
       setInviting(false);
+    }
+  };
+
+  const openEditMember = (member: ClientTeamMember) => {
+    setEditingMember(member);
+    setEditName(member.name || '');
+  };
+
+  const handleSaveEditMember = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingMember) return;
+    const trimmed = editName.trim();
+    if (!trimmed) {
+      toast.error('Name is required');
+      return;
+    }
+    try {
+      setSavingEdit(true);
+      const updated = await updateTeamMember(editingMember.id, { name: trimmed });
+      setMembers((prev) => prev.map((m) => (m.id === editingMember.id ? { ...m, ...updated, name: updated?.name || trimmed } : m)));
+      toast.success('Member updated');
+      setEditingMember(null);
+      if (selectedProjectId) loadProjectRoles(selectedProjectId);
+    } catch (error: any) {
+      toast.error(error?.response?.data?.error || 'Failed to update member name');
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -186,20 +239,22 @@ export default function PortalTeamPage() {
       toast.success(result?.message || `Invite resent to ${member.email}`);
       loadMembers();
     } catch (error: any) {
-      toast.error(error.response?.data?.error || 'Failed to resend invite');
+      toast.error(error?.response?.data?.error || 'Failed to resend invite');
     } finally {
       setBusyMemberId(null);
     }
   };
 
   const handleToggleStatus = async (member: ClientTeamMember) => {
+    if (member.status === 'invited') return;
+
     const nextStatus: Exclude<ClientTeamMemberStatus, 'invited'> =
       member.status === 'disabled' ? 'active' : 'disabled';
 
     if (nextStatus === 'disabled') {
       const ok = await confirm({
         title: 'Disable member',
-        message: `${member.name} portal me login nahi kar payega. Continue?`,
+        message: `${member.name} will no longer be able to sign in to the portal. Continue?`,
         type: 'warning',
         confirmText: 'Disable',
       });
@@ -212,7 +267,7 @@ export default function PortalTeamPage() {
       toast.success(nextStatus === 'active' ? 'Member enabled' : 'Member disabled');
       loadMembers();
     } catch (error: any) {
-      toast.error(error.response?.data?.error || 'Failed to update member');
+      toast.error(error?.response?.data?.error || 'Failed to update member');
     } finally {
       setBusyMemberId(null);
     }
@@ -234,7 +289,7 @@ export default function PortalTeamPage() {
       loadMembers();
       if (selectedProjectId) loadProjectRoles(selectedProjectId);
     } catch (error: any) {
-      toast.error(error.response?.data?.error || 'Failed to remove member');
+      toast.error(error?.response?.data?.error || 'Failed to remove member');
     } finally {
       setBusyMemberId(null);
     }
@@ -255,7 +310,7 @@ export default function PortalTeamPage() {
       setAssignFlags(DEFAULT_FLAGS);
       loadProjectRoles(selectedProjectId);
     } catch (error: any) {
-      toast.error(error.response?.data?.error || 'Failed to grant project access');
+      toast.error(error?.response?.data?.error || 'Failed to grant project access');
     } finally {
       setAssigning(false);
     }
@@ -272,7 +327,7 @@ export default function PortalTeamPage() {
       setProjectRoles((prev) => prev.map((row) => (row.id === role.id ? updated : row)));
       toast.success('Access updated');
     } catch (error: any) {
-      toast.error(error.response?.data?.error || 'Failed to update access');
+      toast.error(error?.response?.data?.error || 'Failed to update access');
     } finally {
       setBusyRoleId(null);
     }
@@ -285,7 +340,7 @@ export default function PortalTeamPage() {
       setProjectRoles((prev) => prev.map((row) => (row.id === role.id ? updated : row)));
       toast.success('Role updated');
     } catch (error: any) {
-      toast.error(error.response?.data?.error || 'Failed to update role');
+      toast.error(error?.response?.data?.error || 'Failed to update role');
     } finally {
       setBusyRoleId(null);
     }
@@ -306,15 +361,15 @@ export default function PortalTeamPage() {
       toast.success('Project access removed');
       loadProjectRoles(selectedProjectId);
     } catch (error: any) {
-      toast.error(error.response?.data?.error || 'Failed to remove project access');
+      toast.error(error?.response?.data?.error || 'Failed to remove project access');
     } finally {
       setBusyRoleId(null);
     }
   };
 
-  // Only active members can be granted project access (invited/disabled backend par reject honge).
+  // Both active and invited members can be pre-assigned to projects (only disabled are excluded).
   const assignableMembers = useMemo(
-    () => members.filter((member) => member.status === 'active'),
+    () => members.filter((member) => member.status !== 'disabled'),
     [members]
   );
 
@@ -323,7 +378,7 @@ export default function PortalTeamPage() {
     return assignableMembers.filter((member) => !assigned.has(member.id));
   }, [assignableMembers, projectRoles]);
 
-  if (allowed === null || (allowed && loading && members.length === 0)) {
+  if (allowed === null || (allowed && loading && members.length === 0 && !loadError)) {
     return (
       <div className="h-[60vh] flex items-center justify-center">
         <LoadingSpinner size="lg" />
@@ -334,156 +389,191 @@ export default function PortalTeamPage() {
   if (!allowed) return null;
 
   return (
-    <div className={`animate-fade-in space-y-6${isGlass ? ' portal-page' : ''}`}>
+    <div className="portal-page animate-fade-in space-y-6 min-w-0">
       <PageHeader
         title="Team"
-        subtitle="Invite your colleagues to the portal and control their project access."
+        subtitle="Invite your colleagues to the portal and manage their project access."
         icon={Users}
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Team list */}
-        <div className="lg:col-span-2 ent-card overflow-hidden">
-          <div className="p-4 border-b border-gray-100 bg-gray-50 flex justify-between items-center">
-            <h3 className="text-sm font-black text-gray-900 uppercase tracking-widest flex items-center gap-2">
-              <Users size={14} className="text-primary-600" />
-              Portal Team ({members.length})
-            </h3>
-          </div>
+      {loadError && members.length === 0 ? (
+        <ErrorState title="Couldn't load team" message={loadError} onRetry={loadMembers} />
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Team list */}
+          <div className="lg:col-span-2 ent-card overflow-hidden min-w-0">
+            <div className="px-4 py-3.5 border-b border-slate-100 bg-slate-50/70 flex justify-between items-center gap-2">
+              <h2 className="text-[13px] font-semibold text-slate-900 flex items-center gap-2">
+                <Users size={15} className="text-primary-600 shrink-0" aria-hidden="true" />
+                Portal Team ({members.length})
+              </h2>
+            </div>
 
-          <div className="divide-y divide-gray-100">
             {members.length === 0 ? (
-              <div className="p-10 text-center text-gray-400 text-xs italic">
-                No team members yet. Invite your first colleague to collaborate on projects.
+              <div className="p-6">
+                <EmptyState
+                  icon={Users}
+                  title="No team members yet"
+                  description="Invite your first colleague to collaborate on projects."
+                  className="border-0 shadow-none py-6"
+                />
               </div>
             ) : (
-              members.map((member) => (
-                <div
-                  key={member.id}
-                  className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-gray-50 transition-colors"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-md bg-white border border-gray-200 text-gray-700 font-black text-sm flex items-center justify-center shadow-sm shrink-0">
-                      {member.name?.charAt(0)?.toUpperCase() || 'M'}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-gray-900 truncate">{member.name}</p>
-                      <p className="text-[10px] font-bold text-gray-400 truncate">{member.email}</p>
-                      <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-                        <span className={STATUS_BADGE[member.status] || 'ent-badge ent-badge-neutral'}>
-                          {member.status}
-                        </span>
-                        <span className="text-[9px] font-bold text-gray-400 uppercase tracking-widest">
-                          Last login: {member.lastLogin ? formatDate(member.lastLogin) : 'Never'}
-                        </span>
+              <div className="divide-y divide-slate-100">
+                {members.map((member) => (
+                  <div
+                    key={member.id}
+                    className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/60 transition-colors min-w-0"
+                  >
+                    <div className="flex items-start sm:items-center gap-3 min-w-0">
+                      <div
+                        className="w-10 h-10 rounded-lg bg-primary-50 border border-primary-100 text-primary-700 font-semibold text-sm flex items-center justify-center shrink-0"
+                        aria-hidden="true"
+                      >
+                        {member.name?.charAt(0)?.toUpperCase() || 'M'}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[13.5px] font-semibold text-slate-900 break-words">
+                          {member.name}
+                        </p>
+                        <p className="text-[12px] text-slate-500 break-all">{member.email}</p>
+                        <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                          <span className={STATUS_BADGE[member.status] || 'ent-badge ent-badge-neutral'}>
+                            {STATUS_LABEL[member.status] || member.status}
+                          </span>
+                          <span className="text-[11px] font-normal text-slate-500">
+                            Last login: {member.lastLogin ? formatDate(member.lastLogin) : 'Never'}
+                          </span>
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    {member.status === 'invited' && (
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
                       <button
-                        onClick={() => handleResendInvite(member)}
+                        type="button"
+                        onClick={() => openEditMember(member)}
                         disabled={busyMemberId === member.id}
-                        className="px-3 py-1.5 rounded-md text-[10px] font-black uppercase tracking-widest border bg-white text-primary-700 border-primary-200 hover:bg-primary-50 transition-all flex items-center gap-1.5 disabled:opacity-50"
-                        title="Resend invite"
-                        aria-label={`Resend invite to ${member.name}`}
+                        className="px-2.5 py-1.5 rounded-lg text-[12px] font-medium border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors inline-flex items-center gap-1.5 disabled:opacity-50"
+                        aria-label={`Edit ${member.name}`}
                       >
-                        <Mail size={12} /> Resend
+                        <Pencil size={13} aria-hidden="true" />
+                        Edit
                       </button>
-                    )}
-                    {member.status !== 'invited' && (
-                      <button
-                        onClick={() => handleToggleStatus(member)}
-                        disabled={busyMemberId === member.id}
-                        className={`px-3 py-1.5 rounded-md text-[10px] font-black uppercase tracking-widest border transition-all flex items-center gap-1.5 disabled:opacity-50 ${member.status === 'disabled'
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-100 hover:bg-emerald-100'
-                            : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
+                      {member.status === 'invited' && (
+                        <button
+                          type="button"
+                          onClick={() => handleResendInvite(member)}
+                          disabled={busyMemberId === member.id}
+                          className="px-2.5 py-1.5 rounded-lg text-[12px] font-medium border border-primary-200 bg-white text-primary-700 hover:bg-primary-50 transition-colors inline-flex items-center gap-1.5 disabled:opacity-50"
+                          aria-label={`Resend invite to ${member.name}`}
+                        >
+                          <Mail size={13} aria-hidden="true" />
+                          Resend
+                        </button>
+                      )}
+                      {member.status !== 'invited' && (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleStatus(member)}
+                          disabled={busyMemberId === member.id}
+                          className={`px-2.5 py-1.5 rounded-lg text-[12px] font-medium border transition-colors inline-flex items-center gap-1.5 disabled:opacity-50 ${
+                            member.status === 'disabled'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                           }`}
+                        >
+                          {member.status === 'disabled' ? (
+                            <CheckCircle2 size={13} aria-hidden="true" />
+                          ) : (
+                            <Ban size={13} aria-hidden="true" />
+                          )}
+                          {member.status === 'disabled' ? 'Enable' : 'Disable'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteMember(member)}
+                        disabled={busyMemberId === member.id}
+                        className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors disabled:opacity-50"
+                        title="Remove member"
+                        aria-label={`Remove ${member.name}`}
                       >
-                        {member.status === 'disabled' ? <CheckCircle2 size={12} /> : <Ban size={12} />}
-                        {member.status === 'disabled' ? 'Enable' : 'Disable'}
+                        <Trash2 size={15} aria-hidden="true" />
                       </button>
-                    )}
-                    <button
-                      onClick={() => handleDeleteMember(member)}
-                      disabled={busyMemberId === member.id}
-                      className="p-2 text-gray-300 hover:text-rose-500 hover:bg-rose-50 rounded transition-all disabled:opacity-50"
-                      title="Remove member"
-                      aria-label={`Remove ${member.name}`}
-                    >
-                      <Trash2 size={16} />
-                    </button>
+                    </div>
                   </div>
-                </div>
-              ))
+                ))}
+              </div>
             )}
           </div>
+
+          {/* Invite */}
+          <div className="ent-card p-5 border-t-2 border-t-primary-600 h-fit min-w-0">
+            <h2 className="text-[13px] font-semibold text-slate-900 mb-4 flex items-center gap-2">
+              <UserPlus size={15} className="text-primary-600 shrink-0" aria-hidden="true" />
+              Invite Member
+            </h2>
+
+            <form onSubmit={handleInvite} className="space-y-4">
+              <div className="ent-form-group">
+                <label className="ent-label" htmlFor="portal-team-invite-name">
+                  Full name
+                </label>
+                <input
+                  id="portal-team-invite-name"
+                  type="text"
+                  className="ent-input"
+                  placeholder="e.g. Priya Sharma"
+                  value={inviteName}
+                  onChange={(e) => setInviteName(e.target.value)}
+                  maxLength={200}
+                  required
+                />
+              </div>
+              <div className="ent-form-group">
+                <label className="ent-label" htmlFor="portal-team-invite-email">
+                  Email address
+                </label>
+                <input
+                  id="portal-team-invite-email"
+                  type="email"
+                  className="ent-input"
+                  placeholder="name@company.com"
+                  value={inviteEmail}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                  required
+                />
+              </div>
+              <Button
+                type="submit"
+                isLoading={inviting}
+                disabled={inviting || !inviteName.trim() || !inviteEmail.trim()}
+                className="w-full"
+              >
+                {inviting ? 'Sending...' : 'Send Invite'}
+              </Button>
+            </form>
+
+            <p className="text-[12px] text-slate-500 leading-relaxed mt-4">
+              An invite email with a one-time set-password link will be sent. Once invited, members
+              can be pre-assigned to projects and will only see what you grant.
+            </p>
+          </div>
         </div>
-
-        {/* Invite */}
-        <div className="ent-card p-6 border-t-4 border-t-primary-600 h-fit">
-          <h3 className="text-sm font-black text-gray-900 uppercase tracking-widest mb-4 flex items-center gap-2">
-            <UserPlus size={14} className="text-primary-600" />
-            Invite Member
-          </h3>
-
-          <form onSubmit={handleInvite} className="space-y-4">
-            <div>
-              <label className="ent-label block mb-1" htmlFor="portal-team-invite-name">
-                Name
-              </label>
-              <input
-                id="portal-team-invite-name"
-                type="text"
-                className="ent-input w-full"
-                placeholder="e.g. Priya Sharma"
-                value={inviteName}
-                onChange={(e) => setInviteName(e.target.value)}
-                maxLength={200}
-                required
-              />
-            </div>
-            <div>
-              <label className="ent-label block mb-1" htmlFor="portal-team-invite-email">
-                Email
-              </label>
-              <input
-                id="portal-team-invite-email"
-                type="email"
-                className="ent-input w-full"
-                placeholder="name@company.com"
-                value={inviteEmail}
-                onChange={(e) => setInviteEmail(e.target.value)}
-                required
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={inviting || !inviteName.trim() || !inviteEmail.trim()}
-              className="w-full px-4 py-2 bg-primary-600 text-white rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-primary-700 transition-all disabled:bg-gray-300 disabled:cursor-not-allowed"
-            >
-              {inviting ? 'Sending...' : 'Send Invite'}
-            </button>
-          </form>
-
-          <p className="text-[10px] text-gray-500 leading-relaxed mt-4">
-            An invite email with a temporary password goes out. Members can log in to the portal,
-            see only the projects you grant, and act within their project role flags.
-          </p>
-        </div>
-      </div>
+      )}
 
       {/* Per-project access */}
-      <div className="ent-card p-6">
-        <h3 className="text-sm font-black text-gray-900 uppercase tracking-widest mb-4 flex items-center gap-2">
-          <ShieldCheck size={14} className="text-primary-600" />
+      <div className="ent-card p-5 min-w-0">
+        <h2 className="text-[13px] font-semibold text-slate-900 mb-4 flex items-center gap-2">
+          <ShieldCheck size={15} className="text-primary-600 shrink-0" aria-hidden="true" />
           Project Access
-        </h3>
+        </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="md:col-span-1">
-            <label className="ent-label block mb-1">Project</label>
+          <div className="md:col-span-1 space-y-1.5">
+            <label htmlFor="portal-team-project-select" className="ent-label">
+              Project
+            </label>
             <CustomSelect
               options={projects.map((project) => ({ value: project.id, label: project.name }))}
               value={selectedProjectId}
@@ -492,13 +582,13 @@ export default function PortalTeamPage() {
             />
           </div>
 
-          <div className="md:col-span-2">
-            <label className="ent-label block mb-1">Grant access</label>
+          <div className="md:col-span-2 space-y-3 min-w-0">
+            <span className="ent-label">Grant access</span>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <CustomSelect
                 options={roleMembersNotAssigned.map((member) => ({
                   value: member.id,
-                  label: member.name,
+                  label: member.status === 'invited' ? `${member.name} (Invited)` : member.name,
                   description: member.email,
                 }))}
                 value={assignMemberId}
@@ -516,15 +606,15 @@ export default function PortalTeamPage() {
               />
             </div>
 
-            <div className="flex flex-wrap gap-x-4 gap-y-2 mt-3">
+            <div className="flex flex-wrap gap-x-4 gap-y-2">
               {FLAG_FIELDS.map((field) => (
                 <label
                   key={field.key}
-                  className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-gray-600 cursor-pointer"
+                  className="inline-flex items-center gap-2 text-[12px] font-medium text-slate-700 cursor-pointer"
                 >
                   <input
                     type="checkbox"
-                    className="accent-primary-600 h-3.5 w-3.5"
+                    className="accent-primary-600 h-4 w-4 rounded"
                     checked={assignFlags[field.key]}
                     onChange={(e) =>
                       setAssignFlags((prev) => ({ ...prev, [field.key]: e.target.checked }))
@@ -536,64 +626,125 @@ export default function PortalTeamPage() {
               ))}
             </div>
 
-            <button
+            <Button
+              type="button"
               onClick={handleAssignRole}
+              isLoading={assigning}
               disabled={!selectedProjectId || !assignMemberId || assigning}
-              className="mt-3 px-4 py-2 bg-primary-600 text-white rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-primary-700 transition-all disabled:bg-gray-300 disabled:cursor-not-allowed"
             >
               {assigning ? 'Granting...' : 'Grant Project Access'}
-            </button>
+            </Button>
           </div>
         </div>
 
-        <div className="mt-6 border-t border-gray-100 pt-5">
+        <div className="mt-6 border-t border-slate-100 pt-5">
           {!selectedProjectId ? (
-            <div className="p-8 text-center text-gray-400 text-xs italic flex flex-col items-center gap-2">
-              <Briefcase size={18} className="text-gray-300" />
-              Select a project to see and manage its client team access.
+            <div className="p-8 text-center text-slate-500 text-[13px] flex flex-col items-center gap-2">
+              <Briefcase size={20} className="text-slate-300" aria-hidden="true" />
+              Select a project to view and manage client team access.
             </div>
           ) : projectRolesLoading ? (
             <div className="p-8 flex justify-center">
               <LoadingSpinner />
             </div>
           ) : projectRoles.length === 0 ? (
-            <div className="p-8 text-center text-gray-400 text-xs italic">
+            <div className="p-8 text-center text-slate-500 text-[13px]">
               No client team members have access to this project yet.
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="ent-table w-full">
-                <thead>
-                  <tr>
-                    <th className="text-left">Member</th>
-                    <th>Role</th>
-                    {FLAG_FIELDS.map((field) => (
-                      <th key={field.key} className="text-center">
-                        {field.label}
-                      </th>
+            <>
+              <div className="ent-table-container hidden md:block">
+                <table className="ent-table w-full">
+                  <caption className="sr-only">Project team access</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col" className="text-left">Member</th>
+                      <th scope="col" className="text-left">Role</th>
+                      {FLAG_FIELDS.map((field) => (
+                        <th key={field.key} scope="col" className="text-center">
+                          {field.label}
+                        </th>
+                      ))}
+                      <th scope="col" className="text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {projectRoles.map((role) => (
+                      <tr key={role.id}>
+                        <td>
+                          <div className="font-semibold text-slate-900 text-[13px]">
+                            {role.clientTeamMember?.name || 'Member'}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            {role.clientTeamMember?.email || ''}
+                            {role.clientTeamMember?.status === 'invited' && ' · Invited'}
+                          </div>
+                        </td>
+                        <td>
+                          <select
+                            value={role.role}
+                            onChange={(e) =>
+                              handleRoleChange(role, e.target.value as ProjectClientMemberRole)
+                            }
+                            disabled={busyRoleId === role.id}
+                            className="ent-select py-1 px-2 text-[12px] w-auto min-w-[100px]"
+                            aria-label={`Role for ${role.clientTeamMember?.name || 'member'}`}
+                          >
+                            {ROLE_OPTIONS.map((option) => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        {FLAG_FIELDS.map((field) => (
+                          <td key={field.key} className="text-center">
+                            <input
+                              type="checkbox"
+                              className="accent-primary-600 h-4 w-4 rounded"
+                              checked={role.flags[field.key]}
+                              onChange={(e) =>
+                                handleRoleFlagChange(role, field.key, e.target.checked)
+                              }
+                              disabled={busyRoleId === role.id}
+                              aria-label={`${field.label} for ${role.clientTeamMember?.name || 'member'}`}
+                            />
+                          </td>
+                        ))}
+                        <td className="text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveRole(role)}
+                            disabled={busyRoleId === role.id}
+                            className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors disabled:opacity-50"
+                            title="Remove project access"
+                            aria-label={`Remove project access for ${role.clientTeamMember?.name || 'member'}`}
+                          >
+                            <Trash2 size={15} aria-hidden="true" />
+                          </button>
+                        </td>
+                      </tr>
                     ))}
-                    <th className="text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {projectRoles.map((role) => (
-                    <tr key={role.id}>
-                      <td>
-                        <div className="font-bold text-gray-900">
-                          {role.clientTeamMember?.name || 'Member'}
-                        </div>
-                        <div className="text-[10px] text-gray-400">
-                          {role.clientTeamMember?.email || ''}
-                        </div>
-                      </td>
-                      <td>
+                  </tbody>
+                </table>
+              </div>
+
+              <MobileCardList label="Project team access">
+                {projectRoles.map((role) => (
+                  <MobileCard key={role.id} className="px-0">
+                    <MobileCardHeader
+                      primary={role.clientTeamMember?.name || 'Member'}
+                      secondary={`${role.clientTeamMember?.email || ''}${
+                        role.clientTeamMember?.status === 'invited' ? ' · Invited' : ''
+                      }`}
+                      right={
                         <select
                           value={role.role}
                           onChange={(e) =>
                             handleRoleChange(role, e.target.value as ProjectClientMemberRole)
                           }
                           disabled={busyRoleId === role.id}
-                          className="text-[9px] font-black uppercase tracking-widest px-2 py-1 rounded border border-gray-200 bg-white cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary-500 disabled:opacity-50"
+                          className="ent-select py-1 px-2 text-[12px] w-auto"
                           aria-label={`Role for ${role.clientTeamMember?.name || 'member'}`}
                         >
                           {ROLE_OPTIONS.map((option) => (
@@ -602,38 +753,97 @@ export default function PortalTeamPage() {
                             </option>
                           ))}
                         </select>
-                      </td>
-                      {FLAG_FIELDS.map((field) => (
-                        <td key={field.key} className="text-center">
-                          <input
-                            type="checkbox"
-                            className="accent-primary-600 h-3.5 w-3.5"
-                            checked={role.flags[field.key]}
-                            onChange={(e) => handleRoleFlagChange(role, field.key, e.target.checked)}
-                            disabled={busyRoleId === role.id}
-                            aria-label={`${field.label} for ${role.clientTeamMember?.name || 'member'}`}
-                          />
-                        </td>
-                      ))}
-                      <td className="text-right">
-                        <button
-                          onClick={() => handleRemoveRole(role)}
-                          disabled={busyRoleId === role.id}
-                          className="p-1.5 text-gray-300 hover:text-rose-500 hover:bg-rose-50 rounded transition-all disabled:opacity-50"
-                          title="Remove project access"
-                          aria-label={`Remove project access for ${role.clientTeamMember?.name || 'member'}`}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                      }
+                    />
+                    <MobileCardFields>
+                      <MobileCardField
+                        label="Permissions"
+                        className="col-span-2"
+                        value={
+                          <div className="flex flex-wrap gap-x-4 gap-y-2 mt-1">
+                            {FLAG_FIELDS.map((field) => (
+                              <label
+                                key={field.key}
+                                className="inline-flex items-center gap-1.5 text-[12px] font-medium text-slate-700"
+                              >
+                                <input
+                                  type="checkbox"
+                                  className="accent-primary-600 h-4 w-4 rounded"
+                                  checked={role.flags[field.key]}
+                                  onChange={(e) =>
+                                    handleRoleFlagChange(role, field.key, e.target.checked)
+                                  }
+                                  disabled={busyRoleId === role.id}
+                                  aria-label={`${field.label} for ${role.clientTeamMember?.name || 'member'}`}
+                                />
+                                {field.label}
+                              </label>
+                            ))}
+                          </div>
+                        }
+                      />
+                    </MobileCardFields>
+                    <MobileCardActions>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveRole(role)}
+                        disabled={busyRoleId === role.id}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 px-3 py-1.5 text-[12px] font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+                      >
+                        <Trash2 size={13} aria-hidden="true" />
+                        Remove access
+                      </button>
+                    </MobileCardActions>
+                  </MobileCard>
+                ))}
+              </MobileCardList>
+            </>
           )}
         </div>
       </div>
+
+      {/* Edit member name modal */}
+      <Dialog
+        isOpen={Boolean(editingMember)}
+        onClose={() => setEditingMember(null)}
+        title="Edit team member"
+        maxWidth="sm"
+      >
+        <form onSubmit={handleSaveEditMember} className="space-y-4">
+          <div className="ent-form-group">
+            <label htmlFor="portal-team-edit-name" className="ent-label">
+              Full name
+            </label>
+            <input
+              id="portal-team-edit-name"
+              type="text"
+              className="ent-input"
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              maxLength={200}
+              required
+            />
+          </div>
+          {editingMember && (
+            <p className="text-[12px] text-slate-500 break-all">
+              Email: <span className="font-medium text-slate-700">{editingMember.email}</span>
+            </p>
+          )}
+          <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-100">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setEditingMember(null)}
+              disabled={savingEdit}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" isLoading={savingEdit} disabled={savingEdit || !editName.trim()}>
+              {savingEdit ? 'Saving...' : 'Save changes'}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
     </div>
   );
 }

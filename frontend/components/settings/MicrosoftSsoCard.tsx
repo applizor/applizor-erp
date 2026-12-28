@@ -1,10 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Eye, EyeOff, Loader2, Save, Shield } from 'lucide-react';
+import { Copy, Eye, EyeOff, Loader2, Save, Shield } from 'lucide-react';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { MicrosoftLogo } from '@/components/ui/MicrosoftLogo';
+import { getBaseUrl } from '@/lib/utils/url';
+import { copyToClipboard } from '@/lib/utils/clipboard';
 
 const SECRET_MASK_PLACEHOLDER = '************';
 
@@ -51,6 +53,18 @@ export function MicrosoftSsoCard() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [baseUrl, setBaseUrl] = useState('');
+
+  useEffect(() => {
+    setBaseUrl(getBaseUrl());
+  }, []);
+
+  const handleCopyRedirectUri = async () => {
+    if (!baseUrl) return;
+    const ok = await copyToClipboard(`${baseUrl}/api/auth/sso/microsoft/callback`);
+    if (ok) toast.success('SSO Redirect URI copied');
+    else toast.error('Failed to copy SSO Redirect URI');
+  };
 
   const loadConfig = useCallback(async () => {
     setLoading(true);
@@ -203,6 +217,31 @@ export function MicrosoftSsoCard() {
                 ? 'A secret is already saved (masked). Leave blank to keep it.'
                 : 'Stored encrypted; it is never returned in plain text.'}
             </span>
+          </div>
+
+          <div className="sm:col-span-2 lg:col-span-3 rounded-lg border border-slate-200 bg-slate-50/60 p-4 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-slate-700">
+                Azure Redirect URI (Sign in with Microsoft)
+              </span>
+              <span className="text-[11px] text-slate-500">
+                Entra ID → Authentication → Web → Redirect URIs
+              </span>
+            </div>
+            <div className="flex items-stretch gap-2">
+              <code className="flex-1 min-w-0 rounded-md border border-slate-200 bg-white px-3 py-1.5 font-mono text-xs text-slate-800 break-all">
+                {baseUrl ? `${baseUrl}/api/auth/sso/microsoft/callback` : 'Resolving…'}
+              </code>
+              <button
+                type="button"
+                disabled={!baseUrl}
+                onClick={handleCopyRedirectUri}
+                aria-label="Copy SSO Redirect URI"
+                className="btn-secondary px-2.5 py-1.5 flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <Copy size={13} aria-hidden="true" />
+              </button>
+            </div>
           </div>
 
           {error && (

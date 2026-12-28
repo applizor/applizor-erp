@@ -244,7 +244,7 @@ export default function TopHeader() {
                     <div className="w-7 h-7 bg-primary-600 rounded-lg flex items-center justify-center shadow-sm">
                         <Building2 size={16} className="text-white" />
                     </div>
-                    <span className="text-sm font-black tracking-tight text-primary-900 uppercase">Applizor</span>
+                    <span className="text-[15px] font-semibold tracking-tight text-primary-900">Applizor</span>
                 </div>
             </div>
 
@@ -346,8 +346,8 @@ export default function TopHeader() {
                             onClick={checkedIn ? handleCheckOut : handleCheckIn}
                             disabled={attendanceLoading}
                             className={`
-                                flex items-center gap-2 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider
-                                transition-[background-color,border-color,box-shadow] duration-200 shadow-sm
+                                flex items-center gap-2 px-3 py-1.5 rounded-lg text-[12px] font-semibold
+                                transition-[background-color,border-color,box-shadow] duration-150 shadow-sm
                                 ${checkedIn
                                     ? 'bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200'
                                     : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200'
@@ -430,7 +430,7 @@ export default function TopHeader() {
                     </button>
 
                     {isProfileOpen && (
-                        <div className={`absolute right-0 top-full mt-2 w-56 bg-white/95 backdrop-blur-md rounded-lg shadow-lg border border-slate-100 py-1 animate-in fade-in zoom-in-95 duration-150 origin-top-right${isGlass ? ' glass-overlay' : ''}`}>
+                        <div className={`absolute right-0 top-full mt-2 w-56 bg-white rounded-lg shadow-lg border border-slate-100 py-1 animate-in fade-in zoom-in-95 duration-150 origin-top-right${isGlass ? ' glass-overlay' : ''}`}>
                             <div className="px-4 py-3 border-b border-slate-50 md:hidden">
                                 <p className="text-sm font-black text-slate-900">{user?.firstName} {user?.lastName}</p>
                                 <p className="text-xs text-slate-500">{user?.email}</p>

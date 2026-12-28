@@ -1,1562 +1,1223 @@
 'use client';
 
 /**
- * Project → API Workspace (Phase A8, part 1).
+ * Staff Project API Workspace (`/projects/[id]/api`).
  *
- * Left: collections tree (collections → nested folders → requests) + standalone
- * docs tree. Right: request editor / response viewer, collection-folder details
- * with documentation, or a standalone doc.
- *
- * Backend phases still landing: request detail + docs (A5), execution (A4),
- * environments (A3), import/export (A7). Missing endpoints degrade to honest
- * inline notices; nothing is faked.
+ * Enterprise upgrades:
+ * - Server-resolved pre-creation permissions (`/permissions/me`) gate every control accurately.
+ * - Selected environment (`selectedEnvId`) is ALWAYS passed to `execute` (+ quick-look popover!).
+ * - Dual Execution Mode (`Server Proxy` | `Browser Direct (Localhost)`) + 1-click localhost retry!
+ * - Multi-request tab bar + AbortController race guards + unsaved-changes confirm!
+ * - Full collection/folder documentation fetch before edit (no more blank overwrite!).
+ * - cURL import/export, Postman import/export, duplicate collection/folder/request, Save Example!
+ * - Shared `EnvironmentPanel`, `HistoryPanel`, `ApiAccessMatrix` (with Pre-Creation Permissions & Teams!).
+ * - Realtime Socket.IO refresh on `API_WORKSPACE_UPDATED`!
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import {
-    AlertTriangle, Download, FileText, Plus, Power, RefreshCw, Share2, TerminalSquare, Trash2, Upload,
-    Variable, Lock, X,
+    Code2,
+    Eye,
+    FileText,
+    History,
+    KeyRound,
+    Plus,
+    RefreshCw,
+    Share2,
+    Trash2,
+    Upload,
+    Variable,
+    X,
 } from 'lucide-react';
-import AccessDenied from '@/components/AccessDenied';
-import { AccessPanel } from '@/components/api-workspace/AccessPanel';
-import { ApiTreePanel, AccessBadge, findRequestNode, findTreeNode, isIdWithinTreeNode, type ApiTreeSelection } from '@/components/api-workspace/ApiTreePanel';
-import { HistoryPanel } from '@/components/api-workspace/HistoryPanel';
-import { RequestEditor } from '@/components/api-workspace/RequestEditor';
-import { ResponsePanel } from '@/components/api-workspace/ResponsePanel';
-import { MarkdownDocPanel } from '@/components/api-workspace/MarkdownView';
+import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
-import { Select } from '@/components/ui/Select';
-import PageHeader from '@/components/ui/PageHeader';
-import { CustomSelect } from '@/components/ui/CustomSelect';
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { useConfirm } from '@/hooks/useConfirm';
-import { useProjectPermissions } from '@/hooks/useProjectPermissions';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { useToast } from '@/hooks/useToast';
-import api from '@/lib/api';
+import { useConfirm } from '@/context/ConfirmationContext';
+import { useSocket } from '@/context/SocketContext';
 import {
-    API_IMPORT_MAX_BYTES, apiErrorMessage, apiWorkspaceApi, environmentVariables, findDocRecord,
-    hasApiAccess, httpStatusOf, isMaskedSecret, normalizeImportSummary,
-    type ApiAccessLevel, type ApiAccessScope, type ApiCollectionNode, type ApiDocRecord,
-    type ApiEnvironmentRecord, type ApiEnvironmentVariable, type ApiExecutionResult,
-    type ApiImportSummary, type ApiRequestDetail, type ApiRequestSummary, type ApiTreeFolder,
+    apiErrorDetails,
+    apiErrorMessage,
+    apiWorkspaceApi,
+    environmentVariables,
+    hasApiAccess,
+    httpStatusOf,
+    type ApiAccessScope,
+    type ApiCollectionDetail,
+    type ApiCollectionNode,
+    type ApiDocRecord,
+    type ApiEnvironmentRecord,
+    type ApiExecutionResult,
+    type ApiFolderDetail,
+    type ApiHistoryEntry,
+    type ApiHistoryFilter,
+    type ApiRequestDetail,
+    type ApiRequestInput,
+    type ApiSavedExample,
+    type ApiWorkspaceCapabilities,
 } from '@/lib/api/api-workspace';
+import { executeInBrowser } from '@/lib/api/browser-executor';
+import { ApiTreePanel, findRequestNode, findTreeNode } from '@/components/api-workspace/ApiTreePanel';
+import { RequestEditor, type ExecutionMode } from '@/components/api-workspace/RequestEditor';
+import { ResponsePanel } from '@/components/api-workspace/ResponsePanel';
+import { EnvironmentPanel } from '@/components/api-workspace/EnvironmentPanel';
+import { HistoryPanel } from '@/components/api-workspace/HistoryPanel';
+import { MarkdownDocPanel } from '@/components/api-workspace/MarkdownView';
+import { AccessPanel } from '@/components/api-workspace/AccessPanel';
+import { ApiAccessMatrix } from '@/components/api-workspace/ApiAccessMatrix';
 
-type CreateTarget =
-    | { kind: 'collection' }
-    | { kind: 'folder'; collectionId: string; parentFolderId?: string }
-    | { kind: 'request'; collectionId: string; folderId?: string }
-    | { kind: 'doc' };
-
-const CREATE_TITLES: Record<CreateTarget['kind'], string> = {
-    collection: 'New collection',
-    folder: 'New folder',
-    request: 'New request',
-    doc: 'New documentation page',
-};
-
-interface EnvFormRow {
-    id: string;
-    key: string;
-    value: string;
-    secret: boolean;
-}
-
-/** Backend validateEnvVariables pattern (letters, digits, underscore; no leading digit). */
-const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
-
-const nextEnvRowId = () => `env-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-
-const downloadBlob = (blob: Blob, filename: string) => {
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = filename;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    URL.revokeObjectURL(url);
-};
+type PageTab = 'workbench' | 'environments' | 'history' | 'access';
+type Selection =
+    | { kind: 'collection'; id: string }
+    | { kind: 'folder'; id: string }
+    | { kind: 'request'; id: string }
+    | { kind: 'doc'; id: string }
+    | null;
 
 export default function ProjectApiWorkspacePage() {
     const params = useParams();
-    const projectId = params.id as string;
+    const projectId = String(params?.id || '');
     const toast = useToast();
     const { confirm } = useConfirm();
+    const { socket } = useSocket();
+    const importInputRef = useRef<HTMLInputElement>(null);
 
-    // ------------------------------------------------------------------
-    // Project (permissions for project-level mutations)
-    // ------------------------------------------------------------------
-    const [project, setProject] = useState<any>(null);
-    useEffect(() => {
-        let cancelled = false;
-        api.get(`/projects/${projectId}`)
-            .then((res) => { if (!cancelled) setProject(res.data); })
-            .catch(() => { if (!cancelled) setProject(null); });
-        return () => { cancelled = true; };
-    }, [projectId]);
-    const { can } = useProjectPermissions(project);
-    /** Collection create + standalone doc mutations require project update. */
-    const canManageProject = can('settings', 'edit');
+    const [activeTab, setActiveTab] = useState<PageTab>('workbench');
+    const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState<string | null>(null);
 
-    // ------------------------------------------------------------------
-    // Collections tree
-    // ------------------------------------------------------------------
+    const [caps, setCaps] = useState<ApiWorkspaceCapabilities | null>(null);
     const [collections, setCollections] = useState<ApiCollectionNode[]>([]);
-    const [collectionsLoading, setCollectionsLoading] = useState(true);
-    const [collectionsError, setCollectionsError] = useState<string | null>(null);
-    const [collectionsDenied, setCollectionsDenied] = useState(false);
-    const [treeVersion, setTreeVersion] = useState(0);
-
-    const loadCollections = useCallback(async () => {
-        setCollectionsLoading(true);
-        setCollectionsError(null);
-        setCollectionsDenied(false);
-        try {
-            const data = await apiWorkspaceApi.listCollections(projectId);
-            setCollections(Array.isArray(data) ? data : []);
-        } catch (error) {
-            const status = httpStatusOf(error);
-            if (status === 401 || status === 403) setCollectionsDenied(true);
-            else setCollectionsError(apiErrorMessage(error, 'Failed to load collections'));
-        } finally {
-            setCollectionsLoading(false);
-        }
-    }, [projectId]);
-
-    useEffect(() => { loadCollections(); }, [loadCollections, treeVersion]);
-
-    // ------------------------------------------------------------------
-    // Selection
-    // ------------------------------------------------------------------
-    const [selection, setSelection] = useState<ApiTreeSelection | null>(null);
-    /** Right-pane tab for collection/folder selections; Access only renders at manage level. */
-    const [nodeTab, setNodeTab] = useState<'overview' | 'access'>('overview');
-    /** Share dialog target (doc grants, or the collection owning a request). */
-    const [shareTarget, setShareTarget] = useState<{
-        scope: ApiAccessScope;
-        id: string;
-        name: string;
-        myAccess: ApiAccessLevel;
-        notice?: string;
-    } | null>(null);
-
-    const handleSelect = (next: ApiTreeSelection) => {
-        setSelection(next);
-        setNodeTab('overview');
-        setExecution(null);
-        setExecutionError(null);
-    };
-
-    // ------------------------------------------------------------------
-    // Request detail
-    // ------------------------------------------------------------------
-    const [detail, setDetail] = useState<ApiRequestDetail | null>(null);
-    const [detailLoading, setDetailLoading] = useState(false);
-    const [detailError, setDetailError] = useState<string | null>(null);
-    const [detailVersion, setDetailVersion] = useState(0);
-
-    useEffect(() => {
-        if (selection?.kind !== 'request') {
-            setDetail(null);
-            setDetailError(null);
-            setDetailLoading(false);
-            return;
-        }
-        let cancelled = false;
-        setDetailLoading(true);
-        setDetailError(null);
-        setDetail(null);
-        apiWorkspaceApi.getRequest(selection.id)
-            .then((data) => { if (!cancelled) setDetail(data); })
-            .catch((error) => {
-                if (cancelled) return;
-                const status = httpStatusOf(error);
-                setDetailError(
-                    status === 404
-                        ? 'The request detail endpoint is not available yet (Phase A5 in progress). You can still send the saved request.'
-                        : apiErrorMessage(error, 'Failed to load request')
-                );
-            })
-            .finally(() => { if (!cancelled) setDetailLoading(false); });
-        return () => { cancelled = true; };
-    }, [selection, detailVersion]);
-
-    const requestEntry = selection?.kind === 'request' ? findRequestNode(collections, selection.id) : null;
-    /** Collection that owns the selected request (request ACL is inherited from it). */
-    const requestCollection = requestEntry
-        ? collections.find((collection) => collection.id === requestEntry.collectionId) ?? null
-        : null;
-    // Guard against a stale detail from the previously selected request.
-    const activeDetail =
-        detail && selection?.kind === 'request' && detail.id === selection.id ? detail : null;
-    const requestAccess: ApiAccessLevel | null =
-        activeDetail?.myAccess ?? requestEntry?.request.myAccess ?? null;
-    const requestSummary: ApiRequestSummary | null =
-        selection?.kind === 'request'
-            ? requestEntry?.request ?? {
-                  id: selection.id,
-                  name: activeDetail?.name ?? 'Request',
-                  method: activeDetail?.method ?? 'GET',
-                  myAccess: requestAccess ?? 'view',
-              }
-            : null;
-
-    const handleRequestSaved = () => {
-        setTreeVersion((version) => version + 1);
-        setDetailVersion((version) => version + 1);
-    };
-
-    // ------------------------------------------------------------------
-    // Execution
-    // ------------------------------------------------------------------
-    const [execution, setExecution] = useState<ApiExecutionResult | null>(null);
-    const [executing, setExecuting] = useState(false);
-    const [executionError, setExecutionError] = useState<string | null>(null);
-    /** Bumped after every Send so the history panel refetches. */
-    const [historyVersion, setHistoryVersion] = useState(0);
-
-    const executeRequestById = useCallback(async (requestId: string) => {
-        setExecuting(true);
-        setExecutionError(null);
-        try {
-            const result = await apiWorkspaceApi.execute({ requestId });
-            setExecution(result);
-        } catch (error) {
-            const status = httpStatusOf(error);
-            const message = apiErrorMessage(error, 'Execution failed');
-            setExecution(null);
-            setExecutionError(
-                status === 404
-                    ? `${message} The execution engine (Phase A4) is not available yet.`
-                    : message
-            );
-            toast.error(status === 404 ? 'Execution engine is not available yet' : 'Execution failed');
-        } finally {
-            setExecuting(false);
-            setHistoryVersion((version) => version + 1);
-        }
-    }, [toast]);
-
-    const handleExecute = () => {
-        if (selection?.kind !== 'request') return;
-        void executeRequestById(selection.id);
-    };
-
-    const fetchHistory = useCallback(() => apiWorkspaceApi.listHistory(projectId), [projectId]);
-
-    // ------------------------------------------------------------------
-    // Standalone docs
-    // ------------------------------------------------------------------
     const [docs, setDocs] = useState<ApiDocRecord[]>([]);
-    const [docsLoading, setDocsLoading] = useState(true);
-    const [docsError, setDocsError] = useState<string | null>(null);
-    const [docsVersion, setDocsVersion] = useState(0);
+    const [environments, setEnvironments] = useState<ApiEnvironmentRecord[]>([]);
+    const [selectedEnvId, setSelectedEnvId] = useState<string>('');
+    const [envQuickLookOpen, setEnvQuickLookOpen] = useState(false);
 
-    const loadDocs = useCallback(async () => {
-        setDocsLoading(true);
-        setDocsError(null);
+    // Selection + multi-request tabs
+    const [selection, setSelection] = useState<Selection>(null);
+    const [openRequestTabs, setOpenRequestTabs] = useState<Array<{ id: string; name: string; method: string }>>([]);
+    const [editorDirty, setEditorDirty] = useState(false);
+
+    // Active detail state
+    const [requestDetail, setRequestDetail] = useState<ApiRequestDetail | null>(null);
+    const [requestLoading, setRequestLoading] = useState(false);
+    const [requestError, setRequestError] = useState<string | null>(null);
+
+    const [collectionDetail, setCollectionDetail] = useState<ApiCollectionDetail | null>(null);
+    const [folderDetail, setFolderDetail] = useState<ApiFolderDetail | null>(null);
+    const [docDetail, setDocDetail] = useState<ApiDocRecord | null>(null);
+
+    // Execution state + AbortController
+    const [executionMode, setExecutionMode] = useState<ExecutionMode>('server');
+    const [executing, setExecuting] = useState(false);
+    const [execResult, setExecResult] = useState<ApiExecutionResult | null>(null);
+    const [execError, setExecError] = useState<string | null>(null);
+    const [execErrorCode, setExecErrorCode] = useState<string | null>(null);
+    const [execErrorSuggestion, setExecErrorSuggestion] = useState<string | null>(null);
+    const lastExecuteArgsRef = useRef<any>(null);
+    const abortRef = useRef<AbortController | null>(null);
+    const execSeqRef = useRef(0);
+
+    // History state
+    const [historyEntries, setHistoryEntries] = useState<ApiHistoryEntry[]>([]);
+    const [historyTotal, setHistoryTotal] = useState(0);
+    const [historyPage, setHistoryPage] = useState(1);
+    const [historyPageSize, setHistoryPageSize] = useState(20);
+    const [historyLoading, setHistoryLoading] = useState(false);
+    const [historyError, setHistoryError] = useState<string | null>(null);
+    const [historyFilter, setHistoryFilter] = useState<ApiHistoryFilter>({ page: 1, pageSize: 20, scope: 'mine' });
+
+    // Dialogs
+    const [newColOpen, setNewColOpen] = useState(false);
+    const [newColName, setNewColName] = useState('');
+    const [newColDesc, setNewColDesc] = useState('');
+    const [newFolderTarget, setNewFolderTarget] = useState<{ collectionId: string; parentId: string | null } | null>(null);
+    const [newFolderName, setNewFolderName] = useState('');
+    const [newReqTarget, setNewReqTarget] = useState<{ collectionId: string; folderId: string | null } | null>(null);
+    const [newReqName, setNewReqName] = useState('');
+    const [newReqMethod, setNewReqMethod] = useState('GET');
+    const [newReqUrl, setNewReqUrl] = useState('{{baseUrl}}/');
+    const [newDocOpen, setNewDocOpen] = useState(false);
+    const [newDocTitle, setNewDocTitle] = useState('');
+    const [curlTarget, setCurlTarget] = useState<{ collectionId: string; folderId: string | null } | null>(null);
+    const [curlText, setCurlText] = useState('');
+    const [curlName, setCurlName] = useState('');
+    const [shareTarget, setShareTarget] = useState<{ scope: ApiAccessScope; id: string; name: string } | null>(null);
+    const [importing, setImporting] = useState(false);
+
+    // Restore persisted execution mode per project
+    useEffect(() => {
         try {
-            const data = await apiWorkspaceApi.listDocs(projectId);
-            setDocs(Array.isArray(data) ? data : []);
-        } catch (error) {
-            setDocs([]);
-            const status = httpStatusOf(error);
-            setDocsError(
-                status === 404
-                    ? 'Docs endpoint is not available yet (Phase A5 in progress).'
-                    : apiErrorMessage(error, 'Failed to load docs')
-            );
-        } finally {
-            setDocsLoading(false);
+            const saved = localStorage.getItem(`api_exec_mode:${projectId}`);
+            if (saved === 'browser' || saved === 'server') setExecutionMode(saved);
+        } catch {
+            // ignore storage failure
         }
     }, [projectId]);
 
-    useEffect(() => { loadDocs(); }, [loadDocs, docsVersion]);
+    const handleModeChange = (mode: ExecutionMode) => {
+        setExecutionMode(mode);
+        try {
+            localStorage.setItem(`api_exec_mode:${projectId}`, mode);
+        } catch {
+            // ignore
+        }
+    };
 
-    const [docDetail, setDocDetail] = useState<ApiDocRecord | null>(null);
-    const [docLoading, setDocLoading] = useState(false);
-    const [docError, setDocError] = useState<string | null>(null);
-    const [docVersion, setDocVersion] = useState(0);
+    const loadAll = useCallback(async (silent = false) => {
+        if (!projectId) return;
+        if (!silent) {
+            setLoading(true);
+            setLoadError(null);
+        }
+        try {
+            const [permRes, colRes, docRes, envRes] = await Promise.all([
+                apiWorkspaceApi.getMyPermissions(projectId),
+                apiWorkspaceApi.listCollections(projectId),
+                apiWorkspaceApi.listDocs(projectId),
+                apiWorkspaceApi.listEnvironments(projectId),
+            ]);
+            setCaps(permRes);
+            setCollections(colRes);
+            setDocs(docRes);
+            setEnvironments(envRes);
+            setSelectedEnvId((prev) => {
+                if (prev && envRes.some((e) => e.id === prev)) return prev;
+                const active = envRes.find((e) => e.isActive);
+                return active?.id ?? envRes[0]?.id ?? '';
+            });
+        } catch (err) {
+            if (!silent) setLoadError(apiErrorMessage(err, 'Failed to load API workspace'));
+        } finally {
+            if (!silent) setLoading(false);
+        }
+    }, [projectId]);
 
     useEffect(() => {
-        if (selection?.kind !== 'doc') {
-            setDocDetail(null);
-            setDocError(null);
-            setDocLoading(false);
-            return;
+        loadAll();
+    }, [loadAll]);
+
+    // Realtime Socket.IO sync when teammates edit workspace
+    useEffect(() => {
+        if (!socket || !projectId) return;
+        socket.emit?.('join-project', projectId);
+        const onUpdate = (payload: any) => {
+            if (payload?.projectId && payload.projectId !== projectId) return;
+            loadAll(true);
+        };
+        socket.on?.('API_WORKSPACE_UPDATED', onUpdate);
+        return () => {
+            socket.off?.('API_WORKSPACE_UPDATED', onUpdate);
+        };
+    }, [socket, projectId, loadAll]);
+
+    // Fetch history when tab opens or filter changes
+    const loadHistory = useCallback(async (filter: ApiHistoryFilter = historyFilter) => {
+        if (!projectId) return;
+        setHistoryLoading(true);
+        setHistoryError(null);
+        try {
+            const res = await apiWorkspaceApi.listHistoryPage(projectId, filter);
+            setHistoryEntries(res.items);
+            setHistoryTotal(res.total);
+            setHistoryPage(res.page);
+            setHistoryPageSize(res.pageSize);
+        } catch (err) {
+            setHistoryError(apiErrorMessage(err, 'Failed to load history'));
+        } finally {
+            setHistoryLoading(false);
         }
-        let cancelled = false;
-        setDocLoading(true);
-        setDocError(null);
-        apiWorkspaceApi.getDoc(selection.id)
-            .then((data) => { if (!cancelled) setDocDetail(data); })
-            .catch((error) => {
-                if (cancelled) return;
-                const status = httpStatusOf(error);
-                const fromList = docs.find((doc) => doc.id === selection.id) ?? null;
-                if (status === 404 && fromList) {
-                    // List already carries the row (ApiDoc model) -> use it.
-                    setDocDetail(fromList);
-                } else {
-                    setDocError(
-                        status === 404
-                            ? 'Doc detail endpoint is not available yet (Phase A5 in progress).'
-                            : apiErrorMessage(error, 'Failed to load doc')
+    }, [projectId, historyFilter]);
+
+    useEffect(() => {
+        if (activeTab === 'history') loadHistory(historyFilter);
+    }, [activeTab, historyFilter, loadHistory]);
+
+    // Load detail when selection changes (with cancellation guard!)
+    const fetchSelectedDetail = useCallback(async (sel: Selection, isCancelled: () => boolean) => {
+        if (!sel) return;
+        if (sel.kind === 'request') {
+            setRequestLoading(true);
+            setRequestError(null);
+            try {
+                const detail = await apiWorkspaceApi.getRequest(sel.id);
+                if (!isCancelled()) {
+                    setRequestDetail(detail);
+                    setOpenRequestTabs((prev) =>
+                        prev.some((t) => t.id === detail.id)
+                            ? prev.map((t) => (t.id === detail.id ? { id: detail.id, name: detail.name, method: detail.method } : t))
+                            : [...prev.slice(-9), { id: detail.id, name: detail.name, method: detail.method }]
                     );
                 }
-            })
-            .finally(() => { if (!cancelled) setDocLoading(false); });
-        return () => { cancelled = true; };
-        // `docs` only changes when the docs list reloads.
-    }, [selection, docs, docVersion]);
-
-    const handleSaveDoc = async (content: string) => {
-        if (selection?.kind !== 'doc') return;
-        await apiWorkspaceApi.updateDoc(selection.id, { content });
-        setDocDetail((previous) => (previous ? { ...previous, content } : previous));
-        setDocsVersion((version) => version + 1);
-        toast.success('Doc saved');
-    };
-
-    const docEntry = selection?.kind === 'doc' ? findDocRecord(docs, selection.id) : null;
-    /** Resolved doc level (detail first, then the filtered list row). */
-    const docAccess: ApiAccessLevel | null = docDetail?.myAccessLevel ?? docEntry?.myAccessLevel ?? null;
-    /** edit content; falls back to the legacy project gate until myAccessLevel is served. */
-    const canEditDoc = docAccess ? hasApiAccess(docAccess, 'edit') : canManageProject;
-    const canShareDoc = hasApiAccess(docAccess, 'manage');
-
-    // ------------------------------------------------------------------
-    // Environments
-    // ------------------------------------------------------------------
-    const [environments, setEnvironments] = useState<ApiEnvironmentRecord[]>([]);
-    const [envLoading, setEnvLoading] = useState(true);
-    const [envError, setEnvError] = useState<string | null>(null);
-    const [selectedEnvId, setSelectedEnvId] = useState('');
-    const [envDialogOpen, setEnvDialogOpen] = useState(false);
-    const [envVersion, setEnvVersion] = useState(0);
-
-    // Environment create/edit form (A3 mutation endpoints are live).
-    const [envDialogMode, setEnvDialogMode] = useState<'view' | 'create' | 'edit'>('view');
-    const [envFormName, setEnvFormName] = useState('');
-    const [envFormRows, setEnvFormRows] = useState<EnvFormRow[]>([]);
-    const [envFormError, setEnvFormError] = useState<string | null>(null);
-    const [envSaving, setEnvSaving] = useState(false);
-    /** In-flight activate/delete action for the variables dialog. */
-    const [envAction, setEnvAction] = useState<'activate' | 'delete' | null>(null);
+            } catch (err) {
+                if (!isCancelled()) setRequestError(apiErrorMessage(err, 'Failed to load request'));
+            } finally {
+                if (!isCancelled()) setRequestLoading(false);
+            }
+        } else if (sel.kind === 'collection') {
+            try {
+                const detail = await apiWorkspaceApi.getCollection(sel.id);
+                if (!isCancelled()) setCollectionDetail(detail);
+            } catch {
+                if (!isCancelled()) setCollectionDetail(null);
+            }
+        } else if (sel.kind === 'folder') {
+            try {
+                const detail = await apiWorkspaceApi.getFolder(sel.id);
+                if (!isCancelled()) setFolderDetail(detail);
+            } catch {
+                if (!isCancelled()) setFolderDetail(null);
+            }
+        } else if (sel.kind === 'doc') {
+            try {
+                const detail = await apiWorkspaceApi.getDoc(sel.id);
+                if (!isCancelled()) setDocDetail(detail);
+            } catch {
+                if (!isCancelled()) setDocDetail(null);
+            }
+        }
+    }, []);
 
     useEffect(() => {
         let cancelled = false;
-        setEnvLoading(true);
-        setEnvError(null);
-        apiWorkspaceApi.listEnvironments(projectId)
-            .then((data) => {
-                if (cancelled) return;
-                const list = Array.isArray(data) ? data : [];
-                setEnvironments(list);
-                const active = list.find((environment) => environment.isActive);
-                if (active) setSelectedEnvId((previous) => previous || active.id);
-            })
-            .catch((error) => {
-                if (cancelled) return;
-                setEnvironments([]);
-                const status = httpStatusOf(error);
-                setEnvError(
-                    status === 404
-                        ? 'Environments endpoint is not available yet (Phase A3 in progress).'
-                        : apiErrorMessage(error, 'Failed to load environments')
-                );
-            })
-            .finally(() => { if (!cancelled) setEnvLoading(false); });
-        return () => { cancelled = true; };
-    }, [projectId, envVersion]);
+        fetchSelectedDetail(selection, () => cancelled);
+        return () => {
+            cancelled = true;
+        };
+    }, [selection, fetchSelectedDetail]);
 
-    const selectedEnvironment = environments.find((environment) => environment.id === selectedEnvId) ?? null;
-    const selectedEnvironmentVariables = useMemo(
-        () => environmentVariables(selectedEnvironment),
-        [selectedEnvironment]
+    const guardUnsavedAndSelect = async (next: Selection) => {
+        if (next?.kind === selection?.kind && next?.id === selection?.id) return;
+        if (editorDirty && selection?.kind === 'request') {
+            const ok = await confirm({
+                title: 'Unsaved changes',
+                message: 'You have unsaved edits in the current request. Discard them and switch?',
+                confirmText: 'Discard & Switch',
+                type: 'danger',
+            });
+            if (!ok) return;
+            setEditorDirty(false);
+        }
+        setSelection(next);
+        setActiveTab('workbench');
+    };
+
+    const selectedEnv = useMemo(
+        () => environments.find((e) => e.id === selectedEnvId) ?? null,
+        [environments, selectedEnvId]
     );
-    const environmentOptions = environments.map((environment) => ({
-        label: environment.name,
-        value: environment.id,
-        description: `${environmentVariables(environment).length} variables${environment.isActive ? ' · active' : ''}`,
-    }));
 
-    const openEnvDialog = () => {
-        setEnvDialogMode('view');
-        setEnvFormError(null);
-        setEnvDialogOpen(true);
-    };
-
-    const startCreateEnvironment = () => {
-        setEnvFormName('');
-        setEnvFormRows([{ id: nextEnvRowId(), key: '', value: '', secret: false }]);
-        setEnvFormError(null);
-        setEnvDialogMode('create');
-    };
-
-    const startEditEnvironment = () => {
-        if (!selectedEnvironment) return;
-        setEnvFormName(selectedEnvironment.name);
-        setEnvFormRows(
-            selectedEnvironmentVariables.map((variable) => ({
-                id: nextEnvRowId(),
-                key: variable.key,
-                value: variable.value,
-                secret: Boolean(variable.secret),
-            }))
-        );
-        setEnvFormError(null);
-        setEnvDialogMode('edit');
-    };
-
-    const updateEnvRow = (id: string, patch: Partial<Omit<EnvFormRow, 'id'>>) => {
-        setEnvFormRows((rows) =>
-            rows.map((row) => {
-                if (row.id !== id) return row;
-                const next = { ...row, ...patch };
-                // Never persist the mask sentinel as a literal when secrecy is turned off.
-                if (patch.secret === false && isMaskedSecret(next.value)) next.value = '';
-                return next;
-            })
-        );
-        setEnvFormError(null);
-    };
-
-    const handleSaveEnvironment = async () => {
-        const name = envFormName.trim();
-        if (!name) {
-            setEnvFormError('Environment name is required');
-            return;
-        }
-        const variables: ApiEnvironmentVariable[] = envFormRows.map((row) => ({
-            key: row.key.trim(),
-            value: row.value,
-            secret: row.secret,
-        }));
-        if (variables.some((variable) => !variable.key)) {
-            setEnvFormError('Every variable needs a key');
-            return;
-        }
-        if (variables.some((variable) => !ENV_KEY_PATTERN.test(variable.key))) {
-            setEnvFormError('Keys may only contain letters, digits and underscores, and cannot start with a digit');
-            return;
-        }
-        const keys = variables.map((variable) => variable.key);
-        if (new Set(keys).size !== keys.length) {
-            setEnvFormError('Variable keys must be unique');
-            return;
-        }
-
-        setEnvSaving(true);
-        setEnvFormError(null);
-        try {
-            const saved =
-                envDialogMode === 'create'
-                    ? await apiWorkspaceApi.createEnvironment(projectId, { name, variables })
-                    : selectedEnvironment
-                    ? await apiWorkspaceApi.updateEnvironment(selectedEnvironment.id, { name, variables })
-                    : null;
-            if (!saved) return;
-            setSelectedEnvId(saved.id);
-            // Show the saved row immediately; the version bump reconciles with the server list.
-            setEnvironments((previous) => [
-                ...previous.filter((environment) => environment.id !== saved.id),
-                saved,
-            ]);
-            setEnvVersion((version) => version + 1);
-            setEnvDialogMode('view');
-            toast.success(envDialogMode === 'create' ? 'Environment created' : 'Environment saved');
-        } catch (error) {
-            setEnvFormError(apiErrorMessage(error, 'Failed to save environment'));
-        } finally {
-            setEnvSaving(false);
-        }
-    };
-
-    const handleActivateEnvironment = async () => {
-        if (!selectedEnvironment || envAction) return;
-        setEnvAction('activate');
-        try {
-            await apiWorkspaceApi.activateEnvironment(selectedEnvironment.id);
-            setEnvironments((previous) =>
-                previous.map((environment) => ({
-                    ...environment,
-                    isActive: environment.id === selectedEnvironment.id,
-                }))
-            );
-            setEnvVersion((version) => version + 1);
-            toast.success(`${selectedEnvironment.name} is now the active environment`);
-        } catch (error) {
-            toast.error(apiErrorMessage(error, 'Failed to activate environment'));
-        } finally {
-            setEnvAction(null);
-        }
-    };
-
-    const handleDeleteEnvironment = async () => {
-        if (!selectedEnvironment || envAction) return;
-        const approved = await confirm({
-            title: 'Delete environment',
-            message: `Delete "${selectedEnvironment.name}"? Its variables (including secrets) are removed permanently.`,
-            type: 'danger',
-            confirmText: 'Delete',
-        });
-        if (!approved) return;
-        setEnvAction('delete');
-        try {
-            await apiWorkspaceApi.deleteEnvironment(selectedEnvironment.id);
-            setSelectedEnvId('');
-            setEnvVersion((version) => version + 1);
-            toast.success('Environment deleted');
-        } catch (error) {
-            toast.error(apiErrorMessage(error, 'Failed to delete environment'));
-        } finally {
-            setEnvAction(null);
-        }
-    };
-
-    // ------------------------------------------------------------------
-    // Node docs (collection/folder documentation)
-    // ------------------------------------------------------------------
-    const [savedNodeDocs, setSavedNodeDocs] = useState<Record<string, string>>({});
-
-    const selectedTreeNode =
-        selection && (selection.kind === 'collection' || selection.kind === 'folder')
-            ? findTreeNode(collections, selection.id)
-            : null;
-    /** Access tab is manage-level only (grant matrix is read/write for managers). */
-    const canManageAccess = selectedTreeNode
-        ? hasApiAccess(selectedTreeNode.node.myAccess, 'manage')
-        : false;
-    const nodeDocsKey = selection && (selection.kind === 'collection' || selection.kind === 'folder')
-        ? `${selection.kind}:${selection.id}`
-        : '';
-
-    const handleSaveNodeDocs = async (next: string) => {
-        if (!selection) return;
-        if (selection.kind === 'collection') {
-            await apiWorkspaceApi.updateCollection(selection.id, { documentation: next });
-        } else if (selection.kind === 'folder') {
-            await apiWorkspaceApi.updateFolder(selection.id, { documentation: next });
-        } else {
-            return;
-        }
-        setSavedNodeDocs((previous) => ({ ...previous, [nodeDocsKey]: next }));
-        toast.success('Documentation saved');
-    };
-
-    // ------------------------------------------------------------------
-    // Create dialog
-    // ------------------------------------------------------------------
-    const [createTarget, setCreateTarget] = useState<CreateTarget | null>(null);
-    const [createName, setCreateName] = useState('');
-    const [createDescription, setCreateDescription] = useState('');
-    const [createMethod, setCreateMethod] = useState('GET');
-    const [createUrl, setCreateUrl] = useState('');
-    const [creating, setCreating] = useState(false);
-    const [createError, setCreateError] = useState<string | null>(null);
-
-    const openCreate = (target: CreateTarget) => {
-        setCreateTarget(target);
-        setCreateName('');
-        setCreateDescription('');
-        setCreateMethod('GET');
-        setCreateUrl('');
-        setCreateError(null);
-    };
-
-    const handleCreate = async () => {
-        if (!createTarget) return;
-        const name = createName.trim();
-        if (!name) {
-            setCreateError('Name is required');
-            return;
-        }
-        setCreating(true);
-        setCreateError(null);
-        try {
-            if (createTarget.kind === 'collection') {
-                const created = await apiWorkspaceApi.createCollection(projectId, {
-                    name,
-                    description: createDescription.trim() || undefined,
-                });
-                setTreeVersion((version) => version + 1);
-                handleSelect({ kind: 'collection', id: created.id });
-            } else if (createTarget.kind === 'folder') {
-                const created = await apiWorkspaceApi.createFolder(createTarget.collectionId, {
-                    name,
-                    parentId: createTarget.parentFolderId ?? null,
-                    description: createDescription.trim() || undefined,
-                });
-                setTreeVersion((version) => version + 1);
-                handleSelect({ kind: 'folder', id: created.id });
-            } else if (createTarget.kind === 'request') {
-                const created = await apiWorkspaceApi.createRequest(createTarget.collectionId, {
-                    name,
-                    folderId: createTarget.folderId ?? null,
-                    method: createMethod,
-                    url: createUrl,
-                });
-                setTreeVersion((version) => version + 1);
-                handleSelect({ kind: 'request', id: created.id });
-            } else {
-                const created = await apiWorkspaceApi.createDoc(projectId, { title: name, content: '' });
-                setDocsVersion((version) => version + 1);
-                handleSelect({ kind: 'doc', id: created.id });
+    const envVarMap = useMemo(() => {
+        const map: Record<string, string> = {};
+        if (!selectedEnv) return map;
+        for (const v of environmentVariables(selectedEnv)) {
+            if (v.enabled !== false && v.key && !v.secret) {
+                map[v.key] = v.value;
             }
-            toast.success('Created');
-            setCreateTarget(null);
-        } catch (error) {
-            setCreateError(apiErrorMessage(error, 'Failed to create'));
-        } finally {
-            setCreating(false);
+        }
+        return map;
+    }, [selectedEnv]);
+
+    // Execution (dual mode + AbortController + sequence guard!)
+    const runExecute = useCallback(
+        async (args: {
+            requestId?: string;
+            method: string;
+            url: string;
+            headers: any[];
+            queryParams: any[];
+            body: any;
+            auth: any;
+            timeoutMs?: number;
+            followRedirects?: boolean;
+            mode: ExecutionMode;
+        }) => {
+            abortRef.current?.abort();
+            const controller = new AbortController();
+            abortRef.current = controller;
+            const seq = ++execSeqRef.current;
+            lastExecuteArgsRef.current = args;
+
+            setExecuting(true);
+            setExecResult(null);
+            setExecError(null);
+            setExecErrorCode(null);
+            setExecErrorSuggestion(null);
+
+            try {
+                let res: ApiExecutionResult;
+                if (args.mode === 'browser') {
+                    res = await executeInBrowser(
+                        {
+                            method: args.method,
+                            url: args.url,
+                            headers: args.headers,
+                            queryParams: args.queryParams,
+                            body: args.body,
+                            auth: args.auth,
+                            variables: envVarMap,
+                            timeoutMs: args.timeoutMs,
+                        },
+                        controller.signal
+                    );
+                } else {
+                    res = await apiWorkspaceApi.execute(
+                        {
+                            requestId: args.requestId,
+                            environmentId: selectedEnvId || null,
+                            timeoutMs: args.timeoutMs,
+                            followRedirects: args.followRedirects,
+                        },
+                        controller.signal
+                    );
+                    res.executionMode = 'server';
+                }
+
+                if (execSeqRef.current !== seq) return;
+                setExecResult(res);
+                if (res.error) {
+                    setExecError(res.error);
+                    setExecErrorCode(res.errorCode ?? null);
+                    setExecErrorSuggestion(res.suggestion ?? null);
+                }
+            } catch (err: any) {
+                if (controller.signal.aborted || execSeqRef.current !== seq) return;
+                const details = apiErrorDetails(err, 'Execution failed');
+                setExecError(details.message);
+                setExecErrorCode(details.code ?? null);
+                setExecErrorSuggestion(details.suggestion ?? null);
+            } finally {
+                if (execSeqRef.current === seq) setExecuting(false);
+            }
+        },
+        [envVarMap, selectedEnvId]
+    );
+
+    const handleRetryBrowserDirect = () => {
+        if (!lastExecuteArgsRef.current) return;
+        handleModeChange('browser');
+        runExecute({ ...lastExecuteArgsRef.current, mode: 'browser' });
+    };
+
+    const handleSaveRequest = async (input: ApiRequestInput) => {
+        if (selection?.kind !== 'request') return;
+        const updated = await apiWorkspaceApi.updateRequest(selection.id, input);
+        setRequestDetail(updated);
+        setOpenRequestTabs((prev) =>
+            prev.map((t) => (t.id === updated.id ? { id: updated.id, name: updated.name, method: updated.method } : t))
+        );
+        toast.success('Request saved');
+        loadAll(true);
+    };
+
+    const handleDeleteRequest = async () => {
+        if (selection?.kind !== 'request') return;
+        await apiWorkspaceApi.deleteRequest(selection.id);
+        setOpenRequestTabs((prev) => prev.filter((t) => t.id !== selection.id));
+        setSelection(null);
+        setRequestDetail(null);
+        toast.success('Request deleted');
+        loadAll(true);
+    };
+
+    const handleDuplicateRequest = async () => {
+        if (selection?.kind !== 'request') return;
+        const copy = await apiWorkspaceApi.duplicateRequest(selection.id);
+        toast.success(`Duplicated as "${copy.name}"`);
+        await loadAll(true);
+        setSelection({ kind: 'request', id: copy.id });
+    };
+
+    const handleCopyCurl = async () => {
+        if (selection?.kind !== 'request') return;
+        try {
+            const res = await apiWorkspaceApi.exportCurl(selection.id);
+            await navigator.clipboard.writeText(res.curl);
+            toast.success('cURL copied (secrets masked)');
+        } catch (err) {
+            toast.error(apiErrorMessage(err, 'Failed to export cURL'));
         }
     };
 
-    // ------------------------------------------------------------------
-    // Delete collection / folder (manage-level tree rows)
-    // ------------------------------------------------------------------
-    const handleDeleteCollection = async (collection: ApiCollectionNode) => {
-        const approved = await confirm({
+    const handleSaveExample = async (result: ApiExecutionResult) => {
+        if (selection?.kind !== 'request' || !requestDetail) return;
+        const existing = Array.isArray(requestDetail.examples) ? (requestDetail.examples as ApiSavedExample[]) : [];
+        const newEx: ApiSavedExample = {
+            id: `ex-${Date.now()}`,
+            name: `${result.status ?? 'Response'} — ${new Date().toLocaleTimeString()}`,
+            status: result.status,
+            body:
+                typeof result.body === 'string'
+                    ? result.body.slice(0, 50_000)
+                    : JSON.stringify(result.body ?? '', null, 2).slice(0, 50_000),
+            createdAt: new Date().toISOString(),
+        };
+        const updated = await apiWorkspaceApi.updateRequest(requestDetail.id, {
+            examples: [...existing, newEx].slice(-25),
+        });
+        setRequestDetail(updated);
+        toast.success('Response saved as example');
+    };
+
+    const handleRemoveExample = async (exampleId: string) => {
+        if (!requestDetail) return;
+        const existing = Array.isArray(requestDetail.examples) ? (requestDetail.examples as ApiSavedExample[]) : [];
+        const updated = await apiWorkspaceApi.updateRequest(requestDetail.id, {
+            examples: existing.filter((e) => e.id !== exampleId),
+        });
+        setRequestDetail(updated);
+        toast.success('Example removed');
+    };
+
+    const handleCreateCollection = async () => {
+        if (!newColName.trim()) return;
+        try {
+            const created = await apiWorkspaceApi.createCollection(projectId, {
+                name: newColName.trim(),
+                description: newColDesc.trim() || undefined,
+            });
+            setNewColOpen(false);
+            setNewColName('');
+            setNewColDesc('');
+            toast.success('Collection created');
+            await loadAll(true);
+            setSelection({ kind: 'collection', id: created.id });
+        } catch (err) {
+            toast.error(apiErrorMessage(err, 'Failed to create collection'));
+        }
+    };
+
+    const handleCreateFolder = async () => {
+        if (!newFolderTarget || !newFolderName.trim()) return;
+        try {
+            const created = await apiWorkspaceApi.createFolder(newFolderTarget.collectionId, {
+                name: newFolderName.trim(),
+                parentId: newFolderTarget.parentId,
+            });
+            setNewFolderTarget(null);
+            setNewFolderName('');
+            toast.success('Folder created');
+            await loadAll(true);
+            setSelection({ kind: 'folder', id: created.id });
+        } catch (err) {
+            toast.error(apiErrorMessage(err, 'Failed to create folder'));
+        }
+    };
+
+    const handleCreateRequest = async () => {
+        if (!newReqTarget || !newReqName.trim()) return;
+        try {
+            const created = await apiWorkspaceApi.createRequest(newReqTarget.collectionId, {
+                name: newReqName.trim(),
+                folderId: newReqTarget.folderId,
+                method: newReqMethod,
+                url: newReqUrl.trim(),
+            });
+            setNewReqTarget(null);
+            setNewReqName('');
+            toast.success('Request created');
+            await loadAll(true);
+            setSelection({ kind: 'request', id: created.id });
+        } catch (err) {
+            toast.error(apiErrorMessage(err, 'Failed to create request'));
+        }
+    };
+
+    const handleCreateDoc = async () => {
+        if (!newDocTitle.trim()) return;
+        try {
+            const created = await apiWorkspaceApi.createDoc(projectId, { title: newDocTitle.trim(), content: '' });
+            setNewDocOpen(false);
+            setNewDocTitle('');
+            toast.success('Doc created');
+            await loadAll(true);
+            setSelection({ kind: 'doc', id: created.id });
+        } catch (err) {
+            toast.error(apiErrorMessage(err, 'Failed to create doc'));
+        }
+    };
+
+    const handleImportCurl = async () => {
+        if (!curlTarget || !curlText.trim()) return;
+        try {
+            const created = await apiWorkspaceApi.importCurl(curlTarget.collectionId, {
+                curl: curlText,
+                folderId: curlTarget.folderId,
+                name: curlName.trim() || undefined,
+            });
+            setCurlTarget(null);
+            setCurlText('');
+            setCurlName('');
+            toast.success(`Imported "${created.name}" from cURL`);
+            await loadAll(true);
+            setSelection({ kind: 'request', id: created.id });
+        } catch (err) {
+            toast.error(apiErrorMessage(err, 'Failed to parse cURL command'));
+        }
+    };
+
+    const handleDeleteCollection = async (col: ApiCollectionNode) => {
+        const ok = await confirm({
             title: 'Delete collection',
-            message: `Delete "${collection.name}"? This cannot be undone.`,
-            type: 'danger',
+            message: `Delete "${col.name}"?`,
             confirmText: 'Delete',
+            type: 'danger',
         });
-        if (!approved) return;
+        if (!ok) return;
         try {
-            try {
-                await apiWorkspaceApi.deleteCollection(collection.id);
-            } catch (error) {
-                if (httpStatusOf(error) !== 409) throw error;
-                const forced = await confirm({
+            await apiWorkspaceApi.deleteCollection(col.id, false);
+        } catch (err) {
+            if (httpStatusOf(err) === 409) {
+                const forceOk = await confirm({
                     title: 'Collection is not empty',
-                    message: `${apiErrorMessage(error, 'Collection is not empty')} Force delete will permanently remove every folder and request inside.`,
+                    message: `${apiErrorMessage(err)} Force delete collection and ALL contents?`,
+                    confirmText: 'Force Delete All',
                     type: 'danger',
-                    confirmText: 'Force delete',
                 });
-                if (!forced) return;
-                await apiWorkspaceApi.deleteCollection(collection.id, true);
+                if (!forceOk) return;
+                await apiWorkspaceApi.deleteCollection(col.id, true);
+            } else {
+                toast.error(apiErrorMessage(err, 'Delete failed'));
+                return;
             }
-            setSelection((current) => (current && isIdWithinTreeNode(collection, current.id) ? null : current));
-            setTreeVersion((version) => version + 1);
-            toast.success('Collection deleted');
-        } catch (error) {
-            toast.error(apiErrorMessage(error, 'Failed to delete collection'));
         }
+        if (selection?.kind === 'collection' && selection.id === col.id) setSelection(null);
+        toast.success('Collection deleted');
+        loadAll(true);
     };
 
-    const handleDeleteFolder = async (folder: ApiTreeFolder) => {
-        const approved = await confirm({
+    const handleDeleteFolder = async (folder: any) => {
+        const ok = await confirm({
             title: 'Delete folder',
-            message: `Delete "${folder.name}"? This cannot be undone.`,
-            type: 'danger',
+            message: `Delete "${folder.name}"?`,
             confirmText: 'Delete',
+            type: 'danger',
         });
-        if (!approved) return;
+        if (!ok) return;
         try {
-            try {
-                await apiWorkspaceApi.deleteFolder(folder.id);
-            } catch (error) {
-                if (httpStatusOf(error) !== 409) throw error;
-                const forced = await confirm({
+            await apiWorkspaceApi.deleteFolder(folder.id, false);
+        } catch (err) {
+            if (httpStatusOf(err) === 409) {
+                const forceOk = await confirm({
                     title: 'Folder is not empty',
-                    message: `${apiErrorMessage(error, 'Folder is not empty')} Force delete will permanently remove every request and subfolder inside.`,
+                    message: `${apiErrorMessage(err)} Force delete folder AND all nested requests/subfolders?`,
+                    confirmText: 'Force Delete All',
                     type: 'danger',
-                    confirmText: 'Force delete',
                 });
-                if (!forced) return;
+                if (!forceOk) return;
                 await apiWorkspaceApi.deleteFolder(folder.id, true);
+            } else {
+                toast.error(apiErrorMessage(err, 'Delete failed'));
+                return;
             }
-            setSelection((current) => (current && isIdWithinTreeNode(folder, current.id) ? null : current));
-            setTreeVersion((version) => version + 1);
-            toast.success('Folder deleted');
-        } catch (error) {
-            toast.error(apiErrorMessage(error, 'Failed to delete folder'));
         }
+        if (selection?.kind === 'folder' && selection.id === folder.id) setSelection(null);
+        toast.success('Folder deleted');
+        loadAll(true);
     };
 
-    // ------------------------------------------------------------------
-    // Postman import / export (A7)
-    // ------------------------------------------------------------------
-    const fileInputRef = useRef<HTMLInputElement>(null);
-    const [importing, setImporting] = useState(false);
-    const [exporting, setExporting] = useState(false);
-    const [ioError, setIoError] = useState<string | null>(null);
-    const [importSummary, setImportSummary] = useState<ApiImportSummary | null>(null);
-    const [importDialogOpen, setImportDialogOpen] = useState(false);
-
-    /** Whole-collection export target resolved from the current selection. */
-    const exportTarget = useMemo(() => {
-        if (!selection) return null;
-        const collectionFor = (collectionId: string) =>
-            collections.find((collection) => collection.id === collectionId) ?? null;
-        if (selection.kind === 'collection') {
-            const collection = collectionFor(selection.id);
-            return collection ? { id: collection.id, name: collection.name, access: collection.myAccess } : null;
-        }
-        if (selection.kind === 'folder') {
-            const found = findTreeNode(collections, selection.id);
-            const collection = found ? collectionFor(found.collectionId) : null;
-            return collection ? { id: collection.id, name: collection.name, access: collection.myAccess } : null;
-        }
-        if (selection.kind === 'request') {
-            const found = findRequestNode(collections, selection.id);
-            const collection = found ? collectionFor(found.collectionId) : null;
-            return collection ? { id: collection.id, name: collection.name, access: collection.myAccess } : null;
-        }
-        return null;
-    }, [selection, collections]);
-
-    const canExport =
-        Boolean(exportTarget) &&
-        (canManageProject || (exportTarget ? hasApiAccess(exportTarget.access, 'manage') : false));
-
-    const handleExport = async () => {
-        if (!exportTarget || !canExport || exporting) return;
-        setExporting(true);
-        setIoError(null);
-        try {
-            const { blob, filename } = await apiWorkspaceApi.exportPostman(projectId, exportTarget.id);
-            const fallback = `${exportTarget.name.replace(/[^a-z0-9-_]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'collection'}.postman_collection.json`;
-            downloadBlob(blob, filename || fallback);
-            toast.success('Collection exported');
-        } catch (error) {
-            setIoError(apiErrorMessage(error, 'Failed to export collection'));
-        } finally {
-            setExporting(false);
-        }
-    };
-
-    const handleImportFile = async (event: ChangeEvent<HTMLInputElement>) => {
-        const file = event.target.files?.[0];
-        event.target.value = '';
+    const handleImportPostman = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
         if (!file) return;
-        if (file.size > API_IMPORT_MAX_BYTES) {
-            setIoError('Import file must be 5MB or smaller.');
-            return;
-        }
         setImporting(true);
-        setIoError(null);
         try {
-            const result = await apiWorkspaceApi.importPostman(projectId, file);
-            setImportSummary(normalizeImportSummary(result));
-            setImportDialogOpen(true);
-            setTreeVersion((version) => version + 1);
-            toast.success('Postman collection imported');
-        } catch (error) {
-            setIoError(apiErrorMessage(error, 'Failed to import collection'));
+            await apiWorkspaceApi.importPostman(projectId, file);
+            toast.success('Postman collection imported (secrets encrypted at rest)');
+            loadAll(true);
+        } catch (err) {
+            toast.error(apiErrorMessage(err, 'Postman import failed'));
         } finally {
             setImporting(false);
         }
     };
 
-    // ------------------------------------------------------------------
-    // Render
-    // ------------------------------------------------------------------
-    if (collectionsDenied) return <AccessDenied />;
+    const handleExportPostman = async (collectionId: string) => {
+        try {
+            const { blob, filename } = await apiWorkspaceApi.exportPostman(projectId, collectionId, false);
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename || 'collection.postman_collection.json';
+            a.click();
+            URL.revokeObjectURL(url);
+            toast.success('Collection exported (secrets masked)');
+        } catch (err) {
+            toast.error(apiErrorMessage(err, 'Export failed'));
+        }
+    };
+
+    const canCreateCollections = Boolean(caps?.isFullAdmin || caps?.canCreateCollections || caps?.canManageCollections);
+    const canCreateDocs = Boolean(caps?.isFullAdmin || caps?.canCreateDocs || caps?.canManageDocs);
+    const canCreateProjectEnv = Boolean(caps?.isFullAdmin || caps?.canCreateEnvironments || caps?.canManageEnvironments);
+    const canManageProjectEnv = Boolean(caps?.isFullAdmin || caps?.canManageEnvironments);
+    const canManageVariables = Boolean(caps?.isFullAdmin || caps?.canManageVariables || caps?.canManageEnvironments);
+    const canManageAccess = Boolean(caps?.isFullAdmin || caps?.canManageAccess);
+
+    const foundReq = selection?.kind === 'request' ? findRequestNode(collections, selection.id) : null;
+    const foundNode =
+        selection?.kind === 'collection' || selection?.kind === 'folder'
+            ? findTreeNode(collections, selection.id, selection.kind)
+            : null;
+    const currentDocNode = selection?.kind === 'doc' ? docDetail : null;
+
+    if (loading) {
+        return (
+            <div className="space-y-4">
+                <div className="h-14 ent-card animate-pulse" />
+                <div className="grid grid-cols-1 lg:grid-cols-[290px_1fr] gap-4">
+                    <div className="h-96 ent-card animate-pulse" />
+                    <div className="h-96 ent-card animate-pulse" />
+                </div>
+            </div>
+        );
+    }
+
+    if (loadError) {
+        return <ErrorState title="Could not load API Workspace" message={loadError} onRetry={() => loadAll()} />;
+    }
 
     return (
         <div className="space-y-4">
-            <PageHeader
-                title="API Workspace"
-                subtitle="Collections, requests, docs and environments for this project"
-                icon={TerminalSquare}
-                actions={
-                    <>
-                        <div className="w-44">
-                            <CustomSelect
-                                options={environmentOptions}
-                                value={selectedEnvId}
-                                onChange={setSelectedEnvId}
-                                placeholder={
-                                    envLoading
-                                        ? 'Loading environments…'
-                                        : envError
-                                        ? 'Environments unavailable'
-                                        : 'No environment'
-                                }
-                                disabled={envLoading || Boolean(envError)}
-                                searchable={false}
-                                leftIcon={<Variable size={13} aria-hidden="true" />}
-                            />
-                        </div>
-                        {(selectedEnvironment || canManageProject) && (
+            {/* Unified Single-Row API Workspace Command Bar */}
+            <div className="ent-card px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1">
+                    {([
+                        { key: 'workbench', label: 'Workbench', icon: Code2 },
+                        { key: 'environments', label: `Environments (${environments.length})`, icon: Variable },
+                        { key: 'history', label: 'History', icon: History },
+                        { key: 'access', label: 'Access & Permissions', icon: KeyRound },
+                    ] as const).map((t) => {
+                        const Icon = t.icon;
+                        return (
+                            <button
+                                key={t.key}
+                                type="button"
+                                onClick={() => setActiveTab(t.key)}
+                                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                                    activeTab === t.key
+                                        ? 'bg-primary-600 text-white shadow-sm'
+                                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                                }`}
+                            >
+                                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                                {t.label}
+                            </button>
+                        );
+                    })}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                    {/* Environment selector + Quick-Look */}
+                    <div className="relative flex items-center gap-1">
+                        <select
+                            value={selectedEnvId}
+                            onChange={(e) => setSelectedEnvId(e.target.value)}
+                            aria-label="Active environment"
+                            className="ent-input h-8 text-xs max-w-[175px] py-0"
+                        >
+                            <option value="">No environment</option>
+                            {environments.map((env) => (
+                                <option key={env.id} value={env.id}>
+                                    {env.scope === 'personal' ? `Personal: ${env.name}` : env.name}
+                                    {env.isActive ? ' (active)' : ''}
+                                </option>
+                            ))}
+                        </select>
+                        {selectedEnv && (
                             <button
                                 type="button"
-                                onClick={openEnvDialog}
-                                className="ent-button-secondary inline-flex items-center gap-1.5 !px-3 !py-2 text-[10px] font-black uppercase tracking-wider"
+                                onClick={() => setEnvQuickLookOpen((v) => !v)}
+                                title="Quick-look environment variables"
+                                aria-label="Quick-look environment variables"
+                                className="h-8 w-8 inline-flex items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                             >
-                                Variables
+                                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
                         )}
-                        <button
-                            type="button"
-                            onClick={() => fileInputRef.current?.click()}
-                            disabled={!canManageProject || importing}
-                            title={
-                                canManageProject
-                                    ? 'Import a Postman collection (JSON)'
-                                    : 'Manager access is required to import collections'
-                            }
-                            aria-disabled={!canManageProject || importing}
-                            className="ent-button-secondary inline-flex items-center gap-1.5 !px-3 !py-2 text-[10px] font-black uppercase tracking-wider disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                            {importing ? <LoadingSpinner size="sm" /> : <Upload size={12} aria-hidden="true" />} Import
-                        </button>
-                        <button
-                            type="button"
-                            onClick={handleExport}
-                            disabled={!canExport || exporting}
-                            title={
-                                !exportTarget
-                                    ? 'Select a collection to export'
-                                    : canExport
-                                    ? `Export ${exportTarget.name} as a Postman collection`
-                                    : 'You need manage access on this collection to export it'
-                            }
-                            aria-disabled={!canExport || exporting}
-                            aria-busy={exporting}
-                            className="ent-button-secondary inline-flex items-center gap-1.5 !px-3 !py-2 text-[10px] font-black uppercase tracking-wider disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                            {exporting ? <LoadingSpinner size="sm" /> : <Download size={12} aria-hidden="true" />}
-                            {exporting ? 'Exporting…' : 'Export'}
-                        </button>
-                    </>
-                }
-            />
-
-            <input
-                ref={fileInputRef}
-                type="file"
-                accept=".json,application/json"
-                className="hidden"
-                onChange={handleImportFile}
-                aria-label="Import Postman collection JSON"
-            />
-
-            {ioError && (
-                <div
-                    role="alert"
-                    className="flex items-start justify-between gap-3 rounded-md border border-rose-200 bg-rose-50 px-4 py-3"
-                >
-                    <p className="text-xs font-medium text-rose-600">{ioError}</p>
-                    <button
-                        type="button"
-                        onClick={() => setIoError(null)}
-                        aria-label="Dismiss import/export error"
-                        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-rose-500 hover:bg-rose-100 hover:text-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
-                    >
-                        <X size={13} aria-hidden="true" />
-                    </button>
-                </div>
-            )}
-
-            <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(260px,320px)_minmax(0,1fr)]">
-                <div className="lg:sticky lg:top-6">
-                    <ApiTreePanel
-                        collections={collections}
-                        loading={collectionsLoading}
-                        error={collectionsError}
-                        onRetry={() => setTreeVersion((version) => version + 1)}
-                        canCreateCollection={canManageProject}
-                        onCreateCollection={() => openCreate({ kind: 'collection' })}
-                        docs={docs}
-                        docsLoading={docsLoading}
-                        docsError={docsError}
-                        onRetryDocs={() => setDocsVersion((version) => version + 1)}
-                        canCreateDoc={canManageProject}
-                        onCreateDoc={() => openCreate({ kind: 'doc' })}
-                        selection={selection}
-                        onSelect={handleSelect}
-                        onCreateFolder={(collectionId, parentFolderId) =>
-                            openCreate({ kind: 'folder', collectionId, parentFolderId })
-                        }
-                        onCreateRequest={(collectionId, folderId) =>
-                            openCreate({ kind: 'request', collectionId, folderId })
-                        }
-                        onDeleteCollection={handleDeleteCollection}
-                        onDeleteFolder={handleDeleteFolder}
-                    />
-                </div>
-
-                <div className="min-w-0 space-y-4">
-                    {selection?.kind === 'request' && requestSummary && (
-                        <>
-                            <RequestEditor
-                                key={selection.id}
-                                requestId={selection.id}
-                                summary={requestSummary}
-                                detail={activeDetail}
-                                loading={detailLoading}
-                                error={detailError}
-                                onRetry={() => setDetailVersion((version) => version + 1)}
-                                access={requestAccess}
-                                onSaved={handleRequestSaved}
-                                onExecute={handleExecute}
-                                executing={executing}
-                                onShare={
-                                    requestCollection
-                                        ? () =>
-                                              setShareTarget({
-                                                  scope: 'collections',
-                                                  id: requestCollection.id,
-                                                  name: requestCollection.name,
-                                                  myAccess: requestCollection.myAccess,
-                                                  notice: 'Requests inherit access from their collection, so sharing happens there.',
-                                              })
-                                        : undefined
-                                }
-                                shareDisabledReason={
-                                    requestCollection && !hasApiAccess(requestCollection.myAccess, 'manage')
-                                        ? 'Manage access on the collection is required to share this request'
-                                        : undefined
-                                }
-                            />
-                            <ResponsePanel
-                                result={execution}
-                                executing={executing}
-                                error={executionError}
-                                downloadName={requestSummary ? `${requestSummary.name}-response` : 'response'}
-                            />
-                            <HistoryPanel
-                                fetchHistory={fetchHistory}
-                                refreshKey={historyVersion}
-                                onRerun={executeRequestById}
-                                canRerun={hasApiAccess(requestAccess, 'execute')}
-                                rerunning={executing}
-                            />
-                        </>
-                    )}
-
-                    {selection && (selection.kind === 'collection' || selection.kind === 'folder') && selectedTreeNode && (
-                        <>
-                            <div
-                                role="tablist"
-                                aria-label={`${selectedTreeNode.kind} workspace sections`}
-                                className="flex flex-wrap items-center gap-1 border-b border-slate-100 pb-1"
-                            >
-                                {[
-                                    { id: 'overview' as const, label: 'Overview' },
-                                    ...(canManageAccess ? [{ id: 'access' as const, label: 'Access' }] : []),
-                                ].map((tab) => {
-                                    const active = nodeTab === tab.id;
-                                    return (
-                                        <button
-                                            key={tab.id}
-                                            id={`api-node-tab-${tab.id}`}
-                                            type="button"
-                                            role="tab"
-                                            aria-selected={active}
-                                            aria-controls="api-node-panel"
-                                            onClick={() => setNodeTab(tab.id)}
-                                            className={`rounded-t-md px-3 py-2 text-[10px] font-black uppercase tracking-widest transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
-                                                active
-                                                    ? 'bg-slate-900 text-white'
-                                                    : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
-                                            }`}
-                                        >
-                                            {tab.label}
-                                        </button>
-                                    );
-                                })}
-                            </div>
-
-                            <div
-                                id="api-node-panel"
-                                role="tabpanel"
-                                aria-labelledby={`api-node-tab-${nodeTab === 'access' && canManageAccess ? 'access' : 'overview'}`}
-                                className="space-y-4"
-                            >
-                                {nodeTab === 'access' && canManageAccess ? (
-                                    <AccessPanel
-                                        projectId={projectId}
-                                        scope={selection.kind === 'collection' ? 'collections' : 'folders'}
-                                        targetId={selectedTreeNode.node.id}
-                                        targetName={selectedTreeNode.node.name}
-                                        myAccess={selectedTreeNode.node.myAccess}
-                                    />
-                                ) : (
-                                    <>
-                                        <section className="ent-card p-5" aria-label={`${selectedTreeNode.kind} details`}>
-                                            <div className="flex flex-wrap items-center gap-2">
-                                                <h2 className="text-lg font-black tracking-tight text-slate-900">
-                                                    {selectedTreeNode.node.name}
-                                                </h2>
-                                                <AccessBadge level={selectedTreeNode.node.myAccess} />
-                                                <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-slate-500">
-                                                    {selectedTreeNode.kind}
-                                                </span>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setNodeTab('access')}
-                                                    disabled={!canManageAccess}
-                                                    title={
-                                                        canManageAccess
-                                                            ? `Share this ${selectedTreeNode.kind}`
-                                                            : 'Manage access is required to share'
-                                                    }
-                                                    aria-disabled={!canManageAccess}
-                                                    className="ent-button-secondary ml-auto inline-flex items-center gap-1.5 !px-2.5 !py-1.5 text-[9px] uppercase tracking-wider disabled:cursor-not-allowed disabled:opacity-50"
-                                                >
-                                                    {canManageAccess ? (
-                                                        <Share2 size={11} aria-hidden="true" />
-                                                    ) : (
-                                                        <Lock size={11} aria-hidden="true" />
-                                                    )}
-                                                    Share
-                                                </button>
-                                            </div>
-                                            <p className="mt-1 text-xs font-medium text-slate-500">
-                                                {selectedTreeNode.node.description || 'No description.'}
-                                            </p>
-                                            <dl className="mt-4 flex flex-wrap gap-6 text-[10px] font-black uppercase tracking-widest text-slate-400">
-                                                <div>
-                                                    <dt>Folders</dt>
-                                                    <dd className="mt-0.5 text-sm tabular-nums text-slate-700">{selectedTreeNode.node.folders.length}</dd>
-                                                </div>
-                                                <div>
-                                                    <dt>Requests</dt>
-                                                    <dd className="mt-0.5 text-sm tabular-nums text-slate-700">{selectedTreeNode.node.requests.length}</dd>
-                                                </div>
-                                            </dl>
-                                        </section>
-
-                                        <MarkdownDocPanel
-                                            title={`${selectedTreeNode.kind === 'collection' ? 'Collection' : 'Folder'} documentation`}
-                                            markdown={savedNodeDocs[nodeDocsKey] ?? ''}
-                                            canEdit={hasApiAccess(selectedTreeNode.node.myAccess, 'edit')}
-                                            onSave={handleSaveNodeDocs}
-                                            emptyLabel="No documentation loaded."
-                                            notice={
-                                                savedNodeDocs[nodeDocsKey] === undefined
-                                                    ? 'The tree endpoint does not return existing documentation yet, so this editor starts blank. Saving replaces the stored documentation.'
-                                                    : undefined
-                                            }
-                                        />
-                                    </>
-                                )}
-                            </div>
-                        </>
-                    )}
-
-                    {selection && (selection.kind === 'collection' || selection.kind === 'folder') && !selectedTreeNode && (
-                        collectionsLoading ? (
-                            <div className="ent-card flex items-center gap-2 p-5 text-xs font-medium text-slate-500" role="status">
-                                <LoadingSpinner size="sm" /> Loading {selection.kind}…
-                            </div>
-                        ) : (
-                            <div className="ent-card p-5" role="alert">
-                                <p className="text-xs font-bold text-slate-500">
-                                    This {selection.kind} is no longer in the tree (deleted, or your access changed).
-                                </p>
-                                <button
-                                    type="button"
-                                    onClick={() => setTreeVersion((version) => version + 1)}
-                                    className="mt-2 inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-primary-600 hover:text-primary-700"
-                                >
-                                    <RefreshCw size={11} aria-hidden="true" /> Reload tree
-                                </button>
-                            </div>
-                        )
-                    )}
-
-                    {selection?.kind === 'doc' && (
-                        docLoading ? (
-                            <div className="ent-card flex items-center gap-2 p-5 text-xs font-medium text-slate-500" role="status">
-                                <LoadingSpinner size="sm" /> Loading doc…
-                            </div>
-                        ) : docError ? (
-                            <div className="ent-card p-5" role="alert">
-                                <p className="text-xs font-bold text-rose-700">Could not load doc</p>
-                                <p className="mt-0.5 text-xs text-rose-600">{docError}</p>
-                                <button
-                                    type="button"
-                                    onClick={() => setDocVersion((version) => version + 1)}
-                                    className="mt-2 inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-primary-600 hover:text-primary-700"
-                                >
-                                    <RefreshCw size={11} aria-hidden="true" /> Retry
-                                </button>
-                            </div>
-                        ) : (
+                        {envQuickLookOpen && selectedEnv && (
                             <>
-                                <section className="ent-card p-5" aria-label="Documentation page header">
-                                    <div className="flex flex-wrap items-start justify-between gap-3">
-                                        <div className="min-w-0">
-                                            <h2 className="flex items-center gap-2 text-lg font-black tracking-tight text-slate-900">
-                                                <FileText size={16} className="text-primary-500" aria-hidden="true" />
-                                                {docDetail?.title ?? 'Documentation'}
-                                            </h2>
-                                            <p className="mt-1 flex flex-wrap items-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-400">
-                                                Standalone documentation page
-                                                {docAccess && <AccessBadge level={docAccess} compact />}
-                                            </p>
-                                        </div>
-                                        <div className="flex flex-col items-end gap-1">
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    selection?.kind === 'doc' &&
-                                                    setShareTarget({
-                                                        scope: 'docs',
-                                                        id: selection.id,
-                                                        name: docDetail?.title ?? 'Documentation',
-                                                        myAccess: docAccess ?? 'view',
-                                                    })
-                                                }
-                                                disabled={!canShareDoc}
-                                                title={
-                                                    canShareDoc
-                                                        ? 'Share this documentation page'
-                                                        : 'Manage access is required to share this doc'
-                                                }
-                                                aria-disabled={!canShareDoc}
-                                                className="ent-button-secondary inline-flex items-center gap-1.5 !px-3 !py-1.5 text-[10px] uppercase tracking-wider disabled:cursor-not-allowed disabled:opacity-50"
-                                            >
-                                                {canShareDoc ? (
-                                                    <Share2 size={12} aria-hidden="true" />
-                                                ) : (
-                                                    <Lock size={12} aria-hidden="true" />
-                                                )}
-                                                Share
-                                            </button>
-                                            {!canShareDoc && (
-                                                <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
-                                                    Manage access needed
-                                                </span>
-                                            )}
-                                        </div>
+                                <div className="fixed inset-0 z-30" onClick={() => setEnvQuickLookOpen(false)} />
+                                <div className="absolute right-0 top-10 z-40 w-72 rounded-xl border border-slate-200 bg-white p-3 shadow-xl text-xs space-y-2">
+                                    <div className="flex items-center justify-between">
+                                        <span className="font-semibold text-slate-900 truncate">{selectedEnv.name}</span>
+                                        <button type="button" onClick={() => setEnvQuickLookOpen(false)} className="text-slate-400 hover:text-slate-700">
+                                            <X className="h-3.5 w-3.5" />
+                                        </button>
                                     </div>
-                                </section>
-                                <MarkdownDocPanel
-                                    title="Content"
-                                    markdown={docDetail?.content ?? ''}
-                                    canEdit={canEditDoc}
-                                    onSave={handleSaveDoc}
-                                    emptyLabel="This doc is empty. Edit to write the first section."
-                                />
+                                    <div className="max-h-48 overflow-y-auto divide-y divide-slate-100">
+                                        {environmentVariables(selectedEnv).map((v) => (
+                                            <div key={v.key} className="py-1.5 flex items-center justify-between gap-2 font-mono text-[11px]">
+                                                <span className="font-semibold text-slate-800 truncate">{v.key}</span>
+                                                <span className="text-slate-500 truncate">{v.secret ? '••••••' : v.value}</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
                             </>
-                        )
+                        )}
+                    </div>
+
+                    {canCreateCollections && (
+                        <>
+                            <input
+                                ref={importInputRef}
+                                type="file"
+                                accept=".json,application/json"
+                                className="hidden"
+                                onChange={handleImportPostman}
+                            />
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={importing}
+                                onClick={() => importInputRef.current?.click()}
+                            >
+                                <Upload className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                                {importing ? 'Importing...' : 'Import'}
+                            </Button>
+                            <Button type="button" size="sm" onClick={() => setNewColOpen(true)}>
+                                <Plus className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                                New Collection
+                            </Button>
+                        </>
                     )}
 
-                    {!selection && (
-                        <div className="ent-card flex min-h-[420px] flex-col items-center justify-center p-8 text-center">
-                            <TerminalSquare size={28} className="mb-3 text-slate-300" aria-hidden="true" />
-                            <p className="text-sm font-bold text-slate-500">Select a collection, request or doc</p>
-                            <p className="mt-1 max-w-sm text-xs text-slate-400">
-                                The tree on the left lists everything you can access. Create a collection to get started.
-                            </p>
-                        </div>
-                    )}
+                    <Button type="button" variant="outline" size="sm" onClick={() => loadAll()} aria-label="Refresh workspace">
+                        <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Button>
                 </div>
             </div>
 
-            {/* Share dialog: doc-level grants, or the collection owning a request */}
-            <Dialog
-                isOpen={Boolean(shareTarget)}
-                onClose={() => setShareTarget(null)}
-                title={shareTarget ? `Share “${shareTarget.name}”` : 'Share'}
-                maxWidth="2xl"
-            >
-                {shareTarget && (
-                    <>
-                        {shareTarget.notice && (
-                            <p className="mb-3 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-medium text-slate-600">
-                                {shareTarget.notice}
-                            </p>
-                        )}
-                        <AccessPanel
-                            projectId={projectId}
-                            scope={shareTarget.scope}
-                            targetId={shareTarget.id}
-                            targetName={shareTarget.name}
-                            myAccess={shareTarget.myAccess}
-                        />
-                    </>
-                )}
-            </Dialog>
+            {activeTab === 'workbench' && (
+                <div className="grid grid-cols-1 lg:grid-cols-[290px_minmax(0,1fr)] gap-4 items-start">
+                    <ApiTreePanel
+                        collections={collections}
+                        docs={docs}
+                        selectedKind={selection?.kind ?? null}
+                        selectedId={selection?.id ?? null}
+                        canCreateCollection={canCreateCollections}
+                        canCreateDoc={canCreateDocs}
+                        onSelectCollection={(id) => guardUnsavedAndSelect({ kind: 'collection', id })}
+                        onSelectFolder={(id) => guardUnsavedAndSelect({ kind: 'folder', id })}
+                        onSelectRequest={(id) => guardUnsavedAndSelect({ kind: 'request', id })}
+                        onSelectDoc={(id) => guardUnsavedAndSelect({ kind: 'doc', id })}
+                        onNewCollection={() => setNewColOpen(true)}
+                        onNewFolder={(collectionId, parentId) => setNewFolderTarget({ collectionId, parentId })}
+                        onNewRequest={(collectionId, folderId) => setNewReqTarget({ collectionId, folderId })}
+                        onNewDoc={() => setNewDocOpen(true)}
+                        onDeleteCollection={handleDeleteCollection}
+                        onDeleteFolder={handleDeleteFolder}
+                        onDuplicateCollection={async (col) => {
+                            try {
+                                await apiWorkspaceApi.duplicateCollection(col.id);
+                                toast.success('Collection duplicated');
+                                loadAll(true);
+                            } catch (err) {
+                                toast.error(apiErrorMessage(err, 'Duplicate failed'));
+                            }
+                        }}
+                        onDuplicateFolder={async (folder) => {
+                            try {
+                                await apiWorkspaceApi.duplicateFolder(folder.id);
+                                toast.success('Folder duplicated');
+                                loadAll(true);
+                            } catch (err) {
+                                toast.error(apiErrorMessage(err, 'Duplicate failed'));
+                            }
+                        }}
+                        onImportCurl={(collectionId, folderId) => setCurlTarget({ collectionId, folderId })}
+                        onExportPostman={handleExportPostman}
+                        onShareNode={(scope, id, name) => setShareTarget({ scope, id, name })}
+                    />
 
-            {/* Environment variables (secrets masked) + create/edit form (A3) */}
-            <Dialog
-                isOpen={envDialogOpen}
-                onClose={() => setEnvDialogOpen(false)}
-                title={
-                    envDialogMode === 'create'
-                        ? 'New environment'
-                        : envDialogMode === 'edit'
-                        ? `Edit ${selectedEnvironment?.name ?? 'environment'}`
-                        : selectedEnvironment
-                        ? `${selectedEnvironment.name} variables`
-                        : 'Environment variables'
-                }
-                maxWidth="lg"
-            >
-                {envDialogMode === 'view' ? (
-                    <>
-                        {selectedEnvironment ? (
-                            selectedEnvironmentVariables.length === 0 ? (
-                                <p className="text-xs font-medium text-slate-400">This environment has no variables.</p>
-                            ) : (
-                                <div className="ent-table-container max-h-[360px] overflow-auto">
-                                    <table className="ent-table w-full text-xs">
-                                        <caption className="sr-only">Environment variables</caption>
-                                        <thead>
-                                            <tr>
-                                                <th scope="col" className="text-left">Key</th>
-                                                <th scope="col" className="text-left">Value</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {selectedEnvironmentVariables.map((variable, index) => (
-                                                <tr key={`${variable.key}-${index}`}>
-                                                    <td className="font-mono font-bold text-slate-700">{variable.key}</td>
-                                                    <td className="font-mono text-slate-600">
-                                                        {variable.secret ? (
-                                                            <span className="inline-flex items-center gap-1 text-slate-400">
-                                                                <Lock size={11} aria-hidden="true" /> ••••••••
-                                                            </span>
-                                                        ) : (
-                                                            variable.value
-                                                        )}
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            )
-                        ) : (
-                            <p className="text-xs font-medium text-slate-400">
-                                No environment selected. Create one to store variables like <code className="font-mono">baseUrl</code> or API tokens.
-                            </p>
-                        )}
-                        {selectedEnvironment && (
-                            <p className="mt-2 inline-flex items-center gap-1.5 text-[9px] font-black uppercase tracking-wider text-slate-400">
-                                <span
-                                    className={`h-1.5 w-1.5 rounded-full ${selectedEnvironment.isActive ? 'bg-emerald-500' : 'bg-slate-300'}`}
-                                    aria-hidden="true"
-                                />
-                                {selectedEnvironment.isActive ? 'Active environment' : 'Not active'}
-                            </p>
-                        )}
-                        <p className="mt-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                            Secret values are masked by the server.
-                        </p>
-                        {canManageProject && (
-                            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
-                                <button
-                                    type="button"
-                                    onClick={startCreateEnvironment}
-                                    className="ent-button-primary inline-flex items-center gap-1.5 !px-3 !py-1.5 text-[10px] uppercase tracking-wider"
-                                >
-                                    <Plus size={12} aria-hidden="true" /> New environment
-                                </button>
-                                {selectedEnvironment && (
-                                    <button
-                                        type="button"
-                                        onClick={startEditEnvironment}
-                                        className="ent-button-secondary inline-flex items-center gap-1.5 !px-3 !py-1.5 text-[10px] uppercase tracking-wider"
-                                    >
-                                        Edit
-                                    </button>
-                                )}
-                                {selectedEnvironment && !selectedEnvironment.isActive && (
-                                    <button
-                                        type="button"
-                                        onClick={handleActivateEnvironment}
-                                        disabled={envAction !== null}
-                                        className="ent-button-secondary inline-flex items-center gap-1.5 !px-3 !py-1.5 text-[10px] uppercase tracking-wider disabled:cursor-not-allowed disabled:opacity-50"
-                                    >
-                                        {envAction === 'activate' ? <LoadingSpinner size="sm" /> : <Power size={12} aria-hidden="true" />}
-                                        Activate
-                                    </button>
-                                )}
-                                {selectedEnvironment && (
-                                    <button
-                                        type="button"
-                                        onClick={handleDeleteEnvironment}
-                                        disabled={envAction !== null}
-                                        className="ent-button-danger inline-flex items-center gap-1.5 !px-3 !py-1.5 text-[10px] uppercase tracking-wider disabled:cursor-not-allowed disabled:opacity-50"
-                                    >
-                                        {envAction === 'delete' ? <LoadingSpinner size="sm" /> : <Trash2 size={12} aria-hidden="true" />}
-                                        Delete
-                                    </button>
-                                )}
-                            </div>
-                        )}
-                    </>
-                ) : (
-                    <div className="space-y-3">
-                        <div>
-                            <label htmlFor="api-env-name" className="mb-1 block text-[10px] font-black uppercase tracking-widest text-slate-500">
-                                Environment name <span className="text-rose-500" aria-hidden="true">*</span>
-                            </label>
-                            <input
-                                id="api-env-name"
-                                type="text"
-                                value={envFormName}
-                                autoFocus
-                                onChange={(event) => {
-                                    setEnvFormName(event.target.value);
-                                    setEnvFormError(null);
-                                }}
-                                aria-invalid={envFormError?.toLowerCase().includes('name') ? true : undefined}
-                                aria-describedby={envFormError ? 'api-env-form-error' : undefined}
-                                className="ent-input h-9 w-full text-sm"
-                            />
-                        </div>
-
-                        <div>
-                            <div className="mb-1 grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto_auto] items-center gap-2 px-1 text-[9px] font-black uppercase tracking-widest text-slate-400">
-                                <span>Key</span>
-                                <span>Value</span>
-                                <span>Secret</span>
-                                <span className="w-8" aria-hidden="true" />
-                            </div>
-                            <div className="space-y-1.5">
-                                {envFormRows.map((row, index) => (
-                                    <div key={row.id} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto_auto] items-center gap-2">
-                                        <input
-                                            type="text"
-                                            value={row.key}
-                                            onChange={(event) => updateEnvRow(row.id, { key: event.target.value })}
-                                            aria-label={`Variable key, row ${index + 1}`}
-                                            placeholder="baseUrl"
-                                            className="ent-input h-9 min-w-0 font-mono text-xs"
-                                        />
-                                        <input
-                                            type="text"
-                                            value={row.value}
-                                            autoComplete="off"
-                                            onChange={(event) => updateEnvRow(row.id, { value: event.target.value })}
-                                            aria-label={`Variable value, row ${index + 1}`}
-                                            placeholder={row.secret ? 'secret value (masked stays hidden)' : 'https://api.example.com'}
-                                            className="ent-input h-9 min-w-0 font-mono text-xs"
-                                        />
-                                        <label className="inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wider text-slate-500">
-                                            <input
-                                                type="checkbox"
-                                                checked={row.secret}
-                                                onChange={(event) => updateEnvRow(row.id, { secret: event.target.checked })}
-                                                aria-label={`Mark variable ${index + 1} as secret`}
-                                                className="h-3.5 w-3.5 rounded border-slate-300 text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
-                                            />
-                                            Secret
-                                        </label>
-                                        <button
-                                            type="button"
-                                            onClick={() => setEnvFormRows((rows) => rows.filter((candidate) => candidate.id !== row.id))}
-                                            aria-label={`Remove variable row ${index + 1}`}
-                                            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                    <div className="space-y-4 min-w-0">
+                        {/* Multi-request tab strip */}
+                        {openRequestTabs.length > 0 && (
+                            <div className="flex items-center gap-1 overflow-x-auto pb-1">
+                                {openRequestTabs.map((t) => {
+                                    const active = selection?.kind === 'request' && selection.id === t.id;
+                                    return (
+                                        <div
+                                            key={t.id}
+                                            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs shrink-0 ${
+                                                active
+                                                    ? 'border-primary-300 bg-primary-50 text-primary-900 font-semibold'
+                                                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                            }`}
                                         >
-                                            <Trash2 size={13} aria-hidden="true" />
-                                        </button>
-                                    </div>
-                                ))}
+                                            <button
+                                                type="button"
+                                                onClick={() => guardUnsavedAndSelect({ kind: 'request', id: t.id })}
+                                                className="inline-flex items-center gap-1.5"
+                                            >
+                                                <span className="font-mono text-[10px] font-bold">{t.method}</span>
+                                                <span className="max-w-[130px] truncate">{t.name}</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setOpenRequestTabs((prev) => prev.filter((x) => x.id !== t.id));
+                                                    if (active) setSelection(null);
+                                                }}
+                                                aria-label={`Close tab ${t.name}`}
+                                                className="text-slate-400 hover:text-slate-700"
+                                            >
+                                                <X className="h-3 w-3" />
+                                            </button>
+                                        </div>
+                                    );
+                                })}
                             </div>
-                            <button
-                                type="button"
-                                onClick={() => setEnvFormRows((rows) => [...rows, { id: nextEnvRowId(), key: '', value: '', secret: false }])}
-                                className="mt-2 inline-flex items-center gap-1.5 rounded-md px-1.5 py-1.5 text-[10px] font-black uppercase tracking-wider text-primary-600 transition-colors hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
-                            >
-                                <Plus size={12} aria-hidden="true" /> Add variable
-                            </button>
-                        </div>
-
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                            Keys: letters, digits, underscore (not starting with a digit) · masked secret values are kept unless you type a new one
-                        </p>
-
-                        {envFormError && (
-                            <p id="api-env-form-error" className="text-xs font-medium text-rose-600" role="alert">
-                                {envFormError}
-                            </p>
                         )}
 
-                        <div className="flex items-center justify-end gap-2 pt-1">
-                            <button
-                                type="button"
-                                onClick={() => setEnvDialogMode('view')}
-                                disabled={envSaving}
-                                className="ent-button-secondary !px-3 !py-1.5 text-[10px] uppercase tracking-wider disabled:opacity-60"
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                type="button"
-                                onClick={handleSaveEnvironment}
-                                disabled={envSaving}
-                                className="ent-button-primary inline-flex items-center gap-1.5 !px-3 !py-1.5 text-[10px] uppercase tracking-wider disabled:cursor-not-allowed disabled:opacity-60"
-                            >
-                                {envSaving ? <LoadingSpinner size="sm" /> : null}
-                                {envDialogMode === 'create' ? 'Create' : 'Save'}
-                            </button>
-                        </div>
-                    </div>
-                )}
-            </Dialog>
-
-            {/* Postman import summary (A7) */}
-            <Dialog
-                isOpen={importDialogOpen}
-                onClose={() => setImportDialogOpen(false)}
-                title="Postman import"
-                maxWidth="md"
-            >
-                {importSummary && (
-                    <div className="space-y-3">
-                        <p className="text-xs font-medium text-slate-500">
-                            The import finished and the tree was refreshed. Counts come from the backend response.
-                        </p>
-                        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                            {([
-                                { key: 'collections', label: 'Collections' },
-                                { key: 'folders', label: 'Folders' },
-                                { key: 'requests', label: 'Requests' },
-                                { key: 'skipped', label: 'Skipped' },
-                            ] as const).map((item) => {
-                                const value = importSummary[item.key];
-                                if (value === undefined) return null;
-                                return (
-                                    <div key={item.key} className="rounded-md border border-slate-100 bg-slate-50 px-2.5 py-2">
-                                        <dt className="text-[9px] font-black uppercase tracking-widest text-slate-400">{item.label}</dt>
-                                        <dd className="mt-0.5 text-sm font-black tabular-nums text-slate-800">{value}</dd>
-                                    </div>
-                                );
-                            })}
-                        </dl>
-                        {importSummary.warnings.length > 0 && (
-                            <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2">
-                                <p className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-amber-700">
-                                    <AlertTriangle size={12} aria-hidden="true" /> Warnings ({importSummary.warnings.length})
+                        {!selection && (
+                            <div className="ent-card p-10 text-center space-y-3">
+                                <Code2 className="h-10 w-10 text-slate-300 mx-auto" aria-hidden="true" />
+                                <h3 className="text-sm font-semibold text-slate-800">
+                                    {collections.length === 0 ? 'Get started with API Workspace' : 'Select a request, folder, or doc'}
+                                </h3>
+                                <p className="text-xs text-slate-500 max-w-md mx-auto">
+                                    {collections.length === 0
+                                        ? 'Create your first collection, import Postman v2.1 JSON, or configure Pre-Creation Permissions so your team can create collections & environments.'
+                                        : 'Pick any item on the left to inspect docs, edit requests, or execute APIs via Server Proxy or Browser Direct (Localhost).'}
                                 </p>
-                                <ul className="mt-1 max-h-32 list-disc space-y-0.5 overflow-auto pl-4 text-[11px] font-medium text-amber-800">
-                                    {importSummary.warnings.map((warning, index) => (
-                                        <li key={index}>{warning}</li>
-                                    ))}
-                                </ul>
-                            </div>
-                        )}
-                        <details className="text-[11px] text-slate-500">
-                            <summary className="cursor-pointer font-bold">Raw response</summary>
-                            <pre className="mt-1 max-h-40 overflow-auto rounded-md bg-slate-900 p-3 font-mono text-[10px] text-white">
-                                {JSON.stringify(importSummary.raw, null, 2)}
-                            </pre>
-                        </details>
-                        <div className="flex justify-end pt-1">
-                            <button
-                                type="button"
-                                onClick={() => setImportDialogOpen(false)}
-                                className="ent-button-secondary !px-3 !py-1.5 text-[10px] uppercase tracking-wider"
-                            >
-                                Close
-                            </button>
-                        </div>
-                    </div>
-                )}
-            </Dialog>
-
-            {/* Create dialog */}
-            <Dialog
-                isOpen={Boolean(createTarget)}
-                onClose={() => setCreateTarget(null)}
-                title={createTarget ? CREATE_TITLES[createTarget.kind] : 'Create'}
-                maxWidth="md"
-            >
-                {createTarget && (
-                    <div className="space-y-3">
-                        <div>
-                            <label htmlFor="api-create-name" className="mb-1 block text-[10px] font-black uppercase tracking-widest text-slate-500">
-                                Name <span className="text-rose-500" aria-hidden="true">*</span>
-                            </label>
-                            <input
-                                id="api-create-name"
-                                type="text"
-                                value={createName}
-                                onChange={(event) => {
-                                    setCreateName(event.target.value);
-                                    setCreateError(null);
-                                }}
-                                autoFocus
-                                aria-invalid={createError === 'Name is required' ? true : undefined}
-                                aria-describedby={createError ? 'api-create-error' : undefined}
-                                className="ent-input w-full text-sm"
-                            />
-                        </div>
-
-                        {(createTarget.kind === 'collection' || createTarget.kind === 'folder') && (
-                            <div>
-                                <label htmlFor="api-create-description" className="mb-1 block text-[10px] font-black uppercase tracking-widest text-slate-500">
-                                    Description
-                                </label>
-                                <input
-                                    id="api-create-description"
-                                    type="text"
-                                    value={createDescription}
-                                    onChange={(event) => setCreateDescription(event.target.value)}
-                                    className="ent-input w-full text-sm"
-                                />
+                                <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+                                    {canCreateCollections && (
+                                        <Button type="button" size="sm" onClick={() => setNewColOpen(true)}>
+                                            <Plus className="h-3.5 w-3.5 mr-1.5" /> New Collection
+                                        </Button>
+                                    )}
+                                    <Button type="button" variant="outline" size="sm" onClick={() => setActiveTab('access')}>
+                                        <KeyRound className="h-3.5 w-3.5 mr-1.5" /> Pre-Creation Permissions
+                                    </Button>
+                                </div>
                             </div>
                         )}
 
-                        {createTarget.kind === 'request' && (
+                        {selection?.kind === 'request' && foundReq && (
                             <>
-                                <div>
-                                    <label htmlFor="api-create-method" className="mb-1 block text-[10px] font-black uppercase tracking-widest text-slate-500">
-                                        Method
-                                    </label>
-                                    <Select
-                                        id="api-create-method"
-                                        value={createMethod}
-                                        onChange={(event) => setCreateMethod(event.target.value)}
-                                    >
-                                        {['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].map((candidate) => (
-                                            <option key={candidate} value={candidate}>{candidate}</option>
-                                        ))}
-                                    </Select>
-                                </div>
-                                <div>
-                                    <label htmlFor="api-create-url" className="mb-1 block text-[10px] font-black uppercase tracking-widest text-slate-500">
-                                        URL
-                                    </label>
-                                    <input
-                                        id="api-create-url"
-                                        type="text"
-                                        value={createUrl}
-                                        onChange={(event) => setCreateUrl(event.target.value)}
-                                        placeholder="{{baseUrl}}/v1/resource"
-                                        className="ent-input w-full font-mono text-xs"
-                                    />
-                                </div>
+                                <RequestEditor
+                                    summary={foundReq.request}
+                                    detail={requestDetail?.id === foundReq.request.id ? requestDetail : null}
+                                    loading={requestLoading}
+                                    error={requestError}
+                                    onRetry={() => fetchSelectedDetail(selection, () => false)}
+                                    myAccess={foundReq.request.myAccess}
+                                    executing={executing}
+                                    executionMode={executionMode}
+                                    onExecutionModeChange={handleModeChange}
+                                    onCancelExecute={() => abortRef.current?.abort()}
+                                    availableEnvVars={envVarMap}
+                                    onSave={handleSaveRequest}
+                                    onExecute={(opts) => runExecute({ requestId: foundReq.request.id, ...opts })}
+                                    onDuplicate={handleDuplicateRequest}
+                                    onDelete={handleDeleteRequest}
+                                    onCopyCurl={handleCopyCurl}
+                                    onDirtyChange={setEditorDirty}
+                                    onRemoveExample={handleRemoveExample}
+                                />
+                                <ResponsePanel
+                                    result={execResult}
+                                    executing={executing}
+                                    error={execError}
+                                    errorCode={execErrorCode}
+                                    errorSuggestion={execErrorSuggestion}
+                                    downloadName={foundReq.request.name.replace(/\W+/g, '_')}
+                                    onRetryBrowserDirect={handleRetryBrowserDirect}
+                                    onSaveExample={hasApiAccess(foundReq.request.myAccess, 'edit') ? handleSaveExample : undefined}
+                                />
                             </>
                         )}
 
-                        {createError && (
-                            <p id="api-create-error" className="text-xs font-medium text-rose-600" role="alert">
-                                {createError}
-                            </p>
+                        {(selection?.kind === 'collection' || selection?.kind === 'folder') && foundNode && (
+                            <div className="space-y-4">
+                                <div className="ent-card p-4 flex flex-wrap items-center justify-between gap-3">
+                                    <div>
+                                        <h3 className="text-sm font-semibold text-slate-900">{foundNode.node.name}</h3>
+                                        {foundNode.node.description && (
+                                            <p className="text-xs text-slate-500 mt-0.5">{foundNode.node.description}</p>
+                                        )}
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        {hasApiAccess(foundNode.node.myAccess, 'manage') && (
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={() =>
+                                                    setShareTarget({
+                                                        scope: selection.kind === 'collection' ? 'collections' : 'folders',
+                                                        id: foundNode.node.id,
+                                                        name: foundNode.node.name,
+                                                    })
+                                                }
+                                            >
+                                                <Share2 className="h-3.5 w-3.5 mr-1.5" /> Share / Access
+                                            </Button>
+                                        )}
+                                    </div>
+                                </div>
+                                <MarkdownDocPanel
+                                    title={`${selection.kind === 'collection' ? 'Collection' : 'Folder'} Documentation`}
+                                    markdown={
+                                        selection.kind === 'collection'
+                                            ? collectionDetail?.documentation ?? ''
+                                            : folderDetail?.documentation ?? ''
+                                    }
+                                    canEdit={
+                                        selection.kind === 'collection'
+                                            ? hasApiAccess(foundNode.node.myAccess, 'manage')
+                                            : hasApiAccess(foundNode.node.myAccess, 'edit')
+                                    }
+                                    onSave={async (next) => {
+                                        if (selection.kind === 'collection') {
+                                            const updated = await apiWorkspaceApi.updateCollection(selection.id, {
+                                                documentation: next,
+                                                expectedVersion: collectionDetail?.version,
+                                            });
+                                            setCollectionDetail(updated);
+                                        } else {
+                                            const updated = await apiWorkspaceApi.updateFolder(selection.id, {
+                                                documentation: next,
+                                                expectedVersion: folderDetail?.version,
+                                            });
+                                            setFolderDetail(updated);
+                                        }
+                                        toast.success('Documentation saved');
+                                    }}
+                                />
+                            </div>
                         )}
 
-                        <div className="flex items-center justify-end gap-2 pt-1">
-                            <button
-                                type="button"
-                                onClick={() => setCreateTarget(null)}
-                                disabled={creating}
-                                className="ent-button-secondary !px-3 !py-1.5 text-[10px] uppercase tracking-wider disabled:opacity-60"
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                type="button"
-                                onClick={handleCreate}
-                                disabled={creating}
-                                className="ent-button-primary inline-flex items-center gap-1.5 !px-3 !py-1.5 text-[10px] uppercase tracking-wider disabled:cursor-not-allowed disabled:opacity-60"
-                            >
-                                {creating ? <LoadingSpinner size="sm" /> : <Plus size={12} aria-hidden="true" />}
-                                Create
-                            </button>
-                        </div>
+                        {selection?.kind === 'doc' && currentDocNode && (
+                            <div className="space-y-4">
+                                <div className="ent-card p-4 flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2 min-w-0">
+                                        <FileText className="h-4 w-4 text-primary-600 shrink-0" />
+                                        <h3 className="text-sm font-semibold text-slate-900 truncate">{currentDocNode.title}</h3>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        {hasApiAccess(currentDocNode.myAccess ?? currentDocNode.myAccessLevel ?? (caps?.isFullAdmin ? 'manage' : null), 'manage') && (
+                                            <>
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    onClick={() => setShareTarget({ scope: 'docs', id: currentDocNode.id, name: currentDocNode.title })}
+                                                >
+                                                    <Share2 className="h-3.5 w-3.5 mr-1" /> Share
+                                                </Button>
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    className="text-rose-600 hover:bg-rose-50"
+                                                    onClick={async () => {
+                                                        const ok = await confirm({
+                                                            title: 'Delete documentation page',
+                                                            message: `Delete "${currentDocNode.title}"?`,
+                                                            confirmText: 'Delete',
+                                                            type: 'danger',
+                                                        });
+                                                        if (!ok) return;
+                                                        try {
+                                                            await apiWorkspaceApi.deleteDoc(currentDocNode.id, false);
+                                                        } catch (err) {
+                                                            if (httpStatusOf(err) === 409) {
+                                                                const fOk = await confirm({
+                                                                    title: 'Doc has nested pages',
+                                                                    message: `${apiErrorMessage(err)} Force delete all?`,
+                                                                    confirmText: 'Force Delete',
+                                                                    type: 'danger',
+                                                                });
+                                                                if (!fOk) return;
+                                                                await apiWorkspaceApi.deleteDoc(currentDocNode.id, true);
+                                                            } else {
+                                                                toast.error(apiErrorMessage(err, 'Delete failed'));
+                                                                return;
+                                                            }
+                                                        }
+                                                        setSelection(null);
+                                                        setDocDetail(null);
+                                                        toast.success('Doc deleted');
+                                                        loadAll(true);
+                                                    }}
+                                                >
+                                                    <Trash2 className="h-3.5 w-3.5" />
+                                                </Button>
+                                            </>
+                                        )}
+                                    </div>
+                                </div>
+                                <MarkdownDocPanel
+                                    title="Page Content"
+                                    markdown={currentDocNode.content ?? ''}
+                                    canEdit={Boolean(caps?.isFullAdmin || caps?.canManageDocs || hasApiAccess(currentDocNode.myAccess ?? currentDocNode.myAccessLevel, 'edit'))}
+                                    onSave={async (next) => {
+                                        const updated = await apiWorkspaceApi.updateDoc(currentDocNode.id, {
+                                            content: next,
+                                            expectedVersion: currentDocNode.version,
+                                        });
+                                        setDocDetail(updated);
+                                        toast.success('Doc saved');
+                                    }}
+                                />
+                            </div>
+                        )}
                     </div>
+                </div>
+            )}
+
+            {activeTab === 'environments' && (
+                <EnvironmentPanel
+                    projectId={projectId}
+                    surface="staff"
+                    environments={environments}
+                    selectedEnvId={selectedEnvId}
+                    onSelectEnv={setSelectedEnvId}
+                    onChanged={() => loadAll(true)}
+                    canCreateProjectEnv={canCreateProjectEnv}
+                    canManageProjectEnv={canManageProjectEnv}
+                    canManageVariables={canManageVariables}
+                    canCreatePersonalEnv
+                />
+            )}
+
+            {activeTab === 'history' && (
+                <HistoryPanel
+                    entries={historyEntries}
+                    total={historyTotal}
+                    page={historyPage}
+                    pageSize={historyPageSize}
+                    loading={historyLoading}
+                    error={historyError}
+                    canViewAll={Boolean(caps?.isFullAdmin || caps?.canViewAllHistory)}
+                    canClearAll={Boolean(caps?.isFullAdmin || caps?.canManageAccess)}
+                    filter={historyFilter}
+                    onFilterChange={setHistoryFilter}
+                    onRefresh={() => loadHistory(historyFilter)}
+                    onOpenRequest={(reqId) => guardUnsavedAndSelect({ kind: 'request', id: reqId })}
+                    onClear={async (scope) => {
+                        await apiWorkspaceApi.clearHistory(projectId, scope);
+                        toast.success('History cleared');
+                        loadHistory(historyFilter);
+                    }}
+                />
+            )}
+
+            {activeTab === 'access' && (
+                <ApiAccessMatrix
+                    projectId={projectId}
+                    surface="staff"
+                    canManage={canManageAccess}
+                    onAccessChanged={() => loadAll(true)}
+                />
+            )}
+
+            {/* Dialogs */}
+            <Dialog isOpen={newColOpen} onClose={() => setNewColOpen(false)} title="New API Collection" maxWidth="sm">
+                <div className="space-y-3">
+                    <label className="block space-y-1">
+                        <span className="text-xs font-medium text-slate-700">Name</span>
+                        <input value={newColName} onChange={(e) => setNewColName(e.target.value)} className="ent-input w-full text-xs" placeholder="e.g. Auth Service" />
+                    </label>
+                    <label className="block space-y-1">
+                        <span className="text-xs font-medium text-slate-700">Description</span>
+                        <input value={newColDesc} onChange={(e) => setNewColDesc(e.target.value)} className="ent-input w-full text-xs" placeholder="Optional description" />
+                    </label>
+                    <div className="flex justify-end gap-2 pt-2">
+                        <Button type="button" variant="outline" onClick={() => setNewColOpen(false)}>Cancel</Button>
+                        <Button type="button" onClick={handleCreateCollection}>Create</Button>
+                    </div>
+                </div>
+            </Dialog>
+
+            <Dialog isOpen={Boolean(newFolderTarget)} onClose={() => setNewFolderTarget(null)} title="New Folder" maxWidth="sm">
+                <div className="space-y-3">
+                    <label className="block space-y-1">
+                        <span className="text-xs font-medium text-slate-700">Folder name</span>
+                        <input value={newFolderName} onChange={(e) => setNewFolderName(e.target.value)} className="ent-input w-full text-xs" placeholder="e.g. Users" />
+                    </label>
+                    <div className="flex justify-end gap-2 pt-2">
+                        <Button type="button" variant="outline" onClick={() => setNewFolderTarget(null)}>Cancel</Button>
+                        <Button type="button" onClick={handleCreateFolder}>Create</Button>
+                    </div>
+                </div>
+            </Dialog>
+
+            <Dialog isOpen={Boolean(newReqTarget)} onClose={() => setNewReqTarget(null)} title="New Request" maxWidth="sm">
+                <div className="space-y-3">
+                    <label className="block space-y-1">
+                        <span className="text-xs font-medium text-slate-700">Name</span>
+                        <input value={newReqName} onChange={(e) => setNewReqName(e.target.value)} className="ent-input w-full text-xs" placeholder="e.g. List Users" />
+                    </label>
+                    <div className="grid grid-cols-[110px_1fr] gap-2">
+                        <select value={newReqMethod} onChange={(e) => setNewReqMethod(e.target.value)} className="ent-input text-xs font-mono font-bold">
+                            {['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].map((m) => (
+                                <option key={m} value={m}>{m}</option>
+                            ))}
+                        </select>
+                        <input value={newReqUrl} onChange={(e) => setNewReqUrl(e.target.value)} className="ent-input text-xs font-mono" placeholder="{{baseUrl}}/users" />
+                    </div>
+                    <div className="flex justify-end gap-2 pt-2">
+                        <Button type="button" variant="outline" onClick={() => setNewReqTarget(null)}>Cancel</Button>
+                        <Button type="button" onClick={handleCreateRequest}>Create</Button>
+                    </div>
+                </div>
+            </Dialog>
+
+            <Dialog isOpen={newDocOpen} onClose={() => setNewDocOpen(false)} title="New Documentation Page" maxWidth="sm">
+                <div className="space-y-3">
+                    <label className="block space-y-1">
+                        <span className="text-xs font-medium text-slate-700">Title</span>
+                        <input value={newDocTitle} onChange={(e) => setNewDocTitle(e.target.value)} className="ent-input w-full text-xs" placeholder="e.g. Authentication Guide" />
+                    </label>
+                    <div className="flex justify-end gap-2 pt-2">
+                        <Button type="button" variant="outline" onClick={() => setNewDocOpen(false)}>Cancel</Button>
+                        <Button type="button" onClick={handleCreateDoc}>Create</Button>
+                    </div>
+                </div>
+            </Dialog>
+
+            <Dialog isOpen={Boolean(curlTarget)} onClose={() => setCurlTarget(null)} title="Import cURL Command" maxWidth="lg">
+                <div className="space-y-3">
+                    <label className="block space-y-1">
+                        <span className="text-xs font-medium text-slate-700">Request Name (optional)</span>
+                        <input value={curlName} onChange={(e) => setCurlName(e.target.value)} className="ent-input w-full text-xs" placeholder="Auto-generated from URL if blank" />
+                    </label>
+                    <label className="block space-y-1">
+                        <span className="text-xs font-medium text-slate-700">Paste cURL</span>
+                        <textarea
+                            value={curlText}
+                            onChange={(e) => setCurlText(e.target.value)}
+                            className="ent-textarea w-full min-h-[160px] font-mono text-xs"
+                            placeholder={`curl -X POST http://localhost:5000/api/login -H "Content-Type: application/json" -d '{"email":"a@b.com"}'`}
+                        />
+                    </label>
+                    <div className="flex justify-end gap-2 pt-2">
+                        <Button type="button" variant="outline" onClick={() => setCurlTarget(null)}>Cancel</Button>
+                        <Button type="button" onClick={handleImportCurl}>Import Request</Button>
+                    </div>
+                </div>
+            </Dialog>
+
+            <Dialog
+                isOpen={Boolean(shareTarget)}
+                onClose={() => setShareTarget(null)}
+                title={shareTarget ? `Share "${shareTarget.name}"` : 'Share'}
+                maxWidth="lg"
+            >
+                {shareTarget && (
+                    <AccessPanel
+                        projectId={projectId}
+                        scope={shareTarget.scope}
+                        targetId={shareTarget.id}
+                        targetName={shareTarget.name}
+                        myAccess="manage"
+                    />
                 )}
             </Dialog>
         </div>

@@ -83,16 +83,28 @@ describe('PM-4 item 4: portal issue -> staff notification', () => {
         expect(NotificationService.createNotification).toHaveBeenCalledWith(expect.objectContaining({ userId: 'u-admin' }));
     });
 
-    it('member (assigned project) ke issue par bhi staff notify hota hai', async () => {
+    it('member (assigned project with canManageTasks) ke issue par bhi staff notify hota hai', async () => {
         (prisma.project.findFirst as jest.Mock).mockResolvedValue({
             ...PROJECT,
-            clientMembers: [{ id: 'pcm1', projectId: 'p1', clientTeamMemberId: 'tm1', role: 'member', canManageTasks: false }],
+            clientMembers: [{ id: 'pcm1', projectId: 'p1', clientTeamMemberId: 'tm1', role: 'member', canManageTasks: true }],
         });
         const res = mockRes();
         await createPortalTask(reqFor(member, { body: { projectId: 'p1', title: 'Docs missing', priority: 'low' } }), res);
 
         expect(res.status).toHaveBeenCalledWith(201);
         expect(NotificationService.createNotification).toHaveBeenCalledTimes(2);
+    });
+
+    it('member bina canManageTasks → 403 aur koi staff notification nahi', async () => {
+        (prisma.project.findFirst as jest.Mock).mockResolvedValue({
+            ...PROJECT,
+            clientMembers: [{ id: 'pcm1', projectId: 'p1', clientTeamMemberId: 'tm1', role: 'viewer', canManageTasks: false }],
+        });
+        const res = mockRes();
+        await createPortalTask(reqFor(member, { body: { projectId: 'p1', title: 'Unauthorized', priority: 'low' } }), res);
+
+        expect(res.status).toHaveBeenCalledWith(403);
+        expect(NotificationService.createNotification).not.toHaveBeenCalled();
     });
 
     it('koi manager/admin na ho to koi notification nahi', async () => {

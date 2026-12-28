@@ -44,4 +44,10 @@ export const config: EnvConfig = {
     ENCRYPTION_KEY: process.env.ENCRYPTION_KEY || '',
 };
 
+if (config.NODE_ENV === 'production' && !config.ENCRYPTION_KEY) {
+    console.warn(
+        'WARNING: ENCRYPTION_KEY is not set in production. Saving or refreshing encrypted secrets (Slack, Microsoft 365, Email OAuth, Employee PII) will fail until ENCRYPTION_KEY is configured.'
+    );
+}
+
 export default config;

@@ -64,6 +64,7 @@ type Membership = {
     role: string;
     canManageTasks: boolean;
     canReviewMilestones: boolean;
+    canComment: boolean;
 };
 
 const membership = (
@@ -77,6 +78,7 @@ const membership = (
     role: 'member',
     canManageTasks: false,
     canReviewMilestones: false,
+    canComment: false,
     ...overrides,
 });
 
@@ -95,7 +97,7 @@ const projects: ProjectFixture[] = [
         clientId: 'client-1',
         name: 'Project One',
         clientMembers: [
-            membership('p-1', 'tm-manager', { canManageTasks: true, canReviewMilestones: true }),
+            membership('p-1', 'tm-manager', { canManageTasks: true, canReviewMilestones: true, canComment: true }),
             membership('p-1', 'tm-viewer'),
         ],
     },

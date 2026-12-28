@@ -1979,6 +1979,16 @@ export const importTasksCsv = async (req: AuthRequest, res: Response) => {
                 dueDate = parsedDate;
             }
 
+            const rawVisibility = row.visibility === undefined || String(row.visibility).trim() === ''
+                ? undefined
+                : String(row.visibility).trim().toLowerCase();
+            const parsedVisibility = parseTaskVisibility(rawVisibility);
+            if (parsedVisibility.error) {
+                failures.push({ row: rowNumber, error: parsedVisibility.error });
+                continue;
+            }
+            const visibility = parsedVisibility.value ?? 'internal';
+
             try {
                 // XOR-safe: scalar fields (unchecked input), phir multi-assignee join rows.
                 const createdTask = await prisma.task.create({
@@ -1987,6 +1997,7 @@ export const importTasksCsv = async (req: AuthRequest, res: Response) => {
                         status,
                         priority: String(row.priority || 'medium').trim() || 'medium',
                         type: String(row.type || 'task').trim() || 'task',
+                        visibility,
                         projectId,
                         createdById: req.user!.id,
                         storyPoints,
@@ -2426,10 +2437,12 @@ export const getComments = async (req: AuthRequest, res: Response) => {
             include: {
                 user: { select: { firstName: true, lastName: true } },
                 client: { select: { name: true } },
+                clientMember: { select: { id: true, name: true } },
                 replies: {
                     include: {
                         user: { select: { firstName: true, lastName: true } },
-                        client: { select: { name: true } }
+                        client: { select: { name: true } },
+                        clientMember: { select: { id: true, name: true } }
                     },
                     orderBy: { createdAt: 'asc' }
                 }
@@ -2452,7 +2465,8 @@ export const getTaskHistory = async (req: AuthRequest, res: Response) => {
             where: { taskId: id },
             include: {
                 user: { select: { firstName: true, lastName: true } },
-                client: { select: { name: true } }
+                client: { select: { name: true } },
+                clientMember: { select: { id: true, name: true } }
             },
             orderBy: { createdAt: 'desc' },
             take: parseListLimit(req.query.limit, 100, 200), // P3b: capped

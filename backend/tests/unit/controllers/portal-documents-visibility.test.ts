@@ -70,7 +70,7 @@ describe('portal document visibility', () => {
 
         const where = (prisma.document.findMany as jest.Mock).mock.calls[0][0].where;
         expect(where.AND[0].OR).toEqual([
-            { clientId: 'c1' },
+            { clientId: 'c1', projectId: null },
             { project: { clientId: 'c1', companyId: 'comp1' } },
         ]);
         expect(where.AND[1]).toEqual(VISIBILITY);
@@ -114,7 +114,7 @@ describe('portal document visibility', () => {
         const res = mockRes();
         await downloadPortalDocument(mockReq({ params: { id: 'd1' } }), res);
 
-        expect(StorageService.getFileStream).toHaveBeenCalledWith('documents/signed.pdf');
+        expect(StorageService.getFileStream).toHaveBeenCalledWith('documents/signed.pdf', 'comp1');
     });
 
     it('signed file na ho to original filePath serve hota hai', async () => {
@@ -132,7 +132,7 @@ describe('portal document visibility', () => {
         const res = mockRes();
         await downloadPortalDocument(mockReq({ params: { id: 'd1' } }), res);
 
-        expect(StorageService.getFileStream).toHaveBeenCalledWith('documents/unsigned.pdf');
+        expect(StorageService.getFileStream).toHaveBeenCalledWith('documents/unsigned.pdf', 'comp1');
     });
 
     it('staff-uploaded document client delete nahi kar sakta', async () => {

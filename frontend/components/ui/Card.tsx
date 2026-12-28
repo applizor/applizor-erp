@@ -1,86 +1,65 @@
 'use client';
 
-import * as React from "react"
-import { cn } from "@/lib/utils"
-import { useTheme } from "@/context/ThemeContext"
+import * as React from 'react';
+import { cn } from '@/lib/utils';
+import { useTheme } from '@/context/ThemeContext';
 
-const Card = React.forwardRef<
-    HTMLDivElement,
-    React.HTMLAttributes<HTMLDivElement>
->(({ className, ...props }, ref) => {
-    const { theme } = useTheme()
-    const isGlass = theme !== 'default'
-    return (
-        <div
+const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
+    ({ className, ...props }, ref) => {
+        const { theme } = useTheme();
+        const isGlass = theme !== 'default';
+        return (
+            <div
+                ref={ref}
+                className={cn('ent-card', isGlass && 'glass-card', className)}
+                {...props}
+            />
+        );
+    }
+);
+Card.displayName = 'Card';
+
+const CardHeader = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
+    ({ className, ...props }, ref) => (
+        <div ref={ref} className={cn('flex flex-col space-y-1 p-5', className)} {...props} />
+    )
+);
+CardHeader.displayName = 'CardHeader';
+
+const CardTitle = React.forwardRef<HTMLParagraphElement, React.HTMLAttributes<HTMLHeadingElement>>(
+    ({ className, ...props }, ref) => (
+        <h3
             ref={ref}
-            className={cn(
-                "ent-card",
-                isGlass && "glass-card",
-                className
-            )}
+            className={cn('text-[15px] font-semibold leading-snug tracking-[-0.01em] text-slate-900', className)}
             {...props}
         />
     )
-})
-Card.displayName = "Card"
+);
+CardTitle.displayName = 'CardTitle';
 
-const CardHeader = React.forwardRef<
-    HTMLDivElement,
-    React.HTMLAttributes<HTMLDivElement>
->(({ className, ...props }, ref) => (
-    <div
-        ref={ref}
-        className={cn("flex flex-col space-y-1.5 p-5", className)}
-        {...props}
-    />
-))
-CardHeader.displayName = "CardHeader"
+const CardDescription = React.forwardRef<HTMLParagraphElement, React.HTMLAttributes<HTMLParagraphElement>>(
+    ({ className, ...props }, ref) => (
+        <p ref={ref} className={cn('text-[12.5px] text-slate-500 font-normal leading-relaxed', className)} {...props} />
+    )
+);
+CardDescription.displayName = 'CardDescription';
 
-const CardTitle = React.forwardRef<
-    HTMLParagraphElement,
-    React.HTMLAttributes<HTMLHeadingElement>
->(({ className, ...props }, ref) => (
-    <h3
-        ref={ref}
-        className={cn(
-            "text-sm font-black leading-none uppercase tracking-tight text-slate-900",
-            className
-        )}
-        {...props}
-    />
-))
-CardTitle.displayName = "CardTitle"
+const CardContent = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
+    ({ className, ...props }, ref) => (
+        <div ref={ref} className={cn('p-5 pt-0', className)} {...props} />
+    )
+);
+CardContent.displayName = 'CardContent';
 
-const CardDescription = React.forwardRef<
-    HTMLParagraphElement,
-    React.HTMLAttributes<HTMLParagraphElement>
->(({ className, ...props }, ref) => (
-    <p
-        ref={ref}
-        className={cn("text-[10px] text-slate-500 font-bold uppercase tracking-widest", className)}
-        {...props}
-    />
-))
-CardDescription.displayName = "CardDescription"
+const CardFooter = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
+    ({ className, ...props }, ref) => (
+        <div
+            ref={ref}
+            className={cn('flex items-center p-5 pt-0', className)}
+            {...props}
+        />
+    )
+);
+CardFooter.displayName = 'CardFooter';
 
-const CardContent = React.forwardRef<
-    HTMLDivElement,
-    React.HTMLAttributes<HTMLDivElement>
->(({ className, ...props }, ref) => (
-    <div ref={ref} className={cn("p-5 pt-0", className)} {...props} />
-))
-CardContent.displayName = "CardContent"
-
-const CardFooter = React.forwardRef<
-    HTMLDivElement,
-    React.HTMLAttributes<HTMLDivElement>
->(({ className, ...props }, ref) => (
-    <div
-        ref={ref}
-        className={cn("flex items-center p-5 pt-0", className)}
-        {...props}
-    />
-))
-CardFooter.displayName = "CardFooter"
-
-export { Card, CardHeader, CardFooter, CardTitle, CardDescription, CardContent }
+export { Card, CardHeader, CardFooter, CardTitle, CardDescription, CardContent };

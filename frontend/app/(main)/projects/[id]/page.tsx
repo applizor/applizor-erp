@@ -137,48 +137,59 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
     const assigneeData = Object.entries(efficiency.assigneeDistribution || {}).map(([name, count]) => ({ name, count: Number(count) }));
 
     return (
-        <div className="space-y-6 animate-fade-in pb-12">
-            {/* 1. Header KPIs - High Density */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-                <MetricTile title="Total Tasks" value={efficiency.totalTasks} icon={<FileText size={18} />} color="sky" />
-                <MetricTile title="Completion" value={`${efficiency.completionRate}%`} icon={<CheckCircle2 size={18} />} color="emerald" trend="+5%" />
-                <MetricTile title="Burn Rate" value={`${financials.margin}%`} icon={<TrendingUp size={18} />} color="violet" subValue="Profit Margin" />
-                <MetricTile title="Deadlines" value={project.milestones?.filter((m: any) => m.status !== 'completed').length || 0} icon={<Calendar size={18} />} color="amber" />
-                <MetricTile title="Billable Hours" value={efficiency.totalLoggedHours} icon={<Clock size={18} />} color="slate" subValue="Logged" />
+        <div className="space-y-5 animate-fade-in pb-12">
+            {/* 1. Header KPIs — Fluent 2 calm numeric hierarchy */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+                <MetricTile title="Total Tasks" value={efficiency.totalTasks ?? 0} icon={<FileText size={17} />} color="sky" />
+                <MetricTile title="Completion" value={`${efficiency.completionRate ?? 0}%`} icon={<CheckCircle2 size={17} />} color="emerald" />
+                <MetricTile title="Profit Margin" value={`${financials.margin ?? 0}%`} icon={<TrendingUp size={17} />} color="violet" subValue="Net Margin" />
+                <MetricTile title="Open Milestones" value={project.milestones?.filter((m: any) => m.status !== 'completed').length || 0} icon={<Calendar size={17} />} color="amber" />
+                <MetricTile title="Logged Hours" value={efficiency.totalLoggedHours ?? 0} icon={<Clock size={17} />} color="slate" subValue="Hours" />
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
                 {/* Left Column: Analytics & Roadmap */}
-                <div className="lg:col-span-8 space-y-6">
+                <div className="lg:col-span-8 space-y-5">
 
                     {/* Distribution Analytics Hub */}
-                    <div className={`ent-card p-6 overflow-hidden ${isGlass ? 'glass-card' : 'bg-white'}`}>
-                        <div className="flex justify-between items-center mb-8">
-                            <h3 className="text-xs font-black text-slate-900 uppercase tracking-widest flex items-center gap-2">
-                                <Activity size={14} className="text-primary-600" /> Workload Intelligence
-                            </h3>
-                            <div className="flex gap-4">
-                                <div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true" /> <span className="text-[8px] font-bold text-slate-400 uppercase">On Track</span></div>
-                                <div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full bg-amber-500" aria-hidden="true" /> <span className="text-[8px] font-bold text-slate-400 uppercase">At Risk</span></div>
+                    <div className={`ent-card p-5 sm:p-6 overflow-hidden ${isGlass ? 'glass-card' : 'bg-white'}`}>
+                        <div className="flex flex-wrap justify-between items-center gap-3 mb-6">
+                            <div>
+                                <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                                    <Activity size={16} className="text-primary-600" aria-hidden="true" />
+                                    Workload Overview
+                                </h3>
+                                <p className="text-xs text-slate-500 mt-0.5">Live task breakdown across status, priority, and assignees</p>
+                            </div>
+                            <div className="flex items-center gap-4 text-xs text-slate-500">
+                                <div className="flex items-center gap-1.5">
+                                    <span className="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true" />
+                                    <span>On track</span>
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                    <span className="w-2 h-2 rounded-full bg-amber-500" aria-hidden="true" />
+                                    <span>Needs attention</span>
+                                </div>
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
                             {/* Status Chart */}
                             <div className="text-center">
-                                <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-4">Task Status</p>
-                                <div className="h-40 relative">
+                                <p className="text-xs font-medium text-slate-600 mb-3">Task Status</p>
+                                <div className="h-44 relative">
                                     <StatusPie data={statusData} colors={STATUS_COLORS} />
                                     <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                                        <span className="text-lg font-black text-slate-700">{efficiency.totalTasks}</span>
-                                        <span className="text-[7px] font-black text-slate-400 uppercase tracking-widest">Tasks</span>
+                                        <span className="text-xl font-semibold text-slate-900 tabular-nums">{efficiency.totalTasks ?? 0}</span>
+                                        <span className="text-[11px] font-medium text-slate-500">Tasks</span>
                                     </div>
                                 </div>
-                                <div className="mt-4 flex flex-wrap justify-center gap-x-3 gap-y-1">
+                                <div className="mt-3 flex flex-wrap justify-center gap-x-3 gap-y-1.5">
                                     {statusData.map((s: any) => (
-                                        <div key={s.name} className="flex items-center gap-1">
-                                            <div className="w-1.5 h-1.5 rounded-full" aria-hidden="true" style={{ backgroundColor: STATUS_COLORS[s.name] || '#ccc' }} />
-                                            <span className="text-[8px] font-bold text-slate-500 uppercase">{s.name} ({s.value})</span>
+                                        <div key={s.name} className="flex items-center gap-1.5 text-xs text-slate-600">
+                                            <span className="w-2 h-2 rounded-full shrink-0" aria-hidden="true" style={{ backgroundColor: STATUS_COLORS[s.name] || '#cbd5e1' }} />
+                                            <span className="capitalize">{s.name.replace(/-/g, ' ')}</span>
+                                            <span className="font-medium text-slate-900 tabular-nums">{s.value}</span>
                                         </div>
                                     ))}
                                 </div>
@@ -186,15 +197,16 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
 
                             {/* Priority Distribution */}
                             <div className="text-center">
-                                <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-4">Priority Heatmap</p>
-                                <div className="h-40">
+                                <p className="text-xs font-medium text-slate-600 mb-3">Priority Mix</p>
+                                <div className="h-44">
                                     <PriorityPie data={priorityData} colors={PRIORITY_COLORS} />
                                 </div>
-                                <div className="mt-4 flex flex-wrap justify-center gap-x-3 gap-y-1">
+                                <div className="mt-3 flex flex-wrap justify-center gap-x-3 gap-y-1.5">
                                     {priorityData.map((p: any) => (
-                                        <div key={p.name} className="flex items-center gap-1">
-                                            <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: PRIORITY_COLORS[p.name] || '#ccc' }} />
-                                            <span className="text-[8px] font-bold text-slate-500 uppercase">{p.name} ({p.value})</span>
+                                        <div key={p.name} className="flex items-center gap-1.5 text-xs text-slate-600">
+                                            <span className="w-2 h-2 rounded-full shrink-0" aria-hidden="true" style={{ backgroundColor: PRIORITY_COLORS[p.name] || '#cbd5e1' }} />
+                                            <span className="capitalize">{p.name}</span>
+                                            <span className="font-medium text-slate-900 tabular-nums">{p.value}</span>
                                         </div>
                                     ))}
                                 </div>
@@ -202,8 +214,8 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
 
                             {/* Team Load */}
                             <div className="text-center">
-                                <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-4">Team Resource Load</p>
-                                <div className="h-40">
+                                <p className="text-xs font-medium text-slate-600 mb-3">Team Resource Load</p>
+                                <div className="h-44">
                                     <TeamLoadBar data={assigneeData} />
                                 </div>
                             </div>
@@ -211,60 +223,68 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
                     </div>
 
                     {/* Milestone Roadmap */}
-                    <div className={`ent-card p-6 overflow-hidden ${isGlass ? 'glass-card' : 'bg-white'}`}>
-                        <div className="flex justify-between items-center mb-6">
-                            <h3 className="text-xs font-black text-slate-900 uppercase tracking-widest flex items-center gap-2">
-                                <Zap size={14} className="text-amber-500" /> Critical Path Roadmap
+                    <div className={`ent-card p-5 sm:p-6 overflow-hidden ${isGlass ? 'glass-card' : 'bg-white'}`}>
+                        <div className="flex flex-wrap justify-between items-center gap-2 mb-5">
+                            <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                                <Zap size={16} className="text-amber-500" aria-hidden="true" />
+                                Milestones Roadmap
                             </h3>
-                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                                {project.milestones?.filter((m: any) => m.status === 'completed').length || 0} / {project.milestones?.length || 0} Accomplished
+                            <span className="text-xs font-medium text-slate-500 tabular-nums">
+                                {project.milestones?.filter((m: any) => m.status === 'completed').length || 0} of {project.milestones?.length || 0} completed
                             </span>
                         </div>
-                        <div className="relative pl-4 border-l-2 border-slate-100 ml-2 space-y-6">
-                            {project.milestones?.map((milestone: any) => (
-                                <div key={milestone.id} className="relative pl-6 group">
-                                    <div className={`absolute -left-[9px] top-1.5 w-4 h-4 rounded-full border-4 border-white shadow-sm flex items-center justify-center
-                                        ${milestone.status === 'completed' ? 'bg-emerald-500' : 'bg-slate-200'}`}
-                                    >
-                                        {milestone.status === 'completed' && <CheckCircle2 size={10} className="text-white" />}
-                                    </div>
-                                    <div className={`p-4 rounded-lg group-hover:bg-primary-50 transition-all border border-transparent group-hover:border-primary-100 ${isGlass ? 'glass-panel' : 'bg-slate-50'}`}>
-                                        <div className="flex justify-between items-start">
-                                            <div>
-                                                <h4 className={`text-xs font-bold ${milestone.status === 'completed' ? 'text-slate-500 line-through' : 'text-slate-900'}`}>{milestone.title}</h4>
-                                                <p className="text-[10px] font-medium text-slate-400 mt-0.5">{milestone.description}</p>
-                                            </div>
-                                            <div className="text-right">
-                                                <span className={`text-[8px] font-black uppercase px-2 py-0.5 rounded ${milestone.status === 'completed' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
-                                                    {milestone.status}
-                                                </span>
-                                                <p className="text-[9px] font-black text-slate-400 mt-1 uppercase">
-                                                    {milestone.dueDate ? formatDateTime(milestone.dueDate, { 
-                                                        month: 'short', 
-                                                        day: 'numeric', 
-                                                        year: 'numeric', 
-                                                        hour: 'numeric', 
-                                                        minute: '2-digit', 
-                                                        hour12: true 
-                                                    }) : 'TBD'}
-                                                </p>
+                        {(!project.milestones || project.milestones.length === 0) ? (
+                            <p className="text-xs text-slate-500 py-4">No milestones added yet.</p>
+                        ) : (
+                            <div className="relative pl-4 border-l border-slate-200 ml-2 space-y-4">
+                                {project.milestones.map((milestone: any) => (
+                                    <div key={milestone.id} className="relative pl-5 group">
+                                        <div className={`absolute -left-[21px] top-3.5 w-3.5 h-3.5 rounded-full border-2 border-white shadow-sm flex items-center justify-center
+                                            ${milestone.status === 'completed' ? 'bg-emerald-500' : 'bg-slate-300'}`}
+                                        >
+                                            {milestone.status === 'completed' && <CheckCircle2 size={9} className="text-white" aria-hidden="true" />}
+                                        </div>
+                                        <div className={`p-3.5 rounded-lg border transition-colors ${isGlass ? 'glass-panel border-transparent' : 'bg-slate-50/70 border-slate-100 group-hover:bg-primary-50/40 group-hover:border-primary-100'}`}>
+                                            <div className="flex flex-wrap justify-between items-start gap-3">
+                                                <div className="min-w-0">
+                                                    <h4 className={`text-[13px] font-semibold ${milestone.status === 'completed' ? 'text-slate-500 line-through' : 'text-slate-900'}`}>{milestone.title}</h4>
+                                                    {milestone.description && (
+                                                        <p className="text-xs text-slate-500 mt-0.5">{milestone.description}</p>
+                                                    )}
+                                                </div>
+                                                <div className="text-right shrink-0">
+                                                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium capitalize ${milestone.status === 'completed' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/80' : 'bg-amber-50 text-amber-700 border border-amber-200/80'}`}>
+                                                        {milestone.status}
+                                                    </span>
+                                                    <p className="text-[11px] text-slate-500 mt-1 tabular-nums">
+                                                        {milestone.dueDate ? formatDateTime(milestone.dueDate, {
+                                                            month: 'short',
+                                                            day: 'numeric',
+                                                            year: 'numeric',
+                                                            hour: 'numeric',
+                                                            minute: '2-digit',
+                                                            hour12: true,
+                                                        }) : 'TBD'}
+                                                    </p>
+                                                </div>
                                             </div>
                                         </div>
                                     </div>
-                                </div>
-                            ))}
-                        </div>
+                                ))}
+                            </div>
+                        )}
                     </div>
 
                     {/* Linked Contracts (M6) */}
                     {canReadContracts && (
-                        <div className={`ent-card p-6 overflow-hidden ${isGlass ? 'glass-card' : 'bg-white'}`}>
-                            <div className="flex justify-between items-center mb-6">
-                                <h3 className="text-xs font-black text-slate-900 uppercase tracking-widest flex items-center gap-2">
-                                    <FileText size={14} className="text-primary-600" /> Contracts
+                        <div className={`ent-card p-5 sm:p-6 overflow-hidden ${isGlass ? 'glass-card' : 'bg-white'}`}>
+                            <div className="flex justify-between items-center mb-5">
+                                <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                                    <FileText size={16} className="text-primary-600" aria-hidden="true" />
+                                    Linked Contracts
                                 </h3>
-                                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                                    {contracts.length} Linked
+                                <span className="text-xs font-medium text-slate-500 tabular-nums">
+                                    {contracts.length} linked
                                 </span>
                             </div>
                             {contractsLoading ? (
@@ -274,9 +294,9 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
                                 </div>
                             ) : contracts.length === 0 ? (
                                 <div className="text-center py-8">
-                                    <FileText size={28} className="mx-auto mb-3 text-slate-200" />
-                                    <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">No contracts linked to this project</p>
-                                    <p className="text-[9px] text-slate-400 mt-1">Contract create/edit form me project select karo.</p>
+                                    <FileText size={28} className="mx-auto mb-2.5 text-slate-300" aria-hidden="true" />
+                                    <p className="text-sm font-medium text-slate-600">No contracts linked yet</p>
+                                    <p className="text-xs text-slate-400 mt-1">Select this project when creating or editing a contract.</p>
                                 </div>
                             ) : (
                                 <div className="space-y-2">
@@ -284,27 +304,27 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
                                         <Link
                                             key={contract.id}
                                             href={`/crm/contracts/${contract.id}`}
-                                            className={`flex items-center justify-between gap-4 p-3 rounded-lg hover:bg-primary-50 hover:border-primary-100 transition-all no-underline group ${isGlass ? 'glass-panel' : 'border border-slate-100 bg-slate-50'}`}
+                                            className={`flex items-center justify-between gap-4 p-3 rounded-lg hover:bg-primary-50/40 hover:border-primary-200 transition-colors no-underline group ${isGlass ? 'glass-panel' : 'border border-slate-100 bg-slate-50/60'}`}
                                         >
                                             <div className="min-w-0 flex items-center gap-3">
-                                                <div className="w-8 h-8 rounded bg-primary-900 text-white flex items-center justify-center shrink-0">
-                                                    <FileText size={14} />
+                                                <div className="w-8 h-8 rounded-lg bg-primary-50 text-primary-700 border border-primary-100 flex items-center justify-center shrink-0">
+                                                    <FileText size={15} aria-hidden="true" />
                                                 </div>
                                                 <div className="min-w-0">
-                                                    <p className="text-xs font-bold text-slate-900 truncate">{contract.title}</p>
-                                                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest truncate">
-                                                        {contract.client?.name || 'No client'} • {contract.validUntil ? formatDate(contract.validUntil) : 'No expiry'}
+                                                    <p className="text-[13px] font-semibold text-slate-900 truncate">{contract.title}</p>
+                                                    <p className="text-xs text-slate-500 truncate">
+                                                        {contract.client?.name || 'No client'} · {contract.validUntil ? formatDate(contract.validUntil) : 'No expiry'}
                                                     </p>
                                                 </div>
                                             </div>
                                             <div className="flex items-center gap-3 shrink-0">
                                                 {contract.contractValue ? (
-                                                    <span className="text-[10px] font-black text-slate-700 tabular-nums">
+                                                    <span className="text-xs font-semibold text-slate-700 tabular-nums">
                                                         {formatCurrency(contract.contractValue, contract.currency || 'INR')}
                                                     </span>
                                                 ) : null}
                                                 <span className={contractBadgeClass(contract.status)}>{contract.status}</span>
-                                                <ArrowUpRight size={12} className="text-slate-300 group-hover:text-primary-600 transition-colors" />
+                                                <ArrowUpRight size={14} className="text-slate-400 group-hover:text-primary-600 transition-colors" aria-hidden="true" />
                                             </div>
                                         </Link>
                                     ))}
@@ -315,52 +335,57 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
                 </div>
 
                 {/* Right Column: Activity & Financials */}
-                <div className="lg:col-span-4 space-y-6">
-                    {/* Activity Feed */}
-                    <div className={`ent-card p-6 overflow-hidden relative min-h-[500px] ${isGlass ? 'glass-panel' : 'bg-slate-900 text-white'}`}>
-                        <div className="absolute top-0 right-0 w-32 h-32 bg-primary-500/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2"></div>
-                        <h3 className="text-xs font-black uppercase tracking-[0.2em] mb-8 flex items-center gap-2 relative z-10">
-                            <Activity size={14} className="text-primary-400" /> Recent Trajectory
-                        </h3>
-                        <div className="space-y-6 relative z-10">
+                <div className="lg:col-span-4 space-y-5">
+                    {/* Activity Feed — Clean Fluent 2 light card (no harsh black box) */}
+                    <div className={`ent-card p-5 sm:p-6 overflow-hidden ${isGlass ? 'glass-card' : 'bg-white'}`}>
+                        <div className="flex items-center justify-between mb-5">
+                            <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                                <Activity size={16} className="text-primary-600" aria-hidden="true" />
+                                Recent Activity
+                            </h3>
+                            {activityFeed.length > 0 && (
+                                <span className="text-xs text-slate-500 tabular-nums">{activityFeed.length} events</span>
+                            )}
+                        </div>
+                        <div className="space-y-4">
                             {activityFeed.length > 0 ? activityFeed.map((activity, i) => (
-                                <div key={i} className="flex gap-4 group">
+                                <div key={activity.id || i} className="flex gap-3 group">
                                     <div className="flex flex-col items-center">
-                                        <div className={`w-2 h-2 rounded-full mt-1.5 shadow-pulse-slow ${activity.type === 'comment' ? 'bg-indigo-400' :
-                                            activity.type === 'milestone' ? 'bg-emerald-400' : 'bg-primary-500'
-                                            }`} />
-                                        <div className="flex-1 w-px bg-slate-800 my-1 group-last:bg-transparent" />
+                                        <span className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${activity.type === 'comment' ? 'bg-indigo-500' :
+                                            activity.type === 'milestone' ? 'bg-emerald-500' : 'bg-primary-600'
+                                            }`} aria-hidden="true" />
+                                        <span className="flex-1 w-px bg-slate-200 my-1 group-last:bg-transparent" aria-hidden="true" />
                                     </div>
-                                    <div className="pb-4">
-                                        <div className="flex items-center gap-2 mb-1">
-                                            <span className="text-[9px] font-black text-primary-400 uppercase">{activityActorName(activity, project.members || [])}</span>
-                                            <span className="text-[8px] font-bold text-slate-500 uppercase">{activity.type}</span>
+                                    <div className="pb-2 min-w-0">
+                                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mb-0.5">
+                                            <span className="text-xs font-semibold text-slate-900">{activityActorName(activity, project.members || [])}</span>
+                                            <span className="text-[11px] font-medium text-slate-400 capitalize">{activity.type}</span>
                                         </div>
-                                        <p className="text-[11px] leading-snug">
+                                        <p className="text-xs text-slate-600 leading-relaxed break-words">
                                             {activity.action || activity.message}
                                             {(activity.taskTitle || activity.milestoneTitle) && (
-                                                <span className="font-black text-white"> {activity.taskTitle || activity.milestoneTitle}</span>
+                                                <span className="font-semibold text-slate-900"> {activity.taskTitle || activity.milestoneTitle}</span>
                                             )}
                                         </p>
-                                        <div className="mt-2 flex items-center gap-3">
-                                            <span className="text-[8px] text-slate-600 font-bold uppercase">
-                                                {formatRelativeTime(activity.createdAt)}
-                                            </span>
+                                        <div className="mt-1 flex items-center gap-3 text-[11px] text-slate-400">
+                                            <span>{formatRelativeTime(activity.createdAt)}</span>
                                             {activity.taskId && (
                                                 <button
+                                                    type="button"
                                                     onClick={() => router.push(`/projects/${params.id}/tasks?taskId=${activity.taskId}`)}
-                                                    className="text-[8px] font-black text-primary-500 uppercase hover:text-white transition-colors"
+                                                    className="font-medium text-primary-700 hover:underline"
                                                 >
-                                                    View Details
+                                                    View task
                                                 </button>
                                             )}
                                         </div>
                                     </div>
                                 </div>
                             )) : (
-                                <div className="text-center py-20 opacity-30">
-                                    <Activity size={40} className="mx-auto mb-4" />
-                                    <p className="text-xs font-bold uppercase">No trajectory data recorded yet</p>
+                                <div className="text-center py-12 px-4 rounded-lg bg-slate-50/70 border border-dashed border-slate-200">
+                                    <Activity size={28} className="mx-auto mb-2.5 text-slate-300" aria-hidden="true" />
+                                    <p className="text-sm font-medium text-slate-600">No recent activity yet</p>
+                                    <p className="text-xs text-slate-400 mt-1">Updates will appear here as tasks, comments, and milestones move.</p>
                                 </div>
                             )}
                         </div>
@@ -368,55 +393,60 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
 
                     {/* Financial Pulse */}
                     {can('financials', 'view') && (
-                        <div className={`ent-card p-6 border-l-4 border-l-emerald-500 ${isGlass ? 'glass-card' : 'bg-white'}`}>
-                            <h3 className="text-xs font-black text-slate-900 uppercase tracking-widest mb-6 flex items-center gap-2">
-                                <DollarSign size={14} className="text-emerald-500" /> Economic Health
+                        <div className={`ent-card p-5 sm:p-6 ${isGlass ? 'glass-card' : 'bg-white'}`}>
+                            <h3 className="text-sm font-semibold text-slate-900 mb-5 flex items-center gap-2">
+                                <DollarSign size={16} className="text-emerald-600" aria-hidden="true" />
+                                Financial Health
                             </h3>
                             <div className="space-y-4">
-                                <div className="flex justify-between items-end">
+                                <div className="flex justify-between items-end gap-3">
                                     <div>
-                                        <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Invoiced Revenue</p>
-                                        <p className="text-xl font-black text-slate-900">{formatCurrency(financials.revenue, project.currency)}</p>
+                                        <p className="text-xs font-medium text-slate-500 mb-0.5">Invoiced Revenue</p>
+                                        <p className="text-xl font-semibold text-slate-900 tabular-nums">{formatCurrency(financials.revenue, project.currency)}</p>
                                     </div>
                                     <div className="text-right">
-                                        <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Expenses</p>
-                                        <p className="text-sm font-bold text-rose-600">{formatCurrency(financials.expenses, project.currency)}</p>
+                                        <p className="text-xs font-medium text-slate-500 mb-0.5">Expenses</p>
+                                        <p className="text-sm font-semibold text-rose-600 tabular-nums">{formatCurrency(financials.expenses, project.currency)}</p>
                                     </div>
                                 </div>
                                 <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
                                     <div
-                                        className="h-full bg-emerald-500"
+                                        className="h-full bg-emerald-500 rounded-full transition-all"
                                         style={{ width: `${Math.min(100, (financials.expenses / (financials.revenue || 1)) * 100)}%` }}
                                     />
                                 </div>
-                                <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest text-right italic">
-                                    Budget Utilization: {financials.budget > 0 ? `${Math.round((financials.revenue / financials.budget) * 100)}%` : 'T&M Basis'}
+                                <p className="text-xs text-slate-500 text-right tabular-nums">
+                                    Budget utilization: <span className="font-medium text-slate-700">{financials.budget > 0 ? `${Math.round((financials.revenue / financials.budget) * 100)}%` : 'T&M basis'}</span>
                                 </p>
                             </div>
                         </div>
                     )}
 
                     {/* Team Load Indicators */}
-                    <div className={`ent-card p-6 ${isGlass ? 'glass-card' : 'bg-white'}`}>
-                        <h3 className="text-xs font-black text-slate-900 uppercase tracking-widest mb-6 flex items-center gap-2">
-                            <Users size={14} className="text-slate-400" /> Human Capital
+                    <div className={`ent-card p-5 sm:p-6 ${isGlass ? 'glass-card' : 'bg-white'}`}>
+                        <h3 className="text-sm font-semibold text-slate-900 mb-4 flex items-center gap-2">
+                            <Users size={16} className="text-slate-500" aria-hidden="true" />
+                            Team Members
                         </h3>
-                        <div className="space-y-4">
+                        <div className="divide-y divide-slate-100">
                             {project.members?.map((member: any) => (
-                                <div key={member.id} className="flex items-center justify-between">
-                                    <div className="flex items-center gap-3">
-                                        <div className="w-8 h-8 rounded-lg bg-primary-900 text-white flex items-center justify-center text-[10px] font-black uppercase ring-2 ring-white shadow-sm">
-                                            {member.employee.firstName[0]}{member.employee.lastName[0]}
+                                <div key={member.id} className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0 gap-3">
+                                    <div className="flex items-center gap-3 min-w-0">
+                                        <div className="w-8 h-8 rounded-full bg-primary-50 text-primary-700 border border-primary-100 flex items-center justify-center text-xs font-semibold shrink-0">
+                                            {(member.employee.firstName?.[0] || '').toUpperCase()}
+                                            {(member.employee.lastName?.[0] || '').toUpperCase()}
                                         </div>
-                                        <div>
-                                            <p className="text-xs font-bold text-slate-900">{member.employee.firstName}</p>
-                                            <p className="text-[9px] font-bold text-slate-400 uppercase">{member.role}</p>
+                                        <div className="min-w-0">
+                                            <p className="text-[13px] font-medium text-slate-900 truncate">
+                                                {`${member.employee.firstName || ''} ${member.employee.lastName || ''}`.trim()}
+                                            </p>
+                                            <p className="text-xs text-slate-500 capitalize">{member.role}</p>
                                         </div>
                                     </div>
-                                    <div className="text-right">
-                                        <div className="text-[8px] font-black uppercase text-slate-400 mb-1">Active Tasks</div>
-                                        <span className="text-xs font-black text-slate-700">
-                                            {project.tasks?.filter((t: any) => t.assignedToId === member.employee.userId && t.status !== 'done').length}
+                                    <div className="text-right shrink-0">
+                                        <div className="text-[11px] text-slate-400">Active</div>
+                                        <span className="text-xs font-semibold text-slate-800 tabular-nums">
+                                            {project.tasks?.filter((t: any) => t.assignedToId === member.employee.userId && t.status !== 'done').length ?? 0}
                                         </span>
                                     </div>
                                 </div>
@@ -483,29 +513,29 @@ function formatRelativeTime(value: string): string {
 
 function MetricTile({ title, value, icon, color, trend, subValue }: any) {
     const colorClasses: any = {
-        sky: 'bg-sky-50 text-sky-600 border-sky-100',
-        emerald: 'bg-emerald-50 text-emerald-600 border-emerald-100',
-        violet: 'bg-violet-50 text-violet-600 border-violet-100',
-        amber: 'bg-amber-50 text-amber-600 border-amber-100',
-        slate: 'bg-slate-50 text-slate-600 border-slate-100'
+        sky: 'bg-sky-50 text-sky-700 border border-sky-100',
+        emerald: 'bg-emerald-50 text-emerald-700 border border-emerald-100',
+        violet: 'bg-violet-50 text-violet-700 border border-violet-100',
+        amber: 'bg-amber-50 text-amber-700 border border-amber-100',
+        slate: 'bg-slate-100 text-slate-700 border border-slate-200/70'
     };
 
     const { theme } = useTheme();
     const isGlass = theme !== 'default';
 
     return (
-        <div className={`p-5 rounded-xl shadow-sm group hover:shadow-md transition-all ${isGlass ? 'glass-card' : 'bg-white border border-slate-200'}`}>
-            <div className="flex justify-between items-start mb-4">
-                <div className={`p-2 rounded-lg ${colorClasses[color]} transition-transform group-hover:scale-110`}>
+        <div className={`p-4 sm:p-5 rounded-xl transition-all hover:shadow-md ${isGlass ? 'glass-card' : 'bg-white border border-slate-200/90 shadow-sm'}`}>
+            <div className="flex justify-between items-center mb-3">
+                <div className={`p-2 rounded-lg ${colorClasses[color]}`}>
                     {icon}
                 </div>
-                {trend && <span className="text-[9px] font-black text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">{trend}</span>}
+                {trend && <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-2 py-0.5 rounded-full">{trend}</span>}
             </div>
             <div>
-                <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">{title}</p>
-                <div className="flex items-baseline gap-2 mt-1">
-                    <h4 className="text-2xl font-black text-slate-900 tracking-tighter leading-none">{value}</h4>
-                    {subValue && <span className="text-[8px] text-slate-400 font-bold uppercase">{subValue}</span>}
+                <p className="text-xs font-medium text-slate-500">{title}</p>
+                <div className="flex items-baseline gap-1.5 mt-1">
+                    <h4 className="text-2xl font-semibold text-slate-900 tracking-tight leading-none tabular-nums">{value}</h4>
+                    {subValue && <span className="text-[11px] text-slate-400 font-medium">{subValue}</span>}
                 </div>
             </div>
         </div>

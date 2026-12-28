@@ -287,8 +287,9 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
     const dropdown = (
         <div
             ref={dropdownRef}
+            data-select-portal="true"
             style={dropdownStyle}
-            className={`bg-white border border-slate-200 rounded-md shadow-xl animate-in fade-in zoom-in duration-150 origin-top overflow-hidden flex flex-col${isGlass ? ' glass-overlay' : ''}`}
+            className={`bg-white border border-slate-200/90 rounded-xl shadow-[0_12px_32px_-6px_rgb(15_23_42/0.14),0_2px_8px_-2px_rgb(15_23_42/0.06)] animate-fluent-popover origin-top overflow-hidden flex flex-col${isGlass ? ' glass-overlay' : ''}`}
         >
             {searchable && (
                 <div className="p-2 border-b border-slate-100 flex items-center gap-2 sticky top-0 bg-white shrink-0">
@@ -296,7 +297,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                     <input
                         ref={searchInputRef}
                         type="text"
-                        className="w-full text-[11px] font-medium placeholder:text-slate-500 focus:outline-none bg-transparent"
+                        className="w-full text-[13px] font-normal placeholder:text-slate-400 focus:outline-none bg-transparent"
                         placeholder="Search..."
                         aria-label="Search options"
                         aria-controls={listboxId}
@@ -346,25 +347,25 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                                 <div className="flex items-start gap-2 min-w-0">
                                     {option.icon && option.icon}
                                     <span
-                                        className="text-[12px] font-semibold tracking-tight text-slate-800 break-words whitespace-normal leading-snug"
+                                        className="text-[13px] font-medium text-slate-800 break-words whitespace-normal leading-snug"
                                         title={option.label}
                                     >
                                         {option.label}
                                     </span>
                                 </div>
                                 {option.description && (
-                                    <span className="text-[10px] text-slate-500 font-medium break-words whitespace-normal">
+                                    <span className="text-[11.5px] text-slate-500 font-normal break-words whitespace-normal">
                                         {option.description}
                                     </span>
                                 )}
                             </div>
                             {value === option.value && (
-                                <Check className="w-3.5 h-3.5 text-primary-600 shrink-0 ml-2" aria-hidden="true" />
+                                <Check className="w-4 h-4 text-primary-600 shrink-0 ml-2" aria-hidden="true" />
                             )}
                         </div>
                     ))
                 ) : (
-                    <div className="px-3 py-4 text-center text-[10px] text-slate-500 font-bold uppercase tracking-widest">
+                    <div className="px-3 py-5 text-center text-[12px] text-slate-500 font-normal">
                         No results found
                     </div>
                 )}
@@ -396,12 +397,12 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                 aria-invalid={error ? true : undefined}
                 aria-describedby={error ? errorId : undefined}
                 className={`
-                    flex items-center justify-between w-full h-10 px-3 py-2
-                    bg-white border rounded-md text-xs font-bold transition-all duration-200
-                    focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1
-                    ${isOpen ? 'border-primary-500 ring-2 ring-primary-500/10' : 'border-slate-200'}
-                    ${disabled ? 'opacity-50 cursor-not-allowed bg-slate-50' : 'hover:border-slate-300'}
-                    ${error ? 'border-red-500' : ''}
+                    flex items-center justify-between w-full h-9 px-3 py-2
+                    bg-white border rounded-lg text-[13px] font-normal transition-[border-color,box-shadow,background-color] duration-150 ease-[cubic-bezier(0.33,0,0.67,1)]
+                    focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600/20 focus-visible:border-primary-600
+                    ${isOpen ? 'border-primary-600 ring-[3px] ring-primary-600/15' : 'border-slate-300/90'}
+                    ${disabled ? 'opacity-60 cursor-not-allowed bg-slate-50 text-slate-500' : 'hover:border-slate-400'}
+                    ${error ? 'border-rose-500' : ''}
                     ${isGlass ? 'glass-input' : ''}
                     ${isGlass ? 'text-[color:var(--glass-text)]' : 'text-slate-900'}
                 `}

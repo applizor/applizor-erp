@@ -989,7 +989,7 @@ export const createPlan = async (req: AuthRequest, res: Response) => {
                 code,
                 description: description || null,
                 price,
-                currency: currency || 'USD',
+                currency: currency || 'INR',
                 billingInterval: billingInterval || 'monthly',
                 maxUsers: maxUsers ?? 5,
                 maxStorageGb: maxStorageGb ?? 1,

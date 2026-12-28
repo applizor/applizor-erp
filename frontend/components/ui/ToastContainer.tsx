@@ -18,13 +18,10 @@ export function ToastContainer({ toasts, onClose }: ToastContainerProps) {
     const { theme } = useTheme();
     const isGlass = theme !== 'default';
     return (
-        // glass-toast-stack isolates the stack so blur layers never nest.
-        // aria-live="polite" is the container default; error toasts upgrade
-        // themselves to role="alert" / assertive inside <Toast>.
         <div
             aria-live="polite"
             aria-relevant="additions"
-            className={`fixed top-4 right-4 z-[999999] space-y-2${isGlass ? ' glass-toast-stack' : ''}`}
+            className={`pointer-events-none fixed top-4 left-4 right-4 sm:left-auto sm:right-4 z-[999999] flex flex-col items-stretch sm:items-end gap-2.5${isGlass ? ' glass-toast-stack' : ''}`}
         >
             {toasts.map((toast) => (
                 <Toast

@@ -1,12 +1,13 @@
 import passport from 'passport';
 import { Strategy as GoogleStrategy } from 'passport-google-oauth20';
 import prisma from '../prisma/client';
+import { getBackendBaseUrl } from '../utils/backend-url';
 
 export const configurePassport = () => {
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-  const backendUrl = process.env.BACKEND_URL || 'http://localhost:5000';
-  const callbackURL = process.env.GOOGLE_CALLBACK_URL || `${backendUrl}/api/auth/sso/google/callback`;
+  const backendUrl = getBackendBaseUrl();
+  const callbackURL = (process.env.GOOGLE_CALLBACK_URL || `${backendUrl}/api/auth/sso/google/callback`).trim();
 
   if (!clientId || !clientSecret) {
     console.warn('⚠️ Google OAuth Client ID or Client Secret not found in environment variables. Google SSO will be disabled.');

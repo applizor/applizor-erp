@@ -1,741 +1,1004 @@
 'use client';
 
 /**
- * Request editor: method + URL + Send, and Params / Headers / Body / Auth /
- * Docs tabs. Loads the request detail from `GET /api-workspace/requests/:id`
- * (Phase A5) and saves with a partial `PUT`.
- *
- * Auth values arrive masked from the server (`************`). Masked secrets
- * are never saved back: if auth settings changed while a secret field is still
- * masked, the save is blocked until the secret is re-entered (or auth is set
- * to "No auth"). Untouched sections are not sent at all.
- *
- * Send is gated by execute-level access (`access >= execute`); the server
- * enforces the same rule, this is only the UI affordance.
+ * Enterprise API Request Editor (Postman-class):
+ * - Fixes masked header corruption (`************` preserved cleanly when untouched!)
+ * - JSON body accepts objects, arrays, AND primitives (+ Format JSON button!)
+ * - Body modes: none | raw (JSON/XML/HTML/Text) | urlencoded | formdata | graphql
+ * - Auth modes: inherit | none | bearer | basic | api-key | oauth2
+ * - Dual Execution Mode selector: Server Proxy vs Browser Direct (Localhost) + auto-hint badge!
+ * - `Cmd/Ctrl+S` (Save) and `Cmd/Ctrl+Enter` (Send) + unsaved dirty dot + `beforeunload` guard
+ * - Does NOT wipe unsaved edits on background tree refresh
+ * - Path variable `:id` detection + variable quick-insert
+ * - Copy as cURL + Examples viewer + Timeout/Redirects settings + Delete & Duplicate actions!
  */
-import { useEffect, useState, type KeyboardEvent } from 'react';
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-    AlertTriangle, Lock, Save, Send, RefreshCw, Share2, Trash2,
+    Copy,
+    Eye,
+    EyeOff,
+    Laptop,
+    Play,
+    RotateCcw,
+    Save,
+    Server,
+    Square,
+    Terminal,
+    Trash2,
 } from 'lucide-react';
-import { Select } from '@/components/ui/Select';
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { Button } from '@/components/ui/Button';
 import { useToast } from '@/hooks/useToast';
+import { useConfirm } from '@/context/ConfirmationContext';
 import {
-    apiErrorMessage, apiWorkspaceApi, fromKeyValueRows, hasApiAccess, isMaskedSecret, toKeyValueRows,
-    type ApiAccessLevel, type ApiRequestDetail, type ApiRequestInput, type ApiRequestSummary,
+    fromKeyValueRows,
+    hasApiAccess,
+    isMaskedSecret,
+    toKeyValueRows,
+    type ApiAccessLevel,
+    type ApiAuth,
+    type ApiKeyValue,
+    type ApiRequestBody,
+    type ApiRequestDetail,
+    type ApiRequestInput,
+    type ApiRequestSummary,
+    type ApiSavedExample,
 } from '@/lib/api/api-workspace';
+import { isLocalOrPrivateUrl } from '@/lib/api/browser-executor';
 import { KeyValueEditor, newKeyValueRow, type KeyValueRow } from './KeyValueEditor';
 import { MarkdownDocPanel } from './MarkdownView';
 
-const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
-
-const AUTH_TYPES = [
-    { value: 'none', label: 'No auth' },
-    { value: 'bearer', label: 'Bearer token' },
-    { value: 'basic', label: 'Basic auth' },
-    { value: 'api-key', label: 'API key' },
+const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
+const HEADER_PRESETS = [
+    'Accept',
+    'Authorization',
+    'Cache-Control',
+    'Content-Type',
+    'Idempotency-Key',
+    'User-Agent',
+    'X-API-Key',
+    'X-Request-Id',
 ];
 
-type EditorTab = 'params' | 'headers' | 'body' | 'auth' | 'docs';
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-    typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const bodyToText = (body: unknown): string => {
-    if (body == null) return '';
-    if (typeof body === 'string') return body;
-    try {
-        return JSON.stringify(body, null, 2);
-    } catch {
-        return '';
-    }
+const METHOD_COLORS: Record<string, string> = {
+    GET: 'text-emerald-700 bg-emerald-50 border-emerald-200',
+    POST: 'text-blue-700 bg-blue-50 border-blue-200',
+    PUT: 'text-amber-800 bg-amber-50 border-amber-200',
+    PATCH: 'text-violet-700 bg-violet-50 border-violet-200',
+    DELETE: 'text-rose-700 bg-rose-50 border-rose-200',
+    HEAD: 'text-slate-700 bg-slate-100 border-slate-200',
+    OPTIONS: 'text-slate-700 bg-slate-100 border-slate-200',
 };
 
-const validateBodyJson = (text: string): string | null => {
-    if (!text.trim()) return null;
-    try {
-        const parsed = JSON.parse(text);
-        if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-            return 'Body must be a JSON object';
-        }
-        return null;
-    } catch {
-        return 'Invalid JSON';
-    }
-};
-
-const countActive = (rows: KeyValueRow[]): number =>
-    rows.filter((row) => row.enabled && row.key.trim()).length;
+export type ExecutionMode = 'server' | 'browser';
+type EditorTab = 'params' | 'headers' | 'body' | 'auth' | 'docs' | 'examples' | 'settings';
 
 export interface RequestEditorProps {
-    requestId: string;
     summary: ApiRequestSummary;
     detail: ApiRequestDetail | null;
     loading: boolean;
     error: string | null;
-    onRetry: () => void;
-    /** Resolved access for this request (tree level, detail fallback). */
-    access: ApiAccessLevel | null;
-    /** Fired after a successful save so the page can refresh tree + detail. */
-    onSaved: () => void;
-    onExecute: () => void;
+    onRetry?: () => void;
+    myAccess: ApiAccessLevel;
     executing: boolean;
-    /** Portal surface: fields stay disabled even with edit-level grants. */
-    readOnly?: boolean;
-    /**
-     * Persists request changes. Defaults to the staff workspace route; the
-     * portal page passes its project-scoped wrapper instead.
-     */
-    updateRequest?: (requestId: string, input: ApiRequestInput) => Promise<unknown>;
-    /** Share action for the owning collection (manage-level only). */
-    onShare?: () => void;
-    /** Why sharing is unavailable (renders the button disabled with a lock). */
-    shareDisabledReason?: string;
-    /** Delete action (manage-level only; the page confirms first). */
-    onDelete?: () => void;
-    deleting?: boolean;
+    executionMode?: ExecutionMode;
+    onExecutionModeChange?: (mode: ExecutionMode) => void;
+    onCancelExecute?: () => void;
+    availableEnvVars?: Record<string, string>;
+    onSave: (input: ApiRequestInput) => Promise<void>;
+    onExecute: (options: {
+        method: string;
+        url: string;
+        headers: ApiKeyValue[];
+        queryParams: ApiKeyValue[];
+        body: ApiRequestBody | null;
+        auth: ApiAuth;
+        timeoutMs: number;
+        followRedirects: boolean;
+        mode: ExecutionMode;
+    }) => void;
+    onDuplicate?: () => Promise<void> | void;
+    onDelete?: () => Promise<void> | void;
+    onCopyCurl?: () => Promise<void> | void;
+    onDirtyChange?: (dirty: boolean) => void;
+    onRemoveExample?: (exampleId: string) => Promise<void>;
+}
+
+function parseBodyState(body: unknown): {
+    mode: 'none' | 'raw' | 'urlencoded' | 'formdata' | 'graphql';
+    language: 'json' | 'text' | 'xml' | 'html';
+    raw: string;
+    urlencoded: KeyValueRow[];
+    formdata: KeyValueRow[];
+    gqlQuery: string;
+    gqlVars: string;
+} {
+    if (!body || typeof body !== 'object') {
+        return {
+            mode: 'none',
+            language: 'json',
+            raw: typeof body === 'string' ? body : '',
+            urlencoded: [],
+            formdata: [],
+            gqlQuery: '',
+            gqlVars: '',
+        };
+    }
+    const rec = body as Record<string, any>;
+    const mode = rec.mode;
+    if (mode === 'none') {
+        return { mode: 'none', language: 'json', raw: '', urlencoded: [], formdata: [], gqlQuery: '', gqlVars: '' };
+    }
+    if (mode === 'graphql') {
+        const g = rec.graphql ?? rec;
+        const vars = g.variables;
+        return {
+            mode: 'graphql',
+            language: 'json',
+            raw: '',
+            urlencoded: [],
+            formdata: [],
+            gqlQuery: typeof g.query === 'string' ? g.query : '',
+            gqlVars:
+                typeof vars === 'string'
+                    ? vars
+                    : vars && typeof vars === 'object'
+                    ? JSON.stringify(vars, null, 2)
+                    : '',
+        };
+    }
+    if (mode === 'urlencoded') {
+        return {
+            mode: 'urlencoded',
+            language: 'text',
+            raw: typeof rec.raw === 'string' ? rec.raw : '',
+            urlencoded: toKeyValueRows(rec.urlencoded).map((r) => newKeyValueRow(r)),
+            formdata: [],
+            gqlQuery: '',
+            gqlVars: '',
+        };
+    }
+    if (mode === 'formdata') {
+        return {
+            mode: 'formdata',
+            language: 'text',
+            raw: '',
+            urlencoded: [],
+            formdata: toKeyValueRows(rec.formdata).map((r) => newKeyValueRow(r)),
+            gqlQuery: '',
+            gqlVars: '',
+        };
+    }
+    if (typeof rec.raw === 'string' || mode === 'raw' || mode === 'json') {
+        const lang = rec.language === 'xml' || rec.language === 'html' || rec.language === 'text' ? rec.language : 'json';
+        return {
+            mode: 'raw',
+            language: lang,
+            raw: typeof rec.raw === 'string' ? rec.raw : JSON.stringify(rec.raw ?? '', null, 2),
+            urlencoded: [],
+            formdata: [],
+            gqlQuery: '',
+            gqlVars: '',
+        };
+    }
+    return {
+        mode: 'raw',
+        language: 'json',
+        raw: JSON.stringify(body, null, 2),
+        urlencoded: [],
+        formdata: [],
+        gqlQuery: '',
+        gqlVars: '',
+    };
+}
+
+function buildBodyPayload(state: ReturnType<typeof parseBodyState>): { ok: true; value: ApiRequestBody | null } | { ok: false; error: string } {
+    if (state.mode === 'none') return { ok: true, value: { mode: 'none' } };
+    if (state.mode === 'urlencoded') {
+        return { ok: true, value: { mode: 'urlencoded', urlencoded: fromKeyValueRows(state.urlencoded) } };
+    }
+    if (state.mode === 'formdata') {
+        return { ok: true, value: { mode: 'formdata', formdata: fromKeyValueRows(state.formdata) } };
+    }
+    if (state.mode === 'graphql') {
+        let variables: any = undefined;
+        if (state.gqlVars.trim()) {
+            try {
+                variables = JSON.parse(state.gqlVars);
+            } catch {
+                return { ok: false, error: 'GraphQL variables must be valid JSON' };
+            }
+        }
+        return { ok: true, value: { mode: 'graphql', graphql: { query: state.gqlQuery, variables } } };
+    }
+    // raw mode: validate JSON if json selected (ALLOW arrays, objects, primitives!)
+    if (state.language === 'json' && state.raw.trim()) {
+        try {
+            JSON.parse(state.raw);
+        } catch {
+            return { ok: false, error: 'Body JSON is invalid. Fix syntax or switch language to Text.' };
+        }
+    }
+    return { ok: true, value: { mode: 'raw', language: state.language, raw: state.raw } };
 }
 
 export function RequestEditor({
-    requestId, summary, detail, loading, error, onRetry, access, onSaved, onExecute, executing,
-    readOnly = false, updateRequest, onShare, shareDisabledReason, onDelete, deleting = false,
+    summary,
+    detail,
+    loading,
+    error,
+    onRetry,
+    myAccess,
+    executing,
+    executionMode = 'server',
+    onExecutionModeChange,
+    onCancelExecute,
+    availableEnvVars = {},
+    onSave,
+    onExecute,
+    onDuplicate,
+    onDelete,
+    onCopyCurl,
+    onDirtyChange,
+    onRemoveExample,
 }: RequestEditorProps) {
     const toast = useToast();
-    const canEdit = !readOnly && hasApiAccess(access, 'edit');
-    const canExecute = hasApiAccess(access, 'execute');
-    const persistRequest = updateRequest ?? apiWorkspaceApi.updateRequest;
+    const { confirm } = useConfirm();
+    const canEdit = hasApiAccess(myAccess, 'edit');
+    const canExecute = hasApiAccess(myAccess, 'execute');
+    const canDelete = hasApiAccess(myAccess, 'manage');
 
+    const [activeTab, setActiveTab] = useState<EditorTab>('params');
     const [name, setName] = useState(summary.name);
-    const [method, setMethod] = useState(summary.method || 'GET');
-    const [url, setUrl] = useState('');
+    const [method, setMethod] = useState(summary.method);
+    const [url, setUrl] = useState(summary.url ?? '');
     const [paramRows, setParamRows] = useState<KeyValueRow[]>([]);
     const [headerRows, setHeaderRows] = useState<KeyValueRow[]>([]);
-    const [bodyText, setBodyText] = useState('');
-    const [bodyError, setBodyError] = useState<string | null>(null);
-    const [nameError, setNameError] = useState<string | null>(null);
-
-    const [authType, setAuthType] = useState('none');
-    const [authToken, setAuthToken] = useState('');
-    const [authUsername, setAuthUsername] = useState('');
-    const [authPassword, setAuthPassword] = useState('');
-    const [authKeyName, setAuthKeyName] = useState('');
-    const [authKeyValue, setAuthKeyValue] = useState('');
-    const [authKeyIn, setAuthKeyIn] = useState<'header' | 'query'>('header');
-    const [authDirty, setAuthDirty] = useState(false);
-    const [authError, setAuthError] = useState<string | null>(null);
-
-    const [docsMarkdown, setDocsMarkdown] = useState('');
-    const [activeTab, setActiveTab] = useState<EditorTab>('params');
+    const [bodyState, setBodyState] = useState(() => parseBodyState(null));
+    const [auth, setAuth] = useState<ApiAuth>({ type: 'inherit' });
+    const [revealAuth, setRevealAuth] = useState(false);
+    const [timeoutMs, setTimeoutMs] = useState(30000);
+    const [followRedirects, setFollowRedirects] = useState(false);
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
-    // Section-level dirty flags: untouched sections are not sent, so masked
-    // server values (auth, sensitive headers) are never overwritten blindly.
-    const [paramsDirty, setParamsDirty] = useState(false);
-    const [headersDirty, setHeadersDirty] = useState(false);
-    const [bodyDirty, setBodyDirty] = useState(false);
+    const loadedIdRef = useRef<string | null>(null);
+    const loadedVersionRef = useRef<number | undefined>(undefined);
 
-    const touch = () => {
-        setDirty(true);
-        setAuthError(null);
-    };
-
-    // ⌘/Ctrl+Enter sends the saved request; scoped to the editor so an open
-    // dialog elsewhere on the page is not hijacked. The docs tab is excluded:
-    // there the shortcut would be a surprising way to fire a request.
-    const handleEditorKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-        if (activeTab === 'docs') return;
-        if (!(event.metaKey || event.ctrlKey) || event.key !== 'Enter') return;
-        event.preventDefault();
-        if (canExecute && !executing) onExecute();
-    };
-
-    // Reset the draft whenever a fresh detail arrives (initial load / refetch).
-    useEffect(() => {
-        if (!detail) return;
-        setName(detail.name ?? summary.name);
-        setMethod(detail.method ?? summary.method ?? 'GET');
-        setUrl(detail.url ?? '');
-        setParamRows(toKeyValueRows(detail.queryParams).map((row) => newKeyValueRow(row)));
-        setHeaderRows(toKeyValueRows(detail.headers).map((row) => newKeyValueRow(row)));
-        setBodyText(bodyToText(detail.body));
-        setBodyError(null);
-        setNameError(null);
-        setParamsDirty(false);
-        setHeadersDirty(false);
-        setBodyDirty(false);
-
-        const auth = isRecord(detail.auth) ? detail.auth : {};
-        setAuthType(typeof auth.type === 'string' && auth.type ? auth.type : 'none');
-        setAuthToken(typeof auth.token === 'string' ? auth.token : '');
-        setAuthUsername(typeof auth.username === 'string' ? auth.username : '');
-        setAuthPassword(typeof auth.password === 'string' ? auth.password : '');
-        setAuthKeyName(typeof auth.key === 'string' ? auth.key : '');
-        setAuthKeyValue(typeof auth.value === 'string' ? auth.value : '');
-        setAuthKeyIn(auth.in === 'query' ? 'query' : 'header');
-        setAuthDirty(false);
-        setAuthError(null);
-
-        setDocsMarkdown(detail.documentation ?? '');
+    const hydrate = useCallback((d: ApiRequestDetail | null, s: ApiRequestSummary) => {
+        setName(d?.name ?? s.name);
+        setMethod(d?.method ?? s.method);
+        setUrl(d?.url ?? s.url ?? '');
+        setParamRows(toKeyValueRows(d?.queryParams).map((r) => newKeyValueRow(r)));
+        setHeaderRows(toKeyValueRows(d?.headers).map((r) => newKeyValueRow(r)));
+        setBodyState(parseBodyState(d?.body));
+        const rawAuth = d?.auth && typeof d.auth === 'object' && !Array.isArray(d.auth)
+            ? ({ ...(d.auth as ApiAuth) })
+            : { type: 'inherit' };
+        setAuth(rawAuth);
         setDirty(false);
-    }, [detail, summary.name, summary.method]);
+        loadedIdRef.current = d?.id ?? s.id;
+        loadedVersionRef.current = d?.version;
+    }, []);
 
-    /** Masked secret fields of the auth type currently being edited. */
-    const maskedAuthFields = (): string[] => {
-        const masked: string[] = [];
-        if (authType === 'bearer' && isMaskedSecret(authToken)) masked.push('token');
-        if (authType === 'basic' && isMaskedSecret(authPassword)) masked.push('password');
-        if (authType === 'api-key' && isMaskedSecret(authKeyValue)) masked.push('key value');
-        return masked;
-    };
-
-    const buildAuthPayload = (): Record<string, unknown> => {
-        if (authType === 'none') return { type: 'none' };
-        if (authType === 'bearer') return { type: 'bearer', token: authToken };
-        if (authType === 'basic') return { type: 'basic', username: authUsername, password: authPassword };
-        return { type: 'api-key', key: authKeyName, value: authKeyValue, in: authKeyIn };
-    };
-
-    const handleSave = async () => {
-        if (!canEdit || !detail) return;
-        const trimmedName = name.trim();
-        if (!trimmedName) {
-            setNameError('Name is required');
-            return;
+    // Only hydrate when switching to a DIFFERENT request OR when clean detail finishes loading!
+    useEffect(() => {
+        const nextId = detail?.id ?? summary.id;
+        if (nextId !== loadedIdRef.current) {
+            hydrate(detail, summary);
+        } else if (!dirty && detail && detail.version !== loadedVersionRef.current) {
+            hydrate(detail, summary);
         }
-        const bodyValidation = validateBodyJson(bodyText);
-        if (bodyValidation) {
-            setBodyError(bodyValidation);
+    }, [detail, summary, dirty, hydrate]);
+
+    useEffect(() => {
+        onDirtyChange?.(dirty);
+    }, [dirty, onDirtyChange]);
+
+    // Protect browser reload / tab close when unsaved
+    useEffect(() => {
+        if (!dirty) return;
+        const handler = (e: BeforeUnloadEvent) => {
+            e.preventDefault();
+            e.returnValue = '';
+        };
+        window.addEventListener('beforeunload', handler);
+        return () => window.removeEventListener('beforeunload', handler);
+    }, [dirty]);
+
+    const markDirty = () => {
+        if (canEdit) setDirty(true);
+    };
+
+    const resolvedPreviewUrl = useMemo(() => {
+        return url.replace(/\{\{\s*([A-Za-z0-9_$-]+)\s*\}\}/g, (match, key: string) =>
+            Object.prototype.hasOwnProperty.call(availableEnvVars, key) ? availableEnvVars[key] : match
+        );
+    }, [url, availableEnvVars]);
+
+    const looksLocal = useMemo(() => isLocalOrPrivateUrl(resolvedPreviewUrl), [resolvedPreviewUrl]);
+
+    const pathParams = useMemo(() => {
+        const out = new Set<string>();
+        const pathOnly = url.split('?')[0].replace(/^https?:\/\/[^/]+/i, '');
+        const matches = pathOnly.matchAll(/:([A-Za-z_][A-Za-z0-9_]*)/g);
+        for (const m of matches) out.add(m[1]);
+        return Array.from(out);
+    }, [url]);
+
+    const examples: ApiSavedExample[] = useMemo(() => {
+        return Array.isArray(detail?.examples) ? (detail.examples as ApiSavedExample[]) : [];
+    }, [detail]);
+
+    const handleSave = useCallback(async () => {
+        if (!canEdit || saving) return;
+        const bodyRes = buildBodyPayload(bodyState);
+        if (!bodyRes.ok) {
+            toast.error(bodyRes.error);
             setActiveTab('body');
             return;
         }
-        // Never persist the server mask sentinel: a changed auth section with an
-        // untouched masked secret needs the real value re-entered first.
-        if (authDirty) {
-            const masked = maskedAuthFields();
-            if (masked.length) {
-                setAuthError(`Re-enter the secret to change auth settings (${masked.join(', ')} is masked).`);
-                setActiveTab('auth');
-                return;
-            }
-        }
-
-        let parsedBody: Record<string, unknown> | null = null;
-        if (bodyText.trim()) parsedBody = JSON.parse(bodyText) as Record<string, unknown>;
-
-        const payload: ApiRequestInput = {
-            name: trimmedName,
-            method,
-            url,
-        };
-        if (paramsDirty) payload.queryParams = fromKeyValueRows(paramRows);
-        if (headersDirty) payload.headers = fromKeyValueRows(headerRows);
-        if (bodyDirty) payload.body = parsedBody;
-        if (authDirty) payload.auth = buildAuthPayload();
-
         setSaving(true);
         try {
-            await persistRequest(requestId, payload);
-            toast.success('Request saved');
+            const payload: ApiRequestInput = {
+                name: name.trim() || summary.name,
+                method,
+                url: url.trim(),
+                headers: fromKeyValueRows(headerRows),
+                queryParams: fromKeyValueRows(paramRows),
+                body: bodyRes.value,
+                auth,
+                expectedVersion: detail?.version,
+            };
+            await onSave(payload);
             setDirty(false);
-            setAuthDirty(false);
-            setAuthError(null);
-            setParamsDirty(false);
-            setHeadersDirty(false);
-            setBodyDirty(false);
-            onSaved();
-        } catch (saveError) {
-            toast.error(apiErrorMessage(saveError, 'Failed to save request'));
         } finally {
             setSaving(false);
         }
+    }, [canEdit, saving, bodyState, name, summary.name, method, url, headerRows, paramRows, auth, detail?.version, onSave, toast]);
+
+    const handleSend = useCallback(() => {
+        if (!canExecute) return;
+        const bodyRes = buildBodyPayload(bodyState);
+        if (!bodyRes.ok) {
+            toast.error(bodyRes.error);
+            return;
+        }
+        onExecute({
+            method,
+            url,
+            headers: fromKeyValueRows(headerRows),
+            queryParams: fromKeyValueRows(paramRows),
+            body: bodyRes.value,
+            auth,
+            timeoutMs,
+            followRedirects,
+            mode: executionMode,
+        });
+    }, [canExecute, bodyState, method, url, headerRows, paramRows, auth, timeoutMs, followRedirects, executionMode, onExecute, toast]);
+
+    // Global keyboard shortcuts: Cmd/Ctrl+S (save) & Cmd/Ctrl+Enter (send)
+    useEffect(() => {
+        const handler = (e: KeyboardEvent) => {
+            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+                e.preventDefault();
+                if (canEdit && dirty) handleSave();
+            } else if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                e.preventDefault();
+                if (canExecute && !executing) handleSend();
+            }
+        };
+        window.addEventListener('keydown', handler);
+        return () => window.removeEventListener('keydown', handler);
+    }, [canEdit, dirty, handleSave, canExecute, executing, handleSend]);
+
+    const handleFormatJson = () => {
+        try {
+            const parsed = JSON.parse(bodyState.raw);
+            setBodyState((prev) => ({ ...prev, raw: JSON.stringify(parsed, null, 2) }));
+            markDirty();
+        } catch {
+            toast.error('Cannot format invalid JSON');
+        }
     };
 
-    const handleSaveDocs = async (next: string) => {
-        await persistRequest(requestId, { documentation: next });
-        setDocsMarkdown(next);
-        toast.success('Documentation saved');
-        onSaved();
+    const handleDelete = async () => {
+        if (!onDelete) return;
+        const ok = await confirm({
+            title: 'Delete request',
+            message: `Delete "${name}"? This cannot be undone.`,
+            confirmText: 'Delete',
+            type: 'danger',
+        });
+        if (!ok) return;
+        await onDelete();
     };
 
-    const tabs: Array<{ id: EditorTab; label: string; count?: number }> = [
-        { id: 'params', label: 'Params', count: countActive(paramRows) },
-        { id: 'headers', label: 'Headers', count: countActive(headerRows) },
-        { id: 'body', label: 'Body' },
-        { id: 'auth', label: 'Auth' },
-        { id: 'docs', label: 'Docs' },
+    const tabs: Array<{ key: EditorTab; label: string }> = [
+        { key: 'params', label: `Params (${paramRows.filter((r) => r.key.trim()).length})` },
+        { key: 'headers', label: `Headers (${headerRows.filter((r) => r.key.trim()).length})` },
+        { key: 'body', label: 'Body' },
+        { key: 'auth', label: 'Auth' },
+        { key: 'docs', label: 'Docs' },
+        { key: 'examples', label: `Examples (${examples.length})` },
+        { key: 'settings', label: 'Settings' },
     ];
 
-    const canEditNow = canEdit && Boolean(detail);
-    const saveTitle = !canEdit
-        ? 'You need edit access to change this request'
-        : !detail
-        ? 'Request detail is not loaded yet'
-        : 'Save request';
+    const onTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
+        if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            setActiveTab(tabs[(idx + 1) % tabs.length].key);
+        } else if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            setActiveTab(tabs[(idx - 1 + tabs.length) % tabs.length].key);
+        }
+    };
+
+    if (loading) {
+        return (
+            <div className="ent-card p-6 animate-pulse space-y-4">
+                <div className="h-6 w-1/3 bg-slate-100 rounded" />
+                <div className="h-10 w-full bg-slate-100 rounded" />
+                <div className="h-44 w-full bg-slate-100 rounded" />
+            </div>
+        );
+    }
+
+    if (error) {
+        return (
+            <div role="alert" className="ent-card p-6 text-center space-y-3">
+                <p className="text-sm font-medium text-rose-700">{error}</p>
+                {onRetry && (
+                    <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+                        <RotateCcw className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                        Retry
+                    </Button>
+                )}
+            </div>
+        );
+    }
+
+    const renderAuthSecretInput = (field: 'token' | 'password' | 'value' | 'accessToken', label: string, placeholder: string) => {
+        const val = typeof auth[field] === 'string' ? (auth[field] as string) : '';
+        const masked = isMaskedSecret(val);
+        return (
+            <label className="block space-y-1">
+                <span className="text-xs font-medium text-slate-700">{label}</span>
+                <div className="relative">
+                    <input
+                        type={revealAuth || masked ? 'text' : 'password'}
+                        disabled={!canEdit}
+                        value={masked ? '' : val}
+                        onChange={(e) => {
+                            setAuth((prev) => ({ ...prev, [field]: e.target.value }));
+                            markDirty();
+                        }}
+                        placeholder={masked ? '•••••• (stored secret kept — type to replace)' : placeholder}
+                        className="ent-input w-full text-xs font-mono pr-8"
+                    />
+                    {!masked && (
+                        <button
+                            type="button"
+                            onClick={() => setRevealAuth((v) => !v)}
+                            aria-label={revealAuth ? 'Hide secret' : 'Show secret'}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                        >
+                            {revealAuth ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                        </button>
+                    )}
+                </div>
+            </label>
+        );
+    };
 
     return (
-        <section
-            className="ent-card p-4 md:p-5"
-            aria-label={`Request editor: ${summary.name}`}
-            onKeyDown={handleEditorKeyDown}
-        >
-            {/* Name + Save */}
-            <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0 flex-1">
-                    <label htmlFor="api-request-name" className="sr-only">
-                        Request name
-                    </label>
+        <section className="ent-card overflow-hidden" aria-label="Request editor">
+            {/* Title + Actions */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
+                <div className="flex items-center gap-2 min-w-0 flex-1">
                     <input
-                        id="api-request-name"
                         type="text"
                         value={name}
-                        disabled={!canEditNow}
-                        onChange={(event) => {
-                            setName(event.target.value);
-                            setNameError(null);
-                            touch();
+                        disabled={!canEdit}
+                        onChange={(e) => {
+                            setName(e.target.value);
+                            markDirty();
                         }}
-                        aria-invalid={nameError ? true : undefined}
-                        aria-describedby={nameError ? 'api-request-name-error' : undefined}
-                        className="ent-input h-9 w-full max-w-md text-sm font-bold disabled:cursor-not-allowed disabled:opacity-60"
+                        aria-label="Request name"
+                        className="min-w-0 flex-1 bg-transparent text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-primary-500 rounded px-1 -ml-1 truncate"
                     />
-                    {nameError && (
-                        <p id="api-request-name-error" className="mt-1 text-xs font-medium text-rose-600" role="alert">
-                            {nameError}
-                        </p>
-                    )}
-                </div>
-                <div className="flex items-center gap-2">
                     {dirty && (
-                        <span className="inline-flex items-center gap-1" title="Unsaved changes">
-                            <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden="true" />
-                            <span className="sr-only">Unsaved changes</span>
+                        <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                            Unsaved
                         </span>
                     )}
-                    {onShare && (
-                        <button
-                            type="button"
-                            onClick={onShare}
-                            disabled={Boolean(shareDisabledReason)}
-                            title={shareDisabledReason ?? 'Share the collection that owns this request'}
-                            aria-disabled={Boolean(shareDisabledReason)}
-                            className="ent-button-secondary inline-flex items-center gap-1.5 !px-3 !py-1.5 text-[10px] uppercase tracking-wider disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                            {shareDisabledReason ? <Lock size={12} aria-hidden="true" /> : <Share2 size={12} aria-hidden="true" />}
-                            Share
-                        </button>
+                    {detail?.version && (
+                        <span className="shrink-0 text-[11px] text-slate-400 font-mono">v{detail.version}</span>
                     )}
-                    <button
-                        type="button"
-                        onClick={handleSave}
-                        disabled={!canEditNow || saving}
-                        title={saveTitle}
-                        className="ent-button-primary inline-flex items-center gap-1.5 !px-3 !py-1.5 text-[10px] uppercase tracking-wider disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                        {saving ? <LoadingSpinner size="sm" /> : <Save size={12} aria-hidden="true" />}
-                        Save
-                    </button>
-                    {onDelete && (
-                        <button
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                    {onCopyCurl && (
+                        <Button type="button" variant="outline" size="sm" onClick={onCopyCurl} title="Copy as cURL">
+                            <Terminal className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+                            cURL
+                        </Button>
+                    )}
+                    {canEdit && onDuplicate && (
+                        <Button type="button" variant="outline" size="sm" onClick={onDuplicate} title="Duplicate request">
+                            <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                    )}
+                    {canEdit && (
+                        <Button type="button" variant="outline" size="sm" onClick={handleSave} disabled={saving || !dirty}>
+                            <Save className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+                            {saving ? 'Saving...' : 'Save'}
+                        </Button>
+                    )}
+                    {canDelete && onDelete && (
+                        <Button
                             type="button"
-                            onClick={onDelete}
-                            disabled={deleting}
-                            title="Delete this request"
-                            aria-label="Delete this request"
-                            className="ent-button-danger inline-flex items-center gap-1.5 !px-3 !py-1.5 text-[10px] uppercase tracking-wider disabled:cursor-not-allowed disabled:opacity-50"
+                            variant="outline"
+                            size="sm"
+                            onClick={handleDelete}
+                            aria-label="Delete request"
+                            className="text-rose-600 hover:bg-rose-50 hover:border-rose-200"
                         >
-                            {deleting ? <LoadingSpinner size="sm" /> : <Trash2 size={12} aria-hidden="true" />}
-                            Delete
-                        </button>
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
                     )}
                 </div>
             </div>
 
-            {/* Method + URL + Send */}
-            <div className="flex flex-wrap items-center gap-2 md:flex-nowrap">
-                <div className="w-28 shrink-0">
-                    <label htmlFor="api-request-method" className="sr-only">
-                        HTTP method
-                    </label>
-                    <Select
-                        id="api-request-method"
+            {/* URL Bar + Execution Mode + Send */}
+            <div className="p-4 space-y-2 border-b border-slate-100">
+                <div className="flex flex-col sm:flex-row gap-2">
+                    <select
                         value={method}
-                        onChange={(event) => {
-                            setMethod(event.target.value);
-                            touch();
+                        disabled={!canEdit}
+                        onChange={(e) => {
+                            setMethod(e.target.value);
+                            markDirty();
                         }}
-                        disabled={!canEditNow}
-                        className="h-10 font-mono text-xs font-bold disabled:cursor-not-allowed disabled:opacity-60"
+                        aria-label="HTTP method"
+                        className={`h-10 rounded-lg border px-2.5 text-xs font-mono font-bold focus:outline-none focus:ring-2 focus:ring-primary-500 ${
+                            METHOD_COLORS[method] ?? 'text-slate-700 bg-slate-50 border-slate-200'
+                        }`}
                     >
-                        {METHODS.map((candidate) => (
-                            <option key={candidate} value={candidate}>
-                                {candidate}
-                            </option>
+                        {HTTP_METHODS.map((m) => (
+                            <option key={m} value={m}>{m}</option>
                         ))}
-                    </Select>
-                </div>
-                <div className="min-w-0 flex-1">
-                    <label htmlFor="api-request-url" className="sr-only">
-                        Request URL
-                    </label>
+                    </select>
+
                     <input
-                        id="api-request-url"
                         type="text"
                         value={url}
-                        disabled={!canEditNow}
-                        onChange={(event) => {
-                            setUrl(event.target.value);
-                            touch();
+                        disabled={!canEdit}
+                        onChange={(e) => {
+                            setUrl(e.target.value);
+                            markDirty();
                         }}
-                        placeholder="{{baseUrl}}/v1/resource or https://api.example.com/v1/resource"
-                        className="ent-input h-10 w-full font-mono text-xs disabled:cursor-not-allowed disabled:opacity-60"
+                        placeholder="https://api.example.com/v1/users  or  {{baseUrl}}/users/:id"
+                        aria-label="Request URL"
+                        className="ent-input h-10 flex-1 min-w-0 font-mono text-xs"
                     />
+
+                    {executing && onCancelExecute ? (
+                        <Button type="button" variant="outline" onClick={onCancelExecute} className="h-10 shrink-0 text-rose-600 border-rose-200">
+                            <Square className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                            Cancel
+                        </Button>
+                    ) : (
+                        <Button type="button" onClick={handleSend} disabled={!canExecute || executing} className="h-10 shrink-0 px-5">
+                            <Play className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                            Send
+                        </Button>
+                    )}
                 </div>
-                <button
-                    type="button"
-                    onClick={onExecute}
-                    disabled={executing || !canExecute}
-                    title={
-                        !canExecute
-                            ? 'You need run (execute) access to send this request'
-                            : 'Send the saved request through the server-side execution engine (⌘/Ctrl+Enter)'
-                    }
-                    className="ent-button-primary inline-flex h-10 shrink-0 items-center gap-1.5 !px-4 text-[10px] uppercase tracking-wider disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                    {executing ? <LoadingSpinner size="sm" /> : <Send size={13} aria-hidden="true" />}
-                    Send
-                </button>
+
+                {/* Execution Mode Switcher & Localhost Hint */}
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                        {resolvedPreviewUrl !== url && (
+                            <span className="font-mono text-[11px] text-slate-500 truncate max-w-md" title={resolvedPreviewUrl}>
+                                → {resolvedPreviewUrl}
+                            </span>
+                        )}
+                        {looksLocal && executionMode === 'server' && (
+                            <button
+                                type="button"
+                                onClick={() => onExecutionModeChange?.('browser')}
+                                className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-100"
+                            >
+                                <Laptop className="h-3 w-3" aria-hidden="true" />
+                                Localhost detected — switch to Browser Direct
+                            </button>
+                        )}
+                    </div>
+
+                    {onExecutionModeChange && (
+                        <div className="inline-flex rounded-lg border border-slate-200 overflow-hidden shrink-0" role="group" aria-label="Execution mode">
+                            <button
+                                type="button"
+                                onClick={() => onExecutionModeChange('server')}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium ${
+                                    executionMode === 'server' ? 'bg-primary-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'
+                                }`}
+                                title="Route through ERP backend (server secrets decrypted safely, no CORS)"
+                            >
+                                <Server className="h-3 w-3" aria-hidden="true" />
+                                Server Proxy
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => onExecutionModeChange('browser')}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium ${
+                                    executionMode === 'browser' ? 'bg-emerald-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'
+                                }`}
+                                title="Call directly from your browser (works with http://localhost & local VPNs!)"
+                            >
+                                <Laptop className="h-3 w-3" aria-hidden="true" />
+                                Browser Direct
+                            </button>
+                        </div>
+                    )}
+                </div>
             </div>
-
-            <p className="mt-2 flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-slate-400">
-                <kbd className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[9px]">⌘/Ctrl</kbd>
-                <span aria-hidden="true">+</span>
-                <kbd className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[9px]">Enter</kbd>
-                <span>to send</span>
-            </p>
-
-            {!canExecute && (
-                <p className="mt-2 inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                    <Lock size={11} aria-hidden="true" /> Send needs run (execute) access.
-                </p>
-            )}
-
-            {dirty && (
-                <p className="mt-2 text-[10px] font-bold uppercase tracking-wider text-amber-600">
-                    Send runs the saved request — save first to include your edits.
-                </p>
-            )}
-
-            {/* Detail loading / error states */}
-            {loading && (
-                <div className="mt-4 flex items-center gap-2 rounded-md border border-slate-100 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-500" role="status">
-                    <LoadingSpinner size="sm" /> Loading request configuration…
-                </div>
-            )}
-
-            {!loading && error && (
-                <div className="mt-4 rounded-md border border-rose-200 bg-rose-50 px-3 py-2" role="alert">
-                    <p className="flex items-center gap-1.5 text-xs font-bold text-rose-700">
-                        <AlertTriangle size={13} aria-hidden="true" /> Could not load request configuration
-                    </p>
-                    <p className="mt-0.5 text-xs text-rose-600">{error}</p>
-                    <button
-                        type="button"
-                        onClick={onRetry}
-                        className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-rose-700 hover:text-rose-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
-                    >
-                        <RefreshCw size={11} aria-hidden="true" /> Retry
-                    </button>
-                </div>
-            )}
-
-            {!canEdit && (
-                <p className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                    <Lock size={11} aria-hidden="true" /> View-only access
-                </p>
-            )}
 
             {/* Tabs */}
-            <div
-                role="tablist"
-                aria-label="Request configuration"
-                className="mt-4 flex flex-wrap items-center gap-1 border-b border-slate-100 pb-1"
-            >
-                {tabs.map((tab) => {
-                    const selected = activeTab === tab.id;
-                    return (
-                        <button
-                            key={tab.id}
-                            id={`api-request-tab-${tab.id}`}
-                            type="button"
-                            role="tab"
-                            aria-selected={selected}
-                            aria-controls="api-request-panel"
-                            onClick={() => setActiveTab(tab.id)}
-                            className={`inline-flex items-center gap-1.5 rounded-t-md px-3 py-2 text-[10px] font-black uppercase tracking-widest transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
-                                selected
-                                    ? 'bg-slate-900 text-white'
-                                    : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
-                            }`}
-                        >
-                            {tab.label}
-                            {typeof tab.count === 'number' && tab.count > 0 && (
-                                <span
-                                    className={`rounded-full px-1.5 text-[9px] ${
-                                        selected ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'
-                                    }`}
-                                >
-                                    {tab.count}
-                                </span>
-                            )}
-                        </button>
-                    );
-                })}
+            <div role="tablist" aria-label="Request options" className="flex overflow-x-auto border-b border-slate-200 px-3 pt-2 gap-1">
+                {tabs.map((t, idx) => (
+                    <button
+                        key={t.key}
+                        id={`req-tab-${t.key}`}
+                        type="button"
+                        role="tab"
+                        aria-selected={activeTab === t.key}
+                        aria-controls={`req-panel-${t.key}`}
+                        tabIndex={activeTab === t.key ? 0 : -1}
+                        onKeyDown={(e) => onTabKeyDown(e, idx)}
+                        onClick={() => setActiveTab(t.key)}
+                        className={`shrink-0 border-b-2 px-3 py-2 text-xs font-semibold transition-colors ${
+                            activeTab === t.key
+                                ? 'border-primary-600 text-primary-700'
+                                : 'border-transparent text-slate-600 hover:text-slate-900'
+                        }`}
+                    >
+                        {t.label}
+                    </button>
+                ))}
             </div>
 
-            <div
-                id="api-request-panel"
-                role="tabpanel"
-                aria-labelledby={`api-request-tab-${activeTab}`}
-                className="pt-4"
-            >
+            {/* Tab Panels */}
+            <div className="p-4">
                 {activeTab === 'params' && (
-                    <KeyValueEditor
-                        label="Query params"
-                        rows={paramRows}
-                        onChange={(rows) => {
-                            setParamRows(rows);
-                            setParamsDirty(true);
-                            touch();
-                        }}
-                        disabled={!canEditNow}
-                        keyPlaceholder="param"
-                        valuePlaceholder="value"
-                    />
+                    <div id="req-panel-params" role="tabpanel" aria-labelledby="req-tab-params" className="space-y-4">
+                        {pathParams.length > 0 && (
+                            <div className="rounded-lg border border-blue-100 bg-blue-50/50 p-3 space-y-1.5">
+                                <p className="text-xs font-semibold text-blue-900">Path Variables detected</p>
+                                <div className="flex flex-wrap gap-1.5">
+                                    {pathParams.map((p) => (
+                                        <span key={p} className="rounded bg-white border border-blue-200 px-2 py-0.5 font-mono text-[11px] text-blue-800">
+                                            :{p}
+                                        </span>
+                                    ))}
+                                </div>
+                                <p className="text-[11px] text-blue-700">Add a parameter row with key <code>:{pathParams[0]}</code> or define it in your environment.</p>
+                            </div>
+                        )}
+                        <KeyValueEditor
+                            rows={paramRows}
+                            onChange={(next) => {
+                                setParamRows(next);
+                                markDirty();
+                            }}
+                            disabled={!canEdit}
+                            keyPlaceholder="Param name"
+                            valuePlaceholder="Value"
+                            addLabel="Add query param"
+                        />
+                    </div>
                 )}
 
                 {activeTab === 'headers' && (
-                    <KeyValueEditor
-                        label="Headers"
-                        rows={headerRows}
-                        onChange={(rows) => {
-                            setHeaderRows(rows);
-                            setHeadersDirty(true);
-                            touch();
-                        }}
-                        disabled={!canEditNow}
-                        keyPlaceholder="Header-Name"
-                        valuePlaceholder="value"
-                    />
+                    <div id="req-panel-headers" role="tabpanel" aria-labelledby="req-tab-headers">
+                        <KeyValueEditor
+                            rows={headerRows}
+                            onChange={(next) => {
+                                setHeaderRows(next);
+                                markDirty();
+                            }}
+                            disabled={!canEdit}
+                            keyPlaceholder="Header name"
+                            valuePlaceholder="Value"
+                            maskSensitiveKeys
+                            presets={HEADER_PRESETS}
+                            addLabel="Add header"
+                        />
+                    </div>
                 )}
 
                 {activeTab === 'body' && (
-                    <div>
-                        <label
-                            htmlFor="api-request-body"
-                            className="mb-1 block text-[10px] font-black uppercase tracking-widest text-slate-500"
-                        >
-                            Request body (JSON object)
-                        </label>
-                        <textarea
-                            id="api-request-body"
-                            value={bodyText}
-                            disabled={!canEditNow}
-                            onChange={(event) => {
-                                setBodyText(event.target.value);
-                                setBodyError(validateBodyJson(event.target.value));
-                                setBodyDirty(true);
-                                touch();
-                            }}
-                            spellCheck={false}
-                            placeholder={'{\n  "key": "value"\n}'}
-                            aria-invalid={bodyError ? true : undefined}
-                            aria-describedby={bodyError ? 'api-request-body-error' : 'api-request-body-help'}
-                            className="ent-textarea min-h-[220px] w-full font-mono text-xs disabled:cursor-not-allowed disabled:opacity-60"
-                        />
-                        {bodyError ? (
-                            <p id="api-request-body-error" className="mt-1 text-xs font-medium text-rose-600" role="alert">
-                                {bodyError}
-                            </p>
-                        ) : (
-                            <p id="api-request-body-help" className="mt-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                                Pretty JSON · stored as the request body object
-                            </p>
+                    <div id="req-panel-body" role="tabpanel" aria-labelledby="req-tab-body" className="space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2 text-xs">
+                                {(['none', 'raw', 'urlencoded', 'formdata', 'graphql'] as const).map((m) => (
+                                    <label key={m} className="inline-flex items-center gap-1.5 cursor-pointer">
+                                        <input
+                                            type="radio"
+                                            name="body-mode"
+                                            checked={bodyState.mode === m}
+                                            disabled={!canEdit}
+                                            onChange={() => {
+                                                setBodyState((prev) => ({ ...prev, mode: m }));
+                                                markDirty();
+                                            }}
+                                            className="text-primary-600"
+                                        />
+                                        <span className="capitalize font-medium text-slate-700">
+                                            {m === 'urlencoded' ? 'x-www-form-urlencoded' : m === 'formdata' ? 'form-data' : m}
+                                        </span>
+                                    </label>
+                                ))}
+                            </div>
+
+                            {bodyState.mode === 'raw' && (
+                                <div className="flex items-center gap-2">
+                                    <select
+                                        value={bodyState.language}
+                                        disabled={!canEdit}
+                                        onChange={(e) => {
+                                            setBodyState((prev) => ({ ...prev, language: e.target.value as any }));
+                                            markDirty();
+                                        }}
+                                        aria-label="Raw body format"
+                                        className="ent-input h-8 text-xs py-0"
+                                    >
+                                        <option value="json">JSON</option>
+                                        <option value="text">Text</option>
+                                        <option value="xml">XML</option>
+                                        <option value="html">HTML</option>
+                                    </select>
+                                    {bodyState.language === 'json' && canEdit && (
+                                        <Button type="button" variant="outline" size="sm" onClick={handleFormatJson}>
+                                            Beautify
+                                        </Button>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+
+                        {bodyState.mode === 'none' && (
+                            <p className="text-xs text-slate-500 py-4 text-center">This request does not have a body.</p>
+                        )}
+
+                        {bodyState.mode === 'raw' && (
+                            <textarea
+                                value={bodyState.raw}
+                                disabled={!canEdit}
+                                onChange={(e) => {
+                                    setBodyState((prev) => ({ ...prev, raw: e.target.value }));
+                                    markDirty();
+                                }}
+                                placeholder={bodyState.language === 'json' ? '{\n  "name": "Alice"\n}' : 'Request body...'}
+                                className="ent-textarea w-full min-h-[200px] font-mono text-xs"
+                            />
+                        )}
+
+                        {bodyState.mode === 'urlencoded' && (
+                            <KeyValueEditor
+                                rows={bodyState.urlencoded}
+                                onChange={(next) => {
+                                    setBodyState((prev) => ({ ...prev, urlencoded: next }));
+                                    markDirty();
+                                }}
+                                disabled={!canEdit}
+                                addLabel="Add field"
+                            />
+                        )}
+
+                        {bodyState.mode === 'formdata' && (
+                            <KeyValueEditor
+                                rows={bodyState.formdata}
+                                onChange={(next) => {
+                                    setBodyState((prev) => ({ ...prev, formdata: next }));
+                                    markDirty();
+                                }}
+                                disabled={!canEdit}
+                                addLabel="Add form field"
+                            />
+                        )}
+
+                        {bodyState.mode === 'graphql' && (
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                                <label className="block space-y-1">
+                                    <span className="text-xs font-medium text-slate-600">Query / Mutation</span>
+                                    <textarea
+                                        value={bodyState.gqlQuery}
+                                        disabled={!canEdit}
+                                        onChange={(e) => {
+                                            setBodyState((prev) => ({ ...prev, gqlQuery: e.target.value }));
+                                            markDirty();
+                                        }}
+                                        placeholder={'query GetUser($id: ID!) {\n  user(id: $id) { id name }\n}'}
+                                        className="ent-textarea w-full min-h-[180px] font-mono text-xs"
+                                    />
+                                </label>
+                                <label className="block space-y-1">
+                                    <span className="text-xs font-medium text-slate-600">Variables (JSON)</span>
+                                    <textarea
+                                        value={bodyState.gqlVars}
+                                        disabled={!canEdit}
+                                        onChange={(e) => {
+                                            setBodyState((prev) => ({ ...prev, gqlVars: e.target.value }));
+                                            markDirty();
+                                        }}
+                                        placeholder={'{\n  "id": "123"\n}'}
+                                        className="ent-textarea w-full min-h-[180px] font-mono text-xs"
+                                    />
+                                </label>
+                            </div>
                         )}
                     </div>
                 )}
 
                 {activeTab === 'auth' && (
-                    <div className="max-w-lg space-y-3">
-                        <div>
-                            <label htmlFor="api-request-auth-type" className="mb-1 block text-[10px] font-black uppercase tracking-widest text-slate-500">
-                                Auth type
-                            </label>
-                            <Select
-                                id="api-request-auth-type"
-                                value={authType}
-                                disabled={!canEditNow}
-                                onChange={(event) => {
-                                    setAuthType(event.target.value);
-                                    setAuthDirty(true);
-                                    touch();
+                    <div id="req-panel-auth" role="tabpanel" aria-labelledby="req-tab-auth" className="space-y-4 max-w-xl">
+                        <label className="block space-y-1">
+                            <span className="text-xs font-medium text-slate-700">Auth Type</span>
+                            <select
+                                value={auth.type || 'inherit'}
+                                disabled={!canEdit}
+                                onChange={(e) => {
+                                    setAuth({ type: e.target.value });
+                                    markDirty();
                                 }}
-                                className="disabled:cursor-not-allowed disabled:opacity-60"
+                                className="ent-input w-full text-xs"
                             >
-                                {AUTH_TYPES.map((type) => (
-                                    <option key={type.value} value={type.value}>
-                                        {type.label}
-                                    </option>
-                                ))}
-                            </Select>
-                        </div>
+                                <option value="inherit">Inherit auth from folder / collection</option>
+                                <option value="none">No Auth</option>
+                                <option value="bearer">Bearer Token</option>
+                                <option value="basic">Basic Auth</option>
+                                <option value="api-key">API Key</option>
+                                <option value="oauth2">OAuth 2.0 (Access Token)</option>
+                            </select>
+                        </label>
 
-                        {authType === 'bearer' && (
-                            <AuthField
-                                id="api-request-auth-token"
-                                label="Token"
-                                type="password"
-                                value={authToken}
-                                masked={isMaskedSecret(authToken)}
-                                disabled={!canEditNow}
-                                onChange={(value) => {
-                                    setAuthToken(value);
-                                    setAuthDirty(true);
-                                    touch();
-                                }}
-                            />
-                        )}
-
-                        {authType === 'basic' && (
-                            <>
-                                <AuthField
-                                    id="api-request-auth-username"
-                                    label="Username"
-                                    value={authUsername}
-                                    disabled={!canEditNow}
-                                    onChange={(value) => {
-                                        setAuthUsername(value);
-                                        setAuthDirty(true);
-                                        touch();
-                                    }}
-                                />
-                                <AuthField
-                                    id="api-request-auth-password"
-                                    label="Password"
-                                    type="password"
-                                    value={authPassword}
-                                    masked={isMaskedSecret(authPassword)}
-                                    disabled={!canEditNow}
-                                    onChange={(value) => {
-                                        setAuthPassword(value);
-                                        setAuthDirty(true);
-                                        touch();
-                                    }}
-                                />
-                            </>
-                        )}
-
-                        {authType === 'api-key' && (
-                            <>
-                                <AuthField
-                                    id="api-request-auth-key-name"
-                                    label="Key name"
-                                    value={authKeyName}
-                                    disabled={!canEditNow}
-                                    onChange={(value) => {
-                                        setAuthKeyName(value);
-                                        setAuthDirty(true);
-                                        touch();
-                                    }}
-                                />
-                                <AuthField
-                                    id="api-request-auth-key-value"
-                                    label="Key value"
-                                    type="password"
-                                    value={authKeyValue}
-                                    masked={isMaskedSecret(authKeyValue)}
-                                    disabled={!canEditNow}
-                                    onChange={(value) => {
-                                        setAuthKeyValue(value);
-                                        setAuthDirty(true);
-                                        touch();
-                                    }}
-                                />
-                                <div>
-                                    <label htmlFor="api-request-auth-key-in" className="mb-1 block text-[10px] font-black uppercase tracking-widest text-slate-500">
-                                        Add to
-                                    </label>
-                                    <Select
-                                        id="api-request-auth-key-in"
-                                        value={authKeyIn}
-                                        disabled={!canEditNow}
-                                        onChange={(event) => {
-                                            setAuthKeyIn(event.target.value === 'query' ? 'query' : 'header');
-                                            setAuthDirty(true);
-                                            touch();
+                        {auth.type === 'bearer' && renderAuthSecretInput('token', 'Token', 'Bearer token or {{authToken}}')}
+                        {auth.type === 'oauth2' && renderAuthSecretInput('accessToken', 'Access Token', 'OAuth2 access token or {{accessToken}}')}
+                        {auth.type === 'basic' && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <label className="block space-y-1">
+                                    <span className="text-xs font-medium text-slate-700">Username</span>
+                                    <input
+                                        value={typeof auth.username === 'string' ? auth.username : ''}
+                                        disabled={!canEdit}
+                                        onChange={(e) => {
+                                            setAuth((prev) => ({ ...prev, username: e.target.value }));
+                                            markDirty();
                                         }}
-                                        className="disabled:cursor-not-allowed disabled:opacity-60"
+                                        className="ent-input w-full text-xs font-mono"
+                                    />
+                                </label>
+                                {renderAuthSecretInput('password', 'Password', 'Password or {{password}}')}
+                            </div>
+                        )}
+                        {(auth.type === 'api-key' || auth.type === 'apikey') && (
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <label className="block space-y-1">
+                                    <span className="text-xs font-medium text-slate-700">Key Name</span>
+                                    <input
+                                        value={typeof auth.key === 'string' ? auth.key : ''}
+                                        disabled={!canEdit}
+                                        placeholder="X-API-Key"
+                                        onChange={(e) => {
+                                            setAuth((prev) => ({ ...prev, key: e.target.value }));
+                                            markDirty();
+                                        }}
+                                        className="ent-input w-full text-xs font-mono"
+                                    />
+                                </label>
+                                <div className="sm:col-span-1">
+                                    {renderAuthSecretInput('value', 'Value', 'Key value or {{apiKey}}')}
+                                </div>
+                                <label className="block space-y-1">
+                                    <span className="text-xs font-medium text-slate-700">Add to</span>
+                                    <select
+                                        value={auth.in === 'query' ? 'query' : 'header'}
+                                        disabled={!canEdit}
+                                        onChange={(e) => {
+                                            setAuth((prev) => ({ ...prev, in: e.target.value }));
+                                            markDirty();
+                                        }}
+                                        className="ent-input w-full text-xs"
                                     >
                                         <option value="header">Header</option>
-                                        <option value="query">Query param</option>
-                                    </Select>
-                                </div>
-                            </>
+                                        <option value="query">Query Params</option>
+                                    </select>
+                                </label>
+                            </div>
                         )}
-
-                        {authError && (
-                            <p className="text-xs font-medium text-rose-600" role="alert">{authError}</p>
-                        )}
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                            Secrets are masked by the server · re-enter a masked secret to change auth settings
-                        </p>
                     </div>
                 )}
 
                 {activeTab === 'docs' && (
-                    <MarkdownDocPanel
-                        title="Request documentation"
-                        markdown={docsMarkdown}
-                        canEdit={canEdit}
-                        onSave={handleSaveDocs}
-                        emptyLabel="No documentation for this request yet."
-                        className="!border-0 !p-0 !shadow-none"
-                    />
+                    <div id="req-panel-docs" role="tabpanel" aria-labelledby="req-tab-docs">
+                        <MarkdownDocPanel
+                            title="Request Documentation"
+                            markdown={detail?.documentation ?? ''}
+                            canEdit={canEdit}
+                            onSave={async (next) => {
+                                await onSave({ documentation: next, expectedVersion: detail?.version });
+                            }}
+                        />
+                    </div>
+                )}
+
+                {activeTab === 'examples' && (
+                    <div id="req-panel-examples" role="tabpanel" aria-labelledby="req-tab-examples" className="space-y-3">
+                        {examples.length === 0 ? (
+                            <p className="text-xs text-slate-500 py-4 text-center">
+                                No saved examples yet. Run a request and click <strong>Save Example</strong> in the response panel.
+                            </p>
+                        ) : (
+                            examples.map((ex) => (
+                                <div key={ex.id} className="rounded-lg border border-slate-200 p-3 space-y-2">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <div className="flex items-center gap-2 text-xs">
+                                            <span className="font-semibold text-slate-900">{ex.name}</span>
+                                            {ex.status !== null && (
+                                                <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px]">{ex.status}</span>
+                                            )}
+                                        </div>
+                                        {canEdit && onRemoveExample && (
+                                            <button
+                                                type="button"
+                                                onClick={() => onRemoveExample(ex.id)}
+                                                aria-label={`Remove example ${ex.name}`}
+                                                className="text-slate-400 hover:text-rose-600"
+                                            >
+                                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                            </button>
+                                        )}
+                                    </div>
+                                    {ex.body && (
+                                        <pre className="max-h-48 overflow-auto rounded bg-slate-900 p-2.5 font-mono text-[11px] text-slate-100">
+                                            {ex.body}
+                                        </pre>
+                                    )}
+                                </div>
+                            ))
+                        )}
+                    </div>
+                )}
+
+                {activeTab === 'settings' && (
+                    <div id="req-panel-settings" role="tabpanel" aria-labelledby="req-tab-settings" className="space-y-4 max-w-md text-xs">
+                        <label className="block space-y-1">
+                            <span className="font-medium text-slate-700">Request Timeout (ms)</span>
+                            <input
+                                type="number"
+                                min={1000}
+                                max={60000}
+                                step={1000}
+                                value={timeoutMs}
+                                onChange={(e) => setTimeoutMs(Math.min(60000, Math.max(1000, Number(e.target.value) || 30000)))}
+                                className="ent-input w-44 text-xs font-mono"
+                            />
+                        </label>
+                        <label className="flex items-center gap-2 cursor-pointer">
+                            <input
+                                type="checkbox"
+                                checked={followRedirects}
+                                onChange={(e) => setFollowRedirects(e.target.checked)}
+                                className="h-4 w-4 rounded border-slate-300 text-primary-600"
+                            />
+                            <span className="text-slate-700">
+                                Follow HTTP redirects (max 5; each redirect URL is re-validated against SSRF rules)
+                            </span>
+                        </label>
+                    </div>
                 )}
             </div>
         </section>
-    );
-}
-
-function AuthField({
-    id, label, value, onChange, disabled, type = 'text', masked = false,
-}: {
-    id: string;
-    label: string;
-    value: string;
-    onChange: (value: string) => void;
-    disabled?: boolean;
-    type?: 'text' | 'password';
-    masked?: boolean;
-}) {
-    return (
-        <div>
-            <label htmlFor={id} className="mb-1 flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-slate-500">
-                {label}
-                {masked && (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[8px] text-slate-500">
-                        <Lock size={8} aria-hidden="true" /> masked
-                    </span>
-                )}
-            </label>
-            <input
-                id={id}
-                type={type}
-                value={value}
-                disabled={disabled}
-                autoComplete="off"
-                onChange={(event) => onChange(event.target.value)}
-                className="ent-input h-9 w-full font-mono text-xs disabled:cursor-not-allowed disabled:opacity-60"
-            />
-        </div>
     );
 }

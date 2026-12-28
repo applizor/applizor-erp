@@ -225,6 +225,38 @@ describe('POST /api/settings/integrations/slack/config', () => {
         expect(companyUpdate).not.toHaveBeenCalled();
         expect(companyFindUnique).not.toHaveBeenCalled();
     });
+
+    it('company missing ho to 404 aur koi DB update nahi', async () => {
+        companyFindUnique.mockResolvedValue(null);
+        const res = mockRes();
+
+        await saveSlackConfig({
+            user: { companyId: 'missing-company' },
+            body: { clientId: 'slack-client' },
+        } as any, res);
+
+        expect(res.status).toHaveBeenCalledWith(404);
+        expect(companyUpdate).not.toHaveBeenCalled();
+    });
+
+    it('ENCRYPTION_KEY missing error par 503 aur actionable message return karta hai', async () => {
+        const errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+        companyFindUnique.mockResolvedValue({ ssoConfig: {} });
+        mockedEncrypt.mockImplementation(() => {
+            throw new Error('ENCRYPTION_KEY is required to encrypt PII in production');
+        });
+        const res = mockRes();
+
+        await saveSlackConfig({
+            user: { companyId: 'company-1' },
+            body: { clientId: 'slack-client', clientSecret: 'super-secret' },
+        } as any, res);
+
+        expect(res.status).toHaveBeenCalledWith(503);
+        expect(res.json.mock.calls[0][0].error).toContain('ENCRYPTION_KEY');
+        expect(companyUpdate).not.toHaveBeenCalled();
+        errSpy.mockRestore();
+    });
 });
 
 describe('settings slack config routes + permissions', () => {

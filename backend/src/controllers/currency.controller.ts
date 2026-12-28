@@ -58,16 +58,16 @@ export const syncRates = async (req: AuthRequest, res: Response) => {
   try {
     const { base } = req.body;
     
-    // Fallback to company base currency, or USD
+    // Fallback to company base currency, or INR
     let baseCurrency = base as string;
     if (!baseCurrency && req.user?.companyId) {
       const company = await prisma.company.findUnique({
         where: { id: req.user.companyId },
         select: { currency: true }
       });
-      baseCurrency = company?.currency || 'USD';
+      baseCurrency = company?.currency || 'INR';
     } else if (!baseCurrency) {
-      baseCurrency = 'USD';
+      baseCurrency = 'INR';
     }
 
     await CurrencyService.syncRatesFromApi(baseCurrency);

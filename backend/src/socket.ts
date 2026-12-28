@@ -62,9 +62,9 @@ export const resolveSocketActor = async (payload: TokenPayload): Promise<SocketA
     const resolveClient = async (): Promise<SocketActor | null> => {
         const client = await prisma.client.findFirst({
             where: { id: payload.userId, status: 'active', portalAccess: true },
-            select: { id: true, companyId: true, password: true },
+            select: { id: true, companyId: true, password: true, company: { select: { isActive: true } } },
         });
-        if (!client) return null;
+        if (!client || client.company?.isActive === false) return null;
         if (payload.pwd && client.password && payload.pwd !== passwordFingerprint(client.password)) return null;
         return { actorType: 'client', clientId: client.id, companyId: client.companyId };
     };
@@ -72,11 +72,11 @@ export const resolveSocketActor = async (payload: TokenPayload): Promise<SocketA
     const resolveMember = async (): Promise<SocketActor | null> => {
         const member = await prisma.clientTeamMember.findFirst({
             where: { id: payload.userId, status: 'active' },
-            include: { client: { select: { id: true, status: true, portalAccess: true } } },
+            include: { client: { select: { id: true, status: true, portalAccess: true, company: { select: { isActive: true } } } } },
         });
         if (!member) return null;
-        // Parent client revoke/inactive ho to member bhi block (HTTP client middleware jaisa).
-        if (member.client.status !== 'active' || !member.client.portalAccess) return null;
+        // Parent client revoke/inactive or suspended company blocks member socket.
+        if (member.client.status !== 'active' || !member.client.portalAccess || member.client.company?.isActive === false) return null;
         if (payload.pwd && member.password && payload.pwd !== passwordFingerprint(member.password)) return null;
         return {
             actorType: 'client_member',
@@ -161,7 +161,12 @@ export const handleJoinProject = async (socket: SocketLike, projectId: string, a
         return false;
     }
 
-    socket.join(`project:${projectId}`);
+    // Isolate staff and portal clients so internal tasks/notes/staff changes never leak to portal.
+    if (actor.actorType === 'staff') {
+        socket.join(`project:${projectId}`);
+    } else {
+        socket.join(`project-portal:${projectId}`);
+    }
     return true;
 };
 

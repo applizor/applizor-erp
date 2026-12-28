@@ -1,5 +1,6 @@
 import prisma from '../prisma/client';
 import { getIO } from '../socket';
+import { isTaskVisibleToPortal } from '../utils/task-visibility';
 
 /**
  * Realtime payload se woh fields hatao jo room listeners ko nahi jaani chahiye:
@@ -16,7 +17,7 @@ export const sanitizeProjectEventPayload = (event: string, data: any): any => {
     }
 
     if (event === 'TASK_CREATED' || event === 'TASK_UPDATED') {
-        const { description, ...rest } = data;
+        const { description, project, estimateHours, externalId, externalProvider, externalThreadId, externalChannelId, outlookEventId, lastReminderAt, ...rest } = data;
 
         if (rest.assignee && typeof rest.assignee === 'object') {
             const { email, ...assignee } = rest.assignee;
@@ -131,9 +132,29 @@ export class NotificationService {
             const payload = sanitizeProjectEventPayload(event, data);
             const isInternalComment = event === 'COMMENT_ADDED' && data?.comment?.isInternal === true;
 
+            // Staff project room receives sanitized events (except internal comments stay in company/staff room).
             if (!isInternalComment) {
                 io.to(`project:${projectId}`).emit(event, payload);
             }
+
+            // Portal project room ONLY receives strictly portal-safe events (never notes, sprints,
+            // staff member mutations, internal comments/deletes, or internal-only tasks).
+            const isPortalAllowedEvent = (() => {
+                if (event === 'MILESTONE_CREATED' || event === 'MILESTONE_UPDATED' || event === 'MILESTONE_DELETED') return true;
+                if (event === 'TASK_CREATED' || event === 'TASK_UPDATED' || event === 'TASK_DELETED') {
+                    return isTaskVisibleToPortal(data?.task || data || {});
+                }
+                if (event === 'COMMENT_ADDED') {
+                    if (isInternalComment) return false;
+                    return data?.task ? isTaskVisibleToPortal(data.task) : true;
+                }
+                return false;
+            })();
+
+            if (isPortalAllowedEvent) {
+                io.to(`project-portal:${projectId}`).emit(event, payload);
+            }
+
             if (companyId) {
                 io.to(`company:${companyId}`).emit(event, { ...payload, _projectId: projectId });
             }

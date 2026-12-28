@@ -13,13 +13,13 @@ interface PageHeaderProps {
 export default function PageHeader({ title, subtitle, icon: Icon, actions }: PageHeaderProps) {
     return (
         <div className="ent-page-header-container">
-            <div className="flex items-center gap-3 md:gap-4 w-full">
+            <div className="flex items-start sm:items-center gap-3 md:gap-4 w-full min-w-0">
                 <div className="ent-icon-box shrink-0">
-                    <Icon size={18} className="md:w-5 md:h-5" />
+                    <Icon size={18} className="md:w-5 md:h-5" aria-hidden="true" />
                 </div>
                 <div className="min-w-0 flex-1">
-                    <h1 className="ent-page-title truncate">{title}</h1>
-                    {subtitle && <p className="ent-page-subtitle truncate">{subtitle}</p>}
+                    <h1 className="ent-page-title break-words">{title}</h1>
+                    {subtitle && <p className="ent-page-subtitle break-words">{subtitle}</p>}
                 </div>
             </div>
             {actions && (

@@ -126,7 +126,7 @@ export function requireFeature(featureName: string) {
 
 export function requireModule(moduleName: string) {
   return async (req: Request, _res: Response, next: NextFunction) => {
-    const companyId = (req as any).user?.companyId;
+    const companyId = (req as any).portalActor?.companyId ?? (req as any).user?.companyId;
     if (!companyId) return next();
 
     const subscription = await getSubscription(companyId);

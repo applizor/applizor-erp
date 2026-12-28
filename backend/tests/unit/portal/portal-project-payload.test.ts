@@ -6,6 +6,7 @@ import type { PortalActor } from '@/utils/portal-access';
 // PM-1 fix 7: milestone amount sirf main client ya canViewBudget member ko.
 jest.mock('@/prisma/client', () => ({
     project: { findFirst: jest.fn(), findMany: jest.fn() },
+    task: { groupBy: jest.fn() },
     milestone: { findMany: jest.fn() },
 }));
 jest.mock('@/services/notification.service', () => ({ NotificationService: { emitProjectUpdate: jest.fn() } }));
@@ -36,6 +37,7 @@ const FULL_PROJECT = {
     systemPath: '/srv/secret',
     gitBranch: 'main',
     _count: { tasks: 5, members: 3 },
+    statuses: [],
     clientMembers: [
         {
             id: 'pcm1',
@@ -104,6 +106,9 @@ beforeEach(() => {
         }
         return result;
     });
+    (prisma.task.groupBy as jest.Mock).mockResolvedValue([
+        { projectId: 'p1', status: 'todo', _count: { id: 5 } },
+    ]);
     (prisma.milestone.findMany as jest.Mock).mockResolvedValue([
         { id: 'm1', projectId: 'p1', title: 'M1', amount: 5000, order: 0 },
         { id: 'm2', projectId: 'p1', title: 'M2', amount: 2500, order: 1 },

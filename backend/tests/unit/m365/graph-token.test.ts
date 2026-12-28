@@ -313,6 +313,25 @@ describe('GET /api/settings/integrations/microsoft/connect', () => {
         expect(res.status).toHaveBeenCalledWith(400);
         expect(mockedSignState).not.toHaveBeenCalled();
     });
+
+    it('BACKEND_URL me trailing slash ho to double-slash redirect_uri nahi banta', async () => {
+        const prev = process.env.BACKEND_URL;
+        process.env.BACKEND_URL = 'https://api.iam.applizor.com/';
+        companyFindUnique.mockResolvedValue({
+            ssoConfig: { microsoft: { clientId: 'company-client-id', tenantId: 'company-tenant' } },
+        });
+        mockedSignState.mockReturnValue('signed-state');
+        const res = mockRes();
+
+        await getMicrosoftGraphConnectUrl({ user: { companyId: 'company-1' } } as any, res);
+
+        const url = new URL(res.json.mock.calls[0][0].authUrl);
+        expect(url.searchParams.get('redirect_uri')).toBe(
+            'https://api.iam.applizor.com/api/settings/integrations/microsoft/callback'
+        );
+        if (prev === undefined) delete process.env.BACKEND_URL;
+        else process.env.BACKEND_URL = prev;
+    });
 });
 
 describe('GET /api/settings/integrations/microsoft/callback (public)', () => {

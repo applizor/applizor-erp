@@ -2,10 +2,10 @@
 
 import React, { useState, useEffect } from 'react';
 import { X, Paperclip, Send, Clock, CheckCircle2, User, MessageSquare, Loader2, Plus, Edit2, Check, Trash2 } from 'lucide-react';
+import DOMPurify from 'dompurify';
 import { useToast } from '@/hooks/useToast';
 import { useConfirm } from '@/hooks/useConfirm';
 import api from '@/lib/api';
-import { getBaseUrl } from '@/lib/utils/url';
 import Portal from '@/components/ui/Portal';
 import { Dialog } from '@/components/ui/Dialog';
 import CommentItem from '@/components/tasks/CommentItem';
@@ -13,6 +13,12 @@ import { useSocket } from '@/context/SocketContext';
 import { formatDistanceToNow } from 'date-fns';
 import { usePortalPermission } from '@/lib/portal-access';
 import { formatDate } from '@/lib/format';
+
+const sanitizeHtml = (html?: string | null): string => {
+    if (!html) return '';
+    if (typeof window === 'undefined') return html.replace(/<[^>]*>/g, '');
+    return DOMPurify.sanitize(html);
+};
 
 import dynamic from 'next/dynamic';
 
@@ -38,8 +44,6 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
     const [isLoading, setIsLoading] = useState(true);
     const toast = useToast();
     const { confirm } = useConfirm();
-    const [sprints, setSprints] = useState<any[]>([]);
-    const [epics, setEpics] = useState<any[]>([]);
     const [isRejecting, setIsRejecting] = useState(false);
     const [rejectionReason, setRejectionReason] = useState('');
     const [isUploadingDoc, setIsUploadingDoc] = useState(false);
@@ -48,8 +52,7 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
     const [editedTitle, setEditedTitle] = useState('');
     const [editedDesc, setEditedDesc] = useState('');
     const { socket } = useSocket();
-
-    const [members, setMembers] = useState<any[]>([]);
+    const [togglingItemId, setTogglingItemId] = useState<string | null>(null);
     // const [isRejecting, setIsRejecting] = useState(false); // Duplicate, removed
     // const [rejectionReason, setRejectionReason] = useState(''); // Duplicate, removed
 
@@ -73,12 +76,8 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
         }
     }, [task?.projectId]);
 
-    const fetchMembers = async (pid: string) => {
-        try {
-            const res = await api.get(`/portal/projects/${pid}/members`);
-            setMembers(res.data);
-        } catch (error) { console.error(error); }
-    };
+    const fetchMembers = async (_pid: string) => { /* reserved */ };
+    void fetchMembers;
 
     const fetchComments = async () => {
         try {
@@ -252,7 +251,48 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
 
     // ... (keep other fetch functions) ...
 
-    if (!task && isLoading) return null;
+    if (isLoading && !task) {
+        return (
+            <Portal>
+                <Dialog isOpen={true} onClose={onClose} title="Task Details" maxWidth="md">
+                    <div className="py-16 flex flex-col items-center justify-center gap-3 text-slate-500">
+                        <Loader2 size={24} className="animate-spin text-primary-600" />
+                        <p className="text-xs font-medium">Loading task details...</p>
+                    </div>
+                </Dialog>
+            </Portal>
+        );
+    }
+
+    if (!task) {
+        return (
+            <Portal>
+                <Dialog isOpen={true} onClose={onClose} title="Task Details" maxWidth="md">
+                    <div className="py-12 text-center space-y-3">
+                        <p className="text-sm font-medium text-slate-700">Unable to load task details.</p>
+                        <button type="button" onClick={onClose} className="btn-secondary px-4 py-2 text-xs">Close</button>
+                    </div>
+                </Dialog>
+            </Portal>
+        );
+    }
+
+    const isTodoEditable = ['todo', 'backlog'].includes((task?.status || '').toLowerCase());
+    const toggleChecklist = async (itemId: string, current: boolean) => {
+        if (!canManageTasks) return;
+        setTogglingItemId(itemId);
+        try {
+            await api.put(`/portal/tasks/${task.id}/checklist/${itemId}`, { isDone: !current });
+            setTask((prev: any) => ({
+                ...prev,
+                checklist: (prev?.checklist || []).map((it: any) => it.id === itemId ? { ...it, isDone: !current } : it),
+            }));
+        } catch {
+            toast.error('Failed to update checklist item');
+        } finally {
+            setTogglingItemId(null);
+        }
+    };
 
     return (
         <Portal>
@@ -260,27 +300,27 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                 <div className="flex flex-col md:flex-row md:h-[72vh] md:overflow-hidden">
 
                     {/* Left: Content */}
-                    <div className="flex-1 flex flex-col md:h-full md:overflow-hidden bg-white">
+                    <div className="flex-1 flex flex-col md:h-full md:overflow-hidden bg-white min-w-0">
 
-                        <div className="flex-1 overflow-visible md:overflow-y-auto p-5 md:p-8 relative custom-scrollbar">
+                        <div className="flex-1 overflow-visible md:overflow-y-auto p-4 sm:p-6 md:p-8 relative custom-scrollbar">
 
                             {/* Header */}
-                            <div className="mb-8">
-                                <div className="flex flex-wrap items-center gap-2 mb-4">
-                                    <span className={`px-2.5 py-0.5 rounded text-[10px] font-black uppercase tracking-widest border ${task?.status === 'done' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' :
-                                        task?.status === 'in-progress' ? 'bg-blue-50 text-blue-700 border-blue-100' :
-                                            task?.status === 'review' ? 'bg-amber-50 text-amber-700 border-amber-100' :
+                            <div className="mb-6">
+                                <div className="flex flex-wrap items-center gap-2 mb-3">
+                                    <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium capitalize border ${task?.status === 'done' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
+                                        task?.status === 'in-progress' ? 'bg-blue-50 text-blue-700 border-blue-200' :
+                                            task?.status === 'review' ? 'bg-amber-50 text-amber-700 border-amber-200' :
                                                 'bg-slate-50 text-slate-600 border-slate-200'
                                         }`}>
                                         {task?.status?.replace('-', ' ') || 'To Do'}
                                     </span>
-                                    <span className={`px-2.5 py-0.5 rounded text-[10px] font-black uppercase tracking-widest border ${task?.priority === 'urgent' ? 'bg-rose-50 text-rose-700 border-rose-100' :
-                                        task?.priority === 'high' ? 'bg-orange-50 text-orange-700 border-orange-100' :
+                                    <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium capitalize border ${task?.priority === 'urgent' ? 'bg-rose-50 text-rose-700 border-rose-200' :
+                                        task?.priority === 'high' ? 'bg-orange-50 text-orange-700 border-orange-200' :
                                             'bg-slate-50 text-slate-600 border-slate-200'
                                         }`}>
-                                        {task?.priority} Priority
+                                        {task?.priority || 'medium'} priority
                                     </span>
-                                    <span className="text-[10px] font-mono text-slate-400 ml-auto">
+                                    <span className="text-xs font-mono text-slate-400 ml-auto">
                                         #{task?.id?.split('-')[0].toUpperCase()}
                                     </span>
                                 </div>
@@ -289,67 +329,70 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                                         <input
                                             value={editedTitle}
                                             onChange={(e) => setEditedTitle(e.target.value)}
-                                            className="ent-input text-lg font-black flex-1"
+                                            className="ent-input text-base font-semibold flex-1"
                                         />
-                                        <button onClick={handleUpdateTask} className="p-2 bg-emerald-50 text-emerald-600 rounded-md hover:bg-emerald-100">
+                                        <button type="button" onClick={handleUpdateTask} className="p-2 bg-emerald-50 text-emerald-600 rounded-md hover:bg-emerald-100" aria-label="Save title">
                                             <Check size={18} />
                                         </button>
-                                        <button onClick={() => setIsEditingTitle(false)} className="p-2 bg-slate-50 text-slate-400 rounded-md hover:bg-slate-100">
+                                        <button type="button" onClick={() => setIsEditingTitle(false)} className="p-2 bg-slate-50 text-slate-400 rounded-md hover:bg-slate-100" aria-label="Cancel editing title">
                                             <X size={18} />
                                         </button>
                                     </div>
                                 ) : (
                                     <div className="flex items-start justify-between gap-4 group">
-                                        <h2 className="text-base md:text-lg font-black text-slate-900 leading-tight tracking-tight break-words">
+                                        <h2 className="text-base sm:text-lg font-semibold text-slate-900 leading-snug break-words">
                                             {task?.title}
                                         </h2>
-                                        {task?.status === 'todo' && canManageTasks && (
-                                            <button 
+                                        {isTodoEditable && canManageTasks && (
+                                            <button
+                                                type="button"
                                                 onClick={() => {
                                                     setEditedTitle(task.title);
-                                                    setEditedDesc(task.description); // Sync current desc
+                                                    setEditedDesc(task.description);
                                                     setIsEditingTitle(true);
                                                 }}
-                                                className="p-1 text-slate-400 hover:text-primary-600 opacity-0 group-hover:opacity-100 transition-all"
+                                                aria-label="Edit title"
+                                                className="p-1.5 text-slate-400 hover:text-primary-600 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-all shrink-0"
                                             >
-                                                <Edit2 size={16} />
+                                                <Edit2 size={15} />
                                             </button>
                                         )}
                                     </div>
                                 )}
-                                <div className="flex items-center gap-4 mt-4 text-xs text-slate-500 font-medium">
+                                <div className="flex flex-wrap items-center gap-3 mt-3 text-xs text-slate-500">
                                     <span className="flex items-center gap-1.5">
                                         <Clock size={12} className="text-slate-400" />
                                         Created {formatDate(task?.createdAt)}
                                     </span>
-                                    {task?.assignee && (
-                                        <div className="flex items-center gap-1.5 bg-slate-50 px-2 py-0.5 rounded border border-slate-100">
+                                    {task?.assignee?.firstName && (
+                                        <div className="flex items-center gap-1.5 bg-slate-50 px-2 py-0.5 rounded-full border border-slate-200">
                                             <User size={12} className="text-slate-400" />
-                                            <span className="font-bold text-slate-700">Assigned to {task.assignee.firstName}</span>
+                                            <span className="font-medium text-slate-700">Assigned to {task.assignee.firstName}</span>
                                         </div>
                                     )}
                                 </div>
                             </div>
 
                             {/* Description */}
-                            <div className="mb-10 group">
-                                <div className="flex items-center justify-between mb-3">
-                                    <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Description</h4>
-                                    {!isEditingDesc && task?.status === 'todo' && canManageTasks && (
-                                        <button 
+                            <div className="mb-8 group">
+                                <div className="flex items-center justify-between mb-2">
+                                    <h4 className="text-xs font-semibold text-slate-600">Description</h4>
+                                    {!isEditingDesc && isTodoEditable && canManageTasks && (
+                                        <button
+                                            type="button"
                                             onClick={() => {
-                                                setEditedTitle(task.title); // Sync current title
+                                                setEditedTitle(task.title);
                                                 setEditedDesc(task.description);
                                                 setIsEditingDesc(true);
                                             }}
-                                            className="p-1 text-slate-400 hover:text-primary-600 opacity-0 group-hover:opacity-100 transition-all flex items-center gap-1 text-[10px] font-bold uppercase"
+                                            className="p-1 text-slate-500 hover:text-primary-600 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-all flex items-center gap-1 text-xs font-medium"
                                         >
                                             <Edit2 size={12} /> Edit
                                         </button>
                                     )}
                                 </div>
                                 {isEditingDesc ? (
-                                    <div className="space-y-4">
+                                    <div className="space-y-3">
                                         <div className="border border-slate-200 rounded-md overflow-hidden">
                                             <RichTextEditor
                                                 value={editedDesc}
@@ -357,134 +400,132 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                                             />
                                         </div>
                                         <div className="flex justify-end gap-2">
-                                            <button onClick={() => setIsEditingDesc(false)} className="px-3 py-1.5 text-xs font-bold text-slate-500 hover:bg-slate-50 rounded-md">
+                                            <button type="button" onClick={() => setIsEditingDesc(false)} className="btn-secondary px-3 py-1.5 text-xs">
                                                 Cancel
                                             </button>
-                                            <button onClick={handleUpdateTask} className="px-3 py-1.5 text-xs font-bold bg-primary-900 text-white rounded-md hover:bg-primary-800 flex items-center gap-1.5">
+                                            <button type="button" onClick={handleUpdateTask} className="btn-primary px-3 py-1.5 text-xs flex items-center gap-1.5">
                                                 <Check size={14} /> Save Changes
                                             </button>
                                         </div>
                                     </div>
                                 ) : (
-                                    <div className="prose prose-sm max-w-none text-slate-700 bg-white p-0" dangerouslySetInnerHTML={{ __html: task?.description }} />
+                                    <div className="prose prose-sm max-w-none text-slate-700" dangerouslySetInnerHTML={{ __html: sanitizeHtml(task?.description) }} />
                                 )}
                             </div>
 
-                            {/* Attachments (View Only) */}
-                            {task?.documents && task.documents.length > 0 && (
-                                <div className="mb-10">
-                                    <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-2">
-                                        <Paperclip size={12} /> Attachments
+                            {/* Checklist */}
+                            {Array.isArray(task?.checklist) && task.checklist.length > 0 && (
+                                <div className="mb-8">
+                                    <h4 className="text-xs font-semibold text-slate-600 mb-2">
+                                        Checklist ({task.checklist.filter((it: any) => it.isDone).length}/{task.checklist.length})
                                     </h4>
-                                    <div className="flex gap-3 flex-wrap">
-                                        {task.documents.map((doc: any) => (
-                                            <div key={doc.id} className="relative group/doc">
-                                                <button
-                                                    onClick={async () => {
-                                                        try {
-                                                            const res = await api.get(`/portal/documents/${doc.id}/download`, {
-                                                                responseType: 'blob'
-                                                            });
-                                                            const url = window.URL.createObjectURL(new Blob([res.data]));
-                                                            const link = document.createElement('a');
-                                                            link.href = url;
-                                                            link.setAttribute('download', doc.name);
-                                                            document.body.appendChild(link);
-                                                            link.click();
-                                                            link.parentNode?.removeChild(link);
-                                                            window.URL.revokeObjectURL(url);
-                                                        } catch (error) {
-                                                            console.error('Download failed:', error);
-                                                            toast.error('Failed to download file');
-                                                        }
-                                                    }}
-                                                    className="flex items-center gap-3 px-3 py-2 bg-white border border-slate-200 rounded-lg hover:border-primary-400 hover:shadow-sm transition-all group no-underline min-w-[200px] text-left"
-                                                >
-                                                    <div className="w-8 h-8 rounded bg-slate-50 border border-slate-100 flex items-center justify-center text-slate-400 group-hover:text-primary-600 group-hover:bg-primary-50">
-                                                        <Paperclip size={14} />
-                                                    </div>
-                                                    <div className="overflow-hidden">
-                                                        <p className="text-xs font-bold text-slate-700 truncate">{doc.name}</p>
-                                                        <p className="text-[9px] font-bold text-slate-400 uppercase">{(doc.fileSize / 1024).toFixed(0)} KB</p>
-                                                    </div>
-                                                </button>
-                                                {task?.status === 'todo' && canManageTasks && (
-                                                    <button
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            handleDeleteAttachment(doc.id);
-                                                        }}
-                                                        className="absolute -top-2 -right-2 w-6 h-6 bg-rose-50 text-rose-600 border border-rose-100 rounded-full flex items-center justify-center opacity-0 group-hover/doc:opacity-100 hover:bg-rose-100 transition-all shadow-sm z-10"
-                                                    >
-                                                        <Trash2 size={12} />
-                                                    </button>
-                                                )}
-                                            </div>
+                                    <ul className="space-y-1.5">
+                                        {task.checklist.map((item: any) => (
+                                            <li key={item.id} className="flex items-center gap-2.5 px-3 py-2 rounded-lg border border-slate-100 bg-slate-50/50">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={Boolean(item.isDone)}
+                                                    disabled={!canManageTasks || togglingItemId === item.id}
+                                                    onChange={() => toggleChecklist(item.id, Boolean(item.isDone))}
+                                                    className="rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+                                                />
+                                                <span className={`text-xs ${item.isDone ? 'line-through text-slate-400' : 'text-slate-800'}`}>
+                                                    {item.title}
+                                                </span>
+                                            </li>
                                         ))}
-
-                                         {task?.status === 'todo' && canUpload && (
-                                            <div className="relative flex items-center gap-2 px-3 py-2 bg-slate-50 border border-dashed border-slate-300 rounded-md hover:border-primary-300 hover:bg-primary-50/50 cursor-pointer overflow-hidden group">
-                                                <input
-                                                    type="file"
-                                                    multiple
-                                                    disabled={isUploadingDoc}
-                                                    onChange={handleUploadExistingAttachments}
-                                                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed"
-                                                />
-                                                <div className="w-6 h-6 rounded bg-white border border-slate-200 flex items-center justify-center text-slate-400 group-hover:text-primary-600">
-                                                    {isUploadingDoc ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />}
-                                                </div>
-                                                <span className="text-[10px] font-bold text-slate-500 group-hover:text-primary-600">
-                                                    {isUploadingDoc ? 'Uploading...' : 'Add Files'}
-                                                </span>
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
-                            )}
-                            
-                            {/* If no documents exist, we still want the add files button */}
-                            {(!task?.documents || task.documents.length === 0) && (
-                                <div className="mb-10">
-                                    <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-2">
-                                        <Paperclip size={12} /> Attachments
-                                    </h4>
-                                    <div className="flex gap-3 flex-wrap">
-                                        <p className="text-[10px] text-slate-400 italic">No attachments yet.</p>
-                                        
-                                        {task?.status === 'todo' && canUpload && (
-                                            <div className="relative flex items-center gap-2 px-3 py-2 bg-slate-50 border border-dashed border-slate-300 rounded-md hover:border-primary-300 hover:bg-primary-50/50 cursor-pointer overflow-hidden group">
-                                                <input
-                                                    type="file"
-                                                    multiple
-                                                    disabled={isUploadingDoc}
-                                                    onChange={handleUploadExistingAttachments}
-                                                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed"
-                                                />
-                                                <div className="w-6 h-6 rounded bg-white border border-slate-200 flex items-center justify-center text-slate-400 group-hover:text-primary-600">
-                                                    {isUploadingDoc ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />}
-                                                </div>
-                                                <span className="text-[10px] font-bold text-slate-500 group-hover:text-primary-600">
-                                                    {isUploadingDoc ? 'Uploading...' : 'Add Files'}
-                                                </span>
-                                            </div>
-                                        )}
-                                    </div>
+                                    </ul>
                                 </div>
                             )}
 
-                            {/* COMMENTS SECTION (JIRA STYLE BOTTOM) */}
-                            <div className="mt-12 border-t border-slate-100 pt-8">
-                                <h4 className="text-xs font-black text-slate-900 uppercase tracking-widest mb-6 flex items-center gap-2">
+                            {/* Attachments (single deduplicated section) */}
+                            <div className="mb-8">
+                                <h4 className="text-xs font-semibold text-slate-600 mb-2.5 flex items-center gap-1.5">
+                                    <Paperclip size={13} /> Attachments
+                                </h4>
+                                <div className="flex gap-3 flex-wrap items-center">
+                                    {(!task?.documents || task.documents.length === 0) && (
+                                        <p className="text-xs text-slate-400">No attachments yet.</p>
+                                    )}
+                                    {(task?.documents || []).map((doc: any) => (
+                                        <div key={doc.id} className="relative group/doc">
+                                            <button
+                                                type="button"
+                                                onClick={async () => {
+                                                    try {
+                                                        const res = await api.get(`/portal/documents/${doc.id}/download`, {
+                                                            responseType: 'blob'
+                                                        });
+                                                        const url = window.URL.createObjectURL(new Blob([res.data]));
+                                                        const link = document.createElement('a');
+                                                        link.href = url;
+                                                        link.setAttribute('download', doc.name);
+                                                        document.body.appendChild(link);
+                                                        link.click();
+                                                        link.parentNode?.removeChild(link);
+                                                        window.URL.revokeObjectURL(url);
+                                                    } catch {
+                                                        toast.error('Failed to download file');
+                                                    }
+                                                }}
+                                                className="flex items-center gap-2.5 px-3 py-2 bg-white border border-slate-200 rounded-lg hover:border-primary-400 transition-all min-w-[180px] max-w-full text-left"
+                                            >
+                                                <div className="w-8 h-8 rounded bg-slate-50 border border-slate-100 flex items-center justify-center text-slate-400 shrink-0">
+                                                    <Paperclip size={14} />
+                                                </div>
+                                                <div className="overflow-hidden min-w-0">
+                                                    <p className="text-xs font-medium text-slate-700 truncate">{doc.name}</p>
+                                                    <p className="text-[11px] text-slate-400">{Math.round((doc.fileSize || 0) / 1024)} KB</p>
+                                                </div>
+                                            </button>
+                                            {isTodoEditable && canManageTasks && (
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        handleDeleteAttachment(doc.id);
+                                                    }}
+                                                    aria-label={`Delete ${doc.name}`}
+                                                    className="absolute -top-2 -right-2 w-6 h-6 bg-rose-50 text-rose-600 border border-rose-200 rounded-full flex items-center justify-center opacity-100 sm:opacity-0 sm:group-hover/doc:opacity-100 hover:bg-rose-100 transition-all shadow-sm z-10"
+                                                >
+                                                    <Trash2 size={12} />
+                                                </button>
+                                            )}
+                                        </div>
+                                    ))}
+
+                                    {isTodoEditable && canUpload && (
+                                        <div className="relative flex items-center gap-2 px-3 py-2 bg-slate-50 border border-dashed border-slate-300 rounded-lg hover:border-primary-400 cursor-pointer overflow-hidden group">
+                                            <input
+                                                type="file"
+                                                multiple
+                                                disabled={isUploadingDoc}
+                                                onChange={handleUploadExistingAttachments}
+                                                aria-label="Upload task attachments"
+                                                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed"
+                                            />
+                                            <div className="w-6 h-6 rounded bg-white border border-slate-200 flex items-center justify-center text-slate-500">
+                                                {isUploadingDoc ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />}
+                                            </div>
+                                            <span className="text-xs font-medium text-slate-600">
+                                                {isUploadingDoc ? 'Uploading...' : 'Add Files'}
+                                            </span>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+
+                            {/* COMMENTS SECTION */}
+                            <div className="mt-8 border-t border-slate-100 pt-6">
+                                <h4 className="text-xs font-semibold text-slate-800 mb-5 flex items-center gap-2">
                                     <MessageSquare size={14} className="text-slate-400" />
                                     Activity & Discussion
                                 </h4>
 
-                                <div className="space-y-6 mb-8">
+                                <div className="space-y-5 mb-6">
                                     {comments.length === 0 && (
-                                        <div className="text-center py-8 bg-slate-50 rounded-lg border border-slate-100 border-dashed">
-                                            <p className="text-xs font-bold text-slate-400 uppercase tracking-wide mb-1">No comments yet</p>
-                                            <p className="text-[10px] text-slate-400">Start the conversation below</p>
+                                        <div className="text-center py-6 bg-slate-50 rounded-lg border border-slate-200 border-dashed">
+                                            <p className="text-xs font-medium text-slate-500">No comments yet — start the conversation below.</p>
                                         </div>
                                     )}
                                     {comments.map((comment: any) => (
@@ -499,19 +540,20 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                                     ))}
                                 </div>
 
-                                {/* Comment Input (role flag: canComment) */}
                                 {canComment && (
-                                    <div id="portal-comment-editor" className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm transition-all focus-within:ring-4 focus-within:ring-primary-500/10 focus-within:border-primary-500/50">
+                                    <div id="portal-comment-editor" className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm focus-within:ring-2 focus-within:ring-primary-500/20 focus-within:border-primary-500/50">
                                         {replyTo && (
                                             <div className="bg-primary-50 px-4 py-2 border-b border-primary-100 flex items-center justify-between">
-                                                <span className="text-[10px] font-black text-primary-700 uppercase tracking-widest flex items-center gap-2">
-                                                    <Send size={10} className="rotate-180" /> Replying to {replyTo.user ? `${replyTo.user.firstName}` : replyTo.client?.name}
+                                                <span className="text-xs font-medium text-primary-700 flex items-center gap-1.5">
+                                                    <Send size={11} className="rotate-180" /> Replying to {replyTo.user ? `${replyTo.user.firstName}` : replyTo.clientMember?.name || replyTo.client?.name || 'comment'}
                                                 </span>
                                                 <button
+                                                    type="button"
                                                     onClick={() => setReplyTo(null)}
-                                                    className="text-primary-400 hover:text-primary-600 transition-colors"
+                                                    aria-label="Cancel reply"
+                                                    className="text-primary-500 hover:text-primary-700"
                                                 >
-                                                    <X size={12} />
+                                                    <X size={13} />
                                                 </button>
                                             </div>
                                         )}
@@ -520,18 +562,17 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                                                 value={newComment}
                                                 onChange={setNewComment}
                                                 onPost={postComment}
-                                                placeholder={replyTo ? "Type your reply..." : "Add a comment..."}
-                                                className="min-h-[100px] border-none"
+                                                placeholder={replyTo ? 'Type your reply...' : 'Add a comment...'}
+                                                className="min-h-[90px] border-none"
                                             />
                                         </div>
-                                        <div className="bg-slate-50/80 px-4 py-2.5 flex justify-between items-center border-t border-slate-100">
-                                            <div className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">
-                                                Start with @ to mention
-                                            </div>
+                                        <div className="bg-slate-50 px-4 py-2.5 flex flex-wrap justify-between items-center gap-2 border-t border-slate-100">
+                                            <span className="text-[11px] text-slate-400">Type @ to mention someone</span>
                                             <button
+                                                type="button"
                                                 onClick={postComment}
                                                 disabled={!newComment.trim()}
-                                                className="bg-primary-900 text-white px-5 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest hover:bg-primary-800 transition-all disabled:opacity-50 shadow-md flex items-center gap-2"
+                                                className="btn-primary px-4 py-1.5 text-xs disabled:opacity-50 flex items-center gap-1.5"
                                             >
                                                 {replyTo ? 'Post Reply' : 'Send'} <Send size={12} />
                                             </button>
@@ -542,48 +583,51 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
 
                         </div>
 
-                        {/* Review Action Bar (Sticky Bottom) — gated on canManageTasks */}
+                        {/* Review Action Bar */}
                         {task?.status === 'review' && canManageTasks && (
-                            <div className="p-4 bg-amber-50 border-t border-amber-100 z-20 shadow-[0_-5px_15px_-5px_rgba(0,0,0,0.05)]">
+                            <div className="p-4 bg-amber-50 border-t border-amber-200 z-20">
                                 <div className="flex flex-col gap-3">
                                     {!isRejecting ? (
-                                        <div className="flex items-center justify-between">
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                             <div>
-                                                <h4 className="text-xs font-black text-amber-900 uppercase tracking-wider">Ready for Review</h4>
-                                                <p className="text-[10px] text-amber-700/80 font-medium">Please review the work and take action.</p>
+                                                <h4 className="text-xs font-semibold text-amber-900">Ready for Review</h4>
+                                                <p className="text-xs text-amber-800/80">Review the work and approve or request changes.</p>
                                             </div>
-                                            <div className="flex flex-col sm:flex-row gap-3">
+                                            <div className="flex flex-col sm:flex-row gap-2">
                                                 <button
+                                                    type="button"
                                                     onClick={() => handleReviewAction('reject')}
-                                                    className="w-full sm:w-auto px-4 py-2 bg-white text-rose-600 border border-rose-200 rounded-lg text-[10px] font-black uppercase tracking-widest hover:bg-rose-50 hover:border-rose-300 transition-all shadow-sm"
+                                                    className="w-full sm:w-auto px-4 py-2 bg-white text-rose-700 border border-rose-200 rounded-lg text-xs font-medium hover:bg-rose-50 transition-colors"
                                                 >
                                                     Request Changes
                                                 </button>
                                                 <button
+                                                    type="button"
                                                     onClick={() => handleReviewAction('approve')}
-                                                    className="w-full sm:w-auto px-5 py-2 bg-emerald-600 text-white rounded-lg text-[10px] font-black uppercase tracking-widest hover:bg-emerald-500 shadow-md shadow-emerald-200 transition-all flex items-center justify-center gap-2"
+                                                    className="w-full sm:w-auto px-4 py-2 bg-emerald-600 text-white rounded-lg text-xs font-medium hover:bg-emerald-700 transition-colors flex items-center justify-center gap-1.5"
                                                 >
                                                     <CheckCircle2 size={14} /> Approve
                                                 </button>
                                             </div>
                                         </div>
                                     ) : (
-                                        <div className="animate-fade-in space-y-3">
+                                        <div className="space-y-3">
                                             <div className="flex justify-between items-center">
-                                                <h4 className="text-xs font-black text-rose-700 uppercase tracking-wider">Request Changes</h4>
-                                                <button onClick={() => setIsRejecting(false)} className="text-[10px] font-bold text-slate-400 hover:text-slate-600 uppercase tracking-widest">Cancel</button>
+                                                <h4 className="text-xs font-semibold text-rose-700">Request Changes</h4>
+                                                <button type="button" onClick={() => setIsRejecting(false)} className="text-xs font-medium text-slate-500 hover:text-slate-700">Cancel</button>
                                             </div>
                                             <textarea
                                                 value={rejectionReason}
                                                 onChange={(e) => setRejectionReason(e.target.value)}
                                                 placeholder="Describe what needs to be fixed..."
-                                                className="w-full p-3 text-xs font-medium border border-rose-200 rounded-lg focus:ring-4 focus:ring-rose-500/10 focus:border-rose-500 outline-none min-h-[80px] bg-white"
+                                                className="ent-textarea w-full min-h-[80px] text-xs bg-white"
                                                 autoFocus
                                             />
                                             <div className="flex justify-end">
                                                 <button
+                                                    type="button"
                                                     onClick={() => handleReviewAction('reject')}
-                                                    className="px-5 py-2 bg-rose-600 text-white rounded-lg text-[10px] font-black uppercase tracking-widest hover:bg-rose-500 shadow-md shadow-rose-200 transition-all"
+                                                    className="px-4 py-2 bg-rose-600 text-white rounded-lg text-xs font-medium hover:bg-rose-700 transition-colors"
                                                 >
                                                     Submit Request
                                                 </button>
@@ -595,45 +639,40 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                         )}
                     </div>
 
-                    {/* Right: History (Simplified Sidebar) */}
-                    <div className="w-full md:w-80 bg-slate-50 border-t md:border-t-0 md:border-l border-slate-200 flex flex-col md:h-full">
-                        <div className="h-14 border-b border-slate-200 flex items-center justify-between px-5 bg-white">
-                            <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">Activity History</span>
-                            <button onClick={onClose} className="text-slate-400 hover:text-slate-600 transition-colors p-1 hover:bg-slate-100 rounded-full">
-                                <X size={18} />
-                            </button>
+                    {/* Right: History (no duplicate close X button — Dialog provides it) */}
+                    <div className="w-full md:w-72 bg-slate-50 border-t md:border-t-0 md:border-l border-slate-200 flex flex-col md:h-full shrink-0">
+                        <div className="h-12 border-b border-slate-200 flex items-center px-4 bg-white">
+                            <span className="text-xs font-semibold text-slate-700">Activity History</span>
                         </div>
 
-                        <div className="flex-1 overflow-visible md:overflow-y-auto p-5 space-y-5 custom-scrollbar">
+                        <div className="flex-1 overflow-visible md:overflow-y-auto p-4 space-y-4 custom-scrollbar">
                             {history.length === 0 && (
-                                <div className="text-center py-10 opacity-50">
-                                    <Clock size={24} className="mx-auto mb-2 text-slate-300" />
-                                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">No history yet</p>
+                                <div className="text-center py-8 opacity-60">
+                                    <Clock size={22} className="mx-auto mb-2 text-slate-300" />
+                                    <p className="text-xs text-slate-500">No history yet</p>
                                 </div>
                             )}
                             {history.map((item: any) => (
-                                <div key={item.id} className="flex gap-3 items-start group relative pl-4 border-l border-slate-200 pb-1 last:pb-0 last:border-0">
-                                    <div className="absolute -left-[5px] top-1 w-2.5 h-2.5 rounded-full bg-slate-200 border-2 border-slate-50 group-hover:bg-primary-400 transition-colors" />
-                                    <div className="flex-1">
+                                <div key={item.id} className="flex gap-3 items-start relative pl-4 border-l border-slate-200 pb-1 last:pb-0 last:border-0">
+                                    <div className="absolute -left-[5px] top-1.5 w-2.5 h-2.5 rounded-full bg-slate-300 border-2 border-slate-50" />
+                                    <div className="flex-1 min-w-0">
                                         <p className="text-xs text-slate-600 leading-relaxed">
-                                            <span className="font-bold text-slate-900">
-                                                {item.user?.firstName || item.client?.name || 'System'}
+                                            <span className="font-semibold text-slate-900">
+                                                {item.user?.firstName || item.clientMember?.name || item.client?.name || 'System'}
                                             </span>
                                             {' '}changed{' '}
-                                            <span className="font-bold text-slate-800">
-                                                {item.field}
-                                            </span>
+                                            <span className="font-semibold text-slate-800">{item.field}</span>
                                         </p>
-                                        <div className="flex items-center gap-2 mt-1.5 text-[10px] flex-wrap">
-                                            <span className="bg-rose-50 text-rose-600 px-1.5 py-0.5 rounded border border-rose-100 line-through decoration-rose-300/50 max-w-[100px] truncate">
+                                        <div className="flex items-center gap-1.5 mt-1 text-[11px] flex-wrap">
+                                            <span className="bg-rose-50 text-rose-700 px-1.5 py-0.5 rounded border border-rose-200 line-through max-w-[100px] truncate">
                                                 {item.oldValue || 'Empty'}
                                             </span>
-                                            <span className="text-slate-300">→</span>
-                                            <span className="bg-emerald-50 text-emerald-600 px-1.5 py-0.5 rounded border border-emerald-100 font-bold max-w-[100px] truncate">
+                                            <span className="text-slate-400">→</span>
+                                            <span className="bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded border border-emerald-200 font-medium max-w-[100px] truncate">
                                                 {item.newValue}
                                             </span>
                                         </div>
-                                        <span className="text-[9px] text-slate-400 mt-1.5 block font-medium">
+                                        <span className="text-[11px] text-slate-400 mt-1 block">
                                             {formatDistanceToNow(new Date(item.createdAt), { addSuffix: true })}
                                         </span>
                                     </div>

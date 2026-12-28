@@ -93,6 +93,8 @@ export function useFocusTrap(
             const first = focusable[0];
             const last = focusable[focusable.length - 1];
             const active = document.activeElement as HTMLElement | null;
+            const inPortaledPopover = active?.closest('[role="listbox"], [data-select-portal]') != null;
+            if (inPortaledPopover) return;
 
             if (!active || !container.contains(active)) {
                 event.preventDefault();

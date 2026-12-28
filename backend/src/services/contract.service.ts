@@ -119,7 +119,7 @@ export class ContractService {
                 client: true,
                 company: true,
                 project: true,
-                creator: true,
+                creator: { select: { id: true, firstName: true, lastName: true, email: true } },
                 activities: {
                     orderBy: { createdAt: 'desc' }
                 }
@@ -182,6 +182,11 @@ export class ContractService {
 
         if (!contract) throw new Error('Contract not found');
         if (contract.status === 'signed') throw new Error('Contract already signed');
+        if (contract.status === 'draft' && signatureData.type !== 'company') {
+            const error: any = new Error('Draft contracts cannot be signed by the client');
+            error.statusCode = 400;
+            throw error;
+        }
 
         // B2b-2 signing order: company pehle, client baad me. Guards 400-class errors hain.
         const isCompanySign = signatureData.type === 'company';

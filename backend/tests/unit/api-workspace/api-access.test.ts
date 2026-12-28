@@ -25,6 +25,7 @@ jest.mock('@/prisma/client', () => ({
     apiFolder: { findFirst: jest.fn() },
     apiCollectionAccess: { findFirst: jest.fn() },
     apiFolderAccess: { findFirst: jest.fn() },
+    apiWorkspaceSettings: { findUnique: jest.fn() },
 }));
 
 const COMPANY = 'co-1';
@@ -287,6 +288,14 @@ describe('API workspace access resolver', () => {
         (prisma.apiFolderAccess.findFirst as jest.Mock).mockImplementation(async (args: any) =>
             firstMatching(folderGrants, args?.where),
         );
+        (prisma.apiWorkspaceSettings.findUnique as jest.Mock).mockResolvedValue({
+            projectId: PROJECT,
+            clientApiEnabled: true,
+            clientDefaultCollectionLevel: 'none',
+            clientDefaultDocLevel: 'none',
+            clientMemberDefaultCollectionLevel: 'none',
+            clientMemberDefaultDocLevel: 'none',
+        });
     });
 
     describe('access level ordering', () => {
@@ -359,8 +368,17 @@ describe('API workspace access resolver', () => {
             await expect(getApiAccessLevel(staffOutsider, { collectionId: 'col-1' })).resolves.toBeNull();
         });
 
-        it('main client has manage on its own project', async () => {
-            await expect(getApiAccessLevel(mainClient, { collectionId: 'col-1' })).resolves.toBe('manage');
+        it('main client has no default manage bypass (staff-controlled)', async () => {
+            await expect(getApiAccessLevel(mainClient, { collectionId: 'col-1' })).resolves.toBeNull();
+        });
+
+        it('denies client team member even with a grant when clientApiEnabled is false', async () => {
+            (prisma.apiWorkspaceSettings.findUnique as jest.Mock).mockResolvedValueOnce({
+                projectId: PROJECT,
+                clientApiEnabled: false,
+            });
+            collectionGrants = [grant({ collectionId: 'col-1', clientTeamMemberId: 'tm-1', level: 'manage' })];
+            await expect(getApiAccessLevel(clientMember, { collectionId: 'col-1' })).resolves.toBeNull();
         });
 
         it('client team member has no access without a grant', async () => {
@@ -608,10 +626,10 @@ describe('API workspace access resolver', () => {
             });
         });
 
-        it('canManageGrants is true only for manage', async () => {
+        it('canManageGrants is true only for manage (never main client bypass)', async () => {
             await expect(canManageGrants(staffManager, 'col-1')).resolves.toBe(true);
             await expect(canManageGrants(staffMember, 'col-1')).resolves.toBe(false);
-            await expect(canManageGrants(mainClient, 'col-1')).resolves.toBe(true);
+            await expect(canManageGrants(mainClient, 'col-1')).resolves.toBe(false);
         });
     });
 

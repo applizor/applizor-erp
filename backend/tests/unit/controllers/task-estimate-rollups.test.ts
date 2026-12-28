@@ -7,6 +7,7 @@ import { getProjectById } from '@/controllers/project.controller';
 jest.mock('@/prisma/client', () => ({
     task: { findFirst: jest.fn(), findUnique: jest.fn(), findMany: jest.fn(), count: jest.fn(), aggregate: jest.fn(), groupBy: jest.fn(), create: jest.fn() },
     taskLink: { findFirst: jest.fn(), findMany: jest.fn(), findUnique: jest.fn(), create: jest.fn(), delete: jest.fn() },
+    taskAssignee: { groupBy: jest.fn() },
     taskWatcher: { findMany: jest.fn(), upsert: jest.fn(), deleteMany: jest.fn(), count: jest.fn() },
     timesheet: { aggregate: jest.fn(), groupBy: jest.fn() },
     employee: { findUnique: jest.fn(), findFirst: jest.fn(), findMany: jest.fn() },
@@ -57,6 +58,9 @@ const req = (params: any, body: any = {}, roles: any[] = []) => ({
 beforeEach(() => {
     jest.clearAllMocks();
     (PermissionService.getPermissionScope as jest.Mock).mockReturnValue({ all: true });
+    (prisma.task.count as jest.Mock).mockResolvedValue(0);
+    (prisma.taskAssignee.groupBy as jest.Mock).mockResolvedValue([]);
+    (prisma.user.findMany as jest.Mock).mockResolvedValue([]);
     (prisma.task.findFirst as jest.Mock).mockResolvedValue({
         id: 't1', projectId: 'p1', status: 'todo', documents: [], comments: [],
         linksAsSource: [], linksAsTarget: [], watchers: [],

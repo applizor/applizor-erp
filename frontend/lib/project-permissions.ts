@@ -22,7 +22,8 @@ export type ProjectPermissionModule =
     | 'wiki'
     | 'financials'
     | 'settings'
-    | 'automation';
+    | 'automation'
+    | 'api';
 
 export type ProjectPermissionAction = 'view' | 'create' | 'edit' | 'delete';
 
@@ -99,6 +100,12 @@ export const PROJECT_PERMISSION_MODULES: readonly ProjectPermissionModuleDefinit
         description: 'Notification and workflow rules',
         actions: ['view', 'edit'],
     },
+    {
+        id: 'api',
+        label: 'API Workspace',
+        description: 'View API collections, docs, environments and manage access',
+        actions: ['view', 'create', 'edit', 'delete'],
+    },
 ];
 
 /**
@@ -117,6 +124,7 @@ export const DEFAULT_PROJECT_PERMISSIONS: ProjectPermissionMatrix = {
         financials: { view: true },
         settings: { view: true, edit: true },
         automation: { view: true, edit: true },
+        api: { view: true, create: true, edit: true, delete: true },
     },
     lead: {
         tasks: { view: true, create: true, edit: true, delete: true },
@@ -127,6 +135,7 @@ export const DEFAULT_PROJECT_PERMISSIONS: ProjectPermissionMatrix = {
         financials: { view: false },
         settings: { view: false, edit: false },
         automation: { view: false, edit: false },
+        api: { view: true, create: true, edit: true, delete: false },
     },
     member: {
         tasks: { view: true, create: true, edit: true, delete: false },
@@ -137,6 +146,7 @@ export const DEFAULT_PROJECT_PERMISSIONS: ProjectPermissionMatrix = {
         financials: { view: false },
         settings: { view: false, edit: false },
         automation: { view: false, edit: false },
+        api: { view: true, create: false, edit: false, delete: false },
     },
     viewer: {
         tasks: { view: true, create: false, edit: false, delete: false },
@@ -147,6 +157,7 @@ export const DEFAULT_PROJECT_PERMISSIONS: ProjectPermissionMatrix = {
         financials: { view: false },
         settings: { view: false, edit: false },
         automation: { view: false, edit: false },
+        api: { view: true, create: false, edit: false, delete: false },
     },
 };
 

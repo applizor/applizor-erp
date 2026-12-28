@@ -36,16 +36,31 @@ module.exports = {
           accent: 'var(--glass-accent)',
         },
       },
+      fontFamily: {
+        sans: [
+          '"Segoe UI Variable"',
+          '"Segoe UI"',
+          'system-ui',
+          '-apple-system',
+          'BlinkMacSystemFont',
+          '"Helvetica Neue"',
+          'Arial',
+          'sans-serif',
+        ],
+      },
       transitionTimingFunction: {
-        soft: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        soft: 'cubic-bezier(0.16, 1, 0.3, 1)',
+        fluent: 'cubic-bezier(0.16, 1, 0.3, 1)',
+        'fluent-exit': 'cubic-bezier(0.7, 0, 0.84, 0)',
       },
       transitionDuration: {
-        soft: '180ms',
-        'soft-slow': '280ms',
+        soft: '160ms',
+        'soft-slow': '260ms',
       },
       boxShadow: {
-        soft: '0 4px 12px -2px rgb(15 23 42 / 0.06), 0 2px 4px -2px rgb(15 23 42 / 0.04)',
-        'soft-md': '0 10px 24px -6px rgb(15 23 42 / 0.08), 0 4px 8px -4px rgb(15 23 42 / 0.04)',
+        soft: '0 1px 2px 0 rgb(15 23 42 / 0.04), 0 0 0 1px rgb(15 23 42 / 0.02)',
+        'soft-md': '0 8px 20px -4px rgb(15 23 42 / 0.08), 0 2px 6px -2px rgb(15 23 42 / 0.04)',
+        overlay: '0 24px 48px -12px rgb(15 23 42 / 0.18), 0 8px 18px -6px rgb(15 23 42 / 0.08)',
         glass: 'var(--glass-shadow, 0 14px 40px -18px rgb(15 42 66 / 0.28))',
       },
       backdropBlur: {

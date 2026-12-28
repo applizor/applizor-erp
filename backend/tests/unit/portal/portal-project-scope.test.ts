@@ -15,7 +15,7 @@ jest.mock('@/prisma/client', () => ({
     project: { findFirst: jest.fn(), findMany: jest.fn() },
     projectMember: { findMany: jest.fn() },
     projectStatus: { findFirst: jest.fn(), findMany: jest.fn() },
-    task: { findUnique: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn() },
+    task: { findUnique: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn(), groupBy: jest.fn() },
     milestone: { findMany: jest.fn() },
     document: { findMany: jest.fn() },
 }));
@@ -35,13 +35,20 @@ type Membership = {
     projectId: string;
     clientTeamMemberId: string;
     role: string;
+    canManageTasks: boolean;
 };
 
-const membership = (projectId: string, clientTeamMemberId: string, role = 'member'): Membership => ({
+const membership = (
+    projectId: string,
+    clientTeamMemberId: string,
+    role = 'member',
+    canManageTasks = true,
+): Membership => ({
     id: `pcm-${projectId}-${clientTeamMemberId}`,
     projectId,
     clientTeamMemberId,
     role,
+    canManageTasks,
 });
 
 type ProjectFixture = {
@@ -241,6 +248,7 @@ describe('portal project scoping (P3)', () => {
         );
         (prisma.task.create as jest.Mock).mockImplementation(async (args: any) => ({ id: 't-created', ...args.data }));
         (prisma.task.update as jest.Mock).mockImplementation(async (args: any) => ({ id: args.where.id, ...args.data }));
+        (prisma.task.groupBy as jest.Mock).mockResolvedValue([]);
         (prisma.milestone.findMany as jest.Mock).mockImplementation(async (args: any) =>
             milestones.filter((m) => relationMatches(m, args?.where ?? {})),
         );

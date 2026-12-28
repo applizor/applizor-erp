@@ -67,11 +67,15 @@ export default function PortalProfilePage() {
     setLoading(true);
     try {
       await changePortalPassword(currentPassword, newPassword);
-      toast.success('Password changed successfully.');
+      toast.success('Password changed. Please sign in again with your new password.');
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
       setFieldErrors({});
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      localStorage.removeItem('portalType');
+      setTimeout(() => { window.location.href = '/portal/login'; }, 800);
     } catch (err: any) {
       setFormError(err.response?.data?.error || 'Could not change password. Please try again.');
     } finally {

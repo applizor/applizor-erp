@@ -1,9 +1,9 @@
 export const getBaseUrl = () => {
     const apiUrl = process.env.NEXT_PUBLIC_API_URL;
 
-    // 1. Prioritize configured ENV var if it looks valid
+    // 1. Prioritize configured ENV var if it looks valid (strip trailing /api and slashes)
     if (apiUrl && apiUrl !== 'undefined' && apiUrl.length > 10 && (apiUrl.includes('.') || apiUrl.includes('localhost'))) {
-        return apiUrl.replace(/\/api\/?$/, '').trim();
+        return apiUrl.trim().replace(/\/+$/, '').replace(/\/api$/i, '').replace(/\/+$/, '');
     }
 
     // 2. Fallback to browser origin if available

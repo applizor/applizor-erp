@@ -25,6 +25,7 @@ export interface TaskRecord {
     status: string;
     priority: string;
     type: string;
+    visibility?: 'internal' | 'client';
     projectId?: string | null;
     description?: string | null;
     dueDate?: string | null;
@@ -100,6 +101,7 @@ export interface TaskPatch {
     status?: string;
     priority?: string;
     type?: string;
+    visibility?: 'internal' | 'client';
     dueDate?: string | null;
     startDate?: string | null;
     storyPoints?: number;

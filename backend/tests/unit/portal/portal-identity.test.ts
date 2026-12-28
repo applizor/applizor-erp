@@ -218,9 +218,16 @@ beforeEach(() => {
     (prisma.clientTeamMember.findFirst as jest.Mock).mockImplementation(async ({ where }: any) =>
         members.find((m) => matchesWhere(m, where)) ?? null,
     );
-    (prisma.clientTeamMember.findUnique as jest.Mock).mockImplementation(async ({ where }: any) =>
-        members.find((m) => m.id === where.id) ?? null,
-    );
+    (prisma.clientTeamMember.findUnique as jest.Mock).mockImplementation(async ({ where, select }: any) => {
+        const member = members.find((m) => m.id === where.id);
+        if (!member) return null;
+        if (!select?.client) return member;
+        const parent = clients.find((c) => c.id === member.clientId);
+        return {
+            ...member,
+            client: parent ? applySelect(parent, select.client.select) : null,
+        };
+    });
     (prisma.clientTeamMember.update as jest.Mock).mockImplementation(async ({ where, data }: any) => {
         const row = members.find((m) => m.id === where.id);
         if (!row) throw new Error('record not found');

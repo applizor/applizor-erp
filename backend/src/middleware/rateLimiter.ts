@@ -32,9 +32,9 @@ export function tenantKeyGenerator(req: Request): string {
                 decoded = jwt.verify(token, config.JWT_SECRET) as any;
                 (req as any).authPayload = decoded;
             }
-            const companyId = decoded.companyId || 'unknown';
+            const companyId = decoded.companyId;
             const userId = decoded.id || decoded.userId || 'unknown';
-            return `tenant:${companyId}:user:${userId}`;
+            return companyId ? `tenant:${companyId}:user:${userId}` : `user:${userId}`;
         } catch {
             // Token invalid — fall through to IP
         }

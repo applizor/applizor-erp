@@ -1,280 +1,277 @@
 /**
- * Client portal API Workspace wrappers (Phase A8 part 2 + member permissions).
- *
- * Portal actor = main client ya client team member (token `type` claim
- * `client` / `client_member`). Reads and executions are access-filtered by the
- * backend (`myAccess` per tree node, `myAccessLevel` per doc); mutations are
- * gated by the same ACL levels the staff workspace uses:
- *   - `edit`:    create/update folder (granted scope), request, doc
- *   - `manage`:  create/update/delete collection, delete folder/request/doc,
- *                collection/doc grants
- *   - `view`:    read only; `execute`: run requests
- *
- * Main client keeps `requireClientAdmin` for grant management unless granted
- * manage explicitly. The server re-checks project access + ACL on every
- * mutation; the UI gates below are affordances only.
- *
- * Backend reality (verified 2026-12-16 for reads): the read subset is served by
- * the dual-actor endpoints the staff workspace uses. Dedicated portal mutation
- * routes are mounted under `/portal/projects/:id/api` mirroring the staff
- * handlers; every path lives in `PORTAL_API_PATHS` /
- * `PORTAL_API_MUTATION_PATHS` / `PORTAL_API_ACCESS_PATHS`, so when the final
- * contract lands only the path constants change.
+ * Client portal API Workspace wrappers (Full parity with backend portalApiWorkspaceRouter).
  */
 import api from '@/lib/api';
 import {
-    normalizeHistoryEntries,
+    filenameFromDisposition,
+    normalizeHistoryPage,
+    type AccessCandidate,
+    type AccessMatrixResponse,
     type ApiAccessGrant,
     type ApiAccessGrantInput,
+    type ApiCollectionDetail,
     type ApiCollectionNode,
-    type ApiDocRecord,
     type ApiDocInput,
+    type ApiDocRecord,
     type ApiEnvironmentRecord,
     type ApiEnvironmentVariable,
+    type ApiExecuteInput,
     type ApiExecutionResult,
+    type ApiFolderDetail,
     type ApiHistoryEntry,
+    type ApiHistoryFilter,
+    type ApiHistoryPage,
     type ApiRequestDetail,
     type ApiRequestInput,
     type ApiTreeFolder,
+    type ApiWorkspaceCapabilities,
+    type ApiWorkspacePermissionInput,
+    type ApiWorkspacePermissionRow,
+    type ApiWorkspaceSearchResult,
+    type ApiWorkspaceSettings,
+    type ApiWorkspaceDefaultLevel,
+    type BatchAccessChange,
 } from './api-workspace';
 
-export const PORTAL_API_PATHS = {
-    /**
-     * Dual-actor collection tree (access-filtered by the backend).
-     * Expected dedicated portal route: `/portal/projects/${projectId}/api/tree`.
-     */
-    tree: (projectId: string) => `/projects/${projectId}/api/collections`,
-    /**
-     * Dual-actor request detail (read for portal actors).
-     * Expected dedicated portal route: `/portal/projects/${projectId}/api/requests/${requestId}`.
-     */
-    request: (requestId: string) => `/api-workspace/requests/${requestId}`,
-    /**
-     * Dual-actor standalone docs tree.
-     * Expected dedicated portal route: `/portal/projects/${projectId}/api/docs`.
-     */
-    docs: (projectId: string) => `/projects/${projectId}/api/docs`,
-    /** Dual-actor doc detail. Expected: `/portal/projects/${projectId}/api/docs/${docId}`. */
-    doc: (docId: string) => `/api-workspace/docs/${docId}`,
-    /**
-     * Dual-actor environment list.
-     * Expected dedicated portal route: `/portal/projects/${projectId}/api/environments`.
-     */
-    environments: (projectId: string) => `/projects/${projectId}/api/environments`,
-    /**
-     * Dedicated portal history route (backend parity in progress). Until it is
-     * mounted this 404s and the history panel degrades with an inline notice.
-     */
-    history: (projectId: string) => `/portal/projects/${projectId}/api/history`,
-    /** Portal-only execution route ({} requestId body). */
-    execute: (projectId: string) => `/portal/projects/${projectId}/api/execute`,
-};
+export interface PortalApiWorkspaceSettings extends ApiWorkspaceSettings {
+    clientApiEnabled?: boolean;
+    clientDefaultCollectionLevel?: ApiWorkspaceDefaultLevel;
+    clientDefaultDocLevel?: 'none' | 'view' | 'edit' | 'manage';
+}
 
-/**
- * Portal mutation routes (mirror the staff handlers, ACL-gated server-side).
- * The exact sub-paths are the staff ones under the portal project router; when
- * the backend mount is final, only this block changes.
- */
-export const PORTAL_API_MUTATION_PATHS = {
-    collections: (projectId: string) => `/portal/projects/${projectId}/api/collections`,
-    collection: (projectId: string, collectionId: string) =>
-        `/portal/projects/${projectId}/api/collections/${collectionId}`,
-    folders: (projectId: string, collectionId: string) =>
-        `/portal/projects/${projectId}/api/collections/${collectionId}/folders`,
-    folder: (projectId: string, folderId: string) =>
-        `/portal/projects/${projectId}/api/folders/${folderId}`,
-    requests: (projectId: string, collectionId: string) =>
-        `/portal/projects/${projectId}/api/collections/${collectionId}/requests`,
-    request: (projectId: string, requestId: string) =>
-        `/portal/projects/${projectId}/api/requests/${requestId}`,
-    docs: (projectId: string) => `/portal/projects/${projectId}/api/docs`,
-    doc: (projectId: string, docId: string) =>
-        `/portal/projects/${projectId}/api/docs/${docId}`,
-    environments: (projectId: string) =>
-        `/portal/projects/${projectId}/api/environments`,
-    environment: (projectId: string, envId: string) =>
-        `/portal/projects/${projectId}/api/environments/${envId}`,
-    environmentActivate: (projectId: string, envId: string) =>
-        `/portal/projects/${projectId}/api/environments/${envId}/activate`,
-};
-
-/**
- * Portal access management. Main client (or an explicitly manage-granted
- * member) manages the client's own team members. Collection grants keep the
- * existing route; folder grants stay with the project team; doc grants mirror
- * the staff doc ACL under the portal project router.
- */
-export const PORTAL_API_ACCESS_PATHS = {
-    collection: (projectId: string, collectionId: string) =>
-        `/portal/projects/${projectId}/api/collections/${collectionId}/access`,
-    collectionGrant: (projectId: string, collectionId: string, grantId: string) =>
-        `/portal/projects/${projectId}/api/collections/${collectionId}/access/${grantId}`,
-    doc: (projectId: string, docId: string) =>
-        `/portal/projects/${projectId}/api/docs/${docId}/access`,
-    docGrant: (projectId: string, docId: string, grantId: string) =>
-        `/portal/projects/${projectId}/api/docs/${docId}/access/${grantId}`,
-};
-
+const base = (projectId: string) => `/portal/projects/${projectId}/api`;
 const asList = <T,>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : []);
 
 export const portalApiWorkspace = {
-    // ------------------------------------------------------------------
-    // Reads / execution
-    // ------------------------------------------------------------------
-    listCollections: (projectId: string): Promise<ApiCollectionNode[]> =>
-        api.get(PORTAL_API_PATHS.tree(projectId)).then((res) => asList<ApiCollectionNode>(res.data)),
+    // Settings & Pre-Creation Permissions
+    getSettings: (projectId: string): Promise<PortalApiWorkspaceSettings> =>
+        api.get(`${base(projectId)}/settings`).then((res) => res.data),
 
-    getRequest: (requestId: string): Promise<ApiRequestDetail> =>
-        api.get(PORTAL_API_PATHS.request(requestId)).then((res) => res.data),
+    updateSettings: (
+        projectId: string,
+        input: Partial<PortalApiWorkspaceSettings>
+    ): Promise<PortalApiWorkspaceSettings> =>
+        api.put(`${base(projectId)}/settings`, input).then((res) => res.data),
+
+    getMyPermissions: (projectId: string): Promise<ApiWorkspaceCapabilities> =>
+        api.get(`${base(projectId)}/permissions/me`).then((res) => res.data),
+
+    listPermissions: (projectId: string): Promise<ApiWorkspacePermissionRow[]> =>
+        api.get(`${base(projectId)}/permissions`).then((res) => asList<ApiWorkspacePermissionRow>(res.data)),
+
+    upsertPermission: (projectId: string, input: ApiWorkspacePermissionInput): Promise<ApiWorkspacePermissionRow> =>
+        api.put(`${base(projectId)}/permissions`, input).then((res) => res.data),
+
+    deletePermission: (projectId: string, permId: string): Promise<void> =>
+        api.delete(`${base(projectId)}/permissions/${permId}`).then(() => undefined),
+
+    listCandidates: (
+        projectId: string,
+        params: { q?: string; type?: 'all' | 'staff' | 'team' | 'client'; page?: number; pageSize?: number } = {}
+    ): Promise<{ items: AccessCandidate[]; total: number; page: number; pageSize: number }> =>
+        api.get(`${base(projectId)}/candidates`, { params }).then((res) => res.data),
+
+    getAccessMatrix: (
+        projectId: string,
+        params: { q?: string; type?: 'all' | 'staff' | 'team' | 'client'; scope?: 'all' | 'collections' | 'folders' | 'docs'; page?: number; pageSize?: number } = {}
+    ): Promise<AccessMatrixResponse> =>
+        api.get(`${base(projectId)}/access-matrix`, { params }).then((res) => res.data),
+
+    batchUpdateAccessMatrix: (projectId: string, changes: BatchAccessChange[]): Promise<{ updated: number }> =>
+        api.put(`${base(projectId)}/access-matrix/batch`, { changes }).then((res) => res.data),
+
+    // Reads & execution
+    listCollections: (projectId: string): Promise<ApiCollectionNode[]> =>
+        api.get(`${base(projectId)}/collections`).then((res) => asList<ApiCollectionNode>(res.data)),
+
+    getCollection: (projectId: string, collectionId: string): Promise<ApiCollectionDetail> =>
+        api.get(`${base(projectId)}/collections/${collectionId}`).then((res) => res.data),
+
+    getFolder: (projectId: string, folderId: string): Promise<ApiFolderDetail> =>
+        api.get(`${base(projectId)}/folders/${folderId}`).then((res) => res.data),
+
+    getRequest: (projectId: string, requestId: string): Promise<ApiRequestDetail> =>
+        api.get(`${base(projectId)}/requests/${requestId}`).then((res) => res.data),
 
     listDocs: (projectId: string): Promise<ApiDocRecord[]> =>
-        api.get(PORTAL_API_PATHS.docs(projectId)).then((res) => asList<ApiDocRecord>(res.data)),
+        api.get(`${base(projectId)}/docs`).then((res) => asList<ApiDocRecord>(res.data)),
 
-    getDoc: (docId: string): Promise<ApiDocRecord> =>
-        api.get(PORTAL_API_PATHS.doc(docId)).then((res) => res.data),
+    getDoc: (projectId: string, docId: string): Promise<ApiDocRecord> =>
+        api.get(`${base(projectId)}/docs/${docId}`).then((res) => res.data),
 
     listEnvironments: (projectId: string): Promise<ApiEnvironmentRecord[]> =>
+        api.get(`${base(projectId)}/environments`).then((res) => asList<ApiEnvironmentRecord>(res.data)),
+
+    listHistoryPage: async (projectId: string, filter: ApiHistoryFilter = {}): Promise<ApiHistoryPage> => {
+        const res = await api.get(`${base(projectId)}/history`, { params: filter });
+        return normalizeHistoryPage(res.data, filter.page ?? 1);
+    },
+
+    listHistory: async (projectId: string): Promise<ApiHistoryEntry[]> => {
+        const pageRes = await portalApiWorkspace.listHistoryPage(projectId, { page: 1 });
+        return pageRes.items;
+    },
+
+    clearHistory: (projectId: string, scope: 'mine' | 'all' = 'mine'): Promise<{ deleted: number }> =>
+        api.delete(`${base(projectId)}/history`, { params: { scope } }).then((res) => res.data),
+
+    search: (projectId: string, q: string, method?: string): Promise<ApiWorkspaceSearchResult> =>
         api
-            .get(PORTAL_API_PATHS.environments(projectId))
-            .then((res) => asList<ApiEnvironmentRecord>(res.data)),
+            .get(`${base(projectId)}/search`, { params: { q, ...(method ? { method } : {}) } })
+            .then((res) => res.data),
 
-    listHistory: (projectId: string): Promise<ApiHistoryEntry[]> =>
-        api.get(PORTAL_API_PATHS.history(projectId)).then((res) => normalizeHistoryEntries(res.data)),
+    execute: (
+        projectId: string,
+        requestIdOrInput: string | ApiExecuteInput,
+        environmentId?: string | null,
+        signal?: AbortSignal
+    ): Promise<ApiExecutionResult> => {
+        const body: ApiExecuteInput =
+            typeof requestIdOrInput === 'string'
+                ? { requestId: requestIdOrInput, ...(environmentId !== undefined ? { environmentId } : {}) }
+                : requestIdOrInput;
+        return api.post(`${base(projectId)}/execute`, body, { signal }).then((res) => res.data);
+    },
 
-    execute: (projectId: string, requestId: string): Promise<ApiExecutionResult> =>
-        api.post(PORTAL_API_PATHS.execute(projectId), { requestId }).then((res) => res.data),
-
-    // ------------------------------------------------------------------
-    // Mutations (ACL-gated server-side; UI hides/disables by level)
-    // ------------------------------------------------------------------
+    // Mutations
     createCollection: (
         projectId: string,
-        input: { name: string; description?: string }
+        input: { name: string; description?: string; documentation?: string }
     ): Promise<ApiCollectionNode> =>
-        api.post(PORTAL_API_MUTATION_PATHS.collections(projectId), input).then((res) => res.data),
+        api.post(`${base(projectId)}/collections`, input).then((res) => res.data),
 
     updateCollection: (
         projectId: string,
         collectionId: string,
-        input: { name?: string; description?: string | null; documentation?: string | null }
-    ): Promise<unknown> =>
-        api
-            .put(PORTAL_API_MUTATION_PATHS.collection(projectId, collectionId), input)
-            .then((res) => res.data),
+        input: { name?: string; description?: string | null; documentation?: string | null; expectedVersion?: number }
+    ): Promise<ApiCollectionDetail> =>
+        api.put(`${base(projectId)}/collections/${collectionId}`, input).then((res) => res.data),
 
     deleteCollection: (projectId: string, collectionId: string, force = false): Promise<void> =>
         api
-            .delete(PORTAL_API_MUTATION_PATHS.collection(projectId, collectionId), force ? { params: { force: true } } : undefined)
+            .delete(`${base(projectId)}/collections/${collectionId}`, force ? { params: { force: true } } : undefined)
             .then(() => undefined),
+
+    duplicateCollection: (projectId: string, collectionId: string): Promise<ApiCollectionDetail> =>
+        api.post(`${base(projectId)}/collections/${collectionId}/duplicate`).then((res) => res.data),
 
     createFolder: (
         projectId: string,
         collectionId: string,
-        input: { name: string; parentId?: string | null; description?: string }
+        input: { name: string; parentId?: string | null; description?: string; documentation?: string }
     ): Promise<ApiTreeFolder> =>
-        api
-            .post(PORTAL_API_MUTATION_PATHS.folders(projectId, collectionId), input)
-            .then((res) => res.data),
+        api.post(`${base(projectId)}/collections/${collectionId}/folders`, input).then((res) => res.data),
 
     updateFolder: (
         projectId: string,
         folderId: string,
-        input: { name?: string; description?: string | null; documentation?: string | null }
-    ): Promise<unknown> =>
-        api.put(PORTAL_API_MUTATION_PATHS.folder(projectId, folderId), input).then((res) => res.data),
+        input: { name?: string; description?: string | null; documentation?: string | null; parentId?: string | null; expectedVersion?: number }
+    ): Promise<ApiFolderDetail> =>
+        api.put(`${base(projectId)}/folders/${folderId}`, input).then((res) => res.data),
 
     deleteFolder: (projectId: string, folderId: string, force = false): Promise<void> =>
         api
-            .delete(PORTAL_API_MUTATION_PATHS.folder(projectId, folderId), force ? { params: { force: true } } : undefined)
+            .delete(`${base(projectId)}/folders/${folderId}`, force ? { params: { force: true } } : undefined)
             .then(() => undefined),
+
+    duplicateFolder: (projectId: string, folderId: string): Promise<ApiFolderDetail> =>
+        api.post(`${base(projectId)}/folders/${folderId}/duplicate`).then((res) => res.data),
 
     createRequest: (
         projectId: string,
         collectionId: string,
         input: { name: string; folderId?: string | null; method?: string; url?: string }
     ): Promise<ApiRequestDetail> =>
-        api
-            .post(PORTAL_API_MUTATION_PATHS.requests(projectId, collectionId), input)
-            .then((res) => res.data),
+        api.post(`${base(projectId)}/collections/${collectionId}/requests`, input).then((res) => res.data),
 
-    updateRequest: (
-        projectId: string,
-        requestId: string,
-        input: ApiRequestInput
-    ): Promise<ApiRequestDetail> =>
-        api
-            .put(PORTAL_API_MUTATION_PATHS.request(projectId, requestId), input)
-            .then((res) => res.data),
+    updateRequest: (projectId: string, requestId: string, input: ApiRequestInput): Promise<ApiRequestDetail> =>
+        api.put(`${base(projectId)}/requests/${requestId}`, input).then((res) => res.data),
 
     deleteRequest: (projectId: string, requestId: string): Promise<void> =>
-        api.delete(PORTAL_API_MUTATION_PATHS.request(projectId, requestId)).then(() => undefined),
+        api.delete(`${base(projectId)}/requests/${requestId}`).then(() => undefined),
+
+    duplicateRequest: (projectId: string, requestId: string): Promise<ApiRequestDetail> =>
+        api.post(`${base(projectId)}/requests/${requestId}/duplicate`).then((res) => res.data),
 
     createDoc: (projectId: string, input: ApiDocInput): Promise<ApiDocRecord> =>
-        api.post(PORTAL_API_MUTATION_PATHS.docs(projectId), input).then((res) => res.data),
+        api.post(`${base(projectId)}/docs`, input).then((res) => res.data),
 
     updateDoc: (projectId: string, docId: string, input: Partial<ApiDocInput>): Promise<ApiDocRecord> =>
-        api.put(PORTAL_API_MUTATION_PATHS.doc(projectId, docId), input).then((res) => res.data),
+        api.put(`${base(projectId)}/docs/${docId}`, input).then((res) => res.data),
 
-    deleteDoc: (projectId: string, docId: string): Promise<void> =>
-        api.delete(PORTAL_API_MUTATION_PATHS.doc(projectId, docId)).then(() => undefined),
+    deleteDoc: (projectId: string, docId: string, force = false): Promise<void> =>
+        api
+            .delete(`${base(projectId)}/docs/${docId}`, force ? { params: { force: true } } : undefined)
+            .then(() => undefined),
 
     createEnvironment: (
         projectId: string,
-        input: { name: string; variables: ApiEnvironmentVariable[] }
+        input: { name: string; description?: string; scope?: 'project' | 'personal'; variables: ApiEnvironmentVariable[] }
     ): Promise<ApiEnvironmentRecord> =>
-        api.post(PORTAL_API_MUTATION_PATHS.environments(projectId), input).then((res) => res.data),
+        api.post(`${base(projectId)}/environments`, input).then((res) => res.data),
 
     updateEnvironment: (
         projectId: string,
         envId: string,
-        input: { name?: string; variables?: ApiEnvironmentVariable[] }
+        input: { name?: string; description?: string; variables?: ApiEnvironmentVariable[]; expectedVersion?: number }
     ): Promise<ApiEnvironmentRecord> =>
-        api
-            .put(PORTAL_API_MUTATION_PATHS.environment(projectId, envId), input)
-            .then((res) => res.data),
+        api.put(`${base(projectId)}/environments/${envId}`, input).then((res) => res.data),
 
-    activateEnvironment: (projectId: string, envId: string): Promise<unknown> =>
-        api.post(PORTAL_API_MUTATION_PATHS.environmentActivate(projectId, envId)).then((res) => res.data),
+    duplicateEnvironment: (projectId: string, envId: string, scope?: 'project' | 'personal'): Promise<ApiEnvironmentRecord> =>
+        api.post(`${base(projectId)}/environments/${envId}/duplicate`, scope ? { scope } : {}).then((res) => res.data),
+
+    activateEnvironment: (projectId: string, envId: string): Promise<ApiEnvironmentRecord> =>
+        api.post(`${base(projectId)}/environments/${envId}/activate`).then((res) => res.data),
 
     deleteEnvironment: (projectId: string, envId: string): Promise<void> =>
-        api.delete(PORTAL_API_MUTATION_PATHS.environment(projectId, envId)).then(() => undefined),
+        api.delete(`${base(projectId)}/environments/${envId}`).then(() => undefined),
 
-    // ------------------------------------------------------------------
-    // Access grants (main client / manage-level; server enforces)
-    // ------------------------------------------------------------------
+    // Access grants (collection + folder + doc!)
     listAccess: (projectId: string, collectionId: string): Promise<ApiAccessGrant[]> =>
-        api
-            .get(PORTAL_API_ACCESS_PATHS.collection(projectId, collectionId))
-            .then((res) => asList<ApiAccessGrant>(res.data)),
+        api.get(`${base(projectId)}/collections/${collectionId}/access`).then((res) => asList<ApiAccessGrant>(res.data)),
 
-    upsertAccess: (
-        projectId: string,
-        collectionId: string,
-        input: ApiAccessGrantInput
-    ): Promise<ApiAccessGrant> =>
-        api
-            .put(PORTAL_API_ACCESS_PATHS.collection(projectId, collectionId), input)
-            .then((res) => res.data),
+    upsertAccess: (projectId: string, collectionId: string, input: ApiAccessGrantInput): Promise<ApiAccessGrant> =>
+        api.put(`${base(projectId)}/collections/${collectionId}/access`, input).then((res) => res.data),
 
     deleteAccess: (projectId: string, collectionId: string, grantId: string): Promise<void> =>
-        api
-            .delete(PORTAL_API_ACCESS_PATHS.collectionGrant(projectId, collectionId, grantId))
-            .then(() => undefined),
+        api.delete(`${base(projectId)}/collections/${collectionId}/access/${grantId}`).then(() => undefined),
+
+    listFolderAccess: (projectId: string, folderId: string): Promise<ApiAccessGrant[]> =>
+        api.get(`${base(projectId)}/folders/${folderId}/access`).then((res) => asList<ApiAccessGrant>(res.data)),
+
+    upsertFolderAccess: (projectId: string, folderId: string, input: ApiAccessGrantInput): Promise<ApiAccessGrant> =>
+        api.put(`${base(projectId)}/folders/${folderId}/access`, input).then((res) => res.data),
+
+    deleteFolderAccess: (projectId: string, folderId: string, grantId: string): Promise<void> =>
+        api.delete(`${base(projectId)}/folders/${folderId}/access/${grantId}`).then(() => undefined),
 
     listDocAccess: (projectId: string, docId: string): Promise<ApiAccessGrant[]> =>
-        api
-            .get(PORTAL_API_ACCESS_PATHS.doc(projectId, docId))
-            .then((res) => asList<ApiAccessGrant>(res.data)),
+        api.get(`${base(projectId)}/docs/${docId}/access`).then((res) => asList<ApiAccessGrant>(res.data)),
 
-    upsertDocAccess: (
-        projectId: string,
-        docId: string,
-        input: ApiAccessGrantInput
-    ): Promise<ApiAccessGrant> =>
-        api.put(PORTAL_API_ACCESS_PATHS.doc(projectId, docId), input).then((res) => res.data),
+    upsertDocAccess: (projectId: string, docId: string, input: ApiAccessGrantInput): Promise<ApiAccessGrant> =>
+        api.put(`${base(projectId)}/docs/${docId}/access`, input).then((res) => res.data),
 
     deleteDocAccess: (projectId: string, docId: string, grantId: string): Promise<void> =>
+        api.delete(`${base(projectId)}/docs/${docId}/access/${grantId}`).then(() => undefined),
+
+    // Postman & cURL IO
+    importPostman: (projectId: string, file: File): Promise<unknown> => {
+        const form = new FormData();
+        form.append('file', file);
+        return api.post(`${base(projectId)}/import-postman`, form).then((res) => res.data);
+    },
+
+    exportPostman: (projectId: string, collectionId: string, includeSecrets = false): Promise<{ blob: Blob; filename: string | null }> =>
         api
-            .delete(PORTAL_API_ACCESS_PATHS.docGrant(projectId, docId, grantId))
-            .then(() => undefined),
+            .get(`${base(projectId)}/export-postman`, {
+                params: { collectionId, ...(includeSecrets ? { includeSecrets: 'true' } : {}) },
+                responseType: 'blob',
+            })
+            .then((res) => ({
+                blob: res.data as Blob,
+                filename: filenameFromDisposition(res.headers?.['content-disposition']),
+            })),
+
+    exportCurl: (projectId: string, requestId: string): Promise<{ curl: string }> =>
+        api.get(`${base(projectId)}/requests/${requestId}/curl`).then((res) => res.data),
 };

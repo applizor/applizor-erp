@@ -29,7 +29,7 @@ import {
     type ProjectStatusRecord,
 } from '@/lib/api/project-statuses';
 import { apiWorkspaceApi } from '@/lib/api/api-workspace';
-import { ApiAccessSection } from '@/components/api-workspace/ApiAccessMatrix';
+import { ApiAccessMatrix } from '@/components/api-workspace/ApiAccessMatrix';
 import AccessDenied from '@/components/AccessDenied';
 
 const STATUS_COLOR_PATTERN = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
@@ -408,8 +408,13 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
     const handleSaveIntegration = async () => {
         setSaving(true);
         try {
-            const slackChannelId = (document.getElementById('slack-channel') as HTMLInputElement).value;
-            const teamsChannelId = (document.getElementById('teams-channel') as HTMLInputElement).value;
+            const slackChannelId = (document.getElementById('slack-channel') as HTMLInputElement | null)?.value?.trim() || '';
+            const teamsChannelId = (document.getElementById('teams-channel') as HTMLInputElement | null)?.value?.trim() || '';
+
+            if (!slackChannelId && !teamsChannelId) {
+                toast.info('Enter a Slack or Teams Channel ID to save');
+                return;
+            }
 
             if (slackChannelId) {
                 await api.post(`/projects/${params.id}/integrations`, {
@@ -426,9 +431,9 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
 
             toast.success('Integrations updated successfully');
             fetchIntegrations();
-        } catch (error) {
+        } catch (error: any) {
             console.error(error);
-            toast.error('Failed to save integrations');
+            toast.error(error?.response?.data?.error || 'Failed to save integrations');
         } finally {
             setSaving(false);
         }
@@ -1361,12 +1366,10 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                 </div>
                 <div className="p-6">
                     {canViewSettings && (
-                        <ApiAccessSection
+                        <ApiAccessMatrix
                             projectId={params.id}
-                            loadWorkspace={async () => ({
-                                collections: await apiWorkspaceApi.listCollections(params.id),
-                                docs: await apiWorkspaceApi.listDocs(params.id),
-                            })}
+                            surface="staff"
+                            canManage={canEditSettings}
                         />
                     )}
                 </div>

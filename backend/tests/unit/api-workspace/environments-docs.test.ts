@@ -25,7 +25,8 @@ jest.mock('@/prisma/client', () => ({
         updateMany: jest.fn(),
         delete: jest.fn(),
     },
-    apiDoc: { findFirst: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
+    apiDoc: { findFirst: jest.fn(), findMany: jest.fn(), count: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
+    apiWorkspaceSettings: { findUnique: jest.fn() },
 }));
 
 const MASK = '************';
@@ -96,11 +97,18 @@ const matchesValue = (rowValue: any, expected: any): boolean => {
 };
 
 const matchesWhere = (row: Row, where: Row = {}): boolean =>
-    Object.entries(where).every(([key, value]) => matchesValue(row[key], value));
+    Object.entries(where).every(([key, value]) => {
+        if (key === 'OR' && Array.isArray(value)) {
+            return value.some((branch) => matchesWhere(row, branch));
+        }
+        return matchesValue(row[key], value);
+    });
 
-const applyOrder = (rows: Row[], orderBy: Row | undefined): Row[] => {
+const applyOrder = (rows: Row[], orderBy: Row | Row[] | undefined): Row[] => {
     if (!orderBy) return rows;
-    const entries = Object.entries(orderBy);
+    const entries = Array.isArray(orderBy)
+        ? orderBy.flatMap((item) => Object.entries(item))
+        : Object.entries(orderBy);
     return [...rows].sort((a, b) => {
         for (const [field, direction] of entries) {
             const left = a[field] ?? 0;
@@ -182,13 +190,13 @@ const resetFixtures = () => {
     ];
     environments = [
         {
-            id: 'env-1', projectId: PROJECT, name: 'Development', isActive: true,
+            id: 'env-1', projectId: PROJECT, name: 'Development', scope: 'project', isActive: true,
             variables: [
                 { key: 'BASE_URL', value: 'https://api.dev', secret: false },
                 { key: 'API_TOKEN', value: 'stored-secret', secret: true },
             ],
         },
-        { id: 'env-2', projectId: PROJECT, name: 'Production', isActive: false, variables: [] },
+        { id: 'env-2', projectId: PROJECT, name: 'Production', scope: 'project', isActive: false, variables: [] },
     ];
     docs = [
         { id: 'd-1', projectId: PROJECT, parentId: null, title: 'Getting started', content: '# Intro', order: 1 },
@@ -258,6 +266,14 @@ const clientReq = (actorType: 'client' | 'client_member', overrides: any = {}) =
 
 beforeEach(() => {
     resetFixtures();
+    (prisma.apiWorkspaceSettings.findUnique as jest.Mock).mockResolvedValue({
+        projectId: PROJECT,
+        clientApiEnabled: true,
+        clientDefaultCollectionLevel: 'none',
+        clientDefaultDocLevel: 'none',
+        clientMemberDefaultCollectionLevel: 'none',
+        clientMemberDefaultDocLevel: 'none',
+    });
 
     (prisma.$transaction as jest.Mock).mockImplementation(async (callback: any) => callback(prisma));
 
@@ -311,6 +327,9 @@ beforeEach(() => {
 
     (prisma.apiDoc.findFirst as jest.Mock).mockImplementation(async (args: any) => findFirst(docs, args));
     (prisma.apiDoc.findMany as jest.Mock).mockImplementation(async (args: any) => findMany(docs, args));
+    (prisma.apiDoc.count as jest.Mock).mockImplementation(async (args: any) =>
+        docs.filter((row: any) => matchesWhere(row, args?.where)).length,
+    );
     (prisma.apiDoc.create as jest.Mock).mockImplementation(createRow(docs, 'd'));
     (prisma.apiDoc.update as jest.Mock).mockImplementation(updateRow(docs));
     (prisma.apiDoc.delete as jest.Mock).mockImplementation(deleteRow(docs));
@@ -331,8 +350,8 @@ describe('environments', () => {
         const dev = res.body.find((env: any) => env.id === 'env-1');
         expect(dev).toMatchObject({ id: 'env-1', name: 'Development', isActive: true });
         expect(dev.variables).toEqual([
-            { key: 'BASE_URL', value: 'https://api.dev', secret: false },
-            { key: 'API_TOKEN', value: MASK, secret: true },
+            { key: 'BASE_URL', value: 'https://api.dev', secret: false, enabled: true, description: '', hasValue: true },
+            { key: 'API_TOKEN', value: MASK, secret: true, enabled: true, description: '', hasValue: true },
         ]);
         expect(JSON.stringify(res.body)).not.toContain('stored-secret');
     });
@@ -370,8 +389,22 @@ describe('environments', () => {
 
             expect(res.statusCode).toBe(201);
             expect(res.body).toMatchObject({ name: 'Staging', isActive: false });
-            expect(res.body.variables[0]).toEqual({ key: 'BASE_URL', value: 'https://staging', secret: false });
-            expect(res.body.variables[1]).toEqual({ key: 'API_TOKEN', value: MASK, secret: true });
+            expect(res.body.variables[0]).toEqual({
+                key: 'BASE_URL',
+                value: 'https://staging',
+                secret: false,
+                enabled: true,
+                description: '',
+                hasValue: true,
+            });
+            expect(res.body.variables[1]).toEqual({
+                key: 'API_TOKEN',
+                value: MASK,
+                secret: true,
+                enabled: true,
+                description: '',
+                hasValue: true,
+            });
             expect(JSON.stringify(res.body)).not.toContain('super-secret');
 
             const stored = environments.find((env) => env.name === 'Staging')!;
@@ -383,7 +416,7 @@ describe('environments', () => {
         }
     });
 
-    it('POST is allowed for the main client, 403 for a staff member and a client team member', async () => {
+    it('POST is allowed for a staff manager, 403 for a staff member, client team member, and main client', async () => {
         const body = { projectId: PROJECT, name: 'New env' };
 
         const member = await call(apiWorkspaceController.createEnvironment, staffReq('u-member', { body }));
@@ -393,7 +426,10 @@ describe('environments', () => {
         expect(teamMember.statusCode).toBe(403);
 
         const mainClient = await call(apiWorkspaceController.createEnvironment, clientReq('client', { body }));
-        expect(mainClient.statusCode).toBe(201);
+        expect(mainClient.statusCode).toBe(403);
+
+        const manager = await call(apiWorkspaceController.createEnvironment, staffReq('u-manager', { body }));
+        expect(manager.statusCode).toBe(201);
     });
 
     it('POST rejects a duplicate name in the same project with 409', async () => {
@@ -419,7 +455,7 @@ describe('environments', () => {
         expect(res.statusCode).toBe(409);
     });
 
-    it('POST validates the variables array (bad key, duplicate key, >100, wrong types)', async () => {
+    it('POST validates the variables array (bad key, duplicate key, >150, wrong types)', async () => {
         const base = { projectId: PROJECT, name: 'Validated' };
         const badVariables: any[] = [
             'not-an-array',
@@ -428,7 +464,7 @@ describe('environments', () => {
             [{ key: 'GOOD', value: 42, secret: false }],
             [{ key: 'GOOD', value: 'x', secret: 'yes' }],
             [{ key: 'GOOD', value: 'x' }],
-            Array.from({ length: 101 }, (_, index) => ({ key: `K${index}`, value: 'x', secret: false })),
+            Array.from({ length: 151 }, (_, index) => ({ key: `K${index}`, value: 'x', secret: false })),
         ];
 
         for (const variables of badVariables) {
@@ -457,7 +493,14 @@ describe('environments', () => {
             }),
         );
         expect(masked.statusCode).toBe(200);
-        expect(masked.body.variables[1]).toEqual({ key: 'API_TOKEN', value: MASK, secret: true });
+        expect(masked.body.variables[1]).toEqual({
+            key: 'API_TOKEN',
+            value: MASK,
+            secret: true,
+            enabled: true,
+            description: '',
+            hasValue: true,
+        });
         expect(environments.find((env) => env.id === 'env-1')!.variables[1].value).toBe('stored-secret');
 
         const empty = await call(
@@ -551,7 +594,7 @@ describe('docs', () => {
 
         const child = await call(
             apiWorkspaceController.createProjectDoc,
-            clientReq('client', { params: { id: PROJECT }, body: { title: 'Errors', parentId: 'd-1' } }),
+            staffReq('u-manager', { params: { id: PROJECT }, body: { title: 'Errors', parentId: 'd-1' } }),
         );
         expect(child.statusCode).toBe(201);
         expect(child.body).toMatchObject({ parentId: 'd-1', title: 'Errors', content: '' });

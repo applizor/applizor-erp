@@ -24,7 +24,7 @@ jest.mock('@/prisma/client', () => ({
     taskHistory: { findMany: jest.fn() },
     timesheet: { aggregate: jest.fn() },
     document: { create: jest.fn() },
-    project: { count: jest.fn() },
+    project: { findMany: jest.fn() },
     invoice: { findMany: jest.fn() },
 }));
 jest.mock('@/utils/portal-access', () => ({
@@ -77,7 +77,7 @@ beforeEach(() => {
     (prisma.taskComment.create as jest.Mock).mockResolvedValue({ id: 'cm-1' });
     (prisma.taskHistory.findMany as jest.Mock).mockResolvedValue([]);
     (prisma.document.create as jest.Mock).mockResolvedValue({ id: 'doc-1' });
-    (prisma.project.count as jest.Mock).mockResolvedValue(0);
+    (prisma.project.findMany as jest.Mock).mockResolvedValue([]);
     (prisma.invoice.findMany as jest.Mock).mockResolvedValue([]);
     (prisma.timesheet.aggregate as jest.Mock).mockResolvedValue({ _sum: { hours: 0 } });
     (StorageService.uploadFile as jest.Mock).mockResolvedValue('https://files/uploaded');
@@ -267,20 +267,24 @@ describe('portal task visibility: write endpoints', () => {
 });
 
 describe('portal dashboard task stats visibility', () => {
-    it('taskStats groupBy portal visibility filter lagata hai (internal tasks count nahi hote)', async () => {
+    it('task findMany portal visibility filter lagata hai (internal tasks count nahi hote)', async () => {
         (accessibleProjectWhere as jest.Mock).mockReturnValue({ clientId: 'c1' });
         (isMainClient as jest.Mock).mockReturnValue(true);
-        (prisma.project.count as jest.Mock).mockResolvedValue(2);
-        (prisma.task.groupBy as jest.Mock).mockResolvedValue([
-            { status: 'todo', _count: { id: 2 } },
-            { status: 'review', _count: { id: 1 } },
+        (prisma.project.findMany as jest.Mock).mockResolvedValue([
+            { id: 'p1', status: 'active', statuses: [] },
+            { id: 'p2', status: 'active', statuses: [] },
+        ]);
+        (prisma.task.findMany as jest.Mock).mockResolvedValue([
+            { projectId: 'p1', status: 'todo' },
+            { projectId: 'p1', status: 'todo' },
+            { projectId: 'p2', status: 'review' },
         ]);
 
         const res = mockRes();
         await getDashboardSummary(portalReq(), res);
 
-        const where = (prisma.task.groupBy as jest.Mock).mock.calls[0][0].where;
-        expect(where.project).toEqual({ clientId: 'c1', companyId: 'comp-1' });
+        const where = (prisma.task.findMany as jest.Mock).mock.calls[0][0].where;
+        expect(where.projectId).toEqual({ in: ['p1', 'p2'] });
         expect(where.OR).toEqual([{ visibility: 'client' }, { createdClientId: { not: null } }]);
 
         const payload = (res.json as jest.Mock).mock.calls[0][0];

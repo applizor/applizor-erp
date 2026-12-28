@@ -16,6 +16,7 @@ jest.mock('@/prisma/client', () => ({
     client: { findFirst: jest.fn(), update: jest.fn() },
     clientTeamMember: { findFirst: jest.fn(), update: jest.fn() },
     projectClientMember: { findMany: jest.fn() },
+    tenantSubscription: { findUnique: jest.fn() },
 }));
 jest.mock('@/utils/password', () => ({
     comparePassword: jest.fn(),
@@ -52,6 +53,12 @@ let members: any[];
 const matchesWhere = (row: any, where: any = {}): boolean =>
     Object.entries(where).every(([key, value]) => {
         if (value === undefined) return true;
+        if (value && typeof value === 'object' && 'equals' in (value as any)) {
+            const cond = value as { equals: unknown; mode?: string };
+            const a = String(row[key] ?? '');
+            const b = String(cond.equals ?? '');
+            return cond.mode === 'insensitive' ? a.toLowerCase() === b.toLowerCase() : a === b;
+        }
         return row[key] === value;
     });
 
@@ -79,6 +86,7 @@ describe('portal login + middleware (P2)', () => {
         );
         (prisma.client.update as jest.Mock).mockResolvedValue({});
         (prisma.clientTeamMember.update as jest.Mock).mockResolvedValue({});
+        (prisma.tenantSubscription.findUnique as jest.Mock).mockResolvedValue(null);
         (prisma.projectClientMember.findMany as jest.Mock).mockResolvedValue([
             {
                 projectId: 'p-1',
@@ -222,12 +230,16 @@ describe('portal login + middleware (P2)', () => {
             await login(req, res);
 
             expect(prisma.client.findFirst).toHaveBeenCalledWith(
-                expect.objectContaining({ where: expect.objectContaining({ email: 'admin@acme.com' }) }),
+                expect.objectContaining({
+                    where: expect.objectContaining({
+                        email: { equals: 'admin@acme.com', mode: 'insensitive' },
+                    }),
+                }),
             );
             expect(res.json.mock.calls[0][0].user.type).toBe('client');
         });
 
-        it('rejects a disabled member with a clear message', async () => {
+        it('rejects a disabled member with normalized credentials error', async () => {
             members = [{ ...teamMember, status: 'disabled' }];
             const req = mockReq({ body: { email: 'member@acme.com', password: 'memberpass' } });
             const res = mockRes();
@@ -235,11 +247,11 @@ describe('portal login + middleware (P2)', () => {
             await login(req, res);
 
             expect(res.status).toHaveBeenCalledWith(401);
-            expect(res.json.mock.calls[0][0].error).toMatch(/disabled/i);
+            expect(res.json.mock.calls[0][0].error).toBe('Invalid credentials');
             expect(prisma.clientTeamMember.update).not.toHaveBeenCalled();
         });
 
-        it('rejects an invited member (password not accepted yet)', async () => {
+        it('rejects an invited member with normalized credentials error', async () => {
             members = [{ ...teamMember, status: 'invited', password: null }];
             const req = mockReq({ body: { email: 'member@acme.com', password: 'whatever' } });
             const res = mockRes();
@@ -247,7 +259,7 @@ describe('portal login + middleware (P2)', () => {
             await login(req, res);
 
             expect(res.status).toHaveBeenCalledWith(401);
-            expect(res.json.mock.calls[0][0].error).toMatch(/invit/i);
+            expect(res.json.mock.calls[0][0].error).toBe('Invalid credentials');
         });
 
         it('rejects a member whose parent client portal access was revoked', async () => {
@@ -258,7 +270,7 @@ describe('portal login + middleware (P2)', () => {
             await login(req, res);
 
             expect(res.status).toHaveBeenCalledWith(401);
-            expect(res.json.mock.calls[0][0].error).toMatch(/portal access/i);
+            expect(res.json.mock.calls[0][0].error).toBe('Invalid credentials');
             expect(prisma.clientTeamMember.update).not.toHaveBeenCalled();
         });
 

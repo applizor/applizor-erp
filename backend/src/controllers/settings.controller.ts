@@ -10,6 +10,11 @@ import { getPlanFeatures as fetchPlanFeatures } from '../middleware/enforcePlanL
 import { signOAuthState, verifyOAuthState } from '../utils/oauth-state';
 import { decryptPII, encryptPII } from '../utils/crypto.util';
 import { invalidate } from '../utils/config-cache';
+import {
+    getBackendBaseUrl,
+    isMissingEncryptionKeyError,
+    MISSING_ENCRYPTION_KEY_MESSAGE,
+} from '../utils/backend-url';
 
 // =====================
 // Tax Rates
@@ -708,7 +713,7 @@ const normalizeGraphScopes = (scopes: string[]): string[] =>
         .filter(Boolean);
 
 const getMicrosoftGraphRedirectUri = () =>
-    `${process.env.BACKEND_URL || 'http://localhost:5000'}/api/settings/integrations/microsoft/callback`;
+    `${getBackendBaseUrl()}/api/settings/integrations/microsoft/callback`;
 
 const asPlainObject = (value: unknown): Record<string, any> | null =>
     value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, any>) : null;
@@ -863,7 +868,9 @@ export const handleMicrosoftGraphCallback = async (req: Request, res: Response) 
         payload = null;
     }
     if (!payload || !payload.companyId || payload.provider !== MICROSOFT_GRAPH_PROVIDER || !code) {
-        return res.status(400).send(renderGraphErrorPage());
+        return res
+            .status(400)
+            .send(renderGraphErrorPage('Authorization session expired or invalid. Please retry from Settings → Integrations.'));
     }
 
     const companyId = String(payload.companyId);
@@ -952,6 +959,10 @@ export const handleMicrosoftGraphCallback = async (req: Request, res: Response) 
             gatewayError?.error || error?.message || 'unknown error'
         );
 
+        if (isMissingEncryptionKeyError(error)) {
+            return res.status(503).send(renderGraphErrorPage(escapeHtmlValue(MISSING_ENCRYPTION_KEY_MESSAGE)));
+        }
+
         const description = gatewayError?.error_description || gatewayError?.error;
         return res
             .status(500)
@@ -1002,7 +1013,7 @@ export const SLACK_BOT_SCOPES = [
 ];
 
 const getSlackRedirectUri = () =>
-    `${process.env.BACKEND_URL || 'http://localhost:5000'}/api/settings/integrations/slack/callback`;
+    `${getBackendBaseUrl()}/api/settings/integrations/slack/callback`;
 
 /** Tenant OAuth app: Company.ssoConfig.slack (secret encrypted) with env fallback. */
 const resolveSlackOAuthApp = (ssoConfig: unknown) => {
@@ -1032,11 +1043,12 @@ const SLACK_SUCCESS_HTML = `
     </div>`;
 
 /** Generic error page: never includes tokens, client secrets or raw gateway payloads. */
-const renderSlackErrorPage = () => `
+const renderSlackErrorPage = (detail?: string) => `
     <div style="font-family: sans-serif; max-width: 640px; margin: 0 auto; padding: 20px;">
         <h1 style="color: #a4262c;">Slack connection failed</h1>
         <p>The Slack workspace could not be connected. Please close this window and try
         again from Settings &rarr; Integrations.</p>
+        ${detail ? `<p>Error: ${detail}</p>` : ''}
     </div>`;
 
 /**
@@ -1093,7 +1105,9 @@ export const handleSlackCallback = async (req: Request, res: Response) => {
         payload = null;
     }
     if (!payload || !payload.companyId || payload.provider !== SLACK_PROVIDER || !code) {
-        return res.status(400).send(renderSlackErrorPage());
+        return res
+            .status(400)
+            .send(renderSlackErrorPage('Authorization session expired or invalid. Please retry from Settings → Integrations.'));
     }
 
     const companyId = String(payload.companyId);
@@ -1163,6 +1177,9 @@ export const handleSlackCallback = async (req: Request, res: Response) => {
     } catch (error: any) {
         // Server log: error code/message only, never the bot token or client secret.
         console.error('[Slack OAuth] Token exchange failed:', error?.message || 'unknown error');
+        if (isMissingEncryptionKeyError(error)) {
+            return res.status(503).send(renderSlackErrorPage(escapeHtmlValue(MISSING_ENCRYPTION_KEY_MESSAGE)));
+        }
         return res.status(500).send(renderSlackErrorPage());
     }
 };
@@ -1236,7 +1253,8 @@ export const saveSlackConfig = async (req: AuthRequest, res: Response) => {
             where: { id: companyId },
             select: { ssoConfig: true },
         });
-        const ssoConfig = asPlainObject(company?.ssoConfig) || {};
+        if (!company) return res.status(404).json({ error: 'Company not found' });
+        const ssoConfig = asPlainObject(company.ssoConfig) || {};
         const existing = asPlainObject(ssoConfig.slack) || {};
 
         const nextSlack: Record<string, any> = { ...existing };
@@ -1256,8 +1274,12 @@ export const saveSlackConfig = async (req: AuthRequest, res: Response) => {
         });
 
         res.json({ success: true });
-    } catch (error) {
-        console.error('saveSlackConfig error:', error);
+    } catch (error: any) {
+        if (isMissingEncryptionKeyError(error)) {
+            console.error('saveSlackConfig error: ENCRYPTION_KEY is missing in production');
+            return res.status(503).json({ error: MISSING_ENCRYPTION_KEY_MESSAGE });
+        }
+        console.error('saveSlackConfig error:', error?.message || 'unknown error');
         res.status(500).json({ error: 'Failed to save Slack config' });
     }
 };

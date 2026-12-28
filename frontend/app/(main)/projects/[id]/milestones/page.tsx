@@ -223,7 +223,7 @@ export default function ProjectMilestones({ params }: { params: { id: string } }
                                                         : 'bg-white border-gray-400 group-hover:border-primary-500 group-hover:bg-primary-50'
                                                     }`}
                                                 />
-                                                <div className="mt-4 bg-white/90 backdrop-blur px-2 py-1 rounded shadow-sm border border-gray-100 text-center whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity absolute top-2">
+                                                <div className="mt-4 bg-white px-2 py-1 rounded shadow-sm border border-gray-100 text-center whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity absolute top-2">
                                                     <p className="text-[9px] font-black text-gray-900 uppercase">{m.title}</p>
                                                     <p className="text-[8px] text-gray-400 font-bold">{formatDate(m.dueDate)}</p>
                                                 </div>

@@ -7,14 +7,24 @@ import { config } from '@/config/env';
 // clauses banate hain wo fixture rows par actually apply hote hain, isliye
 // galat filter (jo sab match kar de) tests pakad lete hain.
 jest.mock('@/prisma/client', () => ({
+    $transaction: jest.fn(),
     project: { findFirst: jest.fn() },
     employee: { findFirst: jest.fn() },
     projectMember: { findFirst: jest.fn() },
     apiCollection: { findFirst: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
     apiFolder: { findFirst: jest.fn(), findMany: jest.fn(), count: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
-    apiRequest: { findFirst: jest.fn(), findMany: jest.fn(), count: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
-    apiCollectionAccess: { findFirst: jest.fn() },
-    apiFolderAccess: { findFirst: jest.fn() },
+    apiRequest: {
+        findFirst: jest.fn(),
+        findMany: jest.fn(),
+        count: jest.fn(),
+        create: jest.fn(),
+        update: jest.fn(),
+        delete: jest.fn(),
+        deleteMany: jest.fn(),
+    },
+    apiCollectionAccess: { findFirst: jest.fn(), findMany: jest.fn() },
+    apiFolderAccess: { findFirst: jest.fn(), findMany: jest.fn() },
+    apiWorkspaceSettings: { findUnique: jest.fn() },
 }));
 
 const COMPANY = 'co-1';
@@ -216,6 +226,18 @@ const clientReq = (actorType: 'client' | 'client_member', overrides: any = {}) =
 
 beforeEach(() => {
     resetFixtures();
+    (prisma.apiWorkspaceSettings.findUnique as jest.Mock).mockResolvedValue({
+        projectId: PROJECT,
+        clientApiEnabled: true,
+        clientDefaultCollectionLevel: 'none',
+        clientDefaultDocLevel: 'none',
+        clientMemberDefaultCollectionLevel: 'none',
+        clientMemberDefaultDocLevel: 'none',
+    });
+
+    (prisma.$transaction as jest.Mock).mockImplementation(async (arg: any) =>
+        typeof arg === 'function' ? arg(prisma) : Promise.all(arg),
+    );
 
     (prisma.project.findFirst as jest.Mock).mockImplementation(async (args: any) => {
         const found = projects.find((project) => matchesProjectWhere(project, args?.where ?? {}));
@@ -259,12 +281,23 @@ beforeEach(() => {
     (prisma.apiRequest.create as jest.Mock).mockImplementation(createRow(requests, 'r'));
     (prisma.apiRequest.update as jest.Mock).mockImplementation(updateRow(requests));
     (prisma.apiRequest.delete as jest.Mock).mockImplementation(deleteRow(requests));
+    (prisma.apiRequest.deleteMany as jest.Mock).mockImplementation(async (args: any) => {
+        const before = requests.length;
+        requests = requests.filter((candidate) => !matchesWhere(candidate, args?.where));
+        return { count: before - requests.length };
+    });
 
     (prisma.apiCollectionAccess.findFirst as jest.Mock).mockImplementation(async (args: any) =>
         findFirst(collectionGrants as unknown as Row[], args),
     );
+    (prisma.apiCollectionAccess.findMany as jest.Mock).mockImplementation(async (args: any) =>
+        findMany(collectionGrants as unknown as Row[], args),
+    );
     (prisma.apiFolderAccess.findFirst as jest.Mock).mockImplementation(async (args: any) =>
         findFirst(folderGrants as unknown as Row[], args),
+    );
+    (prisma.apiFolderAccess.findMany as jest.Mock).mockImplementation(async (args: any) =>
+        findMany(folderGrants as unknown as Row[], args),
     );
 });
 
@@ -280,7 +313,18 @@ describe('GET /api/projects/:id/api/collections (tree)', () => {
         const usersFolder = main.folders[0];
         expect(usersFolder.myAccess).toBe('execute');
         expect(usersFolder.folders.map((folder: any) => folder.id)).toEqual(['f-2']);
-        expect(usersFolder.requests).toEqual([{ id: 'r-1', name: 'List users', method: 'GET', myAccess: 'execute' }]);
+        expect(usersFolder.requests).toEqual([
+            {
+                id: 'r-1',
+                name: 'List users',
+                method: 'GET',
+                url: '/users',
+                order: 1,
+                version: 1,
+                hasDocumentation: false,
+                myAccess: 'execute',
+            },
+        ]);
         expect(main.requests.map((request: any) => request.id)).toEqual(['r-2']);
     });
 
@@ -307,6 +351,10 @@ describe('GET /api/projects/:id/api/collections (tree)', () => {
         expect(collection.id).toBe('col-1');
         // Container node: koi direct collection access nahi, isliye visible child ka level.
         expect(collection.myAccess).toBe('view');
+        expect(collection.isContainer).toBe(true);
+        expect(collection.variableCount).toBe(0);
+        expect(collection.hasAuth).toBe(false);
+        expect(collection.hasDocumentation).toBe(false);
         expect(collection.folders).toHaveLength(1);
         expect(collection.folders[0]).toMatchObject({ id: 'f-1', myAccess: 'view' });
         // f-2 ko apna grant nahi, parent f-1 se view inherit hota hai.
@@ -316,11 +364,10 @@ describe('GET /api/projects/:id/api/collections (tree)', () => {
         expect(collection.requests).toEqual([]);
     });
 
-    it('the main client sees everything with manage defaults', async () => {
+    it('main client sees nothing by default (staff-controlled)', async () => {
         const res = await call(apiWorkspaceController.listProjectCollections, clientReq('client', { params: { id: PROJECT } }));
         expect(res.statusCode).toBe(200);
-        expect(res.body.map((collection: any) => collection.id)).toEqual(['col-1', 'col-2']);
-        expect(res.body[0].myAccess).toBe('manage');
+        expect(res.body).toEqual([]);
     });
 
     it('a staff user without project membership sees nothing', async () => {
@@ -358,14 +405,13 @@ describe('POST /api/projects/:id/api/collections', () => {
         expect(collectionGrants).toEqual([]);
     });
 
-    it('lets the main client create a collection', async () => {
+    it('403s the main client when creating a collection (staff-controlled)', async () => {
         const res = await call(
             apiWorkspaceController.createProjectCollection,
             clientReq('client', { params: { id: PROJECT }, body: { name: 'Client API' } }),
         );
 
-        expect(res.statusCode).toBe(201);
-        expect(res.body).toMatchObject({ projectId: PROJECT, name: 'Client API' });
+        expect(res.statusCode).toBe(403);
         expect(collectionGrants).toEqual([]);
     });
 
@@ -610,9 +656,9 @@ describe('requests', () => {
         const cases: Array<Record<string, any>> = [
             { method: 'GET', url: '/x' },
             { name: 'X', method: 'FETCH', url: '/x' },
-            { name: 'X', method: 'GET', url: `/${'x'.repeat(2000)}` },
+            { name: 'X', method: 'GET', url: `/${'x'.repeat(4000)}` },
             { name: 'X', method: 'GET', url: '/x', headers: { key: 'value' } },
-            { name: 'X', method: 'GET', url: '/x', body: [] },
+            { name: 'X', method: 'GET', url: '/x', auth: 'bearer' },
             { name: 'X', method: 'GET', url: '/x', queryParams: 'page=1' },
         ];
 
@@ -621,6 +667,14 @@ describe('requests', () => {
             expect(res.statusCode).toBe(400);
         }
         expect(prisma.apiRequest.create).not.toHaveBeenCalled();
+
+        // JSON array payloads (bulk POST/PUT) are intentionally allowed.
+        const bulk = await call(
+            apiWorkspaceController.createRequest,
+            staffReq('u-manager', { ...base, body: { name: 'Bulk', method: 'POST', url: '/bulk', body: [{ id: 1 }] } }),
+        );
+        expect(bulk.statusCode).toBe(201);
+        expect(bulk.body.body).toEqual([{ id: 1 }]);
     });
 
     it('updates a request through the folder-level edit grant', async () => {

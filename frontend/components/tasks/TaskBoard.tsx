@@ -115,7 +115,7 @@ const PRIORITY_OPTIONS = [
     { label: 'Urgent', value: 'urgent' },
 ];
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 25;
 
 const TASK_DATE_PRESETS: TaskDatePreset[] = [
     'all', 'updated_today', 'updated_7d', 'updated_30d', 'due_overdue', 'due_7d', 'custom',

@@ -1,50 +1,75 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import api from '@/lib/api';
 import PageHeader from '@/components/ui/PageHeader';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { FileText, Download, Filter, Search, ArrowRight } from 'lucide-react';
+import { Pagination } from '@/components/ui/Pagination';
+import { useToast } from '@/hooks/useToast';
+import { useIsMainClient } from '@/lib/portal-access';
+import { useTheme } from '@/context/ThemeContext';
+import { FileText, Download, Filter, Search, ArrowRight, ShieldAlert } from 'lucide-react';
 import { formatCurrency, formatDate } from '@/lib/format';
 
+const PAGE_SIZE = 10;
+
+const quoteBadge = (status: string) => {
+    const s = (status || '').toLowerCase();
+    if (s === 'accepted') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+    if (s === 'rejected') return 'bg-rose-50 text-rose-700 border-rose-200';
+    if (s === 'expired') return 'bg-slate-100 text-slate-600 border-slate-200';
+    return 'bg-amber-50 text-amber-700 border-amber-200';
+};
+
 export default function PortalQuotations() {
+    const isMain = useIsMainClient();
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
+    const toast = useToast();
+
     const [quotations, setQuotations] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState('');
+    const [page, setPage] = useState(1);
     const [stats, setStats] = useState({ total: 0, pages: 1 });
-
-    // Filters
     const [search, setSearch] = useState('');
     const [status, setStatus] = useState('all');
     const [showFilters, setShowFilters] = useState(false);
 
-    const fetchQuotations = () => {
+    const fetchQuotations = useCallback(async () => {
+        if (!isMain) return;
         setLoading(true);
-        const params: any = {};
-        if (search) params.search = search;
-        if (status !== 'all') params.status = status;
+        setLoadError('');
+        try {
+            const params: any = { page, limit: PAGE_SIZE };
+            if (search.trim()) params.search = search.trim();
+            if (status !== 'all') params.status = status;
 
-        api.get('/portal/quotations', { params })
-            .then((res: any) => {
-                setQuotations(res.data.quotations || []);
-                setStats({ total: res.data.total || 0, pages: res.data.pages || 1 });
-            })
-            .catch((err: any) => console.error(err))
-            .finally(() => setLoading(false));
-    };
+            const res = await api.get('/portal/quotations', { params });
+            setQuotations(res.data?.quotations || []);
+            setStats({ total: res.data?.total || 0, pages: res.data?.pages || 1 });
+        } catch (err: any) {
+            setLoadError(err?.response?.data?.error || 'Failed to load quotations');
+        } finally {
+            setLoading(false);
+        }
+    }, [isMain, search, status, page]);
 
     useEffect(() => {
-        const timer = setTimeout(() => {
-            fetchQuotations();
-        }, 500);
-        return () => clearTimeout(timer);
+        setPage(1);
     }, [search, status]);
+
+    useEffect(() => {
+        const timer = setTimeout(() => { fetchQuotations(); }, 300);
+        return () => clearTimeout(timer);
+    }, [fetchQuotations]);
 
     const handleDownloadPdf = async (id: string, number: string) => {
         try {
-            const response = await api.get(`/portal/quotations/${id}/pdf`, {
-                responseType: 'blob'
-            });
+            const response = await api.get(`/portal/quotations/${id}/pdf`, { responseType: 'blob' });
             const url = window.URL.createObjectURL(new Blob([response.data]));
             const link = document.createElement('a');
             link.href = url;
@@ -52,62 +77,58 @@ export default function PortalQuotations() {
             document.body.appendChild(link);
             link.click();
             link.remove();
-        } catch (error) {
-            console.error('PDF download failed', error);
+            window.URL.revokeObjectURL(url);
+        } catch {
+            toast.error('Failed to download quotation PDF');
         }
     };
 
-    if (loading) return (
-        <div className="animate-pulse space-y-6">
-            <div className="h-20 bg-slate-100 rounded-lg w-full"></div>
-            <div className="space-y-4">
-                <div className="h-12 bg-slate-100 rounded-lg w-full"></div>
-                {[1, 2, 3].map((i) => (
-                    <div key={i} className="h-16 bg-slate-50/50 rounded-lg w-full border border-slate-100"></div>
-                ))}
+    if (!isMain) {
+        return (
+            <div className="ent-card p-10 text-center space-y-3 max-w-lg mx-auto my-8">
+                <ShieldAlert className="mx-auto text-amber-500" size={32} />
+                <h2 className="text-base font-semibold text-slate-900">Billing Access Restricted</h2>
+                <p className="text-sm text-slate-600">Quotations are available only to the primary client administrator.</p>
+                <Link href="/portal/dashboard" className="btn-secondary inline-flex px-4 py-2 text-xs">Back to Dashboard</Link>
             </div>
-        </div>
-    );
+        );
+    }
 
     return (
-        <div className="animate-fade-in space-y-6">
+        <div className={`animate-fade-in space-y-5${isGlass ? ' portal-page' : ''}`}>
             <PageHeader
                 title="My Quotations"
                 subtitle="Review and accept estimates and proposals."
                 icon={FileText}
                 actions={
-                    <div className="flex gap-2">
-                        <button
-                            onClick={() => setShowFilters(!showFilters)}
-                            className={`ent-button-secondary bg-white ${showFilters ? 'ring-2 ring-primary-500' : ''}`}
-                        >
-                            <Filter size={14} className="mr-2" />
-                            Filters
-                        </button>
-                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setShowFilters(!showFilters)}
+                        className={`ent-button-secondary ${showFilters ? 'ring-2 ring-primary-500/40' : ''}`}
+                    >
+                        <Filter size={14} className="mr-1.5" /> Filters
+                    </button>
                 }
             />
 
-            {/* Filters Bar */}
             {showFilters && (
-                <div className="bg-white p-4 rounded-lg shadow-sm border border-slate-200 grid grid-cols-1 md:grid-cols-4 gap-4 animate-fade-in-down mb-6">
-                    <div className="relative col-span-2">
-                        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <div className="ent-card p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 animate-fade-in-down">
+                    <div className="relative sm:col-span-2">
+                        <label htmlFor="quote-search" className="sr-only">Search quotation number</label>
+                        <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                         <input
+                            id="quote-search"
                             type="text"
                             placeholder="Search quotation number..."
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
-                            className="ent-input pl-10 w-full"
+                            className="ent-input pl-9 w-full"
                         />
                     </div>
                     <div>
-                        <select
-                            value={status}
-                            onChange={(e) => setStatus(e.target.value)}
-                            className="ent-input w-full"
-                        >
-                            <option value="all">All Status</option>
+                        <label htmlFor="quote-status" className="sr-only">Filter by status</label>
+                        <select id="quote-status" value={status} onChange={(e) => setStatus(e.target.value)} className="ent-select w-full">
+                            <option value="all">All Statuses</option>
                             <option value="sent">Sent / Pending</option>
                             <option value="accepted">Accepted</option>
                             <option value="rejected">Rejected</option>
@@ -117,79 +138,105 @@ export default function PortalQuotations() {
                 </div>
             )}
 
-            <div className="ent-card overflow-hidden">
-                <div className="ent-table-container">
-                    <table className="ent-table">
-                        <thead>
-                            <tr>
-                                <th>Ref Number</th>
-                                <th>Date</th>
-                                <th>Status</th>
-                                <th className="text-right">Total</th>
-                                <th className="text-right">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-50">
-                            {quotations.length === 0 ? (
-                                <tr>
-                                    <td colSpan={5} className="py-12 text-center text-slate-400 font-medium text-sm">
-                                        No quotations found.
-                                    </td>
-                                </tr>
-                            ) : (
-                                quotations.map((quote) => (
-                                    <tr key={quote.id} className="group hover:bg-slate-50/50 transition-colors">
-                                        <td className="px-4 py-3 whitespace-nowrap">
-                                            <div className="flex items-center">
-                                                <div className="p-2 bg-primary-50 rounded-md text-primary-600 mr-3">
-                                                    <FileText size={16} />
-                                                </div>
-                                                <span className="text-sm font-black text-primary-700 font-mono tracking-tight">
-                                                    {quote.quotationNumber}
-                                                </span>
-                                            </div>
-                                        </td>
-                                        <td className="px-4 py-3 whitespace-nowrap text-xs font-bold text-slate-600">
-                                            {formatDate(quote.quotationDate)}
-                                        </td>
-                                        <td className="px-4 py-3 whitespace-nowrap">
-                                            <span className={`px-2 py-1 inline-flex text-[9px] font-black uppercase tracking-widest rounded-md border ${quote.status === 'accepted' ? 'bg-emerald-100 text-emerald-700 border-emerald-200' :
-                                                quote.status === 'rejected' ? 'bg-rose-100 text-rose-700 border-rose-200' :
-                                                    quote.status === 'expired' ? 'bg-slate-100 text-slate-700 border-slate-200' :
-                                                        'bg-amber-100 text-amber-700 border-amber-200'
-                                                }`}>
+            {loadError ? (
+                <ErrorState message={loadError} onRetry={fetchQuotations} />
+            ) : (
+                <div className="ent-card overflow-hidden">
+                    {loading ? (
+                        <div className="py-16 flex justify-center"><LoadingSpinner /></div>
+                    ) : quotations.length === 0 ? (
+                        <div className="p-6">
+                            <EmptyState icon={FileText} title="No quotations found" description="Estimates and proposals shared with you will appear here." />
+                        </div>
+                    ) : (
+                        <>
+                            <div className="hidden md:block overflow-x-auto">
+                                <table className="ent-table w-full">
+                                    <thead>
+                                        <tr>
+                                            <th>Ref Number</th>
+                                            <th>Date</th>
+                                            <th>Status</th>
+                                            <th className="text-right">Total</th>
+                                            <th className="text-right">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {quotations.map((quote) => (
+                                            <tr key={quote.id} className="hover:bg-slate-50/60 transition-colors">
+                                                <td>
+                                                    <Link href={`/portal/quotations/${quote.id}`} className="text-sm font-semibold text-primary-700 font-mono hover:underline">
+                                                        {quote.quotationNumber}
+                                                    </Link>
+                                                </td>
+                                                <td className="text-xs text-slate-600">{formatDate(quote.quotationDate)}</td>
+                                                <td>
+                                                    <span className={`px-2.5 py-0.5 text-[11px] font-medium capitalize rounded-full border ${quoteBadge(quote.status)}`}>
+                                                        {quote.status}
+                                                    </span>
+                                                </td>
+                                                <td className="text-right text-sm font-semibold text-slate-900 tabular-nums">
+                                                    {formatCurrency(quote.total, quote.currency || 'INR')}
+                                                </td>
+                                                <td className="text-right">
+                                                    <div className="flex items-center justify-end gap-2">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleDownloadPdf(quote.id, quote.quotationNumber)}
+                                                            className="p-1.5 text-slate-500 hover:text-primary-600 rounded-md hover:bg-slate-100"
+                                                            aria-label={`Download quotation ${quote.quotationNumber}`}
+                                                        >
+                                                            <Download size={15} />
+                                                        </button>
+                                                        <Link href={`/portal/quotations/${quote.id}`} className="btn-secondary px-3 py-1 text-xs inline-flex items-center gap-1">
+                                                            View <ArrowRight size={13} />
+                                                        </Link>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <ul className="md:hidden divide-y divide-slate-100">
+                                {quotations.map((quote) => (
+                                    <li key={quote.id} className="p-4 space-y-2.5">
+                                        <div className="flex items-start justify-between gap-2">
+                                            <Link href={`/portal/quotations/${quote.id}`} className="text-sm font-semibold text-primary-700 font-mono truncate">
+                                                {quote.quotationNumber}
+                                            </Link>
+                                            <span className={`px-2 py-0.5 text-[11px] font-medium capitalize rounded-full border shrink-0 ${quoteBadge(quote.status)}`}>
                                                 {quote.status}
                                             </span>
-                                        </td>
-                                        <td className="px-4 py-3 whitespace-nowrap text-right">
-                                            <div className="text-sm font-black text-slate-900 tracking-tight">
-                                                {formatCurrency(quote.total, quote.currency || 'USD')}
-                                            </div>
-                                        </td>
-                                        <td className="px-4 py-3 whitespace-nowrap text-right">
-                                            <div className="flex items-center justify-end gap-2">
-                                                <button
-                                                    onClick={() => handleDownloadPdf(quote.id, quote.quotationNumber)}
-                                                    className="text-slate-400 hover:text-primary-600 transition-colors p-2 rounded-md hover:bg-slate-100"
-                                                    title="Download PDF"
-                                                >
-                                                    <Download size={16} />
-                                                </button>
-                                                <Link
-                                                    href={`/portal/quotations/${quote.id}`}
-                                                    className="text-slate-400 hover:text-primary-600 transition-colors p-2 rounded-md hover:bg-slate-100 flex items-center text-xs font-bold"
-                                                >
-                                                    View <ArrowRight size={14} className="ml-1" />
-                                                </Link>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))
+                                        </div>
+                                        <div className="flex items-center justify-between text-xs text-slate-500">
+                                            <span>{formatDate(quote.quotationDate)}</span>
+                                            <span className="text-sm font-semibold text-slate-900 tabular-nums">
+                                                {formatCurrency(quote.total, quote.currency || 'INR')}
+                                            </span>
+                                        </div>
+                                        <div className="flex gap-2 pt-1">
+                                            <Link href={`/portal/quotations/${quote.id}`} className="btn-primary flex-1 py-1.5 text-xs text-center">View</Link>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleDownloadPdf(quote.id, quote.quotationNumber)}
+                                                className="btn-secondary px-3 py-1.5 text-xs inline-flex items-center gap-1"
+                                            >
+                                                <Download size={13} /> PDF
+                                            </button>
+                                        </div>
+                                    </li>
+                                ))}
+                            </ul>
+
+                            {stats.pages > 1 && (
+                                <Pagination page={page} pageSize={PAGE_SIZE} total={stats.total} onPageChange={setPage} />
                             )}
-                        </tbody>
-                    </table>
+                        </>
+                    )}
                 </div>
-            </div>
+            )}
         </div>
     );
 }

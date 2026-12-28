@@ -1,30 +1,24 @@
 /**
- * API Workspace (Phase A2): collections / folders / requests CRUD + access-filtered tree.
- *
- * Access resolution har handler me api-access.service se hota hai:
- * collection -> project gate (cross-company/foreign project 404) -> required level
- * (low access 403). Folder/request endpoints pehle apni collection resolve karte
- * hain aur folder-level grant bhi consider hota hai.
- *
- * Project-scoped endpoints (list/create collection) dual actor hain: staff
- * (req.user) aur client portal (req.portalActor). Portal actor ke liye project
- * access getProjectAccess se aati hai (assertProjectApiActor ke andar).
+ * API Workspace controller (Enterprise-grade: RBAC + Pre-Creation ACL + Team Grants
+ * + Optimistic Locking + Batched O(N) Tree + Secret Preservation + Realtime Sync).
  */
 
 import { Response } from 'express';
 import prisma from '../prisma/client';
 import { AuthRequest } from '../middleware/auth';
 import { ClientAuthRequest } from '../middleware/client.auth';
-import { callerCanModifyProject } from './project.controller';
+import { NotificationService } from '../services/notification.service';
 import {
     API_ACCESS_LEVELS,
+    API_WORKSPACE_DEFAULT_LEVELS,
     ApiAccessError,
     ApiAccessLevel,
     ApiActor,
+    ApiWorkspaceCapabilities,
     assertProjectApiActor,
-    defaultDocApiAccessLevel,
-    defaultStaffApiAccessLevel,
+    canManageWorkspaceAccess,
     getApiAccessLevel,
+    getApiWorkspaceSettings,
     getDocAccessLevels,
     hasLevel,
     levelRank,
@@ -32,14 +26,38 @@ import {
     requireDocAccess,
     resolveApiActor,
     resolveDocAccessLevel,
+    resolveProjectTreeAccess,
+    resolveWorkspaceCapabilities,
 } from '../services/api-access.service';
-import { encryptPII } from '../utils/crypto.util';
+import {
+    AUTH_SECRET_MASK,
+    encryptAuthSecrets,
+    encryptRequestHeaders,
+    encryptSecretValue,
+    isMaskedSecret,
+    isUnsafeKey,
+    maskAuthSecrets,
+    maskHeaders,
+    mergeAuthSecrets,
+    mergeRequestHeaders,
+} from '../utils/api-secrets';
 
 export type ApiWorkspaceRequest = AuthRequest & ClientAuthRequest;
 
 const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
+const MAX_TREE_DEPTH = 30;
+const MAX_DOC_CONTENT = 200000;
+const MAX_DOC_CHAIN_DEPTH = 20;
+const MAX_DOC_TREE_DEPTH = 50;
+const MAX_JSON_BYTES = 5 * 1024 * 1024;
+const MAX_ENV_VARIABLES = 150;
+const MAX_CANDIDATE_PAGE_SIZE = 100;
+const MAX_MATRIX_PAGE_SIZE = 100;
+const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const SAFE_URL_SCHEME_PATTERN = /^(https?:\/\/|\{\{|\.|\/|$)/i;
+const FORBIDDEN_URL_SCHEME_PATTERN = /^(javascript|data|file|vbscript|ftp|gopher):/i;
+const SELF_DOWNGRADE_MESSAGE = 'You cannot lower your own access below manage. Ask another manager to change it.';
 
-/** Input validation failure -> 400 (access errors se alag). */
 class WorkspaceValidationError extends Error {
     constructor(message: string) {
         super(message);
@@ -47,12 +65,28 @@ class WorkspaceValidationError extends Error {
     }
 }
 
-type RequestNode = { id: string; name: string; method: string; myAccess: ApiAccessLevel };
+type RequestNode = {
+    id: string;
+    name: string;
+    method: string;
+    url: string;
+    order: number;
+    version: number;
+    hasDocumentation: boolean;
+    myAccess: ApiAccessLevel;
+};
+
 type TreeNode = {
     id: string;
     name: string;
     description: string | null;
+    order: number;
+    version: number;
+    hasDocumentation: boolean;
+    hasAuth: boolean;
+    variableCount?: number;
     myAccess: ApiAccessLevel;
+    isContainer?: boolean;
     folders: TreeNode[];
     requests: RequestNode[];
 };
@@ -67,6 +101,24 @@ function getActor(req: ApiWorkspaceRequest): ApiActor {
     return actor;
 }
 
+function getParamProjectId(req: ApiWorkspaceRequest): string | undefined {
+    const id = req.params?.id;
+    return typeof id === 'string' && id.trim() ? id.trim() : undefined;
+}
+
+function emitWorkspaceChange(projectId: string, companyId: string, entity: string, action: string, entityId?: string) {
+    try {
+        NotificationService.emitProjectUpdate(
+            projectId,
+            'API_WORKSPACE_UPDATED',
+            { entity, action, entityId, projectId },
+            companyId,
+        );
+    } catch {
+        // Non-blocking realtime notification
+    }
+}
+
 function errorResponse(res: Response, error: unknown): void {
     if (error instanceof ApiAccessError) {
         res.status(error.statusCode).json({ error: error.message });
@@ -76,13 +128,16 @@ function errorResponse(res: Response, error: unknown): void {
         res.status(400).json({ error: error.message });
         return;
     }
-    // DB unique constraint (e.g. concurrent duplicate environment name): 409, 500 nahi.
     if (error && typeof error === 'object' && (error as any).code === 'P2002') {
         res.status(409).json({ error: 'Conflict: a record with the same unique value already exists' });
         return;
     }
-    // Internals (stack/db errors) client ko kabhi nahi.
-    console.error('API workspace error:', error);
+    if (error && typeof error === 'object' && (error as any).code === 'P2025') {
+        res.status(409).json({ error: 'Conflict: record was modified or deleted by another user. Please refresh.' });
+        return;
+    }
+    const errCode = (error as any)?.code || (error as any)?.name || 'UnknownError';
+    console.error('API workspace error:', errCode);
     res.status(500).json({ error: 'Internal server error' });
 }
 
@@ -92,11 +147,15 @@ function actorSubjectId(actor: ApiActor): string {
     return actor.clientId;
 }
 
-function requiredName(value: unknown): string {
-    if (typeof value !== 'string') throw new WorkspaceValidationError('name is required');
+function actorTypeLabel(actor: ApiActor): string {
+    return actor.kind;
+}
+
+function requiredName(value: unknown, field = 'name'): string {
+    if (typeof value !== 'string') throw new WorkspaceValidationError(`${field} is required`);
     const name = value.trim();
     if (name.length < 1 || name.length > 200) {
-        throw new WorkspaceValidationError('name must be 1-200 characters');
+        throw new WorkspaceValidationError(`${field} must be 1-200 characters`);
     }
     return name;
 }
@@ -115,7 +174,25 @@ function optionalId(value: unknown, field: string): string | null | undefined {
     if (typeof value !== 'string' || !value.trim()) {
         throw new WorkspaceValidationError(`${field} must be a non-empty string`);
     }
-    return value;
+    return value.trim();
+}
+
+function optionalExpectedVersion(body: any): number | undefined {
+    const raw = body?.expectedVersion;
+    if (raw === undefined || raw === null) return undefined;
+    if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 1) {
+        throw new WorkspaceValidationError('expectedVersion must be a positive integer');
+    }
+    return raw;
+}
+
+function assertVersionMatch(currentVersion: number | undefined, expectedVersion: number | undefined, entity: string): void {
+    if (expectedVersion !== undefined && typeof currentVersion === 'number' && currentVersion !== expectedVersion) {
+        throw new ApiAccessError(
+            409,
+            `Conflict: this ${entity} was modified by another teammate (expected v${expectedVersion}, current v${currentVersion}). Reload to merge changes.`,
+        );
+    }
 }
 
 function validateMethod(value: unknown): string | undefined {
@@ -130,14 +207,36 @@ function validateMethod(value: unknown): string | undefined {
 function validateUrl(value: unknown): string | undefined {
     if (value === undefined) return undefined;
     if (typeof value !== 'string') throw new WorkspaceValidationError('url must be a string');
-    if (value.length > 2000) throw new WorkspaceValidationError('url must be at most 2000 characters');
-    return value;
+    if (value.length > 4000) throw new WorkspaceValidationError('url must be at most 4000 characters');
+    const trimmed = value.trim();
+    if (trimmed && FORBIDDEN_URL_SCHEME_PATTERN.test(trimmed)) {
+        throw new WorkspaceValidationError('Unsupported URL scheme (only http://, https://, relative paths, or {{variables}} allowed)');
+    }
+    if (trimmed && !SAFE_URL_SCHEME_PATTERN.test(trimmed) && /^[a-z][a-z0-9+.-]*:/i.test(trimmed)) {
+        // Allow host:port like localhost:5000 if prefixed nicely, reject weird schemes
+        if (!/^localhost:\d+/i.test(trimmed) && !/^127\.0\.0\.1:\d+/i.test(trimmed)) {
+            throw new WorkspaceValidationError('Only http://, https://, relative paths, or {{variables}} are allowed');
+        }
+    }
+    return trimmed;
 }
 
-/** headers/queryParams -> array of objects; body/auth -> object. */
-function optionalJson(value: unknown, field: string, kind: 'array' | 'object'): any {
+function assertJsonSize(value: unknown, field: string): void {
+    try {
+        const bytes = Buffer.byteLength(JSON.stringify(value), 'utf8');
+        if (bytes > MAX_JSON_BYTES) {
+            throw new WorkspaceValidationError(`${field} exceeds the 5MB size limit`);
+        }
+    } catch (error) {
+        if (error instanceof WorkspaceValidationError) throw error;
+        throw new WorkspaceValidationError(`${field} must be valid JSON`);
+    }
+}
+
+function optionalJson(value: unknown, field: string, kind: 'array' | 'object' | 'any'): any {
     if (value === undefined) return undefined;
     if (value === null) return null;
+    assertJsonSize(value, field);
     if (kind === 'array') {
         const valid =
             Array.isArray(value) &&
@@ -145,10 +244,19 @@ function optionalJson(value: unknown, field: string, kind: 'array' | 'object'): 
         if (!valid) throw new WorkspaceValidationError(`${field} must be an array of objects`);
         return value;
     }
-    if (typeof value !== 'object' || Array.isArray(value)) {
-        throw new WorkspaceValidationError(`${field} must be an object`);
+    if (kind === 'object') {
+        if (typeof value !== 'object' || Array.isArray(value)) {
+            throw new WorkspaceValidationError(`${field} must be an object`);
+        }
+        return value;
     }
     return value;
+}
+
+function assertProjectMatch(paramProjectId: string | undefined, resourceProjectId: string, label: string): void {
+    if (paramProjectId && paramProjectId !== resourceProjectId) {
+        throw new ApiAccessError(404, `${label} not found`);
+    }
 }
 
 async function loadCollection(collectionId: string) {
@@ -169,32 +277,45 @@ async function loadRequest(requestId: string) {
     return request;
 }
 
-/**
- * Collection-level gate: project visibility (404 foreign/cross-company) phir
- * required level (403 kam access).
- */
-async function requireCollectionLevel(actor: ApiActor, collectionId: string, level: ApiAccessLevel) {
+async function requireCollectionLevel(
+    actor: ApiActor,
+    collectionId: string,
+    level: ApiAccessLevel,
+    paramProjectId?: string,
+) {
     const collection = await loadCollection(collectionId);
+    assertProjectMatch(paramProjectId, collection.projectId, 'Collection');
     await assertProjectApiActor(actor, collection.projectId);
-    return requireApiAccess(actor, collectionId, level);
+    await requireApiAccess(actor, collectionId, level);
+    return collection;
 }
 
-/** Folder-level gate: folder -> collection -> project gate -> folder grant bhi. */
-async function requireFolderLevel(actor: ApiActor, folderId: string, level: ApiAccessLevel) {
+async function requireFolderLevel(
+    actor: ApiActor,
+    folderId: string,
+    level: ApiAccessLevel,
+    paramProjectId?: string,
+) {
     const folder = await loadFolder(folderId);
     const collection = await loadCollection(folder.collectionId);
+    assertProjectMatch(paramProjectId, collection.projectId, 'Folder');
     await assertProjectApiActor(actor, collection.projectId);
     await requireApiAccess(actor, folder.collectionId, level, folder.id);
-    return folder;
+    return { folder, collection };
 }
 
-/** Request-level gate: request -> collection (folder grant inheritance ke saath). */
-async function requireRequestLevel(actor: ApiActor, requestId: string, level: ApiAccessLevel) {
+async function requireRequestLevel(
+    actor: ApiActor,
+    requestId: string,
+    level: ApiAccessLevel,
+    paramProjectId?: string,
+) {
     const request = await loadRequest(requestId);
     const collection = await loadCollection(request.collectionId);
+    assertProjectMatch(paramProjectId, collection.projectId, 'Request');
     await assertProjectApiActor(actor, collection.projectId);
     await requireApiAccess(actor, request.collectionId, level, request.folderId ?? undefined);
-    return request;
+    return { request, collection };
 }
 
 async function nextCollectionOrder(projectId: string): Promise<number> {
@@ -225,34 +346,71 @@ async function nextRequestOrder(collectionId: string, folderId: string | null): 
 }
 
 async function assertFolderInCollection(folderId: string, collectionId: string): Promise<void> {
-    const folder = await prisma.apiFolder.findFirst({ where: { id: folderId, collectionId } });
+    const folder = await prisma.apiFolder.findFirst({ where: { id: folderId, collectionId }, select: { id: true } });
     if (!folder) throw new WorkspaceValidationError('Folder must belong to the same collection');
 }
 
-/**
- * Project-level manage gate (environments): main client ka default manage hai;
- * staff ko project-level manage chahiye (role-based full control ya project
- * manager). Client team member ke paas project-level resource par apna access
- * nahi hota (doc grants sirf docs par lagte hain).
- */
-async function requireProjectManager(actor: ApiActor, projectId: string): Promise<void> {
-    await assertProjectApiActor(actor, projectId);
-    if (actor.kind === 'client') return; // main client
-    if (actor.kind === 'client_member') throw new ApiAccessError(403, 'API access denied');
-    if (!hasLevel(await defaultStaffApiAccessLevel(actor, projectId), 'manage')) {
-        throw new ApiAccessError(403, 'Access denied: You are not a manager of this project');
+async function assertFolderMoveNoCycle(folderId: string, newParentId: string, collectionId: string): Promise<void> {
+    let cursor: string | null = newParentId;
+    let depth = 0;
+    const visited = new Set<string>();
+    while (cursor && depth < MAX_TREE_DEPTH && !visited.has(cursor)) {
+        if (cursor === folderId) throw new WorkspaceValidationError('Cannot move a folder into itself or its descendant');
+        visited.add(cursor);
+        depth += 1;
+        const parent: { id: string; parentId: string | null } | null = await prisma.apiFolder.findFirst({
+            where: { id: cursor, collectionId },
+            select: { id: true, parentId: true },
+        });
+        if (!parent) throw new WorkspaceValidationError('Target parent folder must belong to the same collection');
+        cursor = parent.parentId;
+    }
+    if (depth >= MAX_TREE_DEPTH) {
+        throw new WorkspaceValidationError('Maximum folder nesting depth reached');
     }
 }
 
+async function requireAccessManager(actor: ApiActor, projectId: string): Promise<ApiWorkspaceCapabilities> {
+    assertGrantActorAllowed(actor);
+    await assertProjectApiActor(actor, projectId);
+    const caps = await resolveWorkspaceCapabilities(actor, projectId);
+    if (!canManageWorkspaceAccess(actor, caps)) {
+        throw new ApiAccessError(403, 'API access denied: workspace access administration required');
+    }
+    return caps;
+}
+
+function hasPersonalEnvAccess(caps: ApiWorkspaceCapabilities): boolean {
+    return caps.isFullAdmin || caps.canViewCollections || caps.canExecute || caps.canCreateEnvironments;
+}
+
+function toPortalSettingsSubset(
+    settings: ApiWorkspaceCapabilities['settings'],
+    caps: Pick<ApiWorkspaceCapabilities, 'canExecute'>,
+) {
+    return {
+        projectId: settings.projectId,
+        clientApiEnabled: settings.clientApiEnabled,
+        clientDefaultCollectionLevel: settings.clientDefaultCollectionLevel,
+        clientDefaultDocLevel: settings.clientDefaultDocLevel,
+        clientMemberDefaultCollectionLevel: settings.clientMemberDefaultCollectionLevel,
+        clientMemberDefaultDocLevel: settings.clientMemberDefaultDocLevel,
+        canExecute: caps.canExecute,
+    };
+}
+
 // ---------------------------------------------------------------------------
-// Environment helpers
+// Environment & variable helpers
 // ---------------------------------------------------------------------------
 
-const ENV_SECRET_MASK = '************';
-const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const MAX_ENV_VARIABLES = 100;
-
-type EnvVariable = { key: string; value: string; secret: boolean };
+type EnvVariable = {
+    key: string;
+    value: string;
+    secret: boolean;
+    enabled?: boolean;
+    description?: string;
+    clearSecret?: boolean;
+};
 
 function validateEnvVariables(value: unknown): EnvVariable[] {
     if (!Array.isArray(value)) throw new WorkspaceValidationError('variables must be an array');
@@ -270,6 +428,9 @@ function validateEnvVariables(value: unknown): EnvVariable[] {
                 `variables[${index}].key must match ${ENV_KEY_PATTERN} (letters, digits, underscore; not starting with a digit)`,
             );
         }
+        if (isUnsafeKey(item.key)) {
+            throw new WorkspaceValidationError(`Forbidden variable key: ${item.key}`);
+        }
         if (seen.has(item.key)) throw new WorkspaceValidationError(`Duplicate variable key: ${item.key}`);
         seen.add(item.key);
         if (typeof item.value !== 'string') {
@@ -278,49 +439,85 @@ function validateEnvVariables(value: unknown): EnvVariable[] {
         if (typeof item.secret !== 'boolean') {
             throw new WorkspaceValidationError(`variables[${index}].secret must be a boolean`);
         }
-        return { key: item.key, value: item.value, secret: item.secret };
+        const enabled = item.enabled === undefined ? true : Boolean(item.enabled);
+        const description = typeof item.description === 'string' ? item.description.slice(0, 500) : undefined;
+        const clearSecret = item.clearSecret === true;
+        return { key: item.key, value: item.value, secret: item.secret, enabled, description, clearSecret };
     });
 }
 
-/**
- * Secret values encryptPII se encrypt hote hain. Incoming value empty ya
- * masked (`************`) ho to us key ki pehle wali stored value preserve
- * hoti hai (decrypt ki zaroorat nahi: ciphertext wapas store hota hai).
- */
-function toStoredEnvVariables(incoming: EnvVariable[], existing: unknown): EnvVariable[] {
+function toStoredEnvVariables(incoming: EnvVariable[], existing: unknown) {
     const previous = Array.isArray(existing) ? (existing as any[]) : [];
     return incoming.map((variable) => {
-        if (!variable.secret) return { key: variable.key, value: variable.value, secret: false };
+        const base: Record<string, any> = {
+            key: variable.key,
+            secret: variable.secret,
+            enabled: variable.enabled !== false,
+        };
+        if (variable.description) base.description = variable.description;
 
-        if (variable.value !== '' && variable.value !== ENV_SECRET_MASK) {
-            return { key: variable.key, value: String(encryptPII(variable.value) ?? ''), secret: true };
+        if (!variable.secret) {
+            base.value = variable.value;
+            return base;
+        }
+
+        if (variable.clearSecret) {
+            base.value = '';
+            return base;
+        }
+
+        if (variable.value !== '' && !isMaskedSecret(variable.value)) {
+            base.value = encryptSecretValue(variable.value);
+            return base;
         }
 
         const match = previous.find((item) => item && item.key === variable.key);
-        const preserved =
+        base.value =
             typeof match?.value === 'string' && match.value !== ''
                 ? match.value
-                : String(encryptPII(variable.value) ?? '');
-        return { key: variable.key, value: preserved, secret: true };
+                : variable.value === ''
+                  ? ''
+                  : encryptSecretValue('');
+        return base;
     });
 }
 
-function maskEnvVariables(variables: unknown): EnvVariable[] {
+function maskEnvVariables(variables: unknown) {
     if (!Array.isArray(variables)) return [];
-    return variables.map((item: any) => ({
-        key: typeof item?.key === 'string' ? item.key : '',
-        value: item?.secret ? ENV_SECRET_MASK : typeof item?.value === 'string' ? item.value : '',
-        secret: Boolean(item?.secret),
-    }));
+    return variables.map((item: any) => {
+        const secret = Boolean(item?.secret);
+        const hasValue = typeof item?.value === 'string' && item.value.length > 0;
+        return {
+            key: typeof item?.key === 'string' ? item.key : '',
+            value: secret ? (hasValue ? AUTH_SECRET_MASK : '') : typeof item?.value === 'string' ? item.value : '',
+            secret,
+            enabled: item?.enabled !== false,
+            description: typeof item?.description === 'string' ? item.description : '',
+            hasValue,
+        };
+    });
 }
 
-function maskEnvironment(environment: { id: string; name: string; isActive: boolean; variables: unknown }) {
+function maskEnvironment(environment: any) {
     return {
         id: environment.id,
         name: environment.name,
-        isActive: environment.isActive,
+        description: environment.description ?? null,
+        scope: environment.scope ?? 'project',
+        ownerUserId: environment.ownerUserId ?? null,
+        ownerClientMemberId: environment.ownerClientMemberId ?? null,
+        isActive: Boolean(environment.isActive),
+        version: environment.version ?? 1,
         variables: maskEnvVariables(environment.variables),
+        updatedAt: environment.updatedAt,
     };
+}
+
+function isPersonalEnvOwner(actor: ApiActor, environment: any): boolean {
+    if (environment.scope !== 'personal') return false;
+    if (actor.kind === 'staff') return environment.ownerUserId === actor.userId;
+    if (actor.kind === 'client_member') return environment.ownerClientMemberId === actor.memberId;
+    return false;
 }
 
 async function loadEnvironment(envId: string) {
@@ -329,26 +526,60 @@ async function loadEnvironment(envId: string) {
     return environment;
 }
 
-async function assertEnvironmentNameFree(projectId: string, name: string, excludeId?: string): Promise<void> {
-    const existing = await prisma.apiEnvironment.findFirst({ where: { projectId, name }, select: { id: true } });
-    if (existing && existing.id !== excludeId) {
-        throw new ApiAccessError(409, 'Environment name already exists in this project');
+async function assertEnvironmentNameFree(
+    projectId: string,
+    name: string,
+    scope: 'project' | 'personal',
+    actor: ApiActor,
+    excludeId?: string,
+): Promise<void> {
+    const where: any = { projectId, name, scope };
+    if (scope === 'personal') {
+        if (actor.kind === 'staff') where.ownerUserId = actor.userId;
+        else if (actor.kind === 'client_member') where.ownerClientMemberId = actor.memberId;
     }
+    const existing = await prisma.apiEnvironment.findFirst({ where, select: { id: true } });
+    if (existing && existing.id !== excludeId) {
+        throw new ApiAccessError(409, 'Environment name already exists in this scope');
+    }
+}
+
+function shapeRequestForResponse(row: any): any {
+    if (!row || typeof row !== 'object') return row;
+    return {
+        ...row,
+        auth: maskAuthSecrets(row.auth),
+        headers: maskHeaders(row.headers),
+    };
+}
+
+function shapeCollectionForResponse(row: any): any {
+    if (!row || typeof row !== 'object') return row;
+    return {
+        ...row,
+        collectionAuth: maskAuthSecrets(row.collectionAuth),
+        variables: maskEnvVariables(row.variables),
+    };
+}
+
+function shapeFolderForResponse(row: any): any {
+    if (!row || typeof row !== 'object') return row;
+    return {
+        ...row,
+        folderAuth: maskAuthSecrets(row.folderAuth),
+    };
 }
 
 // ---------------------------------------------------------------------------
 // Docs helpers
 // ---------------------------------------------------------------------------
 
-const MAX_DOC_CONTENT = 200000;
-const MAX_DOC_CHAIN_DEPTH = 20;
-const MAX_DOC_TREE_DEPTH = 50;
-
 type DocNode = {
     id: string;
     title: string;
     parentId: string | null;
     order: number;
+    version: number;
     myAccess: ApiAccessLevel | null;
     children: DocNode[];
 };
@@ -385,10 +616,6 @@ async function nextDocOrder(projectId: string, parentId: string | null): Promise
     return (last?.order ?? 0) + 1;
 }
 
-/**
- * Naya parent same project ka ho aur cycle na bane: parent se upar walk karke
- * agar docId mil jaye to 400. Depth cap corrupt data par bhi bounded rakhta hai.
- */
 async function assertDocParentSafe(parentId: string, docId: string | null, projectId: string): Promise<void> {
     let cursor: string | null = parentId;
     let depth = 0;
@@ -406,10 +633,13 @@ async function assertDocParentSafe(parentId: string, docId: string | null, proje
         if (!parent) throw new WorkspaceValidationError('Parent doc must belong to the same project');
         cursor = parent.parentId;
     }
+    if (depth >= MAX_DOC_CHAIN_DEPTH) {
+        throw new WorkspaceValidationError('Maximum doc nesting depth reached');
+    }
 }
 
 function buildDocTree(
-    rows: Array<{ id: string; title: string; parentId: string | null; order: number }>,
+    rows: Array<{ id: string; title: string; parentId: string | null; order: number; version?: number }>,
     levels?: Map<string, ApiAccessLevel | null>,
 ): DocNode[] {
     const byParent = new Map<string | null, typeof rows>();
@@ -432,6 +662,7 @@ function buildDocTree(
                     title: row.title,
                     parentId: row.parentId ?? null,
                     order: row.order,
+                    version: row.version ?? 1,
                     myAccess: levels?.get(row.id) ?? null,
                     children: build(row.id, depth + 1),
                 };
@@ -442,112 +673,7 @@ function buildDocTree(
 }
 
 // ---------------------------------------------------------------------------
-// Auth masking (request detail)
-// ---------------------------------------------------------------------------
-
-const AUTH_SECRET_MASK = '************';
-const AUTH_SECRET_FIELDS = ['token', 'password', 'secret', 'clientSecret', 'accessToken', 'refreshToken'] as const;
-const SENSITIVE_HEADER_PATTERN = /authorization|cookie|token|secret|key|password/i;
-
-/** Auth object ke secret field names (type-specific + known names). */
-function authSecretFields(auth: Record<string, any>): Set<string> {
-    const fields = new Set<string>();
-    const rawType = typeof auth.type === 'string' ? auth.type : typeof auth.authType === 'string' ? auth.authType : '';
-    const type = rawType.toLowerCase().replace(/[-_]/g, '');
-
-    if (type === 'bearer') fields.add('token');
-    else if (type === 'basic') fields.add('password');
-    else if (type === 'apikey') fields.add('value');
-    else if (type === 'oauth2') {
-        fields.add('accessToken');
-        fields.add('refreshToken');
-        fields.add('clientSecret');
-    }
-
-    for (const field of AUTH_SECRET_FIELDS) fields.add(field);
-    return fields;
-}
-
-/**
- * Request auth object me secret values mask karta hai (bearer token, basic
- * password, api-key value, oauth tokens). Stored auth kabhi encrypted string
- * bhi ho sakta hai (legacy) - wo bhi mask hota hai, ciphertext echo nahi.
- */
-function maskAuth(auth: unknown): any {
-    if (typeof auth === 'string') return AUTH_SECRET_MASK;
-    if (!auth || typeof auth !== 'object' || Array.isArray(auth)) return auth ?? null;
-
-    const copy: Record<string, any> = { ...(auth as Record<string, any>) };
-    for (const field of authSecretFields(copy)) {
-        if (typeof copy[field] === 'string' && copy[field]) copy[field] = AUTH_SECRET_MASK;
-    }
-    return copy;
-}
-
-/** Sensitive header values mask (array [{key,value}] ya object map). */
-function maskHeaders(headers: unknown): unknown {
-    if (Array.isArray(headers)) {
-        return headers.map((item) => {
-            if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
-            const row = { ...(item as Record<string, any>) };
-            if (
-                typeof row.key === 'string' &&
-                SENSITIVE_HEADER_PATTERN.test(row.key) &&
-                typeof row.value === 'string' &&
-                row.value
-            ) {
-                row.value = AUTH_SECRET_MASK;
-            }
-            return row;
-        });
-    }
-    if (headers && typeof headers === 'object') {
-        const out: Record<string, any> = {};
-        for (const [key, value] of Object.entries(headers as Record<string, any>)) {
-            out[key] = SENSITIVE_HEADER_PATTERN.test(key) && typeof value === 'string' && value ? AUTH_SECRET_MASK : value;
-        }
-        return out;
-    }
-    return headers;
-}
-
-/** Har request response isi shape se jata hai: auth + sensitive headers masked. */
-function shapeRequestForResponse(row: any): any {
-    if (!row || typeof row !== 'object') return row;
-    return { ...row, auth: maskAuth(row.auth), headers: maskHeaders(row.headers) };
-}
-
-/** Secret field ko encryptPII se encrypt (already encrypted value dobara nahi). */
-function encryptSecretValue(value: unknown): unknown {
-    if (typeof value !== 'string' || !value || value.startsWith('enc:')) return value;
-    return encryptPII(value) ?? value;
-}
-
-/** Auth ke secret fields encrypt; structure as-is rehta hai. */
-function encryptAuthSecrets(auth: unknown): unknown {
-    if (!auth || typeof auth !== 'object' || Array.isArray(auth)) return auth;
-    const copy: Record<string, any> = { ...(auth as Record<string, any>) };
-    for (const field of authSecretFields(copy)) {
-        copy[field] = encryptSecretValue(copy[field]);
-    }
-    return copy;
-}
-
-/** Headers array me sensitive header values encrypt; baaki as-is. */
-function encryptRequestHeaders(headers: unknown): unknown {
-    if (!Array.isArray(headers)) return headers;
-    return headers.map((item) => {
-        if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
-        const row = { ...(item as Record<string, any>) };
-        if (typeof row.key === 'string' && SENSITIVE_HEADER_PATTERN.test(row.key)) {
-            row.value = encryptSecretValue(row.value);
-        }
-        return row;
-    });
-}
-
-// ---------------------------------------------------------------------------
-// Tree
+// Fast O(N) Tree Builder (NO N+1, NO full body/header/auth blobs!)
 // ---------------------------------------------------------------------------
 
 function highestLevel(levels: Array<ApiAccessLevel | null>): ApiAccessLevel {
@@ -558,121 +684,177 @@ function highestLevel(levels: Array<ApiAccessLevel | null>): ApiAccessLevel {
     return best;
 }
 
-function buildRequestNodes(
-    rows: Array<{ id: string; name: string; method: string }>,
-    access: ApiAccessLevel | null,
-): RequestNode[] {
-    if (!access) return [];
-    return rows.map((row) => ({ id: row.id, name: row.name, method: row.method, myAccess: access }));
-}
-
-/**
- * Nested folders recursively. Ek folder tab include hota hai jab uska apna access
- * ho YA uske andar koi visible descendant ho (container). Container ka myAccess
- * tab visible descendants ka highest level hota hai.
- */
-async function buildFolderNodes(
-    collectionId: string,
-    parentId: string | null,
-    allFolders: Array<{ id: string; parentId: string | null; name: string; description: string | null }>,
-    allRequests: Array<{ id: string; folderId: string | null; name: string; method: string }>,
-    levelFor: (collectionId: string, folderId?: string) => Promise<ApiAccessLevel | null>,
-): Promise<TreeNode[]> {
-    const nodes: TreeNode[] = [];
-
-    for (const folder of allFolders.filter((candidate) => (candidate.parentId ?? null) === parentId)) {
-        const folderLevel = await levelFor(collectionId, folder.id);
-        const children = await buildFolderNodes(collectionId, folder.id, allFolders, allRequests, levelFor);
-        const requestNodes = buildRequestNodes(
-            allRequests.filter((request) => request.folderId === folder.id),
-            folderLevel,
-        );
-
-        if (folderLevel === null && children.length === 0 && requestNodes.length === 0) continue;
-
-        nodes.push({
-            id: folder.id,
-            name: folder.name,
-            description: folder.description ?? null,
-            myAccess:
-                folderLevel ??
-                highestLevel([...children.map((child) => child.myAccess), ...requestNodes.map((node) => node.myAccess)]),
-            folders: children,
-            requests: requestNodes,
-        });
-    }
-
-    return nodes;
-}
-
-// ---------------------------------------------------------------------------
-// Project-scoped: GET/POST /api/projects/:id/api/collections
-// ---------------------------------------------------------------------------
-
 export const listProjectCollections = async (req: ApiWorkspaceRequest, res: Response) => {
     try {
         const actor = getActor(req);
         const projectId = String(req.params.id || '');
         await assertProjectApiActor(actor, projectId);
+        if (actor.kind !== 'staff') {
+            const settings = await getApiWorkspaceSettings(projectId);
+            if (!settings.clientApiEnabled) return res.json([]);
+        }
 
         const collections = await prisma.apiCollection.findMany({
             where: { projectId },
             orderBy: { order: 'asc' },
+            select: {
+                id: true,
+                name: true,
+                description: true,
+                documentation: true,
+                collectionAuth: true,
+                variables: true,
+                order: true,
+                version: true,
+            },
         });
-        const collectionIds = collections.map((collection) => collection.id);
-        const folders = collectionIds.length
-            ? await prisma.apiFolder.findMany({
-                  where: { collectionId: { in: collectionIds } },
-                  orderBy: { order: 'asc' },
-              })
-            : [];
-        const requests = collectionIds.length
-            ? await prisma.apiRequest.findMany({
-                  where: { collectionId: { in: collectionIds } },
-                  orderBy: { order: 'asc' },
-              })
-            : [];
+        const collectionIds = collections.map((c) => c.id);
 
-        // Ek hi collection/folder ka level ek baar resolve hota hai (requests inherit karte hain).
-        const levelCache = new Map<string, ApiAccessLevel | null>();
-        const levelFor = async (collectionId: string, folderId?: string) => {
-            const key = `${collectionId}:${folderId ?? ''}`;
-            if (!levelCache.has(key)) {
-                levelCache.set(key, await getApiAccessLevel(actor, { collectionId, folderId }));
+        const [folders, requests] = await Promise.all([
+            collectionIds.length
+                ? prisma.apiFolder.findMany({
+                      where: { collectionId: { in: collectionIds } },
+                      orderBy: { order: 'asc' },
+                      select: {
+                          id: true,
+                          collectionId: true,
+                          parentId: true,
+                          name: true,
+                          description: true,
+                          documentation: true,
+                          folderAuth: true,
+                          order: true,
+                          version: true,
+                      },
+                  })
+                : [],
+            collectionIds.length
+                ? prisma.apiRequest.findMany({
+                      where: { collectionId: { in: collectionIds } },
+                      orderBy: { order: 'asc' },
+                      select: {
+                          id: true,
+                          collectionId: true,
+                          folderId: true,
+                          name: true,
+                          method: true,
+                          url: true,
+                          documentation: true,
+                          order: true,
+                          version: true,
+                      },
+                  })
+                : [],
+        ]);
+
+        // <= 6 DB queries total regardless of 50 collections x 500 folders!
+        const { collectionLevels, folderLevels } = await resolveProjectTreeAccess(actor, projectId, collections, folders);
+
+        // Pre-index O(N) maps
+        const foldersByKey = new Map<string, typeof folders>();
+        for (const f of folders) {
+            const k = `${f.collectionId}:${f.parentId ?? ''}`;
+            const list = foldersByKey.get(k) ?? [];
+            list.push(f);
+            foldersByKey.set(k, list);
+        }
+        const requestsByKey = new Map<string, typeof requests>();
+        for (const r of requests) {
+            const k = `${r.collectionId}:${r.folderId ?? ''}`;
+            const list = requestsByKey.get(k) ?? [];
+            list.push(r);
+            requestsByKey.set(k, list);
+        }
+
+        const buildFolderNodesFast = (
+            collectionId: string,
+            parentId: string | null,
+            depth: number,
+            visited: Set<string>,
+        ): TreeNode[] => {
+            if (depth > MAX_TREE_DEPTH) return [];
+            const siblings = foldersByKey.get(`${collectionId}:${parentId ?? ''}`) ?? [];
+            const nodes: TreeNode[] = [];
+            for (const folder of siblings) {
+                if (visited.has(folder.id)) continue;
+                visited.add(folder.id);
+                const folderLevel = folderLevels.get(folder.id) ?? null;
+                const children = buildFolderNodesFast(collectionId, folder.id, depth + 1, visited);
+                const folderReqs = requestsByKey.get(`${collectionId}:${folder.id}`) ?? [];
+                const requestNodes: RequestNode[] = folderLevel
+                    ? folderReqs.map((r) => ({
+                          id: r.id,
+                          name: r.name,
+                          method: r.method,
+                          url: r.url ?? '',
+                          order: r.order ?? 0,
+                          version: r.version ?? 1,
+                          hasDocumentation: Boolean(r.documentation && r.documentation.trim().length > 0),
+                          myAccess: folderLevel,
+                      }))
+                    : [];
+
+                if (folderLevel === null && children.length === 0 && requestNodes.length === 0) continue;
+
+                nodes.push({
+                    id: folder.id,
+                    name: folder.name,
+                    description: folder.description ?? null,
+                    order: folder.order ?? 0,
+                    version: folder.version ?? 1,
+                    hasDocumentation: Boolean(folder.documentation && folder.documentation.trim().length > 0),
+                    hasAuth: Boolean(folder.folderAuth && (folder.folderAuth as any)?.type !== 'none'),
+                    myAccess:
+                        folderLevel ??
+                        highestLevel([
+                            ...children.map((c) => c.myAccess),
+                            ...requestNodes.map((n) => n.myAccess),
+                        ]),
+                    isContainer: folderLevel === null,
+                    folders: children,
+                    requests: requestNodes,
+                });
             }
-            return levelCache.get(key) ?? null;
+            return nodes;
         };
 
         const tree: TreeNode[] = [];
-        for (const collection of collections) {
-            const collectionLevel = await levelFor(collection.id);
-            const collectionFolders = folders.filter((folder) => folder.collectionId === collection.id);
-            const collectionRequests = requests.filter((request) => request.collectionId === collection.id);
+        for (const col of collections) {
+            const colLevel = collectionLevels.get(col.id) ?? null;
+            const visited = new Set<string>();
+            const folderNodes = buildFolderNodesFast(col.id, null, 0, visited);
+            const rootReqs = requestsByKey.get(`${col.id}:`) ?? [];
+            const requestNodes: RequestNode[] = colLevel
+                ? rootReqs.map((r) => ({
+                      id: r.id,
+                      name: r.name,
+                      method: r.method,
+                      url: r.url ?? '',
+                      order: r.order ?? 0,
+                      version: r.version ?? 1,
+                      hasDocumentation: Boolean(r.documentation && r.documentation.trim().length > 0),
+                      myAccess: colLevel,
+                  }))
+                : [];
 
-            const folderNodes = await buildFolderNodes(
-                collection.id,
-                null,
-                collectionFolders,
-                collectionRequests,
-                levelFor,
-            );
-            const requestNodes = buildRequestNodes(
-                collectionRequests.filter((request) => !request.folderId),
-                collectionLevel,
-            );
-
-            if (collectionLevel === null && folderNodes.length === 0 && requestNodes.length === 0) continue;
+            if (colLevel === null && folderNodes.length === 0 && requestNodes.length === 0) continue;
 
             tree.push({
-                id: collection.id,
-                name: collection.name,
-                description: collection.description ?? null,
+                id: col.id,
+                name: col.name,
+                description: col.description ?? null,
+                order: col.order ?? 0,
+                version: col.version ?? 1,
+                hasDocumentation: Boolean(col.documentation && col.documentation.trim().length > 0),
+                hasAuth: Boolean(col.collectionAuth && (col.collectionAuth as any)?.type !== 'none'),
+                variableCount: Array.isArray(col.variables) ? col.variables.length : 0,
                 myAccess:
-                    collectionLevel ??
+                    colLevel ??
                     highestLevel([
-                        ...folderNodes.map((folder) => folder.myAccess),
-                        ...requestNodes.map((node) => node.myAccess),
+                        ...folderNodes.map((f) => f.myAccess),
+                        ...requestNodes.map((n) => n.myAccess),
                     ]),
+                isContainer: colLevel === null,
                 folders: folderNodes,
                 requests: requestNodes,
             });
@@ -684,61 +866,116 @@ export const listProjectCollections = async (req: ApiWorkspaceRequest, res: Resp
     }
 };
 
-export const createProjectCollection = async (req: ApiWorkspaceRequest, res: Response) => {
+// ---------------------------------------------------------------------------
+// Collection CRUD + Detail + Duplicate
+// ---------------------------------------------------------------------------
+
+export const getCollectionDetail = async (req: ApiWorkspaceRequest, res: Response) => {
     try {
         const actor = getActor(req);
-        const projectId = String(req.params.id || '');
-        await assertProjectApiActor(actor, projectId);
-
-        // Defaults: main client = manage, staff project manager = manage,
-        // client team member = koi access nahi. Isliye extra grant row nahi banti.
-        if (actor.kind === 'client_member') throw new ApiAccessError(403, 'API access denied');
-        if (actor.kind === 'staff' && !(await callerCanModifyProject(req, projectId, 'update'))) {
-            throw new ApiAccessError(403, 'Access denied: You are not a manager of this project');
-        }
-
-        const name = requiredName(req.body?.name);
-        const description = optionalString(req.body?.description, 'description');
-        const order = await nextCollectionOrder(projectId);
-
-        const collection = await prisma.apiCollection.create({
-            data: {
-                projectId,
-                name,
-                description: description ?? null,
-                order,
-                createdById: actorSubjectId(actor),
-            },
-        });
-
-        res.status(201).json(collection);
+        const collectionId = String(req.params.collectionId || '');
+        const collection = await requireCollectionLevel(actor, collectionId, 'view', getParamProjectId(req));
+        res.json(shapeCollectionForResponse(collection));
     } catch (error) {
         errorResponse(res, error);
     }
 };
 
-// ---------------------------------------------------------------------------
-// Collections: PUT/DELETE /api/api-workspace/collections/:collectionId
-// ---------------------------------------------------------------------------
+export const createProjectCollection = async (req: ApiWorkspaceRequest, res: Response) => {
+    try {
+        const actor = getActor(req);
+        const projectId = String(req.params.id || '');
+        const project = await assertProjectApiActor(actor, projectId);
+        const caps = await resolveWorkspaceCapabilities(actor, projectId);
+
+        if (!caps.isFullAdmin && !caps.canCreateCollections && !caps.canManageCollections) {
+            throw new ApiAccessError(
+                403,
+                'You do not have permission to create collections in this project. Ask a project manager to enable "Create Collections" in API Access Settings.',
+            );
+        }
+
+        const name = requiredName(req.body?.name);
+        const description = optionalString(req.body?.description, 'description');
+        const documentation = optionalString(req.body?.documentation, 'documentation', MAX_DOC_CONTENT);
+        const collectionAuthRaw = optionalJson(req.body?.collectionAuth, 'collectionAuth', 'object');
+        const variablesRaw = req.body?.variables === undefined ? undefined : validateEnvVariables(req.body.variables);
+        const order = await nextCollectionOrder(projectId);
+
+        const collection = await prisma.$transaction(async (tx) => {
+            const created = await tx.apiCollection.create({
+                data: {
+                    projectId,
+                    name,
+                    description: description ?? null,
+                    documentation: documentation ?? null,
+                    collectionAuth: collectionAuthRaw ? encryptAuthSecrets(collectionAuthRaw) : undefined,
+                    variables: variablesRaw ? (toStoredEnvVariables(variablesRaw, []) as any) : undefined,
+                    order,
+                    createdById: actorSubjectId(actor),
+                },
+            });
+            // If a non-admin member created it via pre-creation grant, grant them `manage` on their new collection!
+            if (!caps.isFullAdmin && !caps.canManageCollections) {
+                if (actor.kind === 'staff') {
+                    await tx.apiCollectionAccess.create({
+                        data: {
+                            collectionId: created.id,
+                            userId: actor.userId,
+                            level: 'manage',
+                            grantedById: actor.userId,
+                            grantedByType: 'staff',
+                        },
+                    });
+                } else if (actor.kind === 'client_member') {
+                    await tx.apiCollectionAccess.create({
+                        data: {
+                            collectionId: created.id,
+                            clientTeamMemberId: actor.memberId,
+                            level: 'manage',
+                            grantedById: actor.memberId,
+                            grantedByType: 'client_member',
+                        },
+                    });
+                }
+            }
+            return created;
+        });
+
+        emitWorkspaceChange(projectId, project.companyId, 'collection', 'created', collection.id);
+        res.status(201).json(shapeCollectionForResponse(collection));
+    } catch (error) {
+        errorResponse(res, error);
+    }
+};
 
 export const updateCollection = async (req: ApiWorkspaceRequest, res: Response) => {
     try {
         const actor = getActor(req);
         const collectionId = String(req.params.collectionId || '');
-        // Spec: manage = collection/folder edit/delete (edit sirf requests ke liye).
-        await requireCollectionLevel(actor, collectionId, 'manage');
+        const collection = await requireCollectionLevel(actor, collectionId, 'manage', getParamProjectId(req));
+        assertVersionMatch(collection.version, optionalExpectedVersion(req.body), 'collection');
 
-        const data: Record<string, any> = {};
+        const data: Record<string, any> = { version: { increment: 1 } };
         if (req.body?.name !== undefined) data.name = requiredName(req.body.name);
         if (req.body?.description !== undefined) {
             data.description = optionalString(req.body.description, 'description');
         }
         if (req.body?.documentation !== undefined) {
-            data.documentation = optionalString(req.body.documentation, 'documentation');
+            data.documentation = optionalString(req.body.documentation, 'documentation', MAX_DOC_CONTENT);
+        }
+        if (req.body?.collectionAuth !== undefined) {
+            const incomingAuth = optionalJson(req.body.collectionAuth, 'collectionAuth', 'object');
+            data.collectionAuth = mergeAuthSecrets(collection.collectionAuth, incomingAuth);
+        }
+        if (req.body?.variables !== undefined) {
+            const incomingVars = validateEnvVariables(req.body.variables);
+            data.variables = toStoredEnvVariables(incomingVars, collection.variables);
         }
 
         const updated = await prisma.apiCollection.update({ where: { id: collectionId }, data });
-        res.json(updated);
+        emitWorkspaceChange(collection.projectId, actor.companyId, 'collection', 'updated', collectionId);
+        res.json(shapeCollectionForResponse(updated));
     } catch (error) {
         errorResponse(res, error);
     }
@@ -748,9 +985,8 @@ export const deleteCollection = async (req: ApiWorkspaceRequest, res: Response) 
     try {
         const actor = getActor(req);
         const collectionId = String(req.params.collectionId || '');
-        await requireCollectionLevel(actor, collectionId, 'manage');
+        const collection = await requireCollectionLevel(actor, collectionId, 'manage', getParamProjectId(req));
 
-        // Cascading delete guard: only an empty collection may be removed without force.
         const [folders, requests] = await Promise.all([
             prisma.apiFolder.count({ where: { collectionId } }),
             prisma.apiRequest.count({ where: { collectionId } }),
@@ -759,26 +995,129 @@ export const deleteCollection = async (req: ApiWorkspaceRequest, res: Response) 
         if (!force && (folders > 0 || requests > 0)) {
             throw new ApiAccessError(
                 409,
-                `Collection is not empty (${folders} folder(s), ${requests} request(s)). Delete its contents first, or retry with force=true.`
+                `Collection is not empty (${folders} folder(s), ${requests} request(s)). Delete its contents first, or retry with force=true.`,
             );
         }
 
         await prisma.apiCollection.delete({ where: { id: collectionId } });
+        emitWorkspaceChange(collection.projectId, actor.companyId, 'collection', 'deleted', collectionId);
         res.json({ message: 'Collection deleted' });
     } catch (error) {
         errorResponse(res, error);
     }
 };
 
+export const duplicateCollection = async (req: ApiWorkspaceRequest, res: Response) => {
+    try {
+        const actor = getActor(req);
+        const collectionId = String(req.params.collectionId || '');
+        const source = await requireCollectionLevel(actor, collectionId, 'view', getParamProjectId(req));
+        const caps = await resolveWorkspaceCapabilities(actor, source.projectId);
+        if (!caps.isFullAdmin && !caps.canCreateCollections && !caps.canManageCollections) {
+            throw new ApiAccessError(403, 'You do not have permission to duplicate collections in this project');
+        }
+
+        const [folders, requests] = await Promise.all([
+            prisma.apiFolder.findMany({ where: { collectionId }, orderBy: { order: 'asc' } }),
+            prisma.apiRequest.findMany({ where: { collectionId }, orderBy: { order: 'asc' } }),
+        ]);
+        const order = await nextCollectionOrder(source.projectId);
+        const suffix = ' copy';
+        const copyName =
+            source.name.length + suffix.length <= 200
+                ? `${source.name}${suffix}`
+                : `${source.name.slice(0, 200 - suffix.length)}${suffix}`;
+
+        const copy = await prisma.$transaction(async (tx) => {
+            const newCol = await tx.apiCollection.create({
+                data: {
+                    projectId: source.projectId,
+                    name: copyName,
+                    description: source.description,
+                    documentation: source.documentation,
+                    collectionAuth: source.collectionAuth ?? undefined,
+                    variables: source.variables ?? undefined,
+                    order,
+                    createdById: actorSubjectId(actor),
+                },
+            });
+            const folderIdMap = new Map<string, string>();
+            const pending = [...folders];
+            let guard = 0;
+            while (pending.length > 0 && guard < folders.length + 5) {
+                guard += 1;
+                const nextPass: typeof folders = [];
+                for (const f of pending) {
+                    if (f.parentId && !folderIdMap.has(f.parentId)) {
+                        nextPass.push(f);
+                        continue;
+                    }
+                    const createdFolder = await tx.apiFolder.create({
+                        data: {
+                            collectionId: newCol.id,
+                            parentId: f.parentId ? folderIdMap.get(f.parentId) ?? null : null,
+                            name: f.name,
+                            description: f.description,
+                            documentation: f.documentation,
+                            folderAuth: f.folderAuth ?? undefined,
+                            order: f.order,
+                        },
+                    });
+                    folderIdMap.set(f.id, createdFolder.id);
+                }
+                if (nextPass.length === pending.length) break;
+                pending.length = 0;
+                pending.push(...nextPass);
+            }
+            if (requests.length > 0) {
+                await tx.apiRequest.createMany({
+                    data: requests.map((r) => ({
+                        collectionId: newCol.id,
+                        folderId: r.folderId ? folderIdMap.get(r.folderId) ?? null : null,
+                        name: r.name,
+                        method: r.method,
+                        url: r.url,
+                        headers: r.headers ?? undefined,
+                        queryParams: r.queryParams ?? undefined,
+                        body: r.body ?? undefined,
+                        auth: r.auth ?? undefined,
+                        documentation: r.documentation ?? undefined,
+                        examples: r.examples ?? undefined,
+                        order: r.order,
+                    })) as any,
+                });
+            }
+            return newCol;
+        }, { timeout: 30_000 });
+
+        emitWorkspaceChange(source.projectId, actor.companyId, 'collection', 'created', copy.id);
+        res.status(201).json(shapeCollectionForResponse(copy));
+    } catch (error) {
+        errorResponse(res, error);
+    }
+};
+
 // ---------------------------------------------------------------------------
-// Folders
+// Folders CRUD + Detail + Duplicate
 // ---------------------------------------------------------------------------
+
+export const getFolderDetail = async (req: ApiWorkspaceRequest, res: Response) => {
+    try {
+        const actor = getActor(req);
+        const folderId = String(req.params.folderId || '');
+        const { folder } = await requireFolderLevel(actor, folderId, 'view', getParamProjectId(req));
+        res.json(shapeFolderForResponse(folder));
+    } catch (error) {
+        errorResponse(res, error);
+    }
+};
 
 export const createFolder = async (req: ApiWorkspaceRequest, res: Response) => {
     try {
         const actor = getActor(req);
         const collectionId = String(req.params.collectionId || '');
         const collection = await loadCollection(collectionId);
+        assertProjectMatch(getParamProjectId(req), collection.projectId, 'Collection');
         await assertProjectApiActor(actor, collection.projectId);
 
         const parentId = optionalId(req.body?.parentId, 'parentId');
@@ -788,7 +1127,8 @@ export const createFolder = async (req: ApiWorkspaceRequest, res: Response) => {
 
         const name = requiredName(req.body?.name);
         const description = optionalString(req.body?.description, 'description');
-        const documentation = optionalString(req.body?.documentation, 'documentation');
+        const documentation = optionalString(req.body?.documentation, 'documentation', MAX_DOC_CONTENT);
+        const folderAuthRaw = optionalJson(req.body?.folderAuth, 'folderAuth', 'object');
         const order = await nextFolderOrder(collectionId, parentId ?? null);
 
         const folder = await prisma.apiFolder.create({
@@ -798,11 +1138,13 @@ export const createFolder = async (req: ApiWorkspaceRequest, res: Response) => {
                 name,
                 description: description ?? null,
                 documentation: documentation ?? null,
+                folderAuth: folderAuthRaw ? encryptAuthSecrets(folderAuthRaw) : undefined,
                 order,
             },
         });
 
-        res.status(201).json(folder);
+        emitWorkspaceChange(collection.projectId, actor.companyId, 'folder', 'created', folder.id);
+        res.status(201).json(shapeFolderForResponse(folder));
     } catch (error) {
         errorResponse(res, error);
     }
@@ -812,20 +1154,37 @@ export const updateFolder = async (req: ApiWorkspaceRequest, res: Response) => {
     try {
         const actor = getActor(req);
         const folderId = String(req.params.folderId || '');
-        // Sharing spec: folder create/update = edit, folder delete = manage.
-        await requireFolderLevel(actor, folderId, 'edit');
+        const { folder, collection } = await requireFolderLevel(actor, folderId, 'edit', getParamProjectId(req));
+        assertVersionMatch(folder.version, optionalExpectedVersion(req.body), 'folder');
 
-        const data: Record<string, any> = {};
+        const data: Record<string, any> = { version: { increment: 1 } };
         if (req.body?.name !== undefined) data.name = requiredName(req.body.name);
         if (req.body?.description !== undefined) {
             data.description = optionalString(req.body.description, 'description');
         }
         if (req.body?.documentation !== undefined) {
-            data.documentation = optionalString(req.body.documentation, 'documentation');
+            data.documentation = optionalString(req.body.documentation, 'documentation', MAX_DOC_CONTENT);
         }
+        if (req.body?.folderAuth !== undefined) {
+            const incomingAuth = optionalJson(req.body.folderAuth, 'folderAuth', 'object');
+            data.folderAuth = mergeAuthSecrets(folder.folderAuth, incomingAuth);
+        }
+        if (req.body?.parentId !== undefined) {
+            const newParentId = optionalId(req.body.parentId, 'parentId') ?? null;
+            if (newParentId) {
+                await assertFolderMoveNoCycle(folderId, newParentId, folder.collectionId);
+                await requireApiAccess(actor, folder.collectionId, 'edit', newParentId);
+            } else {
+                // Moving to collection root requires edit at collection root!
+                await requireApiAccess(actor, folder.collectionId, 'edit');
+            }
+            data.parentId = newParentId;
+        }
+        if (req.body?.order !== undefined) data.order = optionalOrder(req.body.order);
 
         const updated = await prisma.apiFolder.update({ where: { id: folderId }, data });
-        res.json(updated);
+        emitWorkspaceChange(collection.projectId, actor.companyId, 'folder', 'updated', folderId);
+        res.json(shapeFolderForResponse(updated));
     } catch (error) {
         errorResponse(res, error);
     }
@@ -835,33 +1194,166 @@ export const deleteFolder = async (req: ApiWorkspaceRequest, res: Response) => {
     try {
         const actor = getActor(req);
         const folderId = String(req.params.folderId || '');
-        await requireFolderLevel(actor, folderId, 'manage');
+        const { folder, collection } = await requireFolderLevel(actor, folderId, 'manage', getParamProjectId(req));
 
-        // Cascading delete guard: only an empty folder may be removed without force.
         const [subfolders, requests] = await Promise.all([
             prisma.apiFolder.count({ where: { parentId: folderId } }),
             prisma.apiRequest.count({ where: { folderId } }),
         ]);
         const force = String(req.query?.force ?? '') === 'true';
+        const orphanMode = String(req.query?.orphanMode ?? 'delete');
+
         if (!force && (subfolders > 0 || requests > 0)) {
             throw new ApiAccessError(
                 409,
-                `Folder is not empty (${subfolders} subfolder(s), ${requests} request(s)). Delete its contents first, or retry with force=true.`
+                `Folder is not empty (${subfolders} subfolder(s), ${requests} request(s)). Delete its contents first, or retry with force=true.`,
             );
         }
 
-        await prisma.apiFolder.delete({ where: { id: folderId } });
+        if (orphanMode === 'root') {
+            await requireApiAccess(actor, collection.id, 'manage');
+            await prisma.apiFolder.delete({ where: { id: folderId } });
+        } else {
+            // Fix ACL leak: collect all descendant folders + explicitly delete their requests
+            // instead of letting `onDelete: SetNull` silently expose restricted requests at root!
+            const allFolders = await prisma.apiFolder.findMany({
+                where: { collectionId: folder.collectionId },
+                select: { id: true, parentId: true },
+            });
+            const toDelete = new Set<string>([folderId]);
+            const queue = [folderId];
+            while (queue.length > 0) {
+                const current = queue.shift()!;
+                for (const candidate of allFolders) {
+                    if (candidate.parentId === current && !toDelete.has(candidate.id)) {
+                        toDelete.add(candidate.id);
+                        queue.push(candidate.id);
+                    }
+                }
+            }
+            const folderIdList = Array.from(toDelete);
+            await prisma.$transaction(async (tx) => {
+                await tx.apiRequest.deleteMany({
+                    where: { collectionId: folder.collectionId, folderId: { in: folderIdList } },
+                });
+                await tx.apiFolder.delete({ where: { id: folderId } });
+            });
+        }
+
+        emitWorkspaceChange(collection.projectId, actor.companyId, 'folder', 'deleted', folderId);
         res.json({ message: 'Folder deleted' });
     } catch (error) {
         errorResponse(res, error);
     }
 };
 
+export const duplicateFolder = async (req: ApiWorkspaceRequest, res: Response) => {
+    try {
+        const actor = getActor(req);
+        const folderId = String(req.params.folderId || '');
+        const { folder, collection } = await requireFolderLevel(actor, folderId, 'edit', getParamProjectId(req));
+
+        const allFolders = await prisma.apiFolder.findMany({
+            where: { collectionId: folder.collectionId },
+            orderBy: { order: 'asc' },
+        });
+        const descendantIds = new Set<string>([folder.id]);
+        const queue = [folder.id];
+        while (queue.length > 0) {
+            const cur = queue.shift()!;
+            for (const cand of allFolders) {
+                if (cand.parentId === cur && !descendantIds.has(cand.id)) {
+                    descendantIds.add(cand.id);
+                    queue.push(cand.id);
+                }
+            }
+        }
+        const subFolders = allFolders.filter((f) => descendantIds.has(f.id));
+        const requests = await prisma.apiRequest.findMany({
+            where: { collectionId: folder.collectionId, folderId: { in: Array.from(descendantIds) } },
+            orderBy: { order: 'asc' },
+        });
+        const order = await nextFolderOrder(folder.collectionId, folder.parentId ?? null);
+        const suffix = ' copy';
+        const copyName =
+            folder.name.length + suffix.length <= 200
+                ? `${folder.name}${suffix}`
+                : `${folder.name.slice(0, 200 - suffix.length)}${suffix}`;
+
+        const rootCopy = await prisma.$transaction(async (tx) => {
+            const idMap = new Map<string, string>();
+            const createdRoot = await tx.apiFolder.create({
+                data: {
+                    collectionId: folder.collectionId,
+                    parentId: folder.parentId ?? null,
+                    name: copyName,
+                    description: folder.description,
+                    documentation: folder.documentation,
+                    folderAuth: folder.folderAuth ?? undefined,
+                    order,
+                },
+            });
+            idMap.set(folder.id, createdRoot.id);
+            const rest = subFolders.filter((f) => f.id !== folder.id);
+            let guard = 0;
+            while (rest.length > 0 && guard < subFolders.length + 5) {
+                guard += 1;
+                const next: typeof rest = [];
+                for (const f of rest) {
+                    if (!f.parentId || !idMap.has(f.parentId)) {
+                        next.push(f);
+                        continue;
+                    }
+                    const created = await tx.apiFolder.create({
+                        data: {
+                            collectionId: folder.collectionId,
+                            parentId: idMap.get(f.parentId)!,
+                            name: f.name,
+                            description: f.description,
+                            documentation: f.documentation,
+                            folderAuth: f.folderAuth ?? undefined,
+                            order: f.order,
+                        },
+                    });
+                    idMap.set(f.id, created.id);
+                }
+                if (next.length === rest.length) break;
+                rest.length = 0;
+                rest.push(...next);
+            }
+            if (requests.length > 0) {
+                await tx.apiRequest.createMany({
+                    data: requests.map((r) => ({
+                        collectionId: folder.collectionId,
+                        folderId: r.folderId ? idMap.get(r.folderId) ?? createdRoot.id : createdRoot.id,
+                        name: r.name,
+                        method: r.method,
+                        url: r.url,
+                        headers: r.headers ?? undefined,
+                        queryParams: r.queryParams ?? undefined,
+                        body: r.body ?? undefined,
+                        auth: r.auth ?? undefined,
+                        documentation: r.documentation ?? undefined,
+                        examples: r.examples ?? undefined,
+                        order: r.order,
+                    })) as any,
+                });
+            }
+            return createdRoot;
+        }, { timeout: 30_000 });
+
+        emitWorkspaceChange(collection.projectId, actor.companyId, 'folder', 'created', rootCopy.id);
+        res.status(201).json(shapeFolderForResponse(rootCopy));
+    } catch (error) {
+        errorResponse(res, error);
+    }
+};
+
 // ---------------------------------------------------------------------------
-// Requests
+// Requests CRUD (fixes masked secret overwrite, JSON arrays, root move check)
 // ---------------------------------------------------------------------------
 
-function buildRequestData(body: any, partial: boolean): Record<string, any> {
+function buildRequestData(body: any, partial: boolean, existing?: any): Record<string, any> {
     const data: Record<string, any> = {};
 
     if (!partial || body?.name !== undefined) data.name = requiredName(body?.name);
@@ -874,20 +1366,32 @@ function buildRequestData(body: any, partial: boolean): Record<string, any> {
     if (url !== undefined) data.url = url;
     else if (!partial) data.url = '';
 
-    // Sensitive values at rest encrypted (response me masked, execution me decrypted).
     const headers = optionalJson(body?.headers, 'headers', 'array');
-    if (headers !== undefined) data.headers = encryptRequestHeaders(headers);
+    if (headers !== undefined) {
+        data.headers = partial && existing ? mergeRequestHeaders(existing.headers, headers) : encryptRequestHeaders(headers);
+    }
 
     const queryParams = optionalJson(body?.queryParams, 'queryParams', 'array');
     if (queryParams !== undefined) data.queryParams = queryParams;
 
-    const requestBody = optionalJson(body?.body, 'body', 'object');
+    // Allow JSON objects, arrays, and primitives inside body (bulk POST/PUT payloads!)
+    const requestBody = optionalJson(body?.body, 'body', 'any');
     if (requestBody !== undefined) data.body = requestBody;
 
     const auth = optionalJson(body?.auth, 'auth', 'object');
-    if (auth !== undefined) data.auth = encryptAuthSecrets(auth);
+    if (auth !== undefined) {
+        data.auth = partial && existing ? mergeAuthSecrets(existing.auth, auth) : encryptAuthSecrets(auth);
+    }
 
-    const documentation = optionalString(body?.documentation, 'documentation');
+    const examples = optionalJson(body?.examples, 'examples', 'array');
+    if (examples !== undefined) {
+        if (Array.isArray(examples) && examples.length > 25) {
+            throw new WorkspaceValidationError('A request can have at most 25 saved examples');
+        }
+        data.examples = examples;
+    }
+
+    const documentation = optionalString(body?.documentation, 'documentation', MAX_DOC_CONTENT);
     if (documentation !== undefined) data.documentation = documentation;
 
     return data;
@@ -898,6 +1402,7 @@ export const createRequest = async (req: ApiWorkspaceRequest, res: Response) => 
         const actor = getActor(req);
         const collectionId = String(req.params.collectionId || '');
         const collection = await loadCollection(collectionId);
+        assertProjectMatch(getParamProjectId(req), collection.projectId, 'Collection');
         await assertProjectApiActor(actor, collection.projectId);
 
         const folderId = optionalId(req.body?.folderId, 'folderId');
@@ -912,6 +1417,7 @@ export const createRequest = async (req: ApiWorkspaceRequest, res: Response) => 
             data: { ...data, collectionId, folderId: folderId ?? null, order } as any,
         });
 
+        emitWorkspaceChange(collection.projectId, actor.companyId, 'request', 'created', request.id);
         res.status(201).json(shapeRequestForResponse(request));
     } catch (error) {
         errorResponse(res, error);
@@ -922,20 +1428,45 @@ export const updateRequest = async (req: ApiWorkspaceRequest, res: Response) => 
     try {
         const actor = getActor(req);
         const requestId = String(req.params.requestId || '');
-        const request = await requireRequestLevel(actor, requestId, 'edit');
+        const { request, collection } = await requireRequestLevel(actor, requestId, 'edit', getParamProjectId(req));
+        assertVersionMatch(request.version, optionalExpectedVersion(req.body), 'request');
 
-        const data = buildRequestData(req.body ?? {}, true);
+        const data = buildRequestData(req.body ?? {}, true, request);
+        data.version = { increment: 1 };
+
+        // Optional cross-collection move within same project
+        let targetCollectionId = request.collectionId;
+        if (req.body?.collectionId !== undefined) {
+            const requestedColId = optionalId(req.body.collectionId, 'collectionId');
+            if (requestedColId && requestedColId !== request.collectionId) {
+                const targetCol = await loadCollection(requestedColId);
+                if (targetCol.projectId !== collection.projectId) {
+                    throw new WorkspaceValidationError('Target collection must belong to the same project');
+                }
+                targetCollectionId = requestedColId;
+                data.collectionId = requestedColId;
+            }
+        }
 
         const folderId = optionalId(req.body?.folderId, 'folderId');
         if (folderId !== undefined) {
             if (folderId) {
-                await assertFolderInCollection(folderId, request.collectionId);
-                await requireApiAccess(actor, request.collectionId, 'edit', folderId);
+                await assertFolderInCollection(folderId, targetCollectionId);
+                await requireApiAccess(actor, targetCollectionId, 'edit', folderId);
+            } else {
+                // Moving request to collection root requires edit access at collection root!
+                await requireApiAccess(actor, targetCollectionId, 'edit');
             }
             data.folderId = folderId ?? null;
+        } else if (targetCollectionId !== request.collectionId) {
+            await requireApiAccess(actor, targetCollectionId, 'edit');
+            data.folderId = null;
         }
 
+        if (req.body?.order !== undefined) data.order = optionalOrder(req.body.order);
+
         const updated = await prisma.apiRequest.update({ where: { id: requestId }, data });
+        emitWorkspaceChange(collection.projectId, actor.companyId, 'request', 'updated', requestId);
         res.json(shapeRequestForResponse(updated));
     } catch (error) {
         errorResponse(res, error);
@@ -946,9 +1477,10 @@ export const deleteRequest = async (req: ApiWorkspaceRequest, res: Response) => 
     try {
         const actor = getActor(req);
         const requestId = String(req.params.requestId || '');
-        await requireRequestLevel(actor, requestId, 'manage');
+        const { collection } = await requireRequestLevel(actor, requestId, 'manage', getParamProjectId(req));
 
         await prisma.apiRequest.delete({ where: { id: requestId } });
+        emitWorkspaceChange(collection.projectId, actor.companyId, 'request', 'deleted', requestId);
         res.json({ message: 'Request deleted' });
     } catch (error) {
         errorResponse(res, error);
@@ -959,7 +1491,7 @@ export const duplicateRequest = async (req: ApiWorkspaceRequest, res: Response) 
     try {
         const actor = getActor(req);
         const requestId = String(req.params.requestId || '');
-        const request = await requireRequestLevel(actor, requestId, 'edit');
+        const { request, collection } = await requireRequestLevel(actor, requestId, 'edit', getParamProjectId(req));
 
         const suffix = ' copy';
         const name =
@@ -980,22 +1512,23 @@ export const duplicateRequest = async (req: ApiWorkspaceRequest, res: Response) 
                 body: request.body ?? undefined,
                 auth: request.auth ?? undefined,
                 documentation: request.documentation ?? undefined,
+                examples: request.examples ?? undefined,
                 order,
             },
         });
 
+        emitWorkspaceChange(collection.projectId, actor.companyId, 'request', 'created', copy.id);
         res.status(201).json(shapeRequestForResponse(copy));
     } catch (error) {
         errorResponse(res, error);
     }
 };
 
-/** Full request detail (view level) with auth/header secret values masked. */
 export const getRequestDetail = async (req: ApiWorkspaceRequest, res: Response) => {
     try {
         const actor = getActor(req);
         const requestId = String(req.params.requestId || '');
-        const request = await requireRequestLevel(actor, requestId, 'view');
+        const { request } = await requireRequestLevel(actor, requestId, 'view', getParamProjectId(req));
 
         res.json(shapeRequestForResponse(request));
     } catch (error) {
@@ -1004,19 +1537,210 @@ export const getRequestDetail = async (req: ApiWorkspaceRequest, res: Response) 
 };
 
 // ---------------------------------------------------------------------------
-// Environments
+// Reorder & Workspace Search
 // ---------------------------------------------------------------------------
 
-/** GET /api/projects/:id/api/environments - project access; secrets masked. */
+export const reorderWorkspaceItems = async (req: ApiWorkspaceRequest, res: Response) => {
+    try {
+        const actor = getActor(req);
+        const projectId = String(req.params.id || '');
+        await assertProjectApiActor(actor, projectId);
+        const entity = String(req.body?.entity || '');
+        const items = req.body?.items;
+
+        if (!Array.isArray(items) || items.length === 0 || items.length > 500) {
+            throw new WorkspaceValidationError('items must be a non-empty array of { id, order } (max 500)');
+        }
+        const parsed = items.map((it: any) => {
+            if (!it?.id || typeof it.id !== 'string' || typeof it.order !== 'number' || !Number.isInteger(it.order) || it.order < 0) {
+                throw new WorkspaceValidationError('Each item must have string id and non-negative integer order');
+            }
+            return { id: it.id, order: it.order };
+        });
+
+        if (entity === 'collections') {
+            const caps = await resolveWorkspaceCapabilities(actor, projectId);
+            if (!caps.isFullAdmin && !caps.canManageCollections) {
+                throw new ApiAccessError(403, 'Reordering collections requires manage permission');
+            }
+            await prisma.$transaction(
+                parsed.map((it) =>
+                    prisma.apiCollection.updateMany({ where: { id: it.id, projectId }, data: { order: it.order } }),
+                ),
+            );
+        } else if (entity === 'folders') {
+            const collectionId = optionalId(req.body?.collectionId, 'collectionId');
+            if (!collectionId) throw new WorkspaceValidationError('collectionId is required for reordering folders');
+            await requireCollectionLevel(actor, collectionId, 'edit', projectId);
+            await prisma.$transaction(
+                parsed.map((it) =>
+                    prisma.apiFolder.updateMany({ where: { id: it.id, collectionId }, data: { order: it.order } }),
+                ),
+            );
+        } else if (entity === 'requests') {
+            const collectionId = optionalId(req.body?.collectionId, 'collectionId');
+            if (!collectionId) throw new WorkspaceValidationError('collectionId is required for reordering requests');
+            await requireCollectionLevel(actor, collectionId, 'edit', projectId);
+            await prisma.$transaction(
+                parsed.map((it) =>
+                    prisma.apiRequest.updateMany({ where: { id: it.id, collectionId }, data: { order: it.order } }),
+                ),
+            );
+        } else if (entity === 'docs') {
+            const caps = await resolveWorkspaceCapabilities(actor, projectId);
+            if (!caps.isFullAdmin && !caps.canManageDocs) {
+                throw new ApiAccessError(403, 'Reordering docs requires manage permission');
+            }
+            await prisma.$transaction(
+                parsed.map((it) =>
+                    prisma.apiDoc.updateMany({ where: { id: it.id, projectId }, data: { order: it.order } }),
+                ),
+            );
+        } else {
+            throw new WorkspaceValidationError('entity must be collections, folders, requests, or docs');
+        }
+
+        emitWorkspaceChange(projectId, actor.companyId, entity, 'reordered');
+        res.json({ updated: parsed.length });
+    } catch (error) {
+        errorResponse(res, error);
+    }
+};
+
+export const searchWorkspace = async (req: ApiWorkspaceRequest, res: Response) => {
+    try {
+        const actor = getActor(req);
+        const projectId = String(req.params.id || '');
+        await assertProjectApiActor(actor, projectId);
+        if (actor.kind !== 'staff') {
+            const settings = await getApiWorkspaceSettings(projectId);
+            if (!settings.clientApiEnabled) {
+                return res.json({ collections: [], folders: [], requests: [], docs: [] });
+            }
+        }
+
+        const q = String(req.query?.q ?? '').trim();
+        const methodFilter = String(req.query?.method ?? '').trim().toUpperCase();
+        if (!q && !methodFilter) {
+            return res.json({ collections: [], folders: [], requests: [], docs: [] });
+        }
+
+        const collections = await prisma.apiCollection.findMany({
+            where: { projectId },
+            select: { id: true, name: true, description: true },
+        });
+        const colIds = collections.map((c) => c.id);
+        const folders = colIds.length
+            ? await prisma.apiFolder.findMany({
+                  where: { collectionId: { in: colIds } },
+                  select: { id: true, collectionId: true, parentId: true, name: true, description: true },
+              })
+            : [];
+        const { collectionLevels, folderLevels } = await resolveProjectTreeAccess(actor, projectId, collections, folders);
+
+        const reqWhere: any = { collectionId: { in: colIds } };
+        if (q) {
+            reqWhere.OR = [
+                { name: { contains: q, mode: 'insensitive' } },
+                { url: { contains: q, mode: 'insensitive' } },
+            ];
+        }
+        if (methodFilter && (HTTP_METHODS as readonly string[]).includes(methodFilter)) {
+            reqWhere.method = methodFilter;
+        }
+
+        const [matchedRequests, matchedDocs] = await Promise.all([
+            colIds.length
+                ? prisma.apiRequest.findMany({
+                      where: reqWhere,
+                      take: 100,
+                      select: { id: true, collectionId: true, folderId: true, name: true, method: true, url: true },
+                  })
+                : [],
+            q
+                ? prisma.apiDoc.findMany({
+                      where: {
+                          projectId,
+                          OR: [
+                              { title: { contains: q, mode: 'insensitive' } },
+                              { content: { contains: q, mode: 'insensitive' } },
+                          ],
+                      },
+                      take: 50,
+                      select: { id: true, title: true, parentId: true },
+                  })
+                : [],
+        ]);
+
+        const docLevels = await getDocAccessLevels(
+            actor,
+            projectId,
+            matchedDocs.map((d) => d.id),
+        );
+        const qLower = q.toLowerCase();
+
+        res.json({
+            collections: q
+                ? collections
+                      .filter((c) => collectionLevels.get(c.id) && (c.name.toLowerCase().includes(qLower) || (c.description ?? '').toLowerCase().includes(qLower)))
+                      .map((c) => ({ ...c, myAccess: collectionLevels.get(c.id) }))
+                : [],
+            folders: q
+                ? folders
+                      .filter((f) => folderLevels.get(f.id) && f.name.toLowerCase().includes(qLower))
+                      .map((f) => ({ id: f.id, collectionId: f.collectionId, name: f.name, myAccess: folderLevels.get(f.id) }))
+                : [],
+            requests: matchedRequests
+                .filter((r) => {
+                    const lvl = r.folderId ? folderLevels.get(r.folderId) : collectionLevels.get(r.collectionId);
+                    return Boolean(lvl);
+                })
+                .map((r) => ({
+                    ...r,
+                    myAccess: r.folderId ? folderLevels.get(r.folderId) : collectionLevels.get(r.collectionId),
+                })),
+            docs: matchedDocs
+                .filter((d) => Boolean(docLevels.get(d.id)))
+                .map((d) => ({ ...d, myAccess: docLevels.get(d.id) })),
+        });
+    } catch (error) {
+        errorResponse(res, error);
+    }
+};
+
+// ---------------------------------------------------------------------------
+// Environments (Project + Personal scopes + granular capability checks!)
+// ---------------------------------------------------------------------------
+
 export const listProjectEnvironments = async (req: ApiWorkspaceRequest, res: Response) => {
     try {
         const actor = getActor(req);
         const projectId = String(req.params.id || '');
         await assertProjectApiActor(actor, projectId);
+        const caps = await resolveWorkspaceCapabilities(actor, projectId);
+        if (actor.kind !== 'staff' && !caps.settings.clientApiEnabled) {
+            return res.json([]);
+        }
+
+        const orConditions: any[] = [];
+        if (caps.canViewEnvironments || caps.isFullAdmin || caps.canCreateEnvironments || caps.canManageEnvironments || caps.canManageVariables) {
+            orConditions.push({ scope: 'project' });
+        }
+        if (hasPersonalEnvAccess(caps)) {
+            if (actor.kind === 'staff') {
+                orConditions.push({ scope: 'personal', ownerUserId: actor.userId });
+            } else if (actor.kind === 'client_member') {
+                orConditions.push({ scope: 'personal', ownerClientMemberId: actor.memberId });
+            }
+        }
+
+        if (orConditions.length === 0) {
+            return res.json([]);
+        }
 
         const environments = await prisma.apiEnvironment.findMany({
-            where: { projectId },
-            orderBy: { createdAt: 'asc' },
+            where: { projectId, OR: orConditions },
+            orderBy: [{ scope: 'asc' }, { createdAt: 'asc' }],
         });
 
         res.json(environments.map(maskEnvironment));
@@ -1025,33 +1749,51 @@ export const listProjectEnvironments = async (req: ApiWorkspaceRequest, res: Res
     }
 };
 
-/**
- * POST /api/api-workspace/environments
- * Body me projectId (env collectionless hai). Editor: staff manager / main client.
- */
 export const createEnvironment = async (req: ApiWorkspaceRequest, res: Response) => {
     try {
         const actor = getActor(req);
-        // Portal route project id path me deta hai: body ka projectId scope ke liye kabhi trust nahi hota.
-        const paramProjectId =
-            typeof req.params?.id === 'string' && req.params.id ? req.params.id : undefined;
+        const paramProjectId = getParamProjectId(req);
         const projectId = paramProjectId ?? optionalId(req.body?.projectId, 'projectId');
         if (!projectId) throw new WorkspaceValidationError('projectId is required');
-        await requireProjectManager(actor, projectId);
+        await assertProjectApiActor(actor, projectId);
+
+        const scope = req.body?.scope === 'personal' ? 'personal' : 'project';
+        const caps = await resolveWorkspaceCapabilities(actor, projectId);
+        if (scope === 'project') {
+            if (!caps.isFullAdmin && !caps.canCreateEnvironments && !caps.canManageEnvironments) {
+                throw new ApiAccessError(
+                    403,
+                    'You do not have permission to create project environments. Ask a project manager to enable "Create Environments" in API Access Settings (or create a Personal environment).',
+                );
+            }
+        } else {
+            if (!hasPersonalEnvAccess(caps)) {
+                throw new ApiAccessError(
+                    403,
+                    'API access denied: API workspace access is required to create personal environments',
+                );
+            }
+        }
 
         const name = requiredName(req.body?.name);
+        const description = optionalString(req.body?.description, 'description', 1000);
         const variables = req.body?.variables === undefined ? [] : validateEnvVariables(req.body.variables);
-        await assertEnvironmentNameFree(projectId, name);
+        await assertEnvironmentNameFree(projectId, name, scope, actor);
 
         const environment = await prisma.apiEnvironment.create({
             data: {
                 projectId,
                 name,
+                description: description ?? null,
+                scope,
+                ownerUserId: scope === 'personal' && actor.kind === 'staff' ? actor.userId : null,
+                ownerClientMemberId: scope === 'personal' && actor.kind === 'client_member' ? actor.memberId : null,
                 variables: toStoredEnvVariables(variables, []) as any,
                 isActive: false,
             },
         });
 
+        emitWorkspaceChange(projectId, actor.companyId, 'environment', 'created', environment.id);
         res.status(201).json(maskEnvironment(environment));
     } catch (error) {
         errorResponse(res, error);
@@ -1063,22 +1805,58 @@ export const updateEnvironment = async (req: ApiWorkspaceRequest, res: Response)
         const actor = getActor(req);
         const envId = String(req.params.envId || '');
         const environment = await loadEnvironment(envId);
-        await requireProjectManager(actor, environment.projectId);
+        assertProjectMatch(getParamProjectId(req), environment.projectId, 'Environment');
+        await assertProjectApiActor(actor, environment.projectId);
+        assertVersionMatch(environment.version, optionalExpectedVersion(req.body), 'environment');
 
-        const data: Record<string, any> = {};
+        if (environment.scope === 'personal') {
+            if (!isPersonalEnvOwner(actor, environment)) {
+                throw new ApiAccessError(403, 'Only the owner can modify a personal environment');
+            }
+            const caps = await resolveWorkspaceCapabilities(actor, environment.projectId);
+            if (!hasPersonalEnvAccess(caps)) {
+                throw new ApiAccessError(
+                    403,
+                    'API access denied: API workspace access is required to modify personal environments',
+                );
+            }
+        } else {
+            const caps = await resolveWorkspaceCapabilities(actor, environment.projectId);
+            const canManageEnv = caps.isFullAdmin || caps.canManageEnvironments;
+            const wantsMetaChange = req.body?.name !== undefined || req.body?.description !== undefined;
+            if (!canManageEnv) {
+                if (wantsMetaChange || !caps.canManageVariables) {
+                    throw new ApiAccessError(
+                        403,
+                        'You do not have permission to edit this environment. Ask a project manager for "Manage Environments" or "Manage Variables".',
+                    );
+                }
+            }
+        }
+
+        const data: Record<string, any> = { version: { increment: 1 } };
 
         if (req.body?.name !== undefined) {
             const name = requiredName(req.body.name);
-            await assertEnvironmentNameFree(environment.projectId, name, envId);
+            await assertEnvironmentNameFree(
+                environment.projectId,
+                name,
+                environment.scope === 'personal' ? 'personal' : 'project',
+                actor,
+                envId,
+            );
             data.name = name;
         }
-
+        if (req.body?.description !== undefined) {
+            data.description = optionalString(req.body.description, 'description', 1000);
+        }
         if (req.body?.variables !== undefined) {
             const incoming = validateEnvVariables(req.body.variables);
             data.variables = toStoredEnvVariables(incoming, environment.variables);
         }
 
         const updated = await prisma.apiEnvironment.update({ where: { id: envId }, data });
+        emitWorkspaceChange(environment.projectId, actor.companyId, 'environment', 'updated', envId);
         res.json(maskEnvironment(updated));
     } catch (error) {
         errorResponse(res, error);
@@ -1090,33 +1868,159 @@ export const deleteEnvironment = async (req: ApiWorkspaceRequest, res: Response)
         const actor = getActor(req);
         const envId = String(req.params.envId || '');
         const environment = await loadEnvironment(envId);
-        await requireProjectManager(actor, environment.projectId);
+        assertProjectMatch(getParamProjectId(req), environment.projectId, 'Environment');
+        await assertProjectApiActor(actor, environment.projectId);
+
+        if (environment.scope === 'personal') {
+            if (!isPersonalEnvOwner(actor, environment)) {
+                throw new ApiAccessError(403, 'Only the owner can delete a personal environment');
+            }
+            const caps = await resolveWorkspaceCapabilities(actor, environment.projectId);
+            if (!hasPersonalEnvAccess(caps)) {
+                throw new ApiAccessError(
+                    403,
+                    'API access denied: API workspace access is required to delete personal environments',
+                );
+            }
+        } else {
+            const caps = await resolveWorkspaceCapabilities(actor, environment.projectId);
+            if (!caps.isFullAdmin && !caps.canManageEnvironments) {
+                throw new ApiAccessError(403, 'Deleting project environments requires "Manage Environments" permission');
+            }
+        }
 
         await prisma.apiEnvironment.delete({ where: { id: envId } });
+        emitWorkspaceChange(environment.projectId, actor.companyId, 'environment', 'deleted', envId);
         res.json({ message: 'Environment deleted' });
     } catch (error) {
         errorResponse(res, error);
     }
 };
 
-/** Ek environment activate: baaki sab isActive false, ye true. */
+export const duplicateEnvironment = async (req: ApiWorkspaceRequest, res: Response) => {
+    try {
+        const actor = getActor(req);
+        const envId = String(req.params.envId || '');
+        const source = await loadEnvironment(envId);
+        assertProjectMatch(getParamProjectId(req), source.projectId, 'Environment');
+        await assertProjectApiActor(actor, source.projectId);
+
+        if (source.scope === 'personal' && !isPersonalEnvOwner(actor, source)) {
+            throw new ApiAccessError(404, 'Environment not found');
+        }
+        const caps = await resolveWorkspaceCapabilities(actor, source.projectId);
+        const targetScope: 'project' | 'personal' =
+            req.body?.scope === 'personal' || (!caps.isFullAdmin && !caps.canCreateEnvironments && !caps.canManageEnvironments)
+                ? 'personal'
+                : 'project';
+
+        if (targetScope === 'project' && !caps.isFullAdmin && !caps.canCreateEnvironments && !caps.canManageEnvironments) {
+            throw new ApiAccessError(403, 'Permission denied to duplicate as a project environment');
+        }
+        if (targetScope === 'personal' && !hasPersonalEnvAccess(caps)) {
+            throw new ApiAccessError(
+                403,
+                'API access denied: API workspace access is required to duplicate personal environments',
+            );
+        }
+        if (source.scope === 'project' && !caps.canViewEnvironments && !caps.isFullAdmin) {
+            throw new ApiAccessError(403, 'API access denied');
+        }
+
+        const baseName = `${source.name.slice(0, 185)} copy`;
+        let name = baseName;
+        let suffix = 1;
+        while (suffix <= 20) {
+            const exists = await prisma.apiEnvironment.findFirst({
+                where: {
+                    projectId: source.projectId,
+                    name,
+                    scope: targetScope,
+                    ...(targetScope === 'personal' && actor.kind === 'staff' ? { ownerUserId: actor.userId } : {}),
+                    ...(targetScope === 'personal' && actor.kind === 'client_member'
+                        ? { ownerClientMemberId: actor.memberId }
+                        : {}),
+                },
+                select: { id: true },
+            });
+            if (!exists) break;
+            suffix += 1;
+            name = `${baseName} ${suffix}`;
+        }
+
+        const copy = await prisma.apiEnvironment.create({
+            data: {
+                projectId: source.projectId,
+                name,
+                description: source.description,
+                scope: targetScope,
+                ownerUserId: targetScope === 'personal' && actor.kind === 'staff' ? actor.userId : null,
+                ownerClientMemberId: targetScope === 'personal' && actor.kind === 'client_member' ? actor.memberId : null,
+                variables: source.variables ?? [],
+                isActive: false,
+            },
+        });
+
+        emitWorkspaceChange(source.projectId, actor.companyId, 'environment', 'created', copy.id);
+        res.status(201).json(maskEnvironment(copy));
+    } catch (error) {
+        errorResponse(res, error);
+    }
+};
+
 export const activateEnvironment = async (req: ApiWorkspaceRequest, res: Response) => {
     try {
         const actor = getActor(req);
         const envId = String(req.params.envId || '');
         const environment = await loadEnvironment(envId);
-        await requireProjectManager(actor, environment.projectId);
+        assertProjectMatch(getParamProjectId(req), environment.projectId, 'Environment');
+        await assertProjectApiActor(actor, environment.projectId);
 
-        // Deactivate + activate ek transaction me: kabhi do active env na rahein
-        // aur failure par purana active environment bhi na khoye.
+        if (environment.scope === 'personal') {
+            if (!isPersonalEnvOwner(actor, environment)) {
+                throw new ApiAccessError(403, 'Only the owner can activate a personal environment');
+            }
+            const caps = await resolveWorkspaceCapabilities(actor, environment.projectId);
+            if (!hasPersonalEnvAccess(caps)) {
+                throw new ApiAccessError(
+                    403,
+                    'API access denied: API workspace access is required to activate personal environments',
+                );
+            }
+            const updated = await prisma.$transaction(async (tx) => {
+                await tx.apiEnvironment.updateMany({
+                    where: {
+                        projectId: environment.projectId,
+                        scope: 'personal',
+                        ...(actor.kind === 'staff'
+                            ? { ownerUserId: actor.userId }
+                            : actor.kind === 'client_member'
+                              ? { ownerClientMemberId: actor.memberId }
+                              : {}),
+                        isActive: true,
+                    },
+                    data: { isActive: false },
+                });
+                return tx.apiEnvironment.update({ where: { id: envId }, data: { isActive: true } });
+            });
+            res.json(maskEnvironment(updated));
+            return;
+        }
+
+        const caps = await resolveWorkspaceCapabilities(actor, environment.projectId);
+        if (!caps.isFullAdmin && !caps.canManageEnvironments) {
+            throw new ApiAccessError(403, 'Setting the project default environment requires "Manage Environments" permission');
+        }
+
         const updated = await prisma.$transaction(async (tx) => {
             await tx.apiEnvironment.updateMany({
-                where: { projectId: environment.projectId, isActive: true },
+                where: { projectId: environment.projectId, scope: 'project', isActive: true },
                 data: { isActive: false },
             });
             return tx.apiEnvironment.update({ where: { id: envId }, data: { isActive: true } });
         });
 
+        emitWorkspaceChange(environment.projectId, actor.companyId, 'environment', 'activated', envId);
         res.json(maskEnvironment(updated));
     } catch (error) {
         errorResponse(res, error);
@@ -1124,36 +2028,42 @@ export const activateEnvironment = async (req: ApiWorkspaceRequest, res: Respons
 };
 
 // ---------------------------------------------------------------------------
-// Docs
+// Docs CRUD (fixes root move check & child delete guard!)
 // ---------------------------------------------------------------------------
 
-/**
- * Doc-level gate: doc load (404 unknown) + project gate (404 cross-company) +
- * effective level (403 kam access). Doc grants collection/folder se inherit
- * nahi hote (docs project-level tree me hain).
- */
-async function requireDocLevel(actor: ApiActor, docId: string, level: ApiAccessLevel) {
+async function requireDocLevel(
+    actor: ApiActor,
+    docId: string,
+    level: ApiAccessLevel,
+    paramProjectId?: string,
+) {
     const doc = await loadDoc(docId);
+    assertProjectMatch(paramProjectId, doc.projectId, 'Doc');
     await requireDocAccess(actor, docId, level);
     return doc;
 }
 
-/** GET /api/projects/:id/api/docs - docs tree (metadata only; content detail route se). */
 export const listProjectDocs = async (req: ApiWorkspaceRequest, res: Response) => {
     try {
         const actor = getActor(req);
         const projectId = String(req.params.id || '');
         await assertProjectApiActor(actor, projectId);
+        if (actor.kind !== 'staff') {
+            const settings = await getApiWorkspaceSettings(projectId);
+            if (!settings.clientApiEnabled) return res.json([]);
+        }
 
-        const docs = await prisma.apiDoc.findMany({ where: { projectId }, orderBy: { order: 'asc' } });
+        const docs = await prisma.apiDoc.findMany({
+            where: { projectId },
+            orderBy: { order: 'asc' },
+            select: { id: true, title: true, parentId: true, order: true, version: true },
+        });
         const levels = await getDocAccessLevels(
             actor,
             projectId,
             docs.map((doc) => doc.id),
         );
 
-        // Inaccessible docs hidden. Ancestor sirf container ke roop me rehta hai
-        // jab uske andar koi visible descendant ho, taaki visible doc tree se na gire.
         const visible = new Set<string>();
         for (const doc of docs) if (levels.get(doc.id)) visible.add(doc.id);
 
@@ -1185,6 +2095,7 @@ export const createProjectDoc = async (req: ApiWorkspaceRequest, res: Response) 
         const title = requiredTitle(req.body?.title);
         const content = optionalString(req.body?.content, 'content', MAX_DOC_CONTENT) ?? '';
         const parentId = optionalId(req.body?.parentId, 'parentId') ?? null;
+        const caps = await resolveWorkspaceCapabilities(actor, projectId);
 
         if (parentId) {
             const parent = await loadDoc(parentId);
@@ -1194,15 +2105,44 @@ export const createProjectDoc = async (req: ApiWorkspaceRequest, res: Response) 
             await assertDocParentSafe(parentId, null, projectId);
             await requireDocAccess(actor, parentId, 'edit');
         } else {
-            // Root doc ka koi parent nahi: project-level doc default chalta hai
-            // (project member view = denied, main client/manager manage = allowed).
-            const level = await defaultDocApiAccessLevel(actor, projectId);
-            if (!hasLevel(level, 'edit')) throw new ApiAccessError(403, 'API access denied');
+            if (!caps.isFullAdmin && !caps.canCreateDocs && !caps.canManageDocs && !hasLevel(caps.defaultDocLevel, 'edit')) {
+                throw new ApiAccessError(
+                    403,
+                    'You do not have permission to create root docs. Ask a project manager to enable "Create Docs" in API Access Settings.',
+                );
+            }
         }
 
         const order = optionalOrder(req.body?.order) ?? (await nextDocOrder(projectId, parentId));
+        const doc = await prisma.$transaction(async (tx) => {
+            const created = await tx.apiDoc.create({ data: { projectId, parentId, title, content, order } });
+            if (!caps.isFullAdmin && !caps.canManageDocs && !parentId) {
+                if (actor.kind === 'staff') {
+                    await tx.apiDocAccess.create({
+                        data: {
+                            docId: created.id,
+                            userId: actor.userId,
+                            level: 'manage',
+                            grantedById: actor.userId,
+                            grantedByType: 'staff',
+                        },
+                    });
+                } else if (actor.kind === 'client_member') {
+                    await tx.apiDocAccess.create({
+                        data: {
+                            docId: created.id,
+                            clientTeamMemberId: actor.memberId,
+                            level: 'manage',
+                            grantedById: actor.memberId,
+                            grantedByType: 'client_member',
+                        },
+                    });
+                }
+            }
+            return created;
+        });
 
-        const doc = await prisma.apiDoc.create({ data: { projectId, parentId, title, content, order } });
+        emitWorkspaceChange(projectId, actor.companyId, 'doc', 'created', doc.id);
         res.status(201).json(doc);
     } catch (error) {
         errorResponse(res, error);
@@ -1213,8 +2153,7 @@ export const getDoc = async (req: ApiWorkspaceRequest, res: Response) => {
     try {
         const actor = getActor(req);
         const docId = String(req.params.docId || '');
-        const doc = await requireDocLevel(actor, docId, 'view');
-
+        const doc = await requireDocLevel(actor, docId, 'view', getParamProjectId(req));
         res.json(doc);
     } catch (error) {
         errorResponse(res, error);
@@ -1225,9 +2164,10 @@ export const updateDoc = async (req: ApiWorkspaceRequest, res: Response) => {
     try {
         const actor = getActor(req);
         const docId = String(req.params.docId || '');
-        const doc = await requireDocLevel(actor, docId, 'edit');
+        const doc = await requireDocLevel(actor, docId, 'edit', getParamProjectId(req));
+        assertVersionMatch(doc.version, optionalExpectedVersion(req.body), 'doc');
 
-        const data: Record<string, any> = {};
+        const data: Record<string, any> = { version: { increment: 1 } };
 
         if (req.body?.title !== undefined) data.title = requiredTitle(req.body.title);
         if (req.body?.content !== undefined) {
@@ -1238,13 +2178,19 @@ export const updateDoc = async (req: ApiWorkspaceRequest, res: Response) => {
             const parentId = optionalId(req.body.parentId, 'parentId') ?? null;
             if (parentId) {
                 await assertDocParentSafe(parentId, docId, doc.projectId);
-                // Naya parent bhi edit-level hona chahiye (invisible parent me move nahi).
                 await requireDocAccess(actor, parentId, 'edit');
+            } else {
+                // Promoting a child doc to root requires root create/manage privilege!
+                const caps = await resolveWorkspaceCapabilities(actor, doc.projectId);
+                if (!caps.isFullAdmin && !caps.canCreateDocs && !caps.canManageDocs && !hasLevel(caps.defaultDocLevel, 'edit')) {
+                    throw new ApiAccessError(403, 'Moving a doc to root requires root doc edit permission');
+                }
             }
             data.parentId = parentId;
         }
 
         const updated = await prisma.apiDoc.update({ where: { id: docId }, data });
+        emitWorkspaceChange(doc.projectId, actor.companyId, 'doc', 'updated', docId);
         res.json(updated);
     } catch (error) {
         errorResponse(res, error);
@@ -1255,9 +2201,45 @@ export const deleteDoc = async (req: ApiWorkspaceRequest, res: Response) => {
     try {
         const actor = getActor(req);
         const docId = String(req.params.docId || '');
-        await requireDocLevel(actor, docId, 'manage');
+        const doc = await requireDocLevel(actor, docId, 'manage', getParamProjectId(req));
+
+        const childCount = await prisma.apiDoc.count({ where: { parentId: docId } });
+        const force = String(req.query?.force ?? '') === 'true';
+        if (!force && childCount > 0) {
+            throw new ApiAccessError(
+                409,
+                `Doc has ${childCount} child doc(s). Delete children first, or retry with force=true.`,
+            );
+        }
+
+        if (childCount > 0) {
+            const allDocs = await prisma.apiDoc.findMany({
+                where: { projectId: doc.projectId },
+                select: { id: true, parentId: true },
+            });
+            const descendantIds: string[] = [];
+            const queue = [docId];
+            const seen = new Set<string>([docId]);
+            while (queue.length > 0) {
+                const cur = queue.shift()!;
+                for (const d of allDocs) {
+                    if (d.parentId === cur && !seen.has(d.id)) {
+                        seen.add(d.id);
+                        descendantIds.push(d.id);
+                        queue.push(d.id);
+                    }
+                }
+            }
+            const levels = await getDocAccessLevels(actor, doc.projectId, descendantIds);
+            for (const id of descendantIds) {
+                if (!hasLevel(levels.get(id), 'manage')) {
+                    throw new ApiAccessError(403, 'Cannot force-delete: you lack manage access on a nested child doc');
+                }
+            }
+        }
 
         await prisma.apiDoc.delete({ where: { id: docId } });
+        emitWorkspaceChange(doc.projectId, actor.companyId, 'doc', 'deleted', docId);
         res.json({ message: 'Doc deleted' });
     } catch (error) {
         errorResponse(res, error);
@@ -1265,46 +2247,231 @@ export const deleteDoc = async (req: ApiWorkspaceRequest, res: Response) => {
 };
 
 // ---------------------------------------------------------------------------
-// Access grants (collection + folder): sirf manage level actor
+// Project Settings & Pre-Creation Capability Permissions (100+ Member Ready!)
 // ---------------------------------------------------------------------------
 
-const ACCESS_GRANT_INCLUDE = {
-    user: { select: { id: true, firstName: true, lastName: true, email: true } },
-    clientTeamMember: { select: { id: true, name: true, email: true } },
+export const getWorkspaceSettings = async (req: ApiWorkspaceRequest, res: Response) => {
+    try {
+        const actor = getActor(req);
+        const projectId = String(req.params.id || '');
+        await assertProjectApiActor(actor, projectId);
+        const settings = await getApiWorkspaceSettings(projectId);
+        if (actor.kind !== 'staff') {
+            const caps = await resolveWorkspaceCapabilities(actor, projectId, settings);
+            return res.json(toPortalSettingsSubset(settings, caps));
+        }
+        res.json(settings);
+    } catch (error) {
+        errorResponse(res, error);
+    }
 };
 
-type GrantTarget = { userId: string } | { clientTeamMemberId: string };
+export const updateWorkspaceSettings = async (req: ApiWorkspaceRequest, res: Response) => {
+    try {
+        const actor = getActor(req);
+        const projectId = String(req.params.id || '');
+        await requireAccessManager(actor, projectId);
+        assertGrantActorAllowed(actor);
 
-/** Body se exactly ek target (userId ya clientTeamMemberId); dono/koi nahi = 400. */
-function parseGrantTarget(body: any): GrantTarget {
+        const body = req.body ?? {};
+        const data: Record<string, any> = { updatedById: actorSubjectId(actor) };
+
+        if (body.staffDefaultCollectionLevel !== undefined) {
+            if (!(API_WORKSPACE_DEFAULT_LEVELS as readonly string[]).includes(body.staffDefaultCollectionLevel)) {
+                throw new WorkspaceValidationError('Invalid staffDefaultCollectionLevel');
+            }
+            data.staffDefaultCollectionLevel = body.staffDefaultCollectionLevel;
+        }
+        if (body.staffDefaultDocLevel !== undefined) {
+            if (!['none', 'view', 'edit', 'manage'].includes(body.staffDefaultDocLevel)) {
+                throw new WorkspaceValidationError('Invalid staffDefaultDocLevel');
+            }
+            data.staffDefaultDocLevel = body.staffDefaultDocLevel;
+        }
+        if (body.staffCanCreateCollections !== undefined) data.staffCanCreateCollections = Boolean(body.staffCanCreateCollections);
+        if (body.staffCanCreateEnvironments !== undefined) data.staffCanCreateEnvironments = Boolean(body.staffCanCreateEnvironments);
+        if (body.staffCanCreateDocs !== undefined) data.staffCanCreateDocs = Boolean(body.staffCanCreateDocs);
+        if (body.staffCanViewEnvironments !== undefined) data.staffCanViewEnvironments = Boolean(body.staffCanViewEnvironments);
+
+        if (body.clientApiEnabled !== undefined) {
+            if (typeof body.clientApiEnabled !== 'boolean') {
+                throw new WorkspaceValidationError('clientApiEnabled must be a boolean');
+            }
+            data.clientApiEnabled = body.clientApiEnabled;
+        }
+        if (body.clientDefaultCollectionLevel !== undefined) {
+            if (!(API_WORKSPACE_DEFAULT_LEVELS as readonly string[]).includes(body.clientDefaultCollectionLevel)) {
+                throw new WorkspaceValidationError('Invalid clientDefaultCollectionLevel');
+            }
+            data.clientDefaultCollectionLevel = body.clientDefaultCollectionLevel;
+        }
+        if (body.clientDefaultDocLevel !== undefined) {
+            if (!['none', 'view', 'edit', 'manage'].includes(body.clientDefaultDocLevel)) {
+                throw new WorkspaceValidationError('Invalid clientDefaultDocLevel');
+            }
+            data.clientDefaultDocLevel = body.clientDefaultDocLevel;
+        }
+        if (body.clientMemberDefaultCollectionLevel !== undefined) {
+            if (!(API_WORKSPACE_DEFAULT_LEVELS as readonly string[]).includes(body.clientMemberDefaultCollectionLevel)) {
+                throw new WorkspaceValidationError('Invalid clientMemberDefaultCollectionLevel');
+            }
+            data.clientMemberDefaultCollectionLevel = body.clientMemberDefaultCollectionLevel;
+        }
+        if (body.clientMemberDefaultDocLevel !== undefined) {
+            if (!['none', 'view', 'edit', 'manage'].includes(body.clientMemberDefaultDocLevel)) {
+                throw new WorkspaceValidationError('Invalid clientMemberDefaultDocLevel');
+            }
+            data.clientMemberDefaultDocLevel = body.clientMemberDefaultDocLevel;
+        }
+        if (body.allowLocalExecution !== undefined) data.allowLocalExecution = Boolean(body.allowLocalExecution);
+        if (body.historyRetentionDays !== undefined) {
+            const days = Number(body.historyRetentionDays);
+            if (!Number.isInteger(days) || days < 1 || days > 365) {
+                throw new WorkspaceValidationError('historyRetentionDays must be an integer between 1 and 365');
+            }
+            data.historyRetentionDays = days;
+        }
+        if (body.executionRateLimitPerMin !== undefined) {
+            const rpm = Number(body.executionRateLimitPerMin);
+            if (!Number.isInteger(rpm) || rpm < 10 || rpm > 600) {
+                throw new WorkspaceValidationError('executionRateLimitPerMin must be an integer between 10 and 600');
+            }
+            data.executionRateLimitPerMin = rpm;
+        }
+
+        const updated = await prisma.apiWorkspaceSettings.upsert({
+            where: { projectId },
+            create: { projectId, ...data },
+            update: data,
+        });
+
+        emitWorkspaceChange(projectId, actor.companyId, 'settings', 'updated', projectId);
+        res.json(updated);
+    } catch (error) {
+        errorResponse(res, error);
+    }
+};
+
+export const getMyWorkspacePermissions = async (req: ApiWorkspaceRequest, res: Response) => {
+    try {
+        const actor = getActor(req);
+        const projectId = String(req.params.id || '');
+        await assertProjectApiActor(actor, projectId);
+        const caps = await resolveWorkspaceCapabilities(actor, projectId);
+        if (actor.kind !== 'staff') {
+            return res.json({
+                ...caps,
+                settings: toPortalSettingsSubset(caps.settings, caps),
+                actorKind: actor.kind,
+                serverLocalhostAllowed: false,
+            });
+        }
+        res.json({
+            ...caps,
+            actorKind: actor.kind,
+            serverLocalhostAllowed:
+                process.env.API_EXEC_ALLOW_LOCALHOST === 'true' ||
+                (process.env.NODE_ENV !== 'production' && process.env.API_EXEC_ALLOW_LOCALHOST !== 'false'),
+        });
+    } catch (error) {
+        errorResponse(res, error);
+    }
+};
+
+const WORKSPACE_PERM_INCLUDE = {
+    user: { select: { id: true, firstName: true, lastName: true, email: true, isActive: true } },
+    clientTeamMember: { select: { id: true, name: true, email: true, status: true } },
+    team: { select: { id: true, name: true, isActive: true } },
+};
+
+const CAPABILITY_FIELDS = [
+    'canViewCollections',
+    'canCreateCollections',
+    'canManageCollections',
+    'canViewEnvironments',
+    'canCreateEnvironments',
+    'canManageEnvironments',
+    'canManageVariables',
+    'canCreateDocs',
+    'canManageDocs',
+    'canExecute',
+    'canViewAllHistory',
+    'canManageAccess',
+] as const;
+
+function shapeWorkspacePermission(row: any, actor: ApiActor) {
+    const isPortal = actor.kind !== 'staff';
+    const out: Record<string, any> = {
+        id: row.id,
+        projectId: row.projectId,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+    };
+    for (const f of CAPABILITY_FIELDS) out[f] = Boolean(row[f]);
+    if (row.userId) out.userId = row.userId;
+    if (row.user && !isPortal) {
+        out.user = {
+            id: row.user.id,
+            firstName: row.user.firstName,
+            lastName: row.user.lastName,
+            email: row.user.email,
+        };
+    }
+    if (row.clientTeamMemberId) out.clientTeamMemberId = row.clientTeamMemberId;
+    if (row.clientTeamMember) {
+        out.clientTeamMember = {
+            id: row.clientTeamMember.id,
+            name: row.clientTeamMember.name,
+            email: row.clientTeamMember.email,
+        };
+    }
+    if (row.teamId) out.teamId = row.teamId;
+    if (row.team && !isPortal) {
+        out.team = { id: row.team.id, name: row.team.name };
+    }
+    return out;
+}
+
+export const listWorkspacePermissions = async (req: ApiWorkspaceRequest, res: Response) => {
+    try {
+        const actor = getActor(req);
+        const projectId = String(req.params.id || '');
+        await requireAccessManager(actor, projectId);
+        assertGrantActorAllowed(actor);
+
+        const where: any = { projectId };
+        if (actor.kind === 'client') {
+            where.clientTeamMember = { clientId: actor.clientId };
+        }
+        const rows = await prisma.apiWorkspacePermission.findMany({
+            where,
+            include: WORKSPACE_PERM_INCLUDE,
+            orderBy: { createdAt: 'asc' },
+        });
+        res.json(rows.map((r) => shapeWorkspacePermission(r, actor)));
+    } catch (error) {
+        errorResponse(res, error);
+    }
+};
+
+type ExtendedGrantTarget = { userId: string } | { clientTeamMemberId: string } | { teamId: string };
+
+function parseGrantTarget(body: any): ExtendedGrantTarget {
     const userId = optionalId(body?.userId, 'userId');
     const clientTeamMemberId = optionalId(body?.clientTeamMemberId, 'clientTeamMemberId');
+    const teamId = optionalId(body?.teamId, 'teamId');
 
-    const hasUser = userId !== undefined && userId !== null;
-    const hasMember = clientTeamMemberId !== undefined && clientTeamMemberId !== null;
-
-    if (hasUser === hasMember) {
-        throw new WorkspaceValidationError('Exactly one of userId or clientTeamMemberId is required');
+    const count =
+        (userId ? 1 : 0) + (clientTeamMemberId ? 1 : 0) + (teamId ? 1 : 0);
+    if (count !== 1) {
+        throw new WorkspaceValidationError('Exactly one of userId, clientTeamMemberId, or teamId is required');
     }
-    return hasUser ? { userId: userId as string } : { clientTeamMemberId: clientTeamMemberId as string };
+    if (userId) return { userId };
+    if (teamId) return { teamId };
+    return { clientTeamMemberId: clientTeamMemberId! };
 }
 
-function parseGrantLevel(value: unknown): ApiAccessLevel {
-    if (typeof value !== 'string' || !(API_ACCESS_LEVELS as readonly string[]).includes(value)) {
-        throw new WorkspaceValidationError(`level must be one of ${API_ACCESS_LEVELS.join(', ')}`);
-    }
-    return value as ApiAccessLevel;
-}
-
-/** Client team member khud grants manage nahi kar sakta (main client/staff only). */
-function assertGrantActorAllowed(actor: ApiActor): void {
-    if (actor.kind === 'client_member') throw new ApiAccessError(403, 'API access denied');
-}
-
-/** Target same company ka ho (user.companyId / member.companyId), warna 400. */
-async function assertGrantTargetAllowed(actor: ApiActor, target: GrantTarget): Promise<void> {
-    // Portal actors (main client ya team member) sirf apni hi client team ko grant
-    // kar sakte hain; staff users ke grants staff surfaces par hote hain.
+async function assertGrantTargetAllowed(actor: ApiActor, target: ExtendedGrantTarget): Promise<void> {
     const clientActor = actor.kind === 'client' || actor.kind === 'client_member';
 
     if ('userId' in target) {
@@ -1313,36 +2480,666 @@ async function assertGrantTargetAllowed(actor: ApiActor, target: GrantTarget): P
         }
         const user = await prisma.user.findFirst({
             where: { id: target.userId, companyId: actor.companyId },
-            select: { id: true },
+            select: { id: true, isActive: true },
         });
         if (!user) throw new WorkspaceValidationError('Target user must belong to your company');
+        if (user.isActive === false) {
+            throw new WorkspaceValidationError('Cannot grant access to an inactive user');
+        }
+        return;
+    }
+
+    if ('teamId' in target) {
+        if (clientActor) {
+            throw new WorkspaceValidationError('Only client team members can be granted from the portal');
+        }
+        const team = await prisma.employeeTeam.findFirst({
+            where: { id: target.teamId, companyId: actor.companyId },
+            select: { id: true, isActive: true },
+        });
+        if (!team) throw new WorkspaceValidationError('Target team must belong to your company');
+        if (team.isActive === false) {
+            throw new WorkspaceValidationError('Cannot grant access to an inactive team');
+        }
         return;
     }
 
     const member = await prisma.clientTeamMember.findFirst({
         where: { id: target.clientTeamMemberId },
-        select: { id: true, companyId: true, clientId: true },
+        select: { id: true, companyId: true, clientId: true, status: true },
     });
     if (!member || member.companyId !== actor.companyId) {
         throw new WorkspaceValidationError('Target team member must belong to your company');
+    }
+    if (member.status === 'disabled') {
+        throw new WorkspaceValidationError('Cannot grant access to a disabled client team member');
     }
     if (clientActor && member.clientId !== actor.clientId) {
         throw new WorkspaceValidationError('Target team member must belong to your client');
     }
 }
 
-/** Public grant shape: internal ids/relations chhod kar sirf spec ke fields. */
-function shapeAccessGrant(row: any) {
+export const upsertWorkspacePermission = async (req: ApiWorkspaceRequest, res: Response) => {
+    try {
+        const actor = getActor(req);
+        const projectId = String(req.params.id || '');
+        await requireAccessManager(actor, projectId);
+        assertGrantActorAllowed(actor);
+
+        const target = parseGrantTarget(req.body ?? {});
+        await assertGrantTargetAllowed(actor, target);
+
+        // Never grant workspace admin / all-history privileges to portal client team members.
+        const flags: Record<string, boolean> = {};
+        for (const f of CAPABILITY_FIELDS) {
+            if (req.body?.[f] !== undefined) flags[f] = Boolean(req.body[f]);
+        }
+        if ('clientTeamMemberId' in target) {
+            flags.canManageAccess = false;
+            flags.canViewAllHistory = false;
+        }
+
+        const grantedById = actorSubjectId(actor);
+        const grantedByType = actorTypeLabel(actor);
+
+        let row;
+        if ('userId' in target) {
+            row = await prisma.apiWorkspacePermission.upsert({
+                where: { projectId_userId: { projectId, userId: target.userId } },
+                create: { projectId, userId: target.userId, ...flags, grantedById, grantedByType },
+                update: { ...flags, grantedById, grantedByType },
+                include: WORKSPACE_PERM_INCLUDE,
+            });
+        } else if ('teamId' in target) {
+            row = await prisma.apiWorkspacePermission.upsert({
+                where: { projectId_teamId: { projectId, teamId: target.teamId } },
+                create: { projectId, teamId: target.teamId, ...flags, grantedById, grantedByType },
+                update: { ...flags, grantedById, grantedByType },
+                include: WORKSPACE_PERM_INCLUDE,
+            });
+        } else {
+            row = await prisma.apiWorkspacePermission.upsert({
+                where: { projectId_clientTeamMemberId: { projectId, clientTeamMemberId: target.clientTeamMemberId } },
+                create: { projectId, clientTeamMemberId: target.clientTeamMemberId, ...flags, grantedById, grantedByType },
+                update: { ...flags, grantedById, grantedByType },
+                include: WORKSPACE_PERM_INCLUDE,
+            });
+        }
+
+        emitWorkspaceChange(projectId, actor.companyId, 'permissions', 'updated', row.id);
+        res.json(shapeWorkspacePermission(row, actor));
+    } catch (error) {
+        errorResponse(res, error);
+    }
+};
+
+export const deleteWorkspacePermission = async (req: ApiWorkspaceRequest, res: Response) => {
+    try {
+        const actor = getActor(req);
+        const projectId = String(req.params.id || '');
+        const permId = String(req.params.permId || '');
+        await requireAccessManager(actor, projectId);
+        assertGrantActorAllowed(actor);
+
+        const existing = await prisma.apiWorkspacePermission.findFirst({
+            where: { id: permId, projectId },
+            include: { clientTeamMember: { select: { clientId: true } } },
+        });
+        if (!existing) throw new ApiAccessError(404, 'Permission record not found');
+        if (actor.kind === 'client' && existing.clientTeamMember?.clientId !== actor.clientId) {
+            throw new ApiAccessError(403, 'API access denied');
+        }
+
+        await prisma.apiWorkspacePermission.delete({ where: { id: permId } });
+        emitWorkspaceChange(projectId, actor.companyId, 'permissions', 'deleted', permId);
+        res.json({ message: 'Workspace permission deleted' });
+    } catch (error) {
+        errorResponse(res, error);
+    }
+};
+
+// ---------------------------------------------------------------------------
+// Paginated / Searchable Candidates & Batch Access Matrix (100+ Member Scale!)
+// ---------------------------------------------------------------------------
+
+export const listAccessCandidates = async (req: ApiWorkspaceRequest, res: Response) => {
+    try {
+        const actor = getActor(req);
+        const projectId = String(req.params.id || '');
+        await requireAccessManager(actor, projectId);
+        assertGrantActorAllowed(actor);
+
+        const q = String(req.query?.q ?? '').trim();
+        const type = String(req.query?.type ?? 'all'); // all | staff | team | client
+        const page = Math.max(1, parseInt(String(req.query?.page ?? '1'), 10) || 1);
+        const pageSize = Math.min(MAX_CANDIDATE_PAGE_SIZE, Math.max(1, parseInt(String(req.query?.pageSize ?? '50'), 10) || 50));
+
+        const items: Array<{
+            kind: 'staff' | 'team' | 'client';
+            id: string;
+            label: string;
+            email?: string;
+            role?: string;
+            memberCount?: number;
+        }> = [];
+
+        if (actor.kind === 'staff' && (type === 'all' || type === 'staff')) {
+            const pmRows = await prisma.projectMember.findMany({
+                where: {
+                    projectId,
+                    employee: {
+                        companyId: actor.companyId,
+                        user: {
+                            isActive: true,
+                            ...(q
+                                ? {
+                                      OR: [
+                                          { firstName: { contains: q, mode: 'insensitive' } },
+                                          { lastName: { contains: q, mode: 'insensitive' } },
+                                          { email: { contains: q, mode: 'insensitive' } },
+                                      ],
+                                  }
+                                : {}),
+                        },
+                    },
+                },
+                include: {
+                    employee: {
+                        select: {
+                            user: { select: { id: true, firstName: true, lastName: true, email: true } },
+                        },
+                    },
+                },
+            });
+            for (const row of pmRows) {
+                const u = row.employee?.user;
+                if (!u) continue;
+                items.push({
+                    kind: 'staff',
+                    id: u.id,
+                    label: `${u.firstName} ${u.lastName}`.trim() || u.email,
+                    email: u.email,
+                    role: row.role,
+                });
+            }
+        }
+
+        if (actor.kind === 'staff' && (type === 'all' || type === 'team')) {
+            const teams = await prisma.employeeTeam.findMany({
+                where: {
+                    companyId: actor.companyId,
+                    isActive: true,
+                    ...(q ? { name: { contains: q, mode: 'insensitive' } } : {}),
+                },
+                select: { id: true, name: true, _count: { select: { members: true } } },
+                orderBy: { name: 'asc' },
+            });
+            for (const t of teams) {
+                items.push({
+                    kind: 'team',
+                    id: t.id,
+                    label: t.name,
+                    memberCount: t._count?.members ?? 0,
+                });
+            }
+        }
+
+        if (type === 'all' || type === 'client') {
+            const pcmRows = await prisma.projectClientMember.findMany({
+                where: {
+                    projectId,
+                    clientTeamMember: {
+                        companyId: actor.companyId,
+                        status: { not: 'disabled' },
+                        ...(actor.kind === 'client' ? { clientId: actor.clientId } : {}),
+                        ...(q
+                            ? {
+                                  OR: [
+                                      { name: { contains: q, mode: 'insensitive' } },
+                                      { email: { contains: q, mode: 'insensitive' } },
+                                  ],
+                              }
+                            : {}),
+                    },
+                },
+                include: {
+                    clientTeamMember: { select: { id: true, name: true, email: true } },
+                },
+            });
+            for (const row of pcmRows) {
+                const m = row.clientTeamMember;
+                if (!m) continue;
+                items.push({
+                    kind: 'client',
+                    id: m.id,
+                    label: m.name || m.email,
+                    email: m.email,
+                    role: row.role,
+                });
+            }
+        }
+
+        const total = items.length;
+        const start = (page - 1) * pageSize;
+        res.json({ items: items.slice(start, start + pageSize), total, page, pageSize });
+    } catch (error) {
+        errorResponse(res, error);
+    }
+};
+
+export const getAccessMatrix = async (req: ApiWorkspaceRequest, res: Response) => {
+    try {
+        const actor = getActor(req);
+        const projectId = String(req.params.id || '');
+        await requireAccessManager(actor, projectId);
+        assertGrantActorAllowed(actor);
+
+        const q = String(req.query?.q ?? '').trim().toLowerCase();
+        const type = String(req.query?.type ?? 'all'); // all | staff | team | client
+        const scope = String(req.query?.scope ?? 'all'); // all | collections | folders | docs
+        const page = Math.max(1, parseInt(String(req.query?.page ?? '1'), 10) || 1);
+        const pageSize = Math.min(MAX_MATRIX_PAGE_SIZE, Math.max(1, parseInt(String(req.query?.pageSize ?? '25'), 10) || 25));
+
+        const [collections, docs, settings] = await Promise.all([
+            scope === 'docs'
+                ? []
+                : prisma.apiCollection.findMany({
+                      where: { projectId },
+                      orderBy: { order: 'asc' },
+                      select: { id: true, name: true },
+                  }),
+            scope === 'collections' || scope === 'folders'
+                ? []
+                : prisma.apiDoc.findMany({
+                      where: { projectId },
+                      orderBy: { order: 'asc' },
+                      select: { id: true, title: true, parentId: true },
+                  }),
+            getApiWorkspaceSettings(projectId),
+        ]);
+
+        const colIds = collections.map((c) => c.id);
+        const folders =
+            scope === 'all' || scope === 'folders'
+                ? colIds.length
+                    ? await prisma.apiFolder.findMany({
+                          where: { collectionId: { in: colIds } },
+                          orderBy: { order: 'asc' },
+                          select: { id: true, collectionId: true, parentId: true, name: true },
+                      })
+                    : []
+                : [];
+
+        const folderIds = folders.map((f) => f.id);
+        const docIds = docs.map((d) => d.id);
+
+        // Fetch members (staff + teams + client members)
+        type MatrixMember = {
+            key: string;
+            kind: 'staff' | 'team' | 'client';
+            id: string;
+            label: string;
+            email?: string;
+            role?: string;
+            memberCount?: number;
+        };
+        const allMembers: MatrixMember[] = [];
+
+        if (actor.kind === 'staff' && (type === 'all' || type === 'team')) {
+            const teams = await prisma.employeeTeam.findMany({
+                where: { companyId: actor.companyId, isActive: true },
+                select: { id: true, name: true, _count: { select: { members: true } } },
+                orderBy: { name: 'asc' },
+            });
+            for (const t of teams) {
+                allMembers.push({
+                    key: `team:${t.id}`,
+                    kind: 'team',
+                    id: t.id,
+                    label: t.name,
+                    memberCount: t._count?.members ?? 0,
+                });
+            }
+        }
+        if (actor.kind === 'staff' && (type === 'all' || type === 'staff')) {
+            const pms = await prisma.projectMember.findMany({
+                where: { projectId, employee: { companyId: actor.companyId, user: { isActive: true } } },
+                include: {
+                    employee: {
+                        select: { user: { select: { id: true, firstName: true, lastName: true, email: true } } },
+                    },
+                },
+            });
+            for (const row of pms) {
+                const u = row.employee?.user;
+                if (!u) continue;
+                allMembers.push({
+                    key: `staff:${u.id}`,
+                    kind: 'staff',
+                    id: u.id,
+                    label: `${u.firstName} ${u.lastName}`.trim() || u.email,
+                    email: u.email,
+                    role: row.role,
+                });
+            }
+        }
+        if (type === 'all' || type === 'client') {
+            const pcms = await prisma.projectClientMember.findMany({
+                where: {
+                    projectId,
+                    clientTeamMember: {
+                        companyId: actor.companyId,
+                        status: { not: 'disabled' },
+                        ...(actor.kind === 'client' ? { clientId: actor.clientId } : {}),
+                    },
+                },
+                include: { clientTeamMember: { select: { id: true, name: true, email: true } } },
+            });
+            for (const row of pcms) {
+                const m = row.clientTeamMember;
+                if (!m) continue;
+                allMembers.push({
+                    key: `client:${m.id}`,
+                    kind: 'client',
+                    id: m.id,
+                    label: m.name || m.email,
+                    email: m.email,
+                    role: row.role,
+                });
+            }
+        }
+
+        const filteredMembers = q
+            ? allMembers.filter(
+                  (m) => m.label.toLowerCase().includes(q) || (m.email ?? '').toLowerCase().includes(q),
+              )
+            : allMembers;
+        const total = filteredMembers.length;
+        const start = (page - 1) * pageSize;
+        const pageMembers = filteredMembers.slice(start, start + pageSize);
+
+        const staffIds = pageMembers.filter((m) => m.kind === 'staff').map((m) => m.id);
+        const teamIds = pageMembers.filter((m) => m.kind === 'team').map((m) => m.id);
+        const clientIds = pageMembers.filter((m) => m.kind === 'client').map((m) => m.id);
+
+        const subjectFilters: any[] = [];
+        if (staffIds.length) subjectFilters.push({ userId: { in: staffIds } });
+        if (teamIds.length) subjectFilters.push({ teamId: { in: teamIds } });
+        if (clientIds.length) subjectFilters.push({ clientTeamMemberId: { in: clientIds } });
+
+        const [colGrants, folderGrants, docGrants, workspacePerms] =
+            subjectFilters.length > 0
+                ? await Promise.all([
+                      colIds.length
+                          ? prisma.apiCollectionAccess.findMany({
+                                where: { collectionId: { in: colIds }, OR: subjectFilters },
+                                select: { id: true, collectionId: true, userId: true, teamId: true, clientTeamMemberId: true, level: true },
+                            })
+                          : [],
+                      folderIds.length
+                          ? prisma.apiFolderAccess.findMany({
+                                where: { folderId: { in: folderIds }, OR: subjectFilters },
+                                select: { id: true, folderId: true, userId: true, teamId: true, clientTeamMemberId: true, level: true },
+                            })
+                          : [],
+                      docIds.length
+                          ? prisma.apiDocAccess.findMany({
+                                where: { docId: { in: docIds }, OR: subjectFilters },
+                                select: { id: true, docId: true, userId: true, teamId: true, clientTeamMemberId: true, level: true },
+                            })
+                          : [],
+                      prisma.apiWorkspacePermission.findMany({
+                          where: { projectId, OR: subjectFilters },
+                      }),
+                  ])
+                : [[], [], [], []];
+
+        const memberKey = (row: { userId?: string | null; teamId?: string | null; clientTeamMemberId?: string | null }) =>
+            row.teamId ? `team:${row.teamId}` : row.userId ? `staff:${row.userId}` : `client:${row.clientTeamMemberId}`;
+
+        const grants: Record<string, Record<string, { id: string; level: string }>> = {};
+        for (const g of colGrants) {
+            const mk = memberKey(g);
+            grants[mk] = grants[mk] ?? {};
+            grants[mk][`collections:${g.collectionId}`] = { id: g.id, level: g.level };
+        }
+        for (const g of folderGrants) {
+            const mk = memberKey(g);
+            grants[mk] = grants[mk] ?? {};
+            grants[mk][`folders:${g.folderId}`] = { id: g.id, level: g.level };
+        }
+        for (const g of docGrants) {
+            const mk = memberKey(g);
+            grants[mk] = grants[mk] ?? {};
+            grants[mk][`docs:${g.docId}`] = { id: g.id, level: g.level };
+        }
+
+        const capabilities: Record<string, Record<string, boolean>> = {};
+        for (const p of workspacePerms) {
+            const mk = memberKey(p);
+            const flags: Record<string, boolean> = {};
+            for (const f of CAPABILITY_FIELDS) flags[f] = Boolean((p as any)[f]);
+            capabilities[mk] = flags;
+        }
+
+        const targets = [
+            ...collections.map((c) => ({ scope: 'collections' as const, id: c.id, label: c.name, collectionId: c.id })),
+            ...folders.map((f) => ({
+                scope: 'folders' as const,
+                id: f.id,
+                label: f.name,
+                collectionId: f.collectionId,
+                parentId: f.parentId,
+            })),
+            ...docs.map((d) => ({ scope: 'docs' as const, id: d.id, label: d.title, parentId: d.parentId })),
+        ];
+
+        res.json({
+            settings,
+            targets,
+            members: pageMembers,
+            grants,
+            capabilities,
+            total,
+            page,
+            pageSize,
+        });
+    } catch (error) {
+        errorResponse(res, error);
+    }
+};
+
+export const batchUpdateAccessMatrix = async (req: ApiWorkspaceRequest, res: Response) => {
+    try {
+        const actor = getActor(req);
+        const projectId = String(req.params.id || '');
+        await requireAccessManager(actor, projectId);
+        assertGrantActorAllowed(actor);
+
+        const changes = req.body?.changes;
+        if (!Array.isArray(changes) || changes.length === 0 || changes.length > 500) {
+            throw new WorkspaceValidationError('changes must be a non-empty array (max 500 items)');
+        }
+
+        const grantedById = actorSubjectId(actor);
+        const grantedByType = actorTypeLabel(actor);
+
+        const validated: Array<{
+            scope: 'collections' | 'folders' | 'docs';
+            targetId: string;
+            grantee: ExtendedGrantTarget;
+            level: ApiAccessLevel | null;
+        }> = [];
+
+        // Validate every target & grantee before writing
+        const targetCache = new Map<string, boolean>();
+        const granteeCache = new Map<string, boolean>();
+
+        for (const entry of changes) {
+            const scope = entry?.scope;
+            if (!['collections', 'folders', 'docs'].includes(scope)) {
+                throw new WorkspaceValidationError('scope must be collections, folders, or docs');
+            }
+            const targetId = optionalId(entry?.targetId, 'targetId');
+            if (!targetId) throw new WorkspaceValidationError('targetId is required');
+            const grantee = parseGrantTarget(entry);
+            const rawLevel = entry?.level;
+            const level: ApiAccessLevel | null =
+                rawLevel === null || rawLevel === '' || rawLevel === 'none' || rawLevel === 'default'
+                    ? null
+                    : parseGrantLevel(rawLevel);
+
+            if (level) {
+                assertSelfGrantLevelAllowed(actor, grantee, level);
+            }
+
+            const gKey = JSON.stringify(grantee);
+            if (!granteeCache.has(gKey)) {
+                await assertGrantTargetAllowed(actor, grantee);
+                granteeCache.set(gKey, true);
+            }
+
+            const tKey = `${scope}:${targetId}`;
+            if (!targetCache.has(tKey)) {
+                if (scope === 'collections') {
+                    await requireCollectionLevel(actor, targetId, 'manage', projectId);
+                } else if (scope === 'folders') {
+                    await requireFolderLevel(actor, targetId, 'manage', projectId);
+                } else {
+                    await requireDocLevel(actor, targetId, 'manage', projectId);
+                }
+                targetCache.set(tKey, true);
+            }
+
+            validated.push({ scope, targetId, grantee, level });
+        }
+
+        await prisma.$transaction(async (tx) => {
+            for (const c of validated) {
+                const subjectWhere =
+                    'userId' in c.grantee
+                        ? { userId: c.grantee.userId }
+                        : 'teamId' in c.grantee
+                          ? { teamId: c.grantee.teamId }
+                          : { clientTeamMemberId: c.grantee.clientTeamMemberId };
+
+                if (c.scope === 'collections') {
+                    if (c.level === null) {
+                        await tx.apiCollectionAccess.deleteMany({ where: { collectionId: c.targetId, ...subjectWhere } });
+                    } else if ('userId' in c.grantee) {
+                        await tx.apiCollectionAccess.upsert({
+                            where: { collectionId_userId: { collectionId: c.targetId, userId: c.grantee.userId } },
+                            create: { collectionId: c.targetId, userId: c.grantee.userId, level: c.level, grantedById, grantedByType },
+                            update: { level: c.level, grantedById, grantedByType },
+                        });
+                    } else if ('teamId' in c.grantee) {
+                        await tx.apiCollectionAccess.upsert({
+                            where: { collectionId_teamId: { collectionId: c.targetId, teamId: c.grantee.teamId } },
+                            create: { collectionId: c.targetId, teamId: c.grantee.teamId, level: c.level, grantedById, grantedByType },
+                            update: { level: c.level, grantedById, grantedByType },
+                        });
+                    } else {
+                        await tx.apiCollectionAccess.upsert({
+                            where: { collectionId_clientTeamMemberId: { collectionId: c.targetId, clientTeamMemberId: c.grantee.clientTeamMemberId } },
+                            create: { collectionId: c.targetId, clientTeamMemberId: c.grantee.clientTeamMemberId, level: c.level, grantedById, grantedByType },
+                            update: { level: c.level, grantedById, grantedByType },
+                        });
+                    }
+                } else if (c.scope === 'folders') {
+                    if (c.level === null) {
+                        await tx.apiFolderAccess.deleteMany({ where: { folderId: c.targetId, ...subjectWhere } });
+                    } else if ('userId' in c.grantee) {
+                        await tx.apiFolderAccess.upsert({
+                            where: { folderId_userId: { folderId: c.targetId, userId: c.grantee.userId } },
+                            create: { folderId: c.targetId, userId: c.grantee.userId, level: c.level, grantedById, grantedByType },
+                            update: { level: c.level, grantedById, grantedByType },
+                        });
+                    } else if ('teamId' in c.grantee) {
+                        await tx.apiFolderAccess.upsert({
+                            where: { folderId_teamId: { folderId: c.targetId, teamId: c.grantee.teamId } },
+                            create: { folderId: c.targetId, teamId: c.grantee.teamId, level: c.level, grantedById, grantedByType },
+                            update: { level: c.level, grantedById, grantedByType },
+                        });
+                    } else {
+                        await tx.apiFolderAccess.upsert({
+                            where: { folderId_clientTeamMemberId: { folderId: c.targetId, clientTeamMemberId: c.grantee.clientTeamMemberId } },
+                            create: { folderId: c.targetId, clientTeamMemberId: c.grantee.clientTeamMemberId, level: c.level, grantedById, grantedByType },
+                            update: { level: c.level, grantedById, grantedByType },
+                        });
+                    }
+                } else {
+                    if (c.level === null) {
+                        await tx.apiDocAccess.deleteMany({ where: { docId: c.targetId, ...subjectWhere } });
+                    } else if ('userId' in c.grantee) {
+                        await tx.apiDocAccess.upsert({
+                            where: { docId_userId: { docId: c.targetId, userId: c.grantee.userId } },
+                            create: { docId: c.targetId, userId: c.grantee.userId, level: c.level, grantedById, grantedByType },
+                            update: { level: c.level, grantedById, grantedByType },
+                        });
+                    } else if ('teamId' in c.grantee) {
+                        await tx.apiDocAccess.upsert({
+                            where: { docId_teamId: { docId: c.targetId, teamId: c.grantee.teamId } },
+                            create: { docId: c.targetId, teamId: c.grantee.teamId, level: c.level, grantedById, grantedByType },
+                            update: { level: c.level, grantedById, grantedByType },
+                        });
+                    } else {
+                        await tx.apiDocAccess.upsert({
+                            where: { docId_clientTeamMemberId: { docId: c.targetId, clientTeamMemberId: c.grantee.clientTeamMemberId } },
+                            create: { docId: c.targetId, clientTeamMemberId: c.grantee.clientTeamMemberId, level: c.level, grantedById, grantedByType },
+                            update: { level: c.level, grantedById, grantedByType },
+                        });
+                    }
+                }
+            }
+        }, { timeout: 20_000 });
+
+        emitWorkspaceChange(projectId, actor.companyId, 'access', 'batch_updated');
+        res.json({ updated: validated.length });
+    } catch (error) {
+        errorResponse(res, error);
+    }
+};
+
+// ---------------------------------------------------------------------------
+// Item-level Access grants (collection / folder / doc) — hardened!
+// ---------------------------------------------------------------------------
+
+const ACCESS_GRANT_INCLUDE = {
+    user: { select: { id: true, firstName: true, lastName: true, email: true } },
+    clientTeamMember: { select: { id: true, name: true, email: true, clientId: true } },
+    team: { select: { id: true, name: true } },
+};
+
+function parseGrantLevel(value: unknown): ApiAccessLevel {
+    if (typeof value !== 'string' || !(API_ACCESS_LEVELS as readonly string[]).includes(value)) {
+        throw new WorkspaceValidationError(`level must be one of ${API_ACCESS_LEVELS.join(', ')}`);
+    }
+    return value as ApiAccessLevel;
+}
+
+function assertGrantActorAllowed(actor: ApiActor): void {
+    if (actor.kind !== 'staff') {
+        throw new ApiAccessError(403, 'Only project staff administrators can manage API access');
+    }
+}
+
+function shapeAccessGrant(row: any, actor?: ApiActor) {
+    const isPortal = actor && actor.kind !== 'staff';
     const shaped: Record<string, any> = { id: row.id, level: row.level, createdAt: row.createdAt };
 
     if (row.userId) shaped.userId = row.userId;
-    if (row.user) {
+    if (row.user && !isPortal) {
         shaped.user = {
             id: row.user.id,
             firstName: row.user.firstName,
             lastName: row.user.lastName,
             email: row.user.email,
         };
+    }
+
+    if (row.teamId) shaped.teamId = row.teamId;
+    if (row.team && !isPortal) {
+        shaped.team = { id: row.team.id, name: row.team.name };
     }
 
     if (row.clientTeamMemberId) shaped.clientTeamMemberId = row.clientTeamMemberId;
@@ -1357,35 +3154,32 @@ function shapeAccessGrant(row: any) {
     return shaped;
 }
 
-const SELF_DOWNGRADE_MESSAGE = 'You cannot lower your own access below manage. Ask another manager to change it.';
-
-/** Grant identity actor khud hai? Staff = userId; portal team member = clientTeamMemberId. */
 function isSelfGrant(
     actor: ApiActor,
-    grant: { userId?: string | null; clientTeamMemberId?: string | null },
+    grant: { userId?: string | null; clientTeamMemberId?: string | null; teamId?: string | null },
 ): boolean {
     if (actor.kind === 'staff') return !!grant.userId && grant.userId === actor.userId;
     if (actor.kind === 'client_member') {
         return !!grant.clientTeamMemberId && grant.clientTeamMemberId === actor.memberId;
     }
-    return false; // main client ka koi grant identity nahi hoti
+    return false;
 }
 
-/**
- * Footgun guard: khud ka access manage se neeche girana reject (warna actor khud
- * us target ko dobara manage nahi kar payega). Doosri identities par koi rok nahi.
- */
-function assertSelfGrantLevelAllowed(actor: ApiActor, target: GrantTarget, level: ApiAccessLevel): void {
-    const identity = 'userId' in target ? { userId: target.userId } : { clientTeamMemberId: target.clientTeamMemberId };
+function assertSelfGrantLevelAllowed(actor: ApiActor, target: ExtendedGrantTarget, level: ApiAccessLevel): void {
+    const identity =
+        'userId' in target
+            ? { userId: target.userId }
+            : 'teamId' in target
+              ? { teamId: target.teamId }
+              : { clientTeamMemberId: target.clientTeamMemberId };
     if (isSelfGrant(actor, identity) && !hasLevel(level, 'manage')) {
         throw new WorkspaceValidationError(SELF_DOWNGRADE_MESSAGE);
     }
 }
 
-/** Revoke se pehle: grant hatne ke baad ka level manage se neeche girta ho to reject. */
 async function assertSelfRevokeKeepsManage(
     actor: ApiActor,
-    grant: { id: string; userId?: string | null; clientTeamMemberId?: string | null },
+    grant: { id: string; userId?: string | null; clientTeamMemberId?: string | null; teamId?: string | null },
     levelAfterRemoval: () => Promise<ApiAccessLevel | null>,
 ): Promise<void> {
     if (!isSelfGrant(actor, grant)) return;
@@ -1394,20 +3188,23 @@ async function assertSelfRevokeKeepsManage(
     }
 }
 
-// ---- Collection grants ----------------------------------------------------
-
 export const listCollectionAccess = async (req: ApiWorkspaceRequest, res: Response) => {
     try {
         const actor = getActor(req);
         const collectionId = String(req.params.collectionId || '');
-        await requireCollectionLevel(actor, collectionId, 'manage');
+        assertGrantActorAllowed(actor);
+        await requireCollectionLevel(actor, collectionId, 'manage', getParamProjectId(req));
 
         const grants = await prisma.apiCollectionAccess.findMany({
             where: { collectionId },
             include: ACCESS_GRANT_INCLUDE,
             orderBy: { createdAt: 'asc' },
         });
-        res.json(grants.map(shapeAccessGrant));
+        const scoped =
+            actor.kind === 'client'
+                ? grants.filter((g: any) => !g.userId && !g.teamId && Boolean(g.clientTeamMember) && (g.clientTeamMember.clientId === undefined || g.clientTeamMember.clientId === actor.clientId))
+                : grants;
+        res.json(scoped.map((g) => shapeAccessGrant(g, actor)));
     } catch (error) {
         errorResponse(res, error);
     }
@@ -1417,8 +3214,8 @@ export const grantCollectionAccess = async (req: ApiWorkspaceRequest, res: Respo
     try {
         const actor = getActor(req);
         const collectionId = String(req.params.collectionId || '');
-        await requireCollectionLevel(actor, collectionId, 'manage');
         assertGrantActorAllowed(actor);
+        const collection = await requireCollectionLevel(actor, collectionId, 'manage', getParamProjectId(req));
 
         const target = parseGrantTarget(req.body ?? {});
         const level = parseGrantLevel(req.body?.level);
@@ -1426,25 +3223,36 @@ export const grantCollectionAccess = async (req: ApiWorkspaceRequest, res: Respo
         assertSelfGrantLevelAllowed(actor, target, level);
 
         const grantedById = actorSubjectId(actor);
+        const grantedByType = actorTypeLabel(actor);
         const grant =
             'userId' in target
                 ? await prisma.apiCollectionAccess.upsert({
                       where: { collectionId_userId: { collectionId, userId: target.userId } },
-                      create: { collectionId, userId: target.userId, level, grantedById },
-                      update: { level, grantedById },
+                      create: { collectionId, userId: target.userId, level, grantedById, grantedByType },
+                      update: { level, grantedById, grantedByType },
+                      include: ACCESS_GRANT_INCLUDE,
                   })
-                : await prisma.apiCollectionAccess.upsert({
-                      where: {
-                          collectionId_clientTeamMemberId: {
-                              collectionId,
-                              clientTeamMemberId: target.clientTeamMemberId,
-                          },
-                      },
-                      create: { collectionId, clientTeamMemberId: target.clientTeamMemberId, level, grantedById },
-                      update: { level, grantedById },
-                  });
+                : 'teamId' in target
+                  ? await prisma.apiCollectionAccess.upsert({
+                        where: { collectionId_teamId: { collectionId, teamId: target.teamId } },
+                        create: { collectionId, teamId: target.teamId, level, grantedById, grantedByType },
+                        update: { level, grantedById, grantedByType },
+                        include: ACCESS_GRANT_INCLUDE,
+                    })
+                  : await prisma.apiCollectionAccess.upsert({
+                        where: {
+                            collectionId_clientTeamMemberId: {
+                                collectionId,
+                                clientTeamMemberId: target.clientTeamMemberId,
+                            },
+                        },
+                        create: { collectionId, clientTeamMemberId: target.clientTeamMemberId, level, grantedById, grantedByType },
+                        update: { level, grantedById, grantedByType },
+                        include: ACCESS_GRANT_INCLUDE,
+                    });
 
-        res.json(grant);
+        emitWorkspaceChange(collection.projectId, actor.companyId, 'access', 'updated', collectionId);
+        res.json(shapeAccessGrant(grant, actor));
     } catch (error) {
         errorResponse(res, error);
     }
@@ -1455,36 +3263,47 @@ export const revokeCollectionAccess = async (req: ApiWorkspaceRequest, res: Resp
         const actor = getActor(req);
         const collectionId = String(req.params.collectionId || '');
         const grantId = String(req.params.grantId || '');
-        await requireCollectionLevel(actor, collectionId, 'manage');
+        assertGrantActorAllowed(actor);
+        const collection = await requireCollectionLevel(actor, collectionId, 'manage', getParamProjectId(req));
 
-        const grant = await prisma.apiCollectionAccess.findFirst({ where: { id: grantId, collectionId } });
+        const grant = await prisma.apiCollectionAccess.findFirst({
+            where: { id: grantId, collectionId },
+            include: { clientTeamMember: { select: { clientId: true } } },
+        });
         if (!grant) throw new ApiAccessError(404, 'Access grant not found');
+        if (actor.kind === 'client' && grant.clientTeamMember?.clientId !== actor.clientId) {
+            throw new ApiAccessError(403, 'API access denied');
+        }
 
         await assertSelfRevokeKeepsManage(actor, grant, () =>
             getApiAccessLevel(actor, { collectionId }, { ignoreGrantId: grant.id }),
         );
 
         await prisma.apiCollectionAccess.delete({ where: { id: grant.id } });
+        emitWorkspaceChange(collection.projectId, actor.companyId, 'access', 'revoked', collectionId);
         res.json({ message: 'Access grant deleted' });
     } catch (error) {
         errorResponse(res, error);
     }
 };
 
-// ---- Folder grants --------------------------------------------------------
-
 export const listFolderAccess = async (req: ApiWorkspaceRequest, res: Response) => {
     try {
         const actor = getActor(req);
         const folderId = String(req.params.folderId || '');
-        const folder = await requireFolderLevel(actor, folderId, 'manage');
+        assertGrantActorAllowed(actor);
+        const { folder } = await requireFolderLevel(actor, folderId, 'manage', getParamProjectId(req));
 
         const grants = await prisma.apiFolderAccess.findMany({
             where: { folderId: folder.id },
             include: ACCESS_GRANT_INCLUDE,
             orderBy: { createdAt: 'asc' },
         });
-        res.json(grants.map(shapeAccessGrant));
+        const scoped =
+            actor.kind === 'client'
+                ? grants.filter((g: any) => !g.userId && !g.teamId && Boolean(g.clientTeamMember) && (g.clientTeamMember.clientId === undefined || g.clientTeamMember.clientId === actor.clientId))
+                : grants;
+        res.json(scoped.map((g) => shapeAccessGrant(g, actor)));
     } catch (error) {
         errorResponse(res, error);
     }
@@ -1494,8 +3313,8 @@ export const grantFolderAccess = async (req: ApiWorkspaceRequest, res: Response)
     try {
         const actor = getActor(req);
         const folderId = String(req.params.folderId || '');
-        const folder = await requireFolderLevel(actor, folderId, 'manage');
         assertGrantActorAllowed(actor);
+        const { folder, collection } = await requireFolderLevel(actor, folderId, 'manage', getParamProjectId(req));
 
         const target = parseGrantTarget(req.body ?? {});
         const level = parseGrantLevel(req.body?.level);
@@ -1503,25 +3322,36 @@ export const grantFolderAccess = async (req: ApiWorkspaceRequest, res: Response)
         assertSelfGrantLevelAllowed(actor, target, level);
 
         const grantedById = actorSubjectId(actor);
+        const grantedByType = actorTypeLabel(actor);
         const grant =
             'userId' in target
                 ? await prisma.apiFolderAccess.upsert({
                       where: { folderId_userId: { folderId: folder.id, userId: target.userId } },
-                      create: { folderId: folder.id, userId: target.userId, level, grantedById },
-                      update: { level, grantedById },
+                      create: { folderId: folder.id, userId: target.userId, level, grantedById, grantedByType },
+                      update: { level, grantedById, grantedByType },
+                      include: ACCESS_GRANT_INCLUDE,
                   })
-                : await prisma.apiFolderAccess.upsert({
-                      where: {
-                          folderId_clientTeamMemberId: {
-                              folderId: folder.id,
-                              clientTeamMemberId: target.clientTeamMemberId,
-                          },
-                      },
-                      create: { folderId: folder.id, clientTeamMemberId: target.clientTeamMemberId, level, grantedById },
-                      update: { level, grantedById },
-                  });
+                : 'teamId' in target
+                  ? await prisma.apiFolderAccess.upsert({
+                        where: { folderId_teamId: { folderId: folder.id, teamId: target.teamId } },
+                        create: { folderId: folder.id, teamId: target.teamId, level, grantedById, grantedByType },
+                        update: { level, grantedById, grantedByType },
+                        include: ACCESS_GRANT_INCLUDE,
+                    })
+                  : await prisma.apiFolderAccess.upsert({
+                        where: {
+                            folderId_clientTeamMemberId: {
+                                folderId: folder.id,
+                                clientTeamMemberId: target.clientTeamMemberId,
+                            },
+                        },
+                        create: { folderId: folder.id, clientTeamMemberId: target.clientTeamMemberId, level, grantedById, grantedByType },
+                        update: { level, grantedById, grantedByType },
+                        include: ACCESS_GRANT_INCLUDE,
+                    });
 
-        res.json(grant);
+        emitWorkspaceChange(collection.projectId, actor.companyId, 'access', 'updated', folder.id);
+        res.json(shapeAccessGrant(grant, actor));
     } catch (error) {
         errorResponse(res, error);
     }
@@ -1532,10 +3362,17 @@ export const revokeFolderAccess = async (req: ApiWorkspaceRequest, res: Response
         const actor = getActor(req);
         const folderId = String(req.params.folderId || '');
         const grantId = String(req.params.grantId || '');
-        const folder = await requireFolderLevel(actor, folderId, 'manage');
+        assertGrantActorAllowed(actor);
+        const { folder, collection } = await requireFolderLevel(actor, folderId, 'manage', getParamProjectId(req));
 
-        const grant = await prisma.apiFolderAccess.findFirst({ where: { id: grantId, folderId: folder.id } });
+        const grant = await prisma.apiFolderAccess.findFirst({
+            where: { id: grantId, folderId: folder.id },
+            include: { clientTeamMember: { select: { clientId: true } } },
+        });
         if (!grant) throw new ApiAccessError(404, 'Access grant not found');
+        if (actor.kind === 'client' && grant.clientTeamMember?.clientId !== actor.clientId) {
+            throw new ApiAccessError(403, 'API access denied');
+        }
 
         await assertSelfRevokeKeepsManage(actor, grant, () =>
             getApiAccessLevel(
@@ -1546,42 +3383,44 @@ export const revokeFolderAccess = async (req: ApiWorkspaceRequest, res: Response
         );
 
         await prisma.apiFolderAccess.delete({ where: { id: grant.id } });
+        emitWorkspaceChange(collection.projectId, actor.companyId, 'access', 'revoked', folder.id);
         res.json({ message: 'Access grant deleted' });
     } catch (error) {
         errorResponse(res, error);
     }
 };
 
-// ---- Doc grants -----------------------------------------------------------
-
 export const listDocAccess = async (req: ApiWorkspaceRequest, res: Response) => {
     try {
         const actor = getActor(req);
         const docId = String(req.params.docId || '');
-        await requireDocLevel(actor, docId, 'manage');
+        assertGrantActorAllowed(actor);
+        await requireDocLevel(actor, docId, 'manage', getParamProjectId(req));
 
         const grants = await prisma.apiDocAccess.findMany({
             where: { docId },
             include: ACCESS_GRANT_INCLUDE,
             orderBy: { createdAt: 'asc' },
         });
-        res.json(grants.map(shapeAccessGrant));
+        const scoped =
+            actor.kind === 'client'
+                ? grants.filter((g: any) => !g.userId && !g.teamId && Boolean(g.clientTeamMember) && (g.clientTeamMember.clientId === undefined || g.clientTeamMember.clientId === actor.clientId))
+                : grants;
+        res.json(scoped.map((g) => shapeAccessGrant(g, actor)));
     } catch (error) {
         errorResponse(res, error);
     }
 };
 
-/**
- * Portal GET: manage (main client / manage grant) ko full grant list, baaki
- * member ko sirf apna effective level (view-level self read).
- */
 export const listDocAccessForActor = async (req: ApiWorkspaceRequest, res: Response) => {
     try {
         const actor = getActor(req);
         const docId = String(req.params.docId || '');
+        const doc = await loadDoc(docId);
+        assertProjectMatch(getParamProjectId(req), doc.projectId, 'Doc');
         const level = await requireDocAccess(actor, docId, 'view');
 
-        if (!hasLevel(level, 'manage')) {
+        if (!hasLevel(level, 'manage') || actor.kind !== 'staff') {
             return res.json({ docId, level });
         }
 
@@ -1590,7 +3429,7 @@ export const listDocAccessForActor = async (req: ApiWorkspaceRequest, res: Respo
             include: ACCESS_GRANT_INCLUDE,
             orderBy: { createdAt: 'asc' },
         });
-        return res.json(grants.map(shapeAccessGrant));
+        return res.json(grants.map((g) => shapeAccessGrant(g, actor)));
     } catch (error) {
         errorResponse(res, error);
     }
@@ -1599,8 +3438,9 @@ export const listDocAccessForActor = async (req: ApiWorkspaceRequest, res: Respo
 export const grantDocAccess = async (req: ApiWorkspaceRequest, res: Response) => {
     try {
         const actor = getActor(req);
+        assertGrantActorAllowed(actor);
         const docId = String(req.params.docId || '');
-        await requireDocLevel(actor, docId, 'manage');
+        const doc = await requireDocLevel(actor, docId, 'manage', getParamProjectId(req));
 
         const target = parseGrantTarget(req.body ?? {});
         const level = parseGrantLevel(req.body?.level);
@@ -1608,22 +3448,33 @@ export const grantDocAccess = async (req: ApiWorkspaceRequest, res: Response) =>
         assertSelfGrantLevelAllowed(actor, target, level);
 
         const grantedById = actorSubjectId(actor);
+        const grantedByType = actorTypeLabel(actor);
         const grant =
             'userId' in target
                 ? await prisma.apiDocAccess.upsert({
                       where: { docId_userId: { docId, userId: target.userId } },
-                      create: { docId, userId: target.userId, level, grantedById },
-                      update: { level, grantedById },
+                      create: { docId, userId: target.userId, level, grantedById, grantedByType },
+                      update: { level, grantedById, grantedByType },
+                      include: ACCESS_GRANT_INCLUDE,
                   })
-                : await prisma.apiDocAccess.upsert({
-                      where: {
-                          docId_clientTeamMemberId: { docId, clientTeamMemberId: target.clientTeamMemberId },
-                      },
-                      create: { docId, clientTeamMemberId: target.clientTeamMemberId, level, grantedById },
-                      update: { level, grantedById },
-                  });
+                : 'teamId' in target
+                  ? await prisma.apiDocAccess.upsert({
+                        where: { docId_teamId: { docId, teamId: target.teamId } },
+                        create: { docId, teamId: target.teamId, level, grantedById, grantedByType },
+                        update: { level, grantedById, grantedByType },
+                        include: ACCESS_GRANT_INCLUDE,
+                    })
+                  : await prisma.apiDocAccess.upsert({
+                        where: {
+                            docId_clientTeamMemberId: { docId, clientTeamMemberId: target.clientTeamMemberId },
+                        },
+                        create: { docId, clientTeamMemberId: target.clientTeamMemberId, level, grantedById, grantedByType },
+                        update: { level, grantedById, grantedByType },
+                        include: ACCESS_GRANT_INCLUDE,
+                    });
 
-        res.json(grant);
+        emitWorkspaceChange(doc.projectId, actor.companyId, 'access', 'updated', docId);
+        res.json(shapeAccessGrant(grant, actor));
     } catch (error) {
         errorResponse(res, error);
     }
@@ -1632,19 +3483,28 @@ export const grantDocAccess = async (req: ApiWorkspaceRequest, res: Response) =>
 export const revokeDocAccess = async (req: ApiWorkspaceRequest, res: Response) => {
     try {
         const actor = getActor(req);
+        assertGrantActorAllowed(actor);
         const docId = String(req.params.docId || '');
         const grantId = String(req.params.grantId || '');
-        await requireDocLevel(actor, docId, 'manage');
+        const doc = await requireDocLevel(actor, docId, 'manage', getParamProjectId(req));
 
-        const grant = await prisma.apiDocAccess.findFirst({ where: { id: grantId, docId } });
+        const grant = await prisma.apiDocAccess.findFirst({
+            where: { id: grantId, docId },
+            include: { clientTeamMember: { select: { clientId: true } } },
+        });
         if (!grant) throw new ApiAccessError(404, 'Access grant not found');
+        if (actor.kind === 'client' || actor.kind === 'client_member') {
+            if (!grant.clientTeamMemberId || grant.clientTeamMember?.clientId !== actor.clientId) {
+                throw new ApiAccessError(403, 'API access denied');
+            }
+        }
 
-        const doc = await prisma.apiDoc.findFirst({ where: { id: docId }, select: { id: true, projectId: true } });
         await assertSelfRevokeKeepsManage(actor, grant, async () =>
-            doc ? resolveDocAccessLevel(actor, doc, { ignoreGrantId: grant.id }) : null,
+            resolveDocAccessLevel(actor, doc, { ignoreGrantId: grant.id }),
         );
 
         await prisma.apiDocAccess.delete({ where: { id: grant.id } });
+        emitWorkspaceChange(doc.projectId, actor.companyId, 'access', 'revoked', docId);
         res.json({ message: 'Access grant deleted' });
     } catch (error) {
         errorResponse(res, error);

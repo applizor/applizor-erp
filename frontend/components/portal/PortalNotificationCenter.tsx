@@ -147,7 +147,12 @@ export default function PortalNotificationCenter() {
             }
         }
 
-        if (notification.link) {
+        if (
+            typeof notification.link === 'string' &&
+            (notification.link === '/portal' ||
+                notification.link.startsWith('/portal/') ||
+                notification.link.startsWith('/portal?'))
+        ) {
             router.push(notification.link);
         }
     };
@@ -183,7 +188,7 @@ export default function PortalNotificationCenter() {
                 {unreadCount > 0 && (
                     <span
                         aria-hidden="true"
-                        className="absolute top-1 right-1 md:-top-0.5 md:-right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[9px] font-bold leading-4 text-center tabular-nums"
+                        className="absolute top-1 right-1 md:-top-0.5 md:-right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[10px] font-semibold leading-4 text-center tabular-nums"
                     >
                         {unreadCount > 99 ? '99+' : unreadCount}
                     </span>
@@ -198,8 +203,8 @@ export default function PortalNotificationCenter() {
                     aria-busy={loadState === 'loading'}
                     className={`absolute right-0 top-full mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white rounded-lg shadow-xl border border-slate-100 overflow-hidden animate-in fade-in zoom-in-95 duration-100 motion-reduce:animate-none origin-top-right z-50 ${isGlass ? 'glass-overlay' : ''}`}
                 >
-                    <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-slate-100 bg-slate-50/60">
-                        <h3 className="text-xs font-black text-slate-800 uppercase tracking-wide">
+                    <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-slate-100 bg-slate-50/60">
+                        <h3 className="text-[13px] font-semibold text-slate-800">
                             Notifications
                         </h3>
                         {unreadCount > 0 && (
@@ -207,7 +212,7 @@ export default function PortalNotificationCenter() {
                                 type="button"
                                 onClick={handleMarkAllRead}
                                 disabled={markingAll}
-                                className="text-[10px] font-bold text-primary-600 hover:text-primary-800 flex items-center gap-1 px-2 py-1 rounded hover:bg-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                                className="text-[11px] font-medium text-primary-600 hover:text-primary-800 flex items-center gap-1 px-2 py-1 rounded hover:bg-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
                             >
                                 <CheckCheck size={12} aria-hidden="true" />
                                 {markingAll ? 'Marking…' : 'Mark all read'}
@@ -269,7 +274,7 @@ export default function PortalNotificationCenter() {
                                                 </span>
                                                 <time
                                                     dateTime={notification.createdAt}
-                                                    className="text-[9px] font-bold text-slate-500 whitespace-nowrap flex-shrink-0"
+                                                    className="text-[11px] font-normal text-slate-500 whitespace-nowrap flex-shrink-0"
                                                 >
                                                     {formatRelativeTime(notification.createdAt)}
                                                 </time>

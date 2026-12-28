@@ -1,206 +1,335 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import api from '@/lib/api';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import PageHeader from '@/components/ui/PageHeader';
 import {
     LayoutDashboard,
     CreditCard,
-    Clock,
     Briefcase,
     AlertCircle,
     CheckCircle2,
     ListTodo,
     BellRing,
-    Calendar,
-    MessageSquare
+    MessageSquare,
+    RefreshCw,
+    ArrowRight,
+    FolderOpen,
+    LifeBuoy,
 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
-import Link from 'next/link';
 import { useTheme } from '@/context/ThemeContext';
+import { useIsMainClient } from '@/lib/portal-access';
 import { formatCurrency } from '@/lib/format';
+
+function stripHtml(value?: string | null): string {
+    if (!value) return '';
+    return value.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function getActivitySnippet(content?: string | null, max = 120): string {
+    const plain = stripHtml(content);
+    if (!plain) return 'No message preview available.';
+    if (plain.length <= max) return plain;
+    return `${plain.slice(0, max).trimEnd()}…`;
+}
+
+function getActivityAuthor(name?: string | null): string {
+    if (!name) return 'Team Member';
+    const cleaned = name.replace(/\bundefined\b|\bnull\b/g, '').trim();
+    return cleaned || 'Team Member';
+}
 
 export default function PortalDashboard() {
     const { theme } = useTheme();
     const isGlass = theme !== 'default';
+    const isMain = useIsMainClient();
     const [stats, setStats] = useState<any>(null);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
 
-    useEffect(() => {
-        api.get('/portal/dashboard')
-            .then((res: any) => setStats(res.data))
-            .catch((err: any) => console.error(err))
-            .finally(() => setLoading(false));
+    const fetchDashboard = useCallback(async () => {
+        setLoading(true);
+        setError(null);
+        try {
+            const res = await api.get('/portal/dashboard');
+            setStats(res.data);
+        } catch (err: any) {
+            console.error('Failed to load portal dashboard', err);
+            setError(err?.response?.data?.error || 'Could not load dashboard summary. Please try again.');
+        } finally {
+            setLoading(false);
+        }
     }, []);
 
-    if (loading) return (
-        <div className="h-[60vh] flex items-center justify-center">
-            <LoadingSpinner size="lg" />
-        </div>
-    );
+    useEffect(() => {
+        void fetchDashboard();
+    }, [fetchDashboard]);
 
-    if (!stats) return null;
+    if (loading) {
+        return (
+            <div className="h-[60vh] flex items-center justify-center">
+                <LoadingSpinner size="lg" />
+            </div>
+        );
+    }
+
+    if (error || !stats) {
+        return (
+            <div className={`animate-fade-in space-y-6${isGlass ? ' portal-page' : ''}`}>
+                <PageHeader
+                    title="Client Dashboard"
+                    subtitle="Overview of your projects, tasks, and notifications."
+                    icon={LayoutDashboard}
+                />
+                <div role="alert" className="ent-card p-6 sm:p-8 flex flex-col items-center text-center gap-3">
+                    <div className="w-11 h-11 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center">
+                        <AlertCircle size={20} aria-hidden="true" />
+                    </div>
+                    <h2 className="text-[14px] font-semibold text-slate-900">Unable to load dashboard</h2>
+                    <p className="text-[13px] text-slate-500 max-w-md">{error || 'Dashboard data is currently unavailable.'}</p>
+                    <button
+                        type="button"
+                        onClick={() => void fetchDashboard()}
+                        className="btn-primary mt-1 px-4 py-2 text-[13px] font-medium inline-flex items-center gap-2 min-h-[38px]"
+                    >
+                        <RefreshCw size={14} aria-hidden="true" />
+                        Retry
+                    </button>
+                </div>
+            </div>
+        );
+    }
+
+    const tasksInReview = Number(stats.tasksInReview || 0);
+    const tasksInProgress = Number(stats.tasksInProgress || 0);
+    const activeProjects = Number(stats.activeProjects || 0);
+    const pendingInvoicesCount = Number(stats.pendingInvoicesCount || 0);
 
     return (
-        <div className={`animate-fade-in space-y-8${isGlass ? ' portal-page' : ''}`}>
+        <div className={`animate-fade-in space-y-6${isGlass ? ' portal-page' : ''}`}>
             <PageHeader
                 title="Client Dashboard"
-                subtitle="Overview of your projects, tasks, and notifications."
+                subtitle="Overview of your projects, tasks, and recent updates."
                 icon={LayoutDashboard}
             />
 
             {/* Top Metrics Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 md:gap-6">
-
-                {/* 1. Needs Review - Highlighted */}
-                <Link href="/portal/projects" className="ent-card p-6 border-l-4 border-l-violet-500 relative overflow-hidden group hover:shadow-lg transition-shadow bg-gradient-to-br from-white to-violet-50 block cursor-pointer">
-                    <div className="absolute right-0 top-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity text-violet-600">
-                        <BellRing size={64} />
+            <div className={`grid grid-cols-1 sm:grid-cols-2 ${isMain ? 'xl:grid-cols-4' : 'lg:grid-cols-3'} gap-4 md:gap-5`}>
+                {/* 1. Needs Review */}
+                <Link
+                    href="/portal/projects"
+                    className={`ent-card p-5 border-l-4 border-l-violet-500 relative overflow-hidden group hover:shadow-md transition-shadow block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500${isGlass ? ' glass-card' : ''}`}
+                >
+                    <div className="absolute right-3 top-3 opacity-10 group-hover:opacity-20 transition-opacity text-violet-600 pointer-events-none">
+                        <BellRing size={48} aria-hidden="true" />
                     </div>
                     <div className="relative">
-                        <h3 className="text-[10px] font-black text-violet-600 uppercase tracking-widest mb-1">Needs Your Review</h3>
-                        <div className="flex items-baseline gap-1">
-                            <span className="text-3xl font-black text-slate-900 tracking-tight">
-                                {stats.tasksInReview || 0}
+                        <h3 className="text-[12px] font-semibold text-violet-700 mb-1.5">Needs Your Review</h3>
+                        <div className="flex items-baseline gap-1.5">
+                            <span className="text-2xl sm:text-3xl font-semibold text-slate-900 tracking-tight tabular-nums">
+                                {tasksInReview}
                             </span>
-                            <span className="text-xs font-bold text-slate-400 uppercase">Tasks</span>
+                            <span className="text-[12px] font-medium text-slate-500">tasks</span>
                         </div>
-                        {stats.tasksInReview > 0 ? (
-                            <div className="mt-3 inline-flex items-center gap-2 text-[9px] font-black uppercase tracking-wide text-white bg-violet-600 px-3 py-1.5 rounded-lg shadow-sm animate-pulse-slow">
-                                <AlertCircle size={10} />
-                                Action Required
+                        {tasksInReview > 0 ? (
+                            <div className="mt-3 inline-flex items-center gap-1.5 text-[11px] font-semibold text-violet-700 bg-violet-50 border border-violet-200/80 px-2.5 py-1 rounded-md">
+                                <AlertCircle size={12} aria-hidden="true" />
+                                Action required
                             </div>
                         ) : (
-                            <div className="mt-3 inline-flex items-center gap-2 text-[9px] font-bold uppercase tracking-wide text-slate-400 bg-white border border-slate-100 px-2 py-1 rounded">
-                                <CheckCircle2 size={10} />
+                            <div className="mt-3 inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 bg-slate-50 border border-slate-200/80 px-2.5 py-1 rounded-md">
+                                <CheckCircle2 size={12} aria-hidden="true" />
                                 All caught up
                             </div>
                         )}
                     </div>
                 </Link>
 
-                {/* 2. Outstanding Balance */}
-                <Link href="/portal/invoices" className="ent-card p-6 border-l-4 border-l-rose-500 relative overflow-hidden group block cursor-pointer hover:shadow-md transition-all">
-                    <div className="absolute right-0 top-0 p-4 opacity-5 group-hover:opacity-10 transition-opacity text-rose-600">
-                        <CreditCard size={64} />
-                    </div>
-                    <div className="relative">
-                        <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Total Outstanding</h3>
-                        <div className="flex items-baseline gap-1">
-                            <span className="text-2xl font-black text-slate-900 tracking-tight">
-                                {formatCurrency(stats.totalDue, stats.currency || 'USD')}
-                            </span>
+                {/* 2. Total Outstanding (main client only) */}
+                {isMain && (
+                    <Link
+                        href="/portal/invoices"
+                        className={`ent-card p-5 border-l-4 border-l-rose-500 relative overflow-hidden group hover:shadow-md transition-shadow block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500${isGlass ? ' glass-card' : ''}`}
+                    >
+                        <div className="absolute right-3 top-3 opacity-10 group-hover:opacity-20 transition-opacity text-rose-600 pointer-events-none">
+                            <CreditCard size={48} aria-hidden="true" />
                         </div>
-                        <div className="mt-3 text-[10px] font-bold text-rose-500 flex items-center gap-1">
-                            <span className="bg-rose-50 px-2 py-0.5 rounded uppercase tracking-wider">
-                                {stats.pendingInvoicesCount} invoices pending
-                            </span>
+                        <div className="relative">
+                            <h3 className="text-[12px] font-semibold text-slate-500 mb-1.5">Total Outstanding</h3>
+                            <div className="flex items-baseline gap-1.5">
+                                <span className="text-2xl font-semibold text-slate-900 tracking-tight tabular-nums break-words">
+                                    {formatCurrency(stats.totalDue, stats.currency || 'INR')}
+                                </span>
+                            </div>
+                            <div className="mt-3 inline-flex items-center gap-1.5 text-[11px] font-medium text-rose-700 bg-rose-50 border border-rose-200/80 px-2.5 py-1 rounded-md">
+                                {pendingInvoicesCount} {pendingInvoicesCount === 1 ? 'invoice' : 'invoices'} pending
+                            </div>
                         </div>
-                    </div>
-                </Link>
+                    </Link>
+                )}
 
-                {/* 3. In Progress */}
-                <Link href="/portal/projects" className="ent-card p-6 border-l-4 border-l-blue-500 relative overflow-hidden group block cursor-pointer hover:shadow-md transition-all">
-                    <div className="absolute right-0 top-0 p-4 opacity-5 group-hover:opacity-10 transition-opacity text-blue-600">
-                        <ListTodo size={64} />
+                {/* 3. Work In Progress */}
+                <Link
+                    href="/portal/projects"
+                    className={`ent-card p-5 border-l-4 border-l-blue-500 relative overflow-hidden group hover:shadow-md transition-shadow block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500${isGlass ? ' glass-card' : ''}`}
+                >
+                    <div className="absolute right-3 top-3 opacity-10 group-hover:opacity-20 transition-opacity text-blue-600 pointer-events-none">
+                        <ListTodo size={48} aria-hidden="true" />
                     </div>
                     <div className="relative">
-                        <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Work In Progress</h3>
-                        <div className="flex items-baseline gap-1">
-                            <span className="text-2xl font-black text-slate-900 tracking-tight">
-                                {stats.tasksInProgress || 0}
+                        <h3 className="text-[12px] font-semibold text-slate-500 mb-1.5">Work In Progress</h3>
+                        <div className="flex items-baseline gap-1.5">
+                            <span className="text-2xl sm:text-3xl font-semibold text-slate-900 tracking-tight tabular-nums">
+                                {tasksInProgress}
                             </span>
-                            <span className="text-xs font-bold text-slate-400 uppercase">Active Tasks</span>
+                            <span className="text-[12px] font-medium text-slate-500">open tasks</span>
                         </div>
-                        <div className="mt-3 text-[10px] font-bold text-blue-500">
-                            For {stats.activeProjects} Active Projects
-                        </div>
+                        <p className="mt-3 text-[12px] font-medium text-blue-600">
+                            Across {activeProjects} active {activeProjects === 1 ? 'project' : 'projects'}
+                        </p>
                     </div>
                 </Link>
 
                 {/* 4. Active Projects */}
-                <Link href="/portal/projects" className="ent-card p-6 border-l-4 border-l-emerald-500 relative overflow-hidden group block cursor-pointer hover:shadow-md transition-all">
-                    <div className="absolute right-0 top-0 p-4 opacity-5 group-hover:opacity-10 transition-opacity text-emerald-600">
-                        <Briefcase size={64} />
+                <Link
+                    href="/portal/projects"
+                    className={`ent-card p-5 border-l-4 border-l-emerald-500 relative overflow-hidden group hover:shadow-md transition-shadow block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500${isGlass ? ' glass-card' : ''}`}
+                >
+                    <div className="absolute right-3 top-3 opacity-10 group-hover:opacity-20 transition-opacity text-emerald-600 pointer-events-none">
+                        <Briefcase size={48} aria-hidden="true" />
                     </div>
                     <div className="relative">
-                        <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Active Projects</h3>
-                        <div className="flex items-baseline gap-1">
-                            <span className="text-2xl font-black text-slate-900 tracking-tight">
-                                {stats.activeProjects || 0}
+                        <h3 className="text-[12px] font-semibold text-slate-500 mb-1.5">Active Projects</h3>
+                        <div className="flex items-baseline gap-1.5">
+                            <span className="text-2xl sm:text-3xl font-semibold text-slate-900 tracking-tight tabular-nums">
+                                {activeProjects}
                             </span>
-                            <span className="text-xs font-bold text-slate-400 uppercase">Engagements</span>
+                            <span className="text-[12px] font-medium text-slate-500">{activeProjects === 1 ? 'engagement' : 'engagements'}</span>
                         </div>
-                        <div className="mt-3 inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-1 rounded">
-                            <CheckCircle2 size={10} /> ON TRACK
+                        <div className="mt-3 inline-flex items-center gap-1 text-[12px] font-medium text-emerald-700">
+                            View projects <ArrowRight size={13} aria-hidden="true" />
                         </div>
                     </div>
                 </Link>
             </div>
 
-            {/* Notification & Activity Feed */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-
+            {/* Recent Updates & Quick Access */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 {/* Recent Updates Feed */}
-                <div className="lg:col-span-2 space-y-4">
-                    <div className="flex items-center justify-between mb-2">
-                        <h3 className="text-sm font-black text-slate-800 uppercase tracking-wide flex items-center gap-2">
-                            <div className="w-2 h-2 rounded-full bg-violet-500 animate-pulse"></div>
+                <div className="lg:col-span-2 space-y-3 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                        <h2 className="text-[14px] font-semibold text-slate-900 flex items-center gap-2">
+                            <span className="w-2 h-2 rounded-full bg-violet-500 shrink-0" aria-hidden="true" />
                             Recent Updates
-                        </h3>
+                        </h2>
+                        <Link href="/portal/projects" className="text-[12px] font-medium text-primary-600 hover:underline shrink-0">
+                            View all projects
+                        </Link>
                     </div>
 
-                    {stats.recentActivities && stats.recentActivities.length > 0 ? (
+                    {Array.isArray(stats.recentActivities) && stats.recentActivities.length > 0 ? (
                         <div className="space-y-3">
-                            {stats.recentActivities.map((activity: any) => (
-                                <div key={activity.id} className={`bg-white border border-slate-100 rounded-xl p-4 flex gap-4 hover:shadow-md transition-shadow group${isGlass ? ' glass-card' : ''}`}>
-                                    <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center shrink-0 text-slate-500 group-hover:bg-violet-100 group-hover:text-violet-600 transition-colors">
-                                        <MessageSquare size={18} />
-                                    </div>
-                                    <div className="flex-1">
-                                        <div className="flex justify-between items-start">
-                                            <div>
-                                                <p className="text-xs font-bold text-slate-900">
-                                                    {activity.user} <span className="text-slate-500 font-medium">commented on</span> {activity.taskTitle}
+                            {stats.recentActivities.map((activity: any) => {
+                                const author = getActivityAuthor(activity.user);
+                                const preview = getActivitySnippet(activity.content);
+                                const timestamp = activity.createdAt
+                                    ? `${formatDistanceToNow(new Date(activity.createdAt))} ago`
+                                    : '';
+
+                                const cardInner = (
+                                    <div className="flex gap-3 sm:gap-4 items-start min-w-0">
+                                        <div className="w-9 h-9 rounded-full bg-slate-100 flex items-center justify-center shrink-0 text-slate-500 group-hover:bg-violet-50 group-hover:text-violet-600 transition-colors">
+                                            <MessageSquare size={16} aria-hidden="true" />
+                                        </div>
+                                        <div className="flex-1 min-w-0">
+                                            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-1 sm:gap-3">
+                                                <p className="text-[13px] font-medium text-slate-800 leading-snug break-words">
+                                                    <span className="font-semibold text-slate-900">{author}</span>{' '}
+                                                    commented on{' '}
+                                                    <span className="font-semibold text-slate-900">{activity.taskTitle || 'a task'}</span>
                                                 </p>
-                                                <div className="mt-1 text-xs text-slate-600 bg-slate-50 p-2 rounded-lg border border-slate-100 italic">
-                                                    "{activity.content.replace(/<[^>]*>/g, '').substring(0, 100)}..."
-                                                </div>
+                                                {timestamp && (
+                                                    <span className="text-[11px] font-medium text-slate-400 shrink-0 whitespace-nowrap">
+                                                        {timestamp}
+                                                    </span>
+                                                )}
                                             </div>
-                                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider shrink-0 ml-4">
-                                                {formatDistanceToNow(new Date(activity.createdAt))} ago
-                                            </span>
+                                            <div className="mt-2 text-[12px] text-slate-600 bg-slate-50 border border-slate-100 px-3 py-2 rounded-lg break-words">
+                                                {preview}
+                                            </div>
                                         </div>
                                     </div>
-                                </div>
-                            ))}
+                                );
+
+                                return activity.projectId ? (
+                                    <Link
+                                        key={activity.id}
+                                        href={`/portal/projects/${activity.projectId}`}
+                                        className={`ent-card p-4 block hover:shadow-md hover:border-primary-200 transition-all group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500${isGlass ? ' glass-card' : ''}`}
+                                    >
+                                        {cardInner}
+                                    </Link>
+                                ) : (
+                                    <div
+                                        key={activity.id}
+                                        className={`ent-card p-4 group${isGlass ? ' glass-card' : ''}`}
+                                    >
+                                        {cardInner}
+                                    </div>
+                                );
+                            })}
                         </div>
                     ) : (
-                        <div className={`bg-slate-50 rounded-xl p-8 text-center border-2 border-dashed border-slate-200${isGlass ? ' glass-card' : ''}`}>
-                            <p className="text-sm text-slate-400 font-medium">No recent activity found.</p>
+                        <div className={`ent-card p-8 text-center border-dashed${isGlass ? ' glass-card' : ''}`}>
+                            <MessageSquare size={24} className="mx-auto text-slate-300 mb-2" aria-hidden="true" />
+                            <p className="text-[13px] font-medium text-slate-600">No recent updates yet</p>
+                            <p className="text-[12px] text-slate-400 mt-1">Comments from the delivery team will appear here.</p>
                         </div>
                     )}
                 </div>
 
-                {/* Right Sidebar / Quick Summary */}
-                <div className="space-y-6">
-                    {/* Important Reminders */}
-                    <div className="ent-card p-5">
-                        <h4 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-4">Quick Summary</h4>
-                        <div className="space-y-3">
-                            <div className="flex items-center justify-between text-xs p-2 rounded-lg bg-blue-50 text-blue-800 border border-blue-100">
-                                <span className="font-bold flex items-center gap-2">
-                                    <ListTodo size={14} /> Documents
+                {/* Right Sidebar / Quick Access */}
+                <div className="space-y-4">
+                    <div className={`ent-card p-5${isGlass ? ' glass-card' : ''}`}>
+                        <h2 className="text-[14px] font-semibold text-slate-900 mb-3">Quick Links</h2>
+                        <div className="space-y-2">
+                            <Link
+                                href="/portal/documents"
+                                className="flex items-center justify-between gap-2 text-[13px] font-medium px-3 py-2.5 rounded-lg border border-slate-200/70 bg-slate-50/70 text-slate-700 hover:border-primary-300 hover:text-primary-700 transition-colors min-h-[40px]"
+                            >
+                                <span className="flex items-center gap-2 min-w-0">
+                                    <FolderOpen size={15} className="text-primary-600 shrink-0" aria-hidden="true" />
+                                    <span className="truncate">Shared Documents</span>
                                 </span>
-                                <span className="font-medium">All Signed</span>
-                            </div>
-                            <div className="flex items-center justify-between text-xs p-2 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-100">
-                                <span className="font-bold flex items-center gap-2">
-                                    <Calendar size={14} /> Meetings
+                                <ArrowRight size={14} className="text-slate-400 shrink-0" aria-hidden="true" />
+                            </Link>
+                            <Link
+                                href="/portal/tickets"
+                                className="flex items-center justify-between gap-2 text-[13px] font-medium px-3 py-2.5 rounded-lg border border-slate-200/70 bg-slate-50/70 text-slate-700 hover:border-primary-300 hover:text-primary-700 transition-colors min-h-[40px]"
+                            >
+                                <span className="flex items-center gap-2 min-w-0">
+                                    <LifeBuoy size={15} className="text-primary-600 shrink-0" aria-hidden="true" />
+                                    <span className="truncate">Support Tickets</span>
                                 </span>
-                                <span className="font-medium">No Upcoming</span>
-                            </div>
+                                <ArrowRight size={14} className="text-slate-400 shrink-0" aria-hidden="true" />
+                            </Link>
+                            {isMain && (
+                                <Link
+                                    href="/portal/invoices"
+                                    className="flex items-center justify-between gap-2 text-[13px] font-medium px-3 py-2.5 rounded-lg border border-slate-200/70 bg-slate-50/70 text-slate-700 hover:border-primary-300 hover:text-primary-700 transition-colors min-h-[40px]"
+                                >
+                                    <span className="flex items-center gap-2 min-w-0">
+                                        <CreditCard size={15} className="text-primary-600 shrink-0" aria-hidden="true" />
+                                        <span className="truncate">Invoices</span>
+                                    </span>
+                                    <span className="text-[11px] font-semibold text-slate-500 tabular-nums shrink-0">
+                                        {pendingInvoicesCount} pending
+                                    </span>
+                                </Link>
+                            )}
                         </div>
                     </div>
                 </div>

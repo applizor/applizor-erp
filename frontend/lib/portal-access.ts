@@ -107,7 +107,7 @@ export function canPortal(action: PortalAction, projectId?: string): boolean {
 export function usePortalPermission(
   action: PortalAction,
   projectId?: string,
-  initial: boolean = true
+  initial: boolean = false
 ): boolean {
   const [allowed, setAllowed] = useState<boolean>(initial);
 

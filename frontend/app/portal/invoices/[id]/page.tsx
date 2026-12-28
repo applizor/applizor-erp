@@ -1,41 +1,50 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
-import PageHeader from '@/components/ui/PageHeader';
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { FileText, ArrowLeft, Download, CheckCircle2, Clock, Send, Calendar, CreditCard } from 'lucide-react';
+import { ErrorState } from '@/components/ui/ErrorState';
+import { ArrowLeft, Download, CheckCircle2, Clock, Send, Calendar, CreditCard, ShieldAlert } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
+import { useIsMainClient } from '@/lib/portal-access';
+import { useTheme } from '@/context/ThemeContext';
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/format';
 
 export default function InvoiceDetails({ params }: { params: { id: string } }) {
     const router = useRouter();
     const toast = useToast();
+    const isMain = useIsMainClient();
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
     const [invoice, setInvoice] = useState<any>(null);
     const [timeline, setTimeline] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState('');
     const [paying, setPaying] = useState(false);
 
-    // Record currency wins; USD is the backend default for invoices without one.
-    const money = (value: number | string | null | undefined) => formatCurrency(value, invoice?.currency || 'USD');
+    const money = (value: number | string | null | undefined) => formatCurrency(value, invoice?.currency || 'INR');
 
-    useEffect(() => {
-        // Portal uses the authenticated route that returns timeline and extra details
+    const loadInvoice = () => {
+        if (!isMain) return;
+        setLoading(true);
+        setLoadError('');
         api.get(`/portal/invoices/${params.id}`)
             .then((res: any) => {
                 setInvoice(res.data.invoice);
                 setTimeline(res.data.timeline || []);
             })
-            .catch((err: any) => console.error(err))
+            .catch((err: any) => setLoadError(err?.response?.data?.error || 'Failed to load invoice'))
             .finally(() => setLoading(false));
-    }, [params.id]);
+    };
+
+    useEffect(() => {
+        loadInvoice();
+    }, [params.id, isMain]);
 
     const handleDownloadPdf = async () => {
         try {
-            const response = await api.get(`/portal/invoices/${params.id}/pdf`, {
-                responseType: 'blob'
-            });
+            const response = await api.get(`/portal/invoices/${params.id}/pdf`, { responseType: 'blob' });
             const url = window.URL.createObjectURL(new Blob([response.data]));
             const link = document.createElement('a');
             link.href = url;
@@ -43,21 +52,21 @@ export default function InvoiceDetails({ params }: { params: { id: string } }) {
             document.body.appendChild(link);
             link.click();
             link.remove();
-        } catch (error) {
-            console.error('PDF download failed', error);
+            window.URL.revokeObjectURL(url);
+        } catch {
+            toast.error('Failed to download PDF');
         }
     };
 
     const handlePayNow = async () => {
         try {
             setPaying(true);
-            const balance = Number(invoice.total) - Number(invoice.paidAmount);
-            const res = await api.post('/payments/link', {
-                invoiceId: invoice.id,
-                amount: balance,
-            });
+            const balance = Math.max(0, Number(invoice.total) - Number(invoice.paidAmount || 0));
+            const res = await api.post(`/portal/invoices/${invoice.id}/pay`, { amount: balance });
             if (res.data.paymentLink?.short_url) {
-                window.open(res.data.paymentLink.short_url, '_blank');
+                window.open(res.data.paymentLink.short_url, '_blank', 'noopener,noreferrer');
+            } else {
+                toast.error('Payment link could not be generated');
             }
         } catch (err: any) {
             toast.error(err.response?.data?.error || 'Failed to initiate payment. Please try again.');
@@ -81,17 +90,33 @@ export default function InvoiceDetails({ params }: { params: { id: string } }) {
         </div>
     );
 
-    if (!invoice) return <div>Invoice not found</div>;
+    if (!isMain) {
+        return (
+            <div className="ent-card p-10 text-center space-y-3 max-w-lg mx-auto my-8">
+                <ShieldAlert className="mx-auto text-amber-500" size={32} />
+                <h2 className="text-base font-semibold text-slate-900">Billing Access Restricted</h2>
+                <p className="text-sm text-slate-600">Invoices are available only to the primary client administrator.</p>
+                <Link href="/portal/dashboard" className="btn-secondary inline-flex px-4 py-2 text-xs">Back to Dashboard</Link>
+            </div>
+        );
+    }
+
+    if (loadError || !invoice) {
+        return <ErrorState message={loadError || 'Invoice not found'} onRetry={loadInvoice} />;
+    }
 
     const getStatusColor = (status: string) => {
-        if (status === 'paid') return 'text-emerald-600 bg-emerald-50 border-emerald-200';
-        if (status === 'overdue') return 'text-rose-600 bg-rose-50 border-rose-200';
-        if (status === 'sent') return 'text-amber-600 bg-amber-50 border-amber-200';
+        if (status === 'paid') return 'text-emerald-700 bg-emerald-50 border-emerald-200';
+        if (status === 'overdue') return 'text-rose-700 bg-rose-50 border-rose-200';
+        if (status === 'partial') return 'text-sky-700 bg-sky-50 border-sky-200';
+        if (status === 'sent') return 'text-amber-700 bg-amber-50 border-amber-200';
         return 'text-slate-600 bg-slate-50 border-slate-200';
     };
 
+    const safeItems = Array.isArray(invoice.items) ? invoice.items : [];
+
     return (
-        <div className="animate-fade-in space-y-6">
+        <div className={`animate-fade-in space-y-5${isGlass ? ' portal-page' : ''}`}>
             <button
                 onClick={() => router.back()}
                 className="flex items-center text-sm font-medium text-slate-500 hover:text-slate-900 transition-colors mb-4"
@@ -121,15 +146,15 @@ export default function InvoiceDetails({ params }: { params: { id: string } }) {
                         </div>
 
                         {/* Details */}
-                        <div className="p-6 grid grid-cols-2 gap-8">
+                        <div className="p-4 sm:p-6 grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-8">
                             <div>
-                                <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">Billed To</h3>
-                                <p className="text-sm font-bold text-slate-900">{invoice.client?.name || 'Client'}</p>
+                                <h3 className="text-xs font-semibold text-slate-500 mb-1">Billed To</h3>
+                                <p className="text-sm font-semibold text-slate-900">{invoice.client?.name || 'Client'}</p>
                                 <p className="text-xs text-slate-500 mt-1">{invoice.client?.company}</p>
                                 <p className="text-xs text-slate-500">{invoice.client?.email}</p>
                             </div>
-                            <div className="text-right">
-                                <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">Dates</h3>
+                            <div className="sm:text-right">
+                                <h3 className="text-xs font-semibold text-slate-500 mb-1">Dates</h3>
                                 <p className="text-sm text-slate-700">
                                     <span className="text-slate-400 mr-2">Issue Date:</span>
                                     {formatDate(invoice.invoiceDate)}
@@ -157,7 +182,7 @@ export default function InvoiceDetails({ params }: { params: { id: string } }) {
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
-                                    {invoice.items.map((item: any) => (
+                                    {safeItems.map((item: any) => (
                                         <tr key={item.id}>
                                             <td className="px-6 py-4">
                                                 <div className="font-medium text-slate-900">{item.description}</div>
@@ -197,7 +222,7 @@ export default function InvoiceDetails({ params }: { params: { id: string } }) {
 
                         {/* Mobile card layout (< md): same item data as the table */}
                         <ul className="md:hidden border-t border-slate-100 divide-y divide-slate-100" aria-label="Invoice items">
-                            {invoice.items.map((item: any) => (
+                            {safeItems.map((item: any) => (
                                 <li key={item.id} className="px-4 py-3 space-y-1.5">
                                     <div className="flex items-start justify-between gap-3">
                                         <p className="font-medium text-slate-900 text-[11px] min-w-0">{item.description}</p>
@@ -317,9 +342,9 @@ export default function InvoiceDetails({ params }: { params: { id: string } }) {
                                         <span>Paid:</span>
                                         <span>{money(Number(invoice.paidAmount))}</span>
                                     </div>
-                                    <div className="flex justify-between text-sm font-black text-rose-600 pt-2 border-t border-slate-100">
+                                    <div className="flex justify-between text-sm font-semibold text-rose-600 pt-2 border-t border-slate-100">
                                         <span>Balance Due:</span>
-                                        <span>{money(Number(invoice.total - invoice.paidAmount))}</span>
+                                        <span>{money(Math.max(0, Number(invoice.total) - Number(invoice.paidAmount || 0)))}</span>
                                     </div>
                                 </div>
                             </div>

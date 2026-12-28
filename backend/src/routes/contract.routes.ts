@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import * as ContractController from '../controllers/contract.controller';
 import { authenticate, checkPermission } from '../middleware/auth';
-import { authenticateClient } from '../middleware/client.auth';
+import { authenticateClient, requireMainClient } from '../middleware/client.auth';
 
 const router = Router();
 
@@ -24,8 +24,8 @@ router.get('/:id/pdf', authenticate, ContractController.downloadContractPDF); //
 export default router;
 
 export const portalContractRouter = Router();
-portalContractRouter.get('/', authenticateClient, ContractController.getMyContracts);
-portalContractRouter.get('/:id', authenticateClient, ContractController.getContractById); // Reuse controller, ensuring permission checks in future
-portalContractRouter.post('/:id/sign', authenticateClient, ContractController.signContract);
-portalContractRouter.post('/:id/view', authenticateClient, ContractController.logView);
-portalContractRouter.get('/:id/pdf', authenticateClient, ContractController.downloadContractPDF);
+portalContractRouter.get('/', authenticateClient, requireMainClient, ContractController.getMyContracts);
+portalContractRouter.get('/:id', authenticateClient, requireMainClient, ContractController.getContractById);
+portalContractRouter.post('/:id/sign', authenticateClient, requireMainClient, ContractController.signContract);
+portalContractRouter.post('/:id/view', authenticateClient, requireMainClient, ContractController.logView);
+portalContractRouter.get('/:id/pdf', authenticateClient, requireMainClient, ContractController.downloadContractPDF);

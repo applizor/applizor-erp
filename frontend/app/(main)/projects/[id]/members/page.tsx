@@ -12,6 +12,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useProjectPermissions } from '@/hooks/useProjectPermissions';
 import {
     getClientTeam,
+    inviteClientTeamMember,
     getProjectClientMembers,
     addProjectClientMember,
     updateProjectClientMember,
@@ -21,6 +22,7 @@ import {
     type ProjectClientMemberFlags,
     type ProjectClientMemberRole,
 } from '@/lib/api/portal-team';
+import { Dialog } from '@/components/ui/Dialog';
 
 const CLIENT_ROLE_OPTIONS: { value: ProjectClientMemberRole; label: string }[] = [
     { value: 'manager', label: 'Client Manager' },
@@ -73,6 +75,10 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
     const [clientFlagsToAssign, setClientFlagsToAssign] = useState<ProjectClientMemberFlags>(CLIENT_DEFAULT_FLAGS);
     const [addingClientMember, setAddingClientMember] = useState(false);
     const [busyClientMemberId, setBusyClientMemberId] = useState<string | null>(null);
+    const [inviteClientOpen, setInviteClientOpen] = useState(false);
+    const [inviteClientName, setInviteClientName] = useState('');
+    const [inviteClientEmail, setInviteClientEmail] = useState('');
+    const [invitingClient, setInvitingClient] = useState(false);
 
     useEffect(() => {
         fetchProject();
@@ -210,9 +216,37 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
     const assignableClientTeam = useMemo(() => {
         const assigned = new Set(clientMembers.map((row) => row.clientTeamMemberId));
         return clientTeam.filter(
-            (member) => member.status === 'active' && !assigned.has(member.id)
+            (member) => member.status !== 'disabled' && !assigned.has(member.id)
         );
     }, [clientTeam, clientMembers]);
+
+    const handleInviteAndAddClientMember = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!project?.clientId || !inviteClientName.trim() || !inviteClientEmail.trim()) return;
+        setInvitingClient(true);
+        try {
+            const res = await inviteClientTeamMember(project.clientId, {
+                name: inviteClientName.trim(),
+                email: inviteClientEmail.trim(),
+            });
+            if (res.member?.id) {
+                await addProjectClientMember(params.id, {
+                    clientTeamMemberId: res.member.id,
+                    role: clientRoleToAssign,
+                    ...clientFlagsToAssign,
+                });
+            }
+            toast.success('Client member invited and added to project');
+            setInviteClientOpen(false);
+            setInviteClientName('');
+            setInviteClientEmail('');
+            fetchClientTeam(project.clientId);
+        } catch (error: any) {
+            toast.error(error?.response?.data?.error || 'Failed to invite client team member');
+        } finally {
+            setInvitingClient(false);
+        }
+    };
 
     const fetchTeams = async () => {
         try {
@@ -521,11 +555,20 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
 
             {/* Client Team (Portal Team) */}
             <div className="ent-card p-0 overflow-hidden max-w-6xl mx-auto mt-6">
-                <div className="p-4 border-b border-gray-100 bg-gray-50 flex justify-between items-center">
-                    <h3 className="text-sm font-black text-gray-900 uppercase tracking-widest flex items-center gap-2">
-                        <Building2 size={14} className="text-primary-600" />
+                <div className="p-4 border-b border-gray-100 bg-gray-50 flex flex-wrap justify-between items-center gap-2">
+                    <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
+                        <Building2 size={15} className="text-primary-600" />
                         Client Team ({clientMembers.length})
                     </h3>
+                    {canManageTeam && project?.clientId && (
+                        <button
+                            type="button"
+                            onClick={() => setInviteClientOpen(true)}
+                            className="btn-secondary px-3 py-1.5 text-xs inline-flex items-center gap-1.5"
+                        >
+                            <UserPlus size={13} /> Invite New Client Member
+                        </button>
+                    )}
                 </div>
 
                 {!project?.clientId ? (
@@ -543,7 +586,7 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
                                     <CustomSelect
                                         options={assignableClientTeam.map((member) => ({
                                             value: member.id,
-                                            label: member.name,
+                                            label: `${member.name}${member.status === 'invited' ? ' (Invited)' : ''}`,
                                             description: member.email,
                                         }))}
                                         value={selectedClientMemberId}
@@ -689,6 +732,52 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
                 confirmText="Remove Member"
                 type="danger"
             />
+
+            {/* Invite New Client Member Modal */}
+            <Dialog
+                isOpen={inviteClientOpen}
+                onClose={() => setInviteClientOpen(false)}
+                title="Invite New Client Member"
+                maxWidth="md"
+            >
+                <form onSubmit={handleInviteAndAddClientMember} className="space-y-4">
+                    <div>
+                        <label htmlFor="staff-invite-client-name" className="ent-label">Full Name</label>
+                        <input
+                            id="staff-invite-client-name"
+                            type="text"
+                            required
+                            value={inviteClientName}
+                            onChange={(e) => setInviteClientName(e.target.value)}
+                            className="ent-input w-full"
+                            placeholder="e.g. Rohan Mehta"
+                        />
+                    </div>
+                    <div>
+                        <label htmlFor="staff-invite-client-email" className="ent-label">Email Address</label>
+                        <input
+                            id="staff-invite-client-email"
+                            type="email"
+                            required
+                            value={inviteClientEmail}
+                            onChange={(e) => setInviteClientEmail(e.target.value)}
+                            className="ent-input w-full"
+                            placeholder="name@clientcompany.com"
+                        />
+                        <p className="text-[11px] text-slate-500 mt-1">
+                            They will receive a one-time set-password link and immediately be attached to this project using the role &amp; permissions selected above.
+                        </p>
+                    </div>
+                    <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                        <button type="button" onClick={() => setInviteClientOpen(false)} className="btn-secondary px-4 py-2 text-xs">
+                            Cancel
+                        </button>
+                        <button type="submit" disabled={invitingClient} className="btn-primary px-4 py-2 text-xs">
+                            {invitingClient ? 'Inviting...' : 'Invite & Add to Project'}
+                        </button>
+                    </div>
+                </form>
+            </Dialog>
         </>
     );
 }

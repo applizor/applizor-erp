@@ -10,8 +10,8 @@
  * can use the same functions.
  */
 
-/** Fallback currency when a caller has no company/record currency. Matches CurrencyContext's initial value. */
-export const DEFAULT_CURRENCY = 'USD';
+/** Fallback currency when a caller has no company/record currency. Matches CurrencyContext's initial value (Made in India default). */
+export const DEFAULT_CURRENCY = 'INR';
 
 /** Fallback locale. INR keeps its Indian grouping by default, everything else is en-US. */
 export const DEFAULT_LOCALE = 'en-US';

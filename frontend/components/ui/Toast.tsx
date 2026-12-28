@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { AlertTriangle, Bell, CheckCircle2, Info, X, XCircle } from 'lucide-react';
 import { useTheme } from '@/context/ThemeContext';
 
 interface ToastProps {
@@ -10,84 +11,124 @@ interface ToastProps {
     onClose: (id: string) => void;
 }
 
+const DURATION_MS = 5000;
+
 export function Toast({ id, type, message, onClose }: ToastProps) {
     const { theme } = useTheme();
     const isGlass = theme !== 'default';
+    const [exiting, setExiting] = useState(false);
+    const [paused, setPaused] = useState(false);
+    const remainingRef = useRef(DURATION_MS);
+    const startedRef = useRef<number | null>(null);
+    const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const dismiss = () => {
+        if (exiting) return;
+        setExiting(true);
+        exitTimerRef.current = setTimeout(() => onClose(id), 180);
+    };
 
     useEffect(() => {
-        const timer = setTimeout(() => onClose(id), 5000);
-        return () => clearTimeout(timer);
-    }, [id, onClose]);
+        if (paused || exiting) return;
+        startedRef.current = Date.now();
+        const timer = setTimeout(() => {
+            setExiting(true);
+            exitTimerRef.current = setTimeout(() => onClose(id), 180);
+        }, remainingRef.current);
+        return () => {
+            clearTimeout(timer);
+            if (startedRef.current !== null) {
+                remainingRef.current = Math.max(0, remainingRef.current - (Date.now() - startedRef.current));
+                startedRef.current = null;
+            }
+        };
+    }, [paused, exiting, id, onClose]);
 
-    const styles = {
-        success: 'bg-green-50 border-green-500 text-green-800',
-        error: 'bg-red-50 border-red-500 text-red-800',
-        warning: 'bg-yellow-50 border-yellow-500 text-yellow-800',
-        info: 'bg-blue-50 border-blue-500 text-blue-800',
-        notification: 'bg-white border-primary-600 text-gray-900 shadow-2xl border-l-[6px]',
-    };
+    useEffect(() => {
+        return () => {
+            if (exitTimerRef.current) clearTimeout(exitTimerRef.current);
+        };
+    }, []);
 
-    const icons = {
-        success: (
-            <svg className="h-5 w-5 text-green-500" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
-            </svg>
-        ),
-        error: (
-            <svg className="h-5 w-5 text-red-500" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
-            </svg>
-        ),
-        warning: (
-            <svg className="h-5 w-5 text-yellow-500" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-            </svg>
-        ),
-        info: (
-            <svg className="h-5 w-5 text-blue-500" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
-            </svg>
-        ),
-        notification: (
-            <div className="bg-primary-50 p-1.5 rounded-full">
-                <svg className="h-5 w-5 text-primary-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-                </svg>
-            </div>
-        ),
-    };
+    const meta = {
+        success: {
+            accent: 'bg-emerald-500',
+            iconWrap: 'bg-emerald-50 text-emerald-600',
+            progress: 'bg-emerald-500/70',
+            title: 'Success',
+            Icon: CheckCircle2,
+        },
+        error: {
+            accent: 'bg-rose-500',
+            iconWrap: 'bg-rose-50 text-rose-600',
+            progress: 'bg-rose-500/70',
+            title: 'Action failed',
+            Icon: XCircle,
+        },
+        warning: {
+            accent: 'bg-amber-500',
+            iconWrap: 'bg-amber-50 text-amber-600',
+            progress: 'bg-amber-500/70',
+            title: 'Attention',
+            Icon: AlertTriangle,
+        },
+        info: {
+            accent: 'bg-sky-500',
+            iconWrap: 'bg-sky-50 text-sky-600',
+            progress: 'bg-sky-500/70',
+            title: 'Info',
+            Icon: Info,
+        },
+        notification: {
+            accent: 'bg-primary-600',
+            iconWrap: 'bg-primary-50 text-primary-700',
+            progress: 'bg-primary-600/70',
+            title: 'Notification',
+            Icon: Bell,
+        },
+    }[type];
 
+    const Icon = meta.Icon;
     const typeLabel = type === 'notification' ? 'notification' : `${type} notification`;
 
     return (
-        // Errors use role="alert" (assertive); everything else is a polite
-        // status. The container also carries aria-live as a fallback for
-        // browsers/screen readers that ignore the per-toast role.
         <div
             role={type === 'error' ? 'alert' : 'status'}
             aria-live={type === 'error' ? 'assertive' : 'polite'}
             aria-atomic="true"
-            className={`${styles[type]} border-l-4 p-4 rounded-lg shadow-lg mb-2 animate-slide-in-right max-w-md${isGlass ? ' glass-toast' : ''}`}
+            onMouseEnter={() => setPaused(true)}
+            onMouseLeave={() => setPaused(false)}
+            className={`pointer-events-auto relative overflow-hidden w-full sm:w-[360px] max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200/90 bg-white text-slate-900 shadow-[0_12px_32px_-6px_rgb(15_23_42/0.14),0_2px_8px_-2px_rgb(15_23_42/0.06)] ${
+                exiting ? 'animate-toast-out' : 'animate-slide-in-right'
+            }${isGlass ? ' glass-toast' : ''}`}
         >
-            <div className="flex items-start">
-                <div className="flex-shrink-0" aria-hidden="true">
-                    {icons[type]}
+            {/* Fluent 2 left accent bar */}
+            <span className={`absolute left-0 top-0 bottom-0 w-1 ${meta.accent}`} aria-hidden="true" />
+
+            <div className="flex items-start gap-3 py-3.5 pl-4 pr-3">
+                <div className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${meta.iconWrap}`} aria-hidden="true">
+                    <Icon className="h-4 w-4" strokeWidth={2} />
                 </div>
-                <div className="ml-3 flex-1">
-                    <p className="text-sm font-medium">{message}</p>
+                <div className="min-w-0 flex-1">
+                    <p className="text-[12px] font-semibold text-slate-900 leading-tight">{meta.title}</p>
+                    <p className="mt-0.5 text-[12.5px] font-normal text-slate-600 leading-snug break-words">{message}</p>
                 </div>
-                <div className="ml-4 flex-shrink-0">
-                    <button
-                        type="button"
-                        onClick={() => onClose(id)}
-                        aria-label={`Dismiss ${typeLabel}`}
-                        className="inline-flex text-gray-600 hover:text-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded"
-                    >
-                        <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
-                            <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
-                        </svg>
-                    </button>
-                </div>
+                <button
+                    type="button"
+                    onClick={dismiss}
+                    aria-label={`Dismiss ${typeLabel}`}
+                    className="shrink-0 rounded-md p-1 text-slate-400 transition-colors duration-150 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600/35"
+                >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+            </div>
+
+            {/* Subtle auto-dismiss progress bar (pauses on hover) */}
+            <div className="h-[2px] w-full bg-slate-100/80" aria-hidden="true">
+                <div
+                    className={`h-full w-full ${meta.progress} animate-toast-progress`}
+                    style={{ animationPlayState: paused ? 'paused' : 'running' }}
+                />
             </div>
         </div>
     );

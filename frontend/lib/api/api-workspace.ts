@@ -1,34 +1,8 @@
 /**
- * Typed API Workspace wrappers (project-scoped API collections, docs,
- * environments and server-side execution).
- *
- * Backend routes (see backend/src/routes/api-workspace.routes.ts and the
- * project-scoped router mounted from project.routes.ts):
- *   GET    /projects/:id/api/collections
- *   POST   /projects/:id/api/collections                    { name, description? }
- *   PUT    /api-workspace/collections/:collectionId         { name?, description?, documentation? }
- *   DELETE /api-workspace/collections/:collectionId
- *   POST   /api-workspace/collections/:collectionId/folders { name, parentId?, description? }
- *   PUT    /api-workspace/folders/:folderId
- *   DELETE /api-workspace/folders/:folderId
- *   POST   /api-workspace/collections/:collectionId/requests { name, folderId?, method?, url? }
- *   GET    /api-workspace/requests/:requestId               (Phase A5)
- *   PUT    /api-workspace/requests/:requestId
- *   DELETE /api-workspace/requests/:requestId
- *   POST   /api-workspace/requests/:requestId/duplicate
- *   POST   /api-workspace/execute                           { requestId }
- *   GET    /projects/:id/api/docs                           (Phase A5)
- *   POST   /projects/:id/api/docs
- *   GET/PUT/DELETE /api-workspace/docs/:docId
- *   GET    /projects/:id/api/environments                   (Phase A3)
- *   POST/PUT /api-workspace/environments[/:envId]           (Phase A3)
- *   GET/PUT/DELETE /api-workspace/collections|folders/:id/access[/:grantId] (Phase A6)
- *   GET/PUT/DELETE /api-workspace/docs/:docId/access[/:grantId]       (doc sharing)
- *   POST   /api-collection-io/import-postman                (Phase A7)
- *   GET    /api-collection-io/export-postman?collectionId=  (Phase A7)
- *
- * Shapes that the backend does not freeze yet are marked below; the UI must
- * degrade honestly (inline notice) instead of assuming the endpoint exists.
+ * Enterprise typed API Workspace client wrappers.
+ * Supports pre-creation permissions, EmployeeTeam grants, batched paginated access matrix,
+ * dual execution modes (server proxy + browser direct), personal/project environments,
+ * cURL & Postman IO, optimistic locking (`expectedVersion`), search, reorder, and full history.
  */
 import { isAxiosError } from 'axios';
 import api from '@/lib/api';
@@ -38,6 +12,7 @@ import api from '@/lib/api';
 // ---------------------------------------------------------------------------
 
 export type ApiAccessLevel = 'view' | 'execute' | 'edit' | 'manage';
+export type ApiWorkspaceDefaultLevel = 'none' | ApiAccessLevel;
 
 export const API_ACCESS_RANK: Record<ApiAccessLevel, number> = {
     view: 0,
@@ -46,7 +21,6 @@ export const API_ACCESS_RANK: Record<ApiAccessLevel, number> = {
     manage: 3,
 };
 
-/** True when `level` grants at least `required`. UI-only gate; server enforces. */
 export const hasApiAccess = (
     level: ApiAccessLevel | null | undefined,
     required: ApiAccessLevel
@@ -55,7 +29,6 @@ export const hasApiAccess = (
     return API_ACCESS_RANK[level] >= API_ACCESS_RANK[required];
 };
 
-/** Display labels for levels (badges, selects, matrix headers). */
 export const API_ACCESS_LEVEL_LABELS: Record<ApiAccessLevel, string> = {
     view: 'View',
     execute: 'Run',
@@ -63,7 +36,6 @@ export const API_ACCESS_LEVEL_LABELS: Record<ApiAccessLevel, string> = {
     manage: 'Manage',
 };
 
-/** Highest level in a list (workspace-level UI approximation; the server enforces). */
 export const maxApiAccess = (
     levels: Array<ApiAccessLevel | null | undefined>
 ): ApiAccessLevel | null => {
@@ -75,10 +47,177 @@ export const maxApiAccess = (
 };
 
 // ---------------------------------------------------------------------------
-// Tree / request / docs / environment records
+// Settings, Pre-Creation Capabilities & Enterprise Permissions
 // ---------------------------------------------------------------------------
 
-/** headers / queryParams items are free-form objects on the backend; the UI stores `{ key, value, enabled }`. */
+export interface ApiWorkspaceSettings {
+    projectId: string;
+    staffDefaultCollectionLevel: ApiWorkspaceDefaultLevel;
+    staffDefaultDocLevel: 'none' | 'view' | 'edit' | 'manage';
+    staffCanCreateCollections: boolean;
+    staffCanCreateEnvironments: boolean;
+    staffCanCreateDocs: boolean;
+    staffCanViewEnvironments: boolean;
+    clientApiEnabled?: boolean;
+    clientDefaultCollectionLevel?: ApiWorkspaceDefaultLevel;
+    clientDefaultDocLevel?: 'none' | 'view' | 'edit' | 'manage';
+    clientMemberDefaultCollectionLevel: ApiWorkspaceDefaultLevel;
+    clientMemberDefaultDocLevel: 'none' | 'view' | 'edit' | 'manage';
+    allowLocalExecution: boolean;
+    historyRetentionDays: number;
+    executionRateLimitPerMin: number;
+}
+
+export interface ApiWorkspaceCapabilities {
+    isFullAdmin: boolean;
+    defaultCollectionLevel: ApiAccessLevel | null;
+    defaultDocLevel: ApiAccessLevel | null;
+    canViewCollections: boolean;
+    canCreateCollections: boolean;
+    canManageCollections: boolean;
+    canViewEnvironments: boolean;
+    canCreateEnvironments: boolean;
+    canManageEnvironments: boolean;
+    canManageVariables: boolean;
+    canCreateDocs: boolean;
+    canManageDocs: boolean;
+    canExecute: boolean;
+    canViewAllHistory: boolean;
+    canManageAccess: boolean;
+    teamIds: string[];
+    actorKind?: 'staff' | 'client' | 'client_member';
+    serverLocalhostAllowed?: boolean;
+    settings: ApiWorkspaceSettings;
+}
+
+export type WorkspaceCapabilityKey =
+    | 'canViewCollections'
+    | 'canCreateCollections'
+    | 'canManageCollections'
+    | 'canViewEnvironments'
+    | 'canCreateEnvironments'
+    | 'canManageEnvironments'
+    | 'canManageVariables'
+    | 'canCreateDocs'
+    | 'canManageDocs'
+    | 'canExecute'
+    | 'canViewAllHistory'
+    | 'canManageAccess';
+
+export const WORKSPACE_CAPABILITY_META: ReadonlyArray<{
+    key: WorkspaceCapabilityKey;
+    label: string;
+    description: string;
+    group: 'collections' | 'environments' | 'docs' | 'execution' | 'admin';
+}> = [
+    { key: 'canViewCollections', label: 'View Collections', description: 'See collections without item-level grants', group: 'collections' },
+    { key: 'canCreateCollections', label: 'Create Collections', description: 'Create & import collections before any exist', group: 'collections' },
+    { key: 'canManageCollections', label: 'Manage Collections', description: 'Edit, delete & manage all collections', group: 'collections' },
+    { key: 'canViewEnvironments', label: 'View Environments', description: 'See project environments & non-secret vars', group: 'environments' },
+    { key: 'canCreateEnvironments', label: 'Create Environments', description: 'Create shared project environments', group: 'environments' },
+    { key: 'canManageVariables', label: 'Manage Variables', description: 'Add/update variables inside existing envs', group: 'environments' },
+    { key: 'canManageEnvironments', label: 'Manage Environments', description: 'Rename, delete & activate project envs', group: 'environments' },
+    { key: 'canCreateDocs', label: 'Create Docs', description: 'Create root API documentation pages', group: 'docs' },
+    { key: 'canManageDocs', label: 'Manage Docs', description: 'Edit, delete & share all API docs', group: 'docs' },
+    { key: 'canExecute', label: 'Execute Requests', description: 'Run API requests against endpoints', group: 'execution' },
+    { key: 'canViewAllHistory', label: 'View All History', description: 'See sanitized runs from all project members', group: 'execution' },
+    { key: 'canManageAccess', label: 'Manage API Access', description: 'Delegate API permission & settings admin', group: 'admin' },
+];
+
+export interface ApiWorkspacePermissionRow {
+    id: string;
+    projectId: string;
+    userId?: string;
+    clientTeamMemberId?: string;
+    teamId?: string;
+    user?: ApiAccessGrantUser | null;
+    clientTeamMember?: ApiAccessGrantClientMember | null;
+    team?: ApiAccessGrantTeam | null;
+    canViewCollections: boolean;
+    canCreateCollections: boolean;
+    canManageCollections: boolean;
+    canViewEnvironments: boolean;
+    canCreateEnvironments: boolean;
+    canManageEnvironments: boolean;
+    canManageVariables: boolean;
+    canCreateDocs: boolean;
+    canManageDocs: boolean;
+    canExecute: boolean;
+    canViewAllHistory: boolean;
+    canManageAccess: boolean;
+    createdAt?: string;
+    updatedAt?: string;
+}
+
+export interface ApiWorkspacePermissionInput {
+    userId?: string;
+    clientTeamMemberId?: string;
+    teamId?: string;
+    canViewCollections?: boolean;
+    canCreateCollections?: boolean;
+    canManageCollections?: boolean;
+    canViewEnvironments?: boolean;
+    canCreateEnvironments?: boolean;
+    canManageEnvironments?: boolean;
+    canManageVariables?: boolean;
+    canCreateDocs?: boolean;
+    canManageDocs?: boolean;
+    canExecute?: boolean;
+    canViewAllHistory?: boolean;
+    canManageAccess?: boolean;
+}
+
+export interface AccessCandidate {
+    kind: 'staff' | 'team' | 'client';
+    id: string;
+    label: string;
+    email?: string;
+    role?: string;
+    memberCount?: number;
+}
+
+export interface AccessMatrixTarget {
+    scope: ApiAccessScope;
+    id: string;
+    label: string;
+    collectionId?: string;
+    parentId?: string | null;
+}
+
+export interface AccessMatrixMember {
+    key: string;
+    kind: 'staff' | 'team' | 'client';
+    id: string;
+    label: string;
+    email?: string;
+    role?: string;
+    memberCount?: number;
+}
+
+export interface AccessMatrixResponse {
+    settings: ApiWorkspaceSettings;
+    targets: AccessMatrixTarget[];
+    members: AccessMatrixMember[];
+    grants: Record<string, Record<string, { id: string; level: ApiAccessLevel }>>;
+    capabilities: Record<string, Record<string, boolean>>;
+    total: number;
+    page: number;
+    pageSize: number;
+}
+
+export interface BatchAccessChange {
+    scope: ApiAccessScope;
+    targetId: string;
+    userId?: string;
+    teamId?: string;
+    clientTeamMemberId?: string;
+    level: ApiAccessLevel | null;
+}
+
+// ---------------------------------------------------------------------------
+// Tree / Request / Docs / Environment / Execution records
+// ---------------------------------------------------------------------------
+
 export interface ApiKeyValue {
     key: string;
     value: string;
@@ -86,18 +225,61 @@ export interface ApiKeyValue {
     description?: string;
 }
 
+export interface ApiAuth {
+    type?: string;
+    token?: string;
+    username?: string;
+    password?: string;
+    key?: string;
+    value?: string;
+    in?: 'header' | 'query' | string;
+    accessToken?: string;
+    refreshToken?: string;
+    clientSecret?: string;
+    [k: string]: unknown;
+}
+
+export interface ApiRequestBody {
+    mode?: 'none' | 'raw' | 'json' | 'urlencoded' | 'formdata' | 'graphql' | string;
+    raw?: string;
+    language?: string;
+    urlencoded?: ApiKeyValue[];
+    formdata?: ApiKeyValue[];
+    query?: string;
+    variables?: string | Record<string, unknown>;
+    [k: string]: unknown;
+}
+
+export interface ApiSavedExample {
+    id: string;
+    name: string;
+    status: number | null;
+    headers?: Record<string, string>;
+    body?: string;
+    createdAt: string;
+}
+
 export interface ApiRequestSummary {
     id: string;
     name: string;
     method: string;
+    url?: string;
+    order?: number;
+    version?: number;
+    hasDocumentation?: boolean;
     myAccess: ApiAccessLevel;
 }
 
-/** Nested folder / collection node returned by `GET /projects/:id/api/collections`. */
 export interface ApiTreeFolder {
     id: string;
     name: string;
     description: string | null;
+    order?: number;
+    version?: number;
+    hasDocumentation?: boolean;
+    hasAuth?: boolean;
+    variableCount?: number;
+    isContainer?: boolean;
     myAccess: ApiAccessLevel;
     folders: ApiTreeFolder[];
     requests: ApiRequestSummary[];
@@ -105,7 +287,30 @@ export interface ApiTreeFolder {
 
 export type ApiCollectionNode = ApiTreeFolder;
 
-/** Request row (ApiRequest model). `myAccess` is only present when the detail endpoint resolves it (A5). */
+export interface ApiCollectionDetail {
+    id: string;
+    projectId?: string;
+    name: string;
+    description?: string | null;
+    documentation?: string | null;
+    collectionAuth?: ApiAuth | null;
+    variables?: ApiEnvironmentVariable[] | null;
+    order?: number;
+    version?: number;
+}
+
+export interface ApiFolderDetail {
+    id: string;
+    collectionId?: string;
+    parentId?: string | null;
+    name: string;
+    description?: string | null;
+    documentation?: string | null;
+    folderAuth?: ApiAuth | null;
+    order?: number;
+    version?: number;
+}
+
 export interface ApiRequestDetail {
     id: string;
     collectionId: string;
@@ -117,27 +322,31 @@ export interface ApiRequestDetail {
     queryParams?: unknown;
     body?: unknown;
     auth?: unknown;
+    examples?: ApiSavedExample[] | unknown;
     documentation?: string | null;
     order?: number;
+    version?: number;
     createdAt?: string;
     updatedAt?: string;
     myAccess?: ApiAccessLevel | null;
 }
 
-/** `PUT /api-workspace/requests/:requestId` body (all fields optional / partial). */
 export interface ApiRequestInput {
     name?: string;
     method?: string;
     url?: string;
+    collectionId?: string;
     folderId?: string | null;
+    order?: number;
     headers?: ApiKeyValue[] | null;
     queryParams?: ApiKeyValue[] | null;
-    body?: Record<string, unknown> | null;
+    body?: unknown;
     auth?: Record<string, unknown> | null;
+    examples?: ApiSavedExample[] | null;
     documentation?: string | null;
+    expectedVersion?: number;
 }
 
-/** ApiDoc row. The list endpoint returns a nested tree (`children`), detail is flat. */
 export interface ApiDocRecord {
     id: string;
     projectId?: string;
@@ -145,25 +354,18 @@ export interface ApiDocRecord {
     title: string;
     content?: string;
     order?: number;
+    version?: number;
     children?: ApiDocRecord[];
-    /**
-     * Resolved access of the caller on this doc (doc ACL defaults + explicit
-     * grants). Docs the caller cannot see are filtered out by the backend.
-     */
     myAccessLevel?: ApiAccessLevel | null;
+    myAccess?: ApiAccessLevel | null;
     createdAt?: string;
     updatedAt?: string;
 }
 
-/** Flattened doc tree row (`depth` keeps the tree indentation for lists). */
 export interface FlatDocRecord extends ApiDocRecord {
     depth: number;
 }
 
-/**
- * The docs list endpoint returns a nested tree (`children`), so flatten it by
- * walking children in order (depth preserved). Siblings sort by `order`, then title.
- */
 export const flattenDocTree = (docs: ApiDocRecord[]): FlatDocRecord[] => {
     const out: FlatDocRecord[] = [];
     const sortDocs = (list: ApiDocRecord[]) =>
@@ -178,7 +380,6 @@ export const flattenDocTree = (docs: ApiDocRecord[]): FlatDocRecord[] => {
     return out;
 };
 
-/** Find one doc anywhere in the nested docs tree. */
 export const findDocRecord = (docs: ApiDocRecord[], id: string): FlatDocRecord | null =>
     flattenDocTree(docs).find((doc) => doc.id === id) ?? null;
 
@@ -187,41 +388,70 @@ export interface ApiDocInput {
     content?: string;
     parentId?: string | null;
     order?: number;
+    expectedVersion?: number;
 }
 
-/** ApiEnvironment row. Secret variable values are masked by the backend (A3). */
 export interface ApiEnvironmentVariable {
     key: string;
     value: string;
     secret?: boolean;
+    enabled?: boolean;
+    description?: string;
+    hasValue?: boolean;
+    clearSecret?: boolean;
 }
 
 export interface ApiEnvironmentRecord {
     id: string;
     projectId?: string;
     name: string;
+    description?: string | null;
+    scope?: 'project' | 'personal';
+    ownerUserId?: string | null;
+    ownerClientMemberId?: string | null;
     variables: ApiEnvironmentVariable[] | unknown;
     isActive?: boolean;
+    version?: number;
+    updatedAt?: string;
 }
 
-/** Server-side execution result (`POST /api-workspace/execute`, A4). */
+export interface ApiExecutionCookie {
+    name: string;
+    value: string;
+    flags?: string;
+}
+
 export interface ApiExecutionResult {
-    status: number;
+    status: number | null;
     statusText?: string;
     headers?: unknown;
+    cookies?: ApiExecutionCookie[];
     body?: unknown;
     durationMs: number;
     size: number;
+    truncated?: boolean;
+    isBinary?: boolean;
+    bodyEncoding?: 'utf8' | 'base64';
+    contentType?: string;
+    error?: string;
+    errorCode?: string;
+    suggestion?: string;
+    executionMode?: 'server' | 'browser';
 }
 
-/**
- * `ApiRequestHistory` row as exposed by the read endpoint. The backend stores
- * `requestId, projectId, actorUserId, actorClientMemberId, method, url,
- * requestSnapshot, responseStatus, durationMs, responseSize, error, createdAt`
- * (design spec data model); actor display names and the snapshot are optional
- * until the read route freezes its shape, so every field is normalized
- * defensively and the raw row is kept for the details view.
- */
+export interface ApiExecuteInput {
+    requestId?: string;
+    environmentId?: string | null;
+    method?: string;
+    url?: string;
+    headers?: ApiKeyValue[];
+    queryParams?: ApiKeyValue[];
+    body?: unknown;
+    auth?: Record<string, unknown> | null;
+    timeoutMs?: number;
+    followRedirects?: boolean;
+}
+
 export interface ApiHistoryEntry {
     id: string;
     requestId: string | null;
@@ -233,19 +463,40 @@ export interface ApiHistoryEntry {
     error: string | null;
     actorName: string | null;
     createdAt: string | null;
-    /** Sanitized request snapshot (secrets redacted server-side) when included. */
     requestSnapshot: unknown;
     raw: unknown;
 }
 
+export interface ApiHistoryPage {
+    items: ApiHistoryEntry[];
+    total: number;
+    page: number;
+    pageSize: number;
+}
+
+export interface ApiHistoryFilter {
+    page?: number;
+    pageSize?: number;
+    method?: string;
+    status?: string;
+    requestId?: string;
+    search?: string;
+    scope?: 'mine' | 'all';
+}
+
+export interface ApiWorkspaceSearchResult {
+    collections: Array<{ id: string; name: string; description?: string | null; myAccess: ApiAccessLevel }>;
+    folders: Array<{ id: string; collectionId: string; name: string; myAccess: ApiAccessLevel }>;
+    requests: Array<{ id: string; collectionId: string; folderId?: string | null; name: string; method: string; url: string; myAccess: ApiAccessLevel }>;
+    docs: Array<{ id: string; title: string; parentId?: string | null; myAccess: ApiAccessLevel }>;
+}
+
 // ---------------------------------------------------------------------------
-// Access grants (Phase A6)
+// Access grants (collection / folder / doc)
 // ---------------------------------------------------------------------------
 
-/** ACL table a grant call targets (collection, folder or standalone doc). */
 export type ApiAccessScope = 'collections' | 'folders' | 'docs';
 
-/** Singular noun for a scope, used in grant panel copy. */
 export const API_ACCESS_SCOPE_LABEL: Record<ApiAccessScope, string> = {
     collections: 'collection',
     folders: 'folder',
@@ -265,25 +516,26 @@ export interface ApiAccessGrantClientMember {
     email?: string;
 }
 
-/**
- * One explicit grant row (`GET /api-workspace/collections|folders/:id/access`).
- * Exactly one of `user` / `clientTeamMember` is present.
- */
+export interface ApiAccessGrantTeam {
+    id: string;
+    name?: string;
+}
+
 export interface ApiAccessGrant {
     id: string;
     level: ApiAccessLevel;
     user?: ApiAccessGrantUser | null;
     clientTeamMember?: ApiAccessGrantClientMember | null;
+    team?: ApiAccessGrantTeam | null;
 }
 
-/** `PUT .../access` body: identify the grantee and the level to upsert. */
 export interface ApiAccessGrantInput {
     userId?: string;
     clientTeamMemberId?: string;
+    teamId?: string;
     level: ApiAccessLevel;
 }
 
-/** Company user row from `GET /auth` (auth.routes.ts -> listUsers). */
 export interface CompanyUserSummary {
     id: string;
     name?: string;
@@ -292,39 +544,25 @@ export interface CompanyUserSummary {
 }
 
 // ---------------------------------------------------------------------------
-// Postman import / export (Phase A7)
+// Postman / cURL Import & Export
 // ---------------------------------------------------------------------------
 
-/**
- * A7 routes. The backend mount is still in progress, so every path lives here:
- * when the final contract lands, only this block changes.
- */
-// Project-scoped routes (backend: projectApiCollectionRouter) - QA fix: pehle
-// non-existent /api-collection-io mount par ja rahe the.
 export const API_COLLECTION_IO = {
     importPostman: (projectId: string) => `/projects/${projectId}/api/import-postman`,
     exportPostman: (projectId: string) => `/projects/${projectId}/api/export-postman`,
+    importPostmanEnv: '/api-workspace/import-postman-environment',
+    exportPostmanEnv: (envId: string) => `/api-workspace/environments/${envId}/export-postman`,
+    importCurl: (collectionId: string) => `/api-workspace/collections/${collectionId}/import-curl`,
+    exportCurl: (requestId: string) => `/api-workspace/requests/${requestId}/curl`,
 };
 
-/** Import file size cap from the design spec (backend enforces too). */
 export const API_IMPORT_MAX_BYTES = 5 * 1024 * 1024;
 
-/**
- * History read endpoints. Both are specced (`GET /projects/:id/api/history`
- * and `GET /api-workspace/history?projectId&page`); the wrapper below prefers
- * the project-scoped route and falls back to the workspace route on 404 so
- * either backend mount works without another frontend change.
- */
 export const API_HISTORY_PATHS = {
     project: (projectId: string) => `/projects/${projectId}/api/history`,
     workspace: '/api-workspace/history',
 };
 
-/**
- * Import response shape is not frozen yet (A7 in progress), so the UI only
- * reads the fields it understands and keeps the raw payload for the summary
- * dialog instead of inventing a shape.
- */
 export interface ApiImportSummary {
     collections?: number;
     folders?: number;
@@ -343,16 +581,12 @@ const summaryCount = (record: Record<string, unknown>, key: string): number | un
 
 export const normalizeImportSummary = (value: unknown): ApiImportSummary => {
     if (!isRecord(value)) return { warnings: [], raw: value };
-
     const warningsRaw = value.warnings ?? value.errors;
     const warnings = Array.isArray(warningsRaw)
-        ? warningsRaw.map((warning) =>
-              typeof warning === 'string' ? warning : JSON.stringify(warning)
-          )
+        ? warningsRaw.map((warning) => (typeof warning === 'string' ? warning : JSON.stringify(warning)))
         : typeof warningsRaw === 'string'
         ? [warningsRaw]
         : [];
-
     return {
         collections: summaryCount(value, 'collections') ?? summaryCount(value, 'importedCollections'),
         folders: summaryCount(value, 'folders'),
@@ -363,8 +597,7 @@ export const normalizeImportSummary = (value: unknown): ApiImportSummary => {
     };
 };
 
-/** `Content-Disposition: attachment; filename="x.json"` -> x.json. */
-const filenameFromDisposition = (value: unknown): string | null => {
+export const filenameFromDisposition = (value: unknown): string | null => {
     if (typeof value !== 'string') return null;
     const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(value);
     if (!match?.[1]) return null;
@@ -376,13 +609,12 @@ const filenameFromDisposition = (value: unknown): string | null => {
 };
 
 // ---------------------------------------------------------------------------
-// Normalizers (Json columns are free-form)
+// Normalizers
 // ---------------------------------------------------------------------------
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** headers / queryParams Json -> editor rows. Accepts `[{key,value,enabled}]` or `{ key: value }`. */
 export const toKeyValueRows = (value: unknown): ApiKeyValue[] => {
     if (Array.isArray(value)) {
         return value.filter(isRecord).map((item) => ({
@@ -394,7 +626,7 @@ export const toKeyValueRows = (value: unknown): ApiKeyValue[] => {
                     ? ''
                     : JSON.stringify(item.value),
             enabled: item.enabled !== false,
-            description: typeof item.description === 'string' ? item.description : undefined,
+            description: typeof item.description === 'string' ? item.description : '',
         }));
     }
     if (isRecord(value)) {
@@ -402,16 +634,28 @@ export const toKeyValueRows = (value: unknown): ApiKeyValue[] => {
             key,
             value: typeof item === 'string' ? item : JSON.stringify(item),
             enabled: true,
+            description: '',
         }));
     }
     return [];
 };
 
-/** Editor rows -> API payload: drops empty keys and disabled rows. */
+/**
+ * Preserves disabled rows (`enabled: false`) and `description` so toggling a
+ * header/param off NEVER permanently deletes it from the DB!
+ */
 export const fromKeyValueRows = (rows: ApiKeyValue[]): ApiKeyValue[] =>
     rows
-        .filter((row) => row.enabled !== false && row.key.trim())
-        .map((row) => ({ key: row.key.trim(), value: row.value }));
+        .filter((row) => row.key.trim().length > 0)
+        .map((row) => {
+            const out: ApiKeyValue = {
+                key: row.key.trim(),
+                value: row.value,
+                enabled: row.enabled !== false,
+            };
+            if (row.description?.trim()) out.description = row.description.trim();
+            return out;
+        });
 
 export const environmentVariables = (environment: ApiEnvironmentRecord | null): ApiEnvironmentVariable[] => {
     if (!environment || !Array.isArray(environment.variables)) return [];
@@ -419,10 +663,12 @@ export const environmentVariables = (environment: ApiEnvironmentRecord | null): 
         key: typeof variable.key === 'string' ? variable.key : '',
         value: typeof variable.value === 'string' ? variable.value : '',
         secret: variable.secret === true,
+        enabled: variable.enabled !== false,
+        description: typeof variable.description === 'string' ? variable.description : '',
+        hasValue: typeof variable.hasValue === 'boolean' ? variable.hasValue : Boolean(variable.value),
     }));
 };
 
-/** Backend masks secrets as `************` (design spec). */
 export const isMaskedSecret = (value: unknown): boolean =>
     typeof value === 'string' && value.length > 0 && /^\*+$/.test(value);
 
@@ -432,16 +678,11 @@ const numberOrNull = (value: unknown): number | null =>
 const stringOrNull = (value: unknown): string | null =>
     typeof value === 'string' && value.trim() ? value : null;
 
-/** Actor display name from whichever relation the history route resolves. */
 const historyActorName = (row: Record<string, unknown>): string | null => {
     const direct = stringOrNull(row.actorName);
     if (direct) return direct;
     const actor = isRecord(row.actor) ? row.actor : null;
-    const user = isRecord(row.actorUser)
-        ? row.actorUser
-        : actor && isRecord(actor.user)
-        ? actor.user
-        : null;
+    const user = isRecord(row.actorUser) ? row.actorUser : actor && isRecord(actor.user) ? actor.user : null;
     const member = isRecord(row.actorClientMember)
         ? row.actorClientMember
         : isRecord(row.clientTeamMember)
@@ -460,11 +701,6 @@ const historyActorName = (row: Record<string, unknown>): string | null => {
     return null;
 };
 
-/**
- * History list response -> rows. Accepts a bare array or the common wrappers
- * (`history` / `items` / `data` / `executions`) so the UI is honest about the
- * not-yet-frozen response shape instead of inventing one.
- */
 export const normalizeHistoryEntries = (value: unknown): ApiHistoryEntry[] => {
     let list: unknown[] = [];
     if (Array.isArray(value)) {
@@ -494,40 +730,115 @@ export const normalizeHistoryEntries = (value: unknown): ApiHistoryEntry[] => {
     }));
 };
 
+export const normalizeHistoryPage = (value: unknown, fallbackPage = 1): ApiHistoryPage => {
+    const items = normalizeHistoryEntries(value);
+    if (isRecord(value)) {
+        return {
+            items,
+            total: typeof value.total === 'number' ? value.total : items.length,
+            page: typeof value.page === 'number' ? value.page : fallbackPage,
+            pageSize: typeof value.pageSize === 'number' ? value.pageSize : items.length || 20,
+        };
+    }
+    return { items, total: items.length, page: fallbackPage, pageSize: items.length || 20 };
+};
+
 // ---------------------------------------------------------------------------
-// Error helpers
+// Error helpers (preserves structured SSRF error codes & suggestions!)
 // ---------------------------------------------------------------------------
 
 export const httpStatusOf = (error: unknown): number | undefined =>
     isAxiosError(error) ? error.response?.status : undefined;
 
-export const apiErrorMessage = (error: unknown, fallback = 'Something went wrong'): string => {
+export const apiErrorDetails = (
+    error: unknown,
+    fallback = 'Something went wrong'
+): { message: string; code?: string; suggestion?: string } => {
     if (isAxiosError(error)) {
-        const data = error.response?.data as { error?: string; message?: string } | undefined;
-        return data?.error || data?.message || error.message || fallback;
+        const data = error.response?.data as
+            | { error?: string; message?: string; code?: string; suggestion?: string }
+            | undefined;
+        return {
+            message: data?.error || data?.message || error.message || fallback,
+            code: data?.code,
+            suggestion: data?.suggestion,
+        };
     }
-    return error instanceof Error ? error.message : fallback;
+    return { message: error instanceof Error ? error.message : fallback };
 };
 
+export const apiErrorMessage = (error: unknown, fallback = 'Something went wrong'): string =>
+    apiErrorDetails(error, fallback).message;
+
 // ---------------------------------------------------------------------------
-// Wrappers
+// Staff API Workspace Client
 // ---------------------------------------------------------------------------
 
 export const apiWorkspaceApi = {
+    // Settings & Pre-Creation Permissions
+    getSettings: (projectId: string): Promise<ApiWorkspaceSettings> =>
+        api.get(`/projects/${projectId}/api/settings`).then((res) => res.data),
+
+    updateSettings: (projectId: string, input: Partial<ApiWorkspaceSettings>): Promise<ApiWorkspaceSettings> =>
+        api.put(`/projects/${projectId}/api/settings`, input).then((res) => res.data),
+
+    getMyPermissions: (projectId: string): Promise<ApiWorkspaceCapabilities> =>
+        api.get(`/projects/${projectId}/api/permissions/me`).then((res) => res.data),
+
+    listPermissions: (projectId: string): Promise<ApiWorkspacePermissionRow[]> =>
+        api.get(`/projects/${projectId}/api/permissions`).then((res) => (Array.isArray(res.data) ? res.data : [])),
+
+    upsertPermission: (
+        projectId: string,
+        input: ApiWorkspacePermissionInput
+    ): Promise<ApiWorkspacePermissionRow> =>
+        api.put(`/projects/${projectId}/api/permissions`, input).then((res) => res.data),
+
+    deletePermission: (projectId: string, permId: string): Promise<void> =>
+        api.delete(`/projects/${projectId}/api/permissions/${permId}`).then(() => undefined),
+
+    listCandidates: (
+        projectId: string,
+        params: { q?: string; type?: 'all' | 'staff' | 'team' | 'client'; page?: number; pageSize?: number } = {}
+    ): Promise<{ items: AccessCandidate[]; total: number; page: number; pageSize: number }> =>
+        api.get(`/projects/${projectId}/api/candidates`, { params }).then((res) => res.data),
+
+    getAccessMatrix: (
+        projectId: string,
+        params: { q?: string; type?: 'all' | 'staff' | 'team' | 'client'; scope?: 'all' | 'collections' | 'folders' | 'docs'; page?: number; pageSize?: number } = {}
+    ): Promise<AccessMatrixResponse> =>
+        api.get(`/projects/${projectId}/api/access-matrix`, { params }).then((res) => res.data),
+
+    batchUpdateAccessMatrix: (
+        projectId: string,
+        changes: BatchAccessChange[]
+    ): Promise<{ updated: number }> =>
+        api.put(`/projects/${projectId}/api/access-matrix/batch`, { changes }).then((res) => res.data),
+
     // Collections
     listCollections: (projectId: string): Promise<ApiCollectionNode[]> =>
-        api.get(`/projects/${projectId}/api/collections`).then((res) => res.data),
+        api.get(`/projects/${projectId}/api/collections`).then((res) => (Array.isArray(res.data) ? res.data : [])),
+
+    getCollection: (collectionId: string): Promise<ApiCollectionDetail> =>
+        api.get(`/api-workspace/collections/${collectionId}`).then((res) => res.data),
 
     createCollection: (
         projectId: string,
-        input: { name: string; description?: string }
+        input: { name: string; description?: string; documentation?: string }
     ): Promise<ApiCollectionNode> =>
         api.post(`/projects/${projectId}/api/collections`, input).then((res) => res.data),
 
     updateCollection: (
         collectionId: string,
-        input: { name?: string; description?: string | null; documentation?: string | null }
-    ): Promise<unknown> =>
+        input: {
+            name?: string;
+            description?: string | null;
+            documentation?: string | null;
+            collectionAuth?: ApiAuth | null;
+            variables?: ApiEnvironmentVariable[] | null;
+            expectedVersion?: number;
+        }
+    ): Promise<ApiCollectionDetail> =>
         api.put(`/api-workspace/collections/${collectionId}`, input).then((res) => res.data),
 
     deleteCollection: (collectionId: string, force = false): Promise<void> =>
@@ -535,23 +846,40 @@ export const apiWorkspaceApi = {
             .delete(`/api-workspace/collections/${collectionId}`, force ? { params: { force: true } } : undefined)
             .then(() => undefined),
 
+    duplicateCollection: (collectionId: string): Promise<ApiCollectionDetail> =>
+        api.post(`/api-workspace/collections/${collectionId}/duplicate`).then((res) => res.data),
+
     // Folders
+    getFolder: (folderId: string): Promise<ApiFolderDetail> =>
+        api.get(`/api-workspace/folders/${folderId}`).then((res) => res.data),
+
     createFolder: (
         collectionId: string,
-        input: { name: string; parentId?: string | null; description?: string }
+        input: { name: string; parentId?: string | null; description?: string; documentation?: string }
     ): Promise<ApiTreeFolder> =>
         api.post(`/api-workspace/collections/${collectionId}/folders`, input).then((res) => res.data),
 
     updateFolder: (
         folderId: string,
-        input: { name?: string; description?: string | null; documentation?: string | null }
-    ): Promise<unknown> =>
+        input: {
+            name?: string;
+            description?: string | null;
+            documentation?: string | null;
+            folderAuth?: ApiAuth | null;
+            parentId?: string | null;
+            order?: number;
+            expectedVersion?: number;
+        }
+    ): Promise<ApiFolderDetail> =>
         api.put(`/api-workspace/folders/${folderId}`, input).then((res) => res.data),
 
     deleteFolder: (folderId: string, force = false): Promise<void> =>
         api
             .delete(`/api-workspace/folders/${folderId}`, force ? { params: { force: true } } : undefined)
             .then(() => undefined),
+
+    duplicateFolder: (folderId: string): Promise<ApiFolderDetail> =>
+        api.post(`/api-workspace/folders/${folderId}/duplicate`).then((res) => res.data),
 
     // Requests
     createRequest: (
@@ -572,13 +900,29 @@ export const apiWorkspaceApi = {
     duplicateRequest: (requestId: string): Promise<ApiRequestDetail> =>
         api.post(`/api-workspace/requests/${requestId}/duplicate`).then((res) => res.data),
 
-    // Execution
-    execute: (input: { requestId: string }): Promise<ApiExecutionResult> =>
-        api.post('/api-workspace/execute', input).then((res) => res.data),
+    // Search & Reorder
+    search: (projectId: string, q: string, method?: string): Promise<ApiWorkspaceSearchResult> =>
+        api
+            .get(`/projects/${projectId}/api/search`, { params: { q, ...(method ? { method } : {}) } })
+            .then((res) => res.data),
+
+    reorder: (
+        projectId: string,
+        entity: 'collections' | 'folders' | 'requests' | 'docs',
+        items: Array<{ id: string; order: number }>,
+        collectionId?: string
+    ): Promise<{ updated: number }> =>
+        api
+            .put(`/projects/${projectId}/api/reorder`, { entity, items, collectionId })
+            .then((res) => res.data),
+
+    // Execution (passes environmentId + supports AbortSignal!)
+    execute: (input: ApiExecuteInput, signal?: AbortSignal): Promise<ApiExecutionResult> =>
+        api.post('/api-workspace/execute', input, { signal }).then((res) => res.data),
 
     // Standalone docs
     listDocs: (projectId: string): Promise<ApiDocRecord[]> =>
-        api.get(`/projects/${projectId}/api/docs`).then((res) => res.data),
+        api.get(`/projects/${projectId}/api/docs`).then((res) => (Array.isArray(res.data) ? res.data : [])),
 
     createDoc: (projectId: string, input: ApiDocInput): Promise<ApiDocRecord> =>
         api.post(`/projects/${projectId}/api/docs`, input).then((res) => res.data),
@@ -589,49 +933,59 @@ export const apiWorkspaceApi = {
     updateDoc: (docId: string, input: Partial<ApiDocInput>): Promise<ApiDocRecord> =>
         api.put(`/api-workspace/docs/${docId}`, input).then((res) => res.data),
 
-    deleteDoc: (docId: string): Promise<void> =>
-        api.delete(`/api-workspace/docs/${docId}`).then(() => undefined),
+    deleteDoc: (docId: string, force = false): Promise<void> =>
+        api
+            .delete(`/api-workspace/docs/${docId}`, force ? { params: { force: true } } : undefined)
+            .then(() => undefined),
 
     // Environments
     listEnvironments: (projectId: string): Promise<ApiEnvironmentRecord[]> =>
-        api.get(`/projects/${projectId}/api/environments`).then((res) => res.data),
+        api.get(`/projects/${projectId}/api/environments`).then((res) => (Array.isArray(res.data) ? res.data : [])),
 
-    /** POST `/api-workspace/environments` (projectId lives in the body; A3). */
     createEnvironment: (
         projectId: string,
-        input: { name: string; variables: ApiEnvironmentVariable[] }
+        input: { name: string; description?: string; scope?: 'project' | 'personal'; variables: ApiEnvironmentVariable[] }
     ): Promise<ApiEnvironmentRecord> =>
         api.post('/api-workspace/environments', { projectId, ...input }).then((res) => res.data),
 
-    /** PUT `/api-workspace/environments/:envId` (masked secrets are preserved server-side). */
     updateEnvironment: (
         envId: string,
-        input: { name?: string; variables?: ApiEnvironmentVariable[] }
+        input: { name?: string; description?: string; variables?: ApiEnvironmentVariable[]; expectedVersion?: number }
     ): Promise<ApiEnvironmentRecord> =>
         api.put(`/api-workspace/environments/${envId}`, input).then((res) => res.data),
 
-    /** POST `/api-workspace/environments/:envId/activate` (one active env per project). */
+    duplicateEnvironment: (envId: string, scope?: 'project' | 'personal'): Promise<ApiEnvironmentRecord> =>
+        api.post(`/api-workspace/environments/${envId}/duplicate`, scope ? { scope } : {}).then((res) => res.data),
+
     activateEnvironment: (envId: string): Promise<ApiEnvironmentRecord> =>
         api.post(`/api-workspace/environments/${envId}/activate`).then((res) => res.data),
 
-    /** DELETE `/api-workspace/environments/:envId` (variables including secrets go with it). */
     deleteEnvironment: (envId: string): Promise<void> =>
         api.delete(`/api-workspace/environments/${envId}`).then(() => undefined),
 
-    // Execution history (project trail; sanitized server-side)
-    listHistory: async (projectId: string, page = 1): Promise<ApiHistoryEntry[]> => {
-        const params = page > 1 ? { page } : undefined;
-        try {
-            const res = await api.get(API_HISTORY_PATHS.project(projectId), { params });
-            return normalizeHistoryEntries(res.data);
-        } catch (error) {
-            if (httpStatusOf(error) !== 404) throw error;
-            const res = await api.get(API_HISTORY_PATHS.workspace, { params: { projectId, page } });
-            return normalizeHistoryEntries(res.data);
-        }
+    // Execution history (paginated + filtered + clear!)
+    listHistoryPage: async (projectId: string, filter: ApiHistoryFilter = {}): Promise<ApiHistoryPage> => {
+        const params: Record<string, any> = {};
+        if (filter.page && filter.page > 1) params.page = filter.page;
+        if (filter.pageSize) params.pageSize = filter.pageSize;
+        if (filter.method) params.method = filter.method;
+        if (filter.status) params.status = filter.status;
+        if (filter.requestId) params.requestId = filter.requestId;
+        if (filter.search) params.search = filter.search;
+        if (filter.scope) params.scope = filter.scope;
+        const res = await api.get(API_HISTORY_PATHS.project(projectId), { params });
+        return normalizeHistoryPage(res.data, filter.page ?? 1);
     },
 
-    // Access grants (A6): manage-level only, server enforces.
+    listHistory: async (projectId: string, page = 1): Promise<ApiHistoryEntry[]> => {
+        const pageRes = await apiWorkspaceApi.listHistoryPage(projectId, { page });
+        return pageRes.items;
+    },
+
+    clearHistory: (projectId: string, scope: 'mine' | 'all' = 'mine'): Promise<{ deleted: number }> =>
+        api.delete(API_HISTORY_PATHS.project(projectId), { params: { scope } }).then((res) => res.data),
+
+    // Access grants
     listAccess: (scope: ApiAccessScope, targetId: string): Promise<ApiAccessGrant[]> =>
         api
             .get(`/api-workspace/${scope}/${targetId}/access`)
@@ -647,8 +1001,6 @@ export const apiWorkspaceApi = {
     deleteAccess: (scope: ApiAccessScope, targetId: string, grantId: string): Promise<void> =>
         api.delete(`/api-workspace/${scope}/${targetId}/access/${grantId}`).then(() => undefined),
 
-    // Doc access grants (ApiDocAccess, api-workspace/docs/:docId/access).
-    // Same grant shape as collection/folder grants; manage-level only.
     listDocAccess: (docId: string): Promise<ApiAccessGrant[]> =>
         api
             .get(`/api-workspace/docs/${docId}/access`)
@@ -660,29 +1012,63 @@ export const apiWorkspaceApi = {
     deleteDocAccess: (docId: string, grantId: string): Promise<void> =>
         api.delete(`/api-workspace/docs/${docId}/access/${grantId}`).then(() => undefined),
 
-    /**
-     * Company users for grant pickers. Verified route: `GET /api/auth`
-     * (auth.routes.ts `router.get('/', authenticate, listUsers)`), which returns
-     * `[{ id, email, name, isActive, createdAt }]` scoped to the caller's company.
-     */
     listCompanyUsers: (): Promise<CompanyUserSummary[]> =>
         api.get('/auth').then((res) => (Array.isArray(res.data) ? res.data : [])),
 
-    // Postman import / export (A7)
+    // Postman & cURL IO
     importPostman: (projectId: string, file: File): Promise<unknown> => {
         const form = new FormData();
         form.append('file', file);
         return api.post(API_COLLECTION_IO.importPostman(projectId), form).then((res) => res.data);
     },
 
-    exportPostman: (projectId: string, collectionId: string): Promise<{ blob: Blob; filename: string | null }> =>
+    exportPostman: (
+        projectId: string,
+        collectionId: string,
+        includeSecrets = false
+    ): Promise<{ blob: Blob; filename: string | null }> =>
         api
             .get(API_COLLECTION_IO.exportPostman(projectId), {
-                params: { collectionId },
+                params: { collectionId, ...(includeSecrets ? { includeSecrets: 'true' } : {}) },
                 responseType: 'blob',
             })
             .then((res) => ({
                 blob: res.data as Blob,
                 filename: filenameFromDisposition(res.headers?.['content-disposition']),
             })),
+
+    importPostmanEnvironment: (
+        projectId: string,
+        file: File,
+        scope: 'project' | 'personal' = 'project'
+    ): Promise<unknown> => {
+        const form = new FormData();
+        form.append('file', file);
+        form.append('projectId', projectId);
+        form.append('scope', scope);
+        return api.post(API_COLLECTION_IO.importPostmanEnv, form).then((res) => res.data);
+    },
+
+    exportPostmanEnvironment: (
+        envId: string,
+        includeSecrets = false
+    ): Promise<{ blob: Blob; filename: string | null }> =>
+        api
+            .get(API_COLLECTION_IO.exportPostmanEnv(envId), {
+                params: includeSecrets ? { includeSecrets: 'true' } : undefined,
+                responseType: 'blob',
+            })
+            .then((res) => ({
+                blob: res.data as Blob,
+                filename: filenameFromDisposition(res.headers?.['content-disposition']),
+            })),
+
+    importCurl: (
+        collectionId: string,
+        input: { curl: string; folderId?: string | null; name?: string }
+    ): Promise<ApiRequestDetail> =>
+        api.post(API_COLLECTION_IO.importCurl(collectionId), input).then((res) => res.data),
+
+    exportCurl: (requestId: string): Promise<{ curl: string }> =>
+        api.get(API_COLLECTION_IO.exportCurl(requestId)).then((res) => res.data),
 };

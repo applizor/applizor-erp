@@ -49,7 +49,7 @@ export default function EditInvoicePage({ params }: { params: { id: string } }) 
                 clientId: invoice.clientId || '',
                 projectId: invoice.projectId || '', // Handle null projectId
                 type: invoice.type || 'invoice',
-                currency: invoice.currency || 'USD',
+                currency: invoice.currency || 'INR',
                 notes: invoice.notes || '',
                 terms: invoice.terms || '',
                 isTaxInclusive: Boolean(invoice.isTaxInclusive),

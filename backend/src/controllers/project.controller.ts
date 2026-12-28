@@ -62,7 +62,7 @@ export async function callerCanModifyProject(req: AuthRequest, projectId: string
     }
     if (!employeeId) return false;
     const member = await prisma.projectMember.findFirst({ where: { projectId, employeeId } });
-    return !!member && (member.canManageTeam || member.role === 'manager');
+    return !!member && (member.canManageTeam || member.role === 'manager' || member.role === 'admin');
 }
 
 export const createProject = async (req: AuthRequest, res: Response) => {
@@ -164,7 +164,7 @@ export const createProject = async (req: AuthRequest, res: Response) => {
                             taxRateIds: [],
                             discount: 0
                         }],
-                        currency: currency || subscriptionPlan.currency || 'USD',
+                        currency: currency || subscriptionPlan.currency || 'INR',
                         type: 'invoice',
                         isRecurring: true,
                         recurringInterval: subscriptionPlan.interval,
@@ -466,14 +466,29 @@ export const getProjectById = async (req: AuthRequest, res: Response) => {
         // 4. Advanced Analytics (Task Distribution) - using efficient aggregations
         const totalTasks = p._count?.tasks || 0;
 
-        const [statusGroups, priorityGroups, taskAssignees] = await Promise.all([
+        const [statusGroups, priorityGroups, assigneeGroups, unassignedCount] = await Promise.all([
             prisma.task.groupBy({ by: ['status'], where: { projectId: id }, _count: { id: true } }),
             prisma.task.groupBy({ by: ['priority'], where: { projectId: id }, _count: { id: true } }),
-            prisma.task.findMany({
-                where: { projectId: id },
-                select: { assignedToId: true, assignees: { select: { user: { select: { firstName: true, lastName: true } } } } }
+            prisma.taskAssignee.groupBy({
+                by: ['userId'],
+                where: { task: { projectId: id } },
+                _count: { taskId: true }
+            }),
+            prisma.task.count({
+                where: { projectId: id, assignees: { none: {} } }
             })
         ]);
+
+        const assigneeUserIds = assigneeGroups.map((g) => g.userId).filter(Boolean) as string[];
+        const assigneeUsers = assigneeUserIds.length > 0
+            ? await prisma.user.findMany({
+                where: { id: { in: assigneeUserIds } },
+                select: { id: true, firstName: true, lastName: true }
+            })
+            : [];
+        const assigneeNameMap = new Map(
+            assigneeUsers.map((u) => [u.id, `${u.firstName} ${u.lastName}`.trim() || 'Unknown'])
+        );
 
         const statusDistribution: Record<string, number> = {};
         statusGroups.forEach(s => { statusDistribution[s.status] = s._count.id; });
@@ -482,16 +497,13 @@ export const getProjectById = async (req: AuthRequest, res: Response) => {
         priorityGroups.forEach(p => { priorityDistribution[p.priority] = p._count.id; });
 
         const assigneeDistribution: Record<string, number> = {};
-        taskAssignees.forEach((t: any) => {
-            if (t.assignees && t.assignees.length > 0) {
-                t.assignees.forEach((a: any) => {
-                    const name = a.user ? `${a.user.firstName} ${a.user.lastName}` : 'Unknown';
-                    assigneeDistribution[name] = (assigneeDistribution[name] || 0) + 1;
-                });
-            } else {
-                assigneeDistribution['Unassigned'] = (assigneeDistribution['Unassigned'] || 0) + 1;
-            }
+        assigneeGroups.forEach((g) => {
+            const name = assigneeNameMap.get(g.userId) || 'Unknown';
+            assigneeDistribution[name] = (assigneeDistribution[name] || 0) + g._count.taskId;
         });
+        if (unassignedCount > 0) {
+            assigneeDistribution['Unassigned'] = unassignedCount;
+        }
 
         // 5. Recent Activity Feed (ProjectActivity trail se recent 15)
         const activityFeed = await prisma.projectActivity.findMany({
@@ -807,7 +819,24 @@ export const removeProjectMember = async (req: AuthRequest, res: Response) => {
         if (!(await callerCanManageTeam(req, id))) {
             return res.status(403).json({ error: 'Access denied: Only project managers can manage team members' });
         }
-        await prisma.projectMember.delete({ where: { id: memberId } });
+        const emp = await prisma.employee.findUnique({ where: { id: member.employeeId }, select: { userId: true } });
+        await prisma.$transaction(async (tx) => {
+            await tx.projectMember.delete({ where: { id: memberId } });
+            if (emp?.userId) {
+                await tx.apiCollectionAccess.deleteMany({
+                    where: { userId: emp.userId, collection: { projectId: id } },
+                });
+                await tx.apiFolderAccess.deleteMany({
+                    where: { userId: emp.userId, folder: { collection: { projectId: id } } },
+                });
+                await tx.apiDocAccess.deleteMany({
+                    where: { userId: emp.userId, doc: { projectId: id } },
+                });
+                await tx.apiWorkspacePermission.deleteMany({
+                    where: { projectId: id, userId: emp.userId },
+                });
+            }
+        });
 
         // Real-time Update
         const { NotificationService } = await import('../services/notification.service');
@@ -899,6 +928,9 @@ export const addProjectClientMember = async (req: AuthRequest, res: Response) =>
         if (!member) {
             return res.status(400).json({ error: "Client team member does not belong to this project's client" });
         }
+        if (member.status === 'disabled') {
+            return res.status(400).json({ error: 'Disabled client team members cannot be added to a project.' });
+        }
 
         const { data: flags, error: flagError } = parseClientMemberFlags(req.body);
         if (flagError) return res.status(400).json({ error: flagError });
@@ -976,7 +1008,21 @@ export const removeProjectClientMember = async (req: AuthRequest, res: Response)
         const existing = await prisma.projectClientMember.findFirst({ where: { id: memberId, projectId: id } });
         if (!existing) return res.status(404).json({ error: 'Client team member not found' });
 
-        await prisma.projectClientMember.delete({ where: { id: memberId } });
+        await prisma.$transaction(async (tx) => {
+            await tx.projectClientMember.delete({ where: { id: memberId } });
+            await tx.apiCollectionAccess.deleteMany({
+                where: { clientTeamMemberId: existing.clientTeamMemberId, collection: { projectId: id } },
+            });
+            await tx.apiFolderAccess.deleteMany({
+                where: { clientTeamMemberId: existing.clientTeamMemberId, folder: { collection: { projectId: id } } },
+            });
+            await tx.apiDocAccess.deleteMany({
+                where: { clientTeamMemberId: existing.clientTeamMemberId, doc: { projectId: id } },
+            });
+            await tx.apiWorkspacePermission.deleteMany({
+                where: { projectId: id, clientTeamMemberId: existing.clientTeamMemberId },
+            });
+        });
         res.json({ message: 'Client team member removed' });
     } catch (error) {
         console.error('Remove project client member error:', error);

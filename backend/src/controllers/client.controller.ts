@@ -7,6 +7,34 @@ import { PermissionService } from '../services/permission.service';
 import bcrypt from 'bcryptjs';
 import { notifyDocumentStatus } from '../services/email.service';
 import { StorageService } from '../services/storage.service';
+import { validatePasswordPolicy } from '../utils/password-policy';
+
+const normalizeClientEmail = (raw: unknown): string | null => {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim().toLowerCase();
+  return trimmed ? trimmed : null;
+};
+
+const assertClientEmailUnique = async (email: string | null, excludeClientId?: string): Promise<string | null> => {
+  if (!email) return null;
+  const [dupClient, dupMember] = await Promise.all([
+    prisma.client.findFirst({
+      where: {
+        email: { equals: email, mode: 'insensitive' },
+        ...(excludeClientId ? { id: { not: excludeClientId } } : {}),
+      },
+      select: { id: true },
+    }),
+    prisma.clientTeamMember.findFirst({
+      where: { email: { equals: email, mode: 'insensitive' } },
+      select: { id: true },
+    }),
+  ]);
+  if (dupClient || dupMember) {
+    return 'A portal user with this email already exists';
+  }
+  return null;
+};
 
 export const createClient = async (req: AuthRequest, res: Response) => {
   try {
@@ -64,8 +92,18 @@ export const createClient = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ error: 'Client name is required' });
     }
 
+    const normalizedEmail = normalizeClientEmail(email);
+    const emailConflict = await assertClientEmailUnique(normalizedEmail);
+    if (emailConflict) {
+      return res.status(409).json({ error: emailConflict });
+    }
+
     let hashedPassword = null;
     if (portalAccess && password) {
+      const policyError = validatePasswordPolicy(password);
+      if (policyError) {
+        return res.status(400).json({ error: policyError });
+      }
       hashedPassword = await bcrypt.hash(password, 10);
     }
 
@@ -73,7 +111,7 @@ export const createClient = async (req: AuthRequest, res: Response) => {
       data: {
         companyId: user.companyId,
         name,
-        email,
+        email: normalizedEmail,
         phone,
         address,
         city,
@@ -383,9 +421,17 @@ export const updateClient = async (req: AuthRequest, res: Response) => {
       currency,
     } = req.body;
 
+    const normalizedEmail = email !== undefined ? normalizeClientEmail(email) : undefined;
+    if (normalizedEmail !== undefined && normalizedEmail !== null) {
+      const emailConflict = await assertClientEmailUnique(normalizedEmail, id);
+      if (emailConflict) {
+        return res.status(409).json({ error: emailConflict });
+      }
+    }
+
     const data: any = {
       name,
-      email,
+      email: normalizedEmail,
       phone,
       address,
       city,
@@ -416,6 +462,10 @@ export const updateClient = async (req: AuthRequest, res: Response) => {
     };
 
     if (password) {
+      const policyError = validatePasswordPolicy(password);
+      if (policyError) {
+        return res.status(400).json({ error: policyError });
+      }
       data.password = await bcrypt.hash(password, 10);
     }
 

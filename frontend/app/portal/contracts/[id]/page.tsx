@@ -1,47 +1,65 @@
 'use client';
 
 import { useEffect, useState, useRef } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
+import Link from 'next/link';
+import DOMPurify from 'dompurify';
 import api from '@/lib/api';
 import PageHeader from '@/components/ui/PageHeader';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { FileSignature, Download, CheckCircle, AlertCircle, ArrowLeft } from 'lucide-react';
+import { ErrorState } from '@/components/ui/ErrorState';
+import { FileSignature, Download, CheckCircle, AlertCircle, ArrowLeft, ShieldAlert } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
-import Link from 'next/link';
+import { useIsMainClient } from '@/lib/portal-access';
+import { useTheme } from '@/context/ThemeContext';
 import SignatureCanvas from 'react-signature-canvas';
 import { formatDate, formatDateTime } from '@/lib/format';
 import { Dialog } from '@/components/ui/Dialog';
 
+const sanitizeContractHtml = (html?: string | null): string => {
+    if (!html) return '';
+    if (typeof window === 'undefined') return html.replace(/<[^>]*>/g, '');
+    return DOMPurify.sanitize(html);
+};
+
 export default function ContractDetailPage() {
     const params = useParams();
-    const router = useRouter();
     const toast = useToast();
+    const isMain = useIsMainClient();
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
     const signaturePadRef = useRef<any>(null);
+    const viewedRef = useRef(false);
 
     const [contract, setContract] = useState<any>(null);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState('');
     const [signing, setSigning] = useState(false);
     const [showSignatureModal, setShowSignatureModal] = useState(false);
     const [signerName, setSignerName] = useState('');
 
     const fetchContract = async () => {
+        if (!isMain) return;
         setLoading(true);
+        setLoadError('');
         try {
             const res = await api.get(`/portal/contracts/${params.id}`);
             setContract(res.data);
 
-            // Log view
-            api.post(`/portal/contracts/${params.id}/view`).catch(err => console.error('Failed to log view', err));
+            if (!viewedRef.current) {
+                viewedRef.current = true;
+                api.post(`/portal/contracts/${params.id}/view`).catch(() => {});
+            }
 
-            // Pre-fill signer name from user data
             const userData = localStorage.getItem('user');
             if (userData) {
-                const user = JSON.parse(userData);
-                setSignerName(user.name || '');
+                try {
+                    const user = JSON.parse(userData);
+                    setSignerName(user?.name || '');
+                } catch { /* ignore malformed session */ }
             }
         } catch (error: any) {
-            console.error(error);
-            toast.error('Failed to load contract');
+            setLoadError(error?.response?.data?.error || 'Failed to load contract');
         } finally {
             setLoading(false);
         }
@@ -49,23 +67,24 @@ export default function ContractDetailPage() {
 
     useEffect(() => {
         fetchContract();
-    }, [params.id]);
+    }, [params.id, isMain]);
 
     const handleDownloadPdf = async () => {
         try {
-            const response = await api.get(`/portal/contracts/${params.id}/pdf`, {
+            const response = await api.get(`/portal/contracts/${params.id}/pdf?useLetterhead=true`, {
                 responseType: 'blob'
             });
             const url = window.URL.createObjectURL(new Blob([response.data]));
             const link = document.createElement('a');
             link.href = url;
-            link.setAttribute('download', `Contract-${contract.title}.pdf`);
+            const safeTitle = (contract?.title || 'contract').replace(/[^a-zA-Z0-9-_]+/g, '-');
+            link.setAttribute('download', `Contract-${safeTitle}.pdf`);
             document.body.appendChild(link);
             link.click();
             link.remove();
+            window.URL.revokeObjectURL(url);
             toast.success('Contract PDF downloaded');
-        } catch (error) {
-            console.error('PDF download failed', error);
+        } catch {
             toast.error('Failed to download PDF');
         }
     };
@@ -114,23 +133,29 @@ export default function ContractDetailPage() {
         );
     }
 
-    if (!contract) {
+    if (!isMain) {
         return (
-            <div className="text-center py-16">
-                <AlertCircle size={48} className="mx-auto text-slate-300 mb-4" />
-                <p className="text-slate-400 font-medium">Contract not found</p>
+            <div className="ent-card p-10 text-center space-y-3 max-w-lg mx-auto my-8">
+                <ShieldAlert className="mx-auto text-amber-500" size={32} />
+                <h2 className="text-base font-semibold text-slate-900">Billing Access Restricted</h2>
+                <p className="text-sm text-slate-600">Contracts are available only to the primary client administrator.</p>
+                <Link href="/portal/dashboard" className="btn-secondary inline-flex px-4 py-2 text-xs">Back to Dashboard</Link>
             </div>
         );
     }
 
+    if (loadError || !contract) {
+        return <ErrorState message={loadError || 'Contract not found'} onRetry={fetchContract} />;
+    }
+
     return (
-        <div className="animate-fade-in space-y-6">
+        <div className={`animate-fade-in space-y-5${isGlass ? ' portal-page' : ''}`}>
             <PageHeader
-                title={contract.title}
+                title={contract.title || 'Contract'}
                 subtitle={`Created on ${formatDate(contract.createdAt)}`}
                 icon={FileSignature}
                 actions={
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                         <Link href="/portal/contracts" className="btn-secondary">
                             <ArrowLeft size={14} className="mr-2" />
                             BACK
@@ -176,10 +201,10 @@ export default function ContractDetailPage() {
             )}
 
             {/* Contract Content */}
-            <div className="ent-card">
+            <div className="ent-card p-4 sm:p-6">
                 <div
-                    className="prose prose-sm max-w-none"
-                    dangerouslySetInnerHTML={{ __html: contract.content }}
+                    className="prose prose-sm max-w-none break-words"
+                    dangerouslySetInnerHTML={{ __html: sanitizeContractHtml(contract.content) }}
                 />
             </div>
 

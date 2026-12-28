@@ -1,407 +1,503 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import api from '@/lib/api';
-import PageHeader from '@/components/ui/PageHeader';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { Briefcase, Calendar, CheckCircle2, Plus, ArrowLeft, Globe, ExternalLink, Users, DollarSign, TrendingUp, Wallet, TerminalSquare } from 'lucide-react';
-import PortalTaskBoard from '@/components/portal/PortalTaskBoard';
+import { ErrorState } from '@/components/ui/ErrorState';
+import { Dialog } from '@/components/ui/Dialog';
+import {
+    Briefcase, Calendar, CheckCircle2, Plus, ArrowLeft, TrendingUp,
+    Wallet, TerminalSquare, UserPlus, Users, ShieldCheck, Loader2,
+} from 'lucide-react';
+import PortalTaskBoard, { type PortalProjectStatus } from '@/components/portal/PortalTaskBoard';
 import PortalCreateIssueModal from '@/components/portal/PortalCreateIssueModal';
 import PortalTaskDetailModal from '@/components/portal/PortalTaskDetailModal';
 import PortalRoadmap from '@/components/portal/PortalRoadmap';
 import PortalFiles from '@/components/portal/PortalFiles';
-import { useRouter } from 'next/navigation';
-import Link from 'next/link';
 import { useSocket } from '@/context/SocketContext';
 import { useTheme } from '@/context/ThemeContext';
+import { useToast } from '@/hooks/useToast';
 import { usePortalPermission, useIsMainClient } from '@/lib/portal-access';
+import {
+    getMyTeam,
+    inviteTeamMember,
+    addProjectTeamRole,
+    type ClientTeamMember,
+    type ProjectClientMemberRole,
+} from '@/lib/api/portal-team';
 import { formatCurrency, formatDate } from '@/lib/format';
 
 export default function PortalProjectDetail({ params }: { params: { id: string } }) {
-    const router = useRouter();
     const { theme } = useTheme();
     const isGlass = theme !== 'default';
-    const [project, setProject] = useState<any>(null);
-    // Project currency wins; INR is the backend default for projects without one.
-    const money = (value: number | string | null | undefined) => formatCurrency(value, project?.currency || 'INR');
-    const [tasks, setTasks] = useState<any[]>([]);
-    const [milestones, setMilestones] = useState<any[]>([]);
-    const [activeTab, setActiveTab] = useState<'board' | 'review' | 'roadmap' | 'files' | 'financials' | 'team'>('board');
-    const [loading, setLoading] = useState(true);
-    const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-    const [selectedTask, setSelectedTask] = useState<any | null>(null);
+    const toast = useToast();
     const { socket } = useSocket();
-    // Portal Team role flags — hooks (localStorage mount ke baad padha jata hai).
     const canManageTasks = usePortalPermission('manageTasks', params.id);
-    // Billing/financials sirf main client ke liye (locked billing rule).
     const showFinancials = useIsMainClient();
 
-    useEffect(() => {
-        if (params.id) fetchProjectData();
-    }, [params.id]);
+    const [project, setProject] = useState<any>(null);
+    const [tasks, setTasks] = useState<any[]>([]);
+    const [statuses, setStatuses] = useState<PortalProjectStatus[]>([]);
+    const [milestones, setMilestones] = useState<any[]>([]);
+    const [activeTab, setActiveTab] = useState<'board' | 'review' | 'roadmap' | 'files' | 'team' | 'financials'>('board');
+    const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState('');
+    const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+    const [selectedTask, setSelectedTask] = useState<any | null>(null);
 
-    useEffect(() => {
-        if (!socket || !params.id) return;
+    // Inline Client Team Add / Invite state (main client only)
+    const [isAddMemberOpen, setIsAddMemberOpen] = useState(false);
+    const [addMode, setAddMode] = useState<'existing' | 'invite'>('existing');
+    const [allTeamMembers, setAllTeamMembers] = useState<ClientTeamMember[]>([]);
+    const [selectedMemberId, setSelectedMemberId] = useState('');
+    const [inviteName, setInviteName] = useState('');
+    const [inviteEmail, setInviteEmail] = useState('');
+    const [memberRole, setMemberRole] = useState<ProjectClientMemberRole>('member');
+    const [canManageFlag, setCanManageFlag] = useState(false);
+    const [canReviewFlag, setCanReviewFlag] = useState(false);
+    const [canUploadFlag, setCanUploadFlag] = useState(false);
+    const [canCommentFlag, setCanCommentFlag] = useState(true);
+    const [submittingMember, setSubmittingMember] = useState(false);
 
-        const onConnect = () => {
-            console.log('Portal: Socket connected/reconnected, joining project room:', params.id);
-            socket.emit('join-project', params.id);
-        };
+    const money = (value: number | string | null | undefined) =>
+        formatCurrency(value, project?.currency || 'INR');
 
-        // Join immediately if already connected
-        if (socket.connected) {
-            onConnect();
-        }
-
-        socket.on('connect', onConnect);
-        socket.on('TASK_CREATED', (data) => {
-            if (data.projectId === params.id) fetchProjectData();
-        });
-        socket.on('TASK_UPDATED', (data) => {
-            if (data.projectId === params.id) fetchProjectData();
-        });
-        socket.on('TASK_DELETED', (data) => {
-            if (data.projectId === params.id) fetchProjectData();
-        });
-
-        return () => {
-            socket.off('connect', onConnect);
-            socket.off('TASK_CREATED');
-            socket.off('TASK_UPDATED');
-            socket.off('TASK_DELETED');
-        };
-    }, [socket, params.id]);
-
-    const fetchProjectData = async () => {
+    const fetchProjectData = useCallback(async () => {
+        setLoadError('');
         try {
-            const [projectsRes, tasksRes, milestonesRes] = await Promise.all([
-                api.get('/portal/projects'),
-                api.get(`/portal/tasks?projectId=${params.id}`),
-                api.get(`/portal/projects/${params.id}/milestones`)
+            const [projectRes, tasksRes, milestonesRes, statusesRes] = await Promise.all([
+                api.get(`/portal/projects/${params.id}`),
+                api.get(`/portal/tasks?projectId=${params.id}&limit=500`),
+                api.get(`/portal/projects/${params.id}/milestones`),
+                api.get(`/portal/projects/${params.id}/statuses`).catch(() => ({ data: [] })),
             ]);
-
-            const foundProject = projectsRes.data.find((p: any) => p.id === params.id);
-            if (!foundProject) {
-                // Ensure better error handling in real app
-            }
-            setProject(foundProject);
-            setTasks(tasksRes.data);
-            setMilestones(milestonesRes.data);
-        } catch (error) {
-            console.error(error);
+            setProject(projectRes.data);
+            setTasks(Array.isArray(tasksRes.data) ? tasksRes.data : []);
+            setMilestones(Array.isArray(milestonesRes.data) ? milestonesRes.data : []);
+            setStatuses(Array.isArray(statusesRes.data) ? statusesRes.data : []);
+        } catch (error: any) {
+            setLoadError(error?.response?.data?.error || 'Failed to load project details');
         } finally {
             setLoading(false);
         }
+    }, [params.id]);
+
+    useEffect(() => {
+        if (params.id) fetchProjectData();
+    }, [params.id, fetchProjectData]);
+
+    useEffect(() => {
+        if (!socket || !params.id) return;
+        const onConnect = () => socket.emit('join-project', params.id);
+        if (socket.connected) onConnect();
+        const refresh = (data: any) => {
+            if (!data?.projectId || data.projectId === params.id) fetchProjectData();
+        };
+        socket.on('connect', onConnect);
+        socket.on('TASK_CREATED', refresh);
+        socket.on('TASK_UPDATED', refresh);
+        socket.on('TASK_DELETED', refresh);
+        return () => {
+            socket.off('connect', onConnect);
+            socket.off('TASK_CREATED', refresh);
+            socket.off('TASK_UPDATED', refresh);
+            socket.off('TASK_DELETED', refresh);
+        };
+    }, [socket, params.id, fetchProjectData]);
+
+    const openAddMemberModal = async () => {
+        setIsAddMemberOpen(true);
+        setSelectedMemberId('');
+        setInviteName('');
+        setInviteEmail('');
+        setMemberRole('member');
+        setCanManageFlag(false);
+        setCanReviewFlag(false);
+        setCanUploadFlag(false);
+        setCanCommentFlag(true);
+        try {
+            const members = await getMyTeam();
+            setAllTeamMembers(members.filter(m => m.status !== 'disabled'));
+        } catch {
+            setAllTeamMembers([]);
+        }
     };
 
-    const handleTaskCreated = () => {
-        fetchProjectData();
-    };
-
-    const handleTaskUpdate = () => {
-        fetchProjectData();
-    };
-
-    if (loading) return (
-        <div className="h-[60vh] flex items-center justify-center">
-            <LoadingSpinner size="lg" />
-        </div>
+    const existingAssignedIds = new Set(
+        (project?.clientMembers || []).map((cm: any) => cm.clientTeamMember?.id).filter(Boolean),
     );
+    const availableToAssign = allTeamMembers.filter(m => !existingAssignedIds.has(m.id));
 
-    if (!project) return (
-        <div className="p-12 text-center">
-            <h3 className="text-lg font-bold text-slate-700">Project not found</h3>
-            <Link href="/portal/projects" className="text-primary-600 hover:underline mt-2 inline-block">Back to Projects</Link>
-        </div>
-    );
+    const handleSubmitProjectMember = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setSubmittingMember(true);
+        try {
+            let memberId = selectedMemberId;
+            if (addMode === 'invite') {
+                if (!inviteName.trim() || !inviteEmail.trim()) {
+                    toast.error('Name and email are required');
+                    setSubmittingMember(false);
+                    return;
+                }
+                const invited = await inviteTeamMember({ name: inviteName.trim(), email: inviteEmail.trim() });
+                memberId = invited.member?.id || '';
+                if (!memberId) throw new Error('Member invitation failed');
+            }
+            if (!memberId) {
+                toast.error('Select a team member to add');
+                setSubmittingMember(false);
+                return;
+            }
+            await addProjectTeamRole(params.id, {
+                clientTeamMemberId: memberId,
+                role: memberRole,
+                canManageTasks: canManageFlag,
+                canReviewMilestones: canReviewFlag,
+                canUploadDocuments: canUploadFlag,
+                canComment: canCommentFlag,
+            });
+            toast.success(addMode === 'invite' ? 'Member invited and added to project' : 'Member added to project');
+            setIsAddMemberOpen(false);
+            fetchProjectData();
+        } catch (err: any) {
+            toast.error(err?.response?.data?.error || 'Failed to add member to project');
+        } finally {
+            setSubmittingMember(false);
+        }
+    };
 
-    const filteredTasks = tasks.filter(t => {
-        if (activeTab === 'review') return t.status === 'review';
-        return t.status !== 'review'; // Show everything else on the main board
-    });
+    const isReviewTask = (t: any) => {
+        const meta = statuses.find(s => s.key === t.status);
+        return meta ? meta.category === 'review' : t.status === 'review';
+    };
+    const isDoneTask = (t: any) => {
+        const meta = statuses.find(s => s.key === t.status);
+        return meta ? meta.category === 'done' : ['done', 'cancelled'].includes(t.status);
+    };
 
-    const reviewCount = tasks.filter(t => t.status === 'review').length;
+    if (loading) {
+        return (
+            <div className="h-[60vh] flex items-center justify-center">
+                <LoadingSpinner size="lg" />
+            </div>
+        );
+    }
+
+    if (loadError || !project) {
+        return (
+            <div className="space-y-4">
+                <Link href="/portal/projects" className="text-xs font-medium text-slate-500 hover:text-primary-600 inline-flex items-center gap-1">
+                    <ArrowLeft size={14} /> Back to Projects
+                </Link>
+                <ErrorState message={loadError || 'Project not found'} onRetry={fetchProjectData} />
+            </div>
+        );
+    }
+
+    const reviewCount = tasks.filter(isReviewTask).length;
+    const filteredTasks = tasks.filter(t => (activeTab === 'review' ? isReviewTask(t) : !isReviewTask(t)));
+    const doneCount = tasks.filter(isDoneTask).length;
+    const completedMilestones = milestones.filter(m => m.status === 'completed').length;
+
+    const totalInvoiced = project.invoices?.reduce((acc: number, inv: any) => acc + Number(inv.total || 0), 0) || 0;
+    const totalPaid = project.invoices?.reduce((acc: number, inv: any) => acc + Number(inv.paidAmount || 0), 0) || 0;
 
     return (
-        <div className={`animate-fade-in flex flex-col min-h-screen${isGlass ? ' portal-page' : ''}`}>
-            {/* Header / Breadcrumb */}
-            <div className="mb-6 flex flex-col sm:flex-row justify-between items-start sm:items-end gap-6">
-                <div className="flex-1 w-full">
-                    <Link href="/portal/projects" className="text-[10px] font-black uppercase tracking-widest text-slate-400 hover:text-primary-600 transition-colors flex items-center gap-1 mb-2">
-                        <ArrowLeft size={10} /> Back to Projects
+        <div className={`animate-fade-in flex flex-col space-y-5 pb-10${isGlass ? ' portal-page' : ''}`}>
+            {/* Header */}
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4">
+                <div className="min-w-0 flex-1">
+                    <Link href="/portal/projects" className="text-xs font-medium text-slate-500 hover:text-primary-600 inline-flex items-center gap-1 mb-2">
+                        <ArrowLeft size={13} /> Back to Projects
                     </Link>
-                    <h1 className="text-xl md:text-3xl font-black text-slate-900 tracking-tight flex flex-wrap items-center gap-2 md:gap-3">
-                        {project.name}
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-widest ${project.status === 'active' ? 'bg-emerald-50 text-emerald-600 border border-emerald-100' : 'bg-slate-50 text-slate-600 border border-slate-100'}`}>
-                            {project.status === 'active' && <CheckCircle2 size={10} className="mr-1" />}
+                    <h1 className="text-xl sm:text-2xl font-semibold text-slate-900 tracking-tight flex flex-wrap items-center gap-2">
+                        <span className="break-words">{project.name}</span>
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium capitalize border ${
+                            project.status === 'active'
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : 'bg-slate-100 text-slate-600 border-slate-200'
+                        }`}>
+                            {project.status === 'active' && <CheckCircle2 size={12} className="mr-1" />}
                             {project.status}
                         </span>
                     </h1>
-                    <p className="text-xs text-slate-500 mt-1.5 max-w-2xl leading-relaxed">{project.description}</p>
+                    {project.description && (
+                        <p className="text-xs sm:text-sm text-slate-600 mt-1.5 max-w-3xl leading-relaxed">{project.description}</p>
+                    )}
                 </div>
 
-                {canManageTasks && (
-                    <button
-                        onClick={() => setIsCreateModalOpen(true)}
-                        className={`w-full sm:w-auto bg-slate-900 text-white px-5 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-primary-600 transition-all shadow-lg shadow-primary-900/10 flex items-center justify-center gap-2 group shrink-0${isGlass ? ' glass-button' : ''}`}
-                    >
-                        <Plus size={14} className="group-hover:rotate-90 transition-transform" />
-                        Report Issue
-                    </button>
-                )}
+                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
+                    {showFinancials && (
+                        <button
+                            type="button"
+                            onClick={openAddMemberModal}
+                            className="btn-secondary flex-1 sm:flex-none px-3.5 py-2 text-xs flex items-center justify-center gap-1.5"
+                        >
+                            <UserPlus size={14} /> Add Member
+                        </button>
+                    )}
+                    {canManageTasks && (
+                        <button
+                            type="button"
+                            onClick={() => setIsCreateModalOpen(true)}
+                            className="btn-primary flex-1 sm:flex-none px-4 py-2 text-xs flex items-center justify-center gap-1.5"
+                        >
+                            <Plus size={14} /> Report Issue
+                        </button>
+                    )}
+                </div>
             </div>
 
-            {/* Project Overview Stats */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 mb-6">
-                <div className={`bg-white p-4 rounded-xl border border-slate-100 shadow-sm${isGlass ? ' glass-card' : ''}`}>
-                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Project Type</p>
+            {/* Stats */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="ent-card p-4">
+                    <p className="text-xs font-medium text-slate-500 mb-1.5">Project Status</p>
                     <div className="flex items-center gap-2">
-                        <Briefcase size={14} className="text-primary-600" />
-                        <p className="text-sm font-black text-slate-900 uppercase">{project?.type?.replace(/_/g, ' ') || 'General'}</p>
+                        <Briefcase size={15} className="text-primary-600 shrink-0" />
+                        <p className="text-sm font-semibold text-slate-900 capitalize">{project.priority || 'Medium'} priority</p>
                     </div>
                 </div>
 
-                {/* Health Card */}
-                <div className={`bg-white p-4 rounded-xl border border-slate-100 shadow-sm${isGlass ? ' glass-card' : ''}`}>
-                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Project Health</p>
-                    <div className="space-y-3 mt-2">
-                        {/* Tasks */}
+                <div className="ent-card p-4">
+                    <p className="text-xs font-medium text-slate-500 mb-2">Progress</p>
+                    <div className="space-y-2.5">
                         <div>
-                            <div className="flex justify-between text-[9px] font-bold uppercase mb-1">
-                                <span className="text-slate-500">Tasks</span>
-                                <span className="text-slate-900">{tasks.filter(t => t.status === 'done').length}/{tasks.length}</span>
+                            <div className="flex justify-between text-xs mb-1">
+                                <span className="text-slate-600">Tasks</span>
+                                <span className="font-semibold text-slate-900 tabular-nums">{doneCount}/{tasks.length}</span>
                             </div>
                             <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                                <div
-                                    className="h-full bg-emerald-500 rounded-full"
-                                    style={{ width: `${tasks.length > 0 ? (tasks.filter(t => t.status === 'done').length / tasks.length) * 100 : 0}%` }}
-                                />
+                                <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${tasks.length > 0 ? (doneCount / tasks.length) * 100 : 0}%` }} />
                             </div>
                         </div>
-                        {/* Milestones */}
                         <div>
-                            <div className="flex justify-between text-[9px] font-bold uppercase mb-1">
-                                <span className="text-slate-500">Milestones</span>
-                                <span className="text-slate-900">{milestones.filter(m => m.status === 'completed').length}/{milestones.length}</span>
+                            <div className="flex justify-between text-xs mb-1">
+                                <span className="text-slate-600">Milestones</span>
+                                <span className="font-semibold text-slate-900 tabular-nums">{completedMilestones}/{milestones.length}</span>
                             </div>
                             <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                                <div
-                                    className="h-full bg-indigo-500 rounded-full"
-                                    style={{ width: `${milestones.length > 0 ? (milestones.filter(m => m.status === 'completed').length / milestones.length) * 100 : 0}%` }}
-                                />
+                                <div className="h-full bg-indigo-500 rounded-full" style={{ width: `${milestones.length > 0 ? (completedMilestones / milestones.length) * 100 : 0}%` }} />
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <div className={`bg-white p-4 rounded-xl border border-slate-100 shadow-sm${isGlass ? ' glass-card' : ''}`}>
-                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Timeline</p>
+                <div className="ent-card p-4 sm:col-span-2 lg:col-span-1">
+                    <p className="text-xs font-medium text-slate-500 mb-1.5">Timeline</p>
                     <div className="flex items-center gap-2">
-                        <Calendar size={14} className="text-primary-600" />
-                        <p className="text-sm font-black text-slate-900">
-                            {project?.startDate ? formatDate(project.startDate) : 'N/A'} - {project?.endDate ? formatDate(project.endDate) : 'Ongoing'}
+                        <Calendar size={15} className="text-primary-600 shrink-0" />
+                        <p className="text-sm font-semibold text-slate-900">
+                            {project.startDate ? formatDate(project.startDate) : 'TBD'} – {project.endDate ? formatDate(project.endDate) : 'Ongoing'}
                         </p>
                     </div>
                 </div>
-
-                {project?.cmsPortal && (
-                    <div className="md:col-span-2 bg-primary-900 p-4 rounded-xl border border-primary-800 shadow-lg relative overflow-hidden group">
-                        <div className="absolute top-0 right-0 w-24 h-24 bg-primary-600 rounded-full blur-2xl -translate-y-1/2 translate-x-1/2 opacity-20"></div>
-                        <p className="text-[9px] font-black text-primary-300 uppercase tracking-widest mb-1 relative z-10">News Portal Access</p>
-                        <div className="flex justify-between items-center relative z-10">
-                            <div className="flex items-center gap-3">
-                                <div className="p-1.5 bg-primary-800 rounded-lg">
-                                    <Globe size={16} className="text-white" />
-                                </div>
-                                <div>
-                                    <p className="text-sm font-black text-white">{project.cmsPortal.name}</p>
-                                    <p className="text-[10px] text-primary-300 font-bold">{project.cmsPortal.subdomain}.applizor.com</p>
-                                </div>
-                            </div>
-                            <a
-                                href={`http://${project.cmsPortal.subdomain}.localhost:3001`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="bg-white text-primary-900 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center gap-2 hover:bg-primary-50 transition-colors"
-                            >
-                                Visit Portal <ExternalLink size={12} />
-                            </a>
-                        </div>
-                    </div>
-                )}
             </div>
 
             {/* Tabs */}
-            <div className="flex items-center gap-1 mb-6 border-b border-slate-100 overflow-x-auto whitespace-nowrap scrollbar-hide -mx-4 px-4 sm:mx-0 sm:px-0">
-                <button
-                    onClick={() => setActiveTab('board')}
-                    className={`px-4 py-3 text-[10px] font-black uppercase tracking-widest border-b-2 transition-all ${activeTab === 'board' ? 'border-primary-600 text-primary-700' : 'border-transparent text-slate-400 hover:text-slate-600'}`}
-                >
-                    Project Board
-                </button>
-                <button
-                    onClick={() => setActiveTab('review')}
-                    className={`relative px-4 py-3 text-[10px] font-black uppercase tracking-widest border-b-2 transition-all flex items-center gap-2 ${activeTab === 'review' ? 'border-amber-500 text-amber-700' : 'border-transparent text-slate-400 hover:text-slate-600'}`}
-                >
-                    Ready for Review
-                    {reviewCount > 0 && (
-                        <span className="bg-amber-500 text-white px-1.5 py-0.5 rounded-full text-[9px] min-w-[16px] text-center">
-                            {reviewCount}
-                        </span>
-                    )}
-                </button>
-                <button
-                    onClick={() => setActiveTab('roadmap')}
-                    className={`px-4 py-3 text-[10px] font-black uppercase tracking-widest border-b-2 transition-all ${activeTab === 'roadmap' ? 'border-primary-600 text-primary-700' : 'border-transparent text-slate-400 hover:text-slate-600'}`}
-                >
-                    Roadmap
-                </button>
-                <button
-                    onClick={() => setActiveTab('files')}
-                    className={`px-4 py-3 text-[10px] font-black uppercase tracking-widest border-b-2 transition-all ${activeTab === 'files' ? 'border-primary-600 text-primary-700' : 'border-transparent text-slate-400 hover:text-slate-600'}`}
-                >
-                    Files
-                </button>
-                <button
-                    onClick={() => setActiveTab('team')}
-                    className={`px-4 py-3 text-[10px] font-black uppercase tracking-widest border-b-2 transition-all ${activeTab === 'team' ? 'border-primary-600 text-primary-700' : 'border-transparent text-slate-400 hover:text-slate-600'}`}
-                >
-                    Team
-                </button>
+            <div className="flex items-center gap-1 border-b border-slate-200 overflow-x-auto whitespace-nowrap scrollbar-hide -mx-4 px-4 sm:mx-0 sm:px-0">
+                {[
+                    { id: 'board', label: 'Project Board' },
+                    { id: 'review', label: 'Ready for Review', badge: reviewCount },
+                    { id: 'roadmap', label: 'Roadmap' },
+                    { id: 'files', label: 'Files' },
+                    { id: 'team', label: 'Team' },
+                    ...(showFinancials ? [{ id: 'financials', label: 'Financials' }] : []),
+                ].map((tab) => (
+                    <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setActiveTab(tab.id as any)}
+                        className={`px-3.5 py-2.5 text-xs font-semibold border-b-2 transition-colors inline-flex items-center gap-2 shrink-0 ${
+                            activeTab === tab.id
+                                ? 'border-primary-600 text-primary-700'
+                                : 'border-transparent text-slate-500 hover:text-slate-800'
+                        }`}
+                    >
+                        {tab.label}
+                        {tab.badge ? (
+                            <span className="bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded-full text-[11px] font-semibold">
+                                {tab.badge}
+                            </span>
+                        ) : null}
+                    </button>
+                ))}
                 <Link
                     href={`/portal/projects/${params.id}/api`}
-                    className="px-4 py-3 text-[10px] font-black uppercase tracking-widest border-b-2 border-transparent text-slate-400 hover:text-slate-600 transition-all flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded"
+                    className="px-3.5 py-2.5 text-xs font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition-colors inline-flex items-center gap-1.5 shrink-0"
                 >
-                    <TerminalSquare size={12} /> API
+                    <TerminalSquare size={14} /> API Workspace
                 </Link>
-                {showFinancials && (
-                    <button
-                        onClick={() => setActiveTab('financials')}
-                        className={`px-4 py-3 text-[10px] font-black uppercase tracking-widest border-b-2 transition-all ${activeTab === 'financials' ? 'border-primary-600 text-primary-700' : 'border-transparent text-slate-400 hover:text-slate-600'}`}
-                    >
-                        Financials
-                    </button>
-                )}
             </div>
 
-            {/* Board Area */}
-            <div className="flex-1 min-h-0">
+            {/* Tab content */}
+            <div className="flex-1 min-w-0">
                 {activeTab === 'review' && filteredTasks.length === 0 ? (
-                    <div className="h-full flex flex-col items-center justify-center text-slate-300">
-                        <div className="w-16 h-16 rounded-full bg-slate-50 flex items-center justify-center mb-4">
-                            <CheckCircle2 size={32} className="text-slate-200" />
-                        </div>
-                        <p className="text-sm font-bold uppercase tracking-widest">No tasks pending review</p>
+                    <div className="ent-card py-16 px-6 text-center">
+                        <CheckCircle2 size={32} className="mx-auto text-slate-300 mb-3" />
+                        <p className="text-sm font-medium text-slate-600">No tasks pending review</p>
                     </div>
                 ) : activeTab === 'roadmap' ? (
                     <PortalRoadmap projectId={params.id} />
                 ) : activeTab === 'files' ? (
                     <PortalFiles projectId={params.id} />
                 ) : activeTab === 'team' ? (
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6 animate-slide-up">
-                        {project.members && project.members.length > 0 ? (
-                            project.members.map((member: any) => (
-                                <div key={member.id} className="bg-white p-5 rounded-xl border border-slate-100 shadow-sm flex items-center gap-4">
-                                    <div className="w-12 h-12 rounded-full bg-primary-50 flex items-center justify-center text-primary-600 font-black text-lg">
-                                        {member.employee.firstName[0]}{member.employee.lastName[0]}
-                                    </div>
-                                    <div>
-                                        <h4 className="text-sm font-black text-slate-900 leading-none mb-1">
-                                            {member.employee.firstName} {member.employee.lastName}
-                                        </h4>
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                                            {member.employee.position?.title || 'Team Member'}
-                                        </p>
-                                    </div>
+                    <div className="space-y-6 animate-slide-up">
+                        {/* Client Team */}
+                        <section className="space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                    <Users size={16} className="text-primary-600" />
+                                    <h2 className="text-sm font-semibold text-slate-900">Your Team on This Project</h2>
                                 </div>
-                            ))
-                        ) : (
-                            <div className="col-span-full py-20 text-center text-slate-400 uppercase font-black tracking-widest text-xs">
-                                No team members assigned yet
+                                {showFinancials && (
+                                    <div className="flex items-center gap-2">
+                                        <Link href="/portal/team" className="text-xs font-medium text-primary-600 hover:underline">
+                                            Manage all members
+                                        </Link>
+                                        <button type="button" onClick={openAddMemberModal} className="btn-primary px-3 py-1.5 text-xs inline-flex items-center gap-1.5">
+                                            <UserPlus size={13} /> Add / Invite Member
+                                        </button>
+                                    </div>
+                                )}
                             </div>
-                        )}
+                            {project.clientMembers && project.clientMembers.length > 0 ? (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                                    {project.clientMembers.map((cm: any) => {
+                                        const name = cm.clientTeamMember?.name || 'Team Member';
+                                        const initials = name.split(/\s+/).map((w: string) => w[0]).join('').slice(0, 2).toUpperCase();
+                                        return (
+                                            <div key={cm.id} className="ent-card p-4 flex items-center gap-3">
+                                                <div className="w-10 h-10 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100 flex items-center justify-center text-xs font-semibold shrink-0">
+                                                    {initials}
+                                                </div>
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="text-sm font-semibold text-slate-900 truncate">{name}</p>
+                                                    {cm.clientTeamMember?.email && (
+                                                        <p className="text-xs text-slate-500 truncate">{cm.clientTeamMember.email}</p>
+                                                    )}
+                                                    <div className="flex flex-wrap gap-1.5 mt-1.5">
+                                                        <span className="text-[11px] font-medium capitalize bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full">
+                                                            {cm.role}
+                                                        </span>
+                                                        {cm.clientTeamMember?.status === 'invited' && (
+                                                            <span className="text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-full">
+                                                                Invited
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            ) : (
+                                <div className="ent-card p-8 text-center">
+                                    <p className="text-sm text-slate-600">No client team members assigned yet.</p>
+                                    {showFinancials && (
+                                        <p className="text-xs text-slate-500 mt-1">Click &ldquo;Add / Invite Member&rdquo; to give teammates access to this project.</p>
+                                    )}
+                                </div>
+                            )}
+                            <div className="ent-card p-3.5 flex items-start gap-2.5 text-xs text-slate-600">
+                                <ShieldCheck size={15} className="text-primary-600 shrink-0 mt-0.5" />
+                                <p>API Workspace access for you and your team members is granted and managed by your delivery team.</p>
+                            </div>
+                        </section>
+
+                        {/* Delivery Team */}
+                        <section className="space-y-3">
+                            <h2 className="text-sm font-semibold text-slate-900">Delivery Team</h2>
+                            {project.members && project.members.length > 0 ? (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                                    {project.members.map((member: any) => {
+                                        const fn = member.employee?.firstName || '';
+                                        const ln = member.employee?.lastName || '';
+                                        const initials = `${fn[0] || ''}${ln[0] || ''}`.toUpperCase() || 'DT';
+                                        return (
+                                            <div key={member.id} className="ent-card p-4 flex items-center gap-3">
+                                                <div className="w-10 h-10 rounded-full bg-primary-50 text-primary-700 border border-primary-100 flex items-center justify-center text-xs font-semibold shrink-0">
+                                                    {initials}
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <h4 className="text-sm font-semibold text-slate-900 truncate">
+                                                        {[fn, ln].filter(Boolean).join(' ') || 'Team Member'}
+                                                    </h4>
+                                                    <p className="text-xs text-slate-500 capitalize">{member.role || 'Member'}</p>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            ) : (
+                                <div className="ent-card p-8 text-center text-sm text-slate-500">
+                                    No delivery team members assigned yet.
+                                </div>
+                            )}
+                        </section>
                     </div>
-                ) : activeTab === 'financials' ? (
-                    <div className="animate-slide-up space-y-8">
-                        {/* Financial Overview Cards */}
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                            <div className="bg-white p-6 rounded-xl border border-slate-100 shadow-sm border-t-4 border-t-primary-600">
-                                <div className="flex justify-between items-start mb-4">
-                                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Total Invoiced</p>
-                                    <div className="p-1.5 bg-primary-50 rounded-lg">
-                                        <TrendingUp size={14} className="text-primary-600" />
-                                    </div>
+                ) : activeTab === 'financials' && showFinancials ? (
+                    <div className="animate-slide-up space-y-6">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            <div className="ent-card p-5 border-t-4 border-t-primary-600">
+                                <div className="flex justify-between items-start mb-2">
+                                    <p className="text-xs font-medium text-slate-500">Total Invoiced</p>
+                                    <TrendingUp size={15} className="text-primary-600" />
                                 </div>
-                                <h3 className="text-2xl font-black text-slate-900">
-                                    {money(
-                                        project.invoices?.reduce((acc: number, inv: any) => acc + Number(inv.total), 0) || 0
-                                    )}
-                                </h3>
-                                <p className="text-[9px] text-slate-400 font-bold uppercase mt-1">Total billing including taxes</p>
+                                <h3 className="text-2xl font-semibold text-slate-900 tabular-nums">{money(totalInvoiced)}</h3>
                             </div>
-
-                            <div className="bg-white p-6 rounded-xl border border-slate-100 shadow-sm border-t-4 border-t-emerald-500">
-                                <div className="flex justify-between items-start mb-4">
-                                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Paid Amount</p>
-                                    <div className="p-1.5 bg-emerald-50 rounded-lg">
-                                        <CheckCircle2 size={14} className="text-emerald-600" />
-                                    </div>
+                            <div className="ent-card p-5 border-t-4 border-t-emerald-500">
+                                <div className="flex justify-between items-start mb-2">
+                                    <p className="text-xs font-medium text-slate-500">Paid Amount</p>
+                                    <CheckCircle2 size={15} className="text-emerald-600" />
                                 </div>
-                                <h3 className="text-2xl font-black text-slate-900">
-                                    {money(
-                                        project.invoices?.reduce((acc: number, inv: any) => acc + Number(inv.paidAmount), 0) || 0
-                                    )}
-                                </h3>
-                                <p className="text-[9px] text-slate-400 font-bold uppercase mt-1">Successfully processed payments</p>
+                                <h3 className="text-2xl font-semibold text-slate-900 tabular-nums">{money(totalPaid)}</h3>
                             </div>
-
-                            <div className="bg-white p-6 rounded-xl border border-slate-100 shadow-sm border-t-4 border-t-amber-500">
-                                <div className="flex justify-between items-start mb-4">
-                                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Outstanding</p>
-                                    <div className="p-1.5 bg-amber-50 rounded-lg">
-                                        <Wallet size={14} className="text-amber-600" />
-                                    </div>
+                            <div className="ent-card p-5 border-t-4 border-t-amber-500">
+                                <div className="flex justify-between items-start mb-2">
+                                    <p className="text-xs font-medium text-slate-500">Outstanding</p>
+                                    <Wallet size={15} className="text-amber-600" />
                                 </div>
-                                <h3 className="text-2xl font-black text-slate-900">
-                                    {money(
-                                        (project.invoices?.reduce((acc: number, inv: any) => acc + Number(inv.total), 0) || 0) -
-                                        (project.invoices?.reduce((acc: number, inv: any) => acc + Number(inv.paidAmount), 0) || 0)
-                                    )}
-                                </h3>
-                                <p className="text-[9px] text-slate-400 font-bold uppercase mt-1">Pending dues for this project</p>
+                                <h3 className="text-2xl font-semibold text-slate-900 tabular-nums">{money(Math.max(0, totalInvoiced - totalPaid))}</h3>
                             </div>
                         </div>
 
-                        {/* Recent Invoices List */}
-                        <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
-                            <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center">
-                                <h3 className="text-sm font-black text-slate-900 uppercase tracking-widest">Project Invoices</h3>
-                                <Link href="/portal/invoices" className="text-[10px] font-black text-primary-600 uppercase tracking-widest hover:underline">View All</Link>
+                        <div className="ent-card overflow-hidden">
+                            <div className="px-5 py-4 border-b border-slate-100 flex justify-between items-center">
+                                <h3 className="text-sm font-semibold text-slate-900">Project Invoices</h3>
+                                <Link href="/portal/invoices" className="text-xs font-medium text-primary-600 hover:underline">View All</Link>
                             </div>
-                            <div className="ent-table-container">
+                            <div className="overflow-x-auto">
                                 <table className="w-full text-left">
                                     <thead>
-                                        <tr className="bg-slate-50 border-b border-slate-100">
-                                            <th className="px-6 py-3 text-[10px] font-black text-slate-500 uppercase tracking-widest">Invoice #</th>
-                                            <th className="px-6 py-3 text-[10px] font-black text-slate-500 uppercase tracking-widest">Date</th>
-                                            <th className="px-6 py-3 text-[10px] font-black text-slate-500 uppercase tracking-widest text-right">Amount</th>
-                                            <th className="px-6 py-3 text-[10px] font-black text-slate-500 uppercase tracking-widest text-center">Status</th>
+                                        <tr className="bg-slate-50 border-b border-slate-200">
+                                            <th className="px-5 py-3 text-xs font-semibold text-slate-600">Invoice #</th>
+                                            <th className="px-5 py-3 text-xs font-semibold text-slate-600">Date</th>
+                                            <th className="px-5 py-3 text-xs font-semibold text-slate-600 text-right">Amount</th>
+                                            <th className="px-5 py-3 text-xs font-semibold text-slate-600 text-center">Status</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-slate-50">
+                                    <tbody className="divide-y divide-slate-100">
                                         {project.invoices && project.invoices.length > 0 ? (
                                             project.invoices.map((inv: any) => (
-                                                <tr key={inv.id} className="hover:bg-slate-50/50 transition-colors">
-                                                    <td className="px-6 py-4 font-bold text-slate-900 text-xs">{inv.invoiceNumber}</td>
-                                                    <td className="px-6 py-4 text-slate-500 text-xs">{formatDate(inv.invoiceDate)}</td>
-                                                    <td className="px-6 py-4 text-right font-black text-slate-900 text-xs">
+                                                <tr key={inv.id} className="hover:bg-slate-50/60 transition-colors">
+                                                    <td className="px-5 py-3.5 text-sm font-semibold">
+                                                        <Link href={`/portal/invoices/${inv.id}`} className="text-primary-600 hover:underline">
+                                                            {inv.invoiceNumber}
+                                                        </Link>
+                                                    </td>
+                                                    <td className="px-5 py-3.5 text-xs text-slate-600">{formatDate(inv.invoiceDate)}</td>
+                                                    <td className="px-5 py-3.5 text-right text-sm font-semibold text-slate-900 tabular-nums">
                                                         {money(Number(inv.total))}
                                                     </td>
-                                                    <td className="px-6 py-4 text-center">
-                                                        <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-widest ${inv.status === 'paid' ? 'bg-emerald-50 text-emerald-600' :
-                                                            inv.status === 'overdue' ? 'bg-rose-50 text-rose-600' :
-                                                                'bg-amber-50 text-amber-600'
-                                                            }`}>
+                                                    <td className="px-5 py-3.5 text-center">
+                                                        <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium capitalize border ${
+                                                            inv.status === 'paid'
+                                                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                                : inv.status === 'overdue'
+                                                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                                                    : 'bg-amber-50 text-amber-700 border-amber-200'
+                                                        }`}>
                                                             {inv.status}
                                                         </span>
                                                     </td>
@@ -409,8 +505,8 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
                                             ))
                                         ) : (
                                             <tr>
-                                                <td colSpan={4} className="px-6 py-12 text-center text-slate-400 text-[10px] font-bold uppercase tracking-widest italic">
-                                                    No invoices yet for this project
+                                                <td colSpan={4} className="px-5 py-10 text-center text-sm text-slate-500">
+                                                    No invoices yet for this project.
                                                 </td>
                                             </tr>
                                         )}
@@ -422,18 +518,18 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
                 ) : (
                     <PortalTaskBoard
                         tasks={filteredTasks}
+                        statuses={statuses}
                         onTaskClick={setSelectedTask}
                         canManage={canManageTasks}
                     />
                 )}
             </div>
 
-            {/* Modals */}
             {isCreateModalOpen && (
                 <PortalCreateIssueModal
                     projectId={params.id}
                     onClose={() => setIsCreateModalOpen(false)}
-                    onSuccess={handleTaskCreated}
+                    onSuccess={fetchProjectData}
                 />
             )}
 
@@ -441,9 +537,128 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
                 <PortalTaskDetailModal
                     taskId={selectedTask.id}
                     onClose={() => setSelectedTask(null)}
-                    onUpdate={handleTaskUpdate}
+                    onUpdate={fetchProjectData}
                 />
             )}
+
+            {/* Inline Add / Invite Client Member Modal */}
+            <Dialog isOpen={isAddMemberOpen} onClose={() => setIsAddMemberOpen(false)} title="Add Client Member to Project" maxWidth="md">
+                <form onSubmit={handleSubmitProjectMember} className="space-y-4">
+                    <div className="flex rounded-lg border border-slate-200 p-1 bg-slate-50 gap-1">
+                        <button
+                            type="button"
+                            onClick={() => setAddMode('existing')}
+                            className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-colors ${addMode === 'existing' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                        >
+                            Existing Member
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setAddMode('invite')}
+                            className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-colors ${addMode === 'invite' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                        >
+                            Invite New Member
+                        </button>
+                    </div>
+
+                    {addMode === 'existing' ? (
+                        <div>
+                            <label htmlFor="proj-existing-member" className="ent-label">Team Member</label>
+                            <select
+                                id="proj-existing-member"
+                                value={selectedMemberId}
+                                onChange={(e) => setSelectedMemberId(e.target.value)}
+                                className="ent-select w-full"
+                                required
+                            >
+                                <option value="">Select a team member...</option>
+                                {availableToAssign.map(m => (
+                                    <option key={m.id} value={m.id}>
+                                        {m.name} ({m.email}){m.status === 'invited' ? ' — Invited' : ''}
+                                    </option>
+                                ))}
+                            </select>
+                            {availableToAssign.length === 0 && (
+                                <p className="text-xs text-slate-500 mt-1.5">
+                                    No unassigned members found. Switch to &ldquo;Invite New Member&rdquo; above to invite someone right away.
+                                </p>
+                            )}
+                        </div>
+                    ) : (
+                        <div className="space-y-3">
+                            <div>
+                                <label htmlFor="proj-invite-name" className="ent-label">Full Name</label>
+                                <input
+                                    id="proj-invite-name"
+                                    type="text"
+                                    required
+                                    value={inviteName}
+                                    onChange={(e) => setInviteName(e.target.value)}
+                                    className="ent-input w-full"
+                                    placeholder="e.g. Priya Sharma"
+                                />
+                            </div>
+                            <div>
+                                <label htmlFor="proj-invite-email" className="ent-label">Email Address</label>
+                                <input
+                                    id="proj-invite-email"
+                                    type="email"
+                                    required
+                                    value={inviteEmail}
+                                    onChange={(e) => setInviteEmail(e.target.value)}
+                                    className="ent-input w-full"
+                                    placeholder="name@company.com"
+                                />
+                                <p className="text-[11px] text-slate-500 mt-1">A one-time set-password link will be emailed to them.</p>
+                            </div>
+                        </div>
+                    )}
+
+                    <div>
+                        <label htmlFor="proj-member-role" className="ent-label">Project Role</label>
+                        <select
+                            id="proj-member-role"
+                            value={memberRole}
+                            onChange={(e) => setMemberRole(e.target.value as ProjectClientMemberRole)}
+                            className="ent-select w-full"
+                        >
+                            <option value="viewer">Viewer</option>
+                            <option value="member">Member</option>
+                            <option value="manager">Manager</option>
+                        </select>
+                    </div>
+
+                    <div className="space-y-2 pt-1">
+                        <p className="text-xs font-medium text-slate-700">Project Permissions</p>
+                        {[
+                            { id: 'flag-tasks', label: 'Create & manage tasks', checked: canManageFlag, set: setCanManageFlag },
+                            { id: 'flag-milestones', label: 'Review & approve milestones', checked: canReviewFlag, set: setCanReviewFlag },
+                            { id: 'flag-docs', label: 'Upload project documents', checked: canUploadFlag, set: setCanUploadFlag },
+                            { id: 'flag-comment', label: 'Post comments on tasks', checked: canCommentFlag, set: setCanCommentFlag },
+                        ].map(item => (
+                            <label key={item.id} className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={item.checked}
+                                    onChange={(e) => item.set(e.target.checked)}
+                                    className="rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+                                />
+                                {item.label}
+                            </label>
+                        ))}
+                    </div>
+
+                    <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                        <button type="button" onClick={() => setIsAddMemberOpen(false)} className="btn-secondary px-4 py-2 text-xs">
+                            Cancel
+                        </button>
+                        <button type="submit" disabled={submittingMember} className="btn-primary px-4 py-2 text-xs inline-flex items-center gap-1.5">
+                            {submittingMember && <Loader2 size={13} className="animate-spin" />}
+                            {addMode === 'invite' ? 'Invite & Add' : 'Add to Project'}
+                        </button>
+                    </div>
+                </form>
+            </Dialog>
         </div>
     );
 }

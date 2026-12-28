@@ -20,8 +20,6 @@ export const Drawer: React.FC<DrawerProps> = ({ isOpen, onClose, title, children
     const panelRef = useRef<HTMLDivElement>(null);
     const titleId = useId();
 
-    // Trap keyboard focus while open and restore it to the trigger on close.
-    // `mounted` is required: the portal/panel exists only after first mount.
     useFocusTrap(panelRef, isOpen && mounted);
 
     useEffect(() => {
@@ -31,10 +29,11 @@ export const Drawer: React.FC<DrawerProps> = ({ isOpen, onClose, title, children
         } else {
             document.body.style.overflow = 'unset';
         }
-        return () => { document.body.style.overflow = 'unset'; };
+        return () => {
+            document.body.style.overflow = 'unset';
+        };
     }, [isOpen]);
 
-    // Keep the off-screen panel out of the tab order while closed.
     useEffect(() => {
         const panel = panelRef.current;
         if (!panel) return;
@@ -42,7 +41,6 @@ export const Drawer: React.FC<DrawerProps> = ({ isOpen, onClose, title, children
         else panel.setAttribute('inert', '');
     }, [isOpen, mounted]);
 
-    // Escape closes the drawer (drawer previously had no keyboard dismissal).
     useEffect(() => {
         if (!isOpen) return;
         const handleEscape = (e: KeyboardEvent) => {
@@ -56,44 +54,41 @@ export const Drawer: React.FC<DrawerProps> = ({ isOpen, onClose, title, children
 
     const drawerContent = (
         <>
-            {/* Backdrop: Absolute maximum z-index to cover everything */}
             <div
-                className={`fixed inset-0 bg-slate-900/80 ${isGlass ? '' : 'backdrop-blur-md'} transition-opacity duration-300 ${isOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
+                className={`fixed inset-0 bg-slate-900/40 transition-opacity duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                    isOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                }`}
                 style={{ zIndex: 999998 }}
                 onClick={onClose}
                 aria-hidden="true"
             />
 
-            {/* Drawer Panel: Absolute maximum z-index and solid white background */}
             <div
                 ref={panelRef}
-                className={`fixed inset-y-0 right-0 w-full md:w-[95vw] lg:w-[90vw] bg-white shadow-2xl transform transition-transform duration-500 ease-out font-sans ${isGlass ? 'glass-overlay' : ''} ${isOpen ? 'translate-x-0' : 'translate-x-full'}`}
+                className={`fixed inset-y-0 right-0 w-full md:w-[92vw] lg:w-[86vw] bg-white shadow-[-16px_0_48px_-12px_rgb(15_23_42/0.18)] border-l border-slate-200/80 transform transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                    isGlass ? 'glass-overlay' : ''
+                } ${isOpen ? 'translate-x-0' : 'translate-x-full'}`}
                 style={{ zIndex: 999999 }}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby={titleId}
             >
                 <div className="flex flex-col h-full relative bg-white">
-                    {/* Header: High-Density Enterprise Style */}
-                    <div className="flex-shrink-0 flex items-center justify-between px-8 py-5 border-b border-slate-100 bg-white shadow-sm z-20">
-                        <div className="flex flex-col">
-                            <h2 id={titleId} className="text-xl font-black text-slate-900 uppercase tracking-tight leading-none">{title}</h2>
-                            <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1.5">Enterprise Studio / Alpha v2</p>
-                        </div>
+                    <div className="flex-shrink-0 flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-white z-20">
+                        <h2 id={titleId} className="text-[17px] font-semibold text-slate-900 tracking-[-0.015em] leading-snug truncate">
+                            {title}
+                        </h2>
                         <button
                             type="button"
                             onClick={onClose}
                             aria-label="Close drawer"
-                            className="p-2.5 hover:bg-slate-50 text-slate-400 hover:text-slate-900 rounded-md border border-transparent hover:border-slate-200 transition-all active:scale-95"
+                            className="rounded-lg p-2 text-slate-500 transition-colors duration-150 hover:bg-slate-100 hover:text-slate-900 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600/35"
                         >
-                            <X size={20} strokeWidth={2.5} aria-hidden="true" />
+                            <X size={18} aria-hidden="true" />
                         </button>
                     </div>
 
-                    {/* Content Area */}
-                    <div className="flex-1 overflow-hidden bg-white">
-                        {children}
-                    </div>
+                    <div className="flex-1 overflow-hidden bg-white">{children}</div>
                 </div>
             </div>
         </>
@@ -101,4 +96,3 @@ export const Drawer: React.FC<DrawerProps> = ({ isOpen, onClose, title, children
 
     return createPortal(drawerContent, document.body);
 };
-

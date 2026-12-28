@@ -45,7 +45,7 @@ const mockRes = () => {
     return res;
 };
 
-const ENV_KEYS = ['MICROSOFT_REFRESH_TOKEN', 'MICROSOFT_CLIENT_ID', 'MICROSOFT_CLIENT_SECRET', 'MICROSOFT_TENANT_ID'] as const;
+const ENV_KEYS = ['MICROSOFT_REFRESH_TOKEN', 'MICROSOFT_CLIENT_ID', 'MICROSOFT_CLIENT_SECRET', 'MICROSOFT_TENANT_ID', 'BACKEND_URL', 'MICROSOFT_REDIRECT_URI'] as const;
 const envBackup: Record<string, string | undefined> = {};
 
 beforeEach(() => {
@@ -93,6 +93,35 @@ describe('GET /api/automation/microsoft/auth-url', () => {
         expect(authUrl).toContain('state=signed-state');
         expect(authUrl).toContain(encodeURIComponent('Mail.Send'));
         expect(authUrl).toContain('offline_access');
+        expect(authUrl).toContain('prompt=consent');
+    });
+
+    it('prefers Company.emailConfig.default credentials over ssoConfig and strips trailing slash from BACKEND_URL', async () => {
+        process.env.BACKEND_URL = 'https://api.iam.applizor.com/';
+        companyFindUnique.mockResolvedValue({
+            ssoConfig: { microsoft: { clientId: 'sso-cid', tenantId: 'sso-tenant' } },
+            emailConfig: { default: { microsoftClientId: 'email-cid', microsoftTenantId: 'email-tenant' } },
+        });
+        mockedSignState.mockReturnValue('signed-state');
+        const res = mockRes();
+
+        await getAuthUrl({ user: { companyId: 'company-1' } } as any, res);
+
+        const { authUrl, redirectUri } = res.json.mock.calls[0][0];
+        expect(redirectUri).toBe('https://api.iam.applizor.com/api/automation/microsoft/callback');
+        expect(redirectUri).not.toContain('//api/');
+        expect(authUrl).toContain('https://login.microsoftonline.com/email-tenant/oauth2/v2.0/authorize');
+        expect(authUrl).toContain('client_id=email-cid');
+    });
+
+    it('missing clientId returns 400 with actionable setup message', async () => {
+        companyFindUnique.mockResolvedValue({ ssoConfig: null, emailConfig: null });
+        const res = mockRes();
+
+        await getAuthUrl({ user: { companyId: 'company-1' } } as any, res);
+
+        expect(res.status).toHaveBeenCalledWith(400);
+        expect(res.json.mock.calls[0][0].error).toContain('Save All');
     });
 });
 
@@ -187,6 +216,28 @@ describe('GET /api/automation/microsoft/callback', () => {
         // Invalidate ke baad agla resolve cache miss → fresh DB read (#3).
         await resolveEmailConfig(companyId);
         expect(companyFindUnique).toHaveBeenCalledTimes(3);
+    });
+
+    it('surfaces clear 503 error when ENCRYPTION_KEY is missing in production', async () => {
+        const errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+        mockedVerifyState.mockReturnValue({ companyId: 'company-1', provider: 'microsoft_email' });
+        companyFindUnique.mockResolvedValue({
+            ssoConfig: null,
+            emailConfig: { default: { microsoftClientId: 'email-cid', microsoftTenantId: 'email-tenant' } },
+        });
+        mockedAxiosPost.mockResolvedValue({ data: { refresh_token: 'rt-1', access_token: 'at-1' } });
+        mockedEncrypt.mockImplementation(() => {
+            throw new Error('ENCRYPTION_KEY is required to encrypt PII in production');
+        });
+        const res = mockRes();
+
+        await handleCallback({ query: { code: 'code-1', state: 'signed-state' } } as any, res);
+
+        expect(res.status).toHaveBeenCalledWith(503);
+        const html = res.send.mock.calls[0][0] as string;
+        expect(html).toContain('ENCRYPTION_KEY');
+        expect(companyUpdate).not.toHaveBeenCalled();
+        errSpy.mockRestore();
     });
 });
 
@@ -301,5 +352,19 @@ describe('email.service Microsoft token refresh', () => {
             String(call[0]).includes('login.microsoftonline.com')
         );
         expect(tokenCalls).toHaveLength(1);
+    });
+
+    it('uses delegated Mail.Send offline_access User.Read scopes on token refresh', async () => {
+        mockedAxiosPost.mockImplementation(async (url: string) => {
+            if (String(url).includes('login.microsoftonline.com')) {
+                return { data: { access_token: 'access-1' } };
+            }
+            return { data: {} };
+        });
+
+        await sendEmailDirect('to@example.com', 'Subject', '<p>Hi</p>', microsoftConfig({ companyId: 'company-scope' }));
+
+        const params = mockedAxiosPost.mock.calls[0][1] as URLSearchParams;
+        expect(params.get('scope')).toBe('https://graph.microsoft.com/Mail.Send offline_access User.Read');
     });
 });

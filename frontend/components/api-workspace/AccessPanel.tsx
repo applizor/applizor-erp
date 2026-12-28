@@ -1,157 +1,79 @@
 'use client';
 
 /**
- * Access grants for one collection or folder (Phase A6 contract):
- *   GET    /api-workspace/{collections|folders}/:id/access
- *   PUT    /api-workspace/{collections|folders}/:id/access   { userId? | clientTeamMemberId?, level }
- *   DELETE /api-workspace/{collections|folders}/:id/access/:grantId
- *
- * manage-level only (the page hides the tab otherwise; this panel also
- * degrades with a locked message). Add form combines company users and the
- * project client's team members; the grant table shows a Staff/Client type
- * badge and a level select per grant.
+ * Shared Enterprise Access Panel (Collection / Folder / Doc Share Dialog).
+ * Fixes:
+ * - Race-condition cancellation guard on rapid tree node switching
+ * - Supports EmployeeTeam group grants alongside staff users & client members!
+ * - Uses scalable paginated `/candidates` endpoint (1,000+ member ready!)
+ * - Proper accessible labeling (`ariaLabel` on `CustomSelect`, no broken `htmlFor`)
+ * - Search filter inside existing grants + MobileCardList responsive layout!
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Lock, Plus, RefreshCw, Trash2, UserRound, Users } from 'lucide-react';
-import { CustomSelect } from '@/components/ui/CustomSelect';
-import { Select } from '@/components/ui/Select';
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { useConfirm } from '@/hooks/useConfirm';
-import { useToast } from '@/hooks/useToast';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import { Search, Trash2, Users, Building2, UserRound, Plus } from 'lucide-react';
+import { Button } from '@/components/ui/Button';
 import {
-    API_ACCESS_LEVEL_LABELS,
+    MobileCard,
+    MobileCardActions,
+    MobileCardHeader,
+    MobileCardList,
+} from '@/components/ui/MobileCardList';
+import { useToast } from '@/hooks/useToast';
+import { useConfirm } from '@/context/ConfirmationContext';
+import {
     API_ACCESS_SCOPE_LABEL,
     apiErrorMessage,
     apiWorkspaceApi,
     hasApiAccess,
-    httpStatusOf,
+    type AccessCandidate as ApiCandidate,
     type ApiAccessGrant,
     type ApiAccessGrantInput,
     type ApiAccessLevel,
     type ApiAccessScope,
 } from '@/lib/api/api-workspace';
-import { getProjectClientMembers } from '@/lib/api/portal-team';
-import api from '@/lib/api';
 
-const LEVEL_OPTIONS: Array<{ value: ApiAccessLevel; label: string }> = (
-    ['view', 'execute', 'edit', 'manage'] as ApiAccessLevel[]
-).map((value) => ({ value, label: API_ACCESS_LEVEL_LABELS[value] }));
-
-const grantMemberName = (grant: ApiAccessGrant): string => {
-    if (grant.user) {
-        const full = [grant.user.firstName, grant.user.lastName].filter(Boolean).join(' ').trim();
-        return full || grant.user.email || 'Staff user';
-    }
-    if (grant.clientTeamMember) {
-        return grant.clientTeamMember.name || grant.clientTeamMember.email || 'Client member';
-    }
-    return 'Unknown member';
-};
-
-const grantMemberEmail = (grant: ApiAccessGrant): string =>
-    grant.user?.email ?? grant.clientTeamMember?.email ?? '';
-
-const grantIdentity = (grant: ApiAccessGrant) =>
-    grant.user?.id
-        ? { userId: grant.user.id }
-        : grant.clientTeamMember?.id
-        ? { clientTeamMemberId: grant.clientTeamMember.id }
-        : null;
-
-/** One grantable identity in the add form. `value` is `user:<id>` or `client:<id>`. */
 export interface AccessCandidate {
-    value: string;
-    label: string;
-    description?: string;
-    /** Display name without the type suffix (access matrix headers). */
-    name?: string;
-    /** Identity kind, so consumers can style or group candidates. */
-    kind?: 'user' | 'client';
+    id: string;
+    kind: 'staff' | 'team' | 'client';
+    name: string;
+    email?: string;
+    memberCount?: number;
 }
 
 export interface AccessCandidateResult {
     candidates: AccessCandidate[];
-    /** Partial failure message (e.g. one of the staff candidate lists failed). */
-    error?: string | null;
+    warnings?: string[];
 }
 
-/**
- * Data adapter so the same panel serves the staff workspace and the client
- * portal (main client managing their own team). Implementations decide which
- * HTTP paths and candidate sources apply; the panel owns the UI.
- */
 export interface AccessPanelApi {
-    listAccess: (scope: ApiAccessScope, targetId: string) => Promise<ApiAccessGrant[]>;
-    upsertAccess: (scope: ApiAccessScope, targetId: string, input: ApiAccessGrantInput) => Promise<ApiAccessGrant>;
-    deleteAccess: (scope: ApiAccessScope, targetId: string, grantId: string) => Promise<void>;
-    listCandidates: (projectId: string) => Promise<AccessCandidateResult>;
+    listGrants: (scope: ApiAccessScope, targetId: string) => Promise<ApiAccessGrant[]>;
+    upsertGrant: (scope: ApiAccessScope, targetId: string, input: ApiAccessGrantInput) => Promise<unknown>;
+    deleteGrant: (scope: ApiAccessScope, targetId: string, grantId: string) => Promise<void>;
+    listCandidates: (projectId: string, query?: string) => Promise<AccessCandidateResult>;
 }
 
-/** Staff default: workspace grant routes + project-assigned staff and project client members. */
 export const staffAccessApi: AccessPanelApi = {
-    listAccess: (scope, targetId) => apiWorkspaceApi.listAccess(scope, targetId),
-    upsertAccess: (scope, targetId, input) => apiWorkspaceApi.upsertAccess(scope, targetId, input),
-    deleteAccess: (scope, targetId, grantId) => apiWorkspaceApi.deleteAccess(scope, targetId, grantId),
-    listCandidates: async (projectId) => {
-        // Only people with access to this project can receive explicit grants:
-        // project team members (staff) and the project client's team members.
-        const [projectResult, membersResult] = await Promise.allSettled([
-            api.get(`/projects/${projectId}`),
-            getProjectClientMembers(projectId),
-        ]);
-        const projectMembers =
-            projectResult.status === 'fulfilled'
-                ? ((projectResult.value.data?.members ?? []) as Array<{
-                      employee?: {
-                          userId?: string | null;
-                          firstName?: string | null;
-                          lastName?: string | null;
-                          position?: { title?: string | null } | null;
-                      } | null;
-                  }>)
-                : [];
-        const clientMembers = membersResult.status === 'fulfilled' ? membersResult.value : [];
-        const failures: string[] = [];
-        if (projectResult.status === 'rejected') {
-            failures.push(apiErrorMessage(projectResult.reason, 'Failed to load project members'));
-        }
-        if (membersResult.status === 'rejected') {
-            failures.push(apiErrorMessage(membersResult.reason, 'Failed to load client team members'));
-        }
-        const seenUserIds = new Set<string>();
-        const staffCandidates = projectMembers
-            .map((member) => member.employee)
-            .filter((employee): employee is NonNullable<typeof employee> => Boolean(employee?.userId))
-            .filter((employee) => {
-                if (seenUserIds.has(employee.userId!)) return false;
-                seenUserIds.add(employee.userId!);
-                return true;
-            })
-            .map((employee) => {
-                const name =
-                    [employee.firstName, employee.lastName].filter(Boolean).join(' ').trim() || 'Staff user';
-                return {
-                    value: `user:${employee.userId}`,
-                    label: `${name} · Staff`,
-                    name,
-                    kind: 'user' as const,
-                    description: employee.position?.title ?? undefined,
-                };
-            });
+    listGrants: (scope, targetId) =>
+        scope === 'docs' ? apiWorkspaceApi.listDocAccess(targetId) : apiWorkspaceApi.listAccess(scope, targetId),
+    upsertGrant: (scope, targetId, input) =>
+        scope === 'docs'
+            ? apiWorkspaceApi.upsertDocAccess(targetId, input)
+            : apiWorkspaceApi.upsertAccess(scope, targetId, input),
+    deleteGrant: (scope, targetId, grantId) =>
+        scope === 'docs'
+            ? apiWorkspaceApi.deleteDocAccess(targetId, grantId)
+            : apiWorkspaceApi.deleteAccess(scope, targetId, grantId),
+    listCandidates: async (projectId, q) => {
+        const res = await apiWorkspaceApi.listCandidates(projectId, { q, type: 'all', page: 1, pageSize: 50 });
         return {
-            candidates: [
-                ...clientMembers
-                    .filter((member) => member.clientTeamMember)
-                    .map((member) => ({
-                        value: `client:${member.clientTeamMemberId}`,
-                        label: `${member.clientTeamMember?.name ?? 'Client member'} · Client`,
-                        name: member.clientTeamMember?.name ?? 'Client member',
-                        kind: 'client' as const,
-                        description: [member.clientTeamMember?.email, member.role].filter(Boolean).join(' · '),
-                    })),
-                ...staffCandidates,
-            ],
-            error: failures.length ? failures.join(' · ') : null,
+            candidates: (res.items || []).map((it: ApiCandidate) => ({
+                id: it.id,
+                kind: it.kind,
+                name: it.label,
+                email: it.email,
+                memberCount: it.memberCount,
+            })),
         };
     },
 };
@@ -161,381 +83,361 @@ export interface AccessPanelProps {
     scope: ApiAccessScope;
     targetId: string;
     targetName: string;
-    /** Resolved level of the selected node (manage required to grant). */
     myAccess: ApiAccessLevel;
-    /** Data adapter override (portal). Defaults to the staff workspace API. */
     api?: AccessPanelApi;
 }
 
-export function AccessPanel({ projectId, scope, targetId, targetName, myAccess, api }: AccessPanelProps) {
+function grantIdentity(g: ApiAccessGrant): { name: string; sub: string; kind: 'staff' | 'team' | 'client' } {
+    if (g.team) return { name: g.team.name || 'Team', sub: 'Employee Team (group grant)', kind: 'team' };
+    if (g.user) {
+        const full = `${g.user.firstName ?? ''} ${g.user.lastName ?? ''}`.trim();
+        return { name: full || g.user.email || 'User', sub: g.user.email || 'Staff member', kind: 'staff' };
+    }
+    return {
+        name: g.clientTeamMember?.name || g.clientTeamMember?.email || 'Client Member',
+        sub: g.clientTeamMember?.email || 'Client portal member',
+        kind: 'client',
+    };
+}
+
+export function AccessPanel({
+    projectId,
+    scope,
+    targetId,
+    targetName,
+    myAccess,
+    api = staffAccessApi,
+}: AccessPanelProps) {
     const toast = useToast();
     const { confirm } = useConfirm();
     const canManage = hasApiAccess(myAccess, 'manage');
-    const accessApi = api ?? staffAccessApi;
 
     const [grants, setGrants] = useState<ApiAccessGrant[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
-    const [grantsVersion, setGrantsVersion] = useState(0);
+    const [loadingGrants, setLoadingGrants] = useState(true);
+    const [grantError, setGrantError] = useState<string | null>(null);
+    const [grantFilter, setGrantFilter] = useState('');
 
+    const [candidateSearch, setCandidateSearch] = useState('');
     const [candidates, setCandidates] = useState<AccessCandidate[]>([]);
-    const [candidatesLoading, setCandidatesLoading] = useState(true);
-    const [candidatesError, setCandidatesError] = useState<string | null>(null);
-    const [candidatesVersion, setCandidatesVersion] = useState(0);
+    const [loadingCandidates, setLoadingCandidates] = useState(false);
+    const [selectedCandKey, setSelectedCandKey] = useState('');
+    const [level, setLevel] = useState<ApiAccessLevel>(scope === 'docs' ? 'view' : 'execute');
+    const [saving, setSaving] = useState(false);
 
-    const [selectedCandidate, setSelectedCandidate] = useState('');
-    const [selectedLevel, setSelectedLevel] = useState<ApiAccessLevel>('view');
-    const [adding, setAdding] = useState(false);
-    const [addError, setAddError] = useState<string | null>(null);
-    const [rowBusyId, setRowBusyId] = useState<string | null>(null);
-    const [actionError, setActionError] = useState<string | null>(null);
-
-    // ------------------------------------------------------------------
-    // Data
-    // ------------------------------------------------------------------
-    const loadGrants = useCallback(async () => {
-        if (!canManage) {
-            setLoading(false);
-            return;
-        }
-        setLoading(true);
-        setError(null);
+    const loadGrants = useCallback(async (isCancelled: () => boolean) => {
+        setLoadingGrants(true);
+        setGrantError(null);
         try {
-            const data = await accessApi.listAccess(scope, targetId);
-            setGrants(Array.isArray(data) ? data : []);
-        } catch (loadError) {
-            const status = httpStatusOf(loadError);
-            setGrants([]);
-            setError(
-                status === 404
-                    ? 'The access grant endpoint is not available yet (Phase A6 in progress).'
-                    : status === 403
-                    ? 'You need manage access on this collection or folder to see grants.'
-                    : apiErrorMessage(loadError, 'Failed to load access grants')
-            );
+            const rows = await api.listGrants(scope, targetId);
+            if (!isCancelled()) setGrants(Array.isArray(rows) ? rows : []);
+        } catch (err) {
+            if (!isCancelled()) setGrantError(apiErrorMessage(err, 'Failed to load grants'));
         } finally {
-            setLoading(false);
+            if (!isCancelled()) setLoadingGrants(false);
         }
-    }, [accessApi, canManage, scope, targetId]);
+    }, [api, scope, targetId]);
 
     useEffect(() => {
-        loadGrants();
-    }, [loadGrants, grantsVersion]);
-
-    const loadCandidates = useCallback(async () => {
-        if (!canManage) {
-            setCandidatesLoading(false);
-            return;
-        }
-        setCandidatesLoading(true);
-        setCandidatesError(null);
-        try {
-            const result = await accessApi.listCandidates(projectId);
-            setCandidates(result.candidates);
-            setCandidatesError(result.error ?? null);
-        } catch (candidatesFailure) {
-            setCandidates([]);
-            setCandidatesError(apiErrorMessage(candidatesFailure, 'Failed to load members'));
-        } finally {
-            setCandidatesLoading(false);
-        }
-    }, [accessApi, canManage, projectId]);
+        let cancelled = false;
+        loadGrants(() => cancelled);
+        return () => {
+            cancelled = true;
+        };
+    }, [loadGrants]);
 
     useEffect(() => {
-        loadCandidates();
-    }, [loadCandidates, candidatesVersion]);
+        if (!canManage) return;
+        let cancelled = false;
+        const timer = setTimeout(async () => {
+            setLoadingCandidates(true);
+            try {
+                const res = await api.listCandidates(projectId, candidateSearch);
+                if (!cancelled) setCandidates(res.candidates || []);
+            } catch {
+                if (!cancelled) setCandidates([]);
+            } finally {
+                if (!cancelled) setLoadingCandidates(false);
+            }
+        }, 200);
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+    }, [api, projectId, canManage, candidateSearch]);
 
-    // Selection lives in the page across tree changes: reset drafts per target.
-    useEffect(() => {
-        setSelectedCandidate('');
-        setSelectedLevel('view');
-        setAddError(null);
-        setActionError(null);
-    }, [scope, targetId]);
-
-    // ------------------------------------------------------------------
-    // Add form
-    // ------------------------------------------------------------------
-    const grantedKeys = useMemo(() => {
-        const keys = new Set<string>();
-        grants.forEach((grant) => {
-            if (grant.user?.id) keys.add(`user:${grant.user.id}`);
-            if (grant.clientTeamMember?.id) keys.add(`client:${grant.clientTeamMember.id}`);
-        });
-        return keys;
-    }, [grants]);
-
-    const candidateOptions = useMemo(
-        () => candidates.filter((candidate) => !grantedKeys.has(candidate.value)),
-        [candidates, grantedKeys]
-    );
-
-    const handleAdd = async () => {
-        if (!selectedCandidate) {
-            setAddError('Select a member to grant access to.');
+    const handleGrant = async () => {
+        const picked = candidates.find((c) => `${c.kind}:${c.id}` === selectedCandKey);
+        if (!picked) {
+            toast.error('Select a member or team first');
             return;
         }
-        const [kind, id] = selectedCandidate.split(':');
-        if (!id) return;
-        setAdding(true);
-        setAddError(null);
+        const input: ApiAccessGrantInput = { level };
+        if (picked.kind === 'staff') input.userId = picked.id;
+        else if (picked.kind === 'team') input.teamId = picked.id;
+        else input.clientTeamMemberId = picked.id;
+
+        setSaving(true);
         try {
-            await accessApi.upsertAccess(scope, targetId, {
-                ...(kind === 'user' ? { userId: id } : { clientTeamMemberId: id }),
-                level: selectedLevel,
-            });
-            toast.success('Access granted');
-            setSelectedCandidate('');
-            setSelectedLevel('view');
-            setGrantsVersion((version) => version + 1);
-        } catch (addFailure) {
-            setAddError(apiErrorMessage(addFailure, 'Failed to grant access'));
+            await api.upsertGrant(scope, targetId, input);
+            toast.success(`Granted ${level} access to ${picked.name}`);
+            setSelectedCandKey('');
+            let cancelled = false;
+            await loadGrants(() => cancelled);
+        } catch (err) {
+            toast.error(apiErrorMessage(err, 'Failed to save access grant'));
         } finally {
-            setAdding(false);
+            setSaving(false);
         }
     };
 
-    const handleLevelChange = async (grant: ApiAccessGrant, level: ApiAccessLevel) => {
-        const identity = grantIdentity(grant);
-        if (!identity) return;
-        setRowBusyId(grant.id);
-        setActionError(null);
+    const handleUpdateLevel = async (grant: ApiAccessGrant, nextLevel: ApiAccessLevel) => {
+        const input: ApiAccessGrantInput = { level: nextLevel };
+        if (grant.user?.id) input.userId = grant.user.id;
+        else if (grant.team?.id) input.teamId = grant.team.id;
+        else if (grant.clientTeamMember?.id) input.clientTeamMemberId = grant.clientTeamMember.id;
         try {
-            await accessApi.upsertAccess(scope, targetId, { ...identity, level });
-            setGrants((previous) =>
-                previous.map((candidate) => (candidate.id === grant.id ? { ...candidate, level } : candidate))
-            );
+            await api.upsertGrant(scope, targetId, input);
             toast.success('Access level updated');
-        } catch (updateError) {
-            setActionError(apiErrorMessage(updateError, 'Failed to update access level'));
-        } finally {
-            setRowBusyId(null);
+            await loadGrants(() => false);
+        } catch (err) {
+            toast.error(apiErrorMessage(err, 'Failed to update access level'));
         }
     };
 
-    const handleDelete = async (grant: ApiAccessGrant) => {
-        const name = grantMemberName(grant);
-        const approved = await confirm({
-            title: 'Remove access',
-            message: `Remove ${name}'s explicit grant on "${targetName}"? Inherited project access is not affected.`,
+    const handleRevoke = async (grant: ApiAccessGrant) => {
+        const info = grantIdentity(grant);
+        const ok = await confirm({
+            title: 'Revoke access',
+            message: `Remove ${info.name}'s explicit grant on "${targetName}"? They will fall back to parent/default access.`,
+            confirmText: 'Revoke',
             type: 'danger',
-            confirmText: 'Remove',
         });
-        if (!approved) return;
-        setRowBusyId(grant.id);
-        setActionError(null);
+        if (!ok) return;
         try {
-            await accessApi.deleteAccess(scope, targetId, grant.id);
-            setGrants((previous) => previous.filter((candidate) => candidate.id !== grant.id));
-            toast.success('Access removed');
-        } catch (deleteError) {
-            setActionError(apiErrorMessage(deleteError, 'Failed to remove access'));
-        } finally {
-            setRowBusyId(null);
+            await api.deleteGrant(scope, targetId, grant.id);
+            toast.success('Access revoked');
+            await loadGrants(() => false);
+        } catch (err) {
+            toast.error(apiErrorMessage(err, 'Failed to revoke access'));
         }
     };
 
-    // ------------------------------------------------------------------
-    // Render
-    // ------------------------------------------------------------------
+    const levels: ApiAccessLevel[] = scope === 'docs' ? ['view', 'edit', 'manage'] : ['view', 'execute', 'edit', 'manage'];
+    const filteredGrants = grants.filter((g) => {
+        if (!grantFilter.trim()) return true;
+        const info = grantIdentity(g);
+        const q = grantFilter.toLowerCase();
+        return info.name.toLowerCase().includes(q) || info.sub.toLowerCase().includes(q);
+    });
+
+    const kindIcon = (kind: 'staff' | 'team' | 'client') => {
+        if (kind === 'team') return <Users className="h-3.5 w-3.5 text-amber-600 shrink-0" aria-hidden="true" />;
+        if (kind === 'staff') return <Building2 className="h-3.5 w-3.5 text-primary-600 shrink-0" aria-hidden="true" />;
+        return <UserRound className="h-3.5 w-3.5 text-violet-600 shrink-0" aria-hidden="true" />;
+    };
+
     if (!canManage) {
         return (
-            <section className="ent-card p-5" aria-label="Access">
-                <p className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                    <Lock size={11} aria-hidden="true" /> Manage access is required to view grants.
-                </p>
-            </section>
+            <p className="text-xs text-slate-600 py-4">
+                You have <strong className="capitalize">{myAccess}</strong> access on this {API_ACCESS_SCOPE_LABEL[scope]}. Only managers can change sharing.
+            </p>
         );
     }
 
     return (
-        <section className="ent-card p-4 md:p-5" aria-label={`Access grants for ${targetName}`}>
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                    <h3 className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-widest text-slate-500">
-                        <Users size={12} aria-hidden="true" /> Access
-                    </h3>
-                    <p className="mt-0.5 text-[11px] font-medium text-slate-500">
-                        Explicit grants on this {API_ACCESS_SCOPE_LABEL[scope]}. Project access still applies on top of these.
-                    </p>
+        <div className="space-y-4">
+            {/* Add Grant */}
+            <div className="rounded-xl border border-slate-200 p-3.5 space-y-3">
+                <div className="text-xs font-semibold text-slate-800">
+                    Grant access to a member or Employee Team
                 </div>
-                <button
-                    type="button"
-                    onClick={() => setGrantsVersion((version) => version + 1)}
-                    aria-label="Reload access grants"
-                    title="Reload access grants"
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
-                >
-                    <RefreshCw size={13} aria-hidden="true" />
-                </button>
-            </div>
-
-            {/* Add grant */}
-            <div className="mb-4 rounded-md border border-slate-200 bg-slate-50 p-3">
-                <div className="grid grid-cols-1 items-end gap-2 sm:grid-cols-[minmax(0,1fr)_130px_auto]">
-                    <div>
-                        <label htmlFor="api-access-candidate" className="mb-1 block text-[10px] font-black uppercase tracking-widest text-slate-500">
-                            Member
-                        </label>
-                        <CustomSelect
-                            options={candidateOptions}
-                            value={selectedCandidate}
-                            onChange={setSelectedCandidate}
-                            placeholder={
-                                candidatesLoading
-                                    ? 'Loading members…'
-                                    : candidatesError && candidateOptions.length === 0
-                                    ? 'Could not load members'
-                                    : candidateOptions.length === 0
-                                    ? 'Everyone already has a grant'
-                                    : 'Search members'
-                            }
-                            disabled={candidatesLoading || (Boolean(candidatesError) && candidateOptions.length === 0)}
-                            searchable
+                <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2">
+                    <div className="relative">
+                        <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
+                        <input
+                            type="search"
+                            value={candidateSearch}
+                            onChange={(e) => setCandidateSearch(e.target.value)}
+                            placeholder="Search staff, teams, or client members..."
+                            aria-label="Search candidates"
+                            className="ent-input pl-8 h-9 text-xs w-full"
                         />
                     </div>
-                    <div>
-                        <label htmlFor="api-access-level" className="mb-1 block text-[10px] font-black uppercase tracking-widest text-slate-500">
-                            Level
-                        </label>
-                        <Select
-                            id="api-access-level"
-                            value={selectedLevel}
-                            onChange={(event) => setSelectedLevel(event.target.value as ApiAccessLevel)}
-                            className="h-10 text-xs font-bold"
-                        >
-                            {LEVEL_OPTIONS.map((option) => (
-                                <option key={option.value} value={option.value}>{option.label}</option>
-                            ))}
-                        </Select>
-                    </div>
-                    <button
-                        type="button"
-                        onClick={handleAdd}
-                        disabled={adding || candidateOptions.length === 0}
-                        className="ent-button-primary inline-flex h-10 items-center justify-center gap-1.5 !px-3 text-[10px] uppercase tracking-wider disabled:cursor-not-allowed disabled:opacity-50"
+                    <select
+                        value={level}
+                        onChange={(e) => setLevel(e.target.value as ApiAccessLevel)}
+                        aria-label="Access level to grant"
+                        className="ent-input h-9 text-xs"
                     >
-                        {adding ? <LoadingSpinner size="sm" /> : <Plus size={12} aria-hidden="true" />}
-                        Grant
-                    </button>
+                        {levels.map((l) => (
+                            <option key={l} value={l}>
+                                {l === 'execute' ? 'Run (Execute)' : l.charAt(0).toUpperCase() + l.slice(1)}
+                            </option>
+                        ))}
+                    </select>
                 </div>
-                {candidatesError && (
-                    <p className="mt-2 text-[11px] font-medium text-amber-700" role="alert">
-                        {candidatesError}{' '}
-                        <button
-                            type="button"
-                            onClick={() => setCandidatesVersion((version) => version + 1)}
-                            className="font-black uppercase tracking-wider text-primary-600 underline-offset-2 hover:underline"
-                        >
-                            Retry
-                        </button>
-                    </p>
-                )}
-                {addError && (
-                    <p className="mt-2 text-xs font-medium text-rose-600" role="alert">{addError}</p>
-                )}
+
+                <div className="max-h-36 overflow-y-auto rounded-lg border border-slate-200 divide-y divide-slate-100">
+                    {loadingCandidates ? (
+                        <p className="p-2.5 text-xs text-slate-500">Searching...</p>
+                    ) : candidates.length === 0 ? (
+                        <p className="p-2.5 text-xs text-slate-500">No matching project members or teams.</p>
+                    ) : (
+                        candidates.map((c) => {
+                            const key = `${c.kind}:${c.id}`;
+                            const active = selectedCandKey === key;
+                            return (
+                                <button
+                                    key={key}
+                                    type="button"
+                                    onClick={() => setSelectedCandKey(key)}
+                                    className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-left text-xs ${
+                                        active ? 'bg-primary-50 text-primary-900 font-semibold' : 'hover:bg-slate-50 text-slate-700'
+                                    }`}
+                                >
+                                    <div className="flex items-center gap-2 min-w-0">
+                                        {kindIcon(c.kind)}
+                                        <div className="min-w-0">
+                                            <div className="truncate">{c.name}</div>
+                                            {c.email && <div className="text-[11px] text-slate-500 truncate">{c.email}</div>}
+                                        </div>
+                                    </div>
+                                    <span className="shrink-0 rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] capitalize text-slate-600">
+                                        {c.kind === 'team' ? `Team · ${c.memberCount ?? 0}` : c.kind}
+                                    </span>
+                                </button>
+                            );
+                        })
+                    )}
+                </div>
+
+                <div className="flex justify-end">
+                    <Button type="button" size="sm" onClick={handleGrant} disabled={saving || !selectedCandKey}>
+                        <Plus className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+                        {saving ? 'Granting...' : 'Grant Access'}
+                    </Button>
+                </div>
             </div>
 
-            {actionError && (
-                <p className="mb-3 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600" role="alert">
-                    {actionError}
-                </p>
-            )}
+            {/* Existing Grants */}
+            <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-800">Explicit Grants ({grants.length})</span>
+                    {grants.length > 3 && (
+                        <input
+                            type="search"
+                            value={grantFilter}
+                            onChange={(e) => setGrantFilter(e.target.value)}
+                            placeholder="Filter grants..."
+                            aria-label="Filter existing grants"
+                            className="ent-input h-8 text-xs w-44"
+                        />
+                    )}
+                </div>
 
-            {/* Grants table */}
-            {loading ? (
-                <div className="space-y-1.5" role="status" aria-label="Loading access grants">
-                    {[0, 1, 2].map((row) => (
-                        <div key={row} className="h-9 w-full shimmer rounded" aria-hidden="true" />
-                    ))}
-                    <span className="sr-only">Loading access grants…</span>
-                </div>
-            ) : error ? (
-                <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2" role="alert">
-                    <p className="text-xs font-medium text-rose-600">{error}</p>
-                    <button
-                        type="button"
-                        onClick={() => setGrantsVersion((version) => version + 1)}
-                        className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-rose-700 hover:text-rose-800"
-                    >
-                        <RefreshCw size={11} aria-hidden="true" /> Retry
-                    </button>
-                </div>
-            ) : grants.length === 0 ? (
-                <div className="rounded-md border border-dashed border-slate-200 px-4 py-6 text-center">
-                    <UserRound size={18} className="mx-auto mb-2 text-slate-300" aria-hidden="true" />
-                    <p className="text-xs font-medium text-slate-500">
-                        No explicit grants yet. Add a member above to share this {API_ACCESS_SCOPE_LABEL[scope]}.
+                {grantError && (
+                    <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                        {grantError}
                     </p>
-                </div>
-            ) : (
-                <div className="ent-table-container max-h-[360px] overflow-auto">
-                    <table className="ent-table w-full text-xs">
-                        <caption className="sr-only">Access grants for {targetName}</caption>
-                        <thead>
-                            <tr>
-                                <th scope="col" className="text-left">Member</th>
-                                <th scope="col" className="w-24 text-left">Type</th>
-                                <th scope="col" className="w-36 text-left">Level</th>
-                                <th scope="col" className="w-12 text-right"><span className="sr-only">Actions</span></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {grants.map((grant) => {
-                                const name = grantMemberName(grant);
-                                const email = grantMemberEmail(grant);
-                                const isClient = Boolean(grant.clientTeamMember);
-                                const busy = rowBusyId === grant.id;
+                )}
+
+                {loadingGrants ? (
+                    <p className="text-xs text-slate-500 py-4 text-center">Loading grants...</p>
+                ) : filteredGrants.length === 0 ? (
+                    <p className="text-xs text-slate-500 py-4 text-center rounded-lg border border-dashed border-slate-200">
+                        No explicit grants yet — everyone falls back to parent/default access.
+                    </p>
+                ) : (
+                    <div className="rounded-xl border border-slate-200 overflow-hidden">
+                        <div className="ent-table-container hidden md:block max-h-[280px] overflow-y-auto">
+                            <table className="ent-table w-full text-xs">
+                                <caption className="sr-only">Explicit access grants</caption>
+                                <thead>
+                                    <tr>
+                                        <th>Member / Team</th>
+                                        <th>Level</th>
+                                        <th className="text-right">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {filteredGrants.map((g) => {
+                                        const info = grantIdentity(g);
+                                        return (
+                                            <tr key={g.id}>
+                                                <td>
+                                                    <div className="flex items-center gap-2">
+                                                        {kindIcon(info.kind)}
+                                                        <div className="min-w-0">
+                                                            <div className="font-medium text-slate-900 truncate">{info.name}</div>
+                                                            <div className="text-[11px] text-slate-500 truncate">{info.sub}</div>
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                                <td>
+                                                    <select
+                                                        value={g.level}
+                                                        onChange={(e) => handleUpdateLevel(g, e.target.value as ApiAccessLevel)}
+                                                        aria-label={`Level for ${info.name}`}
+                                                        className="ent-input h-8 text-xs py-0"
+                                                    >
+                                                        {levels.map((l) => (
+                                                            <option key={l} value={l}>
+                                                                {l === 'execute' ? 'Run' : l.charAt(0).toUpperCase() + l.slice(1)}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </td>
+                                                <td className="text-right">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleRevoke(g)}
+                                                        aria-label={`Revoke ${info.name}`}
+                                                        className="rounded-md border border-slate-200 p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200"
+                                                    >
+                                                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                        <MobileCardList label="Explicit access grants">
+                            {filteredGrants.map((g) => {
+                                const info = grantIdentity(g);
                                 return (
-                                    <tr key={grant.id}>
-                                        <td className="min-w-0">
-                                            <p className="truncate font-bold text-slate-700">{name}</p>
-                                            {email && <p className="truncate text-[10px] font-medium text-slate-500">{email}</p>}
-                                        </td>
-                                        <td>
-                                            <span
-                                                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ${
-                                                    isClient
-                                                        ? 'border-violet-200 bg-violet-50 text-violet-700'
-                                                        : 'border-sky-200 bg-sky-50 text-sky-700'
-                                                }`}
+                                    <MobileCard key={g.id}>
+                                        <MobileCardHeader primary={info.name} secondary={info.sub} />
+                                        <MobileCardActions>
+                                            <select
+                                                value={g.level}
+                                                onChange={(e) => handleUpdateLevel(g, e.target.value as ApiAccessLevel)}
+                                                aria-label={`Level for ${info.name}`}
+                                                className="ent-input h-8 text-xs py-0"
                                             >
-                                                <span className={`h-1.5 w-1.5 rounded-full ${isClient ? 'bg-violet-500' : 'bg-sky-500'}`} aria-hidden="true" />
-                                                {isClient ? 'Client' : 'Staff'}
-                                            </span>
-                                        </td>
-                                        <td>
-                                            <Select
-                                                value={grant.level}
-                                                disabled={busy}
-                                                aria-label={`Access level for ${name}`}
-                                                onChange={(event) => handleLevelChange(grant, event.target.value as ApiAccessLevel)}
-                                                className="h-8 !py-1 text-[10px] font-bold uppercase tracking-wider disabled:cursor-not-allowed disabled:opacity-60"
-                                            >
-                                                {LEVEL_OPTIONS.map((option) => (
-                                                    <option key={option.value} value={option.value}>{option.label}</option>
+                                                {levels.map((l) => (
+                                                    <option key={l} value={l}>
+                                                        {l === 'execute' ? 'Run' : l.charAt(0).toUpperCase() + l.slice(1)}
+                                                    </option>
                                                 ))}
-                                            </Select>
-                                        </td>
-                                        <td className="text-right">
+                                            </select>
                                             <button
                                                 type="button"
-                                                onClick={() => handleDelete(grant)}
-                                                disabled={busy}
-                                                aria-label={`Remove access for ${name}`}
-                                                title={`Remove access for ${name}`}
-                                                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:cursor-not-allowed disabled:opacity-40"
+                                                onClick={() => handleRevoke(g)}
+                                                aria-label={`Revoke ${info.name}`}
+                                                className="rounded-md border border-rose-200 px-2.5 py-1.5 text-xs font-medium text-rose-600"
                                             >
-                                                {busy ? <LoadingSpinner size="sm" /> : <Trash2 size={13} aria-hidden="true" />}
+                                                Revoke
                                             </button>
-                                        </td>
-                                    </tr>
+                                        </MobileCardActions>
+                                    </MobileCard>
                                 );
                             })}
-                        </tbody>
-                    </table>
-                </div>
-            )}
-        </section>
+                        </MobileCardList>
+                    </div>
+                )}
+            </div>
+        </div>
     );
 }

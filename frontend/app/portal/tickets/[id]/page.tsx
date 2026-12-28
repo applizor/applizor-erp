@@ -136,7 +136,7 @@ const shortId = (id: string): string => id.slice(0, 8).toUpperCase();
 function Chip({ className, children }: { className: string; children: ReactNode }) {
     return (
         <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ${className}`}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11.5px] font-medium ${className}`}
         >
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" aria-hidden="true" />
             {children}
@@ -441,12 +441,12 @@ export default function PortalTicketDetailPage() {
     const overdue = ticket.slaState === 'breached';
 
     return (
-        <div className="animate-fade-in space-y-4">
+        <div className="portal-page animate-fade-in space-y-4 min-w-0">
             <Link
                 href="/portal/tickets"
-                className="inline-flex items-center gap-1.5 rounded text-[10px] font-black uppercase tracking-widest text-slate-500 transition-colors hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
+                className="inline-flex items-center gap-1.5 rounded text-[12px] font-medium text-slate-500 transition-colors hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
             >
-                <ArrowLeft size={13} aria-hidden="true" />
+                <ArrowLeft size={14} aria-hidden="true" />
                 Back to tickets
             </Link>
 
@@ -470,28 +470,28 @@ export default function PortalTicketDetailPage() {
             {/* SLA cards: due timestamps only, client-facing wording (§5.3 / §9.5). */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div
-                    className={`rounded-lg border p-3 ${overdue ? 'border-rose-200 bg-rose-50' : 'border-slate-200 bg-white'}`}
+                    className={`ent-card p-3.5 ${overdue ? 'border-rose-200 bg-rose-50' : ''}`}
                 >
-                    <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">
+                    <p className="text-[11px] font-medium text-slate-500">
                         Response due
                     </p>
                     <p
-                        className={`font-mono text-[11px] font-bold tabular-nums ${
-                            overdue ? 'text-rose-700' : 'text-slate-700'
+                        className={`font-mono text-[13px] font-semibold tabular-nums mt-0.5 ${
+                            overdue ? 'text-rose-700' : 'text-slate-800'
                         }`}
                     >
                         {ticket.firstResponseDueAt ? formatDateTime(ticket.firstResponseDueAt) : 'No SLA'}
                     </p>
                 </div>
                 <div
-                    className={`rounded-lg border p-3 ${overdue ? 'border-rose-200 bg-rose-50' : 'border-slate-200 bg-white'}`}
+                    className={`ent-card p-3.5 ${overdue ? 'border-rose-200 bg-rose-50' : ''}`}
                 >
-                    <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">
+                    <p className="text-[11px] font-medium text-slate-500">
                         Resolution due
                     </p>
                     <p
-                        className={`font-mono text-[11px] font-bold tabular-nums ${
-                            overdue ? 'text-rose-700' : 'text-slate-700'
+                        className={`font-mono text-[13px] font-semibold tabular-nums mt-0.5 ${
+                            overdue ? 'text-rose-700' : 'text-slate-800'
                         }`}
                     >
                         {ticket.resolutionDueAt ? formatDateTime(ticket.resolutionDueAt) : 'No SLA'}
@@ -505,13 +505,13 @@ export default function PortalTicketDetailPage() {
                         {ticket.clientCreator.name?.charAt(0)?.toUpperCase() || 'C'}
                     </span>
                     <div className="min-w-0">
-                        <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                        <p className="text-[11px] font-medium text-slate-500">
                             Submitted by
                         </p>
-                        <p className="truncate text-xs font-bold text-slate-900">
+                        <p className="break-words text-[13px] font-semibold text-slate-900">
                             {ticket.clientCreator.name}
                             {ticket.clientCreator.email && (
-                                <span className="ml-2 font-medium text-slate-500">
+                                <span className="ml-2 font-normal text-slate-500 break-all">
                                     {ticket.clientCreator.email}
                                 </span>
                             )}
@@ -522,7 +522,7 @@ export default function PortalTicketDetailPage() {
 
             {/* Thread: description + public messages only. */}
             <section className="ent-card space-y-3 p-4" aria-label="Ticket conversation">
-                <h2 className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                <h2 className="text-[12px] font-semibold text-slate-600">
                     Conversation
                 </h2>
 
@@ -534,7 +534,7 @@ export default function PortalTicketDetailPage() {
                         <span className="text-xs font-bold text-slate-900">
                             {ticket.clientCreator?.name || 'Ticket opened'}
                         </span>
-                        <span className="rounded-full border border-primary-200 bg-white px-2 py-0.5 text-[8px] font-black uppercase tracking-widest text-primary-700">
+                        <span className="rounded-full border border-primary-200 bg-white px-2 py-0.5 text-[11px] font-medium text-primary-700">
                             Ticket opened
                         </span>
                         <span className="ml-auto text-[10px] text-slate-500">
@@ -567,7 +567,7 @@ export default function PortalTicketDetailPage() {
                                     {sender.charAt(0).toUpperCase() || 'S'}
                                 </span>
                                 <span className="text-xs font-bold text-slate-900">{sender}</span>
-                                <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[8px] font-black uppercase tracking-widest text-slate-500">
+                                <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600">
                                     {label}
                                 </span>
                                 <span className="ml-auto text-[10px] text-slate-500">
@@ -589,7 +589,7 @@ export default function PortalTicketDetailPage() {
             {/* Ticket-level attachments + upload. */}
             <section className="ent-card space-y-3 p-4" aria-label="Attachments">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                    <h2 className="text-[12px] font-semibold text-slate-600">
                         Attachments
                     </h2>
                     <div className="flex flex-wrap items-center gap-2">
@@ -605,7 +605,7 @@ export default function PortalTicketDetailPage() {
                         />
                         <label
                             htmlFor={fileInputId}
-                            className="inline-flex min-h-[30px] cursor-pointer select-none items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] font-black uppercase tracking-widest text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 peer-focus-visible:ring-offset-1 peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
+                            className="inline-flex min-h-[34px] cursor-pointer select-none items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[12px] font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 peer-focus-visible:ring-offset-1 peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
                         >
                             {uploading ? (
                                 <Loader2 size={12} className="animate-spin" aria-hidden="true" />
@@ -659,7 +659,7 @@ export default function PortalTicketDetailPage() {
                 <form onSubmit={handleReply} className="space-y-3" noValidate>
                     <label
                         htmlFor="portal-ticket-reply"
-                        className="block text-[10px] font-black uppercase tracking-widest text-slate-400"
+                        className="ent-label"
                     >
                         Reply
                     </label>

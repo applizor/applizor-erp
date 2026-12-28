@@ -1,11 +1,6 @@
 /**
- * API Workspace routes.
- *
- * Do surfaces:
- * 1. `/api/api-workspace` (default router): collection/folder/request CRUD.
- *    Dual actor auth: staff JWT ya client portal JWT (main client / team member).
- * 2. `projectApiCollectionRouter`: project-scoped list/create collection,
- *    project.routes.ts me staff-only `authenticate` se PEHLE mount hota hai.
+ * API Workspace routes (Enterprise: Pre-Creation Permissions + Team Grants + Batch Matrix
+ * + Collection/Folder Detail + Reorder + Search + Portal Parity + Module Gate).
  */
 
 import { NextFunction, Request, Response, Router } from 'express';
@@ -18,13 +13,8 @@ import { upload } from '../middleware/upload';
 import { JWT_SECRET, TokenPayload } from '../utils/jwt';
 import * as apiWorkspaceController from '../controllers/api-workspace.controller';
 import * as apiCollectionIoController from '../controllers/api-collection-io.controller';
-import { listRequestHistory } from '../controllers/api-execution.controller';
+import { clearRequestHistory, listRequestHistory } from '../controllers/api-execution.controller';
 
-/**
- * Staff aur client portal dono ke liye auth.
- * Token `type` claim se dispatch hota hai; legacy claim-less token ke liye
- * id lookup se decide hota hai (staff user vs client/member).
- */
 export const authenticateApiWorkspaceActor = async (req: Request, res: Response, next: NextFunction) => {
     const authHeader = req.headers.authorization;
     const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : authHeader;
@@ -46,16 +36,11 @@ export const authenticateApiWorkspaceActor = async (req: Request, res: Response,
         return authenticate(req as AuthRequest, res, next);
     }
 
-    // Legacy (claim-less) token: id kiska hai DB se decide karo.
     const staffUser = await prisma.user.findUnique({ where: { id: decoded.userId }, select: { id: true } });
     if (staffUser) return authenticate(req as AuthRequest, res, next);
     return authenticateClient(req as ClientAuthRequest, res, next);
 };
 
-/**
- * Staff-only permission check; portal actor ke liye project access controller
- * ke andar getProjectAccess se verify hoti hai.
- */
 const staffProjectPermission = (action: 'read' | 'update') => {
     const check = checkPermission('Project', action);
     return (req: Request, res: Response, next: NextFunction) => {
@@ -64,10 +49,12 @@ const staffProjectPermission = (action: 'read' | 'update') => {
     };
 };
 
+// Keep project collection/workspace mutations accessible to members who hold
+// explicit pre-creation ApiWorkspacePermission grants even without global Project.update!
+const staffProjectReadOrApiAccess = staffProjectPermission('read');
+
 /**
- * Project-scoped routes (`/api/projects/:id/api/collections`).
- * Dual actor hone ki wajah se project.routes ke global staff `authenticate` se
- * pehle register hota hai.
+ * Project-scoped routes (`/api/projects/:id/api/...`).
  */
 export const projectApiCollectionRouter = Router();
 
@@ -75,7 +62,7 @@ projectApiCollectionRouter.get(
     '/:id/api/collections',
     authenticateApiWorkspaceActor,
     requireModule('projects'),
-    staffProjectPermission('read'),
+    staffProjectReadOrApiAccess,
     apiWorkspaceController.listProjectCollections,
 );
 
@@ -83,17 +70,15 @@ projectApiCollectionRouter.post(
     '/:id/api/collections',
     authenticateApiWorkspaceActor,
     requireModule('projects'),
-    staffProjectPermission('update'),
+    staffProjectReadOrApiAccess,
     apiWorkspaceController.createProjectCollection,
 );
 
-// Environments (read) + Docs (read/write). Env mutations collectionless
-// `/api/api-workspace/environments` par hain (workspace router neeche).
 projectApiCollectionRouter.get(
     '/:id/api/environments',
     authenticateApiWorkspaceActor,
     requireModule('projects'),
-    staffProjectPermission('read'),
+    staffProjectReadOrApiAccess,
     apiWorkspaceController.listProjectEnvironments,
 );
 
@@ -101,7 +86,7 @@ projectApiCollectionRouter.get(
     '/:id/api/docs',
     authenticateApiWorkspaceActor,
     requireModule('projects'),
-    staffProjectPermission('read'),
+    staffProjectReadOrApiAccess,
     apiWorkspaceController.listProjectDocs,
 );
 
@@ -109,17 +94,97 @@ projectApiCollectionRouter.post(
     '/:id/api/docs',
     authenticateApiWorkspaceActor,
     requireModule('projects'),
-    staffProjectPermission('update'),
+    staffProjectReadOrApiAccess,
     apiWorkspaceController.createProjectDoc,
 );
 
-// Postman import/export project-scoped paths (design doc): thin handlers jo
-// collection-level IO controller ko hi call karte hain (projectId params.id se).
+// Settings, Pre-Creation Permissions, Candidates & Batch Access Matrix
+projectApiCollectionRouter.get(
+    '/:id/api/settings',
+    authenticateApiWorkspaceActor,
+    requireModule('projects'),
+    staffProjectReadOrApiAccess,
+    apiWorkspaceController.getWorkspaceSettings,
+);
+projectApiCollectionRouter.put(
+    '/:id/api/settings',
+    authenticateApiWorkspaceActor,
+    requireModule('projects'),
+    staffProjectReadOrApiAccess,
+    apiWorkspaceController.updateWorkspaceSettings,
+);
+projectApiCollectionRouter.get(
+    '/:id/api/permissions/me',
+    authenticateApiWorkspaceActor,
+    requireModule('projects'),
+    staffProjectReadOrApiAccess,
+    apiWorkspaceController.getMyWorkspacePermissions,
+);
+projectApiCollectionRouter.get(
+    '/:id/api/permissions',
+    authenticateApiWorkspaceActor,
+    requireModule('projects'),
+    staffProjectReadOrApiAccess,
+    apiWorkspaceController.listWorkspacePermissions,
+);
+projectApiCollectionRouter.put(
+    '/:id/api/permissions',
+    authenticateApiWorkspaceActor,
+    requireModule('projects'),
+    staffProjectReadOrApiAccess,
+    apiWorkspaceController.upsertWorkspacePermission,
+);
+projectApiCollectionRouter.delete(
+    '/:id/api/permissions/:permId',
+    authenticateApiWorkspaceActor,
+    requireModule('projects'),
+    staffProjectReadOrApiAccess,
+    apiWorkspaceController.deleteWorkspacePermission,
+);
+projectApiCollectionRouter.get(
+    '/:id/api/candidates',
+    authenticateApiWorkspaceActor,
+    requireModule('projects'),
+    staffProjectReadOrApiAccess,
+    apiWorkspaceController.listAccessCandidates,
+);
+projectApiCollectionRouter.get(
+    '/:id/api/access-matrix',
+    authenticateApiWorkspaceActor,
+    requireModule('projects'),
+    staffProjectReadOrApiAccess,
+    apiWorkspaceController.getAccessMatrix,
+);
+projectApiCollectionRouter.put(
+    '/:id/api/access-matrix/batch',
+    authenticateApiWorkspaceActor,
+    requireModule('projects'),
+    staffProjectReadOrApiAccess,
+    apiWorkspaceController.batchUpdateAccessMatrix,
+);
+
+// Search & Reorder
+projectApiCollectionRouter.get(
+    '/:id/api/search',
+    authenticateApiWorkspaceActor,
+    requireModule('projects'),
+    staffProjectReadOrApiAccess,
+    apiWorkspaceController.searchWorkspace,
+);
+projectApiCollectionRouter.put(
+    '/:id/api/reorder',
+    authenticateApiWorkspaceActor,
+    requireModule('projects'),
+    staffProjectReadOrApiAccess,
+    apiWorkspaceController.reorderWorkspaceItems,
+);
+
+// Postman import/export project-scoped paths
 projectApiCollectionRouter.post(
     '/:id/api/import-postman',
     authenticateApiWorkspaceActor,
     requireModule('projects'),
-    staffProjectPermission('update'),
+    staffProjectReadOrApiAccess,
     upload.single('file'),
     apiCollectionIoController.importPostmanCollection,
 );
@@ -128,7 +193,7 @@ projectApiCollectionRouter.get(
     '/:id/api/export-postman',
     authenticateApiWorkspaceActor,
     requireModule('projects'),
-    staffProjectPermission('read'),
+    staffProjectReadOrApiAccess,
     apiCollectionIoController.exportPostmanCollection,
 );
 
@@ -136,24 +201,39 @@ projectApiCollectionRouter.get(
     '/:id/api/history',
     authenticateApiWorkspaceActor,
     requireModule('projects'),
-    staffProjectPermission('read'),
+    staffProjectReadOrApiAccess,
     listRequestHistory,
 );
+projectApiCollectionRouter.delete(
+    '/:id/api/history',
+    authenticateApiWorkspaceActor,
+    requireModule('projects'),
+    staffProjectReadOrApiAccess,
+    clearRequestHistory,
+);
+
+// ---------------------------------------------------------------------------
+// Default /api/api-workspace router (dual actor + projects module gate)
+// ---------------------------------------------------------------------------
 
 const router = Router();
 router.use(authenticateApiWorkspaceActor);
+router.use(requireModule('projects'));
 
-// Execution history (self-scoped). Project-scoped twin neeche/upar project router par hai.
 router.get('/history', listRequestHistory);
 
 // Collections
+router.get('/collections/:collectionId', apiWorkspaceController.getCollectionDetail);
 router.put('/collections/:collectionId', apiWorkspaceController.updateCollection);
 router.delete('/collections/:collectionId', apiWorkspaceController.deleteCollection);
+router.post('/collections/:collectionId/duplicate', apiWorkspaceController.duplicateCollection);
 
 // Folders
 router.post('/collections/:collectionId/folders', apiWorkspaceController.createFolder);
+router.get('/folders/:folderId', apiWorkspaceController.getFolderDetail);
 router.put('/folders/:folderId', apiWorkspaceController.updateFolder);
 router.delete('/folders/:folderId', apiWorkspaceController.deleteFolder);
+router.post('/folders/:folderId/duplicate', apiWorkspaceController.duplicateFolder);
 
 // Requests
 router.post('/collections/:collectionId/requests', apiWorkspaceController.createRequest);
@@ -162,18 +242,19 @@ router.put('/requests/:requestId', apiWorkspaceController.updateRequest);
 router.delete('/requests/:requestId', apiWorkspaceController.deleteRequest);
 router.post('/requests/:requestId/duplicate', apiWorkspaceController.duplicateRequest);
 
-// Environments (projectId body me; edit = staff manager ya main client)
+// Environments
 router.post('/environments', apiWorkspaceController.createEnvironment);
 router.put('/environments/:envId', apiWorkspaceController.updateEnvironment);
 router.delete('/environments/:envId', apiWorkspaceController.deleteEnvironment);
+router.post('/environments/:envId/duplicate', apiWorkspaceController.duplicateEnvironment);
 router.post('/environments/:envId/activate', apiWorkspaceController.activateEnvironment);
 
-// Docs (standalone pages; project-scoped tree/create project router par hai)
+// Docs
 router.get('/docs/:docId', apiWorkspaceController.getDoc);
 router.put('/docs/:docId', apiWorkspaceController.updateDoc);
 router.delete('/docs/:docId', apiWorkspaceController.deleteDoc);
 
-// Access grants (manage level; ACL resolver collection/folder inheritance handle karta hai)
+// Access grants
 router.get('/collections/:collectionId/access', apiWorkspaceController.listCollectionAccess);
 router.put('/collections/:collectionId/access', apiWorkspaceController.grantCollectionAccess);
 router.delete('/collections/:collectionId/access/:grantId', apiWorkspaceController.revokeCollectionAccess);
@@ -181,7 +262,6 @@ router.get('/folders/:folderId/access', apiWorkspaceController.listFolderAccess)
 router.put('/folders/:folderId/access', apiWorkspaceController.grantFolderAccess);
 router.delete('/folders/:folderId/access/:grantId', apiWorkspaceController.revokeFolderAccess);
 
-// Doc grants (manage on the doc; docs collection/folder grants inherit nahi karte)
 router.get('/docs/:docId/access', apiWorkspaceController.listDocAccess);
 router.put('/docs/:docId/access', apiWorkspaceController.grantDocAccess);
 router.delete('/docs/:docId/access/:grantId', apiWorkspaceController.revokeDocAccess);
@@ -190,10 +270,6 @@ router.delete('/docs/:docId/access/:grantId', apiWorkspaceController.revokeDocAc
 // Client portal surface: /api/portal/projects/:id/api (mergeParams)
 // ---------------------------------------------------------------------------
 
-/**
- * Access management sirf main client ke liye (team member 403). Billing routes
- * yahan kabhi mount nahi hote.
- */
 export const requireClientAdmin = (req: ClientAuthRequest, res: Response, next: NextFunction) => {
     if (req.portalActor?.actorType !== 'client') {
         return res.status(403).json({ error: 'Only the client admin can manage API access' });
@@ -201,64 +277,79 @@ export const requireClientAdmin = (req: ClientAuthRequest, res: Response, next: 
     return next();
 };
 
-/**
- * Portal read surface. Handlers wahi hain jo staff surface par: actor
- * resolveApiActor se portal actor banta hai, project gate getProjectAccess se
- * hota hai, aur tree/docs sirf accessible nodes return karte hain.
- */
+export const requireStaffApiAdmin = (_req: ClientAuthRequest, res: Response) => {
+    return res.status(403).json({ error: 'Only project staff administrators can manage API access' });
+};
+
 export const portalApiWorkspaceRouter = Router({ mergeParams: true });
 portalApiWorkspaceRouter.use(authenticateClient);
 
 portalApiWorkspaceRouter.get('/collections', apiWorkspaceController.listProjectCollections);
-portalApiWorkspaceRouter.get('/requests/:requestId', apiWorkspaceController.getRequestDetail);
-portalApiWorkspaceRouter.get('/docs', apiWorkspaceController.listProjectDocs);
-portalApiWorkspaceRouter.get('/docs/:docId', apiWorkspaceController.getDoc);
-portalApiWorkspaceRouter.get('/environments', apiWorkspaceController.listProjectEnvironments);
-portalApiWorkspaceRouter.get('/history', listRequestHistory);
+portalApiWorkspaceRouter.post('/collections', apiWorkspaceController.createProjectCollection);
+portalApiWorkspaceRouter.get('/collections/:collectionId', apiWorkspaceController.getCollectionDetail);
+portalApiWorkspaceRouter.put('/collections/:collectionId', apiWorkspaceController.updateCollection);
+portalApiWorkspaceRouter.delete('/collections/:collectionId', apiWorkspaceController.deleteCollection);
+portalApiWorkspaceRouter.post('/collections/:collectionId/duplicate', apiWorkspaceController.duplicateCollection);
 
-// Write surface: same handlers as staff, har mutation ACL gate ke andar
-// (create/update = edit, delete/grants = manage, environments = manage ya main client).
 portalApiWorkspaceRouter.post('/collections/:collectionId/folders', apiWorkspaceController.createFolder);
+portalApiWorkspaceRouter.get('/folders/:folderId', apiWorkspaceController.getFolderDetail);
 portalApiWorkspaceRouter.put('/folders/:folderId', apiWorkspaceController.updateFolder);
 portalApiWorkspaceRouter.delete('/folders/:folderId', apiWorkspaceController.deleteFolder);
+portalApiWorkspaceRouter.post('/folders/:folderId/duplicate', apiWorkspaceController.duplicateFolder);
+
 portalApiWorkspaceRouter.post('/collections/:collectionId/requests', apiWorkspaceController.createRequest);
+portalApiWorkspaceRouter.get('/requests/:requestId', apiWorkspaceController.getRequestDetail);
 portalApiWorkspaceRouter.put('/requests/:requestId', apiWorkspaceController.updateRequest);
 portalApiWorkspaceRouter.delete('/requests/:requestId', apiWorkspaceController.deleteRequest);
+portalApiWorkspaceRouter.post('/requests/:requestId/duplicate', apiWorkspaceController.duplicateRequest);
+
+portalApiWorkspaceRouter.get('/docs', apiWorkspaceController.listProjectDocs);
 portalApiWorkspaceRouter.post('/docs', apiWorkspaceController.createProjectDoc);
+portalApiWorkspaceRouter.get('/docs/:docId', apiWorkspaceController.getDoc);
 portalApiWorkspaceRouter.put('/docs/:docId', apiWorkspaceController.updateDoc);
 portalApiWorkspaceRouter.delete('/docs/:docId', apiWorkspaceController.deleteDoc);
+
+portalApiWorkspaceRouter.get('/environments', apiWorkspaceController.listProjectEnvironments);
 portalApiWorkspaceRouter.post('/environments', apiWorkspaceController.createEnvironment);
 portalApiWorkspaceRouter.put('/environments/:envId', apiWorkspaceController.updateEnvironment);
 portalApiWorkspaceRouter.delete('/environments/:envId', apiWorkspaceController.deleteEnvironment);
+portalApiWorkspaceRouter.post('/environments/:envId/duplicate', apiWorkspaceController.duplicateEnvironment);
 portalApiWorkspaceRouter.post('/environments/:envId/activate', apiWorkspaceController.activateEnvironment);
 
-// Access grants: main client apni team ke liye (A6 handlers reuse; folder bhi).
-portalApiWorkspaceRouter.get(
-    '/collections/:collectionId/access',
-    requireClientAdmin,
-    apiWorkspaceController.listCollectionAccess,
-);
-portalApiWorkspaceRouter.put(
-    '/collections/:collectionId/access',
-    requireClientAdmin,
-    apiWorkspaceController.grantCollectionAccess,
-);
-portalApiWorkspaceRouter.delete(
-    '/collections/:collectionId/access/:grantId',
-    requireClientAdmin,
-    apiWorkspaceController.revokeCollectionAccess,
-);
-portalApiWorkspaceRouter.get('/folders/:folderId/access', requireClientAdmin, apiWorkspaceController.listFolderAccess);
-portalApiWorkspaceRouter.put('/folders/:folderId/access', requireClientAdmin, apiWorkspaceController.grantFolderAccess);
-portalApiWorkspaceRouter.delete(
-    '/folders/:folderId/access/:grantId',
-    requireClientAdmin,
-    apiWorkspaceController.revokeFolderAccess,
-);
+portalApiWorkspaceRouter.get('/history', listRequestHistory);
+portalApiWorkspaceRouter.delete('/history', clearRequestHistory);
+portalApiWorkspaceRouter.get('/search', apiWorkspaceController.searchWorkspace);
+portalApiWorkspaceRouter.put('/reorder', apiWorkspaceController.reorderWorkspaceItems);
 
-// Doc grants: member apna level dekhta hai; grant/revoke manage par (main client default manage).
+// Portal Settings / Pre-Creation Permissions / Batch Access Matrix (staff-controlled; read-only on portal)
+portalApiWorkspaceRouter.get('/settings', apiWorkspaceController.getWorkspaceSettings);
+portalApiWorkspaceRouter.put('/settings', requireStaffApiAdmin);
+portalApiWorkspaceRouter.get('/permissions/me', apiWorkspaceController.getMyWorkspacePermissions);
+portalApiWorkspaceRouter.get('/permissions', requireStaffApiAdmin);
+portalApiWorkspaceRouter.put('/permissions', requireStaffApiAdmin);
+portalApiWorkspaceRouter.delete('/permissions/:permId', requireStaffApiAdmin);
+portalApiWorkspaceRouter.get('/candidates', requireStaffApiAdmin);
+portalApiWorkspaceRouter.get('/access-matrix', requireStaffApiAdmin);
+portalApiWorkspaceRouter.put('/access-matrix/batch', requireStaffApiAdmin);
+
+// Access grants are strictly staff-controlled (403 on portal)
+portalApiWorkspaceRouter.get('/collections/:collectionId/access', requireStaffApiAdmin);
+portalApiWorkspaceRouter.put('/collections/:collectionId/access', requireStaffApiAdmin);
+portalApiWorkspaceRouter.delete('/collections/:collectionId/access/:grantId', requireStaffApiAdmin);
+portalApiWorkspaceRouter.get('/folders/:folderId/access', requireStaffApiAdmin);
+portalApiWorkspaceRouter.put('/folders/:folderId/access', requireStaffApiAdmin);
+portalApiWorkspaceRouter.delete('/folders/:folderId/access/:grantId', requireStaffApiAdmin);
+
 portalApiWorkspaceRouter.get('/docs/:docId/access', apiWorkspaceController.listDocAccessForActor);
-portalApiWorkspaceRouter.put('/docs/:docId/access', apiWorkspaceController.grantDocAccess);
-portalApiWorkspaceRouter.delete('/docs/:docId/access/:grantId', apiWorkspaceController.revokeDocAccess);
+portalApiWorkspaceRouter.put('/docs/:docId/access', requireStaffApiAdmin);
+portalApiWorkspaceRouter.delete('/docs/:docId/access/:grantId', requireStaffApiAdmin);
+
+// Portal Postman IO
+portalApiWorkspaceRouter.post('/import-postman', upload.single('file'), apiCollectionIoController.importPostmanCollection);
+portalApiWorkspaceRouter.get('/export-postman', apiCollectionIoController.exportPostmanCollection);
+portalApiWorkspaceRouter.post('/import-postman-environment', upload.single('file'), apiCollectionIoController.importPostmanEnvironment);
+portalApiWorkspaceRouter.get('/environments/:envId/export-postman', apiCollectionIoController.exportPostmanEnvironment);
+portalApiWorkspaceRouter.post('/collections/:collectionId/import-curl', apiCollectionIoController.importCurl);
+portalApiWorkspaceRouter.get('/requests/:requestId/curl', apiCollectionIoController.exportCurl);
 
 export default router;

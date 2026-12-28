@@ -22,10 +22,10 @@ jest.mock('@/prisma/client', () => ({
     clientTeamMember: { findFirst: jest.fn() },
     apiCollection: { findFirst: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
     apiFolder: { findFirst: jest.fn(), findMany: jest.fn(), count: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
-    apiRequest: { findFirst: jest.fn(), findMany: jest.fn(), count: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
+    apiRequest: { findFirst: jest.fn(), findMany: jest.fn(), count: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn(), deleteMany: jest.fn() },
     apiCollectionAccess: { findFirst: jest.fn() },
     apiFolderAccess: { findFirst: jest.fn() },
-    apiDoc: { findFirst: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
+    apiDoc: { findFirst: jest.fn(), findMany: jest.fn(), count: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
     apiDocAccess: { findFirst: jest.fn(), findMany: jest.fn(), upsert: jest.fn(), delete: jest.fn() },
     apiEnvironment: {
         findFirst: jest.fn(),
@@ -35,6 +35,7 @@ jest.mock('@/prisma/client', () => ({
         updateMany: jest.fn(),
         delete: jest.fn(),
     },
+    apiWorkspaceSettings: { findUnique: jest.fn() },
 }));
 
 const MASK = '************';
@@ -205,7 +206,15 @@ const matchesValue = (rowValue: any, expected: any): boolean => {
 };
 
 const matchesWhere = (row: Row, where: Row = {}): boolean =>
-    Object.entries(where).every(([key, value]) => matchesValue(row[key], value));
+    Object.entries(where).every(([key, value]) => {
+        if (key === 'clientTeamMember' && value && typeof value === 'object') {
+            const member = row.clientTeamMemberId
+                ? clientTeamMembers.find((m) => m.id === row.clientTeamMemberId) ?? null
+                : null;
+            return member !== null && matchesWhere(member as Row, value as Row);
+        }
+        return matchesValue(row[key], value);
+    });
 
 const applyOrder = (rows: Row[], orderBy: Row | undefined): Row[] => {
     if (!orderBy) return rows;
@@ -353,6 +362,14 @@ const clientReq = (actorType: 'client' | 'client_member', overrides: any = {}) =
 
 beforeEach(() => {
     resetFixtures();
+    (prisma.apiWorkspaceSettings.findUnique as jest.Mock).mockResolvedValue({
+        projectId: PROJECT,
+        clientApiEnabled: true,
+        clientDefaultCollectionLevel: 'none',
+        clientDefaultDocLevel: 'none',
+        clientMemberDefaultCollectionLevel: 'none',
+        clientMemberDefaultDocLevel: 'none',
+    });
 
     userRoles = [
         { userId: 'u-admin', role: ADMIN_ROLE },
@@ -427,6 +444,11 @@ beforeEach(() => {
     (prisma.apiRequest.create as jest.Mock).mockImplementation(createRow(() => requests, 'r'));
     (prisma.apiRequest.update as jest.Mock).mockImplementation(updateRow(() => requests));
     (prisma.apiRequest.delete as jest.Mock).mockImplementation(deleteRow(() => requests));
+    (prisma.apiRequest.deleteMany as jest.Mock).mockImplementation(async (args: any) => {
+        const before = requests.length;
+        requests = requests.filter((candidate) => !matchesWhere(candidate, args?.where));
+        return { count: before - requests.length };
+    });
 
     (prisma.apiCollectionAccess.findFirst as jest.Mock).mockImplementation(async (args: any) =>
         findFirst(collectionGrants, args),
@@ -435,11 +457,24 @@ beforeEach(() => {
 
     (prisma.apiDoc.findFirst as jest.Mock).mockImplementation(async (args: any) => findFirst(docs, args));
     (prisma.apiDoc.findMany as jest.Mock).mockImplementation(async (args: any) => findMany(docs, args));
+    (prisma.apiDoc.count as jest.Mock).mockImplementation(async (args: any) =>
+        docs.filter((row: any) => matchesWhere(row, args?.where)).length,
+    );
     (prisma.apiDoc.create as jest.Mock).mockImplementation(createRow(() => docs, 'd'));
     (prisma.apiDoc.update as jest.Mock).mockImplementation(updateRow(() => docs));
     (prisma.apiDoc.delete as jest.Mock).mockImplementation(deleteRow(() => docs));
 
-    (prisma.apiDocAccess.findFirst as jest.Mock).mockImplementation(async (args: any) => findFirst(docGrants, args));
+    (prisma.apiDocAccess.findFirst as jest.Mock).mockImplementation(async (args: any) => {
+        const row = findFirst(docGrants, args);
+        if (!row) return null;
+        const copy: Row = { ...row };
+        if (args?.include?.clientTeamMember) {
+            copy.clientTeamMember = row.clientTeamMemberId
+                ? clientTeamMembers.find((member) => member.id === row.clientTeamMemberId) ?? null
+                : null;
+        }
+        return copy;
+    });
     (prisma.apiDocAccess.findMany as jest.Mock).mockImplementation(findDocGrantRows());
     (prisma.apiDocAccess.upsert as jest.Mock).mockImplementation(upsertRow(() => docGrants, 'dgrant'));
     (prisma.apiDocAccess.delete as jest.Mock).mockImplementation(deleteRow(() => docGrants));
@@ -470,11 +505,11 @@ describe('doc access resolver', () => {
     const mainClient = { kind: 'client' as const, clientId: 'client-1', companyId: COMPANY };
     const clientMember = { kind: 'client_member' as const, clientId: 'client-1', memberId: 'tm-1', companyId: COMPANY };
 
-    it('defaults: project member sees docs (view), main client and staff admin manage, client member none', async () => {
+    it('defaults: project member sees docs (view), staff admin manage, main client and client member none', async () => {
         await expect(defaultDocApiAccessLevel(staffMember, PROJECT)).resolves.toBe('view');
         await expect(defaultDocApiAccessLevel(staffManager, PROJECT)).resolves.toBe('manage');
         await expect(defaultDocApiAccessLevel(staffAdmin, PROJECT)).resolves.toBe('manage');
-        await expect(defaultDocApiAccessLevel(mainClient, PROJECT)).resolves.toBe('manage');
+        await expect(defaultDocApiAccessLevel(mainClient, PROJECT)).resolves.toBeNull();
         await expect(defaultDocApiAccessLevel(clientMember, PROJECT)).resolves.toBeNull();
         await expect(defaultDocApiAccessLevel(staffOutsider, PROJECT)).resolves.toBeNull();
     });
@@ -560,12 +595,11 @@ describe('listProjectDocs filtering', () => {
         expect(res.body[0].children[0]).toMatchObject({ id: 'd-2', myAccess: 'view' });
     });
 
-    it('main client sees everything with manage', async () => {
+    it('main client sees nothing by default (staff-controlled)', async () => {
         const res = await call(apiWorkspaceController.listProjectDocs, clientReq('client', { params: { id: PROJECT } }));
 
         expect(res.statusCode).toBe(200);
-        expect(titles(res.body)).toEqual(['Getting started', 'Auth', 'Deploy']);
-        expect(res.body.every((node: any) => node.myAccess === 'manage')).toBe(true);
+        expect(res.body).toEqual([]);
     });
 
     it('client team member without a grant sees nothing', async () => {
@@ -735,24 +769,18 @@ describe('doc access grants', () => {
         expect(docGrants[0]).toMatchObject({ id: existingId, level: 'edit' });
     });
 
-    it('main client grants to own team and lists grants with names', async () => {
+    it('blocks main client from granting/listing doc access (staff-only)', async () => {
         const grant = await call(
             apiWorkspaceController.grantDocAccess,
             clientReq('client', { params: { docId: 'd-1' }, body: { clientTeamMemberId: 'tm-2', level: 'execute' } }),
         );
-        expect(grant.statusCode).toBe(200);
+        expect(grant.statusCode).toBe(403);
 
         const list = await call(apiWorkspaceController.listDocAccess, clientReq('client', { params: { docId: 'd-1' } }));
-        expect(list.statusCode).toBe(200);
-        expect(list.body).toHaveLength(1);
-        expect(list.body[0]).toMatchObject({
-            clientTeamMemberId: 'tm-2',
-            level: 'execute',
-            clientTeamMember: { id: 'tm-2', name: 'Tom Team' },
-        });
+        expect(list.statusCode).toBe(403);
     });
 
-    it('a client team member with view cannot grant; with a manage doc grant can grant', async () => {
+    it('blocks client team member from granting doc access even with manage doc grant (staff-only)', async () => {
         const denied = await call(
             apiWorkspaceController.grantDocAccess,
             clientReq('client_member', { params: { docId: 'd-1' }, body: { clientTeamMemberId: 'tm-2', level: 'view' } }),
@@ -760,12 +788,12 @@ describe('doc access grants', () => {
         expect(denied.statusCode).toBe(403);
 
         docGrants = [grantRow({ docId: 'd-1', clientTeamMemberId: 'tm-1', level: 'manage' })];
-        const allowed = await call(
+        const stillDenied = await call(
             apiWorkspaceController.grantDocAccess,
             clientReq('client_member', { params: { docId: 'd-1' }, body: { clientTeamMemberId: 'tm-2', level: 'view' } }),
         );
-        expect(allowed.statusCode).toBe(200);
-        expect(docGrants.filter((grant) => grant.clientTeamMemberId === 'tm-2')).toHaveLength(1);
+        expect(stillDenied.statusCode).toBe(403);
+        expect(docGrants.filter((grant) => grant.clientTeamMemberId === 'tm-2')).toHaveLength(0);
     });
 
     it('revokes a grant scoped to the doc; a grant of another doc is 404', async () => {
@@ -835,25 +863,25 @@ describe('doc access grants', () => {
             apiWorkspaceController.grantDocAccess,
             clientReq('client', { params: { docId: 'd-1' }, body: { userId: 'u-member', level: 'view' } }),
         );
-        expect(clientStaffTarget.statusCode).toBe(400);
+        expect(clientStaffTarget.statusCode).toBe(403);
 
         expect(docGrants).toEqual([]);
     });
 
-    it('client team member actor cannot grant outside their own client team', async () => {
+    it('blocks client team member actor from granting outside or inside team (staff-only)', async () => {
         docGrants = [grantRow({ docId: 'd-1', clientTeamMemberId: 'tm-1', level: 'manage' })];
 
         const otherClient = await call(
             apiWorkspaceController.grantDocAccess,
             clientReq('client_member', { params: { docId: 'd-1' }, body: { clientTeamMemberId: 'tm-other-client', level: 'view' } }),
         );
-        expect(otherClient.statusCode).toBe(400);
+        expect(otherClient.statusCode).toBe(403);
 
         const staffTarget = await call(
             apiWorkspaceController.grantDocAccess,
             clientReq('client_member', { params: { docId: 'd-1' }, body: { userId: 'u-member', level: 'view' } }),
         );
-        expect(staffTarget.statusCode).toBe(400);
+        expect(staffTarget.statusCode).toBe(403);
     });
 
     it('rejects lowering your own doc grant below manage (staff admin default manage)', async () => {
@@ -885,39 +913,39 @@ describe('doc access grants', () => {
         expect(docGrants).toEqual([]);
     });
 
-    it('rejects a client team member lowering or revoking their own manage doc grant', async () => {
+    it('blocks client team member from lowering or revoking doc grants (staff-only)', async () => {
         docGrants = [grantRow({ docId: 'd-1', clientTeamMemberId: 'tm-1', level: 'manage' })];
 
         const lowered = await call(
             apiWorkspaceController.grantDocAccess,
             clientReq('client_member', { params: { docId: 'd-1' }, body: { clientTeamMemberId: 'tm-1', level: 'edit' } }),
         );
-        expect(lowered.statusCode).toBe(400);
+        expect(lowered.statusCode).toBe(403);
 
         const revoked = await call(
             apiWorkspaceController.revokeDocAccess,
             clientReq('client_member', { params: { docId: 'd-1', grantId: docGrants[0].id } }),
         );
-        expect(revoked.statusCode).toBe(400);
+        expect(revoked.statusCode).toBe(403);
         expect(docGrants).toHaveLength(1);
     });
 
-    it('main client grant/revoke of team grants is not treated as a self change', async () => {
+    it('staff manager can grant and revoke team doc grants', async () => {
         const grant = await call(
             apiWorkspaceController.grantDocAccess,
-            clientReq('client', { params: { docId: 'd-1' }, body: { clientTeamMemberId: 'tm-2', level: 'view' } }),
+            staffReq('u-manager', { params: { docId: 'd-1' }, body: { clientTeamMemberId: 'tm-2', level: 'view' } }),
         );
         expect(grant.statusCode).toBe(200);
 
         const revoke = await call(
             apiWorkspaceController.revokeDocAccess,
-            clientReq('client', { params: { docId: 'd-1', grantId: docGrants[0].id } }),
+            staffReq('u-manager', { params: { docId: 'd-1', grantId: docGrants[0].id } }),
         );
         expect(revoke.statusCode).toBe(200);
         expect(docGrants).toEqual([]);
     });
 
-    it('portal GET returns the full list for manage and own level otherwise', async () => {
+    it('portal GET returns only own level (never full list) for portal actors', async () => {
         docGrants = [
             grantRow({ docId: 'd-1', clientTeamMemberId: 'tm-2', level: 'edit' }),
             grantRow({ docId: 'd-1', clientTeamMemberId: 'tm-1', level: 'view' }),
@@ -934,8 +962,7 @@ describe('doc access grants', () => {
             apiWorkspaceController.listDocAccessForActor,
             clientReq('client', { params: { docId: 'd-1' } }),
         );
-        expect(mainClient.statusCode).toBe(200);
-        expect(mainClient.body).toHaveLength(2);
+        expect(mainClient.statusCode).toBe(403);
     });
 });
 
@@ -1053,7 +1080,7 @@ describe('portal write surface', () => {
     it('environment create prefers the project id from the route over the body', async () => {
         const res = await call(
             apiWorkspaceController.createEnvironment,
-            clientReq('client', {
+            staffReq('u-manager', {
                 params: { id: PROJECT },
                 body: { projectId: OTHER_PROJECT, name: 'Scoped', variables: [{ key: 'K', value: 'v', secret: false }] },
             }),
@@ -1064,7 +1091,7 @@ describe('portal write surface', () => {
         expect(created.projectId).toBe(PROJECT);
     });
 
-    it('environment mutations are manage-or-main-client: member 403, staff member 403, main client allowed', async () => {
+    it('environment mutations are staff-manager only: client member 403, staff member 403, main client 403, staff manager allowed', async () => {
         const body = { projectId: PROJECT, name: 'New env' };
 
         const clientMember = await call(
@@ -1083,7 +1110,7 @@ describe('portal write surface', () => {
             apiWorkspaceController.createEnvironment,
             clientReq('client', { params: { id: PROJECT }, body }),
         );
-        expect(mainClient.statusCode).toBe(201);
+        expect(mainClient.statusCode).toBe(403);
 
         const staffManager = await call(
             apiWorkspaceController.createEnvironment,
@@ -1098,7 +1125,7 @@ describe('portal write surface', () => {
         try {
             const created = await call(
                 apiWorkspaceController.createEnvironment,
-                clientReq('client', {
+                staffReq('u-manager', {
                     params: { id: PROJECT },
                     body: {
                         name: 'Secret env',
@@ -1110,24 +1137,38 @@ describe('portal write surface', () => {
                 }),
             );
             expect(created.statusCode).toBe(201);
-            expect(created.body.variables[1]).toEqual({ key: 'API_TOKEN', value: MASK, secret: true });
+            expect(created.body.variables[1]).toEqual({
+                key: 'API_TOKEN',
+                value: MASK,
+                secret: true,
+                enabled: true,
+                description: '',
+                hasValue: true,
+            });
             expect(JSON.stringify(created.body)).not.toContain('super-secret');
             expect(environments.find((env) => env.name === 'Secret env')!.variables[1].value).toMatch(/^enc:/);
 
             const updated = await call(
                 apiWorkspaceController.updateEnvironment,
-                clientReq('client', {
+                staffReq('u-manager', {
                     params: { envId: 'env-1' },
                     body: { variables: [{ key: 'API_TOKEN', value: MASK, secret: true }] },
                 }),
             );
             expect(updated.statusCode).toBe(200);
-            expect(updated.body.variables[0]).toEqual({ key: 'API_TOKEN', value: MASK, secret: true });
+            expect(updated.body.variables[0]).toEqual({
+                key: 'API_TOKEN',
+                value: MASK,
+                secret: true,
+                enabled: true,
+                description: '',
+                hasValue: true,
+            });
             expect(environments.find((env) => env.id === 'env-1')!.variables[0].value).toBe('stored-secret');
 
             const activated = await call(
                 apiWorkspaceController.activateEnvironment,
-                clientReq('client', { params: { envId: 'env-2' } }),
+                staffReq('u-manager', { params: { envId: 'env-2' } }),
             );
             expect(activated.statusCode).toBe(200);
             expect(JSON.stringify(activated.body)).not.toContain('stored-secret');

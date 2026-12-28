@@ -1,5 +1,6 @@
 /**
- * API Workspace collection IO routes (Phase A7): Postman import / export.
+ * API Workspace collection IO routes: Postman import/export, environment
+ * import/export, and cURL import/export.
  *
  * Mount (server.ts): `app.use('/api/api-workspace', apiCollectionIoRouter);`
  * existing apiWorkspaceRoutes se PEHLE (uska router-level auth middleware
@@ -28,7 +29,23 @@ apiCollectionIoRouter.get('/export-postman', apiCollectionIoController.exportPos
 
 apiCollectionIoRouter.post(
     '/import-postman-environment',
+    upload.single('file'),
     apiCollectionIoController.importPostmanEnvironment,
+);
+
+apiCollectionIoRouter.get(
+    '/environments/:envId/export-postman',
+    apiCollectionIoController.exportPostmanEnvironment,
+);
+
+apiCollectionIoRouter.post(
+    '/collections/:collectionId/import-curl',
+    apiCollectionIoController.importCurl,
+);
+
+apiCollectionIoRouter.get(
+    '/requests/:requestId/curl',
+    apiCollectionIoController.exportCurl,
 );
 
 export default apiCollectionIoRouter;

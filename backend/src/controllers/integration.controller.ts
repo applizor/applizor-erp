@@ -196,6 +196,10 @@ export const saveProjectIntegration = async (req: AuthRequest, res: Response) =>
         const { projectId } = req.params;
         const { provider, externalChannelId, settings, accessToken, isActive } = req.body || {};
 
+        if (typeof provider !== 'string' || !['SLACK', 'MICROSOFT_TEAMS'].includes(provider)) {
+            return res.status(400).json({ error: 'provider must be SLACK or MICROSOFT_TEAMS' });
+        }
+
         // Input validation: token string, isActive boolean.
         if (accessToken !== undefined && (typeof accessToken !== 'string' || accessToken.trim() === '')) {
             return res.status(400).json({ error: 'accessToken must be a non-empty string' });

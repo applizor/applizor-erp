@@ -174,9 +174,9 @@ export const inviteTeamMember = async (payload: {
 };
 
 /**
- * Main client: pending invite dobara bhejo (`POST /portal/team/:memberId/resend-invite`).
- * Backend naya temporary password set karke email karta hai; response me password **nahi**
- * aata — sirf message. Shape backend contract (P6) se hai; runtime par verify karna baaki hai.
+ * Main client: resend a pending invitation (`POST /portal/team/:memberId/resend-invite`).
+ * The backend sends a fresh one-time set-password link via email (no password is generated
+ * or returned in the response).
  */
 export const resendTeamInvite = async (memberId: string): Promise<{ message?: string }> => {
   const { data } = await api.post(`/portal/team/${memberId}/resend-invite`);
@@ -185,7 +185,7 @@ export const resendTeamInvite = async (memberId: string): Promise<{ message?: st
 
 export const updateTeamMember = async (
   memberId: string,
-  payload: { status: Exclude<ClientTeamMemberStatus, 'invited'> }
+  payload: { name?: string; status?: Exclude<ClientTeamMemberStatus, 'invited'> }
 ): Promise<ClientTeamMember> => {
   const { data } = await api.put(`/portal/team/${memberId}`, payload);
   return data;

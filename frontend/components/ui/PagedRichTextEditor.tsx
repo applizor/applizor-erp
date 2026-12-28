@@ -276,7 +276,7 @@ const PagedRichTextEditor = forwardRef(({
                                     className="w-full border-b border-dashed border-slate-100 absolute flex justify-center items-center"
                                     style={{ top: `${i * 297}mm` }}
                                 >
-                                    <span className="bg-slate-50/80 text-slate-400 text-[9px] font-black uppercase tracking-widest px-3 py-1 rounded-full border border-slate-100 backdrop-blur-sm">Page {i + 1} Boundary</span>
+                                    <span className="bg-slate-50 text-slate-500 text-[10px] font-medium px-3 py-1 rounded-full border border-slate-200">Page {i + 1} Boundary</span>
                                 </div>
                             ))}
                         </div>

@@ -109,7 +109,7 @@ const TONE_STYLES: Record<Tone, string> = {
 function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
     return (
         <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ${TONE_STYLES[tone]}`}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11.5px] font-medium ${TONE_STYLES[tone]}`}
         >
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" aria-hidden="true" />
             {children}
@@ -278,7 +278,7 @@ export default function PortalTicketsPage() {
     const hasFilter = status !== 'all';
 
     return (
-        <div className="animate-fade-in space-y-6">
+        <div className="portal-page animate-fade-in space-y-6 min-w-0">
             <PageHeader
                 title="Support Tickets"
                 subtitle="Raise and track support requests for your organization."
@@ -296,11 +296,11 @@ export default function PortalTicketsPage() {
             />
 
             {/* Status filter (the portal list API supports status + pagination only). */}
-            <div className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="ent-card flex flex-wrap items-end gap-3 p-4">
                 <div className="w-full space-y-1.5 sm:w-56">
                     <label
                         htmlFor="portal-ticket-status"
-                        className="block text-[10px] font-black uppercase tracking-widest text-slate-500"
+                        className="ent-label"
                     >
                         Status
                     </label>
@@ -393,11 +393,11 @@ export default function PortalTicketsPage() {
                                             <td>
                                                 <Link
                                                     href={`/portal/tickets/${ticket.id}`}
-                                                    className="block max-w-[320px] truncate rounded text-[11px] font-bold text-slate-900 transition-colors hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
+                                                    className="block max-w-[320px] truncate rounded text-[13px] font-semibold text-slate-900 transition-colors hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
                                                 >
                                                     {ticket.subject}
                                                 </Link>
-                                                <span className="font-mono text-[9px] font-bold text-slate-500">
+                                                <span className="font-mono text-[11px] font-medium text-slate-500">
                                                     #{shortId(ticket.id)}
                                                 </span>
                                             </td>
@@ -416,7 +416,7 @@ export default function PortalTicketsPage() {
                                                     {ticket.messageCount ?? 0}
                                                 </span>
                                             </td>
-                                            <td className="whitespace-nowrap font-mono text-[10px] tabular-nums text-slate-500">
+                                            <td className="whitespace-nowrap font-mono text-[12px] tabular-nums text-slate-500">
                                                 {formatDate(ticket.createdAt)}
                                             </td>
                                         </tr>

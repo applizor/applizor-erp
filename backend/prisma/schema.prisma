@@ -57,6 +57,7 @@ model User {
   apiCollectionAccess     ApiCollectionAccess[]
   apiFolderAccess         ApiFolderAccess[]
   apiDocAccess            ApiDocAccess[]
+  apiWorkspacePermissions ApiWorkspacePermission[]
 
   @@index([email])
   @@index([companyId])
@@ -140,7 +141,7 @@ model Company {
   enabledModules          Json?
   createdAt               DateTime                 @default(now())
   updatedAt               DateTime                 @updatedAt
-  currency                String                   @default("USD")
+  currency                String                   @default("INR")
   tan                     String?
   /// MC-HYBRID-B: per-country tax registration keys (gstin, ein, payeRef, uen, ...), tenant editable.
   taxRegistrations        Json?
@@ -351,10 +352,11 @@ model ClientTeamMember {
   comments            TaskComment[]
   history             TaskHistory[]
   notifications       Notification[]
-  apiCollectionAccess ApiCollectionAccess[]
-  apiFolderAccess     ApiFolderAccess[]
-  apiDocAccess        ApiDocAccess[]
-  portalAuthTokens    PortalAuthToken[]
+  apiCollectionAccess     ApiCollectionAccess[]
+  apiFolderAccess         ApiFolderAccess[]
+  apiDocAccess            ApiDocAccess[]
+  apiWorkspacePermissions ApiWorkspacePermission[]
+  portalAuthTokens        PortalAuthToken[]
   tickets             Ticket[]
   ticketMessages      TicketMessage[]
 
@@ -667,9 +669,11 @@ model Project {
   activities      ProjectActivity[]
   tasks           Task[]
   timesheets      Timesheet[]
-  apiCollections  ApiCollection[]
-  apiEnvironments ApiEnvironment[]
-  apiDocs         ApiDoc[]
+  apiCollections          ApiCollection[]
+  apiEnvironments         ApiEnvironment[]
+  apiDocs                 ApiDoc[]
+  apiWorkspaceSettings    ApiWorkspaceSettings?
+  apiWorkspacePermissions ApiWorkspacePermission[]
 
   @@index([companyId])
   @@index([clientId])
@@ -1192,8 +1196,12 @@ model EmployeeTeam {
   isActive    Boolean              @default(true)
   createdAt   DateTime             @default(now())
   updatedAt   DateTime             @updatedAt
-  company     Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  members     EmployeeTeamMember[]
+  company                 Company                  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  members                 EmployeeTeamMember[]
+  apiCollectionAccess     ApiCollectionAccess[]
+  apiFolderAccess         ApiFolderAccess[]
+  apiDocAccess            ApiDocAccess[]
+  apiWorkspacePermissions ApiWorkspacePermission[]
 
   @@unique([companyId, name])
   @@index([companyId])
@@ -2202,6 +2210,7 @@ model Document {
   signedFilePath  String?
   status          String    @default("approved")
   uploadedById    String?
+  clientMemberId  String?
   workflowType    String?   @default("standard")
   client          Client?   @relation(fields: [clientId], references: [id])
   company         Company?  @relation(fields: [companyId], references: [id], onDelete: Cascade)
@@ -2213,6 +2222,7 @@ model Document {
 
   @@index([companyId])
   @@index([clientId])
+  @@index([clientMemberId])
   @@index([employeeId])
   @@index([projectId])
   @@index([type])
@@ -2862,7 +2872,7 @@ model SubscriptionPlan {
   name      String // e.g. "Basic", "Pro", "Enterprise"
   code      String // e.g. "basic_monthly"
   price     Decimal  @db.Decimal(10, 2)
-  currency  String   @default("USD")
+  currency  String   @default("INR")
   interval  String   @default("monthly") // monthly, yearly
   planType  String   @default("SaaS") // SaaS, One-time
   features  Json? // List of features for UI display
@@ -3294,7 +3304,7 @@ model TenantPlan {
   code            String               @unique // starter_monthly, growth_monthly, enterprise_yearly
   description     String?
   price           Decimal              @db.Decimal(12, 2)
-  currency        String               @default("USD")
+  currency        String               @default("INR")
   billingInterval String               @default("monthly") // monthly, quarterly, yearly
   maxUsers        Int                  @default(5)
   maxStorageGb    Int                  @default(1)
@@ -3558,21 +3568,25 @@ model SamlConfig {
 // per-folder grants se resolve hota hai (api-access.service.ts).
 
 model ApiCollection {
-  id            String                @id @default(uuid())
-  projectId     String
-  name          String
-  description   String?
-  documentation String?
-  order         Int
-  createdById   String?
-  createdAt     DateTime              @default(now())
-  updatedAt     DateTime              @updatedAt
-  project       Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  folders       ApiFolder[]
-  requests      ApiRequest[]
-  access        ApiCollectionAccess[]
+  id             String                @id @default(uuid())
+  projectId      String
+  name           String
+  description    String?
+  documentation  String?
+  collectionAuth Json?
+  variables      Json? // [{ key, value, secret?, enabled?, description? }]
+  order          Int
+  version        Int                   @default(1)
+  createdById    String?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  project        Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  folders        ApiFolder[]
+  requests       ApiRequest[]
+  access         ApiCollectionAccess[]
 
   @@index([projectId])
+  @@index([projectId, order])
 }
 
 model ApiFolder {
@@ -3582,7 +3596,11 @@ model ApiFolder {
   name          String
   description   String?
   documentation String?
+  folderAuth    Json?
   order         Int
+  version       Int               @default(1)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @default(now()) @updatedAt
   collection    ApiCollection     @relation(fields: [collectionId], references: [id], onDelete: Cascade)
   parent        ApiFolder?        @relation("ApiFolderTree", fields: [parentId], references: [id], onDelete: Cascade)
   children      ApiFolder[]       @relation("ApiFolderTree")
@@ -3591,6 +3609,7 @@ model ApiFolder {
 
   @@index([collectionId])
   @@index([parentId])
+  @@index([collectionId, parentId, order])
 }
 
 model ApiRequest {
@@ -3604,8 +3623,10 @@ model ApiRequest {
   queryParams   Json?
   body          Json?
   auth          Json?
+  examples      Json? // saved response examples [{ id, name, status, headers, body, createdAt }]
   documentation String?
   order         Int
+  version       Int           @default(1)
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
   collection    ApiCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
@@ -3613,19 +3634,88 @@ model ApiRequest {
 
   @@index([collectionId])
   @@index([folderId])
+  @@index([collectionId, folderId, order])
 }
 
 model ApiEnvironment {
-  id        String   @id @default(uuid())
-  projectId String
-  name      String
-  variables Json // [{ key, value, secret }]
-  isActive  Boolean
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  id                  String   @id @default(uuid())
+  projectId           String
+  name                String
+  description         String?
+  scope               String   @default("project") // project | personal
+  ownerUserId         String?
+  ownerClientMemberId String?
+  variables           Json // [{ key, value, secret, enabled?, description? }]
+  isActive            Boolean
+  version             Int      @default(1)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  project             Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
-  @@unique([projectId, name])
+  @@index([projectId, name])
+  @@index([projectId, scope, ownerUserId])
+  @@index([projectId, scope, ownerClientMemberId])
+}
+
+// Project-level API Workspace defaults & execution/governance policy (1:1 with Project).
+model ApiWorkspaceSettings {
+  projectId                          String   @id
+  staffDefaultCollectionLevel        String   @default("execute") // none | view | execute | edit | manage
+  staffDefaultDocLevel               String   @default("view") // none | view | edit | manage
+  staffCanCreateCollections          Boolean  @default(false)
+  staffCanCreateEnvironments         Boolean  @default(false)
+  staffCanCreateDocs                 Boolean  @default(false)
+  staffCanViewEnvironments           Boolean  @default(true)
+  clientApiEnabled                   Boolean  @default(false)
+  clientDefaultCollectionLevel       String   @default("none")
+  clientDefaultDocLevel              String   @default("none")
+  clientMemberDefaultCollectionLevel String   @default("none")
+  clientMemberDefaultDocLevel        String   @default("none")
+  allowLocalExecution                Boolean  @default(false)
+  historyRetentionDays               Int      @default(30)
+  executionRateLimitPerMin           Int      @default(60)
+  updatedById                        String?
+  createdAt                          DateTime @default(now())
+  updatedAt                          DateTime @updatedAt
+  project                            Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+// Pre-creation & capability-level ACLs per project (supports user, client team member, OR EmployeeTeam).
+// Allows granting create/manage rights BEFORE any collection, environment, or doc exists.
+model ApiWorkspacePermission {
+  id                    String            @id @default(uuid())
+  projectId             String
+  userId                String?
+  clientTeamMemberId    String?
+  teamId                String?
+  canViewCollections    Boolean           @default(false)
+  canCreateCollections  Boolean           @default(false)
+  canManageCollections  Boolean           @default(false)
+  canViewEnvironments   Boolean           @default(false)
+  canCreateEnvironments Boolean           @default(false)
+  canManageEnvironments Boolean           @default(false)
+  canManageVariables    Boolean           @default(false)
+  canCreateDocs         Boolean           @default(false)
+  canManageDocs         Boolean           @default(false)
+  canExecute            Boolean           @default(false)
+  canViewAllHistory     Boolean           @default(false)
+  canManageAccess       Boolean           @default(false)
+  grantedById           String?
+  grantedByType         String? // staff | client | client_member
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+  project               Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user                  User?             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientTeamMember      ClientTeamMember? @relation(fields: [clientTeamMemberId], references: [id], onDelete: Cascade)
+  team                  EmployeeTeam?     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@unique([projectId, clientTeamMemberId])
+  @@unique([projectId, teamId])
+  @@index([projectId])
+  @@index([userId])
+  @@index([clientTeamMemberId])
+  @@index([teamId])
 }
 
 model ApiCollectionAccess {
@@ -3633,18 +3723,23 @@ model ApiCollectionAccess {
   collectionId       String
   clientTeamMemberId String?
   userId             String?
+  teamId             String?
   level              String            @default("view")
   grantedById        String?
+  grantedByType      String?
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
   collection         ApiCollection     @relation(fields: [collectionId], references: [id], onDelete: Cascade)
   clientTeamMember   ClientTeamMember? @relation(fields: [clientTeamMemberId], references: [id], onDelete: Cascade)
   user               User?             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team               EmployeeTeam?     @relation(fields: [teamId], references: [id], onDelete: Cascade)
 
   @@unique([collectionId, clientTeamMemberId])
   @@unique([collectionId, userId])
+  @@unique([collectionId, teamId])
   @@index([clientTeamMemberId])
   @@index([userId])
+  @@index([teamId])
 }
 
 model ApiFolderAccess {
@@ -3652,18 +3747,23 @@ model ApiFolderAccess {
   folderId           String
   clientTeamMemberId String?
   userId             String?
+  teamId             String?
   level              String            @default("view")
   grantedById        String?
+  grantedByType      String?
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
   folder             ApiFolder         @relation(fields: [folderId], references: [id], onDelete: Cascade)
   clientTeamMember   ClientTeamMember? @relation(fields: [clientTeamMemberId], references: [id], onDelete: Cascade)
   user               User?             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team               EmployeeTeam?     @relation(fields: [teamId], references: [id], onDelete: Cascade)
 
   @@unique([folderId, clientTeamMemberId])
   @@unique([folderId, userId])
+  @@unique([folderId, teamId])
   @@index([clientTeamMemberId])
   @@index([userId])
+  @@index([teamId])
 }
 
 // Doc-level sharing: same ACL shape as collection/folder, but docs project-level
@@ -3673,18 +3773,23 @@ model ApiDocAccess {
   docId              String
   clientTeamMemberId String?
   userId             String?
+  teamId             String?
   level              String            @default("view")
   grantedById        String?
+  grantedByType      String?
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
   doc                ApiDoc            @relation(fields: [docId], references: [id], onDelete: Cascade)
   clientTeamMember   ClientTeamMember? @relation(fields: [clientTeamMemberId], references: [id], onDelete: Cascade)
   user               User?             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team               EmployeeTeam?     @relation(fields: [teamId], references: [id], onDelete: Cascade)
 
   @@unique([docId, clientTeamMemberId])
   @@unique([docId, userId])
+  @@unique([docId, teamId])
   @@index([clientTeamMemberId])
   @@index([userId])
+  @@index([teamId])
 }
 
 model ApiRequestHistory {
@@ -3692,6 +3797,7 @@ model ApiRequestHistory {
   requestId           String?
   projectId           String
   actorUserId         String?
+  actorClientId       String?
   actorClientMemberId String?
   method              String
   url                 String
@@ -3703,6 +3809,10 @@ model ApiRequestHistory {
   createdAt           DateTime @default(now())
 
   @@index([projectId, createdAt])
+  @@index([projectId, actorUserId, createdAt])
+  @@index([projectId, actorClientId, createdAt])
+  @@index([projectId, actorClientMemberId, createdAt])
+  @@index([createdAt])
 }
 
 model ApiDoc {
@@ -3712,6 +3822,7 @@ model ApiDoc {
   title     String
   content   String
   order     Int
+  version   Int            @default(1)
   createdAt DateTime       @default(now())
   updatedAt DateTime       @updatedAt
   project   Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -3721,6 +3832,7 @@ model ApiDoc {
 
   @@index([projectId])
   @@index([parentId])
+  @@index([projectId, parentId, order])
 }
 
 model Deal {

@@ -87,7 +87,7 @@ export default function CommentItem({ comment, onReply, onDelete, currentUserId,
     const [confirmDelete, setConfirmDelete] = useState(false);
 
     // Guest user: comment starts with [Name] prefix from Teams
-    const isGuestComment = !comment.user && !comment.client && comment.content?.startsWith('[');
+    const isGuestComment = !comment.user && !comment.client && !comment.clientMember && comment.content?.startsWith('[');
     const guestName = isGuestComment
         ? comment.content.match(/^\[([^\]]+)\]/)?.[1] || 'Unknown'
         : null;
@@ -95,10 +95,11 @@ export default function CommentItem({ comment, onReply, onDelete, currentUserId,
     const authorName = comment.user
         ? `${comment.user.firstName} ${comment.user.lastName}`
         : comment.client ? `${comment.client.name} (Client)`
+        : comment.clientMember ? `${comment.clientMember.name}`
         : guestName ? guestName
         : 'System';
 
-    const isClient = !!comment.clientId;
+    const isClient = !!comment.clientId || !!comment.clientMemberId || !!comment.clientMember;
     const isOwner = String(comment.userId) === String(currentUserId);
     const canDelete = onDelete && (isOwner || !comment.user);
     const avatarClass = getAvatarColor(authorName);
@@ -127,7 +128,9 @@ export default function CommentItem({ comment, onReply, onDelete, currentUserId,
                         <span className="text-[13px] font-semibold text-slate-900">{authorName}</span>
                         <span className="text-[11px] text-slate-400">{timeAgo(comment.createdAt)}</span>
                         {isClient && (
-                            <span className="text-[9px] font-bold text-amber-600 bg-amber-50 border border-amber-100 px-1.5 py-0.5 rounded">Client</span>
+                            <span className="text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full">
+                                {comment.clientMember && !comment.clientId ? 'Client Team' : 'Client'}
+                            </span>
                         )}
                         {comment.isInternal && (
                             <span className="text-[9px] font-bold text-indigo-600 bg-indigo-50 border border-indigo-100 px-1.5 py-0.5 rounded flex items-center gap-0.5">

@@ -8,7 +8,7 @@
  * the generated HTML (XSS defense in depth). DOMPurify needs the DOM, so the
  * sanitized output is only produced after mount to keep SSR/hydration identical.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import DOMPurify from 'dompurify';
 import { FileText, Pencil, Save, X } from 'lucide-react';
 import { apiErrorMessage } from '@/lib/api/api-workspace';
@@ -79,7 +79,10 @@ export function MarkdownDocPanel({
     notice,
     className = '',
 }: MarkdownDocPanelProps) {
+    const editorId = useId();
+    const helpId = `${editorId}-help`;
     const [editing, setEditing] = useState(false);
+    const [previewSplit, setPreviewSplit] = useState(false);
     const [draft, setDraft] = useState('');
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -131,19 +134,35 @@ export function MarkdownDocPanel({
 
             {editing ? (
                 <div className="space-y-3">
-                    <label htmlFor="markdown-doc-editor" className="sr-only">
-                        {title} (Markdown)
-                    </label>
-                    <textarea
-                        id="markdown-doc-editor"
-                        value={draft}
-                        onChange={(event) => setDraft(event.target.value)}
-                        placeholder={placeholder}
-                        className="ent-textarea min-h-[220px] w-full font-mono text-xs"
-                        aria-describedby="markdown-doc-editor-help"
-                    />
-                    <p id="markdown-doc-editor-help" className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                        Markdown supported
+                    <div className="flex items-center justify-between gap-2">
+                        <label htmlFor={editorId} className="text-xs font-medium text-slate-600">
+                            Markdown Editor
+                        </label>
+                        <button
+                            type="button"
+                            onClick={() => setPreviewSplit((v) => !v)}
+                            className="rounded-md border border-slate-200 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                            {previewSplit ? 'Editor Only' : 'Split Preview'}
+                        </button>
+                    </div>
+                    <div className={previewSplit ? 'grid grid-cols-1 lg:grid-cols-2 gap-3' : ''}>
+                        <textarea
+                            id={editorId}
+                            value={draft}
+                            onChange={(event) => setDraft(event.target.value)}
+                            placeholder={placeholder}
+                            className="ent-textarea min-h-[240px] w-full font-mono text-xs"
+                            aria-describedby={helpId}
+                        />
+                        {previewSplit && (
+                            <div className="min-h-[240px] rounded-md border border-slate-200 bg-slate-50/40 p-3 overflow-auto">
+                                {draft.trim() ? <MarkdownView markdown={draft} /> : <p className="text-xs text-slate-400">Preview appears here…</p>}
+                            </div>
+                        )}
+                    </div>
+                    <p id={helpId} className="text-xs text-slate-500">
+                        Markdown supported (headings, bold, links, code blocks, lists)
                     </p>
                     {error && (
                         <p className="text-xs font-medium text-rose-600" role="alert">

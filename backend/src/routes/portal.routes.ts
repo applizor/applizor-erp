@@ -11,6 +11,9 @@ import {
     getDashboardSummary,
     getMyInvoices,
     getMyProjects,
+    getMyProjectById,
+    getPortalProjectStatuses,
+    payPortalInvoice,
     getInvoiceDetails,
     getInvoicePdf,
     exportInvoices,
@@ -62,7 +65,10 @@ router.get('/invoices', authenticateClient, requireMainClient, getMyInvoices);
 router.get('/invoices/export', authenticateClient, requireMainClient, exportInvoices);
 router.get('/invoices/:id', authenticateClient, requireMainClient, getInvoiceDetails);
 router.get('/invoices/:id/pdf', authenticateClient, requireMainClient, getInvoicePdf);
+router.post('/invoices/:id/pay', authenticateClient, requireMainClient, payPortalInvoice);
 router.get('/projects', authenticateClient, getMyProjects);
+router.get('/projects/:id', authenticateClient, getMyProjectById);
+router.get('/projects/:id/statuses', authenticateClient, getPortalProjectStatuses);
 router.get('/projects/:id/milestones', authenticateClient, getPortalProjectMilestones);
 router.post('/milestones/:id/review', authenticateClient, reviewPortalMilestone);
 router.get('/projects/:id/documents', authenticateClient, getPortalProjectDocuments);

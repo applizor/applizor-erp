@@ -12,6 +12,11 @@ import prisma from '../prisma/client';
 import { logAction } from '../services/audit.service';
 import { AuthRequest } from '../middleware/auth';
 import { invalidate } from '../utils/config-cache';
+import {
+    getBackendBaseUrl,
+    isMissingEncryptionKeyError,
+    MISSING_ENCRYPTION_KEY_MESSAGE,
+} from '../utils/backend-url';
 
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:3000';
 
@@ -547,7 +552,7 @@ interface MicrosoftSsoStoredConfig {
 }
 
 const getFrontendUrl = () => process.env.FRONTEND_URL || 'http://localhost:3000';
-const getBackendUrl = () => process.env.BACKEND_URL || 'http://localhost:5000';
+const getBackendUrl = () => getBackendBaseUrl();
 const getMicrosoftRedirectUri = () => `${getBackendUrl()}/api/auth/sso/microsoft/callback`;
 
 const getMicrosoftTenant = (tenantId?: string) => {
@@ -787,6 +792,10 @@ export const saveMicrosoftSsoConfig = async (req: AuthRequest, res: Response) =>
 
         return res.json({ success: true, config: maskMicrosoftConfig(nextMicrosoft) });
     } catch (error: any) {
+        if (isMissingEncryptionKeyError(error)) {
+            console.error('saveMicrosoftSsoConfig error: ENCRYPTION_KEY is missing in production');
+            return res.status(503).json({ error: MISSING_ENCRYPTION_KEY_MESSAGE });
+        }
         return res.status(500).json({ error: 'Failed to save Microsoft SSO configuration' });
     }
 };

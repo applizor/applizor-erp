@@ -26,6 +26,7 @@ export interface KanbanTask {
     status: string;
     type: string;
     priority: string;
+    visibility?: 'internal' | 'client';
     storyPoints?: number;
     updatedAt?: string;
     dueDate?: string | null;
@@ -162,6 +163,11 @@ export function KanbanTaskCardBody({
                     >
                         {task.priority}
                     </span>
+                    {task.visibility === 'client' && (
+                        <span className="text-[11px] font-medium px-1.5 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200">
+                            Client
+                        </span>
+                    )}
                     {task.hasUnansweredComment && (
                         <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded border bg-amber-500 text-white border-amber-600 animate-pulse">
                             Client Message

@@ -39,6 +39,11 @@ jest.mock('@/prisma/client', () => ({
         update: jest.fn(),
         delete: jest.fn(),
     },
+    apiCollectionAccess: { deleteMany: jest.fn() },
+    apiFolderAccess: { deleteMany: jest.fn() },
+    apiDocAccess: { deleteMany: jest.fn() },
+    apiWorkspacePermission: { deleteMany: jest.fn() },
+    $transaction: jest.fn(),
 }));
 jest.mock('@/services/email.service', () => ({ sendPortalTeamInvite: jest.fn() }));
 jest.mock('@/services/portal-auth-token.service', () => ({
@@ -174,6 +179,13 @@ beforeEach(() => {
     (sendPortalTeamInvite as jest.Mock).mockResolvedValue({});
     (issuePortalToken as jest.Mock).mockResolvedValue({ token: 'invite-raw-token', expiresAt: new Date('2026-01-02') });
     (hashPassword as jest.Mock).mockImplementation(async (p: string) => `hashed:${p}`);
+    (prisma.$transaction as jest.Mock).mockImplementation(async (arg: any) =>
+        Array.isArray(arg) ? Promise.all(arg) : arg(prisma),
+    );
+    (prisma.apiCollectionAccess.deleteMany as jest.Mock).mockResolvedValue({ count: 0 });
+    (prisma.apiFolderAccess.deleteMany as jest.Mock).mockResolvedValue({ count: 0 });
+    (prisma.apiDocAccess.deleteMany as jest.Mock).mockResolvedValue({ count: 0 });
+    (prisma.apiWorkspacePermission.deleteMany as jest.Mock).mockResolvedValue({ count: 0 });
 
     (prisma.client.findFirst as jest.Mock).mockImplementation(async ({ where }: any) =>
         CLIENTS.find((c) => matchesWhere(c, where)) ?? null,

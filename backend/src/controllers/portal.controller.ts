@@ -11,95 +11,211 @@ import { sanitizeImageDataUri } from '../utils/html';
 import { accessibleProjectWhere, getProjectAccess, isMainClient } from '../utils/portal-access';
 import { portalTaskVisibilityWhere } from '../utils/task-visibility';
 import { escapeCsvFormula, withCsvBom } from '../utils/csv';
+import { buildContentDisposition } from '../utils/http';
+import { TICKET_ATTACHMENT_DENIED_MIME_TYPES, TICKET_ATTACHMENT_EXTENSIONS } from '../utils/upload';
+import { getPlanFeatures } from '../middleware/enforcePlanLimit';
+import paymentService from '../services/payment.service';
 import fs from 'fs';
 import path from 'path';
+
+const AMOUNT_TOLERANCE = 0.01;
+
+const validatePortalUploadFile = (file: Express.Multer.File): string | null => {
+    const ext = path.extname(file.originalname || '').slice(1).toLowerCase();
+    if (!ext || !TICKET_ATTACHMENT_EXTENSIONS.includes(ext)) return 'File type not allowed';
+    if (TICKET_ATTACHMENT_DENIED_MIME_TYPES.has((file.mimetype || '').toLowerCase())) return 'File type not allowed';
+    return null;
+};
+
+const safeQuotationOwnerWhere = (clientId?: string, clientEmail?: string | null, companyId?: string) => {
+    const normalizedEmail = typeof clientEmail === 'string' ? clientEmail.trim().toLowerCase() : '';
+    return {
+        ...(companyId ? { companyId } : {}),
+        status: { not: 'draft' },
+        OR: [
+            { clientId },
+            ...(normalizedEmail
+                ? [{ clientId: null, lead: { email: { equals: normalizedEmail, mode: 'insensitive' as const } } }]
+                : []),
+        ],
+    };
+};
+
+const isOwnedQuotation = <T extends { clientId?: string | null; companyId?: string | null; status?: string | null; lead?: { email?: string | null } | null }>(
+    quotation: T | null,
+    clientId?: string,
+    clientEmail?: string | null,
+    companyId?: string,
+): quotation is T => {
+    if (!quotation || quotation.status === 'draft') return false;
+    if (companyId && quotation.companyId !== companyId) return false;
+    if (quotation.clientId && quotation.clientId === clientId) return true;
+    const normalizedClientEmail = typeof clientEmail === 'string' ? clientEmail.trim().toLowerCase() : '';
+    const normalizedLeadEmail = typeof quotation.lead?.email === 'string' ? quotation.lead.email.trim().toLowerCase() : '';
+    return !quotation.clientId && Boolean(normalizedClientEmail) && normalizedClientEmail === normalizedLeadEmail;
+};
+
+const clampPage = (raw: unknown): number => {
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 1 ? Math.floor(n) : 1;
+};
+
+const clampLimit = (raw: unknown, fallback = 10, max = 100): number => {
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < 1) return fallback;
+    return Math.min(max, Math.floor(n));
+};
+
+const PORTAL_SAFE_PROJECT_SELECT = {
+    id: true,
+    name: true,
+    description: true,
+    status: true,
+    priority: true,
+    startDate: true,
+    endDate: true,
+    currency: true,
+    isBillable: true,
+    clientId: true,
+    createdAt: true,
+    updatedAt: true,
+} as const;
+
+const PORTAL_SAFE_LEAD_SELECT = {
+    id: true,
+    name: true,
+    company: true,
+    email: true,
+    phone: true,
+} as const;
+
+const isTodoCategoryStatus = async (projectId: string, status?: string | null): Promise<boolean> => {
+    if (!status) return false;
+    const row = await prisma.projectStatus.findFirst({
+        where: { projectId, key: status },
+        select: { category: true },
+    });
+    if (row) return row.category === 'todo';
+    return status === 'todo' || status === 'backlog';
+};
 
 export const getDashboardSummary = async (req: ClientAuthRequest, res: Response) => {
     try {
         const clientId = req.clientId;
         const actor = req.portalActor!;
-        // Project-scoped widgets actor ke accessible projects se; billing widgets
-        // sirf main client ke liye (member invoice routes requireMainClient hain).
-        const projectScope = { ...accessibleProjectWhere(actor), companyId: actor.companyId };
+        const projectScope = { ...accessibleProjectWhere(actor), companyId: actor.companyId, archivedAt: null };
         const mainClient = isMainClient(actor);
-        const invoicesPromise: Promise<Array<{ total: unknown; status: string; currency: string | null }>> = mainClient
+        const invoicesPromise: Promise<Array<{ total: unknown; paidAmount: unknown; status: string; currency: string | null }>> = mainClient
             ? prisma.invoice.findMany({
-                where: { clientId },
-                select: { total: true, status: true, currency: true }
+                where: { clientId, status: { not: 'draft' } },
+                select: { total: true, paidAmount: true, status: true, currency: true }
             })
             : Promise.resolve([]);
 
-        // Fetch basic stats and task metrics in parallel
-        const [invoices, projects, taskStats, recentComments] = await Promise.all([
-            // 1. Invoices (main client only)
+        const accessibleProjects = await prisma.project.findMany({
+            where: projectScope,
+            select: {
+                id: true,
+                status: true,
+                statuses: { select: { key: true, category: true, portalVisible: true } },
+            },
+        });
+        const projectIds = accessibleProjects.map((p) => p.id);
+        const hiddenByProject = new Map<string, Set<string>>();
+        const categoryByProject = new Map<string, Map<string, string>>();
+        for (const p of accessibleProjects) {
+            hiddenByProject.set(
+                p.id,
+                new Set(p.statuses.filter((s) => !s.portalVisible).map((s) => s.key)),
+            );
+            categoryByProject.set(p.id, new Map(p.statuses.map((s) => [s.key, s.category])));
+        }
+        const activeProjectsCount = accessibleProjects.filter((p) => p.status === 'active').length;
+
+        const [invoices, visibleTasks, recentComments] = await Promise.all([
             invoicesPromise,
-            // 2. Active Projects count
-            prisma.project.count({
-                where: { ...projectScope, status: 'active' }
-            }),
-            // 3. Task Counts (In Progress & Review)
-            prisma.task.groupBy({
-                by: ['status'],
-                where: {
-                    project: projectScope,
-                    // Sirf client-visible ya client-created tasks (internal tasks portal par nahi).
-                    ...portalTaskVisibilityWhere(),
-                    status: { not: 'done' } // generalized check, specific buckets below
-                },
-                _count: { id: true }
-            }),
-            // 4. Recent Comments (Activity Feed) - exluding client's own comments
-            prisma.taskComment.findMany({
-                where: {
-                    task: { project: projectScope },
-                    clientId: { equals: null } // Only show comments by internal users (staff)
-                },
-                orderBy: { createdAt: 'desc' },
-                take: 5,
-                include: {
-                    user: { select: { firstName: true, lastName: true } },
-                    task: { select: { id: true, title: true, projectId: true } }
-                }
-            })
+            projectIds.length > 0
+                ? prisma.task.findMany({
+                    where: {
+                        projectId: { in: projectIds },
+                        ...portalTaskVisibilityWhere(),
+                    },
+                    select: { projectId: true, status: true },
+                })
+                : Promise.resolve([]),
+            projectIds.length > 0
+                ? prisma.taskComment.findMany({
+                    where: {
+                        isInternal: false,
+                        clientId: null,
+                        clientMemberId: null,
+                        task: {
+                            projectId: { in: projectIds },
+                            ...portalTaskVisibilityWhere(),
+                        },
+                    },
+                    orderBy: { createdAt: 'desc' },
+                    take: 20,
+                    include: {
+                        user: { select: { firstName: true, lastName: true } },
+                        task: { select: { id: true, title: true, projectId: true, status: true } },
+                    },
+                })
+                : Promise.resolve([]),
         ]);
 
-        // Process Task Stats
         let tasksInReview = 0;
         let tasksInProgress = 0;
 
-        taskStats.forEach(bucket => {
-            if (bucket.status === 'review') {
-                tasksInReview += bucket._count.id;
-            } else if (['todo', 'in-progress'].includes(bucket.status)) {
-                tasksInProgress += bucket._count.id;
+        for (const t of visibleTasks) {
+            const hidden = hiddenByProject.get(t.projectId || '');
+            if (hidden && hidden.has(t.status)) continue;
+            const catMap = categoryByProject.get(t.projectId || '');
+            const cat = catMap?.get(t.status);
+            if (cat === 'review' || (!cat && t.status === 'review')) {
+                tasksInReview += 1;
+            } else if (cat === 'todo' || cat === 'in_progress' || (!cat && ['todo', 'backlog', 'in-progress'].includes(t.status))) {
+                tasksInProgress += 1;
             }
-        });
+        }
 
-        // Process Invoices — member ke liye compute nahi, 0 (billing surfaces main client only).
+        const safeComments = recentComments
+            .filter((c) => {
+                const hidden = hiddenByProject.get(c.task.projectId || '');
+                return !hidden || !hidden.has(c.task.status);
+            })
+            .slice(0, 5);
+
         const pendingInvoices = mainClient
-            ? invoices.filter(inv => inv.status !== 'paid' && inv.status !== 'cancelled')
+            ? invoices.filter((inv) => ['sent', 'partial', 'overdue'].includes(inv.status))
             : [];
-        const totalDue = pendingInvoices.reduce((sum, inv) => sum + Number(inv.total), 0);
+        const totalDue = pendingInvoices.reduce(
+            (sum, inv) => sum + Math.max(0, Number(inv.total) - Number(inv.paidAmount || 0)),
+            0,
+        );
 
-        const currency = req.client?.currency || req.client?.company?.currency || invoices[0]?.currency || 'USD';
+        const currency = req.client?.currency || req.client?.company?.currency || invoices[0]?.currency || 'INR';
 
         res.json({
-            activeProjects: projects,
+            activeProjects: activeProjectsCount,
             pendingInvoicesCount: pendingInvoices.length,
             totalDue,
             currency,
             tasksInReview,
             tasksInProgress,
-            recentActivities: recentComments.map(c => ({
-                id: c.id,
-                type: 'comment',
-                user: `${c.user?.firstName} ${c.user?.lastName}`,
-                taskTitle: c.task.title,
-                taskId: c.task.id,
-                projectId: c.task.projectId,
-                content: c.content,
-                createdAt: c.createdAt
-            }))
+            recentActivities: safeComments.map((c) => {
+                const author = [c.user?.firstName, c.user?.lastName].filter(Boolean).join(' ').trim() || 'Delivery Team';
+                return {
+                    id: c.id,
+                    type: 'comment',
+                    user: author,
+                    taskTitle: c.task.title,
+                    taskId: c.task.id,
+                    projectId: c.task.projectId,
+                    content: c.content || '',
+                    createdAt: c.createdAt,
+                };
+            }),
         });
 
     } catch (error) {
@@ -111,15 +227,18 @@ export const getDashboardSummary = async (req: ClientAuthRequest, res: Response)
 export const getMyInvoices = async (req: ClientAuthRequest, res: Response) => {
     try {
         const clientId = req.clientId;
-        const page = Number(req.query.page) || 1;
-        const limit = Number(req.query.limit) || 10;
+        const page = clampPage(req.query.page);
+        const limit = clampLimit(req.query.limit, 10, 100);
         const skip = (page - 1) * limit;
 
         const { search, status, startDate, endDate, projectId } = req.query;
 
-        const where: any = { clientId };
+        const where: any = { clientId, status: { not: 'draft' } };
 
         if (status && status !== 'all') {
+            if (status === 'draft') {
+                return res.json({ invoices: [], total: 0, pages: 0 });
+            }
             where.status = status;
         }
 
@@ -147,7 +266,7 @@ export const getMyInvoices = async (req: ClientAuthRequest, res: Response) => {
                 orderBy: { invoiceDate: 'desc' },
                 skip,
                 take: limit,
-                include: { items: true, project: true }
+                include: { items: true, project: { select: { id: true, name: true, status: true } } }
             }),
             prisma.invoice.count({ where })
         ]);
@@ -159,64 +278,264 @@ export const getMyInvoices = async (req: ClientAuthRequest, res: Response) => {
     }
 };
 
+const buildPortalProjectSelect = (isMain: boolean): any => {
+    const projectSelect: any = {
+        ...PORTAL_SAFE_PROJECT_SELECT,
+        statuses: { select: { key: true, portalVisible: true } },
+        members: {
+            select: {
+                id: true,
+                role: true,
+                employee: { select: { id: true, firstName: true, lastName: true } },
+            },
+        },
+        _count: { select: { members: true } },
+        clientMembers: {
+            select: {
+                id: true,
+                role: true,
+                canManageTasks: true,
+                canReviewMilestones: true,
+                canUploadDocuments: true,
+                canComment: true,
+                canViewBudget: true,
+                clientTeamMember: {
+                    select: isMain
+                        ? { id: true, name: true, email: true, status: true }
+                        : { id: true, name: true, status: true },
+                },
+            },
+        },
+    };
+    if (isMain) {
+        projectSelect.invoices = {
+            where: { status: { not: 'draft' } },
+            select: {
+                id: true,
+                invoiceNumber: true,
+                invoiceDate: true,
+                total: true,
+                paidAmount: true,
+                status: true,
+                subtotal: true,
+                tax: true,
+            },
+        };
+    }
+    return projectSelect;
+};
+
+const decoratePortalProjects = async (projects: any[]) => {
+    if (projects.length === 0) return [];
+    const projectIds = projects.map((p) => p.id);
+    const taskCounts = await prisma.task.groupBy({
+        by: ['projectId', 'status'],
+        where: { projectId: { in: projectIds }, ...portalTaskVisibilityWhere() },
+        _count: { id: true },
+    });
+    const visibleCountMap = new Map<string, number>();
+    const hiddenMap = new Map<string, Set<string>>();
+    for (const p of projects) {
+        hiddenMap.set(p.id, new Set((p.statuses || []).filter((s: any) => !s.portalVisible).map((s: any) => s.key)));
+    }
+    for (const row of taskCounts) {
+        if (!row.projectId) continue;
+        if (hiddenMap.get(row.projectId)?.has(row.status)) continue;
+        visibleCountMap.set(row.projectId, (visibleCountMap.get(row.projectId) || 0) + row._count.id);
+    }
+    return projects.map(({ statuses: _statuses, ...p }) => ({
+        ...p,
+        _count: {
+            ...p._count,
+            tasks: visibleCountMap.get(p.id) || 0,
+        },
+    }));
+};
+
 export const getMyProjects = async (req: ClientAuthRequest, res: Response) => {
     try {
         const actor = req.portalActor!;
-        // Main client => apne client ke projects; member => sirf assigned projects.
-        // companyId AND defense-in-depth (P1 QA note).
-        // PM-1: poora project row kabhi nahi — explicit DTO. Budget/actuals/settings/git
-        // fields select hi nahi hote; invoices sirf main client (billing) ke liye.
         const isMain = isMainClient(actor);
 
-        const projectSelect: any = {
-            id: true,
-            name: true,
-            description: true,
-            status: true,
-            priority: true,
-            startDate: true,
-            endDate: true,
-            currency: true,
-            isBillable: true,
-            clientId: true,
-            createdAt: true,
-            updatedAt: true,
-            _count: { select: { tasks: true, members: true } },
-            clientMembers: {
-                select: {
-                    id: true,
-                    role: true,
-                    canManageTasks: true,
-                    canReviewMilestones: true,
-                    canViewBudget: true,
-                    clientTeamMember: { select: { id: true, name: true, email: true } },
-                },
-            },
-        };
-        if (isMain) {
-            projectSelect.invoices = {
-                select: {
-                    id: true,
-                    invoiceNumber: true,
-                    invoiceDate: true,
-                    total: true,
-                    paidAmount: true,
-                    status: true,
-                    subtotal: true,
-                    tax: true,
-                },
-            };
-        }
-
         const projects = await prisma.project.findMany({
-            where: { ...accessibleProjectWhere(actor), companyId: actor.companyId },
+            where: { ...accessibleProjectWhere(actor), companyId: actor.companyId, archivedAt: null },
             orderBy: { updatedAt: 'desc' },
-            select: projectSelect,
+            select: buildPortalProjectSelect(isMain),
         });
-        res.json(sanitizeCompanyIn(projects));
+        const decorated = await decoratePortalProjects(projects);
+        res.json(sanitizeCompanyIn(decorated));
     } catch (error) {
         console.error('Get portal projects error:', error);
         res.status(500).json({ error: 'Failed to fetch projects' });
+    }
+};
+
+export const getMyProjectById = async (req: ClientAuthRequest, res: Response) => {
+    try {
+        const actor = req.portalActor!;
+        const { id } = req.params;
+        const access = await getProjectAccess(actor, id);
+        if (!access) return res.status(404).json({ error: 'Project not found' });
+
+        const project = await prisma.project.findFirst({
+            where: { id: access.project.id, companyId: actor.companyId, archivedAt: null },
+            select: buildPortalProjectSelect(isMainClient(actor)),
+        });
+        if (!project) return res.status(404).json({ error: 'Project not found' });
+
+        const [decorated] = await decoratePortalProjects([project]);
+        res.json(sanitizeCompanyIn(decorated));
+    } catch (error) {
+        console.error('Get portal project error:', error);
+        res.status(500).json({ error: 'Failed to fetch project' });
+    }
+};
+
+export const getPortalProjectStatuses = async (req: ClientAuthRequest, res: Response) => {
+    try {
+        const actor = req.portalActor!;
+        const { id } = req.params;
+        const access = await getProjectAccess(actor, id);
+        if (!access) return res.status(404).json({ error: 'Project not found' });
+
+        const rows = await prisma.projectStatus.findMany({
+            where: { projectId: access.project.id, portalVisible: true },
+            orderBy: [{ order: 'asc' }, { createdAt: 'asc' }],
+            select: { id: true, key: true, name: true, color: true, category: true, order: true, portalVisible: true },
+        });
+
+        const statuses = rows.map((s) => ({
+            id: s.id,
+            key: s.key,
+            name: s.name,
+            label: s.name,
+            color: s.color,
+            category: s.category,
+            order: s.order,
+            portalVisible: s.portalVisible,
+        }));
+
+        if (statuses.length === 0) {
+            return res.json([
+                { id: 'default-todo', key: 'todo', name: 'To Do', label: 'To Do', color: '#64748b', category: 'todo', order: 0, portalVisible: true },
+                { id: 'default-in-progress', key: 'in-progress', name: 'In Progress', label: 'In Progress', color: '#2563eb', category: 'in_progress', order: 1, portalVisible: true },
+                { id: 'default-review', key: 'review', name: 'Review', label: 'Review', color: '#f59e0b', category: 'review', order: 2, portalVisible: true },
+                { id: 'default-done', key: 'done', name: 'Done', label: 'Done', color: '#10b981', category: 'done', order: 3, portalVisible: true },
+            ]);
+        }
+        res.json(statuses);
+    } catch (error) {
+        console.error('Get portal project statuses error:', error);
+        res.status(500).json({ error: 'Failed to fetch project statuses' });
+    }
+};
+
+export const payPortalInvoice = async (req: ClientAuthRequest, res: Response) => {
+    try {
+        const actor = req.portalActor!;
+        const { id } = req.params;
+
+        const features = await getPlanFeatures(actor.companyId);
+        if (!features?.whiteLabel) {
+            return res.status(403).json({ error: 'Online payment links are not enabled for this workspace.' });
+        }
+
+        const invoice = await prisma.invoice.findFirst({
+            where: { id, clientId: actor.clientId, companyId: actor.companyId, status: { not: 'draft' } },
+            include: { client: true },
+        });
+        if (!invoice) return res.status(404).json({ error: 'Invoice not found' });
+        if (['paid', 'cancelled'].includes(invoice.status)) {
+            return res.status(400).json({ error: `Invoice is already ${invoice.status}` });
+        }
+
+        const balance = Number(invoice.total) - Number(invoice.paidAmount || 0);
+        if (!Number.isFinite(balance) || balance <= AMOUNT_TOLERANCE) {
+            return res.status(400).json({ error: 'No pending balance due on this invoice' });
+        }
+
+        const company = await prisma.company.findUnique({
+            where: { id: actor.companyId },
+            select: { paymentConfig: true },
+        });
+        const paymentConfig = (company?.paymentConfig as any) || {};
+        const preferredGateway = paymentConfig.preferredGateway || 'razorpay';
+
+        if (preferredGateway === 'cashfree' && String(invoice.currency || '').toUpperCase() !== 'INR') {
+            return res.status(400).json({ error: 'Cashfree supports INR invoices only' });
+        }
+
+        const requested = req.body?.amount !== undefined ? Number(req.body.amount) : balance;
+        const finalAmount = paymentConfig.allowPartialPayments === false ? balance : requested;
+        if (!Number.isFinite(finalAmount) || finalAmount <= 0 || finalAmount > balance + AMOUNT_TOLERANCE) {
+            return res.status(400).json({ error: 'Payment amount exceeds invoice balance' });
+        }
+
+        const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
+        let paymentLinkData: { id: string; short_url: string; amount: number };
+
+        if (preferredGateway === 'cashfree') {
+            const returnUrl = `${frontendUrl}/payment/callback?gateway=cashfree`;
+            const cfOrder = await paymentService.createCashfreeOrder(
+                finalAmount,
+                invoice.clientId || 'guest',
+                invoice.client.phone || '9999999999',
+                invoice.client.email || 'customer@example.com',
+                returnUrl,
+                paymentConfig,
+            );
+            const isProd = process.env.NODE_ENV === 'production';
+            paymentLinkData = {
+                id: cfOrder.order_id ?? '',
+                short_url: isProd
+                    ? `https://api.cashfree.com/pg/view/checkout?session_id=${cfOrder.payment_session_id}`
+                    : `https://sandbox.cashfree.com/pg/view/checkout?session_id=${cfOrder.payment_session_id}`,
+                amount: finalAmount,
+            };
+        } else if (preferredGateway === 'paypal') {
+            const paypalOrder = await paymentService.createPaypalOrder(finalAmount, invoice.currency || 'USD', paymentConfig);
+            const approveLink = paypalOrder.links.find((l: any) => l.rel === 'approve')?.href;
+            if (!approveLink) throw new Error('PayPal approval link missing');
+            paymentLinkData = { id: paypalOrder.id, short_url: approveLink, amount: finalAmount };
+        } else {
+            const rzpLink = await paymentService.createPaymentLink(
+                {
+                    amount: finalAmount,
+                    currency: invoice.currency || 'INR',
+                    description: `Payment for Invoice ${invoice.invoiceNumber}`,
+                    customer: {
+                        name: invoice.client.name,
+                        email: invoice.client.email || '',
+                        contact: invoice.client.phone || '',
+                    },
+                    notes: { invoiceId: invoice.id, invoiceNumber: invoice.invoiceNumber },
+                    callback_url: `${frontendUrl}/payment/callback?gateway=razorpay`,
+                },
+                paymentConfig,
+            );
+            paymentLinkData = {
+                id: rzpLink.id,
+                short_url: rzpLink.short_url,
+                amount: Number(rzpLink.amount) / 100,
+            };
+        }
+
+        const payment = await prisma.payment.create({
+            data: {
+                invoiceId: invoice.id,
+                amount: finalAmount,
+                paymentDate: new Date(),
+                paymentMethod: preferredGateway,
+                gateway: preferredGateway,
+                gatewayOrderId: paymentLinkData.id,
+                status: 'pending',
+            },
+        });
+
+        res.json({ message: 'Payment link created successfully', paymentLink: paymentLinkData, payment });
+    } catch (error: any) {
+        console.error('Portal pay invoice error:', error?.message || error);
+        res.status(500).json({ error: 'Failed to create payment link' });
     }
 };
 
@@ -232,12 +551,12 @@ export const getInvoiceDetails = async (req: ClientAuthRequest, res: Response) =
                     include: { appliedTaxes: true }
                 },
                 payments: { orderBy: { createdAt: 'desc' } },
-                project: true,
+                project: { select: { id: true, name: true, status: true } },
                 company: true
             }
         });
 
-        if (!invoice || invoice.clientId !== clientId) {
+        if (!invoice || invoice.clientId !== clientId || invoice.status === 'draft') {
             return res.status(404).json({ error: 'Invoice not found' });
         }
 
@@ -331,7 +650,7 @@ export const getInvoicePdf = async (req: ClientAuthRequest, res: Response) => {
             }
         });
 
-        if (!invoice || invoice.clientId !== clientId) {
+        if (!invoice || invoice.clientId !== clientId || invoice.status === 'draft') {
             return res.status(404).json({ error: 'Invoice not found' });
         }
 
@@ -465,7 +784,8 @@ export const getInvoicePdf = async (req: ClientAuthRequest, res: Response) => {
         }
 
         res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `attachment; filename="Invoice-${invoice.invoiceNumber}.pdf"`);
+        res.setHeader('Content-Disposition', buildContentDisposition(`Invoice-${invoice.invoiceNumber}.pdf`));
+        res.setHeader('X-Content-Type-Options', 'nosniff');
         res.send(pdfBuffer);
 
     } catch (error) {
@@ -479,7 +799,7 @@ export const exportInvoices = async (req: ClientAuthRequest, res: Response) => {
         const clientId = req.clientId;
         const { search, status, startDate, endDate, projectId } = req.query;
 
-        const where: any = { clientId };
+        const where: any = { clientId, status: { not: 'draft' } };
 
         if (status && status !== 'all') where.status = status;
         if (projectId && projectId !== 'all') where.projectId = projectId;
@@ -499,7 +819,8 @@ export const exportInvoices = async (req: ClientAuthRequest, res: Response) => {
         const invoices = await prisma.invoice.findMany({
             where,
             orderBy: { invoiceDate: 'desc' },
-            include: { items: true, project: true }
+            take: 1000,
+            include: { items: true, project: { select: { id: true, name: true } } }
         });
 
         // Generate CSV
@@ -539,23 +860,19 @@ export const getMyQuotations = async (req: ClientAuthRequest, res: Response) => 
     try {
         const clientId = req.clientId;
         const clientEmail = req.client?.email;
-        const page = Number(req.query.page) || 1;
-        const limit = Number(req.query.limit) || 10;
+        const companyId = req.portalActor!.companyId;
+        const page = clampPage(req.query.page);
+        const limit = clampLimit(req.query.limit, 10, 100);
         const skip = (page - 1) * limit;
 
         const { search, status } = req.query;
 
-        // Filter by lead email matching client email
-        // Note: Prisma where clause structure depends on schema. 
-        // Assuming Quotation -> Lead -> email
-        const where: any = {
-            OR: [
-                { clientId },
-                { lead: { email: clientEmail } }
-            ]
-        };
+        const where: any = safeQuotationOwnerWhere(clientId, clientEmail, companyId);
 
         if (status && status !== 'all') {
+            if (status === 'draft') {
+                return res.json({ quotations: [], total: 0, pages: 0 });
+            }
             where.status = status;
         }
 
@@ -572,7 +889,7 @@ export const getMyQuotations = async (req: ClientAuthRequest, res: Response) => 
                 orderBy: { quotationDate: 'desc' },
                 skip,
                 take: limit,
-                include: { items: true, lead: true, company: true }
+                include: { items: true, lead: { select: PORTAL_SAFE_LEAD_SELECT }, company: true }
             }),
             prisma.quotation.count({ where })
         ]);
@@ -589,6 +906,7 @@ export const getQuotationDetails = async (req: ClientAuthRequest, res: Response)
         const { id } = req.params;
         const clientId = req.clientId;
         const clientEmail = req.client?.email;
+        const companyId = req.portalActor!.companyId;
 
         const quotation = await prisma.quotation.findUnique({
             where: { id },
@@ -596,15 +914,15 @@ export const getQuotationDetails = async (req: ClientAuthRequest, res: Response)
                 items: {
                     include: { appliedTaxes: true }
                 },
-                lead: true,
+                lead: { select: PORTAL_SAFE_LEAD_SELECT },
                 company: true
             }
         });
 
-        // Security check: Ensure quotation belongs to this client
-        if (!quotation || (quotation.clientId !== clientId && quotation.lead?.email !== clientEmail)) {
+        if (!isOwnedQuotation(quotation, clientId, clientEmail, companyId)) {
             return res.status(404).json({ error: 'Quotation not found' });
         }
+        const ownedQuotation = quotation!;
 
         // Hydrate appliedTaxes for legacy items
         const allTaxRates = await prisma.taxRate.findMany({ where: { companyId: quotation.companyId } });
@@ -693,25 +1011,23 @@ export const acceptQuotation = async (req: ClientAuthRequest, res: Response) => 
 
         const quotation = await prisma.quotation.findUnique({
             where: { id },
-            include: { lead: true }
+            include: { lead: { select: PORTAL_SAFE_LEAD_SELECT } }
         });
 
-        // Security check
-        if (!quotation || (quotation.clientId !== clientId && quotation.lead?.email !== clientEmail)) {
+        if (!isOwnedQuotation(quotation, clientId, clientEmail, req.portalActor!.companyId)) {
             return res.status(404).json({ error: 'Quotation not found' });
         }
 
-        // Check if already accepted/rejected
-        if (quotation.clientAcceptedAt) {
+        if (quotation!.clientAcceptedAt) {
             return res.status(400).json({ error: 'This quotation has already been accepted' });
         }
-        if (quotation.clientRejectedAt) {
+        if (quotation!.clientRejectedAt) {
             return res.status(400).json({ error: 'This quotation has already been rejected' });
         }
 
         // Update quotation
         const updated = await prisma.quotation.update({
-            where: { id: quotation.id },
+            where: { id: quotation!.id },
             data: {
                 clientAcceptedAt: new Date(),
                 clientSignature: signatureDataUri,
@@ -721,7 +1037,7 @@ export const acceptQuotation = async (req: ClientAuthRequest, res: Response) => 
                 status: 'accepted'
             },
             include: {
-                lead: true,
+                lead: { select: PORTAL_SAFE_LEAD_SELECT },
                 company: true,
                 client: true
             }
@@ -750,7 +1066,7 @@ export const acceptQuotation = async (req: ClientAuthRequest, res: Response) => 
 
             await prisma.quotationActivity.create({
                 data: {
-                    quotationId: quotation.id,
+                    quotationId: quotation!.id,
                     type: 'STATUS_CHANGE',
                     ipAddress,
                     userAgent,
@@ -773,7 +1089,7 @@ export const acceptQuotation = async (req: ClientAuthRequest, res: Response) => 
         });
     } catch (error: any) {
         console.error('Accept quotation error:', error);
-        res.status(500).json({ error: 'Failed to accept quotation', details: error.message });
+        res.status(500).json({ error: 'Failed to accept quotation' });
     }
 };
 
@@ -791,25 +1107,22 @@ export const rejectQuotation = async (req: ClientAuthRequest, res: Response) => 
 
         const quotation = await prisma.quotation.findUnique({
             where: { id },
-            include: { lead: true }
+            include: { lead: { select: PORTAL_SAFE_LEAD_SELECT } }
         });
 
-        // Security check
-        if (!quotation || (quotation.clientId !== clientId && quotation.lead?.email !== clientEmail)) {
+        if (!isOwnedQuotation(quotation, clientId, clientEmail, req.portalActor!.companyId)) {
             return res.status(404).json({ error: 'Quotation not found' });
         }
 
-        // Check if already accepted/rejected
-        if (quotation.clientAcceptedAt) {
+        if (quotation!.clientAcceptedAt) {
             return res.status(400).json({ error: 'This quotation has already been accepted' });
         }
-        if (quotation.clientRejectedAt) {
+        if (quotation!.clientRejectedAt) {
             return res.status(400).json({ error: 'This quotation has already been rejected' });
         }
 
-        // Update quotation
         const updated = await prisma.quotation.update({
-            where: { id: quotation.id },
+            where: { id: quotation!.id },
             data: {
                 clientRejectedAt: new Date(),
                 clientEmail: email,
@@ -822,7 +1135,6 @@ export const rejectQuotation = async (req: ClientAuthRequest, res: Response) => 
             }
         });
 
-        // Send rejection notification email to company
         try {
             const { sendQuotationRejectionToCompany } = await import('../services/email.service');
             await sendQuotationRejectionToCompany(updated);
@@ -830,14 +1142,13 @@ export const rejectQuotation = async (req: ClientAuthRequest, res: Response) => 
             console.error('Failed to send rejection email:', emailError);
         }
 
-        // Create activity log
         try {
             const ipAddress = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || 'unknown';
             const userAgent = req.headers['user-agent'] || 'unknown';
 
             await prisma.quotationActivity.create({
                 data: {
-                    quotationId: quotation.id,
+                    quotationId: quotation!.id,
                     type: 'STATUS_CHANGE',
                     ipAddress,
                     userAgent,
@@ -860,7 +1171,7 @@ export const rejectQuotation = async (req: ClientAuthRequest, res: Response) => 
         });
     } catch (error: any) {
         console.error('Reject quotation error:', error);
-        res.status(500).json({ error: 'Failed to reject quotation', details: error.message });
+        res.status(500).json({ error: 'Failed to reject quotation' });
     }
 };
 
@@ -873,7 +1184,7 @@ export const getQuotationPdf = async (req: ClientAuthRequest, res: Response) => 
         const quotation = await prisma.quotation.findUnique({
             where: { id },
             include: {
-                lead: true,
+                lead: { select: PORTAL_SAFE_LEAD_SELECT },
                 company: true,
                 client: true,
                 items: {
@@ -882,9 +1193,11 @@ export const getQuotationPdf = async (req: ClientAuthRequest, res: Response) => 
             }
         });
 
-        if (!quotation || (quotation.clientId !== clientId && quotation.lead?.email !== clientEmail)) {
+        if (!isOwnedQuotation(quotation, clientId, clientEmail, req.portalActor!.companyId)) {
             return res.status(404).json({ error: 'Quotation not found' });
         }
+        const ownedQuotation = quotation!;
+        void ownedQuotation;
 
         // Hydrate appliedTaxes for legacy items
         const allTaxRates = await prisma.taxRate.findMany({ where: { companyId: quotation.companyId } });
@@ -1016,7 +1329,8 @@ export const getQuotationPdf = async (req: ClientAuthRequest, res: Response) => 
         });
 
         res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `attachment; filename="Quotation-${quotation.quotationNumber}.pdf"`);
+        res.setHeader('Content-Disposition', buildContentDisposition(`Quotation-${quotation.quotationNumber}.pdf`));
+        res.setHeader('X-Content-Type-Options', 'nosniff');
         res.send(pdfBuffer);
     } catch (error) {
         console.error('Get Quotation PDF error:', error);
@@ -1027,24 +1341,25 @@ export const getQuotationPdf = async (req: ClientAuthRequest, res: Response) => 
 export const getContractPdf = async (req: ClientAuthRequest, res: Response) => {
     try {
         const { id } = req.params;
-        const clientId = req.clientId; // Contracts likely linked to ClientId directly
+        const clientId = req.clientId;
 
         const contract = await prisma.contract.findUnique({
             where: { id },
             include: {
-                client: true
+                client: true,
+                company: true,
             }
         });
 
-        if (!contract || contract.clientId !== clientId) {
+        if (!contract || contract.clientId !== clientId || contract.status === 'draft') {
             return res.status(404).json({ error: 'Contract not found' });
         }
 
         const pdfBuffer = await PDFService.generateContractPDF({ ...contract, useLetterhead: true });
 
         res.setHeader('Content-Type', 'application/pdf');
-        // Contract model has 'title', not 'contractNumber'. Use title or id.
-        res.setHeader('Content-Disposition', `attachment; filename="Contract-${contract.title.replace(/\s+/g, '-')}.pdf"`);
+        res.setHeader('Content-Disposition', buildContentDisposition(`Contract-${contract.title}.pdf`));
+        res.setHeader('X-Content-Type-Options', 'nosniff');
         res.send(pdfBuffer);
     } catch (error) {
         console.error('Get Contract PDF error:', error);
@@ -1055,10 +1370,8 @@ export const getContractPdf = async (req: ClientAuthRequest, res: Response) => {
 export const getMyContracts = async (req: ClientAuthRequest, res: Response) => {
     try {
         const clientId = req.clientId;
-        // Search by client ID
-        const where: any = { clientId: clientId };
+        const where: any = { clientId: clientId, status: { not: 'draft' } };
 
-        // Support search filter if needed in future
         if (req.query.search) {
             where.title = { contains: req.query.search as string, mode: 'insensitive' };
         }
@@ -1066,6 +1379,7 @@ export const getMyContracts = async (req: ClientAuthRequest, res: Response) => {
         const contracts = await prisma.contract.findMany({
             where,
             orderBy: { createdAt: 'desc' },
+            take: 1000,
             include: { company: true }
         });
 
@@ -1086,7 +1400,7 @@ export const getContractDetails = async (req: ClientAuthRequest, res: Response) 
             include: { company: true }
         });
 
-        if (!contract || contract.clientId !== clientId) {
+        if (!contract || contract.clientId !== clientId || contract.status === 'draft') {
             return res.status(404).json({ error: 'Contract not found' });
         }
         res.json(sanitizeCompanyIn(contract));
@@ -1142,8 +1456,8 @@ export const getDocuments = async (req: ClientAuthRequest, res: Response) => {
                 AND: [
                     {
                         OR: [
-                            { clientId: actor.clientId }, // Directly owned (client-level)
-                            // Project documents sirf accessible projects se; companyId AND defense-in-depth.
+                            // Direct client-level docs ONLY (prevents restricted-project doc leaks to client_member).
+                            { clientId: actor.clientId, projectId: null },
                             { project: { ...accessibleProjectWhere(actor), companyId: actor.companyId } }
                         ]
                     },
@@ -1156,6 +1470,9 @@ export const getDocuments = async (req: ClientAuthRequest, res: Response) => {
                 name: true,
                 type: true,
                 status: true,
+                projectId: true,
+                clientMemberId: true,
+                uploadedById: true,
                 createdAt: true,
                 fileSize: true,
                 filePath: true,
@@ -1172,23 +1489,44 @@ export const getDocuments = async (req: ClientAuthRequest, res: Response) => {
 
 export const uploadDocument = async (req: ClientAuthRequest, res: Response) => {
     try {
-        const clientId = req.clientId;
-        const { name, type } = req.body;
+        const actor = req.portalActor!;
+        const clientId = req.clientId!;
+        const { name, type, projectId } = req.body || {};
 
         if (!req.file) {
             return res.status(400).json({ error: 'No file uploaded' });
         }
+        const fileError = validatePortalUploadFile(req.file);
+        if (fileError) {
+            return res.status(400).json({ error: fileError });
+        }
+
+        let verifiedProjectId: string | null = null;
+        if (projectId && typeof projectId === 'string' && projectId.trim()) {
+            const access = await getProjectAccess(actor, projectId.trim());
+            if (!access) {
+                return res.status(404).json({ error: 'Project not found' });
+            }
+            if (!access.isMainClient && !access.membership?.canUploadDocuments) {
+                return res.status(403).json({ error: 'You do not have permission to upload documents to this project' });
+            }
+            verifiedProjectId = access.project.id;
+        } else if (actor.actorType === 'client_member') {
+            return res.status(403).json({ error: 'Only the client admin can upload client-level documents' });
+        }
 
         const client = await prisma.client.findUnique({
             where: { id: clientId },
-            include: { company: { select: { email: true } } } // Fetch Company to get target email
+            include: { company: { select: { email: true } } }
         });
 
         if (!client) return res.status(404).json({ error: 'Client not found' });
 
         const safeName = (name || req.file.originalname).replace(/[^a-zA-Z0-9-_]/g, '_');
-        const ext = req.file.originalname.split('.').pop() || 'pdf';
-        const finalFileName = `documents/client_${client.id}_${safeName}_${Date.now()}.${ext}`;
+        const ext = (path.extname(req.file.originalname).replace(/^\./, '') || 'pdf').toLowerCase();
+        const finalFileName = verifiedProjectId
+            ? `projects/${verifiedProjectId}/client_${client.id}_${safeName}_${Date.now()}.${ext}`
+            : `documents/client_${client.id}_${safeName}_${Date.now()}.${ext}`;
 
         const fileUrl = await StorageService.uploadFile(req.file.buffer, finalFileName, req.file.mimetype);
 
@@ -1196,6 +1534,8 @@ export const uploadDocument = async (req: ClientAuthRequest, res: Response) => {
             data: {
                 companyId: client.companyId,
                 clientId: client.id,
+                projectId: verifiedProjectId,
+                clientMemberId: actor.actorType === 'client_member' ? actor.memberId ?? null : null,
                 name: name || req.file.originalname,
                 type: type || 'Client Upload',
                 filePath: fileUrl,
@@ -1301,12 +1641,11 @@ export const getPortalProjectMilestones = async (req: ClientAuthRequest, res: Re
         });
 
         res.json(milestones.map((m: any) => {
-            const { invoice, ...rest } = m;
+            const { invoice, outlookEventId: _outlook, ...rest } = m;
             const row: any = { ...rest };
             if (isMainClient) {
                 row.invoiceNumber = invoice?.invoiceNumber ?? null;
             } else {
-                // Member ko invoice fields kabhi nahi (amount masking alag).
                 delete row.invoiceId;
                 delete row.invoiceNumber;
             }
@@ -1322,30 +1661,39 @@ export const getPortalProjectMilestones = async (req: ClientAuthRequest, res: Re
 export const reviewPortalMilestone = async (req: ClientAuthRequest, res: Response) => {
     try {
         const { id: milestoneId } = req.params;
-        const { action, remarks } = req.body; // action: 'approve' | 'reject'
+        const { action, remarks } = req.body || {}; // action: 'approve' | 'reject'
 
         if (!['approve', 'reject'].includes(action)) {
             return res.status(400).json({ error: 'Invalid action' });
         }
+        const safeRemarks = typeof remarks === 'string' ? remarks.trim().slice(0, 2000) : '';
+        if (remarks !== undefined && typeof remarks !== 'string') {
+            return res.status(400).json({ error: 'Remarks must be a string' });
+        }
 
         const milestone = await prisma.milestone.findFirst({
             where: { id: milestoneId },
-            include: { project: true }
+            include: { project: { select: { id: true, name: true, companyId: true } } }
         });
 
         if (!milestone) {
             return res.status(404).json({ error: 'Milestone not found' });
         }
 
-        // Project access check (main client => own projects, member => member projects).
         const access = await getProjectAccess(req.portalActor!, milestone.projectId);
         if (!access) {
             return res.status(404).json({ error: 'Milestone not found' });
         }
 
-        // Review role: main client ya canReviewMilestones wala member.
         if (!access.isMainClient && !access.membership?.canReviewMilestones) {
             return res.status(403).json({ error: 'You do not have permission to review milestones' });
+        }
+
+        if (milestone.reviewStatus === 'approved' && action === 'approve') {
+            return res.status(400).json({ error: 'This milestone has already been approved' });
+        }
+        if (milestone.reviewStatus === 'rejected' && action === 'reject') {
+            return res.status(400).json({ error: 'Changes have already been requested for this milestone' });
         }
 
         const updatedMilestone = await prisma.milestone.update({
@@ -1353,18 +1701,19 @@ export const reviewPortalMilestone = async (req: ClientAuthRequest, res: Respons
             data: {
                 reviewStatus: action === 'approve' ? 'approved' : 'rejected',
                 status: action === 'approve' ? 'completed' : milestone.status,
-                description: remarks ? `${milestone.description || ''}\n\n[Client Feedback]: ${remarks}` : milestone.description
+                description: safeRemarks ? `${milestone.description || ''}\n\n[Client Feedback]: ${safeRemarks}` : milestone.description
             }
         });
 
-        // 1. Emit real-time update to Project Room (Admins/Members)
-        NotificationService.emitProjectUpdate(milestone.projectId, 'MILESTONE_UPDATED', updatedMilestone);
+        const { outlookEventId: _outlook, ...sanitizedMilestone } = updatedMilestone as any;
+        NotificationService.emitProjectUpdate(milestone.projectId, 'MILESTONE_UPDATED', sanitizedMilestone);
 
-        // 2. Create in-app notification for the internal team (Manager/Owner)
-        // We'll notify the project creator or any assigned project managers
         const projectWithManagers = await prisma.project.findUnique({
             where: { id: milestone.projectId },
-            select: { companyId: true, members: { where: { role: 'manager' }, select: { employee: { select: { userId: true } } } } }
+            select: {
+                companyId: true,
+                members: { where: { role: { in: ['manager', 'admin'] } }, select: { employee: { select: { userId: true } } } },
+            },
         });
 
         if (projectWithManagers && projectWithManagers.members.length > 0) {
@@ -1382,8 +1731,6 @@ export const reviewPortalMilestone = async (req: ClientAuthRequest, res: Respons
             }
         }
 
-        // 3. Phase 2.5: member ne review kiya to main client ko bhi in-app notification
-        // (`client:{id}` room) — main client apne review ka self-notification nahi paata.
         if (req.portalActor?.actorType === 'client_member') {
             await NotificationService.createNotification({
                 companyId: req.portalActor.companyId,
@@ -1395,9 +1742,14 @@ export const reviewPortalMilestone = async (req: ClientAuthRequest, res: Respons
             });
         }
 
+        const canViewBudget = access.isMainClient || !!access.membership?.canViewBudget;
+        const responseMilestone: any = { ...sanitizedMilestone };
+        if (!access.isMainClient) delete responseMilestone.invoiceId;
+        if (!canViewBudget) responseMilestone.amount = null;
+
         res.json({
             message: `Milestone ${action}ed successfully`,
-            milestone: updatedMilestone
+            milestone: responseMilestone,
         });
     } catch (error) {
         console.error('Review Portal Milestone Error:', error);
@@ -1474,13 +1826,18 @@ export const downloadPortalDocument = async (req: ClientAuthRequest, res: Respon
 
         // Signed copy ho to wahi serve karo - asal unsigned original nahi.
         const fileKey = document.signedFilePath || document.filePath;
-        const stream = await StorageService.getFileStream(fileKey);
+        const stream = await StorageService.getFileStream(fileKey, actor.companyId);
         if (!stream) {
             return res.status(404).json({ error: 'File not found on storage server' });
         }
 
-        res.setHeader('Content-Type', document.mimeType || 'application/octet-stream');
-        res.setHeader('Content-Disposition', `attachment; filename="${document.name}"`);
+        const safeMime =
+            document.mimeType && !TICKET_ATTACHMENT_DENIED_MIME_TYPES.has(document.mimeType.toLowerCase())
+                ? document.mimeType
+                : 'application/octet-stream';
+        res.setHeader('Content-Type', safeMime);
+        res.setHeader('Content-Disposition', buildContentDisposition(document.name));
+        res.setHeader('X-Content-Type-Options', 'nosniff');
 
         stream.pipe(res);
     } catch (error) {
@@ -1500,11 +1857,13 @@ export const deleteDocument = async (req: ClientAuthRequest, res: Response) => {
             return res.status(404).json({ error: 'Document not found or access denied' });
         }
 
-        // Project document => actor ka project access; client-level document => client identity.
         if (document.projectId) {
             const access = await getProjectAccess(actor, document.projectId);
             if (!access) {
                 return res.status(404).json({ error: 'Document not found or access denied' });
+            }
+            if (!access.isMainClient && !access.membership?.canUploadDocuments) {
+                return res.status(403).json({ error: 'You do not have permission to delete documents' });
             }
         } else if (document.clientId !== actor.clientId) {
             return res.status(404).json({ error: 'Document not found or access denied' });
@@ -1514,13 +1873,18 @@ export const deleteDocument = async (req: ClientAuthRequest, res: Response) => {
         if (document.uploadedById || document.clientId !== actor.clientId) {
             return res.status(403).json({ error: 'Only client-uploaded documents can be deleted' });
         }
+        // Client team members may ONLY delete their own uploads.
+        if (actor.actorType === 'client_member' && document.clientMemberId !== actor.memberId) {
+            return res.status(403).json({ error: 'You can only delete documents you uploaded' });
+        }
 
-        // If document is linked to a task, restrict deletion to 'todo' status
+        // If document is linked to a task, restrict deletion to todo-category status
         if (document.taskId) {
             const task = await prisma.task.findUnique({
-                where: { id: document.taskId }
+                where: { id: document.taskId },
+                select: { projectId: true, status: true },
             });
-            if (task && task.status !== 'todo') {
+            if (task?.projectId && !(await isTodoCategoryStatus(task.projectId, task.status))) {
                 return res.status(400).json({ error: 'Attachments can only be deleted when task is in to do status' });
             }
         }

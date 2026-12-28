@@ -1,4 +1,6 @@
-import * as React from "react";
+'use client';
+
+import * as React from 'react';
 
 interface SwitchProps {
     checked: boolean;
@@ -6,33 +8,24 @@ interface SwitchProps {
     disabled?: boolean;
     className?: string;
     size?: 'sm' | 'md' | 'lg';
-    /** Accessible name when the switch has no visible label of its own. */
     ariaLabel?: string;
 }
 
-export function Switch({ checked, onCheckedChange, disabled = false, className = "", size = 'md', ariaLabel }: SwitchProps) {
+export function Switch({
+    checked,
+    onCheckedChange,
+    disabled = false,
+    className = '',
+    size = 'md',
+    ariaLabel,
+}: SwitchProps) {
     const sizes = {
-        sm: {
-            width: 'w-7',
-            height: 'h-4',
-            dot: 'w-3 h-3',
-            translate: 'translate-x-3'
-        },
-        md: {
-            width: 'w-10', // slightly wider for better "pill" look
-            height: 'h-6',
-            dot: 'w-4 h-4',
-            translate: 'translate-x-4'
-        },
-        lg: {
-            width: 'w-12',
-            height: 'h-7',
-            dot: 'w-5 h-5',
-            translate: 'translate-x-5'
-        }
+        sm: { track: 'w-8 h-[18px]', thumb: 'w-3.5 h-3.5', on: 'translate-x-[15px]', off: 'translate-x-0.5' },
+        md: { track: 'w-10 h-5', thumb: 'w-4 h-4', on: 'translate-x-[21px]', off: 'translate-x-0.5' },
+        lg: { track: 'w-12 h-6', thumb: 'w-5 h-5', on: 'translate-x-[25px]', off: 'translate-x-0.5' },
     };
 
-    const currentSize = sizes[size];
+    const current = sizes[size];
 
     return (
         <button
@@ -43,18 +36,20 @@ export function Switch({ checked, onCheckedChange, disabled = false, className =
             disabled={disabled}
             onClick={() => !disabled && onCheckedChange(!checked)}
             className={`
-                relative inline-flex items-center rounded-full transition-colors duration-300 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500
-                ${checked ? 'bg-primary-600' : 'bg-slate-200'}
-                ${currentSize.width} ${currentSize.height}
+                relative inline-flex shrink-0 items-center rounded-full border transition-colors duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]
+                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary-600/40
+                ${checked ? 'bg-primary-600 border-primary-600' : 'bg-slate-200 border-slate-300/80 hover:bg-slate-300/80'}
+                ${current.track}
                 ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
                 ${className}
             `}
         >
             <span
                 className={`
-                    bg-white rounded-full shadow-sm transform transition-transform duration-300 ease-spring
-                    ${currentSize.dot}
-                    ${checked ? `${size === 'sm' ? 'translate-x-3.5' : size === 'md' ? 'translate-x-5' : 'translate-x-6'}` : 'translate-x-0.5'}
+                    pointer-events-none block rounded-full bg-white shadow-[0_1px_2px_rgb(15_23_42/0.2)]
+                    transform transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]
+                    ${current.thumb}
+                    ${checked ? current.on : current.off}
                 `}
             />
         </button>

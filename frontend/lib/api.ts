@@ -43,6 +43,7 @@ api.interceptors.response.use(
         // Token expired or invalid
         localStorage.removeItem('token');
         localStorage.removeItem('user');
+        localStorage.removeItem('portalType');
 
         // Context-aware redirection
         if (window.location.pathname.startsWith('/portal')) {

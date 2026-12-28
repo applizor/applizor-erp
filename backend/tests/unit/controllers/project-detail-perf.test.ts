@@ -5,7 +5,9 @@ import { getProjectById } from '@/controllers/project.controller';
 jest.mock('@/prisma/client', () => ({
     project: { findFirst: jest.fn(), findMany: jest.fn() },
     employee: { findFirst: jest.fn(), findMany: jest.fn() },
-    task: { groupBy: jest.fn(), findMany: jest.fn(), aggregate: jest.fn() },
+    task: { groupBy: jest.fn(), findMany: jest.fn(), aggregate: jest.fn(), count: jest.fn() },
+    taskAssignee: { groupBy: jest.fn() },
+    user: { findMany: jest.fn() },
     taskHistory: { findMany: jest.fn() },
     taskComment: { findMany: jest.fn() },
     milestone: { findMany: jest.fn() },
@@ -51,6 +53,9 @@ beforeEach(() => {
         return [];
     });
     (prisma.task.findMany as jest.Mock).mockResolvedValue([]);
+    (prisma.task.count as jest.Mock).mockResolvedValue(0);
+    (prisma.taskAssignee.groupBy as jest.Mock).mockResolvedValue([]);
+    (prisma.user.findMany as jest.Mock).mockResolvedValue([]);
     (prisma.taskHistory.findMany as jest.Mock).mockResolvedValue([]);
     (prisma.taskComment.findMany as jest.Mock).mockResolvedValue([]);
     (prisma.milestone.findMany as jest.Mock).mockResolvedValue([{ id: 'm1', title: 'M1', status: 'pending', updatedAt: new Date() }]);
@@ -109,6 +114,12 @@ describe('getProjectById performance', () => {
         expect(prisma.taskHistory.findMany).not.toHaveBeenCalled();
         expect(prisma.taskComment.findMany).not.toHaveBeenCalled();
         expect(prisma.milestone.findMany).not.toHaveBeenCalled();
+        expect(prisma.task.findMany).not.toHaveBeenCalled();
+        expect(prisma.taskAssignee.groupBy).toHaveBeenCalledWith({
+            by: ['userId'],
+            where: { task: { projectId: 'p1' } },
+            _count: { taskId: true },
+        });
 
         const body = (res.json as jest.Mock).mock.calls[0][0];
         expect(body.activityFeed).toEqual([

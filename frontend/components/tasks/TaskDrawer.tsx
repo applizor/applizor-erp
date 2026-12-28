@@ -59,6 +59,7 @@ interface TaskFormState {
     status: string;
     priority: string;
     type: string;
+    visibility: 'internal' | 'client';
     dueDate: string;
     storyPoints: string;
     sprintId: string;
@@ -80,6 +81,7 @@ const EMPTY_FORM: TaskFormState = {
     status: 'todo',
     priority: 'medium',
     type: 'task',
+    visibility: 'internal',
     dueDate: '',
     storyPoints: '',
     sprintId: '',
@@ -201,6 +203,7 @@ export default function TaskDrawer({
             status: data.status || 'todo',
             priority: data.priority || 'medium',
             type: data.type || 'task',
+            visibility: data.visibility === 'client' ? 'client' : 'internal',
             dueDate: data.dueDate ? new Date(data.dueDate).toISOString().split('T')[0] : '',
             storyPoints: data.storyPoints != null ? String(data.storyPoints) : '',
             sprintId: data.sprintId || '',
@@ -558,6 +561,7 @@ export default function TaskDrawer({
                 status: form.status,
                 priority: form.priority,
                 type: form.type,
+                visibility: form.visibility,
                 dueDate: form.dueDate || undefined,
                 storyPoints: form.storyPoints ? Number(form.storyPoints) : undefined,
                 assigneeIds: form.assigneeIds,
@@ -1020,6 +1024,30 @@ export default function TaskDrawer({
                                     disabled={fieldsReadOnly}
                                 />
                             </div>
+                        </div>
+
+                        <div className={`rounded-lg p-3 border ${form.visibility === 'client' ? 'bg-emerald-50/70 border-emerald-200' : isGlass ? 'glass-panel' : 'bg-white border-slate-200'}`}>
+                            <label className="flex items-start gap-2.5 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={form.visibility === 'client'}
+                                    disabled={fieldsReadOnly}
+                                    onChange={(e) => {
+                                        const nextVis = e.target.checked ? 'client' : 'internal';
+                                        setField('visibility', nextVis);
+                                        if (!isNew) queuePatch({ visibility: nextVis });
+                                    }}
+                                    className="mt-0.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 disabled:cursor-not-allowed"
+                                />
+                                <div>
+                                    <span className="text-xs font-semibold text-slate-800 block">Visible to Client Portal</span>
+                                    <span className="text-[11px] text-slate-500 block leading-snug mt-0.5">
+                                        {form.visibility === 'client'
+                                            ? 'Shown on the client project board.'
+                                            : 'Hidden from the client (internal only).'}
+                                    </span>
+                                </div>
+                            </label>
                         </div>
 
                         <div>

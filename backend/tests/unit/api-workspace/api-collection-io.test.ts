@@ -14,10 +14,11 @@ jest.mock('@/prisma/client', () => ({
     projectMember: { findFirst: jest.fn() },
     apiCollection: { findFirst: jest.fn(), findMany: jest.fn(), create: jest.fn() },
     apiFolder: { findFirst: jest.fn(), findMany: jest.fn(), create: jest.fn() },
-    apiRequest: { findFirst: jest.fn(), findMany: jest.fn(), create: jest.fn() },
+    apiRequest: { findFirst: jest.fn(), findMany: jest.fn(), create: jest.fn(), createMany: jest.fn() },
     apiCollectionAccess: { findFirst: jest.fn() },
     apiFolderAccess: { findFirst: jest.fn() },
     apiEnvironment: { findFirst: jest.fn(), create: jest.fn() },
+    apiWorkspaceSettings: { findUnique: jest.fn() },
 }));
 
 const MASK = '************';
@@ -214,6 +215,14 @@ const clientReq = (actorType: 'client' | 'client_member', overrides: any = {}) =
 
 beforeEach(() => {
     resetFixtures();
+    (prisma.apiWorkspaceSettings.findUnique as jest.Mock).mockResolvedValue({
+        projectId: PROJECT,
+        clientApiEnabled: true,
+        clientDefaultCollectionLevel: 'none',
+        clientDefaultDocLevel: 'none',
+        clientMemberDefaultCollectionLevel: 'none',
+        clientMemberDefaultDocLevel: 'none',
+    });
 
     (prisma.$transaction as jest.Mock).mockImplementation(async (arg: any) =>
         typeof arg === 'function' ? arg(prisma) : Promise.all(arg),
@@ -250,6 +259,13 @@ beforeEach(() => {
     (prisma.apiRequest.findFirst as jest.Mock).mockImplementation(async (args: any) => findFirst(requests, args));
     (prisma.apiRequest.findMany as jest.Mock).mockImplementation(async (args: any) => findMany(requests, args));
     (prisma.apiRequest.create as jest.Mock).mockImplementation(createRow(requests, 'newr'));
+    (prisma.apiRequest.createMany as jest.Mock).mockImplementation(async (args: any) => {
+        const data = Array.isArray(args?.data) ? args.data : [];
+        for (const item of data) {
+            requests.push({ id: `newr-${++seq}`, ...item });
+        }
+        return { count: data.length };
+    });
 
     (prisma.apiCollectionAccess.findFirst as jest.Mock).mockImplementation(async (args: any) =>
         findFirst(collectionGrants as unknown as Row[], args),
@@ -360,7 +376,7 @@ describe('POST /import-postman', () => {
             collectionId: collection.id,
             folderId: adminFolder.id,
             method: 'POST',
-            url: 'https://api.example.com/users?debug=1',
+            url: 'https://api.example.com/users',
             headers: [
                 { key: 'Content-Type', value: 'application/json', enabled: true },
                 { key: 'X-Skip', value: '1', enabled: false },
@@ -374,11 +390,12 @@ describe('POST /import-postman', () => {
         expect(listUsers).toMatchObject({
             folderId: null,
             method: 'GET',
+            url: 'https://api.example.com/users',
             queryParams: [{ key: 'page', value: '2', enabled: true }],
         });
 
         const uploadAvatar = requests.find((row) => row.name === 'Upload avatar')!;
-        expect(uploadAvatar.body).toEqual({ mode: 'formdata', formdata: [{ key: 'caption', value: 'hi' }] });
+        expect(uploadAvatar.body).toEqual({ mode: 'formdata', formdata: [{ key: 'caption', value: 'hi', enabled: true }] });
         expect(uploadAvatar.auth).toEqual({ type: 'basic', username: 'u', password: 'p' });
     });
 
@@ -463,16 +480,22 @@ describe('POST /import-postman', () => {
         expect(collections).toHaveLength(collectionsBefore);
     });
 
-    it('denies a client team member (403) and allows the main client', async () => {
-        const denied = await call(
+    it('denies both client team member and main client (staff-controlled import)', async () => {
+        const deniedMember = await call(
             ioController.importPostmanCollection,
             clientReq('client_member', { body: { projectId: PROJECT, collection: postmanCollection } }),
         );
-        expect(denied.statusCode).toBe(403);
+        expect(deniedMember.statusCode).toBe(403);
+
+        const deniedMain = await call(
+            ioController.importPostmanCollection,
+            clientReq('client', { body: { projectId: PROJECT, collection: postmanCollection } }),
+        );
+        expect(deniedMain.statusCode).toBe(403);
 
         const allowed = await call(
             ioController.importPostmanCollection,
-            clientReq('client', { body: { projectId: PROJECT, collection: postmanCollection } }),
+            staffReq('u-manager', { body: { projectId: PROJECT, collection: postmanCollection } }),
         );
         expect(allowed.statusCode).toBe(201);
     });
@@ -520,11 +543,30 @@ describe('GET /export-postman', () => {
         expect(payload.item[0]).toMatchObject({ name: 'Users' });
         expect(loginItem.name).toBe('Login');
         expect(loginItem.request.method).toBe('POST');
-        expect(loginItem.request.url).toEqual({ raw: '/auth/login', query: [{ key: 'debug', value: '1' }] });
+        expect(loginItem.request.url).toEqual({ raw: '/auth/login?debug=1', query: [{ key: 'debug', value: '1' }] });
+        // Secrets are masked by default unless manage + ?includeSecrets=true.
         expect(loginItem.request.auth).toEqual({
+            type: 'bearer',
+            bearer: [{ key: 'token', value: MASK, type: 'string' }],
+        });
+        expect(res.sent).not.toContain('bearer-secret');
+
+        const withSecrets = await call(
+            ioController.exportPostmanCollection,
+            staffReq('u-manager', { query: { collectionId: 'col-1', includeSecrets: 'true' } }),
+        );
+        expect(withSecrets.statusCode).toBe(200);
+        const secretPayload = JSON.parse(withSecrets.sent);
+        expect(secretPayload.item[0].item[0].request.auth).toEqual({
             type: 'bearer',
             bearer: [{ key: 'token', value: 'bearer-secret', type: 'string' }],
         });
+
+        const memberSecretsDenied = await call(
+            ioController.exportPostmanCollection,
+            staffReq('u-member', { query: { collectionId: 'col-1', includeSecrets: 'true' } }),
+        );
+        expect(memberSecretsDenied.statusCode).toBe(403);
     });
 
     it('is 404 for a foreign collection and for a missing one', async () => {
@@ -637,14 +679,19 @@ describe('POST /import-postman-environment', () => {
             expect(res.statusCode).toBe(201);
             expect(res.body).toMatchObject({ name: 'Imported env', isActive: false });
             expect(res.body.variables).toEqual([
-                { key: 'BASE_URL', value: 'https://api.example.com', secret: false },
-                { key: 'API_TOKEN', value: MASK, secret: true },
+                { key: 'BASE_URL', value: 'https://api.example.com', secret: false, enabled: true },
+                { key: 'API_TOKEN', value: MASK, secret: true, enabled: true },
             ]);
             expect(res.body.warnings).toHaveLength(1);
             expect(JSON.stringify(res.body)).not.toContain('super-secret');
 
             const stored = environments.find((environment) => environment.name === 'Imported env')!;
-            expect(stored.variables[0]).toEqual({ key: 'BASE_URL', value: 'https://api.example.com', secret: false });
+            expect(stored.variables[0]).toEqual({
+                key: 'BASE_URL',
+                value: 'https://api.example.com',
+                secret: false,
+                enabled: true,
+            });
             expect(stored.variables[1].value).toMatch(/^enc:/);
             expect(stored.variables[1].value).not.toContain('super-secret');
         } finally {

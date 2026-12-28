@@ -47,9 +47,9 @@ export function MobileCardHeader({ primary, secondary, right, className }: Mobil
     return (
         <div className={cn('flex items-start justify-between gap-3', className)}>
             <div className="min-w-0">
-                <div className="truncate text-[11px] font-bold text-slate-900">{primary}</div>
+                <div className="truncate text-[13.5px] font-semibold text-slate-900">{primary}</div>
                 {secondary && (
-                    <p className="truncate text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                    <p className="truncate text-[12px] font-normal text-slate-500">
                         {secondary}
                     </p>
                 )}
@@ -83,10 +83,10 @@ interface MobileCardFieldProps {
 export function MobileCardField({ label, value, align = 'left', mono = false, className }: MobileCardFieldProps) {
     return (
         <div className={cn('min-w-0', className)}>
-            <dt className="text-[9px] font-black uppercase tracking-widest text-slate-400">{label}</dt>
+            <dt className="text-[11px] font-medium text-slate-500">{label}</dt>
             <dd
                 className={cn(
-                    'truncate text-[11px] font-bold text-slate-700',
+                    'truncate text-[13px] font-normal text-slate-800',
                     align === 'right' && 'text-right',
                     mono && 'font-mono tabular-nums'
                 )}

@@ -61,7 +61,7 @@ export default function PlansPage() {
   const [code, setCode] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
-  const [currency, setCurrency] = useState('USD');
+  const [currency, setCurrency] = useState('INR');
   const [billingInterval, setBillingInterval] = useState('monthly');
   const [maxUsers, setMaxUsers] = useState(5);
   const [maxStorageGb, setMaxStorageGb] = useState(1);
@@ -111,7 +111,7 @@ export default function PlansPage() {
     setCode('');
     setDescription('');
     setPrice('');
-    setCurrency('USD');
+    setCurrency('INR');
     setBillingInterval('monthly');
     setMaxUsers(5);
     setMaxStorageGb(1);

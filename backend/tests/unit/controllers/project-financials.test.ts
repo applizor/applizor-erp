@@ -9,7 +9,9 @@ import { getProjectById } from '@/controllers/project.controller';
 jest.mock('@/prisma/client', () => ({
     project: { findFirst: jest.fn() },
     employee: { findFirst: jest.fn(), findMany: jest.fn() },
-    task: { groupBy: jest.fn(), findMany: jest.fn(), aggregate: jest.fn() },
+    task: { groupBy: jest.fn(), findMany: jest.fn(), aggregate: jest.fn(), count: jest.fn() },
+    taskAssignee: { groupBy: jest.fn() },
+    user: { findMany: jest.fn() },
     taskHistory: { findMany: jest.fn() },
     taskComment: { findMany: jest.fn() },
     milestone: { findMany: jest.fn() },
@@ -46,6 +48,9 @@ const asAdmin = () => caller([{ role: { name: 'Admin' } }]);
 beforeEach(() => {
     jest.clearAllMocks();
     (prisma.task.aggregate as jest.Mock).mockResolvedValue({ _sum: { estimateHours: 0 } });
+    (prisma.task.count as jest.Mock).mockResolvedValue(0);
+    (prisma.taskAssignee.groupBy as jest.Mock).mockResolvedValue([]);
+    (prisma.user.findMany as jest.Mock).mockResolvedValue([]);
     (PermissionService.hasBasicPermission as jest.Mock).mockReturnValue(true);
     (prisma.project.findFirst as jest.Mock).mockResolvedValue({ ...PROJECT });
     (prisma.employee.findFirst as jest.Mock).mockResolvedValue(null);

@@ -22,7 +22,7 @@ jest.mock('@/prisma/client', () => ({
     taskClientAssignee: { findMany: jest.fn(), deleteMany: jest.fn(), createMany: jest.fn() },
     projectClientMember: { findMany: jest.fn() },
     projectMember: { findMany: jest.fn() },
-    projectStatus: { findMany: jest.fn() },
+    projectStatus: { findMany: jest.fn(), findFirst: jest.fn() },
     clientTeamMember: { findMany: jest.fn() },
     $transaction: jest.fn(),
 }));
@@ -105,6 +105,7 @@ describe('client member task assignment emails (P7)', () => {
     beforeEach(() => {
         assigneeRows = [];
         (prisma.projectStatus.findMany as jest.Mock).mockResolvedValue([]);
+        (prisma.projectStatus.findFirst as jest.Mock).mockResolvedValue(null);
         (sendClientMemberTaskAssigned as jest.Mock).mockReset().mockResolvedValue(undefined);
         (AutomationService.evaluateRules as jest.Mock).mockResolvedValue(undefined);
         (prisma.projectMember.findMany as jest.Mock).mockResolvedValue([]);

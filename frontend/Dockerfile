@@ -30,6 +30,8 @@ ENV NEXT_TELEMETRY_DISABLED 1
 
 ARG NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+ARG API_PROXY_TARGET
+ENV API_PROXY_TARGET=$API_PROXY_TARGET
 
 RUN npm run build
 # public/ hamesha exist kare: runner stage ise copy karta hai. Repo me public/

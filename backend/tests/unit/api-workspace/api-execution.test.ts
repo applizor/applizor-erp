@@ -21,6 +21,7 @@ jest.mock('@/prisma/client', () => ({
     employee: { findFirst: jest.fn() },
     projectMember: { findFirst: jest.fn() },
     userRole: { findMany: jest.fn() },
+    apiWorkspaceSettings: { findUnique: jest.fn() },
 }));
 
 jest.mock('axios');
@@ -137,6 +138,14 @@ beforeEach(() => {
     (apiAccess.assertProjectApiActor as jest.Mock).mockResolvedValue({ id: PROJECT, companyId: COMPANY });
     (apiAccess.requireApiAccess as jest.Mock).mockResolvedValue('execute');
     (apiAccess.getApiAccessLevel as jest.Mock).mockResolvedValue('execute');
+    (prisma.apiWorkspaceSettings.findUnique as jest.Mock).mockResolvedValue({
+        projectId: PROJECT,
+        clientApiEnabled: true,
+        clientDefaultCollectionLevel: 'none',
+        clientDefaultDocLevel: 'none',
+        clientMemberDefaultCollectionLevel: 'none',
+        clientMemberDefaultDocLevel: 'none',
+    });
 
     (prisma.apiRequest.findFirst as jest.Mock).mockResolvedValue(storedRequest());
     (prisma.apiCollection.findFirst as jest.Mock).mockResolvedValue({ id: 'col-1', projectId: PROJECT });
@@ -156,10 +165,16 @@ beforeEach(() => {
 
 describe('POST /api/api-workspace/execute', () => {
     it('blocks private/link-local hosts before any outbound call (SSRF)', async () => {
-        for (const url of ['https://127.0.0.1/admin', 'http://10.1.2.3/internal', 'https://localhost/x']) {
+        const cases: Array<[string, string]> = [
+            ['https://127.0.0.1/admin', 'SSRF_LOCALHOST_BLOCKED'],
+            ['http://10.1.2.3/internal', 'SSRF_PRIVATE_BLOCKED'],
+            ['https://localhost/x', 'SSRF_LOCALHOST_BLOCKED'],
+        ];
+        for (const [url, expectedCode] of cases) {
             const res = await call(executeRequest, staffReq({ body: { projectId: PROJECT, method: 'GET', url } }));
             expect(res.statusCode).toBe(400);
-            expect(res.body.error).toMatch(/not allowed/i);
+            expect(res.body.code).toBe(expectedCode);
+            expect(res.body.error).toMatch(/blocked/i);
         }
         expect(axios.request).not.toHaveBeenCalled();
     });
@@ -309,6 +324,28 @@ describe('POST /api/api-workspace/execute', () => {
     });
 
     it('applies bearer auth as an Authorization header', async () => {
+        (prisma.apiRequest.findFirst as jest.Mock).mockResolvedValue(
+            storedRequest({
+                url: 'https://api.example.com/me',
+                auth: { type: 'bearer', token: '{{API_TOKEN}}' },
+            }),
+        );
+
+        const res = await call(
+            executeRequest,
+            staffReq({
+                body: {
+                    requestId: 'r-1',
+                    environmentId: 'env-1',
+                },
+            }),
+        );
+
+        expect(res.statusCode).toBe(200);
+        expect(lastAxiosConfig().headers.Authorization).toBe('Bearer super-secret');
+    });
+
+    it('blocks an execute-only ad-hoc actor from injecting secret env variables', async () => {
         const res = await call(
             executeRequest,
             staffReq({
@@ -322,8 +359,8 @@ describe('POST /api/api-workspace/execute', () => {
             }),
         );
 
-        expect(res.statusCode).toBe(200);
-        expect(lastAxiosConfig().headers.Authorization).toBe('Bearer super-secret');
+        expect(res.statusCode).toBe(403);
+        expect(axios.request).not.toHaveBeenCalled();
     });
 
     it('lets stored auth win over a user-supplied Authorization header', async () => {
@@ -398,13 +435,17 @@ describe('POST /api/api-workspace/execute', () => {
     });
 
     it('removes resolved secret values from history URLs and masks every query value', async () => {
+        (prisma.apiRequest.findFirst as jest.Mock).mockResolvedValue(
+            storedRequest({
+                url: 'https://api.example.com/{{API_TOKEN}}/data?page={{API_TOKEN}}&plain=visible',
+            }),
+        );
+
         const res = await call(
             executeRequest,
             staffReq({
                 body: {
-                    projectId: PROJECT,
-                    method: 'GET',
-                    url: 'https://api.example.com/{{API_TOKEN}}/data?page={{API_TOKEN}}&plain=visible',
+                    requestId: 'r-1',
                     environmentId: 'env-1',
                 },
             }),
@@ -500,15 +541,20 @@ describe('form-data execution', () => {
     });
 
     it('supports the imported formdata shape and substitutes variables', async () => {
+        (prisma.apiRequest.findFirst as jest.Mock).mockResolvedValue(
+            storedRequest({
+                method: 'POST',
+                url: 'https://api.example.com/upload',
+                body: { mode: 'formdata', formdata: [{ key: 'token', value: '{{API_TOKEN}}' }] },
+            }),
+        );
+
         const res = await call(
             executeRequest,
             staffReq({
                 body: {
-                    projectId: PROJECT,
-                    method: 'POST',
-                    url: 'https://api.example.com/upload',
+                    requestId: 'r-1',
                     environmentId: 'env-1',
-                    body: { mode: 'formdata', formdata: [{ key: 'token', value: '{{API_TOKEN}}' }] },
                 },
             }),
         );
@@ -666,7 +712,7 @@ describe('GET history (self actor)', () => {
         );
     });
 
-    it('scopes the main client to their own (unattributed) rows', async () => {
+    it('scopes the main client to their own (actorClientId) rows', async () => {
         (apiAccess.resolveApiActor as jest.Mock).mockReturnValue({
             kind: 'client',
             clientId: 'client-1',
@@ -678,7 +724,7 @@ describe('GET history (self actor)', () => {
         expect(res.statusCode).toBe(200);
         expect(prisma.apiRequestHistory.findMany).toHaveBeenCalledWith(
             expect.objectContaining({
-                where: expect.objectContaining({ projectId: PROJECT, actorUserId: null, actorClientMemberId: null }),
+                where: expect.objectContaining({ projectId: PROJECT, actorClientId: 'client-1' }),
             }),
         );
     });

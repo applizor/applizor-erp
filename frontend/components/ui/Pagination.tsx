@@ -46,19 +46,19 @@ export function Pagination({
         : [...pageSizeOptions, safePageSize].sort((a, b) => a - b);
 
     const controlClass =
-        'inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 shadow-sm transition-all hover:border-primary-100 hover:text-primary-600 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-slate-200 disabled:hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1';
+        'inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-300/90 bg-white text-slate-600 shadow-[0_1px_2px_rgb(15_23_42/0.04)] transition-colors duration-150 hover:border-slate-400 hover:bg-slate-50 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600/30';
 
     return (
         <nav
             aria-label="Pagination"
-            className={`flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/50 px-4 py-3 ${className}`}
+            className={`flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/80 bg-slate-50/60 px-4 py-3 ${className}`}
         >
-            <p aria-live="polite" className="text-[10px] font-black uppercase tracking-widest text-slate-500">
-                Page <span aria-current="page" className="text-slate-900">{currentPage}</span> of{' '}
-                <span className="text-slate-900">{totalPages}</span>
+            <p aria-live="polite" className="text-[12px] font-normal text-slate-500 tabular-nums">
+                Page <span aria-current="page" className="font-semibold text-slate-900">{currentPage}</span> of{' '}
+                <span className="font-semibold text-slate-900">{totalPages}</span>
                 <span aria-hidden="true"> · </span>
                 <span className="sr-only">Total: </span>
-                <span className="text-slate-900">{total}</span> {total === 1 ? 'item' : 'items'}
+                <span className="font-semibold text-slate-900">{total}</span> {total === 1 ? 'item' : 'items'}
             </p>
 
             <div className="flex items-center gap-2">
@@ -69,7 +69,7 @@ export function Pagination({
                             value={safePageSize}
                             onChange={(e) => onPageSizeChange(Number(e.target.value))}
                             disabled={disabled}
-                            className="h-8 rounded-md border border-slate-200 bg-white px-2 text-[10px] font-black uppercase tracking-widest text-slate-600 shadow-sm transition-all hover:border-primary-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-40"
+                            className="h-8 rounded-lg border border-slate-300/90 bg-white px-2.5 text-[12px] font-medium text-slate-700 shadow-[0_1px_2px_rgb(15_23_42/0.04)] transition-colors duration-150 hover:border-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600/30 disabled:cursor-not-allowed disabled:opacity-40"
                         >
                             {sizeOptions.map((option) => (
                                 <option key={option} value={option}>

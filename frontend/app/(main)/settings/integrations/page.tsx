@@ -10,9 +10,12 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { useConfirm } from '@/hooks/useConfirm';
+import { getBaseUrl } from '@/lib/utils/url';
+import { copyToClipboard } from '@/lib/utils/clipboard';
 import {
   AlertTriangle,
   CalendarDays,
+  Copy,
   FolderOpen,
   Hash,
   Loader2,
@@ -115,6 +118,17 @@ export default function IntegrationsSettingsPage() {
   const [slackConnecting, setSlackConnecting] = useState(false);
   const [slackDisconnecting, setSlackDisconnecting] = useState(false);
   const [directoryOpen, setDirectoryOpen] = useState(false);
+  const [baseUrl, setBaseUrl] = useState('');
+
+  useEffect(() => {
+    setBaseUrl(getBaseUrl());
+  }, []);
+
+  const handleCopy = async (label: string, value: string) => {
+    const ok = await copyToClipboard(value);
+    if (ok) toast.success(`${label} copied`);
+    else toast.error(`Failed to copy ${label}`);
+  };
 
   const loadIntegrations = useCallback(async () => {
     setLoading(true);
@@ -290,6 +304,37 @@ export default function IntegrationsSettingsPage() {
                 </li>
               ))}
             </ul>
+
+            {/* Azure Redirect URI for Microsoft 365 Integrations */}
+            <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-4 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-slate-700">
+                  Azure Redirect URI (Microsoft 365 Integrations)
+                </span>
+                <span className="text-[11px] text-slate-500">
+                  App registrations → Authentication → Web → Redirect URIs
+                </span>
+              </div>
+              <div className="flex items-stretch gap-2">
+                <code className="flex-1 min-w-0 rounded-md border border-slate-200 bg-white px-3 py-1.5 font-mono text-xs text-slate-800 break-all">
+                  {baseUrl ? `${baseUrl}/api/settings/integrations/microsoft/callback` : 'Resolving…'}
+                </code>
+                <button
+                  type="button"
+                  disabled={!baseUrl}
+                  onClick={() =>
+                    handleCopy('Microsoft 365 Redirect URI', `${baseUrl}/api/settings/integrations/microsoft/callback`)
+                  }
+                  aria-label="Copy Microsoft 365 Redirect URI"
+                  className="btn-secondary px-2.5 py-1.5 flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <Copy size={13} aria-hidden="true" />
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-500">
+                Requires delegated Graph scopes: Mail.Send, ChannelMessage.Send, ChannelMessage.Read.All, Calendars.ReadWrite, Files.ReadWrite.All, User.Read.All, User.Read, offline_access.
+              </p>
+            </div>
 
             {connected ? (
               <div className="space-y-4">

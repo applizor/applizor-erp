@@ -169,7 +169,7 @@ const getMicrosoftAccessToken = async (
         params.append('client_secret', clientSecret);
         params.append('refresh_token', refreshToken);
         params.append('grant_type', 'refresh_token');
-        params.append('scope', 'https://graph.microsoft.com/.default');
+        params.append('scope', 'https://graph.microsoft.com/Mail.Send offline_access User.Read');
 
         const tokenEndpoint = `https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/token`;
 

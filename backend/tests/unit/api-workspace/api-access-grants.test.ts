@@ -15,6 +15,7 @@ jest.mock('@/prisma/client', () => ({
     apiFolder: { findFirst: jest.fn() },
     apiCollectionAccess: { findFirst: jest.fn(), findMany: jest.fn(), upsert: jest.fn(), delete: jest.fn() },
     apiFolderAccess: { findFirst: jest.fn(), findMany: jest.fn(), upsert: jest.fn(), delete: jest.fn() },
+    apiWorkspaceSettings: { findUnique: jest.fn() },
 }));
 
 const COMPANY = 'co-1';
@@ -258,6 +259,14 @@ const clientReq = (actorType: 'client' | 'client_member', overrides: any = {}) =
 
 beforeEach(() => {
     resetFixtures();
+    (prisma.apiWorkspaceSettings.findUnique as jest.Mock).mockResolvedValue({
+        projectId: PROJECT,
+        clientApiEnabled: true,
+        clientDefaultCollectionLevel: 'none',
+        clientDefaultDocLevel: 'none',
+        clientMemberDefaultCollectionLevel: 'none',
+        clientMemberDefaultDocLevel: 'none',
+    });
 
     (prisma.project.findFirst as jest.Mock).mockImplementation(async (args: any) => {
         const found = projects.find((project) => matchesProjectWhere(project, args?.where ?? {}));
@@ -323,10 +332,20 @@ describe('collection access grants', () => {
         expect(revoke.statusCode).toBe(403);
     });
 
-    it('lets the main client grant access to a client team member (creates a row)', async () => {
+    it('blocks main client from granting collection access (staff-only)', async () => {
         const res = await call(
             apiWorkspaceController.grantCollectionAccess,
             clientReq('client', { params, body: { clientTeamMemberId: 'tm-2', level: 'view' } }),
+        );
+
+        expect(res.statusCode).toBe(403);
+        expect(collectionGrants).toHaveLength(0);
+    });
+
+    it('lets a staff manager grant access to a client team member (creates a row)', async () => {
+        const res = await call(
+            apiWorkspaceController.grantCollectionAccess,
+            staffReq('u-manager', { params, body: { clientTeamMemberId: 'tm-2', level: 'view' } }),
         );
 
         expect(res.statusCode).toBe(200);
@@ -335,7 +354,7 @@ describe('collection access grants', () => {
             collectionId: 'col-1',
             clientTeamMemberId: 'tm-2',
             level: 'view',
-            grantedById: 'client-1',
+            grantedById: 'u-manager',
         });
     });
 
@@ -345,7 +364,7 @@ describe('collection access grants', () => {
 
         const res = await call(
             apiWorkspaceController.grantCollectionAccess,
-            clientReq('client', { params, body: { clientTeamMemberId: 'tm-2', level: 'edit' } }),
+            staffReq('u-manager', { params, body: { clientTeamMemberId: 'tm-2', level: 'edit' } }),
         );
 
         expect(res.statusCode).toBe(200);
@@ -427,12 +446,12 @@ describe('collection access grants', () => {
         expect(otherStaff.statusCode).toBe(200);
         expect(collectionGrants[0]).toMatchObject({ userId: 'u-member', level: 'view' });
 
-        // Main client ka koi grant identity nahi hoti: team member grants self change nahi hain.
+        // Main client cannot grant access (strictly staff-controlled).
         const portal = await call(
             apiWorkspaceController.grantCollectionAccess,
             clientReq('client', { params, body: { clientTeamMemberId: 'tm-2', level: 'view' } }),
         );
-        expect(portal.statusCode).toBe(200);
+        expect(portal.statusCode).toBe(403);
 
         const denied = await call(
             apiWorkspaceController.grantCollectionAccess,
@@ -483,28 +502,31 @@ describe('collection access grants', () => {
         expect(collectionGrants).toHaveLength(1);
     });
 
-    it('lists grants with user and team member names', async () => {
+    it('lists grants with user and team member names for staff, and hides staff users from portal clients', async () => {
         collectionGrants = [
             grantRow({ collectionId: 'col-1', userId: 'u-member', level: 'execute' }),
             grantRow({ collectionId: 'col-1', clientTeamMemberId: 'tm-1', level: 'view' }),
         ];
 
-        const res = await call(apiWorkspaceController.listCollectionAccess, clientReq('client', { params }));
+        const staffRes = await call(apiWorkspaceController.listCollectionAccess, staffReq('u-manager', { params }));
 
-        expect(res.statusCode).toBe(200);
-        expect(res.body).toHaveLength(2);
-        expect(res.body[0]).toMatchObject({
+        expect(staffRes.statusCode).toBe(200);
+        expect(staffRes.body).toHaveLength(2);
+        expect(staffRes.body[0]).toMatchObject({
             userId: 'u-member',
             level: 'execute',
             user: { id: 'u-member', firstName: 'Mo', lastName: 'Member', email: 'mo@example.com' },
         });
-        expect(res.body[0].clientTeamMember).toBeUndefined();
-        expect(res.body[1]).toMatchObject({
+        expect(staffRes.body[0].clientTeamMember).toBeUndefined();
+        expect(staffRes.body[1]).toMatchObject({
             clientTeamMemberId: 'tm-1',
             level: 'view',
             clientTeamMember: { id: 'tm-1', name: 'Tina Team', email: 'tina@example.com' },
         });
-        expect(res.body[1].user).toBeUndefined();
+        expect(staffRes.body[1].user).toBeUndefined();
+
+        const portalRes = await call(apiWorkspaceController.listCollectionAccess, clientReq('client', { params }));
+        expect(portalRes.statusCode).toBe(403);
     });
 
     it('validates exactly one target and a known level', async () => {
@@ -636,30 +658,30 @@ describe('folder access grants', () => {
     });
 });
 
-describe('portal access management (main client)', () => {
+describe('portal access management (staff-only enforcement)', () => {
     const params = { collectionId: 'col-1' };
 
-    it('rejects staff-user targets from the portal main client', async () => {
+    it('blocks portal main client from granting staff users', async () => {
         const res = await call(
             apiWorkspaceController.grantCollectionAccess,
             clientReq('client', { params, body: { userId: 'u-member', level: 'view' } }),
         );
 
-        expect(res.statusCode).toBe(400);
+        expect(res.statusCode).toBe(403);
         expect(collectionGrants).toEqual([]);
     });
 
-    it('rejects grants to another client’s team member', async () => {
+    it('blocks portal main client from granting another client’s team member', async () => {
         const res = await call(
             apiWorkspaceController.grantCollectionAccess,
             clientReq('client', { params, body: { clientTeamMemberId: 'tm-other-client', level: 'view' } }),
         );
 
-        expect(res.statusCode).toBe(400);
+        expect(res.statusCode).toBe(403);
         expect(collectionGrants).toEqual([]);
     });
 
-    it('lets the main client manage folder grants for their own team', async () => {
+    it('blocks portal main client from managing folder grants (staff-only)', async () => {
         const res = await call(
             apiWorkspaceController.grantFolderAccess,
             clientReq('client', {
@@ -668,8 +690,7 @@ describe('portal access management (main client)', () => {
             }),
         );
 
-        expect(res.statusCode).toBe(200);
-        expect(folderGrants.filter((grant) => grant.folderId === 'f-1')).toHaveLength(1);
-        expect(folderGrants[0]).toMatchObject({ clientTeamMemberId: 'tm-2', level: 'execute', grantedById: 'client-1' });
+        expect(res.statusCode).toBe(403);
+        expect(folderGrants).toHaveLength(0);
     });
 });

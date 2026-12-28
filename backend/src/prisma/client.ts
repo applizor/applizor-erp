@@ -32,18 +32,37 @@ const AUDIT_SENSITIVE_FIELDS = new Set([
   'storageConfig',
   'ssoConfig',
   'integrationsConfig',
+  'variables',
+  'headers',
+  'auth',
+  'collectionAuth',
+  'folderAuth',
+]);
+const API_MODELS_WITH_SECRET_PAYLOADS = new Set([
+  'ApiEnvironment',
+  'ApiRequest',
+  'ApiCollection',
+  'ApiFolder',
+]);
+const AUDIT_SKIP_MODELS = new Set([
+  'AuditLog',
+  'ApiRequestHistory',
 ]);
 
-function redactAuditValue(value: any, depth = 0): any {
+function redactAuditValue(value: any, depth = 0, model?: string): any {
   if (depth > 50) return '[REDACTED]';
-  if (Array.isArray(value)) return value.map((item) => redactAuditValue(item, depth + 1));
+  if (Array.isArray(value)) return value.map((item) => redactAuditValue(item, depth + 1, model));
   if (value && typeof value === 'object') {
     const out: Record<string, any> = {};
     for (const [key, item] of Object.entries(value)) {
+      const redactApiValue =
+        model &&
+        API_MODELS_WITH_SECRET_PAYLOADS.has(model) &&
+        (key === 'value' || key === 'queryParams' || key === 'body' || key === 'url' || key === 'examples');
       out[key] =
-        AUDIT_SENSITIVE_KEY_PATTERN.test(key) || AUDIT_SENSITIVE_FIELDS.has(key)
+        AUDIT_SENSITIVE_KEY_PATTERN.test(key) || AUDIT_SENSITIVE_FIELDS.has(key) || redactApiValue
           ? '[REDACTED]'
-          : redactAuditValue(item, depth + 1);
+          : redactAuditValue(item, depth + 1, model);
     }
     return out;
   }
@@ -163,14 +182,14 @@ const prisma = basePrisma.$extends({
         const result = await query(args);
 
         // ── 3. Asynchronous Audit Log creation ──
-        if (isMutation && store && store.companyId) {
+        if (isMutation && store && store.companyId && !AUDIT_SKIP_MODELS.has(model)) {
           Promise.resolve().then(async () => {
             try {
               let changes: any = null;
               if (args.data) {
                 const dataCopy = JSON.parse(JSON.stringify(args.data));
-                // Nested auth/headers/environment variables bhi redact (recursive walk).
-                changes = redactAuditValue(dataCopy);
+                // Nested auth/headers/environment variables/API bodies bhi redact (recursive walk).
+                changes = redactAuditValue(dataCopy, 0, model);
               }
 
               let entityId: string | null = null;

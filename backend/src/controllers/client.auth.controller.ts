@@ -5,6 +5,7 @@ import { generateToken, passwordFingerprint } from '../utils/jwt';
 import { validatePasswordPolicy } from '../utils/password-policy';
 import { ClientAuthRequest } from '../middleware/client.auth';
 import { sendEmail } from '../services/email.service';
+import { subscriptionExpiryMessage } from '../middleware/enforcePlanLimit';
 import {
     consumePortalToken,
     issuePortalToken,
@@ -33,13 +34,24 @@ export const login = async (req: Request, res: Response) => {
 
         // 1) Main client (client admin)
         const client = await prisma.client.findFirst({
-            where: { email: loginEmail, status: 'active', portalAccess: true },
+            where: { email: { equals: loginEmail, mode: 'insensitive' }, status: 'active', portalAccess: true },
             include: { company: true }
         });
 
         if (client) {
             if (!client.password) {
-                return res.status(401).json({ error: 'Invalid credentials or portal access not enabled' });
+                return res.status(401).json({ error: 'Invalid credentials' });
+            }
+
+            if (client.company?.isActive === false) {
+                return res.status(403).json({ error: 'Company account has been suspended' });
+            }
+            const sub = await prisma.tenantSubscription.findUnique({
+                where: { companyId: client.companyId },
+                select: { status: true, trialEndsAt: true, currentPeriodEnd: true },
+            });
+            if (sub && (subscriptionExpiryMessage(sub) || !['active', 'trial'].includes(sub.status))) {
+                return res.status(403).json({ error: 'Subscription expired' });
             }
 
             const isValid = await comparePassword(password, client.password);
@@ -80,29 +92,28 @@ export const login = async (req: Request, res: Response) => {
         // 2) Client team member (portal sub-identity)
         // Status filter yahan nahi lagate taaki invited/disabled par clear message de sakein.
         const member = await prisma.clientTeamMember.findFirst({
-            where: { email: loginEmail },
+            where: { email: { equals: loginEmail, mode: 'insensitive' } },
             include: { client: { include: { company: true } } }
         });
 
-        if (!member) {
+        if (!member || member.status !== 'active' || !member.password) {
             return res.status(401).json({ error: 'Invalid credentials' });
         }
 
-        if (member.status === 'disabled') {
-            return res.status(401).json({ error: 'Member account is disabled. Contact your client administrator.' });
-        }
-
-        if (member.status !== 'active') {
-            return res.status(401).json({ error: 'Invitation not accepted yet. Use the invite email to set your password.' });
-        }
-
-        if (!member.password) {
-            return res.status(401).json({ error: 'Password not set. Contact your client administrator.' });
-        }
-
         // Parent Client ka portal access revoke ho to member bhi block ho.
-        if (member.client.status !== 'active' || !member.client.portalAccess) {
-            return res.status(401).json({ error: 'Portal access for your client account is disabled. Contact your client administrator.' });
+        if (!member.client || member.client.status !== 'active' || !member.client.portalAccess) {
+            return res.status(401).json({ error: 'Invalid credentials' });
+        }
+
+        if (member.client.company?.isActive === false) {
+            return res.status(403).json({ error: 'Company account has been suspended' });
+        }
+        const memberSub = await prisma.tenantSubscription.findUnique({
+            where: { companyId: member.companyId },
+            select: { status: true, trialEndsAt: true, currentPeriodEnd: true },
+        });
+        if (memberSub && (subscriptionExpiryMessage(memberSub) || !['active', 'trial'].includes(memberSub.status))) {
+            return res.status(403).json({ error: 'Subscription expired' });
         }
 
         const isMemberValid = await comparePassword(password, member.password);
@@ -200,7 +211,11 @@ export const forgotPassword = async (req: Request, res: Response) => {
                 where: { email: { equals: email, mode: 'insensitive' }, status: 'active', portalAccess: true },
             }),
             prisma.clientTeamMember.findFirst({
-                where: { email: { equals: email, mode: 'insensitive' }, status: 'active' },
+                where: {
+                    email: { equals: email, mode: 'insensitive' },
+                    status: 'active',
+                    client: { status: 'active', portalAccess: true },
+                },
             }),
         ]);
 
@@ -274,8 +289,26 @@ const applyPasswordFromToken = async (
         // Pehle read-only validate taaki weak-password par token burn na ho.
         const row = await validatePortalToken(token, purpose);
         if (!row) return res.status(400).json({ error: INVALID_TOKEN_MESSAGE });
-        if (row.clientTeamMemberId && row.memberStatus === 'disabled') {
-            return res.status(400).json({ error: INVALID_TOKEN_MESSAGE });
+        if (row.clientId) {
+            const clientRow = await prisma.client.findUnique({
+                where: { id: row.clientId },
+                select: { status: true, portalAccess: true },
+            });
+            if (!clientRow || clientRow.status !== 'active' || !clientRow.portalAccess) {
+                return res.status(400).json({ error: INVALID_TOKEN_MESSAGE });
+            }
+        }
+        if (row.clientTeamMemberId) {
+            if (row.memberStatus === 'disabled') {
+                return res.status(400).json({ error: INVALID_TOKEN_MESSAGE });
+            }
+            const memberRow = await prisma.clientTeamMember.findUnique({
+                where: { id: row.clientTeamMemberId },
+                select: { client: { select: { status: true, portalAccess: true } } },
+            });
+            if (!memberRow || !memberRow.client || memberRow.client.status !== 'active' || !memberRow.client.portalAccess) {
+                return res.status(400).json({ error: INVALID_TOKEN_MESSAGE });
+            }
         }
 
         const actor = await consumePortalToken(token, purpose);

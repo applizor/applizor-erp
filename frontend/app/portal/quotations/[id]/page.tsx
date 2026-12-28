@@ -1,11 +1,15 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
 import AlertDialog from '@/components/ui/AlertDialog';
-import { CheckCircle2, FileText, ArrowLeft, Download, Info, ShieldCheck, XCircle } from 'lucide-react';
+import { ErrorState } from '@/components/ui/ErrorState';
+import { CheckCircle2, ArrowLeft, Download, XCircle, ShieldAlert, ShieldCheck, Info } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
+import { useIsMainClient } from '@/lib/portal-access';
+import { useTheme } from '@/context/ThemeContext';
 import { formatCurrency, formatDate } from '@/lib/format';
 
 import dynamic from 'next/dynamic';
@@ -19,10 +23,13 @@ const SignaturePad = dynamic(() => import('@/components/SignaturePad'), {
 export default function QuotationDetails({ params }: { params: { id: string } }) {
     const router = useRouter();
     const toast = useToast();
+    const isMain = useIsMainClient();
+    const { theme } = useTheme();
+    const isGlass = theme !== 'default';
     const [quotation, setQuotation] = useState<any>(null);
-    // Record currency wins; USD is the backend default for quotations without one.
-    const money = (value: number | string | null | undefined) => formatCurrency(value, quotation?.currency || 'USD');
+    const money = (value: number | string | null | undefined) => formatCurrency(value, quotation?.currency || 'INR');
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState('');
     const [submitting, setSubmitting] = useState(false);
 
     // Form state
@@ -43,12 +50,22 @@ export default function QuotationDetails({ params }: { params: { id: string } })
     }>({ isOpen: false, type: 'info', message: '' });
 
     const loadQuotation = async () => {
+        if (!isMain) return;
         try {
             setLoading(true);
+            setLoadError('');
             const res: any = await api.get(`/portal/quotations/${params.id}`);
             setQuotation(res.data.quotation);
+            try {
+                const raw = localStorage.getItem('user');
+                if (raw) {
+                    const user = JSON.parse(raw);
+                    setName((prev) => prev || user?.name || '');
+                    setEmail((prev) => prev || user?.email || '');
+                }
+            } catch { /* ignore malformed session */ }
         } catch (err: any) {
-            console.error(err);
+            setLoadError(err?.response?.data?.error || 'Failed to load quotation');
         } finally {
             setLoading(false);
         }
@@ -56,7 +73,7 @@ export default function QuotationDetails({ params }: { params: { id: string } })
 
     useEffect(() => {
         loadQuotation();
-    }, [params.id]);
+    }, [params.id, isMain]);
 
     const handleAccept = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -123,9 +140,9 @@ export default function QuotationDetails({ params }: { params: { id: string } })
             document.body.appendChild(link);
             link.click();
             link.remove();
+            window.URL.revokeObjectURL(url);
         } catch (error) {
             toast.error('PDF download failed');
-            console.error('PDF download failed', error);
         }
     };
 
@@ -143,21 +160,33 @@ export default function QuotationDetails({ params }: { params: { id: string } })
         </div>
     );
 
-    if (!quotation) return <div className="p-8 text-center text-slate-500">Quotation not found</div>;
+    if (!isMain) {
+        return (
+            <div className="ent-card p-10 text-center space-y-3 max-w-lg mx-auto my-8">
+                <ShieldAlert className="mx-auto text-amber-500" size={32} />
+                <h2 className="text-base font-semibold text-slate-900">Billing Access Restricted</h2>
+                <p className="text-sm text-slate-600">Quotations are available only to the primary client administrator.</p>
+                <Link href="/portal/dashboard" className="btn-secondary inline-flex px-4 py-2 text-xs">Back to Dashboard</Link>
+            </div>
+        );
+    }
+
+    if (loadError || !quotation) return <ErrorState message={loadError || 'Quotation not found'} onRetry={loadQuotation} />;
 
     const isAccepted = !!quotation.clientAcceptedAt;
     const isRejected = !!quotation.clientRejectedAt;
     const canRespond = !isAccepted && !isRejected && (quotation.status === 'sent' || quotation.status === 'viewed');
+    const safeQuoteItems = Array.isArray(quotation.items) ? quotation.items : [];
 
     const getStatusColor = (status: string) => {
-        if (status === 'accepted') return 'text-emerald-600 bg-emerald-50 border-emerald-200';
-        if (status === 'rejected') return 'text-rose-600 bg-rose-50 border-rose-200';
+        if (status === 'accepted') return 'text-emerald-700 bg-emerald-50 border-emerald-200';
+        if (status === 'rejected') return 'text-rose-700 bg-rose-50 border-rose-200';
         if (status === 'expired') return 'text-slate-600 bg-slate-50 border-slate-200';
-        return 'text-amber-600 bg-amber-50 border-amber-200';
+        return 'text-amber-700 bg-amber-50 border-amber-200';
     };
 
     return (
-        <div className="animate-fade-in space-y-6 pb-12">
+        <div className={`animate-fade-in space-y-6 pb-12${isGlass ? ' portal-page' : ''}`}>
             {/* Status Banners */}
             {isAccepted && (
                 <div className="bg-emerald-50 border border-emerald-100 rounded-md p-4 flex items-center justify-between shadow-sm">
@@ -227,23 +256,23 @@ export default function QuotationDetails({ params }: { params: { id: string } })
                             </div>
                         </div>
 
-                        {/* Items Table */}
-                        <div className="border-t border-slate-100 ent-table-container">
+                        {/* Items Table (Desktop) */}
+                        <div className="hidden md:block border-t border-slate-100 ent-table-container">
                             <table className="w-full text-left text-xs">
                                 <thead className="bg-slate-50">
                                     <tr>
-                                        <th className="px-6 py-3 text-[9px] font-black text-slate-400 uppercase tracking-widest">Description</th>
-                                        <th className="px-4 py-3 text-[9px] font-black text-slate-400 uppercase tracking-widest text-center">HSN/SAC</th>
-                                        <th className="px-4 py-3 text-[9px] font-black text-slate-400 uppercase tracking-widest text-center">Qty</th>
-                                        <th className="px-4 py-3 text-[9px] font-black text-slate-400 uppercase tracking-widest text-center">UoM</th>
-                                        <th className="px-6 py-3 text-[9px] font-black text-slate-400 uppercase tracking-widest text-right">Rate</th>
-                                        <th className="px-4 py-3 text-[9px] font-black text-slate-400 uppercase tracking-widest text-center">Disc %</th>
-                                        <th className="px-6 py-3 text-[9px] font-black text-slate-400 uppercase tracking-widest text-right w-32">Tax</th>
-                                        <th className="px-6 py-3 text-[9px] font-black text-slate-400 uppercase tracking-widest text-right">Amount</th>
+                                        <th className="px-6 py-3 text-[11px] font-semibold text-slate-600">Description</th>
+                                        <th className="px-4 py-3 text-[11px] font-semibold text-slate-600 text-center">HSN/SAC</th>
+                                        <th className="px-4 py-3 text-[11px] font-semibold text-slate-600 text-center">Qty</th>
+                                        <th className="px-4 py-3 text-[11px] font-semibold text-slate-600 text-center">UoM</th>
+                                        <th className="px-6 py-3 text-[11px] font-semibold text-slate-600 text-right">Rate</th>
+                                        <th className="px-4 py-3 text-[11px] font-semibold text-slate-600 text-center">Disc %</th>
+                                        <th className="px-6 py-3 text-[11px] font-semibold text-slate-600 text-right w-32">Tax</th>
+                                        <th className="px-6 py-3 text-[11px] font-semibold text-slate-600 text-right">Amount</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
-                                    {quotation.items.map((item: any, i: number) => (
+                                    {safeQuoteItems.map((item: any, i: number) => (
                                         <tr key={i}>
                                             <td className="px-6 py-4">
                                                 <div className="text-xs font-bold text-slate-900">{item.description}</div>
@@ -278,6 +307,55 @@ export default function QuotationDetails({ params }: { params: { id: string } })
                                 </tbody>
                             </table>
                         </div>
+
+                        {/* Items List (Mobile) */}
+                        <ul className="md:hidden border-t border-slate-100 divide-y divide-slate-100" aria-label="Quotation line items">
+                            {safeQuoteItems.length === 0 ? (
+                                <li className="p-4 text-xs text-slate-500 text-center">No line items.</li>
+                            ) : (
+                                safeQuoteItems.map((item: any, i: number) => {
+                                    const amount = Number(item.quantity) * Number(item.unitPrice) * (1 - Number(item.discount || 0) / 100);
+                                    return (
+                                        <li key={i} className="p-4 space-y-2">
+                                            <div className="flex items-start justify-between gap-3">
+                                                <div className="min-w-0">
+                                                    <p className="text-xs font-semibold text-slate-900 break-words">{item.description}</p>
+                                                    {item.hsnSacCode && (
+                                                        <p className="text-[11px] text-slate-500 mt-0.5">HSN/SAC: {item.hsnSacCode}</p>
+                                                    )}
+                                                </div>
+                                                <span className="text-xs font-semibold text-slate-900 shrink-0 tabular-nums">{money(amount)}</span>
+                                            </div>
+                                            <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-[11px] text-slate-600">
+                                                <div className="flex justify-between gap-2">
+                                                    <dt className="text-slate-400">Qty</dt>
+                                                    <dd className="font-medium tabular-nums">{Number(item.quantity)}{item.unit ? ` ${String(item.unit).toUpperCase()}` : ''}</dd>
+                                                </div>
+                                                <div className="flex justify-between gap-2">
+                                                    <dt className="text-slate-400">Rate</dt>
+                                                    <dd className="font-medium tabular-nums">{money(Number(item.unitPrice))}</dd>
+                                                </div>
+                                                {Number(item.discount) > 0 && (
+                                                    <div className="flex justify-between gap-2">
+                                                        <dt className="text-slate-400">Disc</dt>
+                                                        <dd className="font-medium text-rose-600 tabular-nums">{Number(item.discount)}%</dd>
+                                                    </div>
+                                                )}
+                                                {item.appliedTaxes && item.appliedTaxes.length > 0 && (
+                                                    <div className="col-span-2 flex flex-wrap gap-1 pt-0.5">
+                                                        {item.appliedTaxes.map((t: any, ti: number) => (
+                                                            <span key={ti} className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">
+                                                                {t.name} ({Number(t.percentage)}%)
+                                                            </span>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </dl>
+                                        </li>
+                                    );
+                                })
+                            )}
+                        </ul>
 
                         {/* Totals Section */}
                         <div className="p-6 bg-slate-50/30 border-t border-slate-100">
@@ -532,8 +610,14 @@ export default function QuotationDetails({ params }: { params: { id: string } })
                         <div className="ent-card p-5 space-y-4">
                             {quotation.notes && (
                                 <div>
-                                    <h4 className="text-[9px] font-black text-slate-900 uppercase tracking-widest mb-2 leading-none">Terms & Conditions</h4>
-                                    <p className="text-[10px] font-bold text-slate-500 leading-relaxed whitespace-pre-wrap">{quotation.notes}</p>
+                                    <h4 className="text-xs font-semibold text-slate-900 mb-1.5">Notes</h4>
+                                    <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-wrap">{quotation.notes}</p>
+                                </div>
+                            )}
+                            {quotation.terms && (
+                                <div>
+                                    <h4 className="text-xs font-semibold text-slate-900 mb-1.5">Terms &amp; Conditions</h4>
+                                    <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-wrap">{quotation.terms}</p>
                                 </div>
                             )}
                         </div>

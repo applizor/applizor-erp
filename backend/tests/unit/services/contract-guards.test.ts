@@ -15,7 +15,7 @@ jest.mock('@/prisma/client', () => ({
 const EXISTING = {
     id: 'ct1',
     companyId: 'comp-1',
-    status: 'draft',
+    status: 'sent',
     companySignedAt: null as Date | null,
     content: 'Old',
     title: 'Old',
@@ -65,6 +65,20 @@ describe('ContractService.signContract order guards (B2b-2)', () => {
         signerId: 'u1',
         type,
     } as any);
+
+    it('draft contract cannot be signed by client', async () => {
+        (prisma.contract.findFirst as jest.Mock).mockResolvedValue({
+            ...EXISTING,
+            status: 'draft',
+            companySignature: 'csig',
+            companySignedAt: new Date(),
+        });
+
+        await expect(
+            ContractService.signContract('ct1', signArgs('client'), 'comp-1', 'client-A'),
+        ).rejects.toThrow('Draft contracts cannot be signed by the client');
+        expect(prisma.contract.update).not.toHaveBeenCalled();
+    });
 
     it('client sign company signature ke bina reject hota hai', async () => {
         await expect(

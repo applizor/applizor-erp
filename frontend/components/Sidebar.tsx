@@ -346,7 +346,7 @@ export default function Sidebar() {
 
                 {/* Brand Section */}
                 <div className={`h-16 flex items-center border-b bg-brand-gradient transition-all duration-300 ${isLightGlass ? 'border-[color:var(--glass-border)]' : 'border-white/5'} ${!isExpanded ? 'justify-center px-0' : 'px-5 gap-3'}`}>
-                    <div className={`w-8 h-8 bg-white/10 rounded-lg flex items-center justify-center border border-white/10 flex-shrink-0 ${isGlass ? '' : 'backdrop-blur-md'}`}>
+                    <div className="w-8 h-8 bg-white/10 rounded-lg flex items-center justify-center border border-white/10 flex-shrink-0">
                         <Building2 size={18} className="text-white" />
                     </div>
                     {isExpanded && (
@@ -371,7 +371,7 @@ export default function Sidebar() {
                                         type="button"
                                         onClick={() => toggleCategory(category)}
                                         aria-expanded={!!expandedCategories[category]}
-                                        className={`w-full flex items-center justify-between px-3 py-2 text-[9px] font-black text-slate-500 uppercase tracking-[0.2em] mb-1 transition-colors animate-fade-in-shimmer ${isLightGlass ? 'hover:text-slate-800' : 'hover:text-slate-300'}`}
+                                        className={`w-full flex items-center justify-between px-3 py-1.5 text-[11px] font-semibold tracking-[0.02em] text-slate-400 mb-0.5 transition-colors animate-fade-in-shimmer ${isLightGlass ? 'hover:text-slate-800' : 'hover:text-slate-200'}`}
                                     >
                                         <span>{category}</span>
                                         {expandedCategories[category] ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
@@ -413,11 +413,11 @@ export default function Sidebar() {
                                                 aria-current={isActive ? 'page' : undefined}
                                                 data-plan-locked={planLocked || undefined}
                                                 className={`
-                                                    group flex items-center text-[11px] font-bold rounded-lg relative
-                                                    transition-[background-color,color,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]
-                                                    ${!isExpanded ? 'justify-center p-2.5' : 'px-3.5 py-2'}
+                                                    group flex items-center text-[13px] font-medium rounded-lg relative
+                                                    transition-[background-color,color,box-shadow] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)]
+                                                    ${!isExpanded ? 'justify-center p-2.5' : 'px-3 py-2'}
                                                     ${isActive
-                                                        ? 'bg-primary-600 text-white shadow-md shadow-primary-900/30'
+                                                        ? 'bg-primary-600 text-white shadow-[0_1px_3px_rgb(11_77_110/0.35)]'
                                                         : planLocked
                                                             ? isLightGlass
                                                                 ? 'text-slate-400 hover:text-primary-700 hover:bg-primary-50/60'
@@ -469,7 +469,7 @@ export default function Sidebar() {
             {/* Overlay for mobile */}
             {isMobileMenuOpen && (
                 <div
-                    className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-30 md:hidden animate-fade-in"
+                    className="fixed inset-0 bg-slate-950/60 z-30 md:hidden animate-fade-in"
                     onClick={() => setIsMobileMenuOpen(false)}
                     aria-hidden="true"
                 />

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useForm, Controller } from 'react-hook-form';
-import { Paperclip, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Paperclip, AlertCircle } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
 import api from '@/lib/api';
 import Portal from '@/components/ui/Portal';
@@ -83,9 +83,24 @@ export default function PortalCreateIssueModal({ projectId, onClose, onSuccess }
     };
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        if (e.target.files) {
-            setFiles(Array.from(e.target.files));
+        if (!e.target.files) return;
+        const selected = Array.from(e.target.files);
+        const MAX_BYTES = 10 * 1024 * 1024;
+        const BLOCKED_EXT = new Set(['.exe', '.bat', '.cmd', '.sh', '.js', '.mjs', '.html', '.htm', '.svg', '.php']);
+        const valid: File[] = [];
+        for (const f of selected) {
+            const ext = f.name.includes('.') ? f.name.slice(f.name.lastIndexOf('.')).toLowerCase() : '';
+            if (f.size > MAX_BYTES) {
+                toast.error(`"${f.name}" exceeds the 10 MB limit`);
+                continue;
+            }
+            if (BLOCKED_EXT.has(ext)) {
+                toast.error(`"${f.name}" is not a permitted file type`);
+                continue;
+            }
+            valid.push(f);
         }
+        setFiles(valid);
     };
 
     return (
@@ -109,7 +124,7 @@ export default function PortalCreateIssueModal({ projectId, onClose, onSuccess }
                                 {errors.title && <span className="text-xs font-bold text-rose-500 flex items-center gap-1 mt-1"><AlertCircle size={10} /> {errors.title.message as string}</span>}
                             </div>
 
-                            <div className="grid grid-cols-2 gap-6">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
                                 {/* Type */}
                                 <div className="ent-form-group">
                                     <label className="ent-label">Issue Type</label>

@@ -9,10 +9,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { MicrosoftLogo } from '@/components/ui/MicrosoftLogo';
 import { PermissionGuard } from '@/components/PermissionGuard';
 import {
-  Mail, Send, Loader2, CheckCircle, XCircle, AlertTriangle, RefreshCw, Plus, Trash2,
+  Mail, Send, Loader2, CheckCircle, XCircle, RefreshCw,
   MailCheck, MailX, Clock, Search, Eye, EyeOff, FileText,
-  Building2, Shield, Zap, Server, Globe
+  Building2, Shield, Zap, Server, Globe, Copy, Unplug, Info
 } from 'lucide-react';
+import { getBaseUrl } from '@/lib/utils/url';
+import { copyToClipboard } from '@/lib/utils/clipboard';
 import { formatDateTime } from '@/lib/format';
 import { Pagination } from '@/components/ui/Pagination';
 
@@ -119,6 +121,12 @@ export default function EmailSettingsPage() {
   const [testing, setTesting] = useState<string | null>(null); // which dept or 'default'
   const [testResult, setTestResult] = useState<{ success: boolean; message: string; dept: string } | null>(null);
   const [connectingMicrosoft, setConnectingMicrosoft] = useState(false);
+  const [clearingMsToken, setClearingMsToken] = useState(false);
+  const [baseUrl, setBaseUrl] = useState('');
+
+  useEffect(() => {
+    setBaseUrl(getBaseUrl());
+  }, []);
 
   // Config state
   const [defaultConfig, setDefaultConfig] = useState<ProviderConfig>({ ...EMPTY_CONFIG });
@@ -207,6 +215,28 @@ export default function EmailSettingsPage() {
     }
   };
 
+  // ── Clear stored Microsoft refresh token ──
+  const handleClearMicrosoftToken = async () => {
+    try {
+      setClearingMsToken(true);
+      await api.post('/settings/email', { default: { microsoftRefreshToken: '' } });
+      setDefaultConfig(c => ({ ...c, microsoftRefreshToken: '' }));
+      setTestResult(null);
+      toast.success('Stored Microsoft refresh token cleared. Click Connect Microsoft 365 to authorize again.');
+      loadConfig();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || 'Failed to clear Microsoft token');
+    } finally {
+      setClearingMsToken(false);
+    }
+  };
+
+  const handleCopyUrl = async (label: string, value: string) => {
+    const ok = await copyToClipboard(value);
+    if (ok) toast.success(`${label} copied`);
+    else toast.error(`Failed to copy ${label}`);
+  };
+
   // ── Load logs ──
   const loadLogs = useCallback(async (page = 1) => {
     try {
@@ -271,14 +301,14 @@ export default function EmailSettingsPage() {
       <div className="space-y-4 mt-4">
         {/* Common: from email & name */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="space-y-1">
-            <label className="text-[10px] font-black text-slate-500 uppercase tracking-wide">From Email</label>
-            <input type="email" className="input-field" placeholder={isDept ? (defaultConfig.defaultFrom || "noreply@yourcompany.com") : "noreply@yourcompany.com"}
+          <div className="space-y-1.5">
+            <label className="ent-label">From Email</label>
+            <input type="email" className="ent-input w-full" placeholder={isDept ? (defaultConfig.defaultFrom || "noreply@yourcompany.com") : "noreply@yourcompany.com"}
               value={config.defaultFrom} onChange={e => onChange('defaultFrom', e.target.value)} />
           </div>
-          <div className="space-y-1">
-            <label className="text-[10px] font-black text-slate-500 uppercase tracking-wide">From Name</label>
-            <input type="text" className="input-field" placeholder={isDept ? (defaultConfig.fromName || "Applizor ERP") : "Applizor ERP"}
+          <div className="space-y-1.5">
+            <label className="ent-label">From Name</label>
+            <input type="text" className="ent-input w-full" placeholder={isDept ? (defaultConfig.fromName || "Applizor ERP") : "Applizor ERP"}
               value={config.fromName} onChange={e => onChange('fromName', e.target.value)} />
           </div>
         </div>
@@ -287,27 +317,27 @@ export default function EmailSettingsPage() {
         {p === 'smtp' && (
           <>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1">
-                <label className="text-[10px] font-black text-slate-500 uppercase tracking-wide">SMTP Host</label>
-                <input className="input-field" placeholder={isDept ? (defaultConfig.smtpHost || "smtp.gmail.com") : "smtp.gmail.com"}
+              <div className="space-y-1.5">
+                <label className="ent-label">SMTP Host</label>
+                <input className="ent-input w-full" placeholder={isDept ? (defaultConfig.smtpHost || "smtp.gmail.com") : "smtp.gmail.com"}
                   value={config.smtpHost} onChange={e => onChange('smtpHost', e.target.value)} />
               </div>
-              <div className="space-y-1">
-                <label className="text-[10px] font-black text-slate-500 uppercase tracking-wide">SMTP Port</label>
-                <input className="input-field" placeholder={isDept ? (defaultConfig.smtpPort || "587") : "587"}
+              <div className="space-y-1.5">
+                <label className="ent-label">SMTP Port</label>
+                <input className="ent-input w-full" placeholder={isDept ? (defaultConfig.smtpPort || "587") : "587"}
                   value={config.smtpPort} onChange={e => onChange('smtpPort', e.target.value)} />
               </div>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1">
-                <label className="text-[10px] font-black text-slate-500 uppercase tracking-wide">SMTP Username</label>
-                <input className="input-field" placeholder={isDept ? (defaultConfig.smtpUser || "user@gmail.com") : "user@gmail.com"}
+              <div className="space-y-1.5">
+                <label className="ent-label">SMTP Username</label>
+                <input className="ent-input w-full" placeholder={isDept ? (defaultConfig.smtpUser || "user@gmail.com") : "user@gmail.com"}
                   value={config.smtpUser} onChange={e => onChange('smtpUser', e.target.value)} />
               </div>
-              <div className="space-y-1">
-                <label className="text-[10px] font-black text-slate-500 uppercase tracking-wide">SMTP Password</label>
+              <div className="space-y-1.5">
+                <label className="ent-label">SMTP Password</label>
                 <div className="relative">
-                  <input type={showSecrets[`${prefix}-smtpPass`] ? 'text' : 'password'} className="input-field pr-10"
+                  <input type={showSecrets[`${prefix}-smtpPass`] ? 'text' : 'password'} className="ent-input w-full pr-10"
                     placeholder={isDept ? (defaultConfig.smtpPass ? "•••••••• (Inherited)" : "App password") : "App password"}
                     value={config.smtpPass} onChange={e => onChange('smtpPass', e.target.value)} />
                   <button type="button" onClick={() => toggleSecret(`${prefix}-smtpPass`)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
@@ -324,54 +354,116 @@ export default function EmailSettingsPage() {
           <div className="space-y-4">
             {/* OAuth connection status (default config only; depts inherit it) */}
             {!isDept && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-200 bg-slate-50 px-3 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <span
                     className={`h-2 w-2 rounded-full ${microsoftConnected ? 'bg-emerald-500' : 'bg-slate-300'}`}
                     aria-hidden="true"
                   />
-                  <span className="text-[10px] font-black uppercase tracking-widest text-slate-600">
-                    {microsoftConnected ? 'Microsoft 365 connected' : 'Microsoft 365 not connected'}
+                  <span className="text-xs font-semibold text-slate-700">
+                    {microsoftConnected ? 'Refresh token saved' : 'Microsoft 365 not connected'}
                   </span>
-                  <span className="text-[9px] font-bold uppercase tracking-wide text-slate-500">
-                    {microsoftConnected ? 'Refresh token stored (masked)' : 'OAuth consent required to send email'}
+                  <span className="text-xs text-slate-500">
+                    {microsoftConnected ? '(masked — use Test to verify it is still valid)' : 'OAuth consent required to send email'}
                   </span>
                 </div>
                 <PermissionGuard module="Company" action="update">
-                  <button
-                    type="button"
-                    onClick={handleConnectMicrosoft}
-                    disabled={connectingMicrosoft}
-                    className="btn-secondary px-3 py-1.5 text-[10px] flex items-center gap-1.5"
-                  >
-                    {connectingMicrosoft ? <Loader2 size={12} className="animate-spin" /> : <MicrosoftLogo className="w-3.5 h-3.5" />}
-                    Connect Microsoft 365
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {microsoftConnected && (
+                      <button
+                        type="button"
+                        onClick={handleClearMicrosoftToken}
+                        disabled={clearingMsToken}
+                        className="ent-button-danger px-3 py-1.5 text-xs flex items-center gap-1.5"
+                      >
+                        {clearingMsToken ? <Loader2 size={12} className="animate-spin" /> : <Unplug size={12} />}
+                        Clear Token
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleConnectMicrosoft}
+                      disabled={connectingMicrosoft}
+                      className="btn-secondary px-3 py-1.5 text-xs flex items-center gap-1.5"
+                    >
+                      {connectingMicrosoft ? <Loader2 size={12} className="animate-spin" /> : <MicrosoftLogo className="w-3.5 h-3.5" />}
+                      {microsoftConnected ? 'Reconnect Microsoft 365' : 'Connect Microsoft 365'}
+                    </button>
+                  </div>
                 </PermissionGuard>
               </div>
             )}
+            {!isDept && (
+              <div className="rounded-lg border border-sky-200 bg-sky-50/70 p-4 space-y-3">
+                <div className="flex items-start gap-2">
+                  <Info size={15} className="text-sky-600 mt-0.5 shrink-0" aria-hidden="true" />
+                  <div className="space-y-1 text-xs text-slate-700">
+                    <p className="font-semibold text-slate-900">Azure Entra ID setup (no inbound webhook needed for sending email)</p>
+                    <p className="text-slate-600">
+                      Add the Redirect URI below in <strong>Azure Portal → App registrations → Authentication → Web → Redirect URIs</strong>.
+                      Grant delegated permissions <code className="font-mono text-[11px] bg-white px-1 py-0.5 rounded border border-sky-200">Mail.Send</code>,{' '}
+                      <code className="font-mono text-[11px] bg-white px-1 py-0.5 rounded border border-sky-200">User.Read</code>, and{' '}
+                      <code className="font-mono text-[11px] bg-white px-1 py-0.5 rounded border border-sky-200">offline_access</code>.
+                      Save any Tenant / Client ID / Secret changes with <strong>Save All</strong> first, then click <strong>Connect Microsoft 365</strong>.
+                    </p>
+                  </div>
+                </div>
+                {[
+                  {
+                    label: 'Email OAuth Redirect URI (required for this page)',
+                    value: baseUrl ? `${baseUrl}/api/automation/microsoft/callback` : '',
+                  },
+                  {
+                    label: 'Integrations Redirect URI (for Settings → Integrations)',
+                    value: baseUrl ? `${baseUrl}/api/settings/integrations/microsoft/callback` : '',
+                  },
+                  {
+                    label: 'SSO Redirect URI (for Sign in with Microsoft)',
+                    value: baseUrl ? `${baseUrl}/api/auth/sso/microsoft/callback` : '',
+                  },
+                ].map((item) => (
+                  <div key={item.label} className="space-y-1">
+                    <span className="text-[11px] font-medium text-slate-600 block">{item.label}</span>
+                    <div className="flex items-stretch gap-2">
+                      <code className="flex-1 min-w-0 rounded-md border border-sky-200 bg-white px-3 py-1.5 font-mono text-xs text-slate-800 break-all">
+                        {item.value || 'Resolving…'}
+                      </code>
+                      <button
+                        type="button"
+                        disabled={!item.value}
+                        onClick={() => handleCopyUrl(item.label, item.value)}
+                        aria-label={`Copy ${item.label}`}
+                        className="btn-secondary px-2.5 py-1.5 flex items-center gap-1.5 disabled:opacity-50"
+                      >
+                        <Copy size={13} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
             {isDept && (
-              <p className="text-[9px] font-bold uppercase tracking-wide text-slate-500">
+              <p className="text-xs text-slate-500">
                 Microsoft 365 OAuth is managed from the default provider above; this department inherits it when credentials are blank.
               </p>
             )}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1">
-                <label className="text-[10px] font-black text-slate-500 uppercase tracking-wide">Tenant ID</label>
-                <input className="input-field" placeholder={isDept ? (defaultConfig.microsoftTenantId || "your-tenant-id or common") : "your-tenant-id or common"}
+              <div className="space-y-1.5">
+                <label className="ent-label">Tenant ID</label>
+                <input className="ent-input w-full font-mono" placeholder={isDept ? (defaultConfig.microsoftTenantId || "your-tenant-id or common") : "your-tenant-id or common"}
                   value={config.microsoftTenantId} onChange={e => onChange('microsoftTenantId', e.target.value)} />
               </div>
-              <div className="space-y-1">
-                <label className="text-[10px] font-black text-slate-500 uppercase tracking-wide">Client ID</label>
-                <input className="input-field" placeholder={isDept ? (defaultConfig.microsoftClientId || "Application (client) ID") : "Application (client) ID"}
+              <div className="space-y-1.5">
+                <label className="ent-label">Client ID</label>
+                <input className="ent-input w-full font-mono" placeholder={isDept ? (defaultConfig.microsoftClientId || "Application (client) ID") : "Application (client) ID"}
                   value={config.microsoftClientId} onChange={e => onChange('microsoftClientId', e.target.value)} />
               </div>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1">
-                <label className="text-[10px] font-black text-slate-500 uppercase tracking-wide">Client Secret</label>
+              <div className="space-y-1.5">
+                <label className="ent-label">Client Secret</label>
                 <div className="relative">
-                  <input type={showSecrets[`${prefix}-msSecret`] ? 'text' : 'password'} className="input-field pr-10"
+                  <input type={showSecrets[`${prefix}-msSecret`] ? 'text' : 'password'} className="ent-input w-full pr-10 font-mono"
                     placeholder={isDept ? (defaultConfig.microsoftClientSecret ? "•••••••• (Inherited)" : "Client Secret Value") : "Client Secret Value"}
                     value={config.microsoftClientSecret} onChange={e => onChange('microsoftClientSecret', e.target.value)} />
                   <button type="button" onClick={() => toggleSecret(`${prefix}-msSecret`)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
@@ -379,11 +471,11 @@ export default function EmailSettingsPage() {
                   </button>
                 </div>
               </div>
-              <div className="space-y-1">
-                <label className="text-[10px] font-black text-slate-500 uppercase tracking-wide">Refresh Token</label>
+              <div className="space-y-1.5">
+                <label className="ent-label">Refresh Token</label>
                 <div className="relative">
-                  <input type={showSecrets[`${prefix}-msRefresh`] ? 'text' : 'password'} className="input-field pr-10"
-                    placeholder={isDept ? (defaultConfig.microsoftRefreshToken ? "•••••••• (Inherited)" : "OAuth2 Refresh Token") : "OAuth2 Refresh Token"}
+                  <input type={showSecrets[`${prefix}-msRefresh`] ? 'text' : 'password'} className="ent-input w-full pr-10 font-mono"
+                    placeholder={isDept ? (defaultConfig.microsoftRefreshToken ? "•••••••• (Inherited)" : "OAuth2 Refresh Token") : "Populated via Connect Microsoft 365"}
                     value={config.microsoftRefreshToken} onChange={e => onChange('microsoftRefreshToken', e.target.value)} />
                   <button type="button" onClick={() => toggleSecret(`${prefix}-msRefresh`)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
                     {showSecrets[`${prefix}-msRefresh`] ? <EyeOff size={14} /> : <Eye size={14} />}
@@ -398,15 +490,15 @@ export default function EmailSettingsPage() {
         {p === 'google' && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1">
-                <label className="text-[10px] font-black text-slate-500 uppercase tracking-wide">Client ID</label>
-                <input className="input-field" placeholder={isDept ? (defaultConfig.googleClientId || "Google Client ID") : "Google Client ID"}
+              <div className="space-y-1.5">
+                <label className="ent-label">Client ID</label>
+                <input className="ent-input w-full font-mono" placeholder={isDept ? (defaultConfig.googleClientId || "Google Client ID") : "Google Client ID"}
                   value={config.googleClientId} onChange={e => onChange('googleClientId', e.target.value)} />
               </div>
-              <div className="space-y-1">
-                <label className="text-[10px] font-black text-slate-500 uppercase tracking-wide">Client Secret</label>
+              <div className="space-y-1.5">
+                <label className="ent-label">Client Secret</label>
                 <div className="relative">
-                  <input type={showSecrets[`${prefix}-gSecret`] ? 'text' : 'password'} className="input-field pr-10"
+                  <input type={showSecrets[`${prefix}-gSecret`] ? 'text' : 'password'} className="ent-input w-full pr-10 font-mono"
                     placeholder={isDept ? (defaultConfig.googleClientSecret ? "•••••••• (Inherited)" : "Google Client Secret") : "Google Client Secret"}
                     value={config.googleClientSecret} onChange={e => onChange('googleClientSecret', e.target.value)} />
                   <button type="button" onClick={() => toggleSecret(`${prefix}-gSecret`)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
@@ -415,10 +507,10 @@ export default function EmailSettingsPage() {
                 </div>
               </div>
             </div>
-            <div className="space-y-1">
-              <label className="text-[10px] font-black text-slate-500 uppercase tracking-wide">Refresh Token</label>
+            <div className="space-y-1.5">
+              <label className="ent-label">Refresh Token</label>
               <div className="relative">
-                <input type={showSecrets[`${prefix}-gRefresh`] ? 'text' : 'password'} className="input-field pr-10"
+                <input type={showSecrets[`${prefix}-gRefresh`] ? 'text' : 'password'} className="ent-input w-full pr-10 font-mono"
                   placeholder={isDept ? (defaultConfig.googleRefreshToken ? "•••••••• (Inherited)" : "Google Refresh Token") : "Google Refresh Token"}
                   value={config.googleRefreshToken} onChange={e => onChange('googleRefreshToken', e.target.value)} />
                 <button type="button" onClick={() => toggleSecret(`${prefix}-gRefresh`)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
@@ -433,32 +525,32 @@ export default function EmailSettingsPage() {
         {p === 'ses' && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="space-y-1">
-                <label className="text-[10px] font-black text-slate-500 uppercase tracking-wide">SES Region</label>
-                <input className="input-field" placeholder={isDept ? (defaultConfig.sesRegion || "us-east-1") : "us-east-1"}
+              <div className="space-y-1.5">
+                <label className="ent-label">SES Region</label>
+                <input className="ent-input w-full" placeholder={isDept ? (defaultConfig.sesRegion || "us-east-1") : "us-east-1"}
                   value={config.sesRegion} onChange={e => onChange('sesRegion', e.target.value)} />
               </div>
-              <div className="space-y-1">
-                <label className="text-[10px] font-black text-slate-500 uppercase tracking-wide">SMTP Host</label>
-                <input className="input-field" placeholder={isDept ? (defaultConfig.sesSmtpHost || "email-smtp.us-east-1.amazonaws.com") : "email-smtp.us-east-1.amazonaws.com"}
+              <div className="space-y-1.5">
+                <label className="ent-label">SMTP Host</label>
+                <input className="ent-input w-full" placeholder={isDept ? (defaultConfig.sesSmtpHost || "email-smtp.us-east-1.amazonaws.com") : "email-smtp.us-east-1.amazonaws.com"}
                   value={config.sesSmtpHost} onChange={e => onChange('sesSmtpHost', e.target.value)} />
               </div>
-              <div className="space-y-1">
-                <label className="text-[10px] font-black text-slate-500 uppercase tracking-wide">SMTP Port</label>
-                <input className="input-field" placeholder={isDept ? (defaultConfig.sesSmtpPort || "587") : "587"}
+              <div className="space-y-1.5">
+                <label className="ent-label">SMTP Port</label>
+                <input className="ent-input w-full" placeholder={isDept ? (defaultConfig.sesSmtpPort || "587") : "587"}
                   value={config.sesSmtpPort} onChange={e => onChange('sesSmtpPort', e.target.value)} />
               </div>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1">
-                <label className="text-[10px] font-black text-slate-500 uppercase tracking-wide">SMTP Username</label>
-                <input className="input-field" placeholder={isDept ? (defaultConfig.sesSmtpUser || "SES SMTP Username") : "SES SMTP Username"}
+              <div className="space-y-1.5">
+                <label className="ent-label">SMTP Username</label>
+                <input className="ent-input w-full" placeholder={isDept ? (defaultConfig.sesSmtpUser || "SES SMTP Username") : "SES SMTP Username"}
                   value={config.sesSmtpUser} onChange={e => onChange('sesSmtpUser', e.target.value)} />
               </div>
-              <div className="space-y-1">
-                <label className="text-[10px] font-black text-slate-500 uppercase tracking-wide">SMTP Password</label>
+              <div className="space-y-1.5">
+                <label className="ent-label">SMTP Password</label>
                 <div className="relative">
-                  <input type={showSecrets[`${prefix}-sesPass`] ? 'text' : 'password'} className="input-field pr-10"
+                  <input type={showSecrets[`${prefix}-sesPass`] ? 'text' : 'password'} className="ent-input w-full pr-10"
                     placeholder={isDept ? (defaultConfig.sesSmtpPass ? "•••••••• (Inherited)" : "SES SMTP Password") : "SES SMTP Password"}
                     value={config.sesSmtpPass} onChange={e => onChange('sesSmtpPass', e.target.value)} />
                   <button type="button" onClick={() => toggleSecret(`${prefix}-sesPass`)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
@@ -472,10 +564,10 @@ export default function EmailSettingsPage() {
 
         {/* SendGrid fields */}
         {p === 'sendgrid' && (
-          <div className="space-y-1">
-            <label className="text-[10px] font-black text-slate-500 uppercase tracking-wide">SendGrid API Key</label>
+          <div className="space-y-1.5">
+            <label className="ent-label">SendGrid API Key</label>
             <div className="relative">
-              <input type={showSecrets[`${prefix}-sgKey`] ? 'text' : 'password'} className="input-field pr-10"
+              <input type={showSecrets[`${prefix}-sgKey`] ? 'text' : 'password'} className="ent-input w-full pr-10 font-mono"
                 placeholder={isDept ? (defaultConfig.sendgridApiKey ? "•••••••• (Inherited)" : "SG.xxxxxxx") : "SG.xxxxxxx"}
                 value={config.sendgridApiKey} onChange={e => onChange('sendgridApiKey', e.target.value)} />
               <button type="button" onClick={() => toggleSecret(`${prefix}-sgKey`)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
@@ -489,10 +581,10 @@ export default function EmailSettingsPage() {
         {p === 'mailgun' && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1">
-                <label className="text-[10px] font-black text-slate-500 uppercase tracking-wide">API Key</label>
+              <div className="space-y-1.5">
+                <label className="ent-label">API Key</label>
                 <div className="relative">
-                  <input type={showSecrets[`${prefix}-mgKey`] ? 'text' : 'password'} className="input-field pr-10"
+                  <input type={showSecrets[`${prefix}-mgKey`] ? 'text' : 'password'} className="ent-input w-full pr-10 font-mono"
                     placeholder={isDept ? (defaultConfig.mailgunApiKey ? "•••••••• (Inherited)" : "key-xxxxxxx") : "key-xxxxxxx"}
                     value={config.mailgunApiKey} onChange={e => onChange('mailgunApiKey', e.target.value)} />
                   <button type="button" onClick={() => toggleSecret(`${prefix}-mgKey`)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
@@ -500,15 +592,15 @@ export default function EmailSettingsPage() {
                   </button>
                 </div>
               </div>
-              <div className="space-y-1">
-                <label className="text-[10px] font-black text-slate-500 uppercase tracking-wide">Domain</label>
-                <input className="input-field" placeholder={isDept ? (defaultConfig.mailgunDomain || "mg.yourcompany.com") : "mg.yourcompany.com"}
+              <div className="space-y-1.5">
+                <label className="ent-label">Domain</label>
+                <input className="ent-input w-full" placeholder={isDept ? (defaultConfig.mailgunDomain || "mg.yourcompany.com") : "mg.yourcompany.com"}
                   value={config.mailgunDomain} onChange={e => onChange('mailgunDomain', e.target.value)} />
               </div>
             </div>
-            <div className="space-y-1">
-              <label className="text-[10px] font-black text-slate-500 uppercase tracking-wide">API Host (Optional)</label>
-              <input className="input-field" placeholder={isDept ? (defaultConfig.mailgunHost || "api.mailgun.net (default)") : "api.mailgun.net (default) or api.eu.mailgun.net"}
+            <div className="space-y-1.5">
+              <label className="ent-label">API Host (Optional)</label>
+              <input className="ent-input w-full" placeholder={isDept ? (defaultConfig.mailgunHost || "api.mailgun.net (default)") : "api.mailgun.net (default) or api.eu.mailgun.net"}
                 value={config.mailgunHost} onChange={e => onChange('mailgunHost', e.target.value)} />
             </div>
           </div>
@@ -607,9 +699,29 @@ export default function EmailSettingsPage() {
 
               {/* Test result for default */}
               {testResult && testResult.dept === 'default' && (
-                <div className={`mt-4 p-3 rounded-md text-xs flex items-center gap-2 font-bold ${testResult.success ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'}`}>
-                  {testResult.success ? <CheckCircle size={14} /> : <XCircle size={14} />}
-                  {testResult.message}
+                <div className={`mt-4 p-3 rounded-lg text-xs flex flex-wrap items-center justify-between gap-2 font-medium ${testResult.success ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'}`}>
+                  <div className="flex items-start gap-2">
+                    {testResult.success ? <CheckCircle size={14} className="mt-0.5 shrink-0" /> : <XCircle size={14} className="mt-0.5 shrink-0" />}
+                    <div>
+                      <p>{testResult.message}</p>
+                      {!testResult.success && testResult.message.includes('invalid_grant') && (
+                        <p className="text-[11px] text-rose-600 mt-1 font-normal">
+                          The stored refresh token expired or was revoked. Confirm the Redirect URI above is registered in Azure (without double slash), click Save All if credentials changed, then reconnect.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  {!testResult.success && testResult.message.includes('invalid_grant') && defaultConfig.provider === 'microsoft' && (
+                    <button
+                      type="button"
+                      onClick={handleConnectMicrosoft}
+                      disabled={connectingMicrosoft}
+                      className="btn-secondary px-3 py-1.5 text-xs flex items-center gap-1.5"
+                    >
+                      {connectingMicrosoft ? <Loader2 size={12} className="animate-spin" /> : <MicrosoftLogo className="w-3.5 h-3.5" />}
+                      Reconnect Microsoft 365
+                    </button>
+                  )}
                 </div>
               )}
             </CardContent>
@@ -754,20 +866,20 @@ export default function EmailSettingsPage() {
           </div>
 
           {/* Filters */}
-          <div className="flex flex-wrap gap-3 bg-white p-4 rounded-md border border-slate-200">
+          <div className="flex flex-wrap gap-3 bg-white p-4 rounded-lg border border-slate-200">
             <div className="relative flex-1 min-w-[200px]">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input className="input-field pl-9 text-sm" placeholder="Search recipient, subject, sender…"
+              <input className="ent-input w-full pl-9 text-sm" placeholder="Search recipient, subject, sender…"
                 value={logsFilter.search} onChange={e => setLogsFilter(f => ({ ...f, search: e.target.value }))} />
             </div>
-            <select className="input-field text-xs w-auto" value={logsFilter.status}
+            <select className="ent-select text-xs w-auto" value={logsFilter.status}
               onChange={e => setLogsFilter(f => ({ ...f, status: e.target.value }))}>
               <option value="all">All Statuses</option>
               <option value="sent">✅ Sent</option>
               <option value="failed">❌ Failed</option>
               <option value="pending">⏳ Pending</option>
             </select>
-            <select className="input-field text-xs w-auto" value={logsFilter.department}
+            <select className="ent-select text-xs w-auto" value={logsFilter.department}
               onChange={e => setLogsFilter(f => ({ ...f, department: e.target.value }))}>
               <option value="all">All Departments</option>
               {DEPARTMENTS.map(d => <option key={d.key} value={d.key}>{d.icon} {d.label}</option>)}

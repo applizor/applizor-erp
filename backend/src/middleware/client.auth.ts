@@ -4,6 +4,7 @@ import { JWT_SECRET, passwordFingerprint, TokenPayload } from '../utils/jwt';
 import prisma from '../prisma/client';
 import { PortalActor } from '../utils/portal-access';
 import { companyContextStore } from '../utils/context';
+import { subscriptionExpiryMessage } from './enforcePlanLimit';
 
 export interface ClientAuthRequest extends Request {
     clientId?: string;
@@ -139,6 +140,21 @@ export const authenticateClient = async (
                 req.client = withoutPassword(member.client);
                 req.clientTeamMember = withoutPassword(member);
             }
+        }
+
+        // Company suspension + subscription expiry enforcement (matches staff authenticate).
+        if (req.client?.company?.isActive === false) {
+            return res.status(403).json({ error: 'Company account has been suspended' });
+        }
+        const subscription = await prisma.tenantSubscription.findUnique({
+            where: { companyId: portalActor.companyId },
+            select: { status: true, trialEndsAt: true, currentPeriodEnd: true },
+        });
+        if (
+            subscription &&
+            (subscriptionExpiryMessage(subscription) || !['active', 'trial'].includes(subscription.status))
+        ) {
+            return res.status(403).json({ error: 'Subscription expired' });
         }
 
         req.portalActor = portalActor;

@@ -139,6 +139,7 @@ export const inviteTeamMember = async (req: ClientAuthRequest, res: Response) =>
                 name,
                 email,
                 status: 'invited',
+                invitedBy: req.client?.id || actor.clientId,
             },
             select: MEMBER_PUBLIC_SELECT,
         });
@@ -178,10 +179,22 @@ export const updateTeamMember = async (req: ClientAuthRequest, res: Response) =>
         if (!requireMainClient(req, res)) return;
         const actor = req.portalActor!;
         const { memberId } = req.params;
-        const { status } = req.body || {};
+        const { status, name: rawName } = req.body || {};
 
-        if (!MEMBER_STATUSES.includes(status)) {
-            return res.status(400).json({ error: "Status must be 'active' or 'disabled'" });
+        const data: any = {};
+        if (rawName !== undefined) {
+            const parsed = parseName(rawName);
+            if (!parsed) return res.status(400).json({ error: 'Name is required (max 200 characters)' });
+            data.name = parsed;
+        }
+        if (status !== undefined) {
+            if (!MEMBER_STATUSES.includes(status)) {
+                return res.status(400).json({ error: "Status must be 'active' or 'disabled'" });
+            }
+            data.status = status;
+        }
+        if (Object.keys(data).length === 0) {
+            return res.status(400).json({ error: 'No fields to update' });
         }
 
         const member = await prisma.clientTeamMember.findFirst({
@@ -189,9 +202,15 @@ export const updateTeamMember = async (req: ClientAuthRequest, res: Response) =>
         });
         if (!member) return res.status(404).json({ error: 'Team member not found' });
 
+        if (data.status === 'active' && (member.status === 'invited' || !member.password)) {
+            return res.status(400).json({
+                error: 'Invited members must accept their invite link and set a password before becoming active.',
+            });
+        }
+
         const updated = await prisma.clientTeamMember.update({
             where: { id: memberId },
-            data: { status },
+            data,
             select: MEMBER_PUBLIC_SELECT,
         });
 
@@ -213,7 +232,13 @@ export const removeTeamMember = async (req: ClientAuthRequest, res: Response) =>
         });
         if (!member) return res.status(404).json({ error: 'Team member not found' });
 
-        await prisma.clientTeamMember.delete({ where: { id: memberId } });
+        await prisma.$transaction([
+            prisma.apiCollectionAccess.deleteMany({ where: { clientTeamMemberId: memberId } }),
+            prisma.apiFolderAccess.deleteMany({ where: { clientTeamMemberId: memberId } }),
+            prisma.apiDocAccess.deleteMany({ where: { clientTeamMemberId: memberId } }),
+            prisma.apiWorkspacePermission.deleteMany({ where: { clientTeamMemberId: memberId } }),
+            prisma.clientTeamMember.delete({ where: { id: memberId } }),
+        ]);
 
         res.json({ message: 'Team member removed' });
     } catch (error) {
@@ -352,6 +377,9 @@ export const addProjectTeamMember = async (req: ClientAuthRequest, res: Response
         if (!member) {
             return res.status(400).json({ error: 'Client team member does not belong to your team' });
         }
+        if (member.status === 'disabled') {
+            return res.status(400).json({ error: 'Disabled members cannot be added to a project. Re-enable them first.' });
+        }
 
         const existing = await prisma.projectClientMember.findFirst({
             where: { projectId, clientTeamMemberId: data.clientTeamMemberId },
@@ -424,7 +452,21 @@ export const removeProjectTeamMember = async (req: ClientAuthRequest, res: Respo
         });
         if (!existing) return res.status(404).json({ error: 'Client team member not found' });
 
-        await prisma.projectClientMember.delete({ where: { id: memberId } });
+        await prisma.$transaction([
+            prisma.apiCollectionAccess.deleteMany({
+                where: { clientTeamMemberId: existing.clientTeamMemberId, collection: { projectId } },
+            }),
+            prisma.apiFolderAccess.deleteMany({
+                where: { clientTeamMemberId: existing.clientTeamMemberId, folder: { collection: { projectId } } },
+            }),
+            prisma.apiDocAccess.deleteMany({
+                where: { clientTeamMemberId: existing.clientTeamMemberId, doc: { projectId } },
+            }),
+            prisma.apiWorkspacePermission.deleteMany({
+                where: { projectId, clientTeamMemberId: existing.clientTeamMemberId },
+            }),
+            prisma.projectClientMember.delete({ where: { id: memberId } }),
+        ]);
 
         res.json({ message: 'Client team member removed' });
     } catch (error) {

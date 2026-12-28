@@ -75,6 +75,40 @@ export class SchedulerService {
         this.scheduleJob('*/10 * * * *', 'ticket_sla_breach_check', 'helpdesk SLA breach check', () =>
             checkTicketSlaBreaches()
         );
+
+        // API Workspace execution history retention cleanup: daily at 02:30
+        this.scheduleJob('30 2 * * *', 'api_history_retention', 'daily API execution history cleanup', () =>
+            this.pruneApiRequestHistory()
+        );
+    }
+
+    static async pruneApiRequestHistory(): Promise<number> {
+        const defaultCutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+        const customSettings = await prisma.apiWorkspaceSettings?.findMany?.({
+            select: { projectId: true, historyRetentionDays: true },
+        });
+        let totalDeleted = 0;
+        const customProjectIds: string[] = [];
+
+        if (Array.isArray(customSettings)) {
+            for (const s of customSettings) {
+                customProjectIds.push(s.projectId);
+                const days = Math.min(365, Math.max(1, s.historyRetentionDays || 30));
+                const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+                const res = await prisma.apiRequestHistory.deleteMany({
+                    where: { projectId: s.projectId, createdAt: { lt: cutoff } },
+                });
+                totalDeleted += res.count;
+            }
+        }
+
+        const fallback = await prisma.apiRequestHistory.deleteMany({
+            where: {
+                ...(customProjectIds.length ? { projectId: { notIn: customProjectIds } } : {}),
+                createdAt: { lt: defaultCutoff },
+            },
+        });
+        return totalDeleted + fallback.count;
     }
 
     /**

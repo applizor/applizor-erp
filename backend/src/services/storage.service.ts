@@ -422,6 +422,10 @@ export class StorageService {
 
         try {
             const key = StorageService.extractKey(fileKey, s3Conf.bucket);
+            if (!isStorageKeyAllowedForCompany(key, resolvedCompanyId)) {
+                console.error(`[StorageService] Blocked cross-tenant stream access: key=${key} company=${resolvedCompanyId}`);
+                return null;
+            }
             const command = new GetObjectCommand({
                 Bucket: s3Conf.bucket,
                 Key: key,
