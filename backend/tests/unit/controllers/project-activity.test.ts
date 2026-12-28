@@ -36,7 +36,7 @@ jest.mock('@/prisma/client', () => ({
         update: jest.fn(), delete: jest.fn(), count: jest.fn(),
     },
     task: { count: jest.fn(), updateMany: jest.fn() },
-    employee: { findFirst: jest.fn() },
+    employee: { findFirst: jest.fn(), findUnique: jest.fn() },
     employeeTeam: { findFirst: jest.fn() },
     employeeTeamMember: { findMany: jest.fn() },
 }));
@@ -175,6 +175,16 @@ describe('ProjectActivity rows from project handlers', () => {
     });
 
     it('member add/remove/update activity record karte hain', async () => {
+        (prisma.employee.findUnique as jest.Mock).mockResolvedValue({ userId: 'u-target' });
+        (prisma.$transaction as jest.Mock).mockImplementationOnce(async (cb: any) =>
+            cb({
+                projectMember: prisma.projectMember,
+                apiCollectionAccess: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+                apiFolderAccess: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+                apiDocAccess: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+                apiWorkspacePermission: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+            }),
+        );
         await addProjectMember(req({ id: 'p1' }, { employeeId: 'emp-target' }), mockRes());
         await removeProjectMember(req({ id: 'p1', memberId: 'mem1' }), mockRes());
         await updateProjectMember(req({ id: 'p1', memberId: 'mem1' }, { role: 'lead' }), mockRes());

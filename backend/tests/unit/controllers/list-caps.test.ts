@@ -70,10 +70,10 @@ beforeEach(() => {
 });
 
 describe('P3b item 5: list caps', () => {
-    it('getPortalTasks default 100, max 500', async () => {
+    it('getPortalTasks default 200, max 500', async () => {
         let res = mockRes();
         await getPortalTasks(clientReq({ projectId: 'p1' }), res);
-        expect(prisma.task.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ take: 100 }));
+        expect(prisma.task.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ take: 200 }));
 
         res = mockRes();
         await getPortalTasks(clientReq({ projectId: 'p1', limit: '1000' }), res);

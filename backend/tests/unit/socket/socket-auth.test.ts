@@ -139,7 +139,9 @@ describe('socket room joins', () => {
         await handleJoinProject(socket, 'p-ok');
         await handleJoinProject(socket, 'p-other');
 
-        expect(socket.join).toHaveBeenCalledWith('project:p-ok');
+        expect(socket.join).toHaveBeenCalledWith('project-portal:p-ok');
+        expect(socket.join).not.toHaveBeenCalledWith('project:p-ok');
+        expect(socket.join).not.toHaveBeenCalledWith('project-portal:p-other');
         expect(socket.join).not.toHaveBeenCalledWith('project:p-other');
     });
 

@@ -624,7 +624,11 @@ describe('portal status mapping + visibility', () => {
     it('portal status update done -> project ke done category ka first status key', async () => {
         (getProjectAccess as jest.Mock).mockResolvedValue({ project: PROJECT, isMainClient: true });
         (prisma.task.findUnique as jest.Mock).mockResolvedValue({ id: 't1', projectId: 'p1', status: 'in-progress', visibility: 'client', createdClientId: null, project: PROJECT });
-        (prisma.projectStatus.findFirst as jest.Mock).mockResolvedValue({ key: 'done-custom' });
+        (prisma.projectStatus.findFirst as jest.Mock).mockImplementation(async (args: any) => {
+            if (args?.where?.key === 'in-progress') return { portalVisible: true };
+            if (args?.where?.category === 'done' && args?.where?.portalVisible === true) return { key: 'done-custom' };
+            return null;
+        });
         (prisma.task.update as jest.Mock).mockResolvedValue({ id: 't1', status: 'done-custom' });
 
         const res = mockRes();

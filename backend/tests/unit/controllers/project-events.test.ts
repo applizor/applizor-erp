@@ -11,10 +11,11 @@ import {
 
 // Flow-fix batch: project note/member mutations par socket events.
 jest.mock('@/prisma/client', () => ({
+    $transaction: jest.fn(),
     project: { findFirst: jest.fn() },
     projectMember: { findFirst: jest.fn(), create: jest.fn(), delete: jest.fn(), update: jest.fn() },
     projectNote: { findUnique: jest.fn(), update: jest.fn(), delete: jest.fn() },
-    employee: { findFirst: jest.fn() },
+    employee: { findFirst: jest.fn(), findUnique: jest.fn() },
 }));
 jest.mock('@/services/permission.service', () => ({
     PermissionService: { hasBasicPermission: jest.fn().mockReturnValue(true), getPermissionScope: jest.fn().mockReturnValue({ all: true }) },
@@ -41,10 +42,20 @@ beforeEach(() => {
     (PermissionService.getPermissionScope as jest.Mock).mockReturnValue({ all: true });
     (prisma.project.findFirst as jest.Mock).mockResolvedValue({ ...PROJECT });
     (prisma.employee.findFirst as jest.Mock).mockResolvedValue({ id: 'emp-target', companyId: 'comp-1' });
+    (prisma.employee.findUnique as jest.Mock).mockResolvedValue({ userId: 'u-target' });
     (prisma.projectMember.findFirst as jest.Mock).mockResolvedValue({ id: 'mem1', projectId: 'p1', employeeId: 'emp-target', role: 'member' });
     (prisma.projectMember.create as jest.Mock).mockResolvedValue({ id: 'mem1', projectId: 'p1', employeeId: 'emp-target' });
     (prisma.projectMember.delete as jest.Mock).mockResolvedValue({ id: 'mem1' });
     (prisma.projectMember.update as jest.Mock).mockResolvedValue({ id: 'mem1', role: 'lead' });
+    (prisma.$transaction as jest.Mock).mockImplementation(async (cb: any) =>
+        cb({
+            projectMember: prisma.projectMember,
+            apiCollectionAccess: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+            apiFolderAccess: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+            apiDocAccess: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+            apiWorkspacePermission: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+        }),
+    );
     (prisma.projectNote.findUnique as jest.Mock).mockResolvedValue({ id: 'n1', projectId: 'p1' });
     (prisma.projectNote.update as jest.Mock).mockResolvedValue({ id: 'n1', projectId: 'p1', title: 'T2' });
     (prisma.projectNote.delete as jest.Mock).mockResolvedValue({ id: 'n1' });

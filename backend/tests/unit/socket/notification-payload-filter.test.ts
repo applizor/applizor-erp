@@ -35,7 +35,7 @@ describe('notification project update filtering', () => {
         );
     });
 
-    it('emits an external comment to both project and company rooms', () => {
+    it('emits an external comment to project, portal, and company rooms', () => {
         NotificationService.emitProjectUpdate(
             'p1',
             'COMMENT_ADDED',
@@ -43,10 +43,10 @@ describe('notification project update filtering', () => {
             'co-1',
         );
 
-        expect(emittedRooms()).toEqual(['project:p1', 'company:co-1']);
+        expect(emittedRooms()).toEqual(['project:p1', 'project-portal:p1', 'company:co-1']);
     });
 
-    it('strips milestone amount from project and company payloads', () => {
+    it('strips milestone amount from project, portal, and company payloads', () => {
         NotificationService.emitProjectUpdate(
             'p1',
             'MILESTONE_CREATED',
@@ -55,7 +55,8 @@ describe('notification project update filtering', () => {
         );
 
         const payloads = emittedPayloads();
-        expect(payloads).toHaveLength(2);
+        expect(emittedRooms()).toEqual(['project:p1', 'project-portal:p1', 'company:co-1']);
+        expect(payloads).toHaveLength(3);
         for (const payload of payloads) {
             expect(payload).not.toHaveProperty('amount');
             expect(payload).toMatchObject({ id: 'm1', title: 'Milestone' });
