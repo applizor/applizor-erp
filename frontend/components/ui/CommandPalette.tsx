@@ -22,7 +22,7 @@ import {
     CheckSquare, Clock, CornerDownLeft, CreditCard, Droplets, Edit, FileSpreadsheet,
     FileText, Flag, Layers, LayoutDashboard, LifeBuoy, LineChart, Mail, MoonStar, Palette,
     PieChart, Receipt, Scale, Search, ShieldCheck, Sun, Target, UserCheck, UserCircle, Users,
-    Filter,
+    Filter, Cloud,
 } from 'lucide-react';
 import { Dialog } from './Dialog';
 import api from '@/lib/api';
@@ -106,6 +106,7 @@ const MODULE_NAV: { name: string; href: string; icon: PaletteIcon; module?: stri
     { name: 'Documents', href: '/documents', icon: FileText, module: 'Document' },
     { name: 'Helpdesk', href: '/helpdesk', icon: LifeBuoy, module: 'Ticket' },
     { name: 'Email Center', href: '/emails', icon: Mail, module: 'Company' },
+    { name: 'My Microsoft 365', href: '/my-microsoft', icon: Cloud },
     // LMS
     { name: 'Students', href: '/lms/students', icon: Users, module: 'Student' },
     { name: 'Courses', href: '/lms/courses', icon: BookOpen, module: 'Course' },

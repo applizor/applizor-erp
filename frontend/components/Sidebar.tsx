@@ -47,7 +47,8 @@ import {
     Landmark,
     ClipboardCheck,
     Target,
-    Filter
+    Filter,
+    Cloud
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useState, useEffect, useMemo, useRef } from 'react';
@@ -184,6 +185,7 @@ export default function Sidebar() {
         { name: 'Helpdesk', href: '/helpdesk', icon: LifeBuoy, category: 'Operations', module: 'Ticket' },
         { name: 'Knowledge Base', href: '/helpdesk/kb', icon: BookOpen, category: 'Operations', module: 'KnowledgeBase' },
         { name: 'Email Center', href: '/emails', icon: Mail, category: 'Operations', module: 'Company' },
+        { name: 'My Microsoft 365', href: '/my-microsoft', icon: Cloud, category: 'Operations' },
 
         // LMS (Learning Management)
         { name: 'Students', href: '/lms/students', icon: Users, category: 'LMS', module: 'Student', planModule: 'lms' },

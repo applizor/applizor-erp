@@ -22,10 +22,13 @@ import {
   MessagesSquare,
   Plug,
   RefreshCw,
+  ShieldCheck,
   Unplug,
   Users,
 } from 'lucide-react';
 import { formatDateTime } from '@/lib/format';
+import { CustomSelect } from '@/components/ui/CustomSelect';
+import { discoveryApi } from '@/lib/api/microsoft-workspace';
 
 // ── Contract types (frozen by the integration design spec) ──────────────────
 // GET    /api/settings/integrations               → { microsoft: { connected, scopes, connectedAt? }, slack: { connected, teamName?, scopes?, installedAt? } }
@@ -38,6 +41,12 @@ interface MicrosoftIntegration {
   connected: boolean;
   scopes: string[];
   connectedAt?: string;
+  appOnlyEnabled?: boolean;
+  captureSsoTokens?: boolean;
+  defaultSharePointSiteId?: string;
+  defaultSharePointDriveId?: string;
+  defaultSharePointDriveName?: string;
+  defaultSharePointBaseFolder?: string;
 }
 
 interface SlackIntegration {
@@ -119,6 +128,17 @@ export default function IntegrationsSettingsPage() {
   const [slackDisconnecting, setSlackDisconnecting] = useState(false);
   const [directoryOpen, setDirectoryOpen] = useState(false);
   const [baseUrl, setBaseUrl] = useState('');
+  const [appOnlyEnabled, setAppOnlyEnabled] = useState(false);
+  const [captureSsoTokens, setCaptureSsoTokens] = useState(false);
+  const [defaultSiteId, setDefaultSiteId] = useState('');
+  const [defaultDriveId, setDefaultDriveId] = useState('');
+  const [defaultDriveName, setDefaultDriveName] = useState('');
+  const [defaultBaseFolder, setDefaultBaseFolder] = useState('Projects');
+  const [spSites, setSpSites] = useState<Array<{ id: string; name: string }>>([]);
+  const [spDrives, setSpDrives] = useState<Array<{ id: string; name: string }>>([]);
+  const [savingAdvanced, setSavingAdvanced] = useState(false);
+  const [testingAppOnly, setTestingAppOnly] = useState(false);
+  const [appOnlyTestResult, setAppOnlyTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
 
   useEffect(() => {
     setBaseUrl(getBaseUrl());
@@ -135,7 +155,20 @@ export default function IntegrationsSettingsPage() {
     setLoadError('');
     try {
       const res = await api.get<IntegrationsResponse>('/settings/integrations');
-      setMicrosoft(res.data?.microsoft ?? NOT_CONNECTED);
+      const ms = res.data?.microsoft ?? NOT_CONNECTED;
+      setMicrosoft(ms);
+      setAppOnlyEnabled(Boolean(ms.appOnlyEnabled));
+      setCaptureSsoTokens(Boolean(ms.captureSsoTokens));
+      setDefaultSiteId(ms.defaultSharePointSiteId || '');
+      setDefaultDriveId(ms.defaultSharePointDriveId || '');
+      setDefaultDriveName(ms.defaultSharePointDriveName || '');
+      setDefaultBaseFolder(ms.defaultSharePointBaseFolder || 'Projects');
+      if (ms.connected) {
+        discoveryApi.listSites().then(setSpSites).catch(() => {});
+        if (ms.defaultSharePointSiteId) {
+          discoveryApi.listSiteDrives(ms.defaultSharePointSiteId).then(setSpDrives).catch(() => {});
+        }
+      }
       setSlack(res.data?.slack ?? SLACK_NOT_CONNECTED);
     } catch (err: any) {
       setLoadError(errorMessage(err, 'Failed to load integrations'));
@@ -466,6 +499,182 @@ export default function IntegrationsSettingsPage() {
             )}
           </div>
         )}
+
+        {/* Hybrid Employee Detection, SSO Token Sync & Default SharePoint Library */}
+        <div className="border-t border-slate-900/[0.06] mt-6 pt-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-[13.5px] font-semibold text-[#0f172a] flex items-center gap-2">
+                <ShieldCheck size={15} className="text-emerald-600" />
+                Employee Auto-Detection &amp; SharePoint Defaults
+              </h3>
+              <p className="text-[12px] text-[#64748b] mt-0.5">
+                Configure zero-click email detection, SSO token capture, and the base SharePoint library for 1-click project folder creation.
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-900/[0.08] bg-white/75 p-4 space-y-3">
+            <label className="flex items-start gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={appOnlyEnabled}
+                onChange={(e) => setAppOnlyEnabled(e.target.checked)}
+                className="mt-0.5 rounded border-slate-300 text-[#111827] w-4 h-4"
+              />
+              <span className="text-xs text-slate-700 leading-relaxed">
+                <strong className="text-slate-900 block">Enable Email-Based Auto-Detection (Azure App-Only)</strong>
+                Automatically sync each logged-in employee&apos;s Outlook Calendar, Teams Channels, and OneDrive by their ERP email (<code className="font-mono text-[11px]">/users/&#123;email&#125;/...</code>). Private Inbox &amp; 1:1 Chats stay protected until the employee connects personally. Requires Azure Application permissions (<code className="font-mono text-[11px]">User.Read.All, Calendars.ReadWrite, Files.ReadWrite.All, Sites.ReadWrite.All, Team.ReadBasic.All, Channel.ReadBasic.All</code>) + Admin Consent + specific Tenant ID.
+              </span>
+            </label>
+
+            <label className="flex items-start gap-2.5 cursor-pointer pt-1">
+              <input
+                type="checkbox"
+                checked={captureSsoTokens}
+                onChange={(e) => setCaptureSsoTokens(e.target.checked)}
+                className="mt-0.5 rounded border-slate-300 text-[#111827] w-4 h-4"
+              />
+              <span className="text-xs text-slate-700 leading-relaxed">
+                <strong className="text-slate-900 block">Capture Personal Microsoft 365 on SSO Login</strong>
+                When employees click <em>Sign in with Microsoft</em>, automatically store their personal delegated token (unlocks Inbox &amp; 1:1 Chats with zero second popup).
+              </span>
+            </label>
+
+            <div className="pt-2 border-t border-slate-900/[0.06] space-y-1.5">
+              <span className="text-[11.5px] font-medium text-[#475569] block">
+                Azure Redirect URI for Personal Employee Connections (<code className="font-mono text-[11px]">/profile</code> &amp; <code className="font-mono text-[11px]">/my-microsoft</code>)
+              </span>
+              <div className="flex items-stretch gap-2">
+                <code className="flex-1 min-w-0 rounded-xl border border-slate-900/[0.08] bg-white px-3 py-2 font-mono text-[12px] text-[#0f172a] break-all">
+                  {baseUrl ? `${baseUrl}/api/my-microsoft/callback` : 'Resolving…'}
+                </code>
+                <button
+                  type="button"
+                  disabled={!baseUrl}
+                  onClick={() => handleCopy('Employee Microsoft Redirect URI', `${baseUrl}/api/my-microsoft/callback`)}
+                  className="btn-secondary !px-3"
+                  aria-label="Copy Employee Microsoft Redirect URI"
+                >
+                  <Copy size={13} />
+                </button>
+              </div>
+            </div>
+
+            {spSites.length > 0 && (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-slate-900/[0.06]">
+                <div className="ent-form-group">
+                  <label className="ent-label">Default SharePoint site</label>
+                  <CustomSelect
+                    searchable
+                    ariaLabel="Default SharePoint site"
+                    value={defaultSiteId}
+                    onChange={(val) => {
+                      setDefaultSiteId(val);
+                      setDefaultDriveId('');
+                      if (val) discoveryApi.listSiteDrives(val).then(setSpDrives).catch(() => setSpDrives([]));
+                    }}
+                    options={[
+                      { label: 'Select site…', value: '' },
+                      ...spSites.map((s) => ({ label: s.name, value: s.id })),
+                    ]}
+                  />
+                </div>
+                <div className="ent-form-group">
+                  <label className="ent-label">Default library (drive)</label>
+                  <CustomSelect
+                    searchable={false}
+                    ariaLabel="Default document library"
+                    value={defaultDriveId}
+                    onChange={(val) => {
+                      setDefaultDriveId(val);
+                      const d = spDrives.find((item) => item.id === val);
+                      setDefaultDriveName(d?.name || '');
+                    }}
+                    options={[
+                      { label: 'Select library…', value: '' },
+                      ...spDrives.map((d) => ({ label: d.name, value: d.id })),
+                    ]}
+                  />
+                </div>
+                <div className="ent-form-group">
+                  <label className="ent-label">Default projects folder</label>
+                  <input
+                    type="text"
+                    value={defaultBaseFolder}
+                    onChange={(e) => setDefaultBaseFolder(e.target.value)}
+                    placeholder="Projects"
+                    className="ent-input font-mono text-xs"
+                  />
+                </div>
+              </div>
+            )}
+
+            {appOnlyTestResult && (
+              <p
+                role="status"
+                className={`rounded-xl px-3.5 py-2 text-xs font-medium border ${
+                  appOnlyTestResult.ok
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : 'bg-rose-50 border-rose-200 text-rose-700'
+                }`}
+              >
+                {appOnlyTestResult.msg}
+              </p>
+            )}
+
+            <PermissionGuard module="Company" action="update">
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={savingAdvanced}
+                  onClick={async () => {
+                    setSavingAdvanced(true);
+                    try {
+                      await api.put('/settings/integrations/microsoft/app-only', {
+                        appOnlyEnabled,
+                        captureSsoTokens,
+                        defaultSharePointSiteId: defaultSiteId,
+                        defaultSharePointDriveId: defaultDriveId,
+                        defaultSharePointDriveName: defaultDriveName,
+                        defaultSharePointBaseFolder: defaultBaseFolder,
+                      });
+                      toast.success('Microsoft 365 workspace defaults saved');
+                    } catch (err: any) {
+                      toast.error(err?.response?.data?.error || 'Failed to save Microsoft defaults');
+                    } finally {
+                      setSavingAdvanced(false);
+                    }
+                  }}
+                  className="btn-primary !py-1.5 !px-3.5 text-xs gap-1.5"
+                >
+                  {savingAdvanced && <Loader2 size={12} className="animate-spin" />}
+                  Save M365 workspace settings
+                </button>
+                <button
+                  type="button"
+                  disabled={testingAppOnly}
+                  onClick={async () => {
+                    setTestingAppOnly(true);
+                    setAppOnlyTestResult(null);
+                    try {
+                      const res = await api.post('/settings/integrations/microsoft/app-only/test');
+                      setAppOnlyTestResult({ ok: true, msg: res.data?.message || 'App-Only verified' });
+                    } catch (err: any) {
+                      setAppOnlyTestResult({ ok: false, msg: err?.response?.data?.error || 'App-Only test failed' });
+                    } finally {
+                      setTestingAppOnly(false);
+                    }
+                  }}
+                  className="btn-secondary !py-1.5 !px-3.5 text-xs gap-1.5"
+                >
+                  {testingAppOnly && <Loader2 size={12} className="animate-spin" />}
+                  Test App-Only access
+                </button>
+              </div>
+            </PermissionGuard>
+          </div>
+        </div>
       </section>
 
       {/* ── Slack ─────────────────────────────────────────────────────────── */}

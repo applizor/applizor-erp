@@ -41,6 +41,7 @@ interface ProviderConfig {
   microsoftClientId: string;
   microsoftClientSecret: string;
   microsoftRefreshToken: string;
+  useUnifiedMicrosoftIntegration?: boolean;
   // Google
   googleClientId: string;
   googleClientSecret: string;
@@ -106,7 +107,7 @@ const EMPTY_CONFIG: ProviderConfig = {
   provider: 'smtp',
   defaultFrom: '', fromName: '',
   smtpHost: '', smtpPort: '587', smtpUser: '', smtpPass: '', smtpSecure: false,
-  microsoftTenantId: '', microsoftClientId: '', microsoftClientSecret: '', microsoftRefreshToken: '',
+  microsoftTenantId: '', microsoftClientId: '', microsoftClientSecret: '', microsoftRefreshToken: '', useUnifiedMicrosoftIntegration: false,
   googleClientId: '', googleClientSecret: '', googleRefreshToken: '',
   sesSmtpHost: '', sesSmtpPort: '587', sesSmtpUser: '', sesSmtpPass: '', sesRegion: '',
   sendgridApiKey: '',
@@ -485,6 +486,19 @@ export default function EmailSettingsPage() {
                 </div>
               </div>
             </div>
+            {!isDept && (
+              <label className="flex items-center gap-2.5 rounded-xl border border-slate-900/[0.08] bg-white/75 px-3.5 py-2.5 text-xs text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(config.useUnifiedMicrosoftIntegration)}
+                  onChange={(e) => onChange('useUnifiedMicrosoftIntegration', e.target.checked)}
+                  className="rounded border-slate-300 text-[#111827] w-4 h-4"
+                />
+                <span>
+                  Reuse <strong className="text-slate-900">Settings → Integrations</strong> Microsoft 365 connection (<code className="font-mono text-[11px]">Mail.Send</code>) when no separate Email OAuth token is saved
+                </span>
+              </label>
+            )}
           </div>
         )}
 
