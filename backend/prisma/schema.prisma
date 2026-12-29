@@ -58,6 +58,7 @@ model User {
   apiFolderAccess         ApiFolderAccess[]
   apiDocAccess            ApiDocAccess[]
   apiWorkspacePermissions ApiWorkspacePermission[]
+  microsoftConnection     UserMicrosoftConnection?
 
   @@index([email])
   @@index([companyId])
@@ -228,6 +229,9 @@ model Company {
   quotationTemplates      QuotationTemplate[]
   certificateTemplates    CertificateTemplate[]
   certificates            Certificate[]
+  projectSharePointConfigs ProjectSharePointConfig[]
+  projectSharePointItems   ProjectSharePointItem[]
+  userMicrosoftConnections UserMicrosoftConnection[]
   students                Student[]
   courses                 Course[]
   courseEnrollments       CourseEnrollment[]
@@ -674,6 +678,8 @@ model Project {
   apiDocs                 ApiDoc[]
   apiWorkspaceSettings    ApiWorkspaceSettings?
   apiWorkspacePermissions ApiWorkspacePermission[]
+  sharePointConfig        ProjectSharePointConfig?
+  sharePointItems         ProjectSharePointItem[]
 
   @@index([companyId])
   @@index([clientId])
@@ -3895,4 +3901,76 @@ model DealActivity {
   @@index([status])
   @@index([assignedTo])
   @@index([dueDate])
+}
+
+model ProjectSharePointConfig {
+  id             String    @id @default(uuid())
+  companyId      String
+  projectId      String    @unique
+  siteId         String
+  siteName       String?
+  driveId        String
+  driveName      String?
+  rootItemId     String
+  rootFolderPath String
+  webUrl         String?
+  accessMode     String    @default("company")
+  syncMode       String    @default("live")
+  deltaLink      String?
+  lastSyncedAt   DateTime?
+  configuredById String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  company        Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  project        Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+}
+
+model ProjectSharePointItem {
+  id             String    @id @default(uuid())
+  companyId      String
+  projectId      String
+  driveId        String
+  itemId         String
+  parentItemId   String
+  name           String
+  relativePath   String
+  isFolder       Boolean   @default(false)
+  size           Int?
+  mimeType       String?
+  eTag           String?
+  webUrl         String?
+  lastModifiedAt DateTime?
+  lastModifiedBy String?
+  clientVisible  Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  company        Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  project        Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, itemId])
+  @@index([companyId, projectId])
+  @@index([projectId, parentItemId])
+}
+
+model UserMicrosoftConnection {
+  id                 String    @id @default(uuid())
+  companyId          String
+  userId             String    @unique
+  microsoftUserId    String?
+  microsoftEmail     String
+  accessToken        String
+  refreshToken       String
+  expiresAt          DateTime?
+  scopes             String[]
+  personalFolderPath String?
+  syncOutlookTasks   Boolean   @default(false)
+  connectedAt        DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  company            Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+  @@index([microsoftEmail])
 }

@@ -24,6 +24,8 @@ import {
     getMicrosoftGraphConnectUrl,
     handleMicrosoftGraphCallback,
     disconnectMicrosoftGraph,
+    saveMicrosoftAppOnlySettings,
+    testMicrosoftAppOnlyConnection,
     getSlackConnectUrl,
     handleSlackCallback,
     disconnectSlack,
@@ -109,6 +111,8 @@ router.post('/storage/test', checkPermission('Company', 'update'), testStorageCo
 router.get('/integrations', checkPermission('Company', 'read'), getIntegrations);
 router.get('/integrations/microsoft/connect', checkPermission('Company', 'update'), getMicrosoftGraphConnectUrl);
 router.delete('/integrations/microsoft', checkPermission('Company', 'update'), disconnectMicrosoftGraph);
+router.put('/integrations/microsoft/app-only', checkPermission('Company', 'update'), saveMicrosoftAppOnlySettings);
+router.post('/integrations/microsoft/app-only/test', checkPermission('Company', 'update'), testMicrosoftAppOnlyConnection);
 
 // Slack OAuth install (tenant app from ssoConfig.slack or env)
 router.get('/integrations/slack/connect', checkPermission('Company', 'update'), getSlackConnectUrl);

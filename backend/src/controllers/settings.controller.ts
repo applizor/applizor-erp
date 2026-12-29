@@ -3,7 +3,11 @@ import axios from 'axios';
 import prisma from '../prisma/client';
 import { AuthRequest } from '../middleware/auth';
 import { StorageService } from '../services/storage.service';
-import { getMicrosoftGraphToken } from '../services/graph-token.service';
+import {
+    getMicrosoftGraphToken,
+    getAppOnlyMicrosoftGraphToken,
+    invalidateAppOnlyTokenCache,
+} from '../services/graph-token.service';
 import { graphGet } from '../services/graph.client';
 import { sendEmailDirect, resolveEmailConfig } from '../services/email.service';
 import { getPlanFeatures as fetchPlanFeatures } from '../middleware/enforcePlanLimit';
@@ -699,6 +703,7 @@ export const MICROSOFT_GRAPH_SCOPES = [
     'https://graph.microsoft.com/ChannelMessage.Read.All',
     'https://graph.microsoft.com/Calendars.ReadWrite',
     'https://graph.microsoft.com/Files.ReadWrite.All',
+    'https://graph.microsoft.com/Sites.ReadWrite.All',
     'https://graph.microsoft.com/User.Read.All',
 ];
 
@@ -790,6 +795,12 @@ export const getIntegrations = async (req: AuthRequest, res: Response) => {
                 connected: Boolean(microsoft.accessToken && microsoft.refreshToken),
                 scopes,
                 ...(typeof microsoft.connectedAt === 'string' ? { connectedAt: microsoft.connectedAt } : {}),
+                appOnlyEnabled: Boolean(microsoft.appOnlyEnabled),
+                captureSsoTokens: Boolean(microsoft.captureSsoTokens),
+                defaultSharePointSiteId: typeof microsoft.defaultSharePointSiteId === 'string' ? microsoft.defaultSharePointSiteId : '',
+                defaultSharePointDriveId: typeof microsoft.defaultSharePointDriveId === 'string' ? microsoft.defaultSharePointDriveId : '',
+                defaultSharePointDriveName: typeof microsoft.defaultSharePointDriveName === 'string' ? microsoft.defaultSharePointDriveName : '',
+                defaultSharePointBaseFolder: typeof microsoft.defaultSharePointBaseFolder === 'string' ? microsoft.defaultSharePointBaseFolder : '',
             },
             slack: {
                 connected: Boolean(slack.accessToken),
@@ -994,6 +1005,91 @@ export const disconnectMicrosoftGraph = async (req: AuthRequest, res: Response) 
     } catch (error) {
         console.error('disconnectMicrosoftGraph error:', error);
         res.status(500).json({ error: 'Failed to disconnect Microsoft 365' });
+    }
+};
+
+/**
+ * PUT /api/settings/integrations/microsoft/app-only
+ * Saves App-Only email auto-detect toggle, SSO token capture flag, and default SharePoint target.
+ */
+export const saveMicrosoftAppOnlySettings = async (req: AuthRequest, res: Response) => {
+    try {
+        const companyId = req.user?.companyId;
+        if (!companyId) return res.status(400).json({ error: 'Company ID is missing' });
+
+        const {
+            appOnlyEnabled,
+            captureSsoTokens,
+            defaultSharePointSiteId,
+            defaultSharePointDriveId,
+            defaultSharePointDriveName,
+            defaultSharePointBaseFolder,
+        } = req.body || {};
+
+        const company = await prisma.company.findUnique({
+            where: { id: companyId },
+            select: { integrationsConfig: true },
+        });
+        if (!company) return res.status(404).json({ error: 'Company not found' });
+
+        const existing = asPlainObject(company.integrationsConfig) || {};
+        const existingMicrosoft = asPlainObject(existing.microsoft) || {};
+        const nextMicrosoft: Record<string, any> = { ...existingMicrosoft };
+
+        if (typeof appOnlyEnabled === 'boolean') nextMicrosoft.appOnlyEnabled = appOnlyEnabled;
+        if (typeof captureSsoTokens === 'boolean') nextMicrosoft.captureSsoTokens = captureSsoTokens;
+        if (typeof defaultSharePointSiteId === 'string') nextMicrosoft.defaultSharePointSiteId = defaultSharePointSiteId.trim();
+        if (typeof defaultSharePointDriveId === 'string') nextMicrosoft.defaultSharePointDriveId = defaultSharePointDriveId.trim();
+        if (typeof defaultSharePointDriveName === 'string') nextMicrosoft.defaultSharePointDriveName = defaultSharePointDriveName.trim();
+        if (typeof defaultSharePointBaseFolder === 'string') {
+            nextMicrosoft.defaultSharePointBaseFolder = defaultSharePointBaseFolder.trim().replace(/^\/+|\/+$/g, '');
+        }
+
+        await prisma.company.update({
+            where: { id: companyId },
+            data: { integrationsConfig: { ...existing, microsoft: nextMicrosoft } },
+        });
+
+        invalidateAppOnlyTokenCache(companyId);
+        res.json({ success: true });
+    } catch (error) {
+        console.error('saveMicrosoftAppOnlySettings error:', error);
+        res.status(500).json({ error: 'Failed to save Microsoft App-Only settings' });
+    }
+};
+
+/**
+ * POST /api/settings/integrations/microsoft/app-only/test
+ * Verifies Azure Entra ID Application Permissions & Admin Consent for client_credentials flow.
+ */
+export const testMicrosoftAppOnlyConnection = async (req: AuthRequest, res: Response) => {
+    try {
+        const companyId = req.user?.companyId;
+        const userEmail = req.user?.email;
+        if (!companyId) return res.status(400).json({ error: 'Company ID is missing' });
+
+        const token = await getAppOnlyMicrosoftGraphToken(companyId, { ignoreToggle: true });
+        await graphGet('/organization?$select=id,displayName', token);
+
+        let userProbe = false;
+        if (userEmail) {
+            try {
+                await graphGet(`/users/${encodeURIComponent(userEmail)}?$select=id,mail,userPrincipalName`, token);
+                userProbe = true;
+            } catch {
+                userProbe = false;
+            }
+        }
+
+        res.json({
+            success: true,
+            userLookupVerified: userProbe,
+            message: userProbe
+                ? `App-Only connection verified (found ${userEmail} in Microsoft 365)`
+                : 'App-Only token acquired, but user lookup returned 403/404 — ensure User.Read.All Application permission has Admin Consent in Azure.',
+        });
+    } catch (error: any) {
+        res.status(400).json({ error: error?.message || 'Microsoft 365 App-Only test failed' });
     }
 };
 
