@@ -15,6 +15,8 @@ import {
     resolveMicrosoftOAuthApp,
 } from '../services/graph-token.service';
 import { normalizeSharePointPath } from '../services/sharepoint.service';
+import * as myMs from '../services/my-microsoft.service';
+import { buildContentDisposition } from '../utils/http';
 
 const PROVIDER_USER = 'microsoft_user';
 const DEFAULT_EXPIRY_MS = 55 * 60 * 1000;
@@ -321,5 +323,133 @@ export const disconnectMyConnection = async (req: AuthRequest, res: Response) =>
     } catch (error) {
         console.error('[MyMicrosoft] disconnectMyConnection error:', error);
         return res.status(500).json({ error: 'Failed to disconnect Microsoft 365' });
+    }
+};
+
+const reqIdentity = (req: AuthRequest) => ({
+    id: req.user!.id,
+    companyId: req.user!.companyId,
+    email: req.user!.email,
+});
+
+const handleServiceError = (res: Response, error: any, fallback: string) => {
+    const status = typeof error?.status === 'number' ? error.status : 500;
+    if (status >= 500) console.error(`[MyMicrosoft] ${fallback}:`, error?.message || error);
+    return res.status(status).json({ error: error?.message || fallback });
+};
+
+export const listMyDriveItems = async (req: AuthRequest, res: Response) => {
+    try {
+        const folderId = typeof req.query.folderId === 'string' ? req.query.folderId : undefined;
+        res.json(await myMs.listMyOneDriveAndProjectFolders(reqIdentity(req), folderId));
+    } catch (error: any) {
+        handleServiceError(res, error, 'Failed to load OneDrive items');
+    }
+};
+
+export const uploadMyDriveFile = async (req: AuthRequest, res: Response) => {
+    try {
+        if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+        const folderId = typeof req.body?.folderId === 'string' ? req.body.folderId : undefined;
+        res.status(201).json(await myMs.uploadMyOneDriveFile(reqIdentity(req), folderId, req.file));
+    } catch (error: any) {
+        handleServiceError(res, error, 'Failed to upload OneDrive file');
+    }
+};
+
+export const createMyDriveFolder = async (req: AuthRequest, res: Response) => {
+    try {
+        const parentFolderId = typeof req.body?.parentFolderId === 'string' ? req.body.parentFolderId : undefined;
+        const name = typeof req.body?.name === 'string' ? req.body.name : '';
+        res.status(201).json(await myMs.createMyOneDriveFolder(reqIdentity(req), parentFolderId, name));
+    } catch (error: any) {
+        handleServiceError(res, error, 'Failed to create OneDrive folder');
+    }
+};
+
+export const downloadMyDriveItem = async (req: AuthRequest, res: Response) => {
+    try {
+        const inline = req.query.inline === '1' || req.query.inline === 'true';
+        const { stream, name, mimeType } = await myMs.streamMyOneDriveFile(reqIdentity(req), req.params.itemId);
+        res.setHeader('Content-Type', mimeType);
+        res.setHeader('Content-Disposition', buildContentDisposition(name, inline ? 'inline' : 'attachment'));
+        stream.pipe(res);
+    } catch (error: any) {
+        handleServiceError(res, error, 'Failed to download OneDrive file');
+    }
+};
+
+export const getMyDriveItemPreview = async (req: AuthRequest, res: Response) => {
+    try {
+        res.json(await myMs.getMyOneDriveItemPreview(reqIdentity(req), req.params.itemId));
+    } catch (error: any) {
+        handleServiceError(res, error, 'Failed to load OneDrive file preview');
+    }
+};
+
+export const streamMyDriveItemPdf = async (req: AuthRequest, res: Response) => {
+    try {
+        const { stream, name } = await myMs.streamMyOneDriveItemPdf(reqIdentity(req), req.params.itemId);
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Disposition', buildContentDisposition(name, 'inline'));
+        stream.pipe(res);
+    } catch (error: any) {
+        handleServiceError(res, error, 'Failed to render OneDrive PDF preview');
+    }
+};
+
+export const getMyOutlookEvents = async (req: AuthRequest, res: Response) => {
+    try {
+        const start = typeof req.query.start === 'string' ? req.query.start : undefined;
+        const end = typeof req.query.end === 'string' ? req.query.end : undefined;
+        res.json(await myMs.getMyOutlookEvents(reqIdentity(req), start, end));
+    } catch (error: any) {
+        handleServiceError(res, error, 'Failed to load Outlook calendar events');
+    }
+};
+
+export const syncMyTasks = async (req: AuthRequest, res: Response) => {
+    try {
+        res.json(await myMs.syncMyTasksToOutlook(reqIdentity(req)));
+    } catch (error: any) {
+        handleServiceError(res, error, 'Failed to sync assigned tasks to Outlook');
+    }
+};
+
+export const getMyOutlookMessages = async (req: AuthRequest, res: Response) => {
+    try {
+        res.json(await myMs.getMyOutlookMessages(reqIdentity(req)));
+    } catch (error: any) {
+        handleServiceError(res, error, 'Failed to load Outlook inbox');
+    }
+};
+
+export const sendMyOutlookEmail = async (req: AuthRequest, res: Response) => {
+    try {
+        await myMs.sendMyOutlookEmail(reqIdentity(req), req.body || {});
+        res.json({ success: true });
+    } catch (error: any) {
+        handleServiceError(res, error, 'Failed to send email via Outlook');
+    }
+};
+
+export const getMyTeams = async (req: AuthRequest, res: Response) => {
+    try {
+        res.json(await myMs.getMyTeamsOverview(reqIdentity(req)));
+    } catch (error: any) {
+        handleServiceError(res, error, 'Failed to load Microsoft Teams');
+    }
+};
+
+export const getMyTeamChannelMessages = async (req: AuthRequest, res: Response) => {
+    try {
+        const messages = await myMs.getMyTeamChannelMessages(
+            reqIdentity(req),
+            req.params.teamId,
+            req.params.channelId
+        );
+        res.json({ messages });
+    } catch (error: any) {
+        handleServiceError(res, error, 'Failed to load Teams channel messages');
     }
 };

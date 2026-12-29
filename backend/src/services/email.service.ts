@@ -523,7 +523,8 @@ const sendViaSMTPDirect = async (
 const resolveMicrosoftEmailConfig = (
     rawConfig: Record<string, any>,
     ssoConfig: unknown,
-    companyId?: string
+    companyId?: string,
+    integrationsConfig?: unknown
 ): Record<string, any> => {
     const config = { ...rawConfig };
     if (config.provider !== 'microsoft') return config;
@@ -552,9 +553,14 @@ const resolveMicrosoftEmailConfig = (
     }
 
     let storedRefreshToken = '';
-    if (config.microsoftRefreshToken) {
+    const candidateEncryptedToken =
+        config.microsoftRefreshToken ||
+        (config.useUnifiedMicrosoftIntegration
+            ? (integrationsConfig as any)?.microsoft?.refreshToken
+            : '');
+    if (candidateEncryptedToken) {
         try {
-            const decrypted = decryptPII(config.microsoftRefreshToken) as string;
+            const decrypted = decryptPII(candidateEncryptedToken) as string;
             // Sentinel (ENCRYPTION_KEY missing/invalid) ko valid token mat samjho — env fallback chalta rahe.
             if (decrypted && decrypted !== '[ENCRYPTED]' && decrypted !== '[DECRYPTION_FAILED]') {
                 storedRefreshToken = decrypted;
@@ -576,7 +582,7 @@ export const resolveEmailConfig = async (companyId?: string, department?: string
         const company = await getOrSet(`email-config:${companyId}`, TTL.EMAIL_CONFIG, () =>
             prisma.company.findUnique({
                 where: { id: companyId },
-                select: { emailConfig: true, ssoConfig: true }
+                select: { emailConfig: true, ssoConfig: true, integrationsConfig: true }
             })
         );
 
@@ -594,13 +600,23 @@ export const resolveEmailConfig = async (companyId?: string, department?: string
                             merged[key] = deptConfig[key];
                         }
                     }
-                    return resolveMicrosoftEmailConfig(merged, company.ssoConfig, companyId);
+                    return resolveMicrosoftEmailConfig(
+                        merged,
+                        company.ssoConfig,
+                        companyId,
+                        (company as any).integrationsConfig
+                    );
                 }
             }
 
             // Fallback to tenant default
             if (config.default && config.default.provider) {
-                return resolveMicrosoftEmailConfig(config.default, company.ssoConfig, companyId);
+                return resolveMicrosoftEmailConfig(
+                    config.default,
+                    company.ssoConfig,
+                    companyId,
+                    (company as any).integrationsConfig
+                );
             }
         }
     }
