@@ -2,7 +2,7 @@
 import { Router } from 'express';
 import { authenticate, checkPermission } from '../middleware/auth';
 import { requireModule } from '../middleware/enforcePlanLimit';
-import { upload } from '../middleware/upload';
+import { upload, documentUpload } from '../middleware/upload';
 import * as projectController from '../controllers/project.controller';
 import * as projectStatusController from '../controllers/project-status.controller';
 import * as automationController from '../controllers/automation.controller';
@@ -69,6 +69,7 @@ router.delete('/notes/:noteId', checkPermission('Project', 'update'), projectCon
 
 // Documents (Files)
 router.get('/:id/documents', checkPermission('Project', 'read'), projectController.getProjectDocuments);
+router.get('/:id/documents/:docId/download', checkPermission('Project', 'read'), projectController.downloadProjectDocument);
 router.post('/:id/documents', checkPermission('Project', 'update'), upload.single('file'), projectController.uploadProjectDocument);
 router.delete('/documents/:docId', checkPermission('Project', 'update'), projectController.deleteProjectDocument);
 
@@ -77,6 +78,13 @@ router.get('/:id/sharepoint/config', checkPermission('Project', 'read'), sharepo
 router.put('/:id/sharepoint/config', checkPermission('Project', 'update'), sharepointController.saveProjectSharePointConfig);
 router.delete('/:id/sharepoint/config', checkPermission('Project', 'update'), sharepointController.unlinkProjectSharePointConfig);
 router.get('/:id/sharepoint/items', checkPermission('Project', 'read'), sharepointController.listProjectSharePointItems);
+router.post('/:id/sharepoint/sync', checkPermission('Project', 'update'), sharepointController.syncProjectSharePointDelta);
+router.post('/:id/sharepoint/folders', checkPermission('Project', 'update'), sharepointController.createProjectSharePointFolder);
+router.post('/:id/sharepoint/upload', checkPermission('Project', 'update'), documentUpload.single('file'), sharepointController.uploadProjectSharePointFile);
+router.get('/:id/sharepoint/items/:itemId/content', checkPermission('Project', 'read'), sharepointController.downloadProjectSharePointItem);
+router.post('/:id/sharepoint/items/:itemId/preview', checkPermission('Project', 'read'), sharepointController.getProjectSharePointItemPreview);
+router.get('/:id/sharepoint/items/:itemId/preview-pdf', checkPermission('Project', 'read'), sharepointController.streamProjectSharePointItemPdf);
+router.delete('/:id/sharepoint/items/:itemId', checkPermission('Project', 'update'), sharepointController.deleteProjectSharePointItem);
 
 // Sprints
 router.get('/:id/sprints', checkPermission('Project', 'read'), projectController.getSprints);

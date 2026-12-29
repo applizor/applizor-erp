@@ -11,6 +11,7 @@ import { recordProjectActivity } from '../services/project-activity.service';
 import { userIsPlatformAdmin } from '../utils/role-validation';
 import { DEFAULT_PROJECT_STATUSES } from '../utils/project-status';
 import { escapeCsvFormula, withCsvBom } from '../utils/csv';
+import { buildContentDisposition } from '../utils/http';
 
 /**
  * P3b: unbounded lists ke liye additive `?limit` cap. Response shape array hi
@@ -1493,6 +1494,40 @@ export const deleteProjectDocument = async (req: AuthRequest, res: Response) => 
         res.json({ message: 'Document deleted' });
     } catch (error) {
         res.status(500).json({ error: 'Failed to delete document' });
+    }
+};
+
+export const downloadProjectDocument = async (req: AuthRequest, res: Response) => {
+    try {
+        const { id, docId } = req.params;
+        const inline = req.query.inline === '1' || req.query.inline === 'true';
+        const companyId = req.user!.companyId;
+
+        const document = await prisma.document.findFirst({
+            where: { id: docId, projectId: id, companyId },
+        });
+        if (!document || !document.filePath) {
+            return res.status(404).json({ error: 'Document not found' });
+        }
+
+        const stream = await StorageService.getFileStream(document.filePath, companyId);
+        if (stream) {
+            res.setHeader('Content-Type', document.mimeType || 'application/octet-stream');
+            res.setHeader(
+                'Content-Disposition',
+                buildContentDisposition(document.name || 'document', inline ? 'inline' : 'attachment')
+            );
+            return stream.pipe(res);
+        }
+
+        const fallbackUrl = await StorageService.getSignedFileUrl(document.filePath, companyId);
+        if (fallbackUrl) {
+            return res.json({ url: fallbackUrl });
+        }
+        return res.status(404).json({ error: 'Document file is unavailable' });
+    } catch (error) {
+        console.error('Download Project Document Error:', error);
+        res.status(500).json({ error: 'Failed to download document' });
     }
 };
 

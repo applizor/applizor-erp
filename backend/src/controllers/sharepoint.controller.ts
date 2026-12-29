@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import { AuthRequest } from '../middleware/auth';
 import * as sp from '../services/sharepoint.service';
+import { buildContentDisposition } from '../utils/http';
 
 const handleSharePointError = (res: Response, error: any, fallback: string) => {
     const status = typeof error?.status === 'number' ? error.status : 500;
@@ -93,5 +94,113 @@ export const listProjectSharePointItems = async (req: AuthRequest, res: Response
         res.json(result);
     } catch (error: any) {
         handleSharePointError(res, error, 'Failed to load SharePoint folder');
+    }
+};
+
+export const syncProjectSharePointDelta = async (req: AuthRequest, res: Response) => {
+    try {
+        const result = await sp.syncProjectSharePointDelta(
+            req.user!.companyId,
+            req.params.id,
+            req.user!.id
+        );
+        res.json(result);
+    } catch (error: any) {
+        handleSharePointError(res, error, 'Failed to sync SharePoint folder');
+    }
+};
+
+export const uploadProjectSharePointFile = async (req: AuthRequest, res: Response) => {
+    try {
+        if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+        const folderId = typeof req.body?.folderId === 'string' ? req.body.folderId : undefined;
+        const item = await sp.uploadProjectSharePointFile(
+            req.user!.companyId,
+            req.params.id,
+            req.user!.id,
+            folderId,
+            req.file
+        );
+        res.status(201).json(item);
+    } catch (error: any) {
+        handleSharePointError(res, error, 'Failed to upload file to SharePoint');
+    }
+};
+
+export const createProjectSharePointFolder = async (req: AuthRequest, res: Response) => {
+    try {
+        const parentFolderId = typeof req.body?.parentFolderId === 'string' ? req.body.parentFolderId : undefined;
+        const name = typeof req.body?.name === 'string' ? req.body.name : '';
+        const folder = await sp.createProjectSharePointFolder(
+            req.user!.companyId,
+            req.params.id,
+            req.user!.id,
+            parentFolderId,
+            name
+        );
+        res.status(201).json(folder);
+    } catch (error: any) {
+        handleSharePointError(res, error, 'Failed to create SharePoint folder');
+    }
+};
+
+export const deleteProjectSharePointItem = async (req: AuthRequest, res: Response) => {
+    try {
+        await sp.deleteProjectSharePointItem(
+            req.user!.companyId,
+            req.params.id,
+            req.user!.id,
+            req.params.itemId
+        );
+        res.json({ success: true });
+    } catch (error: any) {
+        handleSharePointError(res, error, 'Failed to delete SharePoint item');
+    }
+};
+
+export const downloadProjectSharePointItem = async (req: AuthRequest, res: Response) => {
+    try {
+        const inline = req.query.inline === '1' || req.query.inline === 'true';
+        const { stream, name, mimeType } = await sp.streamProjectSharePointItem(
+            req.user!.companyId,
+            req.params.id,
+            req.user!.id,
+            req.params.itemId
+        );
+        res.setHeader('Content-Type', mimeType);
+        res.setHeader('Content-Disposition', buildContentDisposition(name, inline ? 'inline' : 'attachment'));
+        stream.pipe(res);
+    } catch (error: any) {
+        handleSharePointError(res, error, 'Failed to download SharePoint item');
+    }
+};
+
+export const getProjectSharePointItemPreview = async (req: AuthRequest, res: Response) => {
+    try {
+        const preview = await sp.getProjectSharePointItemPreview(
+            req.user!.companyId,
+            req.params.id,
+            req.user!.id,
+            req.params.itemId
+        );
+        res.json(preview);
+    } catch (error: any) {
+        handleSharePointError(res, error, 'Failed to prepare SharePoint file preview');
+    }
+};
+
+export const streamProjectSharePointItemPdf = async (req: AuthRequest, res: Response) => {
+    try {
+        const { stream, name } = await sp.streamProjectSharePointItemPdf(
+            req.user!.companyId,
+            req.params.id,
+            req.user!.id,
+            req.params.itemId
+        );
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Disposition', buildContentDisposition(name, 'inline'));
+        stream.pipe(res);
+    } catch (error: any) {
+        handleSharePointError(res, error, 'Failed to render PDF preview');
     }
 };

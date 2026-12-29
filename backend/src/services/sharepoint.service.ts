@@ -1,5 +1,7 @@
+import axios from 'axios';
+import { Readable } from 'stream';
 import prisma from '../prisma/client';
-import { graphGet, graphPost } from './graph.client';
+import { GRAPH_API_BASE, graphDelete, graphGet, graphGetBinary, graphPost, graphPut } from './graph.client';
 import { getMicrosoftGraphToken, getSharePointGraphToken } from './graph-token.service';
 
 export interface SharePointRootConfig {
@@ -8,8 +10,43 @@ export interface SharePointRootConfig {
     rootFolderPath: string;
 }
 
+export type PreviewKind = 'office' | 'pdf' | 'image' | 'text' | 'download';
+
+/** Microsoft Graph /content?format=pdf supported Office extensions. */
+export const GRAPH_PDF_CONVERTIBLE_EXTENSIONS: ReadonlySet<string> = new Set([
+    'doc', 'docx', 'dot', 'dotx', 'dotm', 'rtf', 'odt',
+    'xls', 'xlsx', 'xlsm', 'ods',
+    'ppt', 'pptx', 'pps', 'ppsx', 'pot', 'potx',
+]);
+
+const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp']);
+const TEXT_EXTENSIONS = new Set(['txt', 'md', 'csv', 'json', 'xml', 'log', 'yaml', 'yml']);
+
+const SIMPLE_UPLOAD_LIMIT_BYTES = 4 * 1024 * 1024;
+const UPLOAD_CHUNK_BYTES = 10 * 320 * 1024; // 3.2 MiB (Graph requires multiple of 320 KiB)
+const MAX_DELTA_PAGES = 15;
+
 const httpError = (message: string, status: number): Error =>
     Object.assign(new Error(message), { status });
+
+const getFileExtension = (name?: string | null): string => {
+    if (!name || typeof name !== 'string') return '';
+    const dot = name.lastIndexOf('.');
+    return dot >= 0 ? name.slice(dot + 1).trim().toLowerCase() : '';
+};
+
+export const classifyPreviewKind = (name?: string | null, mimeType?: string | null): PreviewKind => {
+    const ext = getFileExtension(name);
+    if (ext === 'pdf' || mimeType === 'application/pdf') return 'pdf';
+    if (GRAPH_PDF_CONVERTIBLE_EXTENSIONS.has(ext)) return 'office';
+    if (IMAGE_EXTENSIONS.has(ext) || (typeof mimeType === 'string' && mimeType.startsWith('image/') && !mimeType.includes('svg'))) {
+        return 'image';
+    }
+    if (TEXT_EXTENSIONS.has(ext) || (typeof mimeType === 'string' && mimeType.startsWith('text/'))) {
+        return 'text';
+    }
+    return 'download';
+};
 
 const sanitizeSegment = (segment: string): string => {
     try {
@@ -61,6 +98,14 @@ export const encodeSharingUrlToGraphPath = (sharingUrl: string): string => {
     return `/shares/u!${base64Url}/driveItem`;
 };
 
+/** Validates Graph next/delta URLs stay strictly on https://graph.microsoft.com/v1.0/ (no SSRF). */
+export const extractGraphRelativePath = (nextOrDeltaUrl: string): string => {
+    if (typeof nextOrDeltaUrl !== 'string' || !nextOrDeltaUrl.startsWith(`${GRAPH_API_BASE}/`)) {
+        throw httpError('Invalid Microsoft Graph link host', 400);
+    }
+    return `/${nextOrDeltaUrl.slice(GRAPH_API_BASE.length + 1)}`;
+};
+
 /** Extracts drive-relative path from Graph parentReference.path (`/drives/.../root:/A/B` or `/drive/root:/A/B`). */
 export const extractParentDrivePath = (rawParentPath?: string | null): string => {
     if (!rawParentPath || typeof rawParentPath !== 'string') return '';
@@ -108,8 +153,7 @@ export const assertItemInsideProjectRoot = (
     const parentPath = extractParentDrivePath(item.parentReference?.path);
     const root = normalizeSharePointPath(config.rootFolderPath);
 
-    const insideParent =
-        parentPath === root || parentPath.startsWith(`${root}/`);
+    const insideParent = parentPath === root || parentPath.startsWith(`${root}/`);
     if (!insideParent) {
         throw httpError('Requested item is outside project folder scope', 403);
     }
@@ -124,6 +168,101 @@ const encodeGraphPathSegments = (pathValue: string): string =>
         .split('/')
         .map((s) => encodeURIComponent(s))
         .join('/');
+
+/** Shared Graph Drive uploader (<=4MB simple PUT, >4MB createUploadSession chunked PUT). */
+export const uploadDriveItemWithSession = async (
+    parentItemGraphPath: string,
+    fileName: string,
+    buffer: Buffer,
+    mimeType: string | undefined,
+    accessToken: string
+): Promise<any> => {
+    const cleanName = fileName.trim().replace(/[\\/:*?"<>|]+/g, '_');
+    if (!cleanName) throw httpError('Filename is required', 400);
+
+    const encodedFile = encodeURIComponent(cleanName);
+    if (buffer.length <= SIMPLE_UPLOAD_LIMIT_BYTES) {
+        return graphPut(
+            `${parentItemGraphPath}:/${encodedFile}:/content`,
+            accessToken,
+            buffer,
+            mimeType || 'application/octet-stream'
+        );
+    }
+
+    const session = await graphPost<{ uploadUrl?: string }>(
+        `${parentItemGraphPath}:/${encodedFile}:/createUploadSession`,
+        accessToken,
+        {
+            item: {
+                '@microsoft.graph.conflictBehavior': 'rename',
+                name: cleanName,
+            },
+        }
+    );
+    const uploadUrl = session?.uploadUrl;
+    if (!uploadUrl || !uploadUrl.startsWith('https://')) {
+        throw httpError('Microsoft Graph did not return a valid upload session URL', 502);
+    }
+
+    const total = buffer.length;
+    let offset = 0;
+    let finalResponse: any = null;
+    while (offset < total) {
+        const end = Math.min(offset + UPLOAD_CHUNK_BYTES, total);
+        const chunk = buffer.subarray(offset, end);
+        const resp = await axios.put(uploadUrl, chunk, {
+            headers: {
+                'Content-Length': String(chunk.length),
+                'Content-Range': `bytes ${offset}-${end - 1}/${total}`,
+            },
+            timeout: 30000,
+        });
+        if (resp?.data?.id) finalResponse = resp.data;
+        offset = end;
+    }
+
+    if (!finalResponse) {
+        throw httpError('Chunked upload completed without DriveItem metadata', 502);
+    }
+    return finalResponse;
+};
+
+/** Shared Graph Drive preview builder (Office Online interactive embed URL + PDF conversion capability). */
+export const buildDriveItemPreviewMeta = async (
+    itemGraphBasePath: string,
+    item: any,
+    accessToken: string
+) => {
+    const extension = getFileExtension(item?.name);
+    const mimeType = item?.file?.mimeType || 'application/octet-stream';
+    const previewKind = classifyPreviewKind(item?.name, mimeType);
+    const supportsPdfConversion = GRAPH_PDF_CONVERTIBLE_EXTENSIONS.has(extension);
+
+    let embedUrl: string | undefined;
+    if (previewKind === 'office' || previewKind === 'pdf') {
+        try {
+            const previewRes = await graphPost<{ getUrl?: string }>(`${itemGraphBasePath}/preview`, accessToken, {});
+            if (typeof previewRes?.getUrl === 'string' && previewRes.getUrl.startsWith('https://')) {
+                embedUrl = previewRes.getUrl;
+            }
+        } catch {
+            // Tenant/personal drive fallback: PDF conversion or raw stream remains available.
+        }
+    }
+
+    return {
+        itemId: item.id,
+        name: item.name,
+        extension,
+        mimeType,
+        size: typeof item.size === 'number' ? item.size : null,
+        previewKind,
+        supportsPdfConversion,
+        embedUrl,
+        webUrl: item.webUrl || undefined,
+    };
+};
 
 /** Lists SharePoint sites visible to the company Microsoft 365 connection. */
 export const listSharePointSites = async (companyId: string, q?: string): Promise<any[]> => {
@@ -406,6 +545,37 @@ export const unlinkProjectSharePointConfig = async (companyId: string, projectId
     ]);
 };
 
+const requireConfiguredProject = async (companyId: string, projectId: string, userId: string) => {
+    const project = await prisma.project.findFirst({
+        where: { id: projectId, companyId },
+        select: { id: true },
+    });
+    if (!project) throw httpError('Project not found', 404);
+
+    const config = await prisma.projectSharePointConfig.findUnique({ where: { projectId } });
+    if (!config || !config.rootFolderPath || !config.driveId || !config.rootItemId) {
+        throw httpError('SharePoint folder path is not configured for this project', 400);
+    }
+
+    const token = await getSharePointGraphToken(companyId, userId, config.accessMode);
+    return { config, token };
+};
+
+const verifyProjectItem = async (
+    config: { driveId: string; rootItemId: string; rootFolderPath: string },
+    itemId: string,
+    token: string,
+    select = 'id,name,size,file,folder,parentReference,webUrl'
+) => {
+    const item = await graphGet(
+        `/drives/${encodeURIComponent(config.driveId)}/items/${encodeURIComponent(itemId)}`,
+        token,
+        { $select: select }
+    );
+    const relativePath = assertItemInsideProjectRoot(item, config);
+    return { item, relativePath };
+};
+
 export const listProjectSharePointItems = async (
     companyId: string,
     projectId: string,
@@ -419,7 +589,6 @@ export const listProjectSharePointItems = async (
     if (!project) throw httpError('Project not found', 404);
 
     const config = await prisma.projectSharePointConfig.findUnique({ where: { projectId } });
-    // Strict empty guard: zero Graph calls until folder path is configured.
     if (!config || !config.rootFolderPath || !config.driveId || !config.rootItemId) {
         return { configured: false, items: [], breadcrumbs: [] };
     }
@@ -427,17 +596,20 @@ export const listProjectSharePointItems = async (
     const token = await getSharePointGraphToken(companyId, userId, config.accessMode);
     const targetFolderId = folderId?.trim() || config.rootItemId;
 
-    const currentItem = await graphGet(
-        `/drives/${encodeURIComponent(config.driveId)}/items/${encodeURIComponent(targetFolderId)}`,
+    const { item: currentItem, relativePath: relativeCurrent } = await verifyProjectItem(
+        config,
+        targetFolderId,
         token,
-        { $select: 'id,name,folder,parentReference,webUrl' }
+        'id,name,folder,parentReference,webUrl'
     );
-    const relativeCurrent = assertItemInsideProjectRoot(currentItem, config);
 
     const childrenRes = await graphGet<{ value?: any[] }>(
         `/drives/${encodeURIComponent(config.driveId)}/items/${encodeURIComponent(targetFolderId)}/children`,
         token,
-        { $select: 'id,name,size,file,folder,parentReference,webUrl,eTag,lastModifiedDateTime,lastModifiedBy', $top: 200 }
+        {
+            $select: 'id,name,size,file,folder,parentReference,webUrl,eTag,lastModifiedDateTime,lastModifiedBy',
+            $top: 200,
+        }
     );
 
     const rawItems = Array.isArray(childrenRes?.value) ? childrenRes.value : [];
@@ -449,6 +621,7 @@ export const listProjectSharePointItems = async (
             isFolder: Boolean(entry.folder),
             size: typeof entry.size === 'number' ? entry.size : null,
             mimeType: entry.file?.mimeType || null,
+            previewKind: entry.folder ? null : classifyPreviewKind(entry.name, entry.file?.mimeType),
             webUrl: entry.webUrl || null,
             lastModifiedAt: entry.lastModifiedDateTime || null,
             lastModifiedBy: entry.lastModifiedBy?.user?.displayName || null,
@@ -456,9 +629,7 @@ export const listProjectSharePointItems = async (
         .sort((a, b) => Number(b.isFolder) - Number(a.isFolder) || a.name.localeCompare(b.name));
 
     const rootLabel = config.rootFolderPath.split('/').pop() || config.rootFolderPath;
-    const breadcrumbs: Array<{ id: string | null; name: string }> = [
-        { id: config.rootItemId, name: rootLabel },
-    ];
+    const breadcrumbs: Array<{ id: string; name: string }> = [{ id: config.rootItemId, name: rootLabel }];
     if (relativeCurrent) {
         breadcrumbs.push({ id: currentItem.id, name: currentItem.name });
     }
@@ -475,4 +646,236 @@ export const listProjectSharePointItems = async (
         breadcrumbs,
         items,
     };
+};
+
+export const syncProjectSharePointDelta = async (
+    companyId: string,
+    projectId: string,
+    userId: string
+): Promise<{ synced: number; removed: number; lastSyncedAt: string }> => {
+    const { config, token } = await requireConfiguredProject(companyId, projectId, userId);
+
+    let nextPath = config.deltaLink
+        ? extractGraphRelativePath(
+              config.deltaLink.startsWith('/') ? `${GRAPH_API_BASE}${config.deltaLink}` : config.deltaLink
+          )
+        : `/drives/${encodeURIComponent(config.driveId)}/items/${encodeURIComponent(config.rootItemId)}/delta`;
+
+    let synced = 0;
+    let removed = 0;
+    let latestDeltaPath: string | null = null;
+
+    for (let page = 0; page < MAX_DELTA_PAGES; page += 1) {
+        const res = await graphGet<{
+            value?: any[];
+            '@odata.nextLink'?: string;
+            '@odata.deltaLink'?: string;
+        }>(nextPath, token);
+
+        const entries = Array.isArray(res?.value) ? res.value : [];
+        for (const entry of entries) {
+            if (!entry?.id || entry.id === config.rootItemId) continue;
+
+            if (entry.deleted) {
+                await prisma.projectSharePointItem.deleteMany({
+                    where: { projectId, companyId, itemId: entry.id },
+                });
+                removed += 1;
+                continue;
+            }
+
+            let relativePath: string;
+            try {
+                relativePath = assertItemInsideProjectRoot(entry, config);
+            } catch {
+                continue;
+            }
+            if (!relativePath) continue;
+
+            await prisma.projectSharePointItem.upsert({
+                where: { projectId_itemId: { projectId, itemId: entry.id } },
+                create: {
+                    companyId,
+                    projectId,
+                    driveId: config.driveId,
+                    itemId: entry.id,
+                    parentItemId: entry.parentReference?.id || config.rootItemId,
+                    name: entry.name || entry.id,
+                    relativePath,
+                    isFolder: Boolean(entry.folder),
+                    size: typeof entry.size === 'number' ? entry.size : null,
+                    mimeType: entry.file?.mimeType || null,
+                    eTag: entry.eTag || null,
+                    webUrl: entry.webUrl || null,
+                    lastModifiedAt: entry.lastModifiedDateTime ? new Date(entry.lastModifiedDateTime) : null,
+                    lastModifiedBy: entry.lastModifiedBy?.user?.displayName || null,
+                    clientVisible: false,
+                },
+                update: {
+                    parentItemId: entry.parentReference?.id || config.rootItemId,
+                    name: entry.name || entry.id,
+                    relativePath,
+                    isFolder: Boolean(entry.folder),
+                    size: typeof entry.size === 'number' ? entry.size : null,
+                    mimeType: entry.file?.mimeType || null,
+                    eTag: entry.eTag || null,
+                    webUrl: entry.webUrl || null,
+                    lastModifiedAt: entry.lastModifiedDateTime ? new Date(entry.lastModifiedDateTime) : null,
+                    lastModifiedBy: entry.lastModifiedBy?.user?.displayName || null,
+                },
+            });
+            synced += 1;
+        }
+
+        if (res?.['@odata.nextLink']) {
+            nextPath = extractGraphRelativePath(res['@odata.nextLink']);
+            continue;
+        }
+        if (res?.['@odata.deltaLink']) {
+            latestDeltaPath = extractGraphRelativePath(res['@odata.deltaLink']);
+        }
+        break;
+    }
+
+    const now = new Date();
+    await prisma.projectSharePointConfig.update({
+        where: { projectId },
+        data: {
+            deltaLink: latestDeltaPath ?? config.deltaLink,
+            lastSyncedAt: now,
+        },
+    });
+
+    return { synced, removed, lastSyncedAt: now.toISOString() };
+};
+
+export const uploadProjectSharePointFile = async (
+    companyId: string,
+    projectId: string,
+    userId: string,
+    folderId: string | undefined,
+    file: { buffer: Buffer; originalname: string; mimetype?: string; size?: number }
+) => {
+    const { config, token } = await requireConfiguredProject(companyId, projectId, userId);
+    const targetFolderId = folderId?.trim() || config.rootItemId;
+
+    await verifyProjectItem(config, targetFolderId, token, 'id,name,folder,parentReference');
+    return uploadDriveItemWithSession(
+        `/drives/${encodeURIComponent(config.driveId)}/items/${encodeURIComponent(targetFolderId)}`,
+        file.originalname,
+        file.buffer,
+        file.mimetype,
+        token
+    );
+};
+
+export const createProjectSharePointFolder = async (
+    companyId: string,
+    projectId: string,
+    userId: string,
+    parentFolderId: string | undefined,
+    folderName: string
+) => {
+    const { config, token } = await requireConfiguredProject(companyId, projectId, userId);
+    const targetParentId = parentFolderId?.trim() || config.rootItemId;
+
+    await verifyProjectItem(config, targetParentId, token, 'id,name,folder,parentReference');
+    const cleanName = folderName?.trim().replace(/[\\/:*?"<>|]+/g, '-');
+    if (!cleanName) throw httpError('Folder name is required', 400);
+
+    return graphPost(
+        `/drives/${encodeURIComponent(config.driveId)}/items/${encodeURIComponent(targetParentId)}/children`,
+        token,
+        {
+            name: cleanName,
+            folder: {},
+            '@microsoft.graph.conflictBehavior': 'rename',
+        }
+    );
+};
+
+export const deleteProjectSharePointItem = async (
+    companyId: string,
+    projectId: string,
+    userId: string,
+    itemId: string
+): Promise<void> => {
+    const { config, token } = await requireConfiguredProject(companyId, projectId, userId);
+    if (!itemId?.trim() || itemId.trim() === config.rootItemId) {
+        throw httpError('Cannot delete the configured project root folder', 403);
+    }
+
+    await verifyProjectItem(config, itemId.trim(), token, 'id,name,parentReference');
+    await graphDelete(
+        `/drives/${encodeURIComponent(config.driveId)}/items/${encodeURIComponent(itemId.trim())}`,
+        token
+    );
+    await prisma.projectSharePointItem.deleteMany({
+        where: { projectId, companyId, itemId: itemId.trim() },
+    });
+};
+
+export const streamProjectSharePointItem = async (
+    companyId: string,
+    projectId: string,
+    userId: string,
+    itemId: string
+): Promise<{ stream: Readable; name: string; mimeType: string; size?: number }> => {
+    const { config, token } = await requireConfiguredProject(companyId, projectId, userId);
+    const { item } = await verifyProjectItem(config, itemId.trim(), token, 'id,name,size,file,parentReference');
+
+    const stream = await graphGetBinary<Readable>(
+        `/drives/${encodeURIComponent(config.driveId)}/items/${encodeURIComponent(item.id)}/content`,
+        token,
+        'stream'
+    );
+    return {
+        stream,
+        name: item.name || 'download',
+        mimeType: item.file?.mimeType || 'application/octet-stream',
+        size: typeof item.size === 'number' ? item.size : undefined,
+    };
+};
+
+export const getProjectSharePointItemPreview = async (
+    companyId: string,
+    projectId: string,
+    userId: string,
+    itemId: string
+) => {
+    const { config, token } = await requireConfiguredProject(companyId, projectId, userId);
+    const { item } = await verifyProjectItem(
+        config,
+        itemId.trim(),
+        token,
+        'id,name,size,file,parentReference,webUrl'
+    );
+    return buildDriveItemPreviewMeta(
+        `/drives/${encodeURIComponent(config.driveId)}/items/${encodeURIComponent(item.id)}`,
+        item,
+        token
+    );
+};
+
+export const streamProjectSharePointItemPdf = async (
+    companyId: string,
+    projectId: string,
+    userId: string,
+    itemId: string
+): Promise<{ stream: Readable; name: string }> => {
+    const { config, token } = await requireConfiguredProject(companyId, projectId, userId);
+    const { item } = await verifyProjectItem(config, itemId.trim(), token, 'id,name,file,parentReference');
+
+    const ext = getFileExtension(item.name);
+    if (!GRAPH_PDF_CONVERTIBLE_EXTENSIONS.has(ext)) {
+        throw httpError('File type does not support Office PDF preview', 400);
+    }
+
+    const stream = await graphGetBinary<Readable>(
+        `/drives/${encodeURIComponent(config.driveId)}/items/${encodeURIComponent(item.id)}/content?format=pdf`,
+        token,
+        'stream'
+    );
+    const baseName = item.name ? item.name.replace(/\.[^.]+$/, '') : 'preview';
+    return { stream, name: `${baseName}.pdf` };
 };
