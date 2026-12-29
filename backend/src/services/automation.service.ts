@@ -234,10 +234,13 @@ export class AutomationService {
         const config = rule.triggerConfig as any;
 
         switch (rule.triggerType) {
-            case 'TASK_STATUS_CHANGE':
-                if (config.from !== '*' && config.from !== payload.oldStatus) return false;
-                if (config.to !== '*' && config.to !== payload.newStatus) return false;
+            case 'TASK_STATUS_CHANGE': {
+                const eqStatus = (a?: string | null, b?: string | null) =>
+                    (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();
+                if (config.from && config.from !== '*' && !eqStatus(config.from, payload.oldStatus)) return false;
+                if (config.to && config.to !== '*' && !eqStatus(config.to, payload.newStatus)) return false;
                 break;
+            }
 
             case 'TASK_ASSIGNED':
                 if (payload.assigneeId === payload.oldAssigneeId) return false;

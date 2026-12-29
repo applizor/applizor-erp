@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import { AuthRequest } from '../middleware/auth';
 import prisma from '../prisma/client';
+import { NotificationService } from '../services/notification.service';
 import { recordProjectActivity } from '../services/project-activity.service';
 import { callerCanModifyProject, getProjectInCompany } from './project.controller';
 import {
@@ -168,6 +169,12 @@ export const createProjectStatus = async (req: AuthRequest, res: Response) => {
             message: `Workflow status "${status.name}" created`,
             metadata: { statusId: status.id, key: status.key, category: status.category },
         });
+        NotificationService.emitProjectUpdate(
+            project.id,
+            'PROJECT_STATUSES_UPDATED',
+            { projectId: project.id },
+            req.user!.companyId
+        );
 
         res.status(201).json(status);
     } catch (error: any) {
@@ -236,6 +243,12 @@ export const updateProjectStatus = async (req: AuthRequest, res: Response) => {
             message: `Workflow status "${result.updated.name}" updated`,
             metadata: { statusId: status.id, key: status.key },
         });
+        NotificationService.emitProjectUpdate(
+            status.projectId,
+            'PROJECT_STATUSES_UPDATED',
+            { projectId: status.projectId },
+            req.user!.companyId
+        );
 
         res.json(result.updated);
     } catch (error) {
@@ -282,6 +295,12 @@ export const deleteProjectStatus = async (req: AuthRequest, res: Response) => {
             message: `Workflow status "${status.name}" deleted`,
             metadata: { statusId: status.id, key: status.key },
         });
+        NotificationService.emitProjectUpdate(
+            status.projectId,
+            'PROJECT_STATUSES_UPDATED',
+            { projectId: status.projectId },
+            req.user!.companyId
+        );
 
         res.json({ message: 'Status deleted' });
     } catch (error) {
@@ -333,6 +352,12 @@ export const reorderProjectStatuses = async (req: AuthRequest, res: Response) =>
             message: 'Workflow statuses reordered',
             metadata: { ids },
         });
+        NotificationService.emitProjectUpdate(
+            project.id,
+            'PROJECT_STATUSES_UPDATED',
+            { projectId: project.id },
+            req.user!.companyId
+        );
 
         res.json(ordered);
     } catch (error) {

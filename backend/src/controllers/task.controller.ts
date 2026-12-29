@@ -2528,14 +2528,41 @@ export const getMyTaskAnalysis = async (req: AuthRequest, res: Response) => {
         });
 
         const now = new Date();
-        // Status drift tolerant: canonical 'done' + legacy 'completed' dono completed hain.
-        const isCompletedStatus = (status: string) => status === 'done' || status === 'completed';
+        const projectIds = Array.from(
+            new Set(tasks.map((t) => t.projectId).filter((pid): pid is string => Boolean(pid)))
+        );
+        const rawWorkflowStatuses =
+            projectIds.length > 0 && prisma.projectStatus?.findMany
+                ? await prisma.projectStatus.findMany({
+                      where: { projectId: { in: projectIds } },
+                      select: { projectId: true, key: true, category: true },
+                  })
+                : [];
+        const statusCategoryMap = new Map<string, string>();
+        if (Array.isArray(rawWorkflowStatuses)) {
+            for (const row of rawWorkflowStatuses) {
+                statusCategoryMap.set(`${row.projectId}:${row.key}`, row.category);
+            }
+        }
+        // Custom workflows classify done/in_progress/todo by ProjectStatus.category; fallback to legacy strings.
+        const resolveCategory = (task: { projectId?: string | null; status: string }) => {
+            if (task.projectId) {
+                const cat = statusCategoryMap.get(`${task.projectId}:${task.status}`);
+                if (cat) return cat;
+            }
+            if (task.status === 'done' || task.status === 'completed') return 'done';
+            if (task.status === 'in-progress') return 'in_progress';
+            if (task.status === 'review') return 'review';
+            return 'todo';
+        };
+        const isCompletedStatus = (task: { projectId?: string | null; status: string }) =>
+            resolveCategory(task) === 'done';
         const stats = {
             total: tasks.length,
-            todo: tasks.filter(t => t.status === 'todo').length,
-            inProgress: tasks.filter(t => t.status === 'in-progress').length,
-            completed: tasks.filter(t => isCompletedStatus(t.status)).length,
-            overdue: tasks.filter(t => !isCompletedStatus(t.status) && t.dueDate && new Date(t.dueDate) < now).length,
+            todo: tasks.filter(t => resolveCategory(t) === 'todo').length,
+            inProgress: tasks.filter(t => resolveCategory(t) === 'in_progress').length,
+            completed: tasks.filter(t => isCompletedStatus(t)).length,
+            overdue: tasks.filter(t => !isCompletedStatus(t) && t.dueDate && new Date(t.dueDate) < now).length,
             highPriority: tasks.filter(t => t.priority === 'high').length,
             lowPriority: tasks.filter(t => t.priority === 'low').length,
             mediumPriority: tasks.filter(t => t.priority === 'medium').length,

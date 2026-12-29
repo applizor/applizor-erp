@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Plus, Zap, Trash2, ArrowRight, Mail, Bell, History } from 'lucide-react';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
@@ -11,6 +12,7 @@ import { useProjectPermissions } from '@/hooks/useProjectPermissions';
 import AccessDenied from '@/components/AccessDenied';
 import { Edit2 } from 'lucide-react';
 import { formatDateTime } from '@/lib/format';
+import { fallbackStatusLabel, projectStatusesApi, type ProjectStatusRecord } from '@/lib/api/project-statuses';
 
 export default function ProjectAutomationPage({ params }: { params: { id: string } }) {
     const [project, setProject] = useState<any>(null);
@@ -29,6 +31,34 @@ export default function ProjectAutomationPage({ params }: { params: { id: string
     useEffect(() => {
         fetchRules();
     }, [params.id]);
+
+    const { data: workflowStatuses = [] } = useQuery<ProjectStatusRecord[]>({
+        queryKey: ['project-statuses', params.id],
+        queryFn: () => projectStatusesApi.list(params.id).then((list) => (Array.isArray(list) ? list : [])).catch(() => []),
+        enabled: Boolean(params.id),
+    });
+
+    const statusMetaByKey = useMemo(() => {
+        const map = new Map<string, ProjectStatusRecord>();
+        for (const s of workflowStatuses) {
+            map.set(s.key, s);
+            map.set(s.key.toLowerCase(), s);
+        }
+        return map;
+    }, [workflowStatuses]);
+
+    const renderStatusLabel = (rawKey?: string | null) => {
+        if (!rawKey || rawKey === '*') return <span className="font-medium text-slate-700">Any</span>;
+        const meta = statusMetaByKey.get(rawKey) || statusMetaByKey.get(rawKey.toLowerCase());
+        return (
+            <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+                {meta?.color && (
+                    <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: meta.color }} aria-hidden="true" />
+                )}
+                {meta?.name || fallbackStatusLabel(rawKey)}
+            </span>
+        );
+    };
 
     const fetchRules = async () => {
         try {
@@ -179,9 +209,9 @@ export default function ProjectAutomationPage({ params }: { params: { id: string
                                     <div className="mt-2.5 text-xs text-slate-500 flex flex-wrap items-center gap-2">
                                         {rule.triggerType === 'TASK_STATUS_CHANGE' ? (
                                             <span className="inline-flex items-center gap-1.5">
-                                                Status: <span className="font-medium text-slate-700">{rule.triggerConfig?.from === '*' ? 'Any' : rule.triggerConfig?.from}</span>
+                                                Status: {renderStatusLabel(rule.triggerConfig?.from)}
                                                 <ArrowRight size={11} aria-hidden="true" />
-                                                <span className="font-medium text-slate-700">{rule.triggerConfig?.to === '*' ? 'Any' : rule.triggerConfig?.to}</span>
+                                                {renderStatusLabel(rule.triggerConfig?.to)}
                                             </span>
                                         ) : rule.triggerType === 'MENTION_FOUND' ? (
                                             <span>Triggers on @mention in comments</span>
@@ -256,6 +286,7 @@ export default function ProjectAutomationPage({ params }: { params: { id: string
             {isModalOpen && (
                 <ProjectAutomationRuleModal
                     projectId={params.id}
+                    statuses={workflowStatuses}
                     rule={selectedRule}
                     onClose={() => {
                         setIsModalOpen(false);

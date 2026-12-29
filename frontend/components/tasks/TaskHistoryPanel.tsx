@@ -12,9 +12,11 @@ interface TaskHistoryPanelProps {
     taskId: string;
     /** Bump to refetch after an autosave lands. */
     refreshKey?: number;
+    /** Optional workflow status key -> human label map. */
+    statusLabels?: Record<string, string>;
 }
 
-export function TaskHistoryPanel({ taskId, refreshKey = 0 }: TaskHistoryPanelProps) {
+export function TaskHistoryPanel({ taskId, refreshKey = 0, statusLabels }: TaskHistoryPanelProps) {
     const [history, setHistory] = useState<TaskHistoryEntry[]>([]);
     const [loading, setLoading] = useState(true);
 
@@ -67,11 +69,11 @@ export function TaskHistoryPanel({ taskId, refreshKey = 0 }: TaskHistoryPanelPro
                         </p>
                         <div className="flex items-center gap-2.5 mt-2 text-xs">
                             <span className="ent-badge ent-badge-danger line-through opacity-80">
-                                {item.oldValue || 'Empty'}
+                                {item.field === 'status' && item.oldValue ? (statusLabels?.[item.oldValue] || item.oldValue) : (item.oldValue || 'Empty')}
                             </span>
                             <span className="text-slate-300" aria-hidden="true">→</span>
                             <span className="ent-badge ent-badge-success">
-                                {item.newValue}
+                                {item.field === 'status' && item.newValue ? (statusLabels?.[item.newValue] || item.newValue) : item.newValue}
                             </span>
                         </div>
                         <span className="text-[11px] text-slate-400 mt-2 block">

@@ -1,32 +1,96 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { ArrowRight } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
 import api from '@/lib/api';
 import { Dialog } from '@/components/ui/Dialog';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import {
+    fallbackStatusLabel,
+    projectStatusesApi,
+    type ProjectStatusRecord,
+} from '@/lib/api/project-statuses';
+
+const LEGACY_AUTOMATION_STATUSES: Array<{ label: string; value: string; category: string }> = [
+    { label: 'To Do', value: 'todo', category: 'todo' },
+    { label: 'In Progress', value: 'in-progress', category: 'in_progress' },
+    { label: 'Review', value: 'review', category: 'review' },
+    { label: 'Done', value: 'done', category: 'done' },
+];
 
 interface ProjectAutomationRuleModalProps {
     projectId: string;
+    statuses?: ProjectStatusRecord[];
     rule?: any; // Optional rule for editing
     onClose: () => void;
     onSuccess: () => void;
 }
 
-export default function ProjectAutomationRuleModal({ projectId, rule, onClose, onSuccess }: ProjectAutomationRuleModalProps) {
+export default function ProjectAutomationRuleModal({ projectId, statuses: initialStatuses, rule, onClose, onSuccess }: ProjectAutomationRuleModalProps) {
     const isEditing = !!rule;
     const [step, setStep] = useState(1);
     const [loading, setLoading] = useState(false);
     const toast = useToast();
 
+    const { data: fetchedStatuses } = useQuery({
+        queryKey: ['project-statuses', projectId],
+        queryFn: () => projectStatusesApi.list(projectId).then((list) => (Array.isArray(list) ? list : [])).catch(() => []),
+        enabled: Boolean(projectId),
+        initialData: initialStatuses,
+    });
+
+    const workflowStatuses = useMemo(() => {
+        const raw = fetchedStatuses && fetchedStatuses.length > 0 ? fetchedStatuses : initialStatuses;
+        if (raw && raw.length > 0) {
+            return [...raw]
+                .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
+                .map((s) => ({ label: s.name, value: s.key, category: s.category }));
+        }
+        return LEGACY_AUTOMATION_STATUSES;
+    }, [fetchedStatuses, initialStatuses]);
+
+    const defaultDoneStatusKey = useMemo(
+        () => workflowStatuses.find((s) => s.category === 'done')?.value || 'done',
+        [workflowStatuses]
+    );
+
     // Form State
     const [name, setName] = useState(rule?.name || '');
     const [triggerType, setTriggerType] = useState<string>(rule?.triggerType || 'TASK_STATUS_CHANGE');
-    const [triggerConfig, setTriggerConfig] = useState<any>(rule?.triggerConfig || { from: '*', to: 'done' });
+    const [triggerConfig, setTriggerConfig] = useState<any>(
+        rule?.triggerConfig || { from: '*', to: defaultDoneStatusKey }
+    );
     const [actionType, setActionType] = useState<string>(rule?.actionType || 'SEND_EMAIL');
     const [actionConfig, setActionConfig] = useState<any>(rule?.actionConfig || { recipient: 'client', subject: '', body: '', useTemplate: 'none' });
     const [isActive, setIsActive] = useState<boolean>(rule ? rule.isActive : true);
+
+    useEffect(() => {
+        if (isEditing || triggerType !== 'TASK_STATUS_CHANGE') return;
+        setTriggerConfig((prev: any) => {
+            const exists = workflowStatuses.some((s) => s.value === prev?.to);
+            if (prev?.to && prev.to !== '*' && exists) return prev;
+            if (prev?.to === defaultDoneStatusKey) return prev;
+            return { ...prev, to: defaultDoneStatusKey };
+        });
+    }, [isEditing, triggerType, workflowStatuses, defaultDoneStatusKey]);
+
+    const fromStatusOptions = useMemo(() => {
+        const base = [{ label: 'Any Status', value: '*' }, ...workflowStatuses.map((s) => ({ label: s.label, value: s.value }))];
+        if (triggerConfig?.from && triggerConfig.from !== '*' && !base.some((o) => o.value === triggerConfig.from)) {
+            base.push({ label: fallbackStatusLabel(triggerConfig.from), value: triggerConfig.from });
+        }
+        return base;
+    }, [workflowStatuses, triggerConfig?.from]);
+
+    const toStatusOptions = useMemo(() => {
+        const base = [{ label: 'Any Status', value: '*' }, ...workflowStatuses.map((s) => ({ label: s.label, value: s.value }))];
+        if (triggerConfig?.to && triggerConfig.to !== '*' && !base.some((o) => o.value === triggerConfig.to)) {
+            base.push({ label: fallbackStatusLabel(triggerConfig.to), value: triggerConfig.to });
+        }
+        return base;
+    }, [workflowStatuses, triggerConfig?.to]);
 
     const [showGuide, setShowGuide] = useState(false);
 
@@ -117,7 +181,7 @@ export default function ProjectAutomationRuleModal({ projectId, rule, onClose, o
                                     } else if (val === 'TASK_CREATED') {
                                         setActionConfig({ ...actionConfig, useTemplate: 'created' });
                                     } else if (val === 'TASK_STATUS_CHANGE') {
-                                        setTriggerConfig({ from: '*', to: 'done' });
+                                        setTriggerConfig({ from: '*', to: defaultDoneStatusKey });
                                         setActionConfig({ ...actionConfig, useTemplate: 'status' });
                                     } else if (val === 'MENTION_FOUND') {
                                         setActionConfig({ ...actionConfig, recipient: 'mentions', useTemplate: 'mention' });
@@ -139,14 +203,9 @@ export default function ProjectAutomationRuleModal({ projectId, rule, onClose, o
                                     <div className="flex-1">
                                         <label className="ent-label mb-1">From Status</label>
                                         <CustomSelect
-                                            value={triggerConfig.from}
+                                            value={triggerConfig.from || '*'}
                                             onChange={(val) => setTriggerConfig({ ...triggerConfig, from: val })}
-                                            options={[
-                                                { label: 'Any Status', value: '*' },
-                                                { label: 'To Do', value: 'todo' },
-                                                { label: 'In Progress', value: 'in-progress' },
-                                                { label: 'Review', value: 'review' }
-                                            ]}
+                                            options={fromStatusOptions}
                                             className="w-full"
                                         />
                                     </div>
@@ -156,15 +215,9 @@ export default function ProjectAutomationRuleModal({ projectId, rule, onClose, o
                                     <div className="flex-1">
                                         <label className="ent-label mb-1">To Status</label>
                                         <CustomSelect
-                                            value={triggerConfig.to}
+                                            value={triggerConfig.to || defaultDoneStatusKey}
                                             onChange={(val) => setTriggerConfig({ ...triggerConfig, to: val })}
-                                            options={[
-                                                { label: 'Any Status', value: '*' },
-                                                { label: 'To Do', value: 'todo' },
-                                                { label: 'In Progress', value: 'in-progress' },
-                                                { label: 'Review', value: 'review' },
-                                                { label: 'Done', value: 'done' }
-                                            ]}
+                                            options={toStatusOptions}
                                             className="w-full"
                                         />
                                     </div>
@@ -201,6 +254,7 @@ export default function ProjectAutomationRuleModal({ projectId, rule, onClose, o
                                             onChange={(val) => setTriggerConfig({ ...triggerConfig, priority: val })}
                                             options={[
                                                 { label: 'Any Priority', value: '*' },
+                                                { label: 'Urgent', value: 'urgent' },
                                                 { label: 'High', value: 'high' },
                                                 { label: 'Medium', value: 'medium' },
                                                 { label: 'Low', value: 'low' }

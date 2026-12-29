@@ -18,6 +18,7 @@ import dynamic from 'next/dynamic';
 import { usePermission } from '@/hooks/usePermission';
 import { useToast } from '@/hooks/useToast';
 import { formatDate, formatTime } from '@/lib/format';
+import { fallbackStatusLabel } from '@/lib/api/project-statuses';
 
 const chartLoading = () => (
   <div className="h-full w-full animate-pulse rounded-xl bg-slate-900/[0.04]" aria-hidden="true" />
@@ -323,7 +324,7 @@ export default function EmployeeDashboard() {
                               : 'ent-badge-warning'
                         }`}
                       >
-                        {task.status}
+                        {fallbackStatusLabel(task.status)}
                       </span>
                       <span className="text-[11px] text-[#64748b]">{formatDate(task.updatedAt)}</span>
                     </div>

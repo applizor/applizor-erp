@@ -249,20 +249,39 @@ function PortalPopover({
 export function InlineStatusMenu({
     status,
     options,
+    loadOptions,
     taskTitle,
     disabled = false,
     onChange,
 }: {
     status: string;
     options: TaskRowStatusOption[];
+    loadOptions?: () => Promise<TaskRowStatusOption[]>;
     taskTitle: string;
     disabled?: boolean;
     onChange: (nextStatus: string) => void;
 }) {
-    const list = options.length > 0 ? options : LEGACY_TASK_STATUS_OPTIONS;
+    const [loadedOptions, setLoadedOptions] = useState<TaskRowStatusOption[] | null>(null);
+    const [loadingOpts, setLoadingOpts] = useState(false);
+
+    const handleOpenChange = (open: boolean) => {
+        if (!open) return;
+        if (loadOptions && !loadedOptions && !loadingOpts) {
+            setLoadingOpts(true);
+            loadOptions()
+                .then((res) => setLoadedOptions(res))
+                .catch(() => setLoadedOptions([]))
+                .finally(() => setLoadingOpts(false));
+        }
+    };
+
+    const resolvedList = loadedOptions && loadedOptions.length > 0
+        ? loadedOptions
+        : options;
+    const list = resolvedList.length > 0 ? resolvedList : LEGACY_TASK_STATUS_OPTIONS;
     const current = list.find((o) => o.value === status);
     const style = STATUS_FALLBACK_STYLE[status] || {
-        badge: 'bg-slate-100 text-slate-600 border-slate-200',
+        badge: 'bg-slate-100 text-slate-700 border-slate-200',
         dot: 'bg-slate-400',
     };
     const label = current?.label || status.replace(/[-_]/g, ' ');
@@ -273,6 +292,7 @@ export function InlineStatusMenu({
             disabled={disabled}
             width={196}
             align="left"
+            onOpenChange={handleOpenChange}
             trigger={(
                 <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md border text-[11.5px] font-medium whitespace-nowrap transition-colors ${disabled ? '' : 'hover:brightness-95 cursor-pointer'} ${style.badge}`}>
                     <span
@@ -287,7 +307,11 @@ export function InlineStatusMenu({
         >
             {(close) => (
                 <div className="py-1">
-                    {list.map((opt) => {
+                    {loadingOpts ? (
+                        <div className="flex items-center justify-center gap-2 py-3 text-xs text-slate-400">
+                            <Loader2 size={12} className="animate-spin" /> Loading statuses…
+                        </div>
+                    ) : list.map((opt) => {
                         const optStyle = STATUS_FALLBACK_STYLE[opt.value];
                         const active = opt.value === status;
                         return (

@@ -14,6 +14,12 @@ import {
 import { format, isValid, parseISO } from 'date-fns';
 import { KanbanMoveSelect, KanbanMoveOption } from '@/components/ui/KanbanMoveSelect';
 import { EmptyState } from '@/components/ui/EmptyState';
+import {
+    InlineAssigneeMenu,
+    extractTaskAssignees,
+    type TaskRowAssignee,
+    type TaskRowMemberOption,
+} from '@/components/tasks/TaskRowControls';
 
 export interface KanbanClientAssignee {
     clientTeamMemberId: string;
@@ -22,6 +28,7 @@ export interface KanbanClientAssignee {
 
 export interface KanbanTask {
     id: string;
+    projectId?: string | null;
     title: string;
     status: string;
     type: string;
@@ -33,6 +40,7 @@ export interface KanbanTask {
     createdAt?: string;
     project?: { id: string; name: string };
     assignee?: { id: string; firstName: string; lastName: string };
+    assignees?: { user?: { id: string; firstName: string; lastName: string } | null }[];
     clientAssignees?: KanbanClientAssignee[];
     hasUnansweredComment?: boolean;
     _count?: { comments: number; documents: number; subtasks: number };
@@ -120,6 +128,10 @@ interface KanbanTaskCardBodyProps {
     onQuickLog?: (task: KanbanTask) => void;
     moveOptions?: KanbanMoveOption[];
     onMove?: (taskId: string, status: string) => void;
+    members?: TaskRowMemberOption[];
+    loadMembers?: () => Promise<TaskRowMemberOption[]>;
+    canAssign?: boolean;
+    onAssigneeChange?: (taskId: string, nextIds: string[], nextAssignees: TaskRowAssignee[]) => void;
     isClone?: boolean;
 }
 
@@ -133,8 +145,13 @@ export function KanbanTaskCardBody({
     onQuickLog,
     moveOptions,
     onMove,
+    members = [],
+    loadMembers,
+    canAssign = false,
+    onAssigneeChange,
     isClone = false,
 }: KanbanTaskCardBodyProps) {
+    const staffAssignees = extractTaskAssignees(task);
     return (
         <>
             {showProjectTag && task.project && (
@@ -259,14 +276,34 @@ export function KanbanTaskCardBody({
                         </div>
                     )}
 
-                    <div className="flex -space-x-2">
-                        {task.assignee && (
-                            <div
-                                title={`${task.assignee.firstName} ${task.assignee.lastName}`}
-                                className="w-6 h-6 rounded-full bg-[#111827] text-white flex items-center justify-center text-[10px] font-medium border-2 border-white uppercase"
-                            >
-                                {task.assignee.firstName[0]}
-                            </div>
+                    <div className="flex items-center -space-x-1.5" onClick={(e) => e.stopPropagation()}>
+                        {!isClone && onAssigneeChange ? (
+                            <InlineAssigneeMenu
+                                assignees={staffAssignees}
+                                members={members}
+                                loadMembers={loadMembers}
+                                taskTitle={task.title}
+                                compact
+                                disabled={!canAssign}
+                                onChange={(nextIds, nextAssignees) => onAssigneeChange(task.id, nextIds, nextAssignees)}
+                            />
+                        ) : (
+                            <>
+                                {staffAssignees.slice(0, 2).map((a) => (
+                                    <div
+                                        key={a.id}
+                                        title={`${a.firstName} ${a.lastName}`.trim()}
+                                        className="w-6 h-6 rounded-full bg-[#111827] text-white flex items-center justify-center text-[10px] font-medium border-2 border-white uppercase"
+                                    >
+                                        {a.firstName?.[0] || '?'}
+                                    </div>
+                                ))}
+                                {staffAssignees.length === 0 && (task.clientAssignees?.length || 0) === 0 && (
+                                    <div className="w-6 h-6 rounded-full bg-[#f2f4f7] text-[#98a2b3] flex items-center justify-center border-2 border-white">
+                                        <Users size={12} />
+                                    </div>
+                                )}
+                            </>
                         )}
                         {task.clientAssignees?.map((ca) => {
                             const name = ca.clientTeamMember?.name || 'Client member';
@@ -280,11 +317,6 @@ export function KanbanTaskCardBody({
                                 </div>
                             );
                         })}
-                        {!task.assignee && (task.clientAssignees?.length || 0) === 0 && (
-                            <div className="w-6 h-6 rounded-full bg-[#f2f4f7] text-[#98a2b3] flex items-center justify-center border-2 border-white">
-                                <Users size={12} />
-                            </div>
-                        )}
                     </div>
 
                     {!isClone && (
@@ -320,6 +352,10 @@ interface KanbanTaskCardProps {
     onQuickLog: (task: KanbanTask) => void;
     moveOptions?: KanbanMoveOption[];
     onMove?: (taskId: string, status: string) => void;
+    members?: TaskRowMemberOption[];
+    loadMembers?: () => Promise<TaskRowMemberOption[]>;
+    canAssign?: boolean;
+    onAssigneeChange?: (taskId: string, nextIds: string[], nextAssignees: TaskRowAssignee[]) => void;
 }
 
 /**
@@ -339,6 +375,10 @@ export const KanbanTaskCard = React.memo(function KanbanTaskCard({
     onQuickLog,
     moveOptions,
     onMove,
+    members,
+    loadMembers,
+    canAssign = false,
+    onAssigneeChange,
 }: KanbanTaskCardProps) {
     const dragMovedRef = useRef(false);
 
@@ -372,6 +412,10 @@ export const KanbanTaskCard = React.memo(function KanbanTaskCard({
                             onQuickLog={onQuickLog}
                             moveOptions={moveOptions}
                             onMove={onMove}
+                            members={members}
+                            loadMembers={loadMembers}
+                            canAssign={canAssign}
+                            onAssigneeChange={onAssigneeChange}
                         />
                     </div>
                 );

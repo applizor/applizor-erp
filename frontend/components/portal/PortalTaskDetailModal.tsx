@@ -45,6 +45,7 @@ interface PortalTaskDetailModalProps {
 
 export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: PortalTaskDetailModalProps) {
     const [task, setTask] = useState<any>(null);
+    const [projectStatuses, setProjectStatuses] = useState<Array<{ key: string; label: string; category: string; color?: string }>>([]);
     const [comments, setComments] = useState<any[]>([]);
     const [history, setHistory] = useState<any[]>([]);
     // Removed activeTab state as sidebar is now History only
@@ -80,9 +81,17 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
     }, [taskId]);
 
     useEffect(() => {
-        if (task?.projectId) {
-            fetchMembers(task.projectId);
-        }
+        if (!task?.projectId) return;
+        fetchMembers(task.projectId);
+        let cancelled = false;
+        api.get(`/portal/projects/${task.projectId}/statuses`)
+            .then((res) => {
+                if (!cancelled && Array.isArray(res.data)) {
+                    setProjectStatuses(res.data);
+                }
+            })
+            .catch(() => { /* fallback to defaults */ });
+        return () => { cancelled = true; };
     }, [task?.projectId]);
 
     const fetchMembers = async (_pid: string) => { /* reserved */ };
@@ -286,7 +295,22 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
         );
     }
 
-    const isTodoEditable = ['todo', 'backlog'].includes((task?.status || '').toLowerCase());
+    const currentStatusMeta = projectStatuses.find((s) => s.key === task?.status);
+    const isTodoEditable = currentStatusMeta
+        ? currentStatusMeta.category === 'todo'
+        : ['todo', 'backlog'].includes((task?.status || '').toLowerCase());
+    const isReviewStage = currentStatusMeta
+        ? currentStatusMeta.category === 'review'
+        : task?.status === 'review';
+    const isDoneStage = currentStatusMeta
+        ? currentStatusMeta.category === 'done'
+        : task?.status === 'done';
+    const isInProgressStage = currentStatusMeta
+        ? currentStatusMeta.category === 'in_progress'
+        : task?.status === 'in-progress';
+    const statusBadgeLabel =
+        currentStatusMeta?.label ||
+        (task?.status || 'todo').replace(/[_-]+/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase());
     const toggleChecklist = async (itemId: string, current: boolean) => {
         if (!canManageTasks) return;
         setTogglingItemId(itemId);
@@ -316,12 +340,15 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                             {/* Header */}
                             <div className="mb-6">
                                 <div className="flex flex-wrap items-center gap-2 mb-3">
-                                    <span className={`px-2 py-0.5 rounded-md text-xs font-medium capitalize border ${task?.status === 'done' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
-                                        task?.status === 'in-progress' ? 'bg-blue-50 text-blue-700 border-blue-200' :
-                                            task?.status === 'review' ? 'bg-amber-50 text-amber-700 border-amber-200' :
+                                    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-medium border ${isDoneStage ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
+                                        isInProgressStage ? 'bg-blue-50 text-blue-700 border-blue-200' :
+                                            isReviewStage ? 'bg-amber-50 text-amber-700 border-amber-200' :
                                                 'bg-slate-50 text-slate-600 border-slate-200'
                                         }`}>
-                                        {task?.status?.replace('-', ' ') || 'To Do'}
+                                        {currentStatusMeta?.color && (
+                                            <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: currentStatusMeta.color }} aria-hidden="true" />
+                                        )}
+                                        {statusBadgeLabel}
                                     </span>
                                     <span className={`px-2 py-0.5 rounded-md text-xs font-medium capitalize border ${task?.priority === 'urgent' ? 'bg-rose-50 text-rose-700 border-rose-200' :
                                         task?.priority === 'high' ? 'bg-orange-50 text-orange-700 border-orange-200' :
@@ -593,7 +620,7 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                         </div>
 
                         {/* Review Action Bar */}
-                        {task?.status === 'review' && canManageTasks && (
+                        {isReviewStage && canManageTasks && (
                             <div className="p-4 bg-[#fff9eb] border-t border-[#f59e0b]/25 z-20">
                                 <div className="flex flex-col gap-3">
                                     {!isRejecting ? (

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import PageHeader from '@/components/ui/PageHeader';
 import { PermissionGuard } from '@/components/PermissionGuard';
 import { DirectoryImportDialog } from '@/components/settings/DirectoryImportDialog';
@@ -15,9 +16,12 @@ import { copyToClipboard } from '@/lib/utils/clipboard';
 import {
   AlertTriangle,
   CalendarDays,
+  ChevronDown,
+  ChevronUp,
   Copy,
   FolderOpen,
   Hash,
+  KeyRound,
   Loader2,
   MessagesSquare,
   Plug,
@@ -69,15 +73,46 @@ const SLACK_NOT_CONNECTED: SlackIntegration = { connected: false };
 const SCOPE_LABELS: Record<string, string> = {
   'ChannelMessage.Send': 'Teams',
   'ChannelMessage.Read.All': 'Teams',
-  'Chat.ReadWrite': 'Teams',
+  'Team.ReadBasic.All': 'Teams',
+  'Channel.ReadBasic.All': 'Teams',
+  'Chat.Read': 'Chats',
+  'Chat.ReadWrite': 'Chats',
   'Calendars.ReadWrite': 'Calendar',
   'Files.ReadWrite.All': 'Files',
   'Sites.ReadWrite.All': 'Files',
+  'User.Read': 'Profile',
   'User.Read.All': 'Directory',
   'Directory.Read.All': 'Directory',
+  'Mail.Read': 'Mail',
   'Mail.Send': 'Mail',
   offline_access: 'Offline access',
 };
+
+const AZURE_DELEGATED_PERMISSIONS = [
+  'User.Read',
+  'User.Read.All',
+  'Files.ReadWrite.All',
+  'Sites.ReadWrite.All',
+  'Calendars.ReadWrite',
+  'Mail.Read',
+  'Mail.Send',
+  'Team.ReadBasic.All',
+  'Channel.ReadBasic.All',
+  'ChannelMessage.Read.All',
+  'ChannelMessage.Send',
+  'Chat.Read',
+  'offline_access',
+];
+
+const AZURE_APPLICATION_PERMISSIONS = [
+  'User.Read.All',
+  'Files.ReadWrite.All',
+  'Sites.ReadWrite.All',
+  'Calendars.ReadWrite',
+  'Team.ReadBasic.All',
+  'Channel.ReadBasic.All',
+  'ChannelMessage.Read.All',
+];
 
 // Slack bot scopes (backend SLACK_BOT_SCOPES) → capability label; unknown
 // scopes fall back to their raw name so newly added scopes stay visible.
@@ -139,6 +174,8 @@ export default function IntegrationsSettingsPage() {
   const [savingAdvanced, setSavingAdvanced] = useState(false);
   const [testingAppOnly, setTestingAppOnly] = useState(false);
   const [appOnlyTestResult, setAppOnlyTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [setupGuideOpen, setSetupGuideOpen] = useState(false);
+  const [guideAutoToggled, setGuideAutoToggled] = useState(false);
 
   useEffect(() => {
     setBaseUrl(getBaseUrl());
@@ -157,6 +194,10 @@ export default function IntegrationsSettingsPage() {
       const res = await api.get<IntegrationsResponse>('/settings/integrations');
       const ms = res.data?.microsoft ?? NOT_CONNECTED;
       setMicrosoft(ms);
+      if (!guideAutoToggled) {
+        setSetupGuideOpen(!ms.connected);
+        setGuideAutoToggled(true);
+      }
       setAppOnlyEnabled(Boolean(ms.appOnlyEnabled));
       setCaptureSsoTokens(Boolean(ms.captureSsoTokens));
       setDefaultSiteId(ms.defaultSharePointSiteId || '');
@@ -340,35 +381,179 @@ export default function IntegrationsSettingsPage() {
               ))}
             </ul>
 
-            {/* Azure Redirect URI for Microsoft 365 Integrations */}
-            <div className="rounded-xl border border-slate-900/[0.08] bg-white/75 p-4 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[12px] font-semibold text-[#334155]">
-                  Azure redirect URI (Microsoft 365 integrations)
+            {/* Azure Entra ID Setup Guide (for multi-tenant / new organization onboarding) */}
+            <div className="rounded-xl border border-slate-900/[0.08] bg-white/80 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setSetupGuideOpen((v) => !v)}
+                aria-expanded={setupGuideOpen}
+                className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50/70 transition-colors"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-7 h-7 rounded-lg bg-sky-50 text-sky-700 inline-flex items-center justify-center shrink-0">
+                    <KeyRound size={14} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <span className="text-[12.5px] font-semibold text-[#0f172a] block">
+                      Azure Entra ID setup guide &amp; required permissions
+                    </span>
+                    <span className="text-[11.5px] text-[#64748b] block truncate">
+                      Redirect URIs, Microsoft Graph Delegated &amp; Application permissions for your tenant
+                    </span>
+                  </div>
+                </div>
+                <span className="inline-flex items-center gap-1 text-[11.5px] font-medium text-slate-600 shrink-0">
+                  {setupGuideOpen ? 'Hide guide' : 'Show setup guide'}
+                  {setupGuideOpen ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
                 </span>
-                <span className="text-[11.5px] text-[#64748b]">
-                  App registrations → Authentication → Web → Redirect URIs
-                </span>
-              </div>
-              <div className="flex items-stretch gap-2">
-                <code className="flex-1 min-w-0 rounded-xl border border-slate-900/[0.08] bg-white px-3 py-2 font-mono text-[12px] text-[#0f172a] break-all">
-                  {baseUrl ? `${baseUrl}/api/settings/integrations/microsoft/callback` : 'Resolving…'}
-                </code>
-                <button
-                  type="button"
-                  disabled={!baseUrl}
-                  onClick={() =>
-                    handleCopy('Microsoft 365 Redirect URI', `${baseUrl}/api/settings/integrations/microsoft/callback`)
-                  }
-                  aria-label="Copy Microsoft 365 Redirect URI"
-                  className="btn-secondary !px-3 gap-1.5 whitespace-nowrap"
-                >
-                  <Copy size={13} aria-hidden="true" />
-                </button>
-              </div>
-              <p className="text-[11.5px] text-[#64748b]">
-                Requires delegated Graph scopes: Mail.Send, ChannelMessage.Send, ChannelMessage.Read.All, Calendars.ReadWrite, Files.ReadWrite.All, User.Read.All, User.Read, offline_access.
-              </p>
+              </button>
+
+              {setupGuideOpen && (
+                <div className="px-4 pb-4 pt-2 border-t border-slate-900/[0.06] space-y-4">
+                  {/* Step 1: Credentials note */}
+                  <div className="rounded-lg bg-slate-50/80 border border-slate-900/[0.06] px-3.5 py-2.5 text-[11.5px] text-slate-700 leading-relaxed">
+                    <strong className="text-slate-900">Step 1 — Azure App Credentials:</strong> Add your Azure App{' '}
+                    <code className="font-mono text-[11px]">Client ID</code>,{' '}
+                    <code className="font-mono text-[11px]">Client Secret</code>, and specific{' '}
+                    <code className="font-mono text-[11px]">Directory (Tenant) ID</code> (required instead of{' '}
+                    <code className="font-mono text-[11px]">common</code> for App-Only auto-detect) in{' '}
+                    <Link href="/settings/company" className="font-semibold text-[#0f172a] underline underline-offset-2 hover:text-sky-700">
+                      Settings → Company Settings → Microsoft SSO
+                    </Link>
+                    .
+                  </div>
+
+                  {/* Step 2: All 4 Web Redirect URIs */}
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[12px] font-semibold text-[#334155]">
+                        Step 2 — Azure Portal → Authentication → Add Redirect URI (Platform: Web)
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
+                      {[
+                        {
+                          label: 'Company Integrations (SharePoint, Teams, Calendar, Directory)',
+                          path: '/api/settings/integrations/microsoft/callback',
+                        },
+                        {
+                          label: 'Employee Personal Hub (/profile & /my-microsoft)',
+                          path: '/api/my-microsoft/callback',
+                        },
+                        {
+                          label: 'Microsoft SSO Login (Sign in with Microsoft)',
+                          path: '/api/auth/sso/microsoft/callback',
+                        },
+                        {
+                          label: 'Email Sending / SMTP Graph (/settings/email)',
+                          path: '/api/automation/microsoft/callback',
+                        },
+                      ].map((item) => {
+                        const fullUri = baseUrl ? `${baseUrl}${item.path}` : '';
+                        return (
+                          <div key={item.path} className="rounded-xl border border-slate-900/[0.08] bg-white p-2.5 space-y-1.5">
+                            <span className="text-[11px] font-medium text-[#64748b] block truncate" title={item.label}>
+                              {item.label}
+                            </span>
+                            <div className="flex items-stretch gap-1.5">
+                              <code className="flex-1 min-w-0 rounded-lg border border-slate-900/[0.06] bg-slate-50/70 px-2.5 py-1.5 font-mono text-[11px] text-[#0f172a] break-all">
+                                {fullUri || 'Resolving…'}
+                              </code>
+                              <button
+                                type="button"
+                                disabled={!fullUri}
+                                onClick={() => handleCopy(item.label, fullUri)}
+                                aria-label={`Copy ${item.label} URI`}
+                                className="btn-secondary !px-2.5 shrink-0"
+                              >
+                                <Copy size={12} aria-hidden="true" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Step 3: Microsoft Graph API Permissions */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                    <div className="rounded-xl border border-slate-900/[0.08] bg-white p-3.5 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <span className="text-[12px] font-semibold text-[#0f172a] block">
+                            Step 3A — Delegated Permissions (Microsoft Graph)
+                          </span>
+                          <span className="text-[11px] text-[#64748b]">
+                            Required for Company Integrations, Personal OAuth, SSO &amp; Mail
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy('Delegated permissions', AZURE_DELEGATED_PERMISSIONS.join(' '))}
+                          className="btn-secondary !py-1 !px-2.5 text-[11px] gap-1 shrink-0"
+                        >
+                          <Copy size={11} aria-hidden="true" />
+                          Copy all
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {AZURE_DELEGATED_PERMISSIONS.map((perm) => (
+                          <button
+                            key={perm}
+                            type="button"
+                            onClick={() => handleCopy(perm, perm)}
+                            title="Click to copy permission name"
+                            className="ent-badge ent-badge-info font-mono text-[11px] hover:brightness-95 cursor-pointer"
+                          >
+                            {perm}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-slate-900/[0.08] bg-white p-3.5 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <span className="text-[12px] font-semibold text-[#0f172a] block">
+                            Step 3B — Application Permissions (App-Only)
+                          </span>
+                          <span className="text-[11px] text-[#64748b]">
+                            Optional: needed only for zero-click email auto-detection below
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy('Application permissions', AZURE_APPLICATION_PERMISSIONS.join(' '))}
+                          className="btn-secondary !py-1 !px-2.5 text-[11px] gap-1 shrink-0"
+                        >
+                          <Copy size={11} aria-hidden="true" />
+                          Copy all
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {AZURE_APPLICATION_PERMISSIONS.map((perm) => (
+                          <button
+                            key={perm}
+                            type="button"
+                            onClick={() => handleCopy(perm, perm)}
+                            title="Click to copy permission name"
+                            className="ent-badge ent-badge-lavender font-mono text-[11px] hover:brightness-95 cursor-pointer"
+                          >
+                            {perm}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Step 4: Consent & Reconnect */}
+                  <div className="rounded-lg bg-emerald-50/70 border border-emerald-200/70 px-3.5 py-2.5 text-[11.5px] text-emerald-900 leading-relaxed">
+                    <strong>Step 4 — Grant Admin Consent &amp; Connect:</strong> In Azure Portal → API permissions, click{' '}
+                    <strong>Grant admin consent</strong> for your organization. Return here and click{' '}
+                    <strong>Connect Microsoft 365</strong> (or Disconnect → Reconnect if upgrading an older connection so fresh scopes take effect).
+                  </div>
+                </div>
+              )}
             </div>
 
             {connected ? (
@@ -524,7 +709,7 @@ export default function IntegrationsSettingsPage() {
               />
               <span className="text-xs text-slate-700 leading-relaxed">
                 <strong className="text-slate-900 block">Enable Email-Based Auto-Detection (Azure App-Only)</strong>
-                Automatically sync each logged-in employee&apos;s Outlook Calendar, Teams Channels, and OneDrive by their ERP email (<code className="font-mono text-[11px]">/users/&#123;email&#125;/...</code>). Private Inbox &amp; 1:1 Chats stay protected until the employee connects personally. Requires Azure Application permissions (<code className="font-mono text-[11px]">User.Read.All, Calendars.ReadWrite, Files.ReadWrite.All, Sites.ReadWrite.All, Team.ReadBasic.All, Channel.ReadBasic.All</code>) + Admin Consent + specific Tenant ID.
+                Automatically sync each logged-in employee&apos;s Outlook Calendar, Teams Channels, and OneDrive by their ERP email (<code className="font-mono text-[11px]">/users/&#123;email&#125;/...</code>). Private Inbox &amp; 1:1 Chats stay protected until the employee connects personally. Requires Azure Application permissions (<code className="font-mono text-[11px]">User.Read.All, Calendars.ReadWrite, Files.ReadWrite.All, Sites.ReadWrite.All, Team.ReadBasic.All, Channel.ReadBasic.All, ChannelMessage.Read.All</code>) + Admin Consent + specific Tenant ID.
               </span>
             </label>
 

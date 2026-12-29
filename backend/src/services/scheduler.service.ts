@@ -542,11 +542,11 @@ export class SchedulerService {
             const stuckBefore = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
             const remindedBefore = new Date(now.getTime() - 24 * 60 * 60 * 1000);
 
-            console.log(`[Scheduler] Looking for stuck tasks (status todo|in-progress, updatedAt < ${stuckBefore.toISOString()}, days=${days})...`);
+            console.log(`[Scheduler] Looking for stuck tasks (todo/in-progress workflow categories, updatedAt < ${stuckBefore.toISOString()}, days=${days})...`);
 
-            const tasks = await prisma.task.findMany({
+            const candidateTasks = await prisma.task.findMany({
                 where: {
-                    status: { in: ['todo', 'in-progress'] },
+                    status: { notIn: ['done', 'completed'] },
                     updatedAt: { lt: stuckBefore },
                     OR: [
                         { lastReminderAt: null },
@@ -572,6 +572,30 @@ export class SchedulerService {
                     project: { select: { id: true, name: true, companyId: true } },
                     creator: { select: { companyId: true } }
                 }
+            });
+
+            const candidateProjectIds = Array.from(
+                new Set(candidateTasks.map((t) => t.projectId).filter((pid): pid is string => Boolean(pid)))
+            );
+            const rawWorkflowStatuses =
+                candidateProjectIds.length > 0 && prisma.projectStatus?.findMany
+                    ? await prisma.projectStatus.findMany({
+                          where: { projectId: { in: candidateProjectIds } },
+                          select: { projectId: true, key: true, category: true },
+                      })
+                    : [];
+            const statusCategoryMap = new Map<string, string>();
+            if (Array.isArray(rawWorkflowStatuses)) {
+                for (const row of rawWorkflowStatuses) {
+                    statusCategoryMap.set(`${row.projectId}:${row.key}`, row.category);
+                }
+            }
+            const tasks = candidateTasks.filter((t) => {
+                if (t.projectId) {
+                    const cat = statusCategoryMap.get(`${t.projectId}:${t.status}`);
+                    if (cat) return cat === 'todo' || cat === 'in_progress';
+                }
+                return t.status === 'todo' || t.status === 'in-progress';
             });
 
             console.log(`[Scheduler] Found ${tasks.length} stuck tasks to remind.`);

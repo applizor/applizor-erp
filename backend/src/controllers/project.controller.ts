@@ -521,6 +521,29 @@ export const getProjectById = async (req: AuthRequest, res: Response) => {
             assigneeDistribution['Unassigned'] = unassignedCount;
         }
 
+        const rawStatuses = prisma.projectStatus?.findMany
+            ? await prisma.projectStatus.findMany({
+                  where: { projectId: id },
+                  orderBy: [{ order: 'asc' }, { createdAt: 'asc' }],
+                  select: {
+                      id: true,
+                      key: true,
+                      name: true,
+                      category: true,
+                      color: true,
+                      order: true,
+                      isDefault: true,
+                      portalVisible: true,
+                  },
+              })
+            : [];
+        const projectStatuses = Array.isArray(rawStatuses) ? rawStatuses : [];
+        const doneStatusKeys = new Set<string>([
+            'done',
+            'completed',
+            ...projectStatuses.filter((s: any) => s.category === 'done').map((s: any) => s.key),
+        ]);
+
         // 5. Recent Activity Feed (ProjectActivity trail se recent 15)
         const activityFeed = await prisma.projectActivity.findMany({
             where: { projectId: id },
@@ -529,7 +552,10 @@ export const getProjectById = async (req: AuthRequest, res: Response) => {
         });
 
         // 6. Efficiency Metrics & Health
-        const completedTasks = (statusDistribution['done'] || 0) + (statusDistribution['completed'] || 0);
+        const completedTasks = Object.entries(statusDistribution).reduce(
+            (sum, [key, count]) => (doneStatusKeys.has(key) ? sum + count : sum),
+            0
+        );
         const taskCompletionRate = totalTasks > 0 ? (completedTasks / totalTasks) * 100 : 0;
         const totalLoggedHours = Number(timesheetAggregate?._sum?.hours) || 0;
 
@@ -585,6 +611,7 @@ export const getProjectById = async (req: AuthRequest, res: Response) => {
                 }
             },
             activityFeed,
+            statuses: projectStatuses,
             permissions: { canViewBudget, canManageTasks, canManageTeam }
         });
 

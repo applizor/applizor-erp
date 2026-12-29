@@ -366,26 +366,27 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
         router.replace(`${pathname}?${params.toString()}`, { scroll: false });
     }, [applySavedViewFilters, view, searchParams, router, pathname]);
 
-    // --- Workflow statuses (project scope only) ----------------------------
+    // --- Workflow statuses (project scope or selected global project filter) --
     // `null` = still loading; `[]` = loaded but empty (legacy columns fallback).
+    const workflowProjectId = projectId || (selectedProjectId !== 'all' ? selectedProjectId : '');
     const { data: workflowStatusesData } = useQuery({
-        queryKey: ['project-statuses', projectId],
-        queryFn: () => projectStatusesApi.list(projectId as string)
+        queryKey: ['project-statuses', workflowProjectId],
+        queryFn: () => projectStatusesApi.list(workflowProjectId)
             .then((list) => (Array.isArray(list) ? list : []))
             // A failed workflow fetch must not block the board: legacy columns.
             .catch(() => [] as ProjectStatusRecord[]),
-        enabled: Boolean(projectId),
+        enabled: Boolean(workflowProjectId),
     });
-    const workflowStatuses: ProjectStatusRecord[] | null = projectId
+    const workflowStatuses: ProjectStatusRecord[] | null = workflowProjectId
         ? (workflowStatusesData ?? null)
         : null;
 
-    const workflowReady = !projectId || workflowStatuses !== null;
+    const workflowReady = !workflowProjectId || workflowStatuses !== null;
 
     // Project-defined statuses (order sorted) become the columns; the global
-    // board and projects without statuses keep the legacy four columns.
+    // "All Projects" view and projects without statuses keep the legacy four columns.
     const columnDefs = useMemo<BoardColumn[]>(() => {
-        const statuses = projectId && workflowStatuses && workflowStatuses.length > 0
+        const statuses = workflowProjectId && workflowStatuses && workflowStatuses.length > 0
             ? [...workflowStatuses].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
             : null;
         if (!statuses) return LEGACY_COLUMNS;
@@ -395,7 +396,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
             color: status.color,
             category: status.category,
         }));
-    }, [projectId, workflowStatuses]);
+    }, [workflowProjectId, workflowStatuses]);
 
     const columnIds = useMemo(() => columnDefs.map((column) => column.id), [columnDefs]);
     const columnById = useMemo(
@@ -433,6 +434,25 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                     lastName: m.employee.lastName || '',
                 }));
             rowMembersCacheRef.current.set(pid, mapped);
+            return mapped;
+        } catch {
+            return [];
+        }
+    }, []);
+
+    const projectStatusesCacheRef = useRef<Map<string, TaskRowStatusOption[]>>(new Map());
+    const loadStatusOptionsForProject = useCallback(async (pid?: string | null): Promise<TaskRowStatusOption[]> => {
+        if (!pid) return [];
+        const cached = projectStatusesCacheRef.current.get(pid);
+        if (cached) return cached;
+        try {
+            const list = await projectStatusesApi.list(pid);
+            const mapped: TaskRowStatusOption[] = Array.isArray(list) && list.length > 0
+                ? [...list]
+                      .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
+                      .map((s) => ({ value: s.key, label: s.name, color: s.color }))
+                : [];
+            projectStatusesCacheRef.current.set(pid, mapped);
             return mapped;
         } catch {
             return [];
@@ -795,6 +815,47 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
         }
     }, [canUpdate, queryClient, listQueryKey, toast]);
 
+    const handleInlineBoardPatch = useCallback(async (
+        taskId: string,
+        patch: { assigneeIds?: string[]; priority?: string },
+        optimisticAssignees?: TaskRowAssignee[]
+    ) => {
+        if (!canUpdate) {
+            toast.error('You do not have permission to edit tasks');
+            return;
+        }
+        const prev = queryClient.getQueryData<BoardQueryData>(boardQueryKey);
+        queryClient.setQueryData<BoardQueryData>(boardQueryKey, (old) => {
+            if (!old) return old;
+            const nextColumns: Record<string, BoardColumnData> = {};
+            for (const [colId, col] of Object.entries(old.columns)) {
+                nextColumns[colId] = {
+                    ...col,
+                    tasks: col.tasks.map((t) => {
+                        if (t.id !== taskId) return t;
+                        const next: BoardTask = { ...t };
+                        if (patch.priority !== undefined) next.priority = patch.priority;
+                        if (optimisticAssignees !== undefined) {
+                            next.assignees = optimisticAssignees.map((a) => ({ user: a }));
+                            next.assignee = optimisticAssignees[0] || undefined;
+                        }
+                        return next;
+                    }),
+                };
+            }
+            return { ...old, columns: nextColumns };
+        });
+        try {
+            await tasksApi.update(taskId, patch);
+            if (filters.assigneeId !== 'all') {
+                invalidateTasks();
+            }
+        } catch (error: any) {
+            if (prev !== undefined) queryClient.setQueryData(boardQueryKey, prev);
+            toast.error(error?.response?.data?.error || 'Failed to update task');
+        }
+    }, [canUpdate, queryClient, boardQueryKey, filters.assigneeId, invalidateTasks, toast]);
+
     useEffect(() => {
         const handlePopState = () => {
             if (!isDetailOpen) return;
@@ -829,7 +890,12 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
         ) {
             invalidateTasks();
         }
-    }, [projectId, invalidateTasks]);
+        if (type === 'PROJECT_STATUSES_UPDATED') {
+            projectStatusesCacheRef.current.clear();
+            void queryClient.invalidateQueries({ queryKey: ['project-statuses'] });
+            invalidateTasks();
+        }
+    }, [projectId, invalidateTasks, queryClient]);
 
     useEffect(() => {
         if (!socket) return;
@@ -843,6 +909,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
             TASK_UPDATED: (data) => handleSocketEvent('TASK_UPDATED', data),
             TASK_DELETED: (data) => handleSocketEvent('TASK_DELETED', data),
             COMMENT_DELETED: (data) => handleSocketEvent('COMMENT_DELETED', data),
+            PROJECT_STATUSES_UPDATED: (data) => handleSocketEvent('PROJECT_STATUSES_UPDATED', data),
         };
 
         if (projectId) socket.on('connect', onConnect);
@@ -1531,21 +1598,22 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                     <div className={`kanban-board flex-1 flex gap-4 overflow-x-auto pb-4 custom-scrollbar ${isBoardDragging ? 'is-dragging-board' : ''}`}>
                         {columnDefs.map((colDef) => {
                             const colId = colDef.id;
+                            const cat = colDef.category;
                             const pastelCol =
-                                colId === 'in-progress'
+                                cat === 'in_progress' || colId === 'in-progress'
                                     ? 'bg-[#e8f2ff]/50'
-                                    : colId === 'review'
+                                    : cat === 'review' || colId === 'review'
                                         ? 'bg-[#f1ebff]/50'
-                                        : colId === 'done'
+                                        : cat === 'done' || colId === 'done'
                                             ? 'bg-[#e6f7ee]/50'
                                             : 'bg-white/[0.46]';
                             const colDot =
                                 colDef.color ||
-                                (colId === 'in-progress'
+                                (cat === 'in_progress' || colId === 'in-progress'
                                     ? '#2563eb'
-                                    : colId === 'review'
+                                    : cat === 'review' || colId === 'review'
                                         ? '#7c3aed'
-                                        : colId === 'done'
+                                        : cat === 'done' || colId === 'done'
                                             ? '#16a34a'
                                             : '#64748b');
                             const colTasks = columns[colId] || [];
@@ -1633,6 +1701,14 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                                                         onQuickLog={handleQuickLog}
                                                         moveOptions={moveOptions}
                                                         onMove={canUpdate ? handleMoveTask : undefined}
+                                                        members={inlineProjectMembers}
+                                                        loadMembers={inlineProjectMembers.length === 0 && task.projectId
+                                                            ? () => loadMembersForProject(task.projectId)
+                                                            : undefined}
+                                                        canAssign={canUpdate}
+                                                        onAssigneeChange={(taskId, nextIds, nextAssignees) => {
+                                                            void handleInlineBoardPatch(taskId, { assigneeIds: nextIds }, nextAssignees);
+                                                        }}
                                                     />
                                                 ))}
 
@@ -1737,6 +1813,9 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                                                 <InlineStatusMenu
                                                     status={task.status}
                                                     options={inlineStatusOptions}
+                                                    loadOptions={!workflowProjectId && task.projectId
+                                                        ? () => loadStatusOptionsForProject(task.projectId)
+                                                        : undefined}
                                                     taskTitle={task.title}
                                                     disabled={!canUpdate}
                                                     onChange={(nextStatus) => { void handleInlineListPatch(task.id, { status: nextStatus }); }}

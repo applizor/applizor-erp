@@ -82,28 +82,35 @@ export default function BacklogPage() {
     const [selectedSprint, setSelectedSprint] = useState<Sprint | null>(null);
     const [members, setMembers] = useState<TaskRowMemberOption[]>([]);
     const [statusOptions, setStatusOptions] = useState<TaskRowStatusOption[]>(LEGACY_TASK_STATUS_OPTIONS);
+    const [defaultStatusKey, setDefaultStatusKey] = useState<string>('todo');
     const toast = useToast();
     const { can } = useProjectPermissions(project);
     const canCreateTasks = can('tasks', 'create');
     const canEditTasks = can('tasks', 'edit');
     const canDeleteTasks = can('tasks', 'delete');
 
+    const loadStatuses = useCallback(async () => {
+        if (!projectId) return;
+        try {
+            const list = await projectStatusesApi.list(projectId as string);
+            if (!Array.isArray(list) || list.length === 0) return;
+            const sorted = [...list].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+            setStatusOptions(sorted.map((s) => ({ value: s.key, label: s.name, color: s.color })));
+            const def =
+                sorted.find((s) => s.isDefault)?.key ||
+                sorted.find((s) => s.category === 'todo')?.key ||
+                sorted[0]?.key ||
+                'todo';
+            setDefaultStatusKey(def);
+        } catch {
+            /* legacy fallback stays */
+        }
+    }, [projectId]);
+
     // Project workflow statuses (fallback: legacy 4) with custom hex colors.
     useEffect(() => {
-        if (!projectId) return;
-        let cancelled = false;
-        projectStatusesApi.list(projectId as string)
-            .then((list) => {
-                if (cancelled || !Array.isArray(list) || list.length === 0) return;
-                setStatusOptions(
-                    [...list]
-                        .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
-                        .map((s) => ({ value: s.key, label: s.name, color: s.color }))
-                );
-            })
-            .catch(() => { /* legacy fallback stays */ });
-        return () => { cancelled = true; };
-    }, [projectId]);
+        void loadStatuses();
+    }, [loadStatuses]);
 
     const fetchData = useCallback(async () => {
         if (!projectId) return;
@@ -168,6 +175,9 @@ export default function BacklogPage() {
         },
         SPRINT_DELETED: (data) => {
             if (data.projectId === projectId) fetchData();
+        },
+        PROJECT_STATUSES_UPDATED: (data) => {
+            if (data.projectId === projectId) void loadStatuses();
         },
     });
 
@@ -355,7 +365,7 @@ export default function BacklogPage() {
                     title: newTaskTitle,
                     sprintId,
                     type: 'task',
-                    status: 'todo'
+                    status: defaultStatusKey
                 });
                 setNewTaskTitle('');
                 setCreatingIn(null);

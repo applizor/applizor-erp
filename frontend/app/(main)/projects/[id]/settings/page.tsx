@@ -1,6 +1,7 @@
 'use client';
 
 import { Fragment, useCallback, useState, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { useConfirm } from '@/hooks/useConfirm';
@@ -58,6 +59,7 @@ const apiErrorMessage = (error: any, fallback: string): string =>
 export default function ProjectSettingsPage({ params }: { params: { id: string } }) {
     const toast = useToast();
     const router = useRouter();
+    const queryClient = useQueryClient();
     const [loading, setLoading] = useState(true);
     const [project, setProject] = useState<any>(null);
     const projectPerms = useProjectPermissions(project);
@@ -303,6 +305,8 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
             });
             setWorkflowStatuses((prev) => sortStatuses([...prev, created]));
             setNewStatus({ name: '', category: 'todo', color: '#64748b' });
+            void queryClient.invalidateQueries({ queryKey: ['project-statuses', params.id] });
+            void queryClient.invalidateQueries({ queryKey: ['project', params.id] });
             toast.success('Workflow status added');
         } catch (error) {
             setNewStatusErrors({ general: apiErrorMessage(error, 'Failed to create status') });
@@ -353,6 +357,8 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
             });
             setWorkflowStatuses((prev) => sortStatuses(prev.map((status) => (status.id === statusId ? updated : status))));
             setEditingStatusId(null);
+            void queryClient.invalidateQueries({ queryKey: ['project-statuses', params.id] });
+            void queryClient.invalidateQueries({ queryKey: ['project', params.id] });
             toast.success('Workflow status updated');
         } catch (error) {
             setEditStatusError(apiErrorMessage(error, 'Failed to update status'));
@@ -379,6 +385,8 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
         try {
             const reordered = await projectStatusesApi.reorder(params.id, next.map((status) => status.id));
             setWorkflowStatuses(sortStatuses(Array.isArray(reordered) ? reordered : next));
+            void queryClient.invalidateQueries({ queryKey: ['project-statuses', params.id] });
+            void queryClient.invalidateQueries({ queryKey: ['project', params.id] });
         } catch (error) {
             setStatusRowErrors((prev) => ({ ...prev, [statusId]: apiErrorMessage(error, 'Failed to reorder statuses') }));
         } finally {
@@ -404,6 +412,8 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
             await projectStatusesApi.remove(status.id);
             setWorkflowStatuses((prev) => prev.filter((row) => row.id !== status.id));
             if (editingStatusId === status.id) cancelEditStatus();
+            void queryClient.invalidateQueries({ queryKey: ['project-statuses', params.id] });
+            void queryClient.invalidateQueries({ queryKey: ['project', params.id] });
             toast.success('Workflow status deleted');
         } catch (error) {
             // e.g. 400 "Status is in use by 3 tasks" / "At least one done status is required"

@@ -10,6 +10,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useProjectPermissions } from '@/hooks/useProjectPermissions';
+import { projectStatusesApi, type ProjectStatusRecord } from '@/lib/api/project-statuses';
 import {
     getClientTeam,
     inviteClientTeamMember,
@@ -51,6 +52,7 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
     const [project, setProject] = useState<any>(null);
     const [members, setMembers] = useState<any[]>([]);
     const [tasks, setTasks] = useState<any[]>([]);
+    const [workflowStatuses, setWorkflowStatuses] = useState<ProjectStatusRecord[]>([]);
     const [loading, setLoading] = useState(true);
 
     // Search State
@@ -87,15 +89,17 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
 
     const fetchProject = async () => {
         try {
-            const [projRes, tasksRes] = await Promise.all([
+            const [projRes, tasksRes, statusList] = await Promise.all([
                 api.get(`/projects/${params.id}`),
                 // limit=1000 = backend cap (task.controller.ts); default 50 silently
                 // truncated the workload numbers.
-                api.get(`/tasks?projectId=${params.id}&limit=1000&page=1`)
+                api.get(`/tasks?projectId=${params.id}&limit=1000&page=1`),
+                projectStatusesApi.list(params.id).catch(() => [] as ProjectStatusRecord[]),
             ]);
             setProject(projRes.data);
             setMembers(projRes.data.members || []);
             setTasks(tasksRes.data?.tasks || tasksRes.data || []);
+            setWorkflowStatuses(Array.isArray(statusList) ? statusList : []);
             fetchClientTeam(projRes.data.clientId);
         } catch (error) {
             console.error(error);
@@ -370,7 +374,17 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
                                 </div>
                             )}
                             {members.map((member) => {
-                                const memberTasks = tasks.filter(t => t.assignedToId === member.employee.userId && t.status !== 'done');
+                                const doneKeys = new Set<string>([
+                                    'done',
+                                    'completed',
+                                    ...workflowStatuses.filter((s) => s.category === 'done').map((s) => s.key),
+                                ]);
+                                const uid = member.employee.userId;
+                                const memberTasks = tasks.filter(
+                                    (t) =>
+                                        (t.assignedToId === uid || t.assignees?.some((a: any) => a.user?.id === uid || a.userId === uid)) &&
+                                        !doneKeys.has(t.status)
+                                );
                                 const points = memberTasks.reduce((acc, t) => acc + (t.storyPoints || 0), 0);
                                 const pct = Math.min(100, (points / 25) * 100);
                                 const barColor = points > 20 ? 'bg-rose-500' : points > 10 ? 'bg-amber-500' : 'bg-emerald-500';

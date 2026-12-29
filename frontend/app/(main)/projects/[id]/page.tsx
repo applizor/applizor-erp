@@ -16,6 +16,7 @@ import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/format';
+import { fallbackStatusLabel, type ProjectStatusRecord } from '@/lib/api/project-statuses';
 
 const chartLoading = () => <div className="h-full w-full animate-pulse rounded-xl bg-slate-100/70" aria-hidden="true" />;
 const StatusPie = dynamic(() => import('./ProjectCharts').then((m) => m.StatusPie), { ssr: false, loading: chartLoading });
@@ -103,11 +104,13 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
         socket.on('TASK_CREATED', refresh);
         socket.on('TASK_UPDATED', refresh);
         socket.on('TASK_DELETED', refresh);
+        socket.on('PROJECT_STATUSES_UPDATED', refresh);
         return () => {
             socket.off('connect', onConnect);
             socket.off('TASK_CREATED', refresh);
             socket.off('TASK_UPDATED', refresh);
             socket.off('TASK_DELETED', refresh);
+            socket.off('PROJECT_STATUSES_UPDATED', refresh);
         };
     }, [socket, params.id, queryClient]);
 
@@ -116,8 +119,27 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
 
     const efficiency = stats?.efficiency || { totalTasks: 0, completionRate: 0, status: 'optimal', totalLoggedHours: 0 };
     const financials = stats?.financials || { budget: 0, revenue: 0, expenses: 0, netProfit: 0, margin: 0 };
+    const workflowStatuses: ProjectStatusRecord[] = Array.isArray(project?.statuses) ? project.statuses : [];
+    const statusByKey = new Map<string, ProjectStatusRecord>(workflowStatuses.map((s) => [s.key, s]));
+    const doneStatusKeys = new Set<string>([
+        'done',
+        'completed',
+        ...workflowStatuses.filter((s) => s.category === 'done').map((s) => s.key),
+    ]);
 
-    const statusData = Object.entries(efficiency.statusDistribution || {}).map(([name, value]) => ({ name, value: Number(value) }));
+    const statusChartColors: Record<string, string> = { ...STATUS_COLORS };
+    for (const s of workflowStatuses) {
+        if (s.color) statusChartColors[s.name] = s.color;
+        if (s.color) statusChartColors[s.key] = s.color;
+    }
+
+    const rawStatusData = Object.entries(efficiency.statusDistribution || {}).map(([key, value]) => ({
+        key,
+        name: statusByKey.get(key)?.name || fallbackStatusLabel(key),
+        value: Number(value),
+        color: statusByKey.get(key)?.color || STATUS_COLORS[key] || '#cbd5e1',
+    }));
+    const statusData = rawStatusData;
     const priorityData = Object.entries(efficiency.priorityDistribution || {}).map(([name, value]) => ({ name, value: Number(value) }));
     const assigneeData = Object.entries(efficiency.assigneeDistribution || {}).map(([name, count]) => ({ name, count: Number(count) }));
 
@@ -125,7 +147,10 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
     const totalMilestones = project.milestones?.length || 0;
     const openMilestones = Math.max(0, totalMilestones - completedMilestones);
     const completionPct = Math.min(100, Math.max(0, Number(efficiency.completionRate ?? 0)));
-    const doneTasks = statusData.find((s) => s.name === 'done')?.value ?? 0;
+    const doneTasks =
+        typeof efficiency.completedTasks === 'number'
+            ? efficiency.completedTasks
+            : rawStatusData.filter((s) => doneStatusKeys.has(s.key)).reduce((sum, s) => sum + s.value, 0);
 
     return (
         <div className="space-y-5 pb-12">
@@ -220,7 +245,7 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
                             <div className="text-center">
                                 <p className="text-xs font-medium text-slate-500 mb-3">Task status</p>
                                 <div className="h-44 relative">
-                                    <StatusPie data={statusData} colors={STATUS_COLORS} />
+                                    <StatusPie data={statusData} colors={statusChartColors} />
                                     <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                                         <span className="text-xl font-semibold text-slate-900 tabular-nums">{efficiency.totalTasks ?? 0}</span>
                                         <span className="text-[11px] font-medium text-slate-500">Tasks</span>
@@ -228,9 +253,9 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
                                 </div>
                                 <div className="mt-3 flex flex-wrap justify-center gap-x-3 gap-y-1.5">
                                     {statusData.map((s) => (
-                                        <div key={s.name} className="flex items-center gap-1.5 text-xs text-slate-600">
-                                            <span className="w-2 h-2 rounded-full shrink-0" aria-hidden="true" style={{ backgroundColor: STATUS_COLORS[s.name] || '#cbd5e1' }} />
-                                            <span className="capitalize">{s.name.replace(/-/g, ' ')}</span>
+                                        <div key={s.key} className="flex items-center gap-1.5 text-xs text-slate-600">
+                                            <span className="w-2 h-2 rounded-full shrink-0" aria-hidden="true" style={{ backgroundColor: s.color }} />
+                                            <span>{s.name}</span>
                                             <span className="font-semibold text-slate-900 tabular-nums">{s.value}</span>
                                         </div>
                                     ))}
@@ -506,8 +531,11 @@ export default function ProjectDashboard({ params }: { params: { id: string } })
                         </div>
                         <div className="divide-y divide-slate-100/80">
                             {project.members?.map((member: any) => {
+                                const uid = member.employee.userId;
                                 const activeCount = project.tasks?.filter(
-                                    (t: any) => t.assignedToId === member.employee.userId && t.status !== 'done'
+                                    (t: any) =>
+                                        (t.assignedToId === uid || t.assignees?.some((a: any) => a.user?.id === uid || a.userId === uid)) &&
+                                        !doneStatusKeys.has(t.status)
                                 ).length ?? 0;
                                 return (
                                     <div key={member.id} className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0 gap-3">

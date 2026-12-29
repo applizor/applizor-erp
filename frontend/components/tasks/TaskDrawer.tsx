@@ -599,8 +599,48 @@ export default function TaskDrawer({
     };
 
     // --- Subtasks -----------------------------------------------------------
+    const defaultTodoStatusKey = useMemo(() => {
+        if (projectStatuses.length === 0) return 'todo';
+        const sorted = [...projectStatuses].sort((a, b) => a.order - b.order);
+        const def = sorted.find((s) => s.isDefault && s.category !== 'done');
+        return (
+            def?.key ??
+            sorted.find((s) => s.category === 'todo')?.key ??
+            sorted.find((s) => s.category !== 'done')?.key ??
+            sorted[0].key
+        );
+    }, [projectStatuses]);
+
+    const defaultDoneStatusKey = useMemo(() => {
+        if (projectStatuses.length === 0) return 'done';
+        const sorted = [...projectStatuses].sort((a, b) => a.order - b.order);
+        return sorted.find((s) => s.category === 'done')?.key ?? 'done';
+    }, [projectStatuses]);
+
+    const doneStatusKeys = useMemo(
+        () =>
+            new Set<string>([
+                'done',
+                'completed',
+                ...projectStatuses.filter((s) => s.category === 'done').map((s) => s.key),
+            ]),
+        [projectStatuses]
+    );
+
+    const statusMetaByKey = useMemo(() => {
+        const map = new Map<string, ProjectStatusRecord>();
+        for (const s of projectStatuses) map.set(s.key, s);
+        return map;
+    }, [projectStatuses]);
+
+    const statusLabelsMap = useMemo(() => {
+        const map: Record<string, string> = {};
+        for (const s of projectStatuses) map[s.key] = s.name;
+        return map;
+    }, [projectStatuses]);
+
     const toggleSubtask = async (subtaskId: string, checked: boolean) => {
-        const nextStatus = checked ? 'done' : 'todo';
+        const nextStatus = checked ? defaultDoneStatusKey : defaultTodoStatusKey;
         const previous = task;
         setTask((prev) => prev ? {
             ...prev,
@@ -626,7 +666,7 @@ export default function TaskDrawer({
                 parentId: taskId || undefined,
                 title,
                 type: 'task',
-                status: 'todo',
+                status: defaultTodoStatusKey,
                 priority: 'medium',
             });
             setTask((prev) => prev ? { ...prev, subtasks: [...(prev.subtasks || []), created] } : prev);
@@ -864,23 +904,26 @@ export default function TaskDrawer({
                                     <div className="h-[1px] flex-1 bg-slate-100 mx-4" />
                                     {(task?.subtasks?.length || 0) > 0 && (
                                         <span className="ent-badge ent-badge-success tabular-nums">
-                                            {task?.subtasks?.filter((s) => s.status === 'done').length} / {task?.subtasks?.length} completed
+                                            {task?.subtasks?.filter((s) => doneStatusKeys.has(s.status)).length} / {task?.subtasks?.length} completed
                                         </span>
                                     )}
                                 </div>
                                 <div className="space-y-2">
-                                    {task?.subtasks?.map((sub) => (
+                                    {task?.subtasks?.map((sub) => {
+                                        const subDone = doneStatusKeys.has(sub.status);
+                                        const subMeta = statusMetaByKey.get(sub.status);
+                                        return (
                                         <div key={sub.id} className={`flex items-center gap-3 p-3 rounded-xl ${isGlass ? 'glass-panel' : 'bg-white/75 border border-slate-900/[0.08]'} hover:border-slate-300 transition-colors`}>
                                             <input
                                                 type="checkbox"
-                                                checked={sub.status === 'done'}
+                                                checked={subDone}
                                                 onChange={(e) => toggleSubtask(sub.id, e.target.checked)}
                                                 disabled={!canUpdate}
-                                                aria-label={`Mark ${sub.title} as ${sub.status === 'done' ? 'todo' : 'done'}`}
+                                                aria-label={`Mark ${sub.title} as ${subDone ? defaultTodoStatusKey : defaultDoneStatusKey}`}
                                                 className="w-4 h-4 rounded text-[#111827] focus:ring-slate-900 border-slate-300 cursor-pointer disabled:cursor-not-allowed"
                                             />
                                             <div className="flex-1 flex items-center justify-between gap-4 overflow-hidden">
-                                                <span className={`text-xs font-medium truncate ${sub.status === 'done' ? 'text-slate-400 line-through' : 'text-slate-800'}`}>
+                                                <span className={`text-xs font-medium truncate ${subDone ? 'text-slate-400 line-through' : 'text-slate-800'}`}>
                                                     {sub.title}
                                                 </span>
                                                 <div className="flex items-center gap-2.5 shrink-0">
@@ -889,13 +932,17 @@ export default function TaskDrawer({
                                                             {sub.assignee.firstName?.[0]}
                                                         </div>
                                                     )}
-                                                    <span className={`ent-badge capitalize ${sub.status === 'done' ? 'ent-badge-success' : 'ent-badge-neutral'}`}>
-                                                        {sub.status}
+                                                    <span className={`ent-badge gap-1.5 ${subDone ? 'ent-badge-success' : 'ent-badge-neutral'}`}>
+                                                        {subMeta?.color && (
+                                                            <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: subMeta.color }} aria-hidden="true" />
+                                                        )}
+                                                        {subMeta?.name || fallbackStatusLabel(sub.status)}
                                                     </span>
                                                 </div>
                                             </div>
                                         </div>
-                                    ))}
+                                        );
+                                    })}
                                     {canCreate && (
                                         <div className={`flex items-center gap-3 p-3 rounded-xl ${isGlass ? 'glass-panel' : 'bg-white/60 border border-dashed border-slate-900/[0.14]'}`}>
                                             <Plus size={14} className="text-slate-400" aria-hidden="true" />
@@ -965,7 +1012,7 @@ export default function TaskDrawer({
                                         <TaskCommentsPanel taskId={taskId} onCountChange={setCommentCount} mentionUsers={mentionUsers} />
                                     )}
                                     {activeTab === 'history' && (
-                                        <TaskHistoryPanel taskId={taskId} refreshKey={historyRefreshKey} />
+                                        <TaskHistoryPanel taskId={taskId} refreshKey={historyRefreshKey} statusLabels={statusLabelsMap} />
                                     )}
                                     {activeTab === 'worklog' && (
                                         <div className="mb-8 py-4 px-1">
