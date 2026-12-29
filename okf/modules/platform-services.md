@@ -16,7 +16,7 @@ bulk CSV import, aur audit trail.
 
 ## Frontend
 
-- `/emails` Email Center (compose + history tabs, settings/email/logs se), `/notifications`, `/search` (⌘K TopHeader se bhi), `settings/email` (6-provider config + dept overrides + logs), `settings/email-templates` (list + editor/preview), `settings/storage`, `settings/audit-logs` ("Security Ledger" paginated table).
+- `/emails` Email Center (compose + history tabs, settings/email/logs se), `/notifications`, `/search` (⌘K TopHeader se bhi), **`/my-microsoft` Personal Microsoft 365 Hub** (OneDrive lock, Outlook Calendar/Inbox/Send, Joined Teams/Chats, SharePoint project shortcuts), `/profile` (Personal M365 connect/disconnect card), `settings/integrations` (Company M365 OAuth + App-Only email auto-detect toggle + SSO auto-link + default SharePoint library), `settings/email` (6-provider config + dept overrides + logs + optional `useUnifiedMicrosoftIntegration`), `settings/email-templates` (list + editor/preview), `settings/storage`, `settings/audit-logs` ("Security Ledger" paginated table).
 - `NotificationCenter` component: socket toast + 30s polling fallback (⚠️ `PUT /notifications/read-all` broken form use karta hai — shadowed route, 404; `POST /mark-all-read` sahi hai).
 - Bulk import UI koi page nahi — `components/hrms/BulkImportModal.tsx` modal hai ⚠️ uska template URL singular `/api/bulk-import/template/{type}` hai jabki backend plural `/templates/{type}` (Bearer) hai → template download 404.
 - Toast system (dominant) vs AlertContext (1 importer) — do parallel notification UIs hain.
@@ -39,6 +39,8 @@ bulk CSV import, aur audit trail.
 ## Routes
 
 - `/api/emails/send` (auth) — generic send; ⚠️ queued hote hi 200 deta hai, baad ki failure sirf EmailLog me dikhti hai (controller ka `mock-*` check queued sends par dead hai).
+- `/api/my-microsoft/*` (self-service `authenticate`; `/callback` HMAC state + `User.email` verification): per-employee `UserMicrosoftConnection` OR Hybrid App-Only (`/users/{req.user.email}/...`) workspace for OneDrive (locked by `personalFolderPath`), Word/PPT/Excel/PDF/Image/Text preview (`/preview` + `/preview-pdf`), Outlook Calendar/Task Sync, Teams Channels/Chats (Inbox & 1:1 Chats strictly `delegated`-only).
+- `/api/settings/integrations/microsoft/*` (`Company update` / discovery `requireDiscoveryAccess`): unified Graph connect + `Sites.ReadWrite.All`, `/app-only`, `/app-only/test`, SharePoint `/sharepoint/sites|drives|browse`, `/teams`.
 - `/api/notifications` (auth): GET list (last 50 + unread), PUT `/:id` read, PUT `/read-all` ⚠️ shadowed by `/:id` (404 jab id='read-all'), POST `/mark-all-read` (sahi), DELETE `/clear-all`.
 - `/api/automation/*`: POST monthly-accrual/probation-confirmation/quotation-reminders (cron-test triggers) ab `authenticate` + `requireSuperAdmin`; Microsoft auth-url `authenticate` + `Company update`, callback public (signed state company bind karta hai; token server-side save hota hai).
 - `/api` bare mount integration.routes: `POST /integrations/slack/webhook`, `/integrations/teams/webhook` (public), reply endpoints (auth), `GET/POST /projects/:projectId/integrations` (auth).
