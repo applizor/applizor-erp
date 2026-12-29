@@ -102,6 +102,7 @@ export default function Sidebar() {
     });
 
     const activeLinkRef = useRef<HTMLAnchorElement>(null);
+    const navScrollRef = useRef<HTMLDivElement>(null);
 
     // Static nav definition — hoisted out of render via useMemo so the whole
     // permission filtering below only recomputes when user/can actually change.
@@ -325,12 +326,19 @@ export default function Sidebar() {
             }));
         }
 
-        // Auto-scroll to active link after a short delay to ensure rendering
-        setTimeout(() => {
-            if (activeLinkRef.current) {
-                activeLinkRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        // Auto-scroll sidebar container smoothly only when active link sits outside visible bounds
+        const timer = setTimeout(() => {
+            const container = navScrollRef.current;
+            const active = activeLinkRef.current;
+            if (!container || !active) return;
+            const cRect = container.getBoundingClientRect();
+            const aRect = active.getBoundingClientRect();
+            if (aRect.top < cRect.top + 8 || aRect.bottom > cRect.bottom - 8) {
+                const offsetTop = aRect.top - cRect.top + container.scrollTop - cRect.height / 2 + aRect.height / 2;
+                container.scrollTo({ top: Math.max(0, offsetTop), behavior: 'smooth' });
             }
-        }, 300);
+        }, 220);
+        return () => clearTimeout(timer);
     }, [pathname, user]); // Re-run when pathname changes or user loads (permissions update)
 
     const toggleCategory = (category: string) => {
@@ -349,7 +357,7 @@ export default function Sidebar() {
         <>
             {/* Reserved flow width follows ONLY pinned `isCollapsed`, so hovering the rail expands as an overlay without shifting page content */}
             <div
-                className={`hidden md:block shrink-0 transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                className={`hidden md:block shrink-0 transition-[width] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
                     isCollapsed ? 'w-[60px]' : 'w-[244px]'
                 }`}
                 aria-hidden="true"
@@ -359,7 +367,7 @@ export default function Sidebar() {
             <div
                 className={`
                     fixed inset-y-0 left-0 flex flex-col
-                    transition-[width,transform,box-shadow,background-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]
+                    transition-[width,transform,box-shadow,background-color] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)]
                     ${isCollapsed && isHovered ? 'z-50' : 'z-40'}
                     ${isGlass
                         ? 'glass-sidebar'
@@ -393,7 +401,7 @@ export default function Sidebar() {
                             onClick={toggleSidebar}
                             aria-label={isCollapsed ? 'Pin sidebar open' : 'Collapse sidebar'}
                             title={isCollapsed ? 'Pin sidebar open' : 'Collapse to icon rail'}
-                            className={`hidden md:inline-flex w-6 h-6 items-center justify-center rounded-lg border transition-colors ${
+                            className={`hidden md:inline-flex w-6 h-6 items-center justify-center rounded-lg border transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.9] ${
                                 isDarkGlass
                                     ? 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/15'
                                     : 'border-slate-900/[0.07] bg-white/75 text-[#64748b] hover:bg-white hover:text-[#0f172a]'
@@ -424,7 +432,7 @@ export default function Sidebar() {
                 )}
 
                 {/* Navigation Groups — Zero Nested Heavy Boxes */}
-                <div className="flex-1 overflow-y-auto space-y-2.5 no-scrollbar w-full">
+                <div ref={navScrollRef} className="flex-1 overflow-y-auto space-y-2.5 no-scrollbar w-full">
                     {Object.entries(groupedNav).map(([category, items]) => {
                         const isOpen = !!menuFilter.trim() || category === 'Main' || !!expandedCategories[category];
                         const flatAll = filteredNavigation;
@@ -464,8 +472,8 @@ export default function Sidebar() {
                                     </h3>
                                 )}
 
-                                <div className={`transition-all duration-150 overflow-hidden ${!isExpanded || isOpen ? 'max-h-[2000px] opacity-100' : 'max-h-0 opacity-0'}`}>
-                                    <nav className="space-y-0.5">
+                                <div className={`grid transition-[grid-template-rows,opacity,visibility] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${!isExpanded || isOpen ? 'grid-rows-[1fr] opacity-100 visible' : 'grid-rows-[0fr] opacity-0 invisible pointer-events-none'}`}>
+                                    <nav className="min-h-0 overflow-hidden space-y-0.5">
                                         {items.map((item) => {
                                             const planLocked = !isStudent && isModuleLocked(item.planModule);
                                             const isActive = !planLocked && item.href === activeHref;
@@ -484,7 +492,7 @@ export default function Sidebar() {
                                                     aria-current={isActive ? 'page' : undefined}
                                                     data-plan-locked={planLocked || undefined}
                                                     className={`
-                                                        group flex items-center text-[12.5px] rounded-lg relative border transition-[background-color,color,box-shadow] duration-120
+                                                        group flex items-center text-[12.5px] rounded-lg relative border transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]
                                                         ${!isExpanded ? 'w-9 h-9 mx-auto justify-center p-0' : 'h-[33px] px-2.5 gap-2.5'}
                                                         ${isActive
                                                             ? isDarkGlass
@@ -536,7 +544,7 @@ export default function Sidebar() {
                             onClick={toggleSidebar}
                             aria-label="Expand sidebar"
                             title="Expand sidebar"
-                            className={`hidden md:flex w-9 h-9 mx-auto items-center justify-center rounded-lg border transition-colors ${
+                            className={`hidden md:flex w-9 h-9 mx-auto items-center justify-center rounded-lg border transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.92] ${
                                 isDarkGlass
                                     ? 'bg-white/10 border-white/15 text-white hover:bg-white/20'
                                     : 'bg-white/80 border-white text-[#0f172a] shadow-[0_2px_8px_-3px_rgba(15,23,42,0.12)] hover:bg-white'
@@ -548,7 +556,7 @@ export default function Sidebar() {
 
                     <Link
                         href="/profile"
-                        className={`flex items-center rounded-lg transition-colors ${
+                        className={`flex items-center rounded-lg transition-[background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] ${
                             !isExpanded
                                 ? 'justify-center w-9 h-9 mx-auto'
                                 : `gap-2.5 p-2 border ${isDarkGlass ? 'bg-white/5 border-white/10 hover:bg-white/10' : 'bg-white/70 border-white/95 shadow-[0_2px_8px_-4px_rgba(15,23,42,0.08)] hover:bg-white'}`

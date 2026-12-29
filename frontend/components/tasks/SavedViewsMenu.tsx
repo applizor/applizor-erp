@@ -227,7 +227,7 @@ export function SavedViewsMenu({ filters, canSave, onApply, activeViewId }: Save
                 <button
                     type="button"
                     onClick={openSaveDialog}
-                    className={`px-3 py-2 text-[11.5px] font-medium rounded-lg flex items-center gap-2 transition-all whitespace-nowrap ${isGlass ? 'glass-button border text-[color:var(--glass-accent)]' : 'bg-[#111827] hover:bg-slate-800 text-white'}`}
+                    className={`px-3 py-2 text-[11.5px] font-medium rounded-lg flex items-center gap-2 transition-[background-color,color,border-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] whitespace-nowrap ${isGlass ? 'glass-button border text-[color:var(--glass-accent)]' : 'bg-[#111827] hover:bg-slate-800 text-white'}`}
                 >
                     <BookmarkPlus size={14} aria-hidden="true" />
                     Save view
@@ -243,14 +243,14 @@ export function SavedViewsMenu({ filters, canSave, onApply, activeViewId }: Save
                     aria-expanded={open}
                     aria-controls={open ? menuId : undefined}
                     aria-label="Saved views"
-                    className={`px-3 py-2 text-[11.5px] font-medium rounded-md flex items-center gap-2 transition-all whitespace-nowrap ${secondaryButton}`}
+                    className={`px-3 py-2 text-[11.5px] font-medium rounded-md flex items-center gap-2 transition-[background-color,color,border-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] whitespace-nowrap ${secondaryButton}`}
                 >
                     <Bookmark size={14} aria-hidden="true" />
                     Views
                     <ChevronDown
                         size={12}
                         aria-hidden="true"
-                        className={`transition-transform ${open ? 'rotate-180' : ''}`}
+                        className={`transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${open ? 'rotate-180' : ''}`}
                     />
                 </button>
 
@@ -259,7 +259,7 @@ export function SavedViewsMenu({ filters, canSave, onApply, activeViewId }: Save
                         id={menuId}
                         role="menu"
                         aria-label="Saved task views"
-                        className={`absolute right-0 z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-lg border shadow-xl overflow-hidden animate-in fade-in zoom-in duration-150 origin-top ${isGlass ? 'glass-overlay' : 'bg-white border-slate-200'}`}
+                        className={`absolute right-0 z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-lg border shadow-xl overflow-hidden animate-fluent-popover origin-top ${isGlass ? 'glass-overlay' : 'bg-white border-slate-200'}`}
                     >
                         {loading && views === null && (
                             <div className="p-3 space-y-2" aria-busy="true" aria-label="Loading saved views">

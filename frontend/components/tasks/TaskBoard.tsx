@@ -1423,7 +1423,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                 <div
                     role="region"
                     aria-label="Bulk actions"
-                    className={`fixed bottom-6 right-6 z-50 ent-card shadow-xl px-4 py-3 flex items-center gap-2.5 animate-in slide-in-from-bottom-4 flex-wrap max-w-[calc(100vw-3rem)]${isGlass ? ' glass-card' : ''}`}
+                    className={`fixed bottom-6 right-6 z-50 ent-card shadow-xl px-4 py-3 flex items-center gap-2.5 animate-slide-up flex-wrap max-w-[calc(100vw-3rem)]${isGlass ? ' glass-card' : ''}`}
                 >
                     <span className="text-xs font-semibold text-slate-700 mr-1">{selectedTaskIds.length} selected</span>
                     <button type="button" onClick={() => setBulkDialog('status')} className="btn-primary !py-1.5 !px-3 text-xs">Status</button>

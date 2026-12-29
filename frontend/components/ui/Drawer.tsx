@@ -14,22 +14,34 @@ interface DrawerProps {
 }
 
 export const Drawer: React.FC<DrawerProps> = ({ isOpen, onClose, title, children }) => {
-    const [mounted, setMounted] = useState(false);
+    const [visible, setVisible] = useState(false);
+    const [active, setActive] = useState(false);
     const { theme } = useTheme();
     const isGlass = theme !== 'default';
     const panelRef = useRef<HTMLDivElement>(null);
     const titleId = useId();
 
-    useFocusTrap(panelRef, isOpen && mounted);
+    useFocusTrap(panelRef, isOpen && visible);
 
     useEffect(() => {
-        setMounted(true);
+        let timeout: ReturnType<typeof setTimeout>;
+        let frame: number | undefined;
+
         if (isOpen) {
+            setVisible(true);
+            frame = requestAnimationFrame(() => {
+                frame = requestAnimationFrame(() => setActive(true));
+            });
             document.body.style.overflow = 'hidden';
         } else {
+            setActive(false);
+            timeout = setTimeout(() => setVisible(false), 260);
             document.body.style.overflow = 'unset';
         }
+
         return () => {
+            clearTimeout(timeout);
+            if (frame !== undefined) cancelAnimationFrame(frame);
             document.body.style.overflow = 'unset';
         };
     }, [isOpen]);
@@ -37,9 +49,9 @@ export const Drawer: React.FC<DrawerProps> = ({ isOpen, onClose, title, children
     useEffect(() => {
         const panel = panelRef.current;
         if (!panel) return;
-        if (isOpen) panel.removeAttribute('inert');
+        if (isOpen && active) panel.removeAttribute('inert');
         else panel.setAttribute('inert', '');
-    }, [isOpen, mounted]);
+    }, [isOpen, active, visible]);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -50,13 +62,13 @@ export const Drawer: React.FC<DrawerProps> = ({ isOpen, onClose, title, children
         return () => document.removeEventListener('keydown', handleEscape);
     }, [isOpen, onClose]);
 
-    if (!mounted) return null;
+    if (!visible) return null;
 
     const drawerContent = (
         <>
             <div
-                className={`fixed inset-0 bg-slate-900/25 transition-opacity duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                    isOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                className={`fixed inset-0 bg-slate-900/25 transition-opacity duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    active ? 'opacity-100' : 'opacity-0 pointer-events-none'
                 }`}
                 style={{ zIndex: 999998 }}
                 onClick={onClose}
@@ -65,9 +77,9 @@ export const Drawer: React.FC<DrawerProps> = ({ isOpen, onClose, title, children
 
             <div
                 ref={panelRef}
-                className={`fixed inset-y-0 right-0 w-full md:w-[92vw] lg:w-[86vw] bg-white/[0.97] md:rounded-l-[14px] overflow-hidden shadow-[-20px_0_52px_-14px_rgba(15,23,42,0.18)] border-l border-white transform transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                className={`fixed inset-y-0 right-0 w-full md:w-[92vw] lg:w-[86vw] bg-white/[0.97] md:rounded-l-[14px] overflow-hidden shadow-[-20px_0_52px_-14px_rgba(15,23,42,0.18)] border-l border-white transform transition-[transform,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
                     isGlass ? 'glass-overlay' : ''
-                } ${isOpen ? 'translate-x-0' : 'translate-x-full'}`}
+                } ${active ? 'translate-x-0 opacity-100' : 'translate-x-full opacity-95'}`}
                 style={{ zIndex: 999999 }}
                 role="dialog"
                 aria-modal="true"
@@ -82,7 +94,7 @@ export const Drawer: React.FC<DrawerProps> = ({ isOpen, onClose, title, children
                             type="button"
                             onClick={onClose}
                             aria-label="Close drawer"
-                            className="rounded-full p-2 text-[#64748b] transition-colors duration-150 hover:bg-slate-900/[0.06] hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20"
+                            className="rounded-full p-2 text-[#64748b] transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-slate-900/[0.06] hover:text-[#0f172a] active:scale-[0.92] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20"
                         >
                             <X size={17} aria-hidden="true" />
                         </button>

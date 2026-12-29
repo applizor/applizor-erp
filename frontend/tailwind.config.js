@@ -51,12 +51,12 @@ module.exports = {
         ],
       },
       transitionTimingFunction: {
-        soft: 'cubic-bezier(0.16, 1, 0.3, 1)',
-        fluent: 'cubic-bezier(0.16, 1, 0.3, 1)',
-        'fluent-exit': 'cubic-bezier(0.7, 0, 0.84, 0)',
+        soft: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        fluent: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        'fluent-exit': 'cubic-bezier(0.4, 0, 1, 1)',
       },
       transitionDuration: {
-        soft: '160ms',
+        soft: '180ms',
         'soft-slow': '260ms',
       },
       boxShadow: {

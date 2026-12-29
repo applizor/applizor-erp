@@ -276,7 +276,7 @@ export default function RunPayrollPage() {
             </div>
 
             {result && (
-                <div className="animate-in fade-in slide-in-from-bottom-5 duration-500">
+                <div className="animate-slide-up">
                     <div className="ent-card overflow-hidden">
                         <div className="px-5 py-4 border-b border-slate-900/[0.06] flex flex-wrap justify-between items-center gap-3">
                             <h3 className="text-[13.5px] font-semibold text-[#0f172a] flex items-center gap-2">

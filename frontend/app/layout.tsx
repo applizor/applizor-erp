@@ -9,6 +9,7 @@ import { SocketProvider } from '@/context/SocketContext'
 import { ThemeProvider } from '@/context/ThemeContext'
 import { AuthProvider } from '@/context/AuthContext'
 import QueryProvider from '@/components/providers/QueryProvider'
+import { RouteProgressBar } from '@/components/ui/RouteProgressBar'
 
 const inter = localFont({
   src: './fonts/inter-latin.woff2',
@@ -38,6 +39,7 @@ export default function RootLayout({
                 <AlertProvider>
                   <ConfirmationProvider>
                     <SocketProvider>
+                      <RouteProgressBar />
                       {children}
                     </SocketProvider>
                   </ConfirmationProvider>

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Banknote, FileSpreadsheet, Layers, PieChart, Edit, Activity, FileText, LogOut, Scale, WalletCards } from 'lucide-react';
 import { usePermission, type PermissionAction, type PermissionModule } from '@/hooks/usePermission';
+import { RouteTransition } from '@/components/ui/RouteTransition';
 
 type PayrollTab = {
     name: string;
@@ -71,7 +72,7 @@ export default function PayrollLayout({ children }: { children: React.ReactNode 
                 </nav>
             </div>
 
-            <div>{children}</div>
+            <RouteTransition>{children}</RouteTransition>
         </div>
     );
 }

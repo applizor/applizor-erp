@@ -36,7 +36,7 @@ export function Switch({
             disabled={disabled}
             onClick={() => !disabled && onCheckedChange(!checked)}
             className={`
-                relative inline-flex shrink-0 items-center rounded-full border transition-colors duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]
+                relative inline-flex shrink-0 items-center rounded-full border transition-[background-color,border-color,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96] disabled:active:scale-100
                 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-slate-900/25
                 ${checked ? 'bg-[#111827] border-[#111827]' : 'bg-slate-900/[0.12] border-transparent hover:bg-slate-900/[0.18]'}
                 ${current.track}
@@ -47,7 +47,7 @@ export function Switch({
             <span
                 className={`
                     pointer-events-none block rounded-full bg-white shadow-[0_1px_2px_rgb(15_23_42/0.2)]
-                    transform transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]
+                    transform transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]
                     ${current.thumb}
                     ${checked ? current.on : current.off}
                 `}

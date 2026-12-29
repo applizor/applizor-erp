@@ -47,7 +47,7 @@ export function Pagination({
         : [...pageSizeOptions, safePageSize].sort((a, b) => a - b);
 
     const controlClass =
-        'inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white bg-white/88 text-[#475569] shadow-[0_4px_12px_-4px_rgba(15,23,42,0.08)] transition-colors duration-150 hover:bg-white hover:text-[#0f172a] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20';
+        'inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white bg-white/88 text-[#475569] shadow-[0_4px_12px_-4px_rgba(15,23,42,0.08)] transition-[background-color,color,border-color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-white hover:text-[#0f172a] active:scale-[0.94] disabled:active:scale-100 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20';
 
     return (
         <nav

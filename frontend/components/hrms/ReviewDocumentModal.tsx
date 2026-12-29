@@ -94,7 +94,7 @@ export const ReviewDocumentModal: React.FC<ReviewDocumentModalProps> = ({
                         </button>
                     </div>
                 ) : (
-                    <div className="space-y-4 animate-in fade-in zoom-in-95 duration-200">
+                    <div className="space-y-4 animate-fade-in">
                         <div className="flex items-start gap-3 p-3.5 bg-[#fdecec] text-[#be123c] rounded-xl text-[12.5px]">
                             <AlertCircle size={17} className="shrink-0 mt-0.5" />
                             <p>You are about to reject this document. Please provide a reason for the employee.</p>

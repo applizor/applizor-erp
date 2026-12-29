@@ -220,7 +220,7 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
                 aria-label={ariaLabel}
                 className={`
                     flex items-center justify-between w-full min-h-[38px] px-3 py-1.5
-                    bg-white/85 border rounded-lg transition-[border-color,box-shadow,background-color] duration-150 cursor-pointer
+                    bg-white/85 border rounded-lg transition-[border-color,box-shadow,background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.992] disabled:active:scale-100 cursor-pointer
                     ${isOpen ? 'border-[#111827] bg-white ring-[3px] ring-slate-900/[0.08]' : 'border-slate-900/[0.09]'}
                     ${disabled ? 'opacity-60 cursor-not-allowed bg-slate-100/70' : 'hover:border-slate-900/[0.16] hover:bg-white'}
                     ${error ? 'border-rose-500' : ''}
@@ -251,7 +251,7 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
                         </span>
                     )}
                 </div>
-                <ChevronDown className={`w-3.5 h-3.5 ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-[#667085]'} shrink-0 transition-transform duration-150 ${isOpen ? 'rotate-180' : ''}`} />
+                <ChevronDown className={`w-3.5 h-3.5 ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-[#667085]'} shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${isOpen ? 'rotate-180' : ''}`} />
             </div>
 
             {isOpen && createPortal(
@@ -308,8 +308,8 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
                                         )}
                                     </div>
                                     <div className={`
-                                        w-4 h-4 rounded-md border flex items-center justify-center transition-all shrink-0 ml-2
-                                        ${value.includes(option.value) ? 'bg-[#111827] border-[#111827]' : 'bg-white border-slate-300'}
+                                        w-4 h-4 rounded-md border flex items-center justify-center transition-[background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] shrink-0 ml-2
+                                        ${value.includes(option.value) ? 'bg-[#111827] border-[#111827] scale-100' : 'bg-white border-slate-300'}
                                     `}>
                                         {value.includes(option.value) && <Check className="w-2.5 h-2.5 text-white" />}
                                     </div>

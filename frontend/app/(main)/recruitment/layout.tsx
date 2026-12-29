@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Briefcase, Users, LayoutDashboard, UserCircle, BarChart3 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
+import { RouteTransition } from '@/components/ui/RouteTransition';
 
 export default function RecruitmentLayout({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
@@ -44,7 +45,7 @@ export default function RecruitmentLayout({ children }: { children: React.ReactN
                 />
             </div>
 
-            <div>{children}</div>
+            <RouteTransition>{children}</RouteTransition>
         </div>
     );
 }

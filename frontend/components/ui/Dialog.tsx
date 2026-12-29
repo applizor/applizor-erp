@@ -46,7 +46,7 @@ export const Dialog: React.FC<DialogProps> = ({
             document.body.style.overflow = 'hidden';
         } else {
             setActive(false);
-            timeout = setTimeout(() => setVisible(false), 200);
+            timeout = setTimeout(() => setVisible(false), 220);
             document.body.style.overflow = 'unset';
         }
 
@@ -80,16 +80,16 @@ export const Dialog: React.FC<DialogProps> = ({
     return (
         <Portal>
             <div
-                className={`fixed inset-0 z-[10000] overflow-y-auto bg-slate-900/30 transition-opacity duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                className={`fixed inset-0 z-[10000] overflow-y-auto bg-slate-900/30 transition-opacity duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
                     active ? 'opacity-100' : 'opacity-0'
                 }`}
             >
                 <div className="flex min-h-full items-center justify-center p-4 md:p-6" onClick={onClose}>
                     <div
                         ref={panelRef}
-                        className={`relative w-full ${maxWidthClasses[maxWidth]} rounded-[14px] bg-white/[0.97] border border-white shadow-[0_24px_60px_-16px_rgba(15,23,42,0.22),0_4px_16px_-4px_rgba(15,23,42,0.08)] overflow-hidden transform transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                        className={`relative w-full ${maxWidthClasses[maxWidth]} rounded-[14px] bg-white/[0.97] border border-white shadow-[0_24px_60px_-16px_rgba(15,23,42,0.22),0_4px_16px_-4px_rgba(15,23,42,0.08)] overflow-hidden transform transition-[opacity,transform] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
                             isGlass ? 'glass-overlay' : ''
-                        } ${active ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-[0.98] translate-y-1.5'}`}
+                        } ${active ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-[0.985] translate-y-2'}`}
                         role="dialog"
                         aria-modal="true"
                         aria-labelledby={title ? titleId : undefined}
@@ -118,7 +118,7 @@ export const Dialog: React.FC<DialogProps> = ({
                             <button
                                 type="button"
                                 onClick={onClose}
-                                className="rounded-full p-1.5 text-[#64748b] transition-colors duration-150 hover:bg-slate-900/[0.06] hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20 shrink-0"
+                                className="rounded-full p-1.5 text-[#64748b] transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-slate-900/[0.06] hover:text-[#0f172a] active:scale-[0.92] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20 shrink-0"
                                 aria-label="Close dialog"
                             >
                                 <X size={17} aria-hidden="true" />

@@ -128,7 +128,7 @@ export function StageStepper({
                         onClick={() => clickable && onSelectStage?.(stage.key)}
                         aria-current={isActive ? 'step' : undefined}
                         className={cn(
-                            'inline-flex items-center gap-1.5 rounded-[7px] px-3 py-1.5 text-[11.5px] font-medium transition-colors whitespace-nowrap',
+                            'inline-flex items-center gap-1.5 rounded-[7px] px-3 py-1.5 text-[11.5px] font-medium transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.975] disabled:active:scale-100 whitespace-nowrap',
                             isActive
                                 ? 'bg-[#111827] text-white font-semibold shadow-sm'
                                 : isDone
@@ -242,7 +242,7 @@ export function MicroBentoCard({
             {visual === 'progress' && (
                 <div className="h-1.5 w-full rounded-full bg-slate-900/[0.07] overflow-hidden">
                     <div
-                        className="h-full rounded-full bg-[#111827] transition-all duration-300"
+                        className="h-full rounded-full bg-[#111827] transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
                         style={{ width: `${pct}%` }}
                     />
                 </div>

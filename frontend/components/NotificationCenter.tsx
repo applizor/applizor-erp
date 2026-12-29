@@ -167,7 +167,7 @@ export default function NotificationCenter() {
                 aria-haspopup="menu"
                 aria-expanded={isOpen}
                 aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
-                className="w-8 h-8 flex items-center justify-center text-[#475569] bg-white/88 border border-white rounded-lg shadow-[0_4px_12px_-4px_rgba(15,23,42,0.08)] hover:bg-white hover:text-[#0f172a] transition-colors relative"
+                className="w-8 h-8 flex items-center justify-center text-[#475569] bg-white/88 border border-white rounded-lg shadow-[0_4px_12px_-4px_rgba(15,23,42,0.08)] hover:bg-white hover:text-[#0f172a] transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.94] relative"
             >
                 <Bell size={18} aria-hidden="true" />
                 {unreadCount > 0 && (
@@ -219,7 +219,7 @@ export default function NotificationCenter() {
                                 {notifications.map((notification, idx) => (
                                     <div
                                         key={notification.id}
-                                        className={`p-3 hover:bg-white/80 transition-colors group relative ${!notification.isRead ? 'bg-[#e8f2ff]/35' : ''} ${idx < 3 ? 'animate-in fade-in slide-in-from-top-1 duration-200' : ''}`}
+                                        className={`p-3 hover:bg-white/80 transition-colors duration-150 group relative ${!notification.isRead ? 'bg-[#e8f2ff]/35' : ''} ${idx < 3 ? 'animate-fade-in-down' : ''}`}
                                     >
                                         <div onClick={() => handleNotificationClick(notification)} className="cursor-pointer">
                                             <div className="flex justify-between items-start gap-2 mb-1">
@@ -242,7 +242,7 @@ export default function NotificationCenter() {
                                                     e.stopPropagation();
                                                     markAsRead(notification.id);
                                                 }}
-                                                className="absolute right-2 bottom-2 opacity-80 group-hover:opacity-100 focus:opacity-100 text-[#0f172a] hover:bg-slate-200/70 p-1 rounded-lg transition-all"
+                                                className="absolute right-2 bottom-2 opacity-80 group-hover:opacity-100 focus:opacity-100 text-[#0f172a] hover:bg-slate-200/70 p-1 rounded-lg transition-[opacity,background-color,transform] duration-150 active:scale-[0.92]"
                                                 title="Mark as read"
                                                 aria-label={`Mark "${notification.title}" as read`}
                                             >

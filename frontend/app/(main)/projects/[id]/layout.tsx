@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { ScrollArea } from '@/components/ui/ScrollArea';
+import { RouteTransition } from '@/components/ui/RouteTransition';
 import { formatDate } from '@/lib/format';
 
 export default function ProjectLayout({
@@ -173,7 +174,7 @@ export default function ProjectLayout({
                                     key={tab.id}
                                     href={fullPath}
                                     draggable={false}
-                                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[7px] text-xs transition-all whitespace-nowrap shrink-0
+                                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[7px] text-xs transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] whitespace-nowrap shrink-0
                                         ${isActive
                                             ? 'bg-[#111827] text-white font-medium shadow-sm'
                                             : 'text-slate-600 hover:text-slate-900 hover:bg-white/70 font-medium'}
@@ -193,9 +194,9 @@ export default function ProjectLayout({
             </div>
 
             {/* Dynamic Content — no transform-based animation wrappers (breaks DnD fixed positioning) */}
-            <div>
+            <RouteTransition>
                 {children}
-            </div>
+            </RouteTransition>
 
             <EditProjectModal
                 isOpen={isEditModalOpen}

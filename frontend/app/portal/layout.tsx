@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import PortalNotificationCenter from '@/components/portal/PortalNotificationCenter';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { RouteTransition } from '@/components/ui/RouteTransition';
 import { useTheme, type AppTheme } from '@/context/ThemeContext';
 import api from '@/lib/api';
 import { PORTAL_SESSION_EVENT } from '@/lib/portal-access';
@@ -318,7 +319,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
                                     onClick={() => setIsSidebarOpen(false)}
                                     aria-current={isActive ? 'page' : undefined}
                                     className={`
-                                        group flex items-center px-2.5 py-2 text-[13px] rounded-lg transition-colors duration-150 relative min-h-[36px]
+                                        group flex items-center px-2.5 py-2 text-[13px] rounded-lg transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] relative min-h-[36px]
                                         focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20
                                         ${isActive
                                             ? isDarkGlass
@@ -423,7 +424,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
                             onClick={handleCycleTheme}
                             title={`${themeLabel} — click to switch`}
                             aria-label={`Switch theme (current: ${themeLabel})`}
-                            className="w-8 h-8 rounded-lg text-[#475569] bg-white/88 border border-white shadow-[0_4px_12px_-4px_rgba(15,23,42,0.08)] hover:bg-white hover:text-[#0f172a] transition-colors flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20"
+                            className="w-8 h-8 rounded-lg text-[#475569] bg-white/88 border border-white shadow-[0_4px_12px_-4px_rgba(15,23,42,0.08)] hover:bg-white hover:text-[#0f172a] transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.94] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20"
                         >
                             <ThemeIcon size={15} aria-hidden="true" />
                         </button>
@@ -442,7 +443,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
                 </header>
 
                 <main className="flex-1 p-4 md:p-6 max-w-7xl mx-auto w-full min-w-0">
-                    {children}
+                    <RouteTransition>{children}</RouteTransition>
                 </main>
             </div>
         </div>

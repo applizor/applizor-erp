@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { X, AlertCircle, CheckCircle2, Info, AlertTriangle } from 'lucide-react';
 import { useTheme } from '@/context/ThemeContext';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
@@ -28,19 +28,32 @@ export default function AlertDialog({
     onConfirm,
     showCancel = false,
 }: AlertDialogProps) {
+    const [visible, setVisible] = useState(false);
+    const [active, setActive] = useState(false);
     const { theme } = useTheme();
     const isGlass = theme !== 'default';
     const panelRef = useRef<HTMLDivElement>(null);
     const titleId = useId();
 
-    useFocusTrap(panelRef, isOpen);
+    useFocusTrap(panelRef, isOpen && visible);
     useEffect(() => {
+        let timeout: ReturnType<typeof setTimeout>;
+        let frame: number | undefined;
+
         if (isOpen) {
+            setVisible(true);
+            frame = requestAnimationFrame(() => {
+                frame = requestAnimationFrame(() => setActive(true));
+            });
             document.body.style.overflow = 'hidden';
         } else {
+            setActive(false);
+            timeout = setTimeout(() => setVisible(false), 200);
             document.body.style.overflow = 'unset';
         }
         return () => {
+            clearTimeout(timeout);
+            if (frame !== undefined) cancelAnimationFrame(frame);
             document.body.style.overflow = 'unset';
         };
     }, [isOpen]);
@@ -53,7 +66,7 @@ export default function AlertDialog({
         return () => document.removeEventListener('keydown', handleEscape);
     }, [isOpen, onClose]);
 
-    if (!isOpen) return null;
+    if (!visible) return null;
 
     const handleConfirm = () => {
         if (onConfirm) onConfirm();
@@ -88,7 +101,9 @@ export default function AlertDialog({
     return (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
             <div
-                className="absolute inset-0 bg-slate-900/30 transition-opacity"
+                className={`absolute inset-0 bg-slate-900/30 transition-opacity duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    active ? 'opacity-100' : 'opacity-0'
+                }`}
                 onClick={onClose}
                 aria-hidden="true"
             />
@@ -99,7 +114,9 @@ export default function AlertDialog({
                 aria-modal="true"
                 aria-labelledby={title ? titleId : undefined}
                 aria-label={title ? undefined : 'Alert'}
-                className={`relative bg-white/[0.97] rounded-[14px] border border-white shadow-[0_24px_60px_-16px_rgba(15,23,42,0.22),0_4px_16px_-4px_rgba(15,23,42,0.08)] max-w-md w-full overflow-hidden animate-fluent-dialog${isGlass ? ' glass-overlay' : ''}`}
+                className={`relative bg-white/[0.97] rounded-[14px] border border-white shadow-[0_24px_60px_-16px_rgba(15,23,42,0.22),0_4px_16px_-4px_rgba(15,23,42,0.08)] max-w-md w-full overflow-hidden transform transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]${
+                    isGlass ? ' glass-overlay' : ''
+                } ${active ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-[0.985] translate-y-2'}`}
             >
                 <div className="flex items-start gap-4 p-6">
                     <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${meta.iconWrap}`} aria-hidden="true">
@@ -117,7 +134,7 @@ export default function AlertDialog({
                         type="button"
                         onClick={onClose}
                         aria-label="Close dialog"
-                        className="shrink-0 rounded-full p-1.5 text-[#64748b] hover:bg-slate-900/[0.06] hover:text-[#0f172a] transition-colors"
+                        className="shrink-0 rounded-full p-1.5 text-[#64748b] hover:bg-slate-900/[0.06] hover:text-[#0f172a] active:scale-[0.92] transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]"
                     >
                         <X className="w-4 h-4" aria-hidden="true" />
                     </button>
@@ -136,7 +153,7 @@ export default function AlertDialog({
                     <button
                         type="button"
                         onClick={handleConfirm}
-                        className={`px-4 py-2 text-[12.5px] font-medium rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 ${meta.button}`}
+                        className={`px-4 py-2 text-[12.5px] font-medium rounded-lg transition-[background-color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 ${meta.button}`}
                     >
                         {confirmText}
                     </button>

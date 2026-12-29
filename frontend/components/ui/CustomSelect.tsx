@@ -399,7 +399,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                 aria-describedby={error ? errorId : undefined}
                 className={`
                     flex items-center justify-between w-full h-9 px-3 py-2
-                    bg-white/85 border rounded-lg text-[13px] font-normal transition-[border-color,box-shadow,background-color] duration-150 ease-[cubic-bezier(0.33,0,0.67,1)]
+                    bg-white/85 border rounded-lg text-[13px] font-normal transition-[border-color,box-shadow,background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.992] disabled:active:scale-100
                     focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/15 focus-visible:border-[#111827]
                     ${isOpen ? 'border-[#111827] bg-white ring-[3px] ring-slate-900/[0.08]' : 'border-slate-900/[0.09]'}
                     ${disabled ? 'opacity-60 cursor-not-allowed bg-slate-100/70 text-slate-500' : 'hover:border-slate-900/[0.16] hover:bg-white'}
@@ -417,7 +417,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                         {selectedOption ? selectedOption.label : placeholder}
                     </span>
                 </div>
-                <ChevronDown className={`w-3.5 h-3.5 ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-slate-500'} transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+                <ChevronDown className={`w-3.5 h-3.5 ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-slate-500'} transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${isOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
             </button>
 
             {isOpen && (portal ? createPortal(dropdown, document.body) : dropdown)}

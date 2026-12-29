@@ -34,13 +34,14 @@
     --radius-xl: 1.125rem;
     --radius-2xl: 1.25rem;
 
-    /* Motion Tokens — decelerate, crisp exit, zero bounce */
-    --ease-out-soft: cubic-bezier(0.16, 1, 0.3, 1);
-    --ease-in-soft: cubic-bezier(0.7, 0, 0.84, 0);
-    --ease-in-out-soft: cubic-bezier(0.33, 0, 0.67, 1);
-    --dur-fast: 120ms;
-    --dur: 160ms;
-    --dur-slow: 220ms;
+    /* Motion Tokens — silky quintic deceleration, quiet exits, tactile press */
+    --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-spring-soft: cubic-bezier(0.2, 0.9, 0.3, 1.04);
+    --ease-in-soft: cubic-bezier(0.4, 0, 1, 1);
+    --ease-in-out-soft: cubic-bezier(0.4, 0, 0.2, 1);
+    --dur-fast: 130ms;
+    --dur: 180ms;
+    --dur-slow: 240ms;
 
     /* Diffused Light-Glass Shadows (inner white specular rim + soft drop, ZERO blur) */
     --shadow-sm: 0 1px 0 rgba(255, 255, 255, 0.92) inset, 0 10px 26px -14px rgba(15, 23, 42, 0.11), 0 1px 3px rgba(15, 23, 42, 0.04);
@@ -51,7 +52,8 @@
   }
 
   html {
-    scroll-behavior: smooth;
+    scroll-behavior: auto;
+    overscroll-behavior-x: contain;
     font-size: 16px;
   }
 
@@ -78,6 +80,8 @@
 
   body {
     @apply text-[#0f172a] antialiased;
+    accent-color: #111827;
+    overscroll-behavior-x: contain;
     font-family: var(--font-inter), 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     background-color: #f3f6fb;
@@ -119,7 +123,7 @@
   }
 
   .transition-soft {
-    transition-property: color, background-color, border-color, box-shadow, opacity, filter;
+    transition-property: color, background-color, border-color, box-shadow, opacity, transform;
     transition-duration: var(--dur);
     transition-timing-function: var(--ease-out-soft);
   }
@@ -183,19 +187,14 @@
     background: rgba(255, 255, 255, 0.72);
   }
 
-  .ent-table tbody tr {
-    transition: background-color var(--dur-fast) var(--ease-in-out-soft);
-  }
-
   /* Mo CRM Frosted-Look Light Glass Card (ZERO backdrop-filter blur!) */
   .ent-card {
     background: rgba(255, 255, 255, 0.80);
     border: 1px solid rgba(255, 255, 255, 0.95);
     border-radius: 12px;
     box-shadow: var(--shadow-sm);
-    transition: box-shadow var(--dur) var(--ease-out-soft),
+    transition: box-shadow var(--dur-slow) var(--ease-out-soft),
       border-color var(--dur) var(--ease-out-soft),
-      transform var(--dur) var(--ease-out-soft),
       background-color var(--dur) var(--ease-out-soft);
   }
 
@@ -204,10 +203,21 @@
     box-shadow: var(--shadow);
   }
 
+  .ent-card-interactive {
+    transition: box-shadow var(--dur-slow) var(--ease-out-soft),
+      border-color var(--dur) var(--ease-out-soft),
+      transform var(--dur) var(--ease-out-soft),
+      background-color var(--dur) var(--ease-out-soft);
+  }
+
   .ent-card-interactive:hover {
     background: rgba(255, 255, 255, 0.92);
     box-shadow: var(--shadow);
     transform: translateY(-1px);
+  }
+
+  .ent-card-interactive:active {
+    transform: translateY(0) scale(0.994);
   }
 
   .ent-hero-tint {
@@ -230,11 +240,20 @@
   }
 
   .ent-seg-tab {
-    @apply rounded-[7px] px-3 h-7 text-[12px] font-medium text-[#64748b] transition-all whitespace-nowrap cursor-pointer;
+    @apply rounded-[7px] px-3 h-7 text-[12px] font-medium text-[#64748b] whitespace-nowrap cursor-pointer;
+    transition: background-color var(--dur-fast) var(--ease-out-soft),
+      color var(--dur-fast) var(--ease-out-soft),
+      box-shadow var(--dur) var(--ease-out-soft),
+      transform var(--dur-fast) var(--ease-out-soft);
   }
 
-  .ent-seg-tab:hover {
+  .ent-seg-tab:not([data-active="true"]):hover {
     @apply text-[#0f172a];
+    background: rgba(255, 255, 255, 0.55);
+  }
+
+  .ent-seg-tab:active {
+    transform: scale(0.975);
   }
 
   .ent-seg-tab[data-active="true"] {
@@ -275,8 +294,9 @@
     @apply text-white font-medium text-[12.5px] px-4 py-2 rounded-lg inline-flex items-center justify-center border border-[#111827] whitespace-nowrap disabled:opacity-50 disabled:pointer-events-none;
     background: #111827;
     box-shadow: 0 6px 16px -4px rgba(17, 24, 39, 0.42);
-    transition: background-color var(--dur) var(--ease-in-out-soft),
+    transition: background-color var(--dur) var(--ease-out-soft),
       box-shadow var(--dur) var(--ease-out-soft),
+      transform var(--dur-fast) var(--ease-out-soft),
       opacity var(--dur) var(--ease-in-out-soft);
   }
 
@@ -286,9 +306,11 @@
     box-shadow: 0 8px 20px -4px rgba(17, 24, 39, 0.48);
   }
 
-  .ent-button-primary:active,
-  .btn-primary:active {
+  .ent-button-primary:active:not(:disabled),
+  .btn-primary:active:not(:disabled) {
     background: #030712;
+    transform: scale(0.98);
+    box-shadow: 0 3px 10px -3px rgba(17, 24, 39, 0.45);
   }
 
   .bg-brand-gradient {
@@ -311,8 +333,10 @@
     background: rgba(255, 255, 255, 0.90);
     border: 1px solid rgba(255, 255, 255, 0.96);
     box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 4px 12px -4px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.05);
-    transition: background-color var(--dur) var(--ease-in-out-soft),
+    transition: background-color var(--dur) var(--ease-out-soft),
       box-shadow var(--dur) var(--ease-out-soft),
+      border-color var(--dur) var(--ease-out-soft),
+      transform var(--dur-fast) var(--ease-out-soft),
       color var(--dur) var(--ease-in-out-soft);
   }
 
@@ -322,9 +346,10 @@
     box-shadow: 0 6px 16px -4px rgba(15, 23, 42, 0.12), 0 1px 3px rgba(15, 23, 42, 0.06);
   }
 
-  .ent-button-secondary:active,
-  .btn-secondary:active {
+  .ent-button-secondary:active:not(:disabled),
+  .btn-secondary:active:not(:disabled) {
     background: #f8fafc;
+    transform: scale(0.98);
   }
 
   .ent-button-danger {
@@ -332,11 +357,18 @@
     background: #fdecec;
     border: 1px solid rgba(255, 255, 255, 0.9);
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-    transition: background-color var(--dur) var(--ease-in-out-soft), color var(--dur) var(--ease-in-out-soft);
+    transition: background-color var(--dur) var(--ease-out-soft),
+      transform var(--dur-fast) var(--ease-out-soft),
+      color var(--dur) var(--ease-in-out-soft);
   }
 
   .ent-button-danger:hover {
     background: #fbdada;
+  }
+
+  .ent-button-danger:active:not(:disabled) {
+    background: #f9cccc;
+    transform: scale(0.98);
   }
 
   /* Soft Pastel Status Tags */
@@ -509,6 +541,8 @@
 
   @media (prefers-reduced-motion: reduce) {
     .ent-card,
+    .ent-card-interactive,
+    .ent-seg-tab,
     .ent-button-primary,
     .btn-primary,
     .ent-button-secondary,
@@ -522,6 +556,8 @@
       transition: none !important;
     }
 
+    .ent-card-interactive:active,
+    .ent-seg-tab:active,
     .ent-button-primary:active,
     .btn-primary:active,
     .ent-button-secondary:active,
@@ -557,8 +593,18 @@
 }
 
 /* IMPORTANT: no persistent transform — breaks @hello-pangea/dnd fixed drag */
-.page-transition {
-  animation: fade-in 0.3s var(--ease-out-soft, ease-out);
+@keyframes page-enter {
+  from {
+    opacity: 0.72;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.page-transition,
+.animate-page-enter {
+  animation: page-enter 160ms var(--ease-out-soft, ease-out);
 }
 
 @keyframes fade-in-up {
@@ -607,7 +653,7 @@
 @keyframes fluent-dialog-in {
   from {
     opacity: 0;
-    transform: translate3d(0, 8px, 0) scale(0.975);
+    transform: translate3d(0, 8px, 0) scale(0.985);
   }
   to {
     opacity: 1;
@@ -618,7 +664,7 @@
 @keyframes fluent-popover-in {
   from {
     opacity: 0;
-    transform: translate3d(0, -4px, 0) scale(0.98);
+    transform: translate3d(0, -4px, 0) scale(0.982);
   }
   to {
     opacity: 1;
@@ -627,11 +673,11 @@
 }
 
 .animate-slide-in-right {
-  animation: fluent-toast-in 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: fluent-toast-in 240ms var(--ease-out-soft, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }
 
 .animate-toast-out {
-  animation: fluent-toast-out 180ms cubic-bezier(0.7, 0, 0.84, 0) both;
+  animation: fluent-toast-out 180ms var(--ease-in-soft, cubic-bezier(0.4, 0, 1, 1)) both;
 }
 
 .animate-toast-progress {
@@ -640,11 +686,11 @@
 }
 
 .animate-fluent-dialog {
-  animation: fluent-dialog-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: fluent-dialog-in 220ms var(--ease-out-soft, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }
 
 .animate-fluent-popover {
-  animation: fluent-popover-in 150ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: fluent-popover-in 160ms var(--ease-out-soft, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }
 
 @keyframes fade-in-down {
@@ -787,10 +833,10 @@
 
 .kanban-card {
   transition:
-    border-color 140ms ease,
-    box-shadow 140ms ease,
-    background-color 140ms ease,
-    opacity 140ms ease;
+    border-color 180ms var(--ease-out-soft, ease),
+    box-shadow 180ms var(--ease-out-soft, ease),
+    background-color 180ms var(--ease-out-soft, ease),
+    opacity 160ms ease;
   will-change: auto;
   touch-action: manipulation;
 }
@@ -847,6 +893,7 @@
   .animate-fade-in,
   .animate-fade-in-shimmer,
   .page-transition,
+  .animate-page-enter,
   .animate-slide-in-right,
   .animate-toast-out,
   .animate-toast-progress,
@@ -873,12 +920,13 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  @apply bg-slate-200 rounded-full;
-  transition: background-color 160ms ease;
+  background-color: rgba(15, 23, 42, 0.14);
+  border-radius: 9999px;
+  transition: background-color 180ms var(--ease-out-soft, ease);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  @apply bg-slate-300;
+  background-color: rgba(15, 23, 42, 0.28);
 }
 
 /* ==========================================================================
@@ -907,7 +955,7 @@
   --glass-accent-soft: rgb(17 24 39 / 0.08);
   --glass-input-bg: rgba(255, 255, 255, 0.6);
   --glass-row-hover: rgb(17 24 39 / 0.04);
-  --glass-blur: 18px;
+  --glass-blur: 12px;
   --glass-radius: 12px;
 }
 
@@ -927,7 +975,7 @@
   --glass-accent-soft: rgb(76 195 240 / 0.16);
   --glass-input-bg: rgba(255, 255, 255, 0.06);
   --glass-row-hover: rgba(255, 255, 255, 0.05);
-  --glass-blur: 20px;
+  --glass-blur: 14px;
   --glass-radius: 12px;
 }
 

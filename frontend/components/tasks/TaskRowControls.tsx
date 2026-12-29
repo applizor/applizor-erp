@@ -220,7 +220,7 @@ function PortalPopover({
                 aria-expanded={open}
                 aria-label={ariaLabel}
                 onClick={toggle}
-                className="inline-flex items-center rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                className="inline-flex items-center rounded transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.96] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
             >
                 {trigger}
             </button>
@@ -232,7 +232,7 @@ function PortalPopover({
                     style={style}
                     onClick={(e) => e.stopPropagation()}
                     onKeyDown={(e) => e.stopPropagation()}
-                    className="flex flex-col overflow-y-auto rounded-xl border border-[#e6e9ef] bg-white shadow-[0_12px_32px_-8px_rgb(16_24_40/0.14),0_2px_8px_-2px_rgb(16_24_40/0.06)]"
+                    className="flex flex-col overflow-y-auto rounded-xl border border-[#e6e9ef] bg-white shadow-[0_12px_32px_-8px_rgb(16_24_40/0.14),0_2px_8px_-2px_rgb(16_24_40/0.06)] animate-fluent-popover origin-top"
                 >
                     {children(() => setOpenState(false))}
                 </div>,

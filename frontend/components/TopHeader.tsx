@@ -403,7 +403,7 @@ export default function TopHeader() {
                     type="button"
                     onClick={() => window.dispatchEvent(new CustomEvent('open-command-palette'))}
                     aria-label="Search"
-                    className="md:hidden p-2 text-slate-600 hover:bg-slate-50 rounded-lg transition-colors duration-200"
+                    className="md:hidden p-2 text-slate-600 hover:bg-slate-50 rounded-lg transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.92]"
                 >
                     <Search size={18} aria-hidden="true" />
                 </button>
@@ -412,7 +412,7 @@ export default function TopHeader() {
 
                 <Link
                     href="/helpdesk"
-                    className="hidden md:flex w-8 h-8 items-center justify-center text-[#475569] bg-white/88 border border-white rounded-lg shadow-[0_4px_12px_-4px_rgba(15,23,42,0.08)] hover:bg-white hover:text-[#0f172a] transition-colors"
+                    className="hidden md:flex w-8 h-8 items-center justify-center text-[#475569] bg-white/88 border border-white rounded-lg shadow-[0_4px_12px_-4px_rgba(15,23,42,0.08)] hover:bg-white hover:text-[#0f172a] transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.94]"
                     title="Helpdesk"
                     aria-label="Helpdesk"
                 >
@@ -426,7 +426,7 @@ export default function TopHeader() {
                         onClick={() => setIsProfileOpen(!isProfileOpen)}
                         aria-haspopup="menu"
                         aria-expanded={isProfileOpen}
-                        className="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-lg transition-colors border border-white bg-white/88 shadow-[0_4px_12px_-4px_rgba(15,23,42,0.08)] hover:bg-white"
+                        className="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-lg transition-[background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97] border border-white bg-white/88 shadow-[0_4px_12px_-4px_rgba(15,23,42,0.08)] hover:bg-white"
                     >
                         <span className="sr-only">Account menu</span>
                         <div className="h-6 w-6 rounded-full bg-[#111827] text-white flex items-center justify-center font-semibold text-[10.5px]">
@@ -435,7 +435,7 @@ export default function TopHeader() {
                         <div className="text-left hidden md:block pr-0.5">
                             <p className="text-[12px] font-medium text-[#0f172a] leading-tight">{user?.firstName}</p>
                         </div>
-                        <ChevronDown size={13} aria-hidden="true" className={`text-[#64748b] transition-transform duration-150 ${isProfileOpen ? 'rotate-180' : ''}`} />
+                        <ChevronDown size={13} aria-hidden="true" className={`text-[#64748b] transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${isProfileOpen ? 'rotate-180' : ''}`} />
                     </button>
 
                     {isProfileOpen && (
