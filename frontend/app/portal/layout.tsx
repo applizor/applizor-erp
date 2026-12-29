@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -25,6 +25,8 @@ import {
 import PortalNotificationCenter from '@/components/portal/PortalNotificationCenter';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useTheme, type AppTheme } from '@/context/ThemeContext';
+import api from '@/lib/api';
+import { PORTAL_SESSION_EVENT } from '@/lib/portal-access';
 
 /**
  * Portal auth screens run outside the authenticated portal gate because invite
@@ -111,6 +113,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
     const [user, setUser] = useState<any>(null);
     const [authChecked, setAuthChecked] = useState(false);
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+    const syncedTokenRef = useRef<string | null>(null);
     const isPublicAuthPath = PUBLIC_AUTH_PATHS.includes(pathname);
 
     useEffect(() => {
@@ -124,8 +127,15 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
         const portalType = localStorage.getItem('portalType');
 
         if (!token || !userData || userData === 'undefined' || portalType !== 'client') {
+            syncedTokenRef.current = null;
+            setUser(null);
             setAuthChecked(false);
-            router.replace('/portal/login');
+            const target = `${pathname}${window.location.search || ''}`;
+            const loginUrl =
+                pathname && pathname !== '/portal' && pathname !== '/portal/dashboard'
+                    ? `/portal/login?redirect=${encodeURIComponent(target)}`
+                    : '/portal/login';
+            router.replace(loginUrl);
             return;
         }
 
@@ -138,12 +148,63 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
             setAuthChecked(true);
         } catch (error) {
             console.error('Failed to parse user data', error);
+            syncedTokenRef.current = null;
             clearPortalSession();
             setUser(null);
             setAuthChecked(false);
             router.replace('/portal/login');
+            return;
         }
+
+        if (syncedTokenRef.current === token) return;
+        syncedTokenRef.current = token;
+        let cancelled = false;
+
+        api.get('/portal/me')
+            .then((res) => {
+                if (cancelled) return;
+                const freshUser = res.data?.user;
+                if (freshUser && localStorage.getItem('token') === token && localStorage.getItem('portalType') === 'client') {
+                    localStorage.setItem('user', JSON.stringify(freshUser));
+                    setUser(freshUser);
+                    window.dispatchEvent(new Event(PORTAL_SESSION_EVENT));
+                }
+            })
+            .catch((err) => {
+                if (cancelled) return;
+                const status = err?.response?.status;
+                if (status === 401 || status === 403) {
+                    syncedTokenRef.current = null;
+                    clearPortalSession();
+                    setUser(null);
+                    setAuthChecked(false);
+                    router.replace('/portal/login');
+                }
+            });
+
+        return () => {
+            cancelled = true;
+        };
     }, [isPublicAuthPath, pathname, router]);
+
+    useEffect(() => {
+        if (isPublicAuthPath) return;
+
+        const onStorage = (event: StorageEvent) => {
+            if (event.key && !['token', 'user', 'portalType'].includes(event.key)) return;
+            const nextToken = localStorage.getItem('token');
+            const nextType = localStorage.getItem('portalType');
+            if (!nextToken || nextType !== 'client') {
+                syncedTokenRef.current = null;
+                setUser(null);
+                setAuthChecked(false);
+                router.replace('/portal/login');
+            }
+        };
+
+        window.addEventListener('storage', onStorage);
+        return () => window.removeEventListener('storage', onStorage);
+    }, [isPublicAuthPath, router]);
 
     const mainClient = useMemo(() => checkIsMainClient(user), [user]);
     const breadcrumbs = useMemo(() => getBreadcrumbs(pathname), [pathname]);
@@ -161,10 +222,10 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
     }
 
     const handleLogout = () => {
+        syncedTokenRef.current = null;
         clearPortalSession();
         setUser(null);
-        setAuthChecked(false);
-        router.push('/portal/login');
+        router.replace('/portal/login');
     };
 
     const handleCycleTheme = () => {

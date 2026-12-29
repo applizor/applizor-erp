@@ -1,6 +1,7 @@
 import express from 'express';
 import {
     login,
+    getMe,
     forgotPassword,
     validateSetPasswordToken,
     setPassword,
@@ -46,6 +47,7 @@ router.post('/set-password', authLimiter, setPassword);
 router.post('/reset-password', authLimiter, resetPassword);
 
 // Protected routes
+router.get('/me', authenticateClient, getMe);
 router.put('/change-password', authenticateClient, changePassword);
 router.get('/dashboard', authenticateClient, getDashboardSummary);
 // Quotations (billing → main client only)

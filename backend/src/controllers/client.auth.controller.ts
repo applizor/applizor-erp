@@ -13,6 +13,45 @@ import {
     PortalTokenPurpose,
 } from '../services/portal-auth-token.service';
 
+const buildClientUserPayload = (client: any, company: any) => ({
+    id: client.id,
+    name: client.name,
+    email: client.email,
+    type: 'client' as const,
+    isMainClient: true,
+    clientId: client.id,
+    companyId: company?.id ?? client.companyId,
+    companyName: company?.name ?? '',
+    // Main client (client admin) ke paas poore project rights hote hain
+    role: 'admin',
+    canManageTasks: true,
+    canReviewMilestones: true,
+    canUploadDocuments: true,
+    canComment: true,
+    canViewBudget: true,
+});
+
+const buildMemberUserPayload = (member: any, company: any, projectRows: any[]) => ({
+    id: member.id,
+    memberId: member.id,
+    name: member.name,
+    email: member.email,
+    type: 'client_member' as const,
+    isMainClient: false,
+    clientId: member.clientId,
+    companyId: company?.id ?? member.companyId,
+    companyName: company?.name ?? '',
+    projects: projectRows.map((row) => ({
+        projectId: row.projectId,
+        role: row.role,
+        canManageTasks: row.canManageTasks,
+        canReviewMilestones: row.canReviewMilestones,
+        canUploadDocuments: row.canUploadDocuments,
+        canComment: row.canComment,
+        canViewBudget: row.canViewBudget,
+    })),
+});
+
 /**
  * Portal login (Client Portal Team, P2).
  *
@@ -69,23 +108,7 @@ export const login = async (req: Request, res: Response) => {
             return res.json({
                 message: 'Login successful',
                 token,
-                user: {
-                    id: client.id,
-                    name: client.name,
-                    email: client.email,
-                    type: 'client',
-                    isMainClient: true,
-                    clientId: client.id,
-                    companyId: client.company.id,
-                    companyName: client.company.name,
-                    // Main client (client admin) ke paas poore project rights hote hain
-                    role: 'admin',
-                    canManageTasks: true,
-                    canReviewMilestones: true,
-                    canUploadDocuments: true,
-                    canComment: true,
-                    canViewBudget: true
-                }
+                user: buildClientUserPayload(client, client.company),
             });
         }
 
@@ -145,31 +168,56 @@ export const login = async (req: Request, res: Response) => {
         return res.json({
             message: 'Login successful',
             token,
-            user: {
-                id: member.id,
-                memberId: member.id,
-                name: member.name,
-                email: member.email,
-                type: 'client_member',
-                isMainClient: false,
-                clientId: member.clientId,
-                companyId: member.client.company.id,
-                companyName: member.client.company.name,
-                projects: projectRows.map((row) => ({
-                    projectId: row.projectId,
-                    role: row.role,
-                    canManageTasks: row.canManageTasks,
-                    canReviewMilestones: row.canReviewMilestones,
-                    canUploadDocuments: row.canUploadDocuments,
-                    canComment: row.canComment,
-                    canViewBudget: row.canViewBudget
-                }))
-            }
+            user: buildMemberUserPayload(member, member.client.company, projectRows),
         });
 
     } catch (error: any) {
         console.error('Client login error:', error);
         res.status(500).json({ error: 'Login failed' });
+    }
+};
+
+/**
+ * GET /api/portal/me (authenticated).
+ * Fresh client/member identity + per-project permission flags return karta hai
+ * taaki portal layout stale localStorage cache ko har reload par sync kar sake.
+ */
+export const getMe = async (req: ClientAuthRequest, res: Response) => {
+    try {
+        const actor = req.portalActor;
+        if (!actor || !req.client) {
+            return res.status(401).json({ error: 'Authentication required' });
+        }
+
+        if (actor.actorType === 'client') {
+            return res.json({
+                user: buildClientUserPayload(req.client, req.client.company),
+            });
+        }
+
+        if (!req.clientTeamMember) {
+            return res.status(401).json({ error: 'Client not found or access revoked' });
+        }
+
+        const projectRows = await prisma.projectClientMember.findMany({
+            where: { clientTeamMemberId: req.clientTeamMember.id },
+            select: {
+                projectId: true,
+                role: true,
+                canManageTasks: true,
+                canReviewMilestones: true,
+                canUploadDocuments: true,
+                canComment: true,
+                canViewBudget: true,
+            },
+        });
+
+        return res.json({
+            user: buildMemberUserPayload(req.clientTeamMember, req.client.company, projectRows),
+        });
+    } catch (error: any) {
+        console.error('Portal getMe error:', error);
+        return res.status(500).json({ error: 'Failed to load portal profile' });
     }
 };
 
@@ -213,7 +261,7 @@ export const forgotPassword = async (req: Request, res: Response) => {
             prisma.clientTeamMember.findFirst({
                 where: {
                     email: { equals: email, mode: 'insensitive' },
-                    status: 'active',
+                    status: { in: ['active', 'invited'] },
                     client: { status: 'active', portalAccess: true },
                 },
             }),

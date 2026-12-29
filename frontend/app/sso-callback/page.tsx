@@ -35,6 +35,7 @@ function SsoCallbackInner() {
 
     // Persist the SSO token, then let AuthProvider fetch the profile exactly once
     // (refresh() joins the provider's in-flight request instead of duplicating it).
+    localStorage.removeItem('portalType');
     localStorage.setItem('token', token);
 
     refresh()
@@ -47,6 +48,7 @@ function SsoCallbackInner() {
         console.error('SSO profile sync failed:', err);
         localStorage.removeItem('token');
         localStorage.removeItem('user');
+        localStorage.removeItem('portalType');
         toast.error('SSO Profile synchronization failed.');
         router.push('/login');
       });

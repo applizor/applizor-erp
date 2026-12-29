@@ -44,6 +44,7 @@ export const auth = {
     }): Promise<AuthResponse> => {
         const response = await api.post('/auth/register', data);
         if (response.data.token) {
+            localStorage.removeItem('portalType');
             localStorage.setItem('token', response.data.token);
             localStorage.setItem('user', JSON.stringify(response.data.user));
         }
@@ -53,6 +54,7 @@ export const auth = {
     login: async (email: string, password: string): Promise<AuthResponse> => {
         const response = await api.post('/auth/login', { email, password });
         if (response.data.token) {
+            localStorage.removeItem('portalType');
             localStorage.setItem('token', response.data.token);
             localStorage.setItem('user', JSON.stringify(response.data.user));
         }
@@ -62,6 +64,7 @@ export const auth = {
     logout: () => {
         localStorage.removeItem('token');
         localStorage.removeItem('user');
+        localStorage.removeItem('portalType');
     },
 
     getToken: (): string | null => {
@@ -166,17 +169,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     useEffect(() => {
         let active = true;
 
+        // Client portal manages its own session — don't hydrate or call staff profile endpoints.
+        const isClientPortal =
+            typeof window !== 'undefined' && localStorage.getItem('portalType') === 'client';
+
+        if (isClientPortal) {
+            setUserState(null);
+            setLoading(false);
+            return () => {
+                active = false;
+            };
+        }
+
         // 1. Instant render from the localStorage copy.
         const localUser = auth.getUser();
         if (localUser) setUserState(localUser);
 
         const token = auth.getToken();
-        const isClientPortal =
-            typeof window !== 'undefined' && localStorage.getItem('portalType') === 'client';
 
-        // 2. Refresh the profile once per session (client portal keeps its own
-        //    portal profile and must not hit the staff endpoint).
-        if (!token || isClientPortal) {
+        // 2. Refresh the profile once per session.
+        if (!token) {
             setLoading(false);
             return () => {
                 active = false;

@@ -99,20 +99,31 @@ export function canPortal(action: PortalAction, projectId?: string): boolean {
   return actor.projectRoles.some((row) => !!row[flag]);
 }
 
+export const PORTAL_SESSION_EVENT = 'portal-session-updated';
+
 /**
- * React hook wrapper: localStorage sirf client par padha jata hai, isliye pehla render
- * deterministic `initial` value deta hai (SSR hydration mismatch nahi hota) aur mount ke
- * baad real flags apply hote hain.
+ * React hook wrapper: reads localStorage synchronously on client (PortalLayout
+ * waits for client auth before rendering portal pages) and stays subscribed to
+ * live `/portal/me` refreshes + cross-tab storage updates.
  */
 export function usePortalPermission(
   action: PortalAction,
   projectId?: string,
   initial: boolean = false
 ): boolean {
-  const [allowed, setAllowed] = useState<boolean>(initial);
+  const [allowed, setAllowed] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? canPortal(action, projectId) : initial
+  );
 
   useEffect(() => {
-    setAllowed(canPortal(action, projectId));
+    const sync = () => setAllowed(canPortal(action, projectId));
+    sync();
+    window.addEventListener(PORTAL_SESSION_EVENT, sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener(PORTAL_SESSION_EVENT, sync);
+      window.removeEventListener('storage', sync);
+    };
   }, [action, projectId]);
 
   return allowed;
@@ -120,10 +131,19 @@ export function usePortalPermission(
 
 /** Billing/financials surfaces sirf main client ke liye (locked billing rule). */
 export function useIsMainClient(initial: boolean = false): boolean {
-  const [isMain, setIsMain] = useState<boolean>(initial);
+  const [isMain, setIsMain] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? isMainClient() : initial
+  );
 
   useEffect(() => {
-    setIsMain(isMainClient());
+    const sync = () => setIsMain(isMainClient());
+    sync();
+    window.addEventListener(PORTAL_SESSION_EVENT, sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener(PORTAL_SESSION_EVENT, sync);
+      window.removeEventListener('storage', sync);
+    };
   }, []);
 
   return isMain;

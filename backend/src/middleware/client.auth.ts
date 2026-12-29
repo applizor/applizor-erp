@@ -70,6 +70,10 @@ export const authenticateClient = async (
             return res.status(401).json({ error: 'Invalid token payload' });
         }
 
+        if (decoded.type && decoded.type !== 'client' && decoded.type !== 'client_member') {
+            return res.status(401).json({ error: 'Invalid portal token' });
+        }
+
         let portalActor: PortalActor;
 
         if (decoded.type === 'client_member') {

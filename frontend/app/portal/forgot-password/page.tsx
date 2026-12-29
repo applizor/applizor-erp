@@ -2,13 +2,13 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, MailCheck } from 'lucide-react';
+import { AlertCircle, ArrowLeft, MailCheck } from 'lucide-react';
 import PortalAuthScreen from '@/components/portal/PortalAuthScreen';
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { requestPortalPasswordReset } from '@/lib/api/portal-auth';
 
 /**
- * Hamesha same message — chahe email registered ho ya na ho (email enumeration
- * se bachne ke liye). Backend ka message bhi ho to bhi yahi constant dikhta hai.
+ * Always shows the same generic message to prevent email enumeration.
  */
 const GENERIC_SUCCESS_MESSAGE =
   'If an account exists for this email, we have sent password reset instructions.';
@@ -23,11 +23,17 @@ export default function PortalForgotPasswordPage() {
     e.preventDefault();
     if (loading) return;
 
+    const cleanEmail = email.trim();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+
     setLoading(true);
     setError('');
 
     try {
-      await requestPortalPasswordReset(email.trim());
+      await requestPortalPasswordReset(cleanEmail);
       setSent(true);
     } catch (err: any) {
       setError(err.response?.data?.error || 'Something went wrong. Please try again.');
@@ -39,22 +45,22 @@ export default function PortalForgotPasswordPage() {
   return (
     <PortalAuthScreen
       title="Reset your password"
-      subtitle="Enter your portal email address and we will send you a reset link."
+      subtitle="Enter your portal email address and we will send you a password reset link."
     >
       {sent ? (
         <div role="status" aria-live="polite" className="space-y-5">
-          <div className="flex items-start gap-3 p-4 rounded-md text-sm bg-emerald-50 text-emerald-700 border border-emerald-100">
-            <MailCheck size={18} className="flex-shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="flex items-start gap-3 p-4 rounded-xl text-[13px] font-medium bg-[#e6f7ee] text-[#15803d] border border-white">
+            <MailCheck size={18} className="shrink-0 mt-0.5" aria-hidden="true" />
             <span>{GENERIC_SUCCESS_MESSAGE}</span>
           </div>
-          <Link href="/portal/login" className="ent-button-secondary w-full">
-            Back to login
+          <Link href="/portal/login" className="btn-secondary w-full h-10 gap-1.5">
+            <ArrowLeft size={14} aria-hidden="true" /> Back to login
           </Link>
         </div>
       ) : (
-        <form className="space-y-5" onSubmit={handleSubmit} noValidate>
+        <form className="space-y-4" onSubmit={handleSubmit} noValidate>
           <div className="ent-form-group">
-            <label htmlFor="email" className="ent-label">
+            <label htmlFor="email" className="ent-label mb-1.5">
               Email address
             </label>
             <input
@@ -62,36 +68,45 @@ export default function PortalForgotPasswordPage() {
               name="email"
               type="email"
               autoComplete="email"
+              placeholder="you@company.com"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className={`ent-input${error ? ' ent-input-error' : ''}`}
+              className={`ent-input h-10 text-[13.5px]${error ? ' ent-input-error' : ''}`}
               aria-invalid={error ? true : undefined}
               aria-describedby={error ? 'forgot-password-error' : undefined}
             />
           </div>
 
           {error && (
-            <p
+            <div
               id="forgot-password-error"
               role="alert"
-              className="p-3 rounded-md text-sm bg-rose-50 text-rose-700 border border-rose-100"
+              className="flex items-start gap-2 rounded-xl bg-[#fdecec] border border-white px-3.5 py-2.5 text-[12.5px] font-medium text-[#be123c]"
             >
-              {error}
-            </p>
+              <AlertCircle size={15} className="shrink-0 mt-0.5 text-[#e11d48]" aria-hidden="true" />
+              <span>{error}</span>
+            </div>
           )}
 
-          <button type="submit" disabled={loading} aria-busy={loading} className="ent-button-primary w-full">
-            {loading ? 'Sending link...' : 'Send reset link'}
+          <button type="submit" disabled={loading} aria-busy={loading} className="btn-primary w-full h-10 gap-2 text-[13px]">
+            {loading ? (
+              <>
+                <LoadingSpinner size="sm" />
+                <span>Sending link...</span>
+              </>
+            ) : (
+              'Send reset link'
+            )}
           </button>
         </form>
       )}
 
       {!sent && (
-        <div className="mt-6 text-center">
+        <div className="mt-6 pt-4 border-t border-slate-900/[0.06] text-center">
           <Link
             href="/portal/login"
-            className="inline-flex items-center gap-1 text-sm font-medium text-primary-600 hover:text-primary-500"
+            className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#475569] hover:text-[#0f172a]"
           >
             <ArrowLeft size={14} aria-hidden="true" /> Back to login
           </Link>

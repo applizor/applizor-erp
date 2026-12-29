@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Building2, KeyRound, Mail, ShieldCheck, User } from 'lucide-react';
+import { Building2, Eye, EyeOff, KeyRound, Mail, ShieldCheck, User } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { useToast } from '@/hooks/useToast';
 import { useTheme } from '@/context/ThemeContext';
@@ -34,12 +34,22 @@ export default function PortalProfilePage() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showCurrent, setShowCurrent] = useState(false);
+  const [showNew, setShowNew] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [loading, setLoading] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState('');
 
   useEffect(() => {
-    setActor(getPortalActor());
+    const sync = () => setActor(getPortalActor());
+    sync();
+    window.addEventListener('portal-session-updated', sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener('portal-session-updated', sync);
+      window.removeEventListener('storage', sync);
+    };
   }, []);
 
   const typeLabel = actor
@@ -135,12 +145,12 @@ export default function PortalProfilePage() {
                 )}
               </dd>
             </div>
-            <div className="flex items-center justify-between gap-3 py-2 border-t border-slate-100">
-              <dt className="text-[11.5px] font-medium text-slate-400">
+            <div className="flex items-center justify-between gap-3 py-2 border-t border-slate-900/[0.06]">
+              <dt className="text-[12px] font-medium text-[#64748b]">
                 Portal
               </dt>
-              <dd className="text-xs font-bold text-slate-600 inline-flex items-center gap-1">
-                <Building2 size={12} aria-hidden="true" />
+              <dd className="text-[12.5px] font-semibold text-[#0f172a] inline-flex items-center gap-1.5">
+                <Building2 size={13} aria-hidden="true" />
                 Client Portal
               </dd>
             </div>
@@ -151,43 +161,53 @@ export default function PortalProfilePage() {
         <section className="ent-card p-5 md:p-6" aria-labelledby="profile-password-heading">
           <h2
             id="profile-password-heading"
-            className="text-[11.5px] font-medium text-slate-400 mb-4"
+            className="text-[12px] font-medium text-[#64748b] mb-4"
           >
             Change password
           </h2>
 
-          <form className="space-y-5" onSubmit={handleSubmit} noValidate>
+          <form className="space-y-4" onSubmit={handleSubmit} noValidate>
             {formError && (
               <div
                 role="alert"
-                className="p-4 rounded-md text-sm bg-rose-50 text-rose-700 border border-rose-100"
+                className="p-3.5 rounded-xl text-[12.5px] font-medium bg-[#fdecec] text-[#be123c] border border-white"
               >
                 {formError}
               </div>
             )}
 
             <div className="ent-form-group">
-              <label htmlFor="currentPassword" className="ent-label">
+              <label htmlFor="currentPassword" className="ent-label mb-1.5">
                 Current password
               </label>
-              <input
-                id="currentPassword"
-                name="currentPassword"
-                type="password"
-                autoComplete="current-password"
-                required
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                className={`ent-input${fieldErrors.currentPassword ? ' ent-input-error' : ''}`}
-                aria-invalid={fieldErrors.currentPassword ? true : undefined}
-                aria-describedby={
-                  fieldErrors.currentPassword ? 'current-password-error' : undefined
-                }
-              />
+              <div className="relative">
+                <input
+                  id="currentPassword"
+                  name="currentPassword"
+                  type={showCurrent ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  required
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  className={`ent-input h-10 pr-10${fieldErrors.currentPassword ? ' ent-input-error' : ''}`}
+                  aria-invalid={fieldErrors.currentPassword ? true : undefined}
+                  aria-describedby={
+                    fieldErrors.currentPassword ? 'current-password-error' : undefined
+                  }
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowCurrent((prev) => !prev)}
+                  aria-label={showCurrent ? 'Hide current password' : 'Show current password'}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg text-[#64748b] hover:text-[#0f172a] hover:bg-slate-900/[0.05] inline-flex items-center justify-center transition-colors"
+                >
+                  {showCurrent ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+                </button>
+              </div>
               {fieldErrors.currentPassword && (
                 <p
                   id="current-password-error"
-                  className="text-[11px] font-medium text-rose-600 mt-1"
+                  className="text-[12px] font-medium text-[#be123c] mt-1"
                 >
                   {fieldErrors.currentPassword}
                 </p>
@@ -195,30 +215,40 @@ export default function PortalProfilePage() {
             </div>
 
             <div className="ent-form-group">
-              <label htmlFor="newPassword" className="ent-label">
+              <label htmlFor="newPassword" className="ent-label mb-1.5">
                 New password
               </label>
-              <input
-                id="newPassword"
-                name="newPassword"
-                type="password"
-                autoComplete="new-password"
-                required
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className={`ent-input${fieldErrors.newPassword ? ' ent-input-error' : ''}`}
-                aria-invalid={fieldErrors.newPassword ? true : undefined}
-                aria-describedby={`new-password-hint${
-                  fieldErrors.newPassword ? ' new-password-error' : ''
-                }`}
-              />
-              <p id="new-password-hint" className="text-[10px] text-slate-500 mt-1 ml-0.5">
+              <div className="relative">
+                <input
+                  id="newPassword"
+                  name="newPassword"
+                  type={showNew ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  required
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className={`ent-input h-10 pr-10${fieldErrors.newPassword ? ' ent-input-error' : ''}`}
+                  aria-invalid={fieldErrors.newPassword ? true : undefined}
+                  aria-describedby={`new-password-hint${
+                    fieldErrors.newPassword ? ' new-password-error' : ''
+                  }`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowNew((prev) => !prev)}
+                  aria-label={showNew ? 'Hide new password' : 'Show new password'}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg text-[#64748b] hover:text-[#0f172a] hover:bg-slate-900/[0.05] inline-flex items-center justify-center transition-colors"
+                >
+                  {showNew ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+                </button>
+              </div>
+              <p id="new-password-hint" className="text-[11.5px] text-[#64748b] mt-1.5">
                 {PASSWORD_HINT}
               </p>
               {fieldErrors.newPassword && (
                 <p
                   id="new-password-error"
-                  className="text-[11px] font-medium text-rose-600 mt-1"
+                  className="text-[12px] font-medium text-[#be123c] mt-1"
                 >
                   {fieldErrors.newPassword}
                 </p>
@@ -226,35 +256,45 @@ export default function PortalProfilePage() {
             </div>
 
             <div className="ent-form-group">
-              <label htmlFor="confirmPassword" className="ent-label">
+              <label htmlFor="confirmPassword" className="ent-label mb-1.5">
                 Confirm new password
               </label>
-              <input
-                id="confirmPassword"
-                name="confirmPassword"
-                type="password"
-                autoComplete="new-password"
-                required
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                className={`ent-input${fieldErrors.confirmPassword ? ' ent-input-error' : ''}`}
-                aria-invalid={fieldErrors.confirmPassword ? true : undefined}
-                aria-describedby={
-                  fieldErrors.confirmPassword ? 'confirm-password-error' : undefined
-                }
-              />
+              <div className="relative">
+                <input
+                  id="confirmPassword"
+                  name="confirmPassword"
+                  type={showConfirm ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  required
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className={`ent-input h-10 pr-10${fieldErrors.confirmPassword ? ' ent-input-error' : ''}`}
+                  aria-invalid={fieldErrors.confirmPassword ? true : undefined}
+                  aria-describedby={
+                    fieldErrors.confirmPassword ? 'confirm-password-error' : undefined
+                  }
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirm((prev) => !prev)}
+                  aria-label={showConfirm ? 'Hide confirmation password' : 'Show confirmation password'}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg text-[#64748b] hover:text-[#0f172a] hover:bg-slate-900/[0.05] inline-flex items-center justify-center transition-colors"
+                >
+                  {showConfirm ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+                </button>
+              </div>
               {fieldErrors.confirmPassword && (
                 <p
                   id="confirm-password-error"
-                  className="text-[11px] font-medium text-rose-600 mt-1"
+                  className="text-[12px] font-medium text-[#be123c] mt-1"
                 >
                   {fieldErrors.confirmPassword}
                 </p>
               )}
             </div>
 
-            <button type="submit" disabled={loading} aria-busy={loading} className="ent-button-primary w-full">
-              <KeyRound size={12} className="mr-1.5" aria-hidden="true" />
+            <button type="submit" disabled={loading} aria-busy={loading} className="btn-primary w-full h-10 gap-2 text-[13px]">
+              <KeyRound size={14} aria-hidden="true" />
               {loading ? 'Updating...' : 'Update password'}
             </button>
           </form>

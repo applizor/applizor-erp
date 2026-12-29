@@ -60,16 +60,17 @@ export const AlertProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                                 {alert.type === 'info' && <Info className="w-6 h-6 text-blue-500" />}
                             </div>
                             <div className="ml-3 w-0 flex-1 pt-0.5">
-                                <p className="text-sm font-medium text-gray-900">
+                                <p className="text-[13.5px] font-semibold text-[#0f172a]">
                                     {alert.type.charAt(0).toUpperCase() + alert.type.slice(1)}
                                 </p>
-                                <p className="mt-1 text-sm text-gray-500">
+                                <p className="mt-1 text-[13px] text-[#64748b]">
                                     {alert.message}
                                 </p>
                             </div>
                             <div className="ml-4 flex-shrink-0 flex">
                                 <button
-                                    className="bg-white rounded-md inline-flex text-gray-400 hover:text-gray-500 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500"
+                                    type="button"
+                                    className="bg-white rounded-lg inline-flex text-[#64748b] hover:text-[#0f172a] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-slate-900/20"
                                     onClick={() => removeAlert(alert.id)}
                                 >
                                     <span className="sr-only">Close</span>

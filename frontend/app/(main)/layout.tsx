@@ -16,10 +16,15 @@ export default function MainLayout({
     const [mounted, setMounted] = useState(false);
 
     useEffect(() => {
-        setMounted(true);
-        if (!auth.isAuthenticated()) {
-            router.push('/login');
+        if (typeof window !== 'undefined' && localStorage.getItem('portalType') === 'client') {
+            router.replace('/portal/dashboard');
+            return;
         }
+        if (!auth.isAuthenticated()) {
+            router.replace('/login');
+            return;
+        }
+        setMounted(true);
     }, [router]);
 
     if (!mounted) return null;

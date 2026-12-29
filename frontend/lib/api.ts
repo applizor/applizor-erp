@@ -47,7 +47,15 @@ api.interceptors.response.use(
 
         // Context-aware redirection
         if (window.location.pathname.startsWith('/portal')) {
-          window.location.href = '/portal/login';
+          const isPortalAuthPage =
+            window.location.pathname === '/portal/login' ||
+            window.location.pathname === '/portal/forgot-password' ||
+            window.location.pathname === '/portal/reset-password' ||
+            window.location.pathname === '/portal/set-password';
+          const target = `${window.location.pathname}${window.location.search || ''}`;
+          window.location.href = isPortalAuthPage
+            ? '/portal/login'
+            : `/portal/login?redirect=${encodeURIComponent(target)}`;
         } else {
           window.location.href = '/login';
         }
