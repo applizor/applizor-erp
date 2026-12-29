@@ -25,7 +25,7 @@ export default function Home() {
           Complete ERP/CRM/HRMS/Accounting Solution
         </p>
         <div className="mt-8 text-center">
-          <p className="text-gray-600">
+          <p className="text-[#64748b]">
             Redirecting...
           </p>
         </div>

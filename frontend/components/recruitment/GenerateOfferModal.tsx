@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Briefcase, Building, DollarSign, Calendar, FileText } from 'lucide-react';
 import { Dialog } from '@/components/ui/Dialog';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 
@@ -60,7 +61,7 @@ export default function GenerateOfferModal({ isOpen, onClose, candidateId, candi
             link.remove();
         } catch (err) {
             console.error('Download failed', err);
-            toast.error('Manifest retrieval failed');
+            toast.error('Failed to download offer PDF');
         }
     };
 
@@ -68,17 +69,13 @@ export default function GenerateOfferModal({ isOpen, onClose, candidateId, candi
         e.preventDefault();
         try {
             setLoading(true);
-            // 1. Create Offer
             await api.post('/recruitment/offers', {
                 candidateId,
                 ...formData
             });
 
-            toast.success('Offer Generated Successfully');
-
-            // 2. Trigger Authenticated Download
+            toast.success('Offer letter generated');
             await handleDownload();
-
             onSuccess();
         } catch (error: any) {
             toast.error(error.response?.data?.error || 'Failed to generate offer');
@@ -88,101 +85,98 @@ export default function GenerateOfferModal({ isOpen, onClose, candidateId, candi
     };
 
     return (
-        <Dialog isOpen={isOpen} onClose={onClose} title="Generate Offer" maxWidth="md">
-            <p className="text-[10px] font-bold text-emerald-600/60 uppercase tracking-widest -mt-3 mb-4">
-                Candidate: <span className="text-emerald-700">{candidateName}</span>
-            </p>
+        <Dialog
+            isOpen={isOpen}
+            onClose={onClose}
+            title="Generate offer letter"
+            subtitle={`Candidate: ${candidateName}`}
+            maxWidth="md"
+        >
+            <form onSubmit={handleSubmit} className="space-y-4">
+                <div className="ent-form-group">
+                    <label className="ent-label flex items-center gap-1.5">
+                        <Briefcase size={12} className="text-[#64748b]" aria-hidden="true" /> Position title <span className="text-[#be123c]">*</span>
+                    </label>
+                    <input
+                        type="text"
+                        required
+                        className="ent-input"
+                        value={formData.position}
+                        onChange={e => setFormData({ ...formData, position: e.target.value })}
+                    />
+                </div>
 
-                <form onSubmit={handleSubmit} className="space-y-4">
-                    <div className="space-y-1">
-                        <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1">
-                            <Briefcase size={10} /> Position Title
+                <div className="ent-form-group">
+                    <label className="ent-label flex items-center gap-1.5">
+                        <FileText size={12} className="text-[#64748b]" aria-hidden="true" /> Offer letter template <span className="text-[#be123c]">*</span>
+                    </label>
+                    <CustomSelect
+                        options={templates.map(t => ({ label: t.name, value: t.id }))}
+                        value={formData.templateId}
+                        onChange={(val) => setFormData({ ...formData, templateId: val })}
+                        placeholder="Select template..."
+                    />
+                </div>
+
+                <div className="ent-form-group">
+                    <label className="ent-label flex items-center gap-1.5">
+                        <Building size={12} className="text-[#64748b]" aria-hidden="true" /> Department <span className="text-[#be123c]">*</span>
+                    </label>
+                    <input
+                        type="text"
+                        required
+                        placeholder="e.g. Engineering, Sales"
+                        className="ent-input"
+                        value={formData.department}
+                        onChange={e => setFormData({ ...formData, department: e.target.value })}
+                    />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="ent-form-group">
+                        <label className="ent-label flex items-center gap-1.5">
+                            <DollarSign size={12} className="text-[#64748b]" aria-hidden="true" /> Annual CTC <span className="text-[#be123c]">*</span>
                         </label>
                         <input
-                            type="text"
+                            type="number"
                             required
-                            className="w-full text-xs font-bold text-slate-900 border-slate-200 rounded-md focus:ring-emerald-500 focus:border-emerald-500"
-                            value={formData.position}
-                            onChange={e => setFormData({ ...formData, position: e.target.value })}
+                            min="0"
+                            className="ent-input tabular-nums"
+                            value={formData.salary}
+                            onChange={e => setFormData({ ...formData, salary: e.target.value })}
                         />
                     </div>
-
-                    <div className="space-y-1">
-                        <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1">
-                            <FileText size={10} /> Document Template
-                        </label>
-                        <select
-                            required
-                            className="w-full text-xs font-bold text-slate-900 border-slate-200 rounded-md focus:ring-emerald-500 focus:border-emerald-500"
-                            value={formData.templateId}
-                            onChange={e => setFormData({ ...formData, templateId: e.target.value })}
-                        >
-                            <option value="" disabled>Select Template</option>
-                            {templates.map(t => (
-                                <option key={t.id} value={t.id}>{t.name}</option>
-                            ))}
-                        </select>
-                    </div>
-
-                    <div className="space-y-1">
-                        <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1">
-                            <Building size={10} /> Department
+                    <div className="ent-form-group">
+                        <label className="ent-label flex items-center gap-1.5">
+                            <Calendar size={12} className="text-[#64748b]" aria-hidden="true" /> Start date <span className="text-[#be123c]">*</span>
                         </label>
                         <input
-                            type="text"
+                            type="date"
                             required
-                            placeholder="e.g. Engineering, Sales"
-                            className="w-full text-xs font-bold text-slate-900 border-slate-200 rounded-md focus:ring-emerald-500 focus:border-emerald-500"
-                            value={formData.department}
-                            onChange={e => setFormData({ ...formData, department: e.target.value })}
+                            className="ent-input tabular-nums"
+                            value={formData.startDate}
+                            onChange={e => setFormData({ ...formData, startDate: e.target.value })}
                         />
                     </div>
+                </div>
 
-                    <div className="grid grid-cols-2 gap-4">
-                        <div className="space-y-1">
-                            <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1">
-                                <DollarSign size={10} /> Annual CTC
-                            </label>
-                            <input
-                                type="number"
-                                required
-                                min="0"
-                                className="w-full text-xs font-bold text-slate-900 border-slate-200 rounded-md focus:ring-emerald-500 focus:border-emerald-500"
-                                value={formData.salary}
-                                onChange={e => setFormData({ ...formData, salary: e.target.value })}
-                            />
-                        </div>
-                        <div className="space-y-1">
-                            <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1">
-                                <Calendar size={10} /> Joining Date
-                            </label>
-                            <input
-                                type="date"
-                                required
-                                className="w-full text-xs font-bold text-slate-900 border-slate-200 rounded-md focus:ring-emerald-500 focus:border-emerald-500"
-                                value={formData.startDate}
-                                onChange={e => setFormData({ ...formData, startDate: e.target.value })}
-                            />
-                        </div>
-                    </div>
-
-                    <div className="pt-2 flex gap-3">
-                        <button
-                            type="button"
-                            onClick={onClose}
-                            className="flex-1 py-2.5 bg-white border border-slate-200 text-slate-600 rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-slate-50 transition-colors"
-                        >
-                            Cancel
-                        </button>
-                        <button
-                            type="submit"
-                            disabled={loading}
-                            className="flex-1 py-2.5 bg-emerald-600 text-white rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-emerald-700 transition-colors shadow-lg shadow-emerald-900/20 disabled:opacity-50 flex items-center justify-center gap-2"
-                        >
-                            {loading ? 'Generating...' : 'Create & Download'}
-                        </button>
-                    </div>
-                </form>
+                <div className="pt-4 flex justify-end gap-2 border-t border-slate-900/[0.06]">
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="btn-secondary"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="submit"
+                        disabled={loading || !formData.templateId}
+                        className="inline-flex items-center justify-center h-9 px-4 rounded-lg bg-[#15803d] text-white text-[12.5px] font-medium shadow-[0_6px_14px_-4px_rgba(21,128,61,0.42)] hover:bg-[#166534] transition-colors disabled:opacity-50 whitespace-nowrap"
+                    >
+                        {loading ? 'Generating…' : 'Create & download'}
+                    </button>
+                </div>
+            </form>
         </Dialog>
     );
 }

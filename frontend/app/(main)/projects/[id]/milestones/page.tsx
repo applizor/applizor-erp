@@ -84,7 +84,7 @@ export default function ProjectMilestones({ params }: { params: { id: string } }
             return (
                 <Link
                     href={`/invoices/${m.invoiceId}`}
-                    className="text-[9px] font-black uppercase tracking-widest text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-1 rounded hover:bg-emerald-100 transition-colors no-underline whitespace-nowrap"
+                    className="ent-badge ent-badge-success hover:opacity-90 transition-opacity no-underline whitespace-nowrap"
                 >
                     View invoice
                 </Link>
@@ -96,7 +96,7 @@ export default function ProjectMilestones({ params }: { params: { id: string } }
                 type="button"
                 onClick={() => handleBill(m)}
                 disabled={billingId === m.id}
-                className="text-[9px] font-black uppercase tracking-widest text-primary-700 bg-primary-50 border border-primary-100 px-2 py-1 rounded hover:bg-primary-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                className="btn-secondary !py-1 !px-3 text-xs whitespace-nowrap"
             >
                 {billingId === m.id ? 'Billing...' : 'Bill'}
             </button>
@@ -137,31 +137,34 @@ export default function ProjectMilestones({ params }: { params: { id: string } }
     if (loading) return <div className="p-12"><LoadingSpinner /></div>;
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-5 pb-12">
             {/* Toolbar */}
-            <div className="flex justify-between items-center bg-white p-2 rounded-md border border-gray-100 shadow-sm">
-                <div className="flex items-center gap-1 bg-gray-50 p-1 rounded">
+            <div className="ent-card p-3 sm:px-4 flex flex-wrap justify-between items-center gap-3">
+                <div className="ent-seg-tabs" role="group" aria-label="Milestone view">
                     <button
+                        type="button"
+                        data-active={viewMode === 'timeline'}
                         onClick={() => setViewMode('timeline')}
-                        className={`px-3 py-1.5 rounded text-[10px] font-black uppercase tracking-widest flex items-center gap-2 transition-all
-                            ${viewMode === 'timeline' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-400 hover:text-gray-700'}`}
+                        className="ent-seg-tab inline-flex items-center gap-1.5"
                     >
-                        <Kanban size={12} /> Timeline
+                        <Kanban size={13} aria-hidden="true" /> Timeline
                     </button>
                     <button
+                        type="button"
+                        data-active={viewMode === 'list'}
                         onClick={() => setViewMode('list')}
-                        className={`px-3 py-1.5 rounded text-[10px] font-black uppercase tracking-widest flex items-center gap-2 transition-all
-                            ${viewMode === 'list' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-400 hover:text-gray-700'}`}
+                        className="ent-seg-tab inline-flex items-center gap-1.5"
                     >
-                        <LayoutList size={12} /> List
+                        <LayoutList size={13} aria-hidden="true" /> List
                     </button>
                 </div>
                 {can('milestones', 'create') && (
                     <button
+                        type="button"
                         onClick={() => setShowModal(true)}
-                        className="btn-primary flex items-center gap-2 py-1.5 px-3"
+                        className="btn-primary gap-1.5 whitespace-nowrap"
                     >
-                        <Plus size={12} /> <span className="text-[10px]">Add Milestone</span>
+                        <Plus size={14} aria-hidden="true" /> Add milestone
                     </button>
                 )}
             </div>
@@ -170,16 +173,16 @@ export default function ProjectMilestones({ params }: { params: { id: string } }
             {
                 viewMode === 'timeline' && (
                     <div className="ent-card p-0 overflow-hidden">
-                        <div className="p-4 border-b border-gray-100 flex justify-between items-center">
-                            <h3 className="text-[9px] font-black text-gray-900 uppercase tracking-widest">Project Schedule</h3>
+                        <div className="p-4 sm:px-5 border-b border-slate-900/[0.06] flex flex-wrap justify-between items-center gap-3">
+                            <h3 className="text-sm font-semibold text-slate-900">Project schedule</h3>
                             <div className="flex gap-4">
                                 <div className="flex items-center gap-1.5">
-                                    <div className="w-2 h-2 rounded-full bg-emerald-500"></div>
-                                    <span className="text-[9px] font-bold text-gray-400 uppercase">Completed</span>
+                                    <div className="w-2 h-2 rounded-full bg-emerald-600" aria-hidden="true" />
+                                    <span className="text-xs font-medium text-slate-500">Completed</span>
                                 </div>
                                 <div className="flex items-center gap-1.5">
-                                    <div className="w-2 h-2 rounded-full bg-gray-300"></div>
-                                    <span className="text-[9px] font-bold text-gray-400 uppercase">Pending</span>
+                                    <div className="w-2 h-2 rounded-full bg-slate-300" aria-hidden="true" />
+                                    <span className="text-xs font-medium text-slate-500">Pending</span>
                                 </div>
                             </div>
                         </div>
@@ -187,9 +190,9 @@ export default function ProjectMilestones({ params }: { params: { id: string } }
                         <div className="overflow-x-auto">
                             <div className="min-w-[800px] p-6">
                                 {/* Months Header */}
-                                <div className="flex border-b border-gray-100 pb-2 mb-4">
+                                <div className="flex border-b border-slate-900/[0.06] pb-2 mb-4">
                                     {timelineDates.months?.map((month: Date, idx: number) => (
-                                        <div key={idx} className="flex-1 text-[9px] font-black text-gray-400 uppercase tracking-widest border-l border-gray-50 pl-2">
+                                        <div key={idx} className="flex-1 text-xs font-medium text-slate-500 border-l border-slate-200/60 pl-2">
                                             {formatDateTime(month, { month: 'long', year: 'numeric' })}
                                         </div>
                                     ))}
@@ -200,7 +203,7 @@ export default function ProjectMilestones({ params }: { params: { id: string } }
                                     {/* Grid Lines (Vertical) - Approximate */}
                                     <div className="absolute inset-0 flex pointer-events-none">
                                         {timelineDates.months?.map((_: any, idx: number) => (
-                                            <div key={idx} className="flex-1 border-l border-dashed border-gray-50 h-full" />
+                                            <div key={idx} className="flex-1 border-l border-dashed border-slate-200/50 h-full" />
                                         ))}
                                     </div>
 
@@ -208,7 +211,7 @@ export default function ProjectMilestones({ params }: { params: { id: string } }
                                         <div key={m.id} className="relative h-12 flex items-center group">
                                             {/* Label Line */}
                                             <div
-                                                className="absolute h-[1px] bg-gray-100 top-1/2 w-full group-hover:bg-primary-50 transition-colors"
+                                                className="absolute h-[1px] bg-slate-200/70 top-1/2 w-full group-hover:bg-slate-300 transition-colors"
                                                 style={{ left: 0, right: 0 }}
                                             />
 
@@ -217,15 +220,15 @@ export default function ProjectMilestones({ params }: { params: { id: string } }
                                                 className="absolute top-1/2 -translate-y-1/2 flex flex-col items-center z-10 cursor-pointer"
                                                 style={{ left: `${getPosition(m.dueDate)}%` }}
                                             >
-                                                <div className={`w-3 h-3 rotate-45 border-2 transition-all duration-300
+                                                <div className={`w-3.5 h-3.5 rotate-45 border-2 transition-all duration-300
                                                 ${m.status === 'completed'
-                                                        ? 'bg-emerald-500 border-emerald-600 shadow-md shadow-emerald-200'
-                                                        : 'bg-white border-gray-400 group-hover:border-primary-500 group-hover:bg-primary-50'
+                                                        ? 'bg-[#111827] border-[#111827] shadow-sm'
+                                                        : 'bg-white border-slate-400 group-hover:border-[#111827]'
                                                     }`}
                                                 />
-                                                <div className="mt-4 bg-white px-2 py-1 rounded shadow-sm border border-gray-100 text-center whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity absolute top-2">
-                                                    <p className="text-[9px] font-black text-gray-900 uppercase">{m.title}</p>
-                                                    <p className="text-[8px] text-gray-400 font-bold">{formatDate(m.dueDate)}</p>
+                                                <div className="mt-4 bg-white/[0.96] px-3 py-1.5 rounded-xl shadow-[var(--shadow-modal)] border border-white text-center whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity absolute top-2">
+                                                    <p className="text-xs font-semibold text-slate-900">{m.title}</p>
+                                                    <p className="text-[11px] text-slate-500 tabular-nums">{formatDate(m.dueDate)}</p>
                                                 </div>
                                             </div>
 
@@ -237,7 +240,7 @@ export default function ProjectMilestones({ params }: { params: { id: string } }
                                     ))}
 
                                     {milestones.length === 0 && (
-                                        <div className="text-center py-12 text-[10px] text-gray-400 italic">
+                                        <div className="text-center py-12 text-xs text-slate-400">
                                             No milestones to display on timeline.
                                         </div>
                                     )}
@@ -252,55 +255,60 @@ export default function ProjectMilestones({ params }: { params: { id: string } }
             {
                 viewMode === 'list' && (
                     <div className="ent-card overflow-hidden">
-                        <table className="ent-table w-full">
-                            <thead className="bg-gray-50 border-b border-gray-100">
-                                <tr>
-                                    <th className="text-left py-3 px-4 text-[9px] font-black text-gray-400 uppercase tracking-[0.15em]">Status</th>
-                                    <th className="text-left py-3 px-4 text-[9px] font-black text-gray-400 uppercase tracking-[0.15em]">Milestone</th>
-                                    <th className="text-left py-3 px-4 text-[9px] font-black text-gray-400 uppercase tracking-[0.15em]">Due Date</th>
-                                    <th className="text-right py-3 px-4 text-[9px] font-black text-gray-400 uppercase tracking-[0.15em]">Amount</th>
-                                    <th className="text-right py-3 px-4 text-[9px] font-black text-gray-400 uppercase tracking-[0.15em]">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-gray-50">
-                                {milestones.map((m) => (
-                                    <tr key={m.id} className="hover:bg-gray-50/50 transition-colors group">
-                                        <td className="py-2 px-4">
-                                            <div className={`w-fit px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-widest border 
-                                            ${m.status === 'completed' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' :
-                                                    m.status === 'overdue' ? 'bg-rose-50 text-rose-700 border-rose-100' :
-                                                        'bg-gray-100 text-gray-500 border-gray-200'}`}>
-                                                {m.status}
-                                            </div>
-                                        </td>
-                                        <td className="py-2 px-4">
-                                            <p className="text-[11px] font-bold text-gray-900">{m.title}</p>
-                                            <p className="text-[9px] text-gray-400 truncate max-w-[200px]">{m.description || 'No description'}</p>
-                                        </td>
-                                        <td className="py-2 px-4">
-                                            <div className="flex items-center gap-2 text-[10px] text-gray-600 font-bold">
-                                                <Calendar size={12} className="text-gray-300" />
-                                                {m.dueDate ? formatDate(m.dueDate) : '-'}
-                                            </div>
-                                        </td>
-                                        <td className="py-2 px-4 text-right">
-                                            {m.amount ? (
-                                                <span className="text-[10px] font-bold text-gray-900">{formatCurrency(m.amount)}</span>
-                                            ) : (
-                                                <span className="text-[10px] text-gray-300">-</span>
-                                            )}
-                                        </td>
-                                        <td className="py-2 px-4 text-right">
-                                            <div className="flex items-center justify-end">
-                                                {renderBillingAction(m)}
-                                            </div>
-                                        </td>
+                        <div className="overflow-x-auto">
+                            <table className="ent-table">
+                                <thead>
+                                    <tr>
+                                        <th className="text-left">Status</th>
+                                        <th className="text-left">Milestone</th>
+                                        <th className="text-left">Due date</th>
+                                        <th className="text-right">Amount</th>
+                                        <th className="text-right">Actions</th>
                                     </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                                </thead>
+                                <tbody>
+                                    {milestones.map((m) => (
+                                        <tr key={m.id} className="group">
+                                            <td>
+                                                <span className={`ent-badge capitalize ${
+                                                    m.status === 'completed'
+                                                        ? 'ent-badge-success'
+                                                        : m.status === 'overdue'
+                                                            ? 'ent-badge-danger'
+                                                            : 'ent-badge-neutral'
+                                                }`}>
+                                                    {m.status}
+                                                </span>
+                                            </td>
+                                            <td>
+                                                <p className="text-[13px] font-semibold text-slate-900">{m.title}</p>
+                                                <p className="text-xs text-slate-500 truncate max-w-[240px]">{m.description || 'No description'}</p>
+                                            </td>
+                                            <td>
+                                                <div className="flex items-center gap-2 text-xs text-slate-600 tabular-nums">
+                                                    <Calendar size={13} className="text-slate-400" aria-hidden="true" />
+                                                    {m.dueDate ? formatDate(m.dueDate) : '—'}
+                                                </div>
+                                            </td>
+                                            <td className="text-right">
+                                                {m.amount ? (
+                                                    <span className="text-xs font-semibold text-slate-900 tabular-nums">{formatCurrency(m.amount)}</span>
+                                                ) : (
+                                                    <span className="text-xs text-slate-300">—</span>
+                                                )}
+                                            </td>
+                                            <td className="text-right">
+                                                <div className="flex items-center justify-end">
+                                                    {renderBillingAction(m)}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
                         {milestones.length === 0 && (
-                            <div className="text-center py-8 text-[10px] text-gray-400 italic">No milestones found.</div>
+                            <div className="text-center py-10 text-xs text-slate-500">No milestones found.</div>
                         )}
                     </div>
                 )
@@ -310,7 +318,7 @@ export default function ProjectMilestones({ params }: { params: { id: string } }
             <Dialog
                 isOpen={showModal}
                 onClose={() => setShowModal(false)}
-                title="New Milestone"
+                title="New milestone"
                 maxWidth="md"
             >
                 <div className="space-y-4">
@@ -324,7 +332,7 @@ export default function ProjectMilestones({ params }: { params: { id: string } }
                         />
                     </div>
                     <div className="ent-form-group">
-                        <label className="ent-label">Due Date</label>
+                        <label className="ent-label">Due date</label>
                         <input
                             type="date"
                             className="ent-input"
@@ -333,7 +341,7 @@ export default function ProjectMilestones({ params }: { params: { id: string } }
                         />
                     </div>
                     <div className="ent-form-group">
-                        <label className="ent-label">Billable Amount (Optional)</label>
+                        <label className="ent-label">Billable amount (optional)</label>
                         <div className="flex gap-2">
                             <CurrencySelect
                                 value={newMilestone.currency}
@@ -342,7 +350,7 @@ export default function ProjectMilestones({ params }: { params: { id: string } }
                             />
                             <input
                                 type="number"
-                                className="ent-input flex-1"
+                                className="ent-input flex-1 tabular-nums"
                                 value={newMilestone.amount}
                                 onChange={e => setNewMilestone({ ...newMilestone, amount: e.target.value })}
                             />
@@ -350,10 +358,10 @@ export default function ProjectMilestones({ params }: { params: { id: string } }
                     </div>
                 </div>
                 <div className="flex justify-end gap-2 mt-6">
-                    <button onClick={() => setShowModal(false)} className="btn-secondary">Cancel</button>
-                    <button onClick={handleCreate} className="btn-primary">Create Milestone</button>
+                    <button type="button" onClick={() => setShowModal(false)} className="btn-secondary">Cancel</button>
+                    <button type="button" onClick={handleCreate} className="btn-primary whitespace-nowrap">Create milestone</button>
                 </div>
             </Dialog>
-        </div >
+        </div>
     );
 }

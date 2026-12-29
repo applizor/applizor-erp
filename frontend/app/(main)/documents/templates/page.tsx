@@ -9,7 +9,9 @@ import { documentTemplatesApi, DocumentTemplate } from '@/lib/api/documents';
 import { useConfirm } from '@/context/ConfirmationContext';
 import { FileText, Plus, ChevronRight, Activity, Shield, Download, Trash2, UploadCloud, LayoutTemplate } from 'lucide-react';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { FilePickerButton } from '@/components/ui/FilePickerButton';
 import PageHeader from '@/components/ui/PageHeader';
+import { MicroBentoCard } from '@/components/ui/DetailBentoPrimitives';
 import { formatDate } from '@/lib/format';
 
 export default function DocumentTemplatesPage() {
@@ -80,49 +82,88 @@ export default function DocumentTemplatesPage() {
     };
 
     return (
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-5">
             {/* Standardized Header */}
             <PageHeader
-                title="Management Templates"
-                subtitle="Global document structure and manifestation registry"
+                title="Document templates"
+                subtitle="Manage reusable Word (.docx) layouts for letters, contracts, and payslips"
                 icon={LayoutTemplate}
                 actions={
                     <button
+                        type="button"
                         onClick={() => setShowForm(!showForm)}
-                        className="btn-primary flex items-center gap-2"
+                        className="btn-primary flex items-center gap-2 whitespace-nowrap"
                     >
                         {showForm ? <Trash2 size={14} /> : <Plus size={14} />}
-                        {showForm ? 'Abort Operation' : 'Register Template'}
+                        {showForm ? 'Cancel' : 'New template'}
                     </button>
                 }
             />
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <MicroBentoCard
+                    label="Document templates"
+                    value={loading ? '—' : templates.length}
+                    sublabel="Uploaded .docx layouts"
+                    highlight
+                    visual="bars"
+                />
+                <MicroBentoCard
+                    label="Offer letters"
+                    value={
+                        loading
+                            ? '—'
+                            : templates.filter((t) => (t.type || '').toLowerCase().includes('offer')).length
+                    }
+                    sublabel="Onboarding & offer formats"
+                    badge="HR"
+                    badgeTone="info"
+                />
+                <MicroBentoCard
+                    label="Branded letterhead"
+                    value={
+                        loading
+                            ? '—'
+                            : templates.filter((t) => t.letterheadMode && t.letterheadMode !== 'NONE').length
+                    }
+                    sublabel="First or all pages branded"
+                    badge="Branded"
+                    badgeTone="success"
+                />
+                <MicroBentoCard
+                    label="Template types"
+                    value={loading ? '—' : new Set(templates.map((t) => t.type).filter(Boolean)).size}
+                    sublabel="Distinct document categories"
+                    badge="Categories"
+                    badgeTone="lavender"
+                />
+            </div>
+
             {showForm && (
-                <div className="ent-card p-6 border-primary-100/50 bg-gradient-to-br from-white to-gray-50/50">
-                    <div className="flex items-start gap-4 mb-6">
-                        <div className="p-2.5 rounded-md bg-primary-900 text-white">
+                <div className="ent-card p-6">
+                    <div className="flex items-start gap-3.5 mb-5">
+                        <div className="w-9 h-9 rounded-full bg-[#111827] text-white flex items-center justify-center shrink-0">
                             <UploadCloud size={16} />
                         </div>
                         <div>
-                            <h3 className="text-[10px] font-black text-gray-900 uppercase tracking-widest mb-1">Registration protocol</h3>
-                            <p className="text-[10px] text-gray-500 font-bold leading-relaxed max-w-2xl italic">
-                                Initialize a new strategic document template. Supported format: .DOCX. These templates serve as the digital ledger
-                                for automated generation of offer letters, contracts, and financial manifestations.
+                            <h3 className="text-sm font-semibold text-slate-900">Upload Word template</h3>
+                            <p className="text-xs text-slate-500 mt-0.5 max-w-2xl">
+                                Upload a .docx template used to generate automated offer letters, contracts, and financial documents.
                             </p>
                         </div>
                     </div>
                     <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-12 gap-5">
                         <div className="md:col-span-6 ent-form-group">
-                            <label className="ent-label">Template Identifier</label>
+                            <label className="ent-label">Template name</label>
                             <input
                                 type="text" required
                                 value={name} onChange={e => setName(e.target.value)}
                                 className="ent-input"
-                                placeholder="e.g. STRATEGIC_OFFER_MANIFEST_2024"
+                                placeholder="e.g. Standard Offer Letter 2026"
                             />
                         </div>
                         <div className="md:col-span-6 ent-form-group">
-                            <label className="ent-label">Classification node</label>
+                            <label className="ent-label">Document type</label>
                             <CustomSelect
                                 options={[
                                     { label: 'Offer Letter', value: 'OfferLetter' },
@@ -135,40 +176,42 @@ export default function DocumentTemplatesPage() {
                             />
                         </div>
                         <div className="md:col-span-6 ent-form-group">
-                            <label className="ent-label">Letterhead overlay encryption</label>
+                            <label className="ent-label">Letterhead placement</label>
                             <CustomSelect
                                 options={[
-                                    { label: 'None (Use Native Design)', value: 'NONE' },
-                                    { label: 'Initial Page Only', value: 'FIRST_PAGE' },
-                                    { label: 'All Global Pages', value: 'ALL_PAGES' }
+                                    { label: 'None (use template design)', value: 'NONE' },
+                                    { label: 'First page only', value: 'FIRST_PAGE' },
+                                    { label: 'All pages', value: 'ALL_PAGES' }
                                 ]}
                                 value={letterheadMode}
                                 onChange={val => setLetterheadMode(val)}
                             />
-                            <p className="text-[9px] font-bold text-gray-400 uppercase tracking-tight mt-1.5 italic">Requires verified company letterhead PDF in settings.</p>
+                            <p className="text-xs text-slate-400 mt-1.5">Requires a verified company letterhead PDF in settings.</p>
                         </div>
                         <div className="md:col-span-6 ent-form-group">
-                            <label className="ent-label">Source manifest (.DOCX)</label>
-                            <input
-                                type="file" accept=".docx" required
-                                onChange={e => setFile(e.target.files?.[0] || null)}
-                                className="ent-input py-1.5"
+                            <label className="ent-label">Template file (.docx)</label>
+                            <FilePickerButton
+                                accept=".docx"
+                                file={file}
+                                onFileSelect={setFile}
+                                ariaLabel="Template file (.docx)"
+                                placeholder="Choose .docx file"
                             />
                         </div>
 
-                        <div className="md:col-span-12 flex justify-end gap-3 pt-4 border-t border-gray-100">
+                        <div className="md:col-span-12 flex justify-end gap-2.5 pt-4 border-t border-slate-100">
                             <button
                                 type="button" onClick={() => setShowForm(false)}
-                                className="ent-button-secondary"
+                                className="btn-secondary whitespace-nowrap"
                             >
-                                Abort
+                                Cancel
                             </button>
                             <button
                                 type="submit" disabled={submitting}
-                                className="btn-primary"
+                                className="btn-primary whitespace-nowrap"
                             >
                                 {submitting ? <LoadingSpinner size="sm" className="mr-2" /> : <UploadCloud size={14} className="mr-2" />}
-                                {submitting ? 'Executing Upload...' : 'Commit Template'}
+                                {submitting ? 'Uploading...' : 'Save template'}
                             </button>
                         </div>
                     </form>
@@ -176,63 +219,64 @@ export default function DocumentTemplatesPage() {
             )}
 
             {loading ? (
-                <div className="p-20 flex flex-col items-center justify-center animate-pulse">
+                <div className="p-20 flex flex-col items-center justify-center">
                     <LoadingSpinner size="lg" />
-                    <p className="mt-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Synchronizing Template Intelligence...</p>
+                    <p className="mt-4 text-xs font-medium text-slate-400">Loading templates...</p>
                 </div>
             ) : templates.length === 0 ? (
-                <div className="p-20 flex flex-col items-center justify-center bg-gray-50/50 rounded-md border border-dashed border-gray-200">
-                    <Shield size={40} className="text-gray-300 mb-4" />
-                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest text-center">Zero document nodes detected. Initialize first registry.</p>
+                <div className="ent-card p-16 flex flex-col items-center justify-center border-dashed border-slate-200/80">
+                    <Shield size={36} className="text-slate-300 mb-3" />
+                    <p className="text-xs font-medium text-slate-500 text-center">No templates uploaded yet.</p>
                 </div>
             ) : (
-                <div className="ent-table-container">
-                    <table className="ent-table">
-                        <thead>
-                            <tr>
-                                <th>Template Identity</th>
-                                <th>Classification</th>
-                                <th>Overlay Protocol</th>
-                                <th>Activation Date</th>
-                                <th className="text-right">Operations</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {templates.map(t => (
-                                <tr key={t.id}>
-                                    <td>
-                                        <div className="flex items-center gap-3">
-                                            <div className="p-2 rounded bg-gray-50 text-primary-600 border border-gray-100">
-                                                <FileText size={14} />
-                                            </div>
-                                            <span className="text-[11px] font-black text-gray-900 uppercase tracking-tight">{t.name}</span>
-                                        </div>
-                                    </td>
-                                    <td>
-                                        <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-100 text-[8px] font-black uppercase tracking-widest">
-                                            {t.type}
-                                        </span>
-                                    </td>
-                                    <td className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">
-                                        {t.letterheadMode}
-                                    </td>
-                                    <td className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">
-                                        {formatDate(t.createdAt)}
-                                    </td>
-                                    <td className="text-right">
-                                        <div className="flex justify-end px-2">
-                                            <button
-                                                onClick={() => handleDelete(t.id)}
-                                                className="text-[9px] font-black text-gray-300 hover:text-rose-600 uppercase tracking-widest transition-colors"
-                                            >
-                                                Purge template
-                                            </button>
-                                        </div>
-                                    </td>
+                <div className="ent-card overflow-hidden">
+                    <div className="overflow-x-auto">
+                        <table className="ent-table">
+                            <thead>
+                                <tr>
+                                    <th>Template name</th>
+                                    <th>Type</th>
+                                    <th>Letterhead mode</th>
+                                    <th>Created</th>
+                                    <th className="text-right">Actions</th>
                                 </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody>
+                                {templates.map(t => (
+                                    <tr key={t.id}>
+                                        <td>
+                                            <div className="flex items-center gap-3">
+                                                <div className="w-8 h-8 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center shrink-0">
+                                                    <FileText size={14} />
+                                                </div>
+                                                <span className="text-[13px] font-semibold text-slate-900">{t.name}</span>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <span className="ent-badge ent-badge-info">
+                                                {t.type}
+                                            </span>
+                                        </td>
+                                        <td className="text-xs font-medium text-slate-600">
+                                            {t.letterheadMode}
+                                        </td>
+                                        <td className="text-xs text-slate-500 tabular-nums">
+                                            {formatDate(t.createdAt)}
+                                        </td>
+                                        <td className="text-right">
+                                            <button
+                                                type="button"
+                                                onClick={() => handleDelete(t.id)}
+                                                className="text-xs font-medium text-slate-400 hover:text-rose-600 transition-colors px-2 py-1 rounded-md hover:bg-rose-50"
+                                            >
+                                                Delete
+                                            </button>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             )}
         </div>

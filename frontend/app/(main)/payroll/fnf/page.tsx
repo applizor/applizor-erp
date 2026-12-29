@@ -59,17 +59,17 @@ const STATUS_LABELS: Record<FnFStatus, string> = {
 
 // Token background + dot + text label (never color-only).
 const STATUS_TONES: Record<FnFStatus, string> = {
-    draft: 'border-slate-200 bg-slate-100 text-slate-600',
-    approved: 'border-sky-200 bg-sky-50 text-sky-700',
-    paid: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-    cancelled: 'border-rose-200 bg-rose-50 text-rose-700',
+    draft: 'ent-badge-neutral',
+    approved: 'ent-badge-info',
+    paid: 'ent-badge-success',
+    cancelled: 'ent-badge-danger',
 };
 
 function StatusBadge({ status }: { status?: FnFStatus }) {
-    if (!status) return <span className="text-slate-400">—</span>;
+    if (!status) return <span className="text-[#94a3b8]">—</span>;
     return (
         <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ${STATUS_TONES[status] ?? STATUS_TONES.draft}`}
+            className={`ent-badge ${STATUS_TONES[status] ?? STATUS_TONES.draft}`}
         >
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" aria-hidden="true" />
             {STATUS_LABELS[status] ?? status}
@@ -102,15 +102,15 @@ function PreviewLines({ preview }: { preview: FnFPreview }) {
 
     return (
         <div className="space-y-3">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+            <p className="text-[12px] text-[#64748b]">
                 Last working day:{' '}
-                <span className="text-slate-600">{formatDate(preview.lastWorkingDay)}</span>
+                <span className="font-medium text-[#0f172a]">{formatDate(preview.lastWorkingDay)}</span>
             </p>
 
             {preview.warnings.length > 0 && (
-                <div role="status" className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3">
-                    <p className="text-[10px] font-black uppercase tracking-widest text-amber-700">Warnings</p>
-                    <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[11px] font-medium text-amber-800">
+                <div role="status" className="rounded-xl bg-[#fff2e5] px-4 py-3 text-[#c2410c]">
+                    <p className="text-[12px] font-semibold">Warnings</p>
+                    <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[12px]">
                         {preview.warnings.map((warning) => (
                             <li key={warning}>{warning}</li>
                         ))}
@@ -118,67 +118,69 @@ function PreviewLines({ preview }: { preview: FnFPreview }) {
                 </div>
             )}
 
-            <div className="overflow-hidden rounded-md border border-slate-200">
-                <table className="w-full text-left">
-                    <caption className="sr-only">FnF preview lines</caption>
-                    <thead className="bg-slate-50">
-                        <tr>
-                            <th scope="col" className="px-3 py-2 text-[9px] font-black uppercase tracking-widest text-slate-500">Particulars</th>
-                            <th scope="col" className="px-3 py-2 text-right text-[9px] font-black uppercase tracking-widest text-slate-500">Amount</th>
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                        {rows.length === 0 ? (
+            <div className="ent-card overflow-hidden">
+                <div className="overflow-x-auto">
+                    <table className="ent-table w-full text-left">
+                        <caption className="sr-only">FnF preview lines</caption>
+                        <thead>
                             <tr>
-                                <td colSpan={2} className="px-3 py-4 text-center text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                                    No earnings or deductions
-                                </td>
+                                <th scope="col">Particulars</th>
+                                <th scope="col" className="text-right">Amount</th>
                             </tr>
-                        ) : (
-                            rows.map((line) => (
-                                <tr key={`${line.kind}-${line.label}`}>
-                                    <td className="px-3 py-2 text-[11px] font-bold text-slate-700">
-                                        {line.label}
-                                        <span
-                                            className={`ml-1.5 text-[8px] font-black uppercase tracking-widest ${line.kind === 'earning' ? 'text-emerald-500' : 'text-rose-500'}`}
-                                        >
-                                            {line.kind === 'earning' ? 'earning' : 'deduction'}
-                                        </span>
-                                    </td>
-                                    <td className="px-3 py-2 text-right font-mono text-[11px] font-bold tabular-nums text-slate-900">
-                                        {formatCurrency(line.amount)}
+                        </thead>
+                        <tbody>
+                            {rows.length === 0 ? (
+                                <tr>
+                                    <td colSpan={2} className="py-6 text-center text-[12px] text-[#64748b]">
+                                        No earnings or deductions
                                     </td>
                                 </tr>
-                            ))
-                        )}
-                    </tbody>
-                    <tfoot className="bg-slate-50">
-                        <tr>
-                            <th scope="row" className="px-3 py-2 text-[9px] font-black uppercase tracking-widest text-slate-500">Gross payable</th>
-                            <td className="px-3 py-2 text-right font-mono text-[11px] font-black tabular-nums text-slate-900">
-                                {formatCurrency(preview.grossPayable)}
-                            </td>
-                        </tr>
-                        <tr>
-                            <th scope="row" className="px-3 py-2 text-[9px] font-black uppercase tracking-widest text-slate-500">Total deductions</th>
-                            <td className="px-3 py-2 text-right font-mono text-[11px] font-black tabular-nums text-rose-600">
-                                {formatCurrency(preview.totalDeductions)}
-                            </td>
-                        </tr>
-                        <tr>
-                            <th scope="row" className="px-3 py-2 text-[9px] font-black uppercase tracking-widest text-slate-900">Net payable</th>
-                            <td
-                                className={`px-3 py-2 text-right font-mono text-xs font-black tabular-nums ${preview.netPayable < 0 ? 'text-rose-600' : 'text-emerald-600'}`}
-                            >
-                                {formatCurrency(preview.netPayable)}
-                            </td>
-                        </tr>
-                    </tfoot>
-                </table>
+                            ) : (
+                                rows.map((line) => (
+                                    <tr key={`${line.kind}-${line.label}`}>
+                                        <td className="text-[12.5px] font-medium text-[#0f172a]">
+                                            {line.label}
+                                            <span
+                                                className={`ml-2 ent-badge ${line.kind === 'earning' ? 'ent-badge-success' : 'ent-badge-danger'}`}
+                                            >
+                                                {line.kind === 'earning' ? 'Earning' : 'Deduction'}
+                                            </span>
+                                        </td>
+                                        <td className="text-right font-mono text-[12.5px] font-medium tabular-nums text-[#0f172a]">
+                                            {formatCurrency(line.amount)}
+                                        </td>
+                                    </tr>
+                                ))
+                            )}
+                        </tbody>
+                        <tfoot className="bg-[#f8fafc] border-t border-slate-900/[0.06]">
+                            <tr>
+                                <th scope="row" className="px-4 py-2 text-[12px] font-medium text-[#64748b]">Gross payable</th>
+                                <td className="px-4 py-2 text-right font-mono text-[12.5px] font-semibold tabular-nums text-[#0f172a]">
+                                    {formatCurrency(preview.grossPayable)}
+                                </td>
+                            </tr>
+                            <tr>
+                                <th scope="row" className="px-4 py-2 text-[12px] font-medium text-[#64748b]">Total deductions</th>
+                                <td className="px-4 py-2 text-right font-mono text-[12.5px] font-semibold tabular-nums text-[#be123c]">
+                                    {formatCurrency(preview.totalDeductions)}
+                                </td>
+                            </tr>
+                            <tr>
+                                <th scope="row" className="px-4 py-2.5 text-[12.5px] font-semibold text-[#0f172a]">Net payable</th>
+                                <td
+                                    className={`px-4 py-2.5 text-right font-mono text-[13.5px] font-semibold tabular-nums ${preview.netPayable < 0 ? 'text-[#be123c]' : 'text-[#15803d]'}`}
+                                >
+                                    {formatCurrency(preview.netPayable)}
+                                </td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
             </div>
 
-            <p className="text-[10px] font-medium text-slate-400">
-                Gratuity, leave encashment, pending arrears/bonus and active-loan recovery are computed by the server;
+            <p className="text-[11.5px] text-[#64748b]">
+                Gratuity, leave encashment, pending arrears/bonus, and active-loan recovery are computed by the server;
                 loan recovery is not editable.
             </p>
         </div>
@@ -397,24 +399,24 @@ function FnFListContent() {
     return (
         <div className="space-y-4">
             <PageHeader
-                title="FnF Settlements"
-                subtitle="Full & final: gratuity, leave encashment, arrears, bonus, recoveries"
+                title="FnF settlements"
+                subtitle="Full & final: gratuity, leave encashment, arrears, bonus, and recoveries"
                 icon={FileText}
                 actions={
                     canCreate ? (
                         <button
                             type="button"
                             onClick={openCreate}
-                            className="ent-button-primary inline-flex items-center gap-1.5"
+                            className="btn-primary gap-1.5 whitespace-nowrap"
                         >
                             <Plus size={14} aria-hidden="true" />
-                            New Settlement
+                            New settlement
                         </button>
                     ) : undefined
                 }
             />
 
-            <div className="ent-card flex flex-col gap-3 p-3 lg:flex-row lg:items-end">
+            <div className="ent-card flex flex-col gap-3 p-3.5 lg:flex-row lg:items-end">
                 <div className="lg:w-72">
                     <CustomSelect
                         label="Employee"
@@ -426,33 +428,27 @@ function FnFListContent() {
                     />
                 </div>
                 <div className="lg:w-44">
-                    <label htmlFor="fnf-status-filter" className="ent-label mb-1.5 block">Status</label>
-                    <select
-                        id="fnf-status-filter"
-                        className="ent-select"
+                    <CustomSelect
+                        label="Status"
+                        options={STATUS_OPTIONS}
                         value={filters.status}
-                        onChange={(event) => handleFilterChange({ status: event.target.value as FnFStatus | '' })}
-                    >
-                        {STATUS_OPTIONS.map((option) => (
-                            <option key={option.value} value={option.value}>{option.label}</option>
-                        ))}
-                    </select>
+                        onChange={(value) => handleFilterChange({ status: value as FnFStatus | '' })}
+                        searchable={false}
+                        ariaLabel="Filter by status"
+                    />
                 </div>
                 <div className="lg:w-36">
-                    <label htmlFor="fnf-year-filter" className="ent-label mb-1.5 block">LWD year</label>
-                    <select
-                        id="fnf-year-filter"
-                        className="ent-select"
+                    <CustomSelect
+                        label="LWD year"
+                        options={[
+                            { label: 'All years', value: '' },
+                            ...yearOptions.map((year) => ({ label: String(year), value: String(year) })),
+                        ]}
                         value={filters.year === '' ? '' : String(filters.year)}
-                        onChange={(event) =>
-                            handleFilterChange({ year: event.target.value ? Number(event.target.value) : '' })
-                        }
-                    >
-                        <option value="">All years</option>
-                        {yearOptions.map((year) => (
-                            <option key={year} value={year}>{year}</option>
-                        ))}
-                    </select>
+                        onChange={(value) => handleFilterChange({ year: value ? Number(value) : '' })}
+                        searchable={false}
+                        ariaLabel="Filter by last working day year"
+                    />
                 </div>
                 {hasFilters && (
                     <button
@@ -461,13 +457,13 @@ function FnFListContent() {
                             setFilters({ ...DEFAULT_FILTERS });
                             setPage(1);
                         }}
-                        className="pb-2.5 text-[10px] font-black uppercase tracking-widest text-primary-600 hover:text-primary-700"
+                        className="btn-secondary h-9 px-3.5 text-[12px] whitespace-nowrap"
                     >
                         Clear
                     </button>
                 )}
                 {employeesError && (
-                    <p role="alert" className="pb-2 text-[10px] font-bold text-amber-600 lg:ml-auto">
+                    <p role="alert" className="pb-2 text-[11.5px] font-medium text-[#c2410c] lg:ml-auto">
                         {employeesError}
                     </p>
                 )}
@@ -489,10 +485,10 @@ function FnFListContent() {
                             <button
                                 type="button"
                                 onClick={openCreate}
-                                className="ent-button-primary inline-flex items-center gap-1.5"
+                                className="btn-primary gap-1.5 whitespace-nowrap"
                             >
                                 <Plus size={14} aria-hidden="true" />
-                                New Settlement
+                                New settlement
                             </button>
                         ) : undefined
                     }
@@ -520,19 +516,19 @@ function FnFListContent() {
                                             <td>
                                                 <Link
                                                     href={`/payroll/fnf/${settlement.id}`}
-                                                    className="block max-w-[240px] truncate text-[11px] font-bold text-slate-900 transition-colors hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1 rounded"
+                                                    className="block max-w-[240px] truncate text-[13px] font-medium text-[#0f172a] transition-colors hover:text-[#1d4ed8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20 rounded"
                                                 >
                                                     {employeeName(settlement.employee) || 'Employee'}
                                                 </Link>
-                                                <span className="font-mono text-[9px] font-bold text-slate-500">
+                                                <span className="font-mono text-[11.5px] text-[#64748b]">
                                                     {settlement.employee?.employeeId || shortId(settlement.id)}
                                                 </span>
                                             </td>
-                                            <td className="whitespace-nowrap font-mono text-[10px] tabular-nums text-slate-500">
+                                            <td className="whitespace-nowrap font-mono text-[12.5px] tabular-nums text-[#475569]">
                                                 {formatDate(settlement.lastWorkingDay)}
                                             </td>
                                             <td
-                                                className={`text-right font-mono text-[11px] font-bold tabular-nums ${Number(settlement.netPayable) < 0 ? 'text-rose-600' : 'text-slate-900'}`}
+                                                className={`text-right font-mono text-[13px] font-semibold tabular-nums ${Number(settlement.netPayable) < 0 ? 'text-[#be123c]' : 'text-[#0f172a]'}`}
                                             >
                                                 {formatCurrency(settlement.netPayable)}
                                             </td>
@@ -542,7 +538,7 @@ function FnFListContent() {
                                             <td className="text-center">
                                                 <Link
                                                     href={`/payroll/fnf/${settlement.id}`}
-                                                    className="inline-flex rounded-md p-1.5 text-slate-400 transition-colors hover:bg-slate-50 hover:text-primary-600"
+                                                    className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#64748b] transition-colors hover:bg-slate-100 hover:text-[#0f172a]"
                                                     aria-label={`View FnF settlement ${shortId(settlement.id)}`}
                                                 >
                                                     <Eye size={14} aria-hidden="true" />
@@ -565,7 +561,7 @@ function FnFListContent() {
                                         primary={
                                             <Link
                                                 href={`/payroll/fnf/${settlement.id}`}
-                                                className="rounded transition-colors hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                                                className="rounded transition-colors hover:text-[#1d4ed8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20"
                                             >
                                                 {employeeName(settlement.employee) || 'Employee'}
                                             </Link>
@@ -601,7 +597,7 @@ function FnFListContent() {
                                     <MobileCardActions label={`Actions for settlement ${shortId(settlement.id)}`}>
                                         <Link
                                             href={`/payroll/fnf/${settlement.id}`}
-                                            className="rounded-md border border-slate-200 px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest text-slate-600"
+                                            className="btn-secondary h-8 px-3 text-[12px] whitespace-nowrap"
                                             aria-label={`View FnF settlement ${shortId(settlement.id)}`}
                                         >
                                             View
@@ -629,7 +625,7 @@ function FnFListContent() {
                 </div>
             )}
 
-            <Dialog isOpen={isCreateOpen} onClose={() => setIsCreateOpen(false)} title="New FnF Settlement" maxWidth="2xl">
+            <Dialog isOpen={isCreateOpen} onClose={() => setIsCreateOpen(false)} title="New FnF settlement" maxWidth="2xl">
                 <form onSubmit={handleSaveDraft} className="space-y-4" noValidate>
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                         <div className="space-y-1.5">
@@ -643,12 +639,12 @@ function FnFListContent() {
                                 className="w-full"
                             />
                             {createEmployeeLabel && (
-                                <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                                <p className="text-[11.5px] text-[#64748b]">
                                     {createEmployeeLabel.employeeId} · {createEmployeeLabel.department?.name || 'No department'}
                                 </p>
                             )}
                             {employeesError && createEmployeeOptions.length === 0 && (
-                                <p role="alert" className="text-[10px] font-bold text-amber-600">
+                                <p role="alert" className="text-[11.5px] font-medium text-[#c2410c]">
                                     {employeesError}
                                 </p>
                             )}
@@ -661,7 +657,7 @@ function FnFListContent() {
                                 value={createForm.lastWorkingDay}
                                 onChange={(event) => patchCreateForm({ lastWorkingDay: event.target.value })}
                             />
-                            <p className="text-[10px] font-medium text-slate-400">
+                            <p className="text-[11.5px] text-[#64748b]">
                                 Leave empty to use the exit record&apos;s last working day.
                             </p>
                         </div>
@@ -679,17 +675,17 @@ function FnFListContent() {
                         />
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-900/[0.06] pt-3">
                         <Button
                             type="button"
-                            variant="outline"
+                            variant="secondary"
                             onClick={handlePreview}
                             isLoading={previewing}
                             disabled={!createForm.employeeId || savingDraft}
                         >
                             Preview calculation
                         </Button>
-                        <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                        <p className="text-[11.5px] text-[#64748b]">
                             Preview first, then save the draft
                         </p>
                     </div>
@@ -697,17 +693,17 @@ function FnFListContent() {
                     {preview && <PreviewLines preview={preview} />}
 
                     {createError && (
-                        <p role="alert" className="text-[11px] font-bold text-rose-600">
+                        <p role="alert" className="text-[12px] font-medium text-[#be123c]">
                             {createError}
                         </p>
                     )}
 
-                    <div className="flex justify-end gap-2 pt-2">
-                        <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)}>
+                    <div className="flex justify-end gap-2 pt-3 border-t border-slate-900/[0.06]">
+                        <Button type="button" variant="secondary" onClick={() => setIsCreateOpen(false)}>
                             Cancel
                         </Button>
                         <Button type="submit" isLoading={savingDraft} disabled={!preview || previewing}>
-                            Save Draft
+                            Save draft
                         </Button>
                     </div>
                 </form>

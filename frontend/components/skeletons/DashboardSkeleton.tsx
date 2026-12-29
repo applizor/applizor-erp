@@ -12,18 +12,29 @@ export function DashboardSkeleton() {
                 <Skeleton className="h-10 w-32 rounded-lg" />
             </div>
 
-            {/* Stats Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                {[1, 2, 3, 4].map((i) => (
-                    <div key={i} className="ent-card p-4 space-y-3">
-                        <div className="flex justify-between items-start">
-                            <Skeleton className="h-4 w-24" />
-                            <Skeleton className="h-8 w-8 rounded-lg" />
-                        </div>
-                        <Skeleton className="h-8 w-32" />
-                        <Skeleton className="h-3 w-20" />
+            {/* Stats Grid — mirrors Mo CRM hero + 2x2 KPI bento */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                <div className="lg:col-span-5 ent-card p-5 space-y-4">
+                    <Skeleton className="h-4 w-28" />
+                    <Skeleton className="h-9 w-40" />
+                    <Skeleton className="h-20 w-full rounded-xl" />
+                    <div className="grid grid-cols-2 gap-3 pt-2">
+                        <Skeleton className="h-8 w-full" />
+                        <Skeleton className="h-8 w-full" />
                     </div>
-                ))}
+                </div>
+                <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {[1, 2, 3, 4].map((i) => (
+                        <div key={i} className="ent-card p-4 space-y-3">
+                            <div className="flex justify-between items-start">
+                                <Skeleton className="h-3.5 w-24" />
+                                <Skeleton className="h-5 w-16 rounded-full" />
+                            </div>
+                            <Skeleton className="h-7 w-24" />
+                            <Skeleton className="h-8 w-full rounded-lg" />
+                        </div>
+                    ))}
+                </div>
             </div>
 
             {/* Charts Area */}

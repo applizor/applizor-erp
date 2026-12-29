@@ -4,20 +4,18 @@ import { ShieldAlert } from 'lucide-react';
 export default function AccessDenied() {
     return (
         <div className="min-h-[60vh] flex flex-col items-center justify-center text-center px-4">
-            <div className="bg-red-50 p-4 rounded-full mb-4">
-                <ShieldAlert className="h-12 w-12 text-red-600" />
+            <div className="ent-card px-8 py-10 max-w-md w-full flex flex-col items-center">
+                <div className="bg-[#fdecec] p-3.5 rounded-full mb-4">
+                    <ShieldAlert className="h-8 w-8 text-[#be123c]" />
+                </div>
+                <h1 className="text-[19px] font-semibold tracking-[-0.02em] text-[#0f172a] mb-2">Access denied</h1>
+                <p className="text-[13px] text-[#64748b] mb-6 leading-relaxed">
+                    You do not have permission to view this page. Contact your administrator if you believe this is an error.
+                </p>
+                <Link href="/dashboard" className="btn-primary">
+                    Return to Dashboard
+                </Link>
             </div>
-            <h1 className="text-2xl font-bold text-gray-900 mb-2">Access Denied</h1>
-            <p className="text-gray-600 mb-6 max-w-md">
-                You do not have the necessary permissions to view this page.
-                Please contact your administrator if you believe this is an error.
-            </p>
-            <Link
-                href="/dashboard"
-                className="bg-primary-600 text-white px-6 py-2 rounded-md hover:bg-primary-700 transition-colors"
-            >
-                Return to Dashboard
-            </Link>
         </div>
     );
 }

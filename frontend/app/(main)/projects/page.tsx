@@ -71,47 +71,52 @@ export default function ProjectsPage() {
         return { total, active, completed, planning, delayed, onSchedule, completedPercent };
     }, [projects]);
 
-    const getStatusColor = (status: string) => {
+    const getStatusBadge = (status: string) => {
         switch (status) {
-            case 'active': return 'bg-emerald-50 text-emerald-700 border-emerald-200';
-            case 'planning': return 'bg-blue-50 text-blue-700 border-blue-200';
-            case 'on-hold': return 'bg-amber-50 text-amber-700 border-amber-200';
-            case 'completed': return 'bg-slate-100 text-slate-600 border-slate-200';
-            case 'cancelled': return 'bg-rose-50 text-rose-700 border-rose-200';
-            default: return 'bg-slate-50 text-slate-600 border-slate-200';
+            case 'active': return { cls: 'ent-badge-success', dot: 'bg-emerald-600' };
+            case 'planning': return { cls: 'ent-badge-info', dot: 'bg-sky-600' };
+            case 'on-hold': return { cls: 'ent-badge-warning', dot: 'bg-amber-600' };
+            case 'completed': return { cls: 'ent-badge-neutral', dot: 'bg-slate-500' };
+            case 'cancelled': return { cls: 'ent-badge-danger', dot: 'bg-rose-600' };
+            default: return { cls: 'ent-badge-neutral', dot: 'bg-slate-400' };
         }
     };
 
     if (user && !can('Project', 'read')) {
         return (
-            <div className="flex h-96 items-center justify-center">
-                <div className="text-center animate-fade-in">
-                    <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-4">
-                        <Filter className="w-8 h-8 text-slate-300" />
+            <div className="min-h-[60vh] flex items-center justify-center px-4">
+                <div className="ent-card px-8 py-10 max-w-md w-full text-center">
+                    <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-4">
+                        <Filter size={22} aria-hidden="true" />
                     </div>
-                    <h3 className="text-lg font-black text-slate-900 uppercase tracking-tight">Access Denied</h3>
-                    <p className="text-xs text-slate-500 font-bold mt-2">You do not have permission to view projects.</p>
+                    <h3 className="text-base font-semibold text-slate-900">Access denied</h3>
+                    <p className="text-xs text-slate-500 mt-1.5">You do not have permission to view projects.</p>
                 </div>
             </div>
         );
     }
 
     return (
-        <div className="space-y-8 pb-20 animate-fade-in">
-            {/* Header Area */}
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                <div>
-                    <h1 className="text-2xl font-black text-slate-900 uppercase tracking-tight flex items-center gap-3">
-                        Project Control Center
-                        <span className="px-2.5 py-1 rounded-full bg-slate-900 text-white text-[10px] tracking-widest font-bold">
-                            {projects.length}
-                        </span>
-                    </h1>
-                    <p className="text-xs text-slate-500 font-bold mt-1 uppercase tracking-wide">
-                        Manage strategic initiatives, timelines, and deliverables
-                    </p>
+        <div className="space-y-6 pb-16">
+            {/* Mo CRM Page Header */}
+            <div className="ent-page-header-container">
+                <div className="flex items-start sm:items-center gap-3.5 w-full min-w-0">
+                    <div className="w-10 h-10 rounded-full bg-[#111827] text-white flex items-center justify-center shrink-0 shadow-sm">
+                        <Briefcase size={18} aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2.5">
+                            <h1 className="ent-page-title">Projects</h1>
+                            <span className="ent-badge ent-badge-neutral tabular-nums">
+                                {projects.length} total
+                            </span>
+                        </div>
+                        <p className="ent-page-subtitle">
+                            Manage active initiatives, delivery timelines, and teams
+                        </p>
+                    </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto justify-start lg:justify-end shrink-0">
                     {canReadProjects && (
                         <ExportButton
                             filename="projects_export.csv"
@@ -122,89 +127,91 @@ export default function ProjectsPage() {
                     {can('Project', 'create') && (
                         <Link
                             href="/projects/new"
-                            className="bg-slate-900 hover:bg-primary-600 text-white px-5 py-2.5 rounded-md text-xs font-black uppercase tracking-widest transition-all shadow-lg shadow-slate-900/10 flex items-center gap-2"
+                            className="btn-primary gap-1.5 whitespace-nowrap no-underline"
                         >
-                            <Plus size={14} strokeWidth={3} /> New Project
+                            <Plus size={14} aria-hidden="true" /> New project
                         </Link>
                     )}
                 </div>
             </div>
 
-            {/* Metric Cards — values derived from the loaded projects */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            {/* Bento Metric Row — values derived from the loaded projects */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
                 <MetricCard
-                    label="Active Projects"
+                    label="Active projects"
                     value={metrics.active}
-                    icon={<Briefcase size={18} />}
+                    icon={<Briefcase size={16} aria-hidden="true" />}
                     detail={`${metrics.planning} in planning · ${metrics.total} total`}
-                    color="text-emerald-600"
-                    bgColor="bg-emerald-50"
+                    badgeTone="bg-emerald-50 text-emerald-700"
+                    highlight
                 />
                 <MetricCard
-                    label="On Schedule"
+                    label="On schedule"
                     value={metrics.onSchedule}
-                    icon={<CheckCircle2 size={18} />}
-                    detail="Active with end date not passed"
-                    color="text-blue-600"
-                    bgColor="bg-blue-50"
+                    icon={<CheckCircle2 size={16} aria-hidden="true" />}
+                    detail="Active within target date"
+                    badgeTone="bg-sky-50 text-sky-700"
                 />
                 <MetricCard
                     label="Delayed"
                     value={metrics.delayed}
-                    icon={<AlertTriangle size={18} />}
-                    detail="Past end date, not completed"
-                    color="text-rose-600"
-                    bgColor="bg-rose-50"
+                    icon={<AlertTriangle size={16} aria-hidden="true" />}
+                    detail="Past end date, still open"
+                    badgeTone="bg-rose-50 text-rose-700"
                 />
                 <MetricCard
                     label="Completed"
                     value={metrics.completed}
-                    icon={<CheckCircle2 size={18} />}
+                    icon={<CheckCircle2 size={16} aria-hidden="true" />}
                     detail={`${metrics.completedPercent}% of ${metrics.total} projects`}
-                    color="text-slate-600"
-                    bgColor="bg-slate-50"
+                    badgeTone="bg-slate-100 text-slate-700"
                 />
             </div>
 
-            {/* Filters & Controls */}
-            <div className="bg-white p-4 rounded-lg border border-slate-200 shadow-sm flex flex-col md:flex-row gap-4 items-center justify-between">
-                <div className="flex items-center gap-3 w-full md:w-auto">
-                    <div className="relative w-full md:w-80">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
+            {/* Filters & View Switch */}
+            <div className="ent-card p-3.5 sm:px-4 flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full md:w-auto">
+                    <div className="relative w-full sm:w-72">
+                        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" aria-hidden="true" />
                         <input
                             type="text"
-                            placeholder="SEARCH BY PROJECT OR CLIENT..."
+                            placeholder="Search by project or client..."
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
-                            className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-md text-xs font-bold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent uppercase tracking-wide transition-all"
+                            aria-label="Search by project or client"
+                            className="ent-input pl-9"
                         />
                     </div>
-                    <div className="w-48">
+                    <div className="w-full sm:w-48">
                         <CustomSelect
                             options={[
-                                { label: 'All Status', value: '' },
+                                { label: 'All statuses', value: '' },
                                 { label: 'Planning', value: 'planning' },
                                 { label: 'Active', value: 'active' },
                                 { label: 'Completed', value: 'completed' },
-                                { label: 'On Hold', value: 'on-hold' }
+                                { label: 'On hold', value: 'on-hold' }
                             ]}
                             value={statusFilter}
                             onChange={(val) => setStatusFilter(val)}
                         />
                     </div>
                 </div>
-                <div className="flex bg-slate-100 p-1 rounded-md">
+                <div className="ent-seg-tabs self-start md:self-auto" role="group" aria-label="Projects view">
                     <button
+                        type="button"
+                        data-active={view === 'table'}
                         onClick={() => setView('table')}
-                        className={`px-3 py-1.5 rounded-sm text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-2 ${view === 'table' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
+                        className="ent-seg-tab inline-flex items-center gap-1.5"
                     >
-                        <List size={12} /> List View
+                        <List size={13} aria-hidden="true" /> List
                     </button>
                     <button
+                        type="button"
+                        data-active={view === 'grid'}
                         onClick={() => setView('grid')}
-                        className={`px-3 py-1.5 rounded-sm text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-2 ${view === 'grid' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
+                        className="ent-seg-tab inline-flex items-center gap-1.5"
                     >
-                        <LayoutGrid size={12} /> Grid View
+                        <LayoutGrid size={13} aria-hidden="true" /> Grid
                     </button>
                 </div>
             </div>
@@ -217,139 +224,181 @@ export default function ProjectsPage() {
             ) : filteredProjects.length === 0 ? (
                 <EmptyState
                     icon={Briefcase}
-                    title="No Projects Found"
-                    description={search || statusFilter ? 'Adjust your filters to see more results.' : 'Launch a new initiative to get started.'}
+                    title="No projects found"
+                    description={search || statusFilter ? 'Adjust your filters to see more results.' : 'Create a new project to get started.'}
                     action={(search || statusFilter) ? (
                         <button
                             type="button"
                             onClick={() => { setSearch(''); setStatusFilter(''); }}
-                            className="text-[10px] font-black text-primary-600 uppercase tracking-widest hover:underline"
+                            className="btn-secondary whitespace-nowrap"
                         >
-                            Reset Filters
+                            Reset filters
                         </button>
                     ) : undefined}
                 />
             ) : (
                 <>
                     {view === 'table' ? (
-                        <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
-                            <div className="ent-table-container">
-                                <table className="w-full text-left border-collapse">
+                        <div className="ent-card overflow-hidden">
+                            <div className="overflow-x-auto hidden md:block">
+                                <table className="ent-table">
                                     <thead>
-                                        <tr className="bg-slate-50 border-b border-slate-200">
-                                            <th className="px-6 py-4 text-[9px] font-black text-slate-500 uppercase tracking-widest w-[40%]">Project & Client</th>
-                                            <th className="px-6 py-4 text-[9px] font-black text-slate-500 uppercase tracking-widest text-center">Status</th>
-                                            <th className="px-6 py-4 text-[9px] font-black text-slate-500 uppercase tracking-widest text-center">Timeline</th>
-                                            <th className="px-6 py-4 text-[9px] font-black text-slate-500 uppercase tracking-widest text-center">Team</th>
-                                            <th className="px-6 py-4 text-[9px] font-black text-slate-500 uppercase tracking-widest"></th>
+                                        <tr>
+                                            <th className="w-[40%] text-left">Project &amp; client</th>
+                                            <th className="text-center">Status</th>
+                                            <th className="text-center">Timeline</th>
+                                            <th className="text-center">Team</th>
+                                            <th className="text-right"><span className="sr-only">Open</span></th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-slate-100">
-                                        {filteredProjects.map((project) => (
-                                            <tr key={project.id} className="group hover:bg-slate-50/80 transition-colors">
-                                                <td className="px-6 py-4">
-                                                    <div className="flex items-center gap-4">
-                                                        <div className="w-10 h-10 rounded-lg bg-slate-900 text-white flex items-center justify-center text-sm font-black shadow-md group-hover:scale-105 transition-transform">
-                                                            {project.name.charAt(0)}
+                                    <tbody>
+                                        {filteredProjects.map((project) => {
+                                            const badge = getStatusBadge(project.status);
+                                            const isDelayed = project.endDate && new Date(project.endDate) < new Date() && project.status !== 'completed';
+                                            return (
+                                                <tr key={project.id} className="group">
+                                                    <td>
+                                                        <div className="flex items-center gap-3.5 min-w-0">
+                                                            <div className="w-9 h-9 rounded-full bg-[#111827] text-white flex items-center justify-center text-xs font-semibold shrink-0 shadow-sm">
+                                                                {project.name.charAt(0).toUpperCase()}
+                                                            </div>
+                                                            <div className="min-w-0">
+                                                                <Link href={`/projects/${project.id}`} className="text-[13.5px] font-semibold text-slate-900 hover:text-slate-600 transition-colors block truncate no-underline">
+                                                                    {project.name}
+                                                                </Link>
+                                                                <span className="text-xs text-slate-500 block truncate">
+                                                                    {project.client?.name || 'Internal'}
+                                                                </span>
+                                                            </div>
                                                         </div>
-                                                        <div>
-                                                            <Link href={`/projects/${project.id}`} className="text-sm font-bold text-slate-900 hover:text-primary-600 transition-colors block leading-tight">
-                                                                {project.name}
-                                                            </Link>
-                                                            <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mt-0.5 block">
-                                                                {project.client?.name || 'Internal'}
-                                                            </span>
-                                                        </div>
-                                                    </div>
-                                                </td>
-                                                <td className="px-6 py-4 text-center">
-                                                    <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border ${getStatusColor(project.status)}`}>
-                                                        {project.status.replace('-', ' ')}
-                                                    </span>
-                                                </td>
-                                                <td className="px-6 py-4">
-                                                    <div className="flex flex-col items-center">
-                                                        <span className="text-xs font-bold text-slate-700">
-                                                            {project.endDate ? formatDate(project.endDate, { month: 'short', day: 'numeric' }) : 'TBD'}
+                                                    </td>
+                                                    <td className="text-center">
+                                                        <span className={`ent-badge capitalize ${badge.cls}`}>
+                                                            <span className={`w-1.5 h-1.5 rounded-full ${badge.dot}`} aria-hidden="true" />
+                                                            {project.status.replace('-', ' ')}
                                                         </span>
-                                                        {project.endDate && new Date(project.endDate) < new Date() && project.status !== 'completed' && (
-                                                            <span className="text-[9px] font-bold text-rose-500 uppercase tracking-wide flex items-center gap-1 mt-0.5">
-                                                                <AlertTriangle size={8} /> Delayed
+                                                    </td>
+                                                    <td>
+                                                        <div className="flex flex-col items-center">
+                                                            <span className="text-xs font-medium text-slate-700 tabular-nums">
+                                                                {project.endDate ? formatDate(project.endDate, { month: 'short', day: 'numeric', year: 'numeric' }) : 'TBD'}
                                                             </span>
-                                                        )}
-                                                    </div>
-                                                </td>
-                                                <td className="px-6 py-4 text-center">
-                                                    <div className="inline-flex items-center gap-1.5 text-[10px] font-bold text-slate-500">
-                                                        <Users size={12} className="text-slate-400" />
-                                                        {project._count?.members || 0}
-                                                        <span className="uppercase tracking-wide">
+                                                            {isDelayed && (
+                                                                <span className="text-[11px] font-medium text-rose-600 flex items-center gap-1 mt-0.5">
+                                                                    <AlertTriangle size={10} aria-hidden="true" /> Delayed
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    </td>
+                                                    <td className="text-center">
+                                                        <div className="inline-flex items-center gap-1.5 text-xs text-slate-600 tabular-nums">
+                                                            <Users size={13} className="text-slate-400" aria-hidden="true" />
+                                                            {project._count?.members || 0}{' '}
                                                             {(project._count?.members || 0) === 1 ? 'member' : 'members'}
-                                                        </span>
-                                                    </div>
-                                                </td>
-                                                <td className="px-6 py-4 text-right">
-                                                    <Link
-                                                        href={`/projects/${project.id}`}
-                                                        className="text-slate-300 hover:text-primary-600 transition-colors"
-                                                    >
-                                                        <ChevronRight size={18} />
-                                                    </Link>
-                                                </td>
-                                            </tr>
-                                        ))}
+                                                        </div>
+                                                    </td>
+                                                    <td className="text-right">
+                                                        <Link
+                                                            href={`/projects/${project.id}`}
+                                                            aria-label={`Open ${project.name}`}
+                                                            className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+                                                        >
+                                                            <ChevronRight size={16} aria-hidden="true" />
+                                                        </Link>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
                                     </tbody>
                                 </table>
                             </div>
+
+                            {/* Mobile list (< md) */}
+                            <ul className="md:hidden divide-y divide-slate-900/[0.06]" aria-label="Projects">
+                                {filteredProjects.map((project) => {
+                                    const badge = getStatusBadge(project.status);
+                                    const isDelayed = project.endDate && new Date(project.endDate) < new Date() && project.status !== 'completed';
+                                    return (
+                                        <li key={project.id}>
+                                            <Link href={`/projects/${project.id}`} className="flex items-center justify-between gap-3 p-4 hover:bg-white/60 transition-colors no-underline">
+                                                <div className="flex items-center gap-3 min-w-0">
+                                                    <div className="w-9 h-9 rounded-full bg-[#111827] text-white flex items-center justify-center text-xs font-semibold shrink-0">
+                                                        {project.name.charAt(0).toUpperCase()}
+                                                    </div>
+                                                    <div className="min-w-0">
+                                                        <p className="text-[13.5px] font-semibold text-slate-900 truncate">{project.name}</p>
+                                                        <p className="text-xs text-slate-500 truncate">
+                                                            {project.client?.name || 'Internal'} · {project._count?.members || 0} members
+                                                        </p>
+                                                        {isDelayed && (
+                                                            <p className="text-[11px] font-medium text-rose-600 flex items-center gap-1 mt-0.5">
+                                                                <AlertTriangle size={10} aria-hidden="true" /> Delayed
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                                <div className="flex items-center gap-2 shrink-0">
+                                                    <span className={`ent-badge capitalize ${badge.cls}`}>{project.status.replace('-', ' ')}</span>
+                                                    <ChevronRight size={15} className="text-slate-400" aria-hidden="true" />
+                                                </div>
+                                            </Link>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
                         </div>
                     ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-                            {filteredProjects.map((project: any) => (
-                                <Link
-                                    href={`/projects/${project.id}`}
-                                    key={project.id}
-                                    className="group bg-white rounded-lg border border-slate-200 p-6 hover:shadow-xl hover:shadow-slate-200/50 hover:border-primary-500/30 transition-all duration-300 flex flex-col h-full"
-                                >
-                                    <div className="flex justify-between items-start mb-6">
-                                        <div className="w-12 h-12 rounded-xl bg-slate-900 text-white flex items-center justify-center text-lg font-black shadow-lg group-hover:scale-110 transition-transform">
-                                            {project.name.charAt(0)}
+                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                            {filteredProjects.map((project: any) => {
+                                const badge = getStatusBadge(project.status);
+                                return (
+                                    <Link
+                                        href={`/projects/${project.id}`}
+                                        key={project.id}
+                                        className="ent-card ent-card-interactive p-5 flex flex-col h-full no-underline group"
+                                    >
+                                        <div className="flex justify-between items-start gap-3 mb-4">
+                                            <div className="w-10 h-10 rounded-full bg-[#111827] text-white flex items-center justify-center text-sm font-semibold shrink-0 shadow-sm">
+                                                {project.name.charAt(0).toUpperCase()}
+                                            </div>
+                                            <span className={`ent-badge capitalize ${badge.cls}`}>
+                                                <span className={`w-1.5 h-1.5 rounded-full ${badge.dot}`} aria-hidden="true" />
+                                                {project.status.replace('-', ' ')}
+                                            </span>
                                         </div>
-                                        <span className={`px-2.5 py-1 rounded text-[9px] font-black uppercase tracking-widest border ${getStatusColor(project.status)}`}>
-                                            {project.status.replace('-', ' ')}
-                                        </span>
-                                    </div>
 
-                                    <h3 className="text-base font-black text-slate-900 mb-1 group-hover:text-primary-600 transition-colors">
-                                        {project.name}
-                                    </h3>
-                                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-4">
-                                        {project.client?.name || 'Internal Project'}
-                                    </p>
+                                        <h3 className="text-[15px] font-semibold text-slate-900 mb-0.5 group-hover:text-slate-700 transition-colors truncate">
+                                            {project.name}
+                                        </h3>
+                                        <p className="text-xs font-medium text-slate-500 mb-3 truncate">
+                                            {project.client?.name || 'Internal project'}
+                                        </p>
 
-                                    <p className="text-xs text-slate-500 font-medium line-clamp-2 mb-6 min-h-[2.5em] leading-relaxed">
-                                        {project.description || 'No description provided for this project.'}
-                                    </p>
+                                        <p className="text-xs text-slate-500 line-clamp-2 mb-5 min-h-[2.5em] leading-relaxed">
+                                            {project.description || 'No description provided for this project.'}
+                                        </p>
 
-                                    <div className="mt-auto pt-5 border-t border-slate-100 grid grid-cols-2 gap-4">
-                                        <div>
-                                            <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1 flex items-center gap-1">
-                                                <Clock size={10} /> Deadline
-                                            </p>
-                                            <p className="text-xs font-bold text-slate-700">
-                                                {project.endDate ? formatDate(project.endDate) : 'TBD'}
-                                            </p>
+                                        <div className="mt-auto pt-3.5 border-t border-slate-900/[0.06] grid grid-cols-2 gap-4">
+                                            <div>
+                                                <p className="text-[11px] font-medium text-slate-400 mb-0.5 flex items-center gap-1">
+                                                    <Clock size={11} aria-hidden="true" /> Deadline
+                                                </p>
+                                                <p className="text-xs font-semibold text-slate-800 tabular-nums">
+                                                    {project.endDate ? formatDate(project.endDate) : 'TBD'}
+                                                </p>
+                                            </div>
+                                            <div className="text-right">
+                                                <p className="text-[11px] font-medium text-slate-400 mb-0.5 flex items-center justify-end gap-1">
+                                                    <Users size={11} aria-hidden="true" /> Team
+                                                </p>
+                                                <p className="text-xs font-semibold text-slate-800 tabular-nums">
+                                                    {project._count?.members || 0} members
+                                                </p>
+                                            </div>
                                         </div>
-                                        <div className="text-right">
-                                            <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1 flex items-center justify-end gap-1">
-                                                <Users size={10} /> Team
-                                            </p>
-                                            <p className="text-xs font-bold text-slate-700">
-                                                {project._count?.members || 0} Members
-                                            </p>
-                                        </div>
-                                    </div>
-                                </Link>
-                            ))}
+                                    </Link>
+                                );
+                            })}
                         </div>
                     )}
                 </>
@@ -358,16 +407,25 @@ export default function ProjectsPage() {
     );
 }
 
-function MetricCard({ label, value, icon, detail, color, bgColor }: any) {
+function MetricCard({ label, value, icon, detail, badgeTone, highlight = false }: {
+    label: string;
+    value: number;
+    icon: React.ReactNode;
+    detail: string;
+    badgeTone: string;
+    highlight?: boolean;
+}) {
     return (
-        <div className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm flex items-start justify-between group hover:border-slate-300 transition-colors">
-            <div>
-                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{label}</p>
-                <h2 className="text-2xl font-black text-slate-900 mt-1">{value}</h2>
-                <p className={`text-[10px] font-bold mt-2 ${color}`}>{detail}</p>
+        <div className={`ent-card p-4 sm:p-5 flex flex-col justify-between gap-3 ${highlight ? 'ent-hero-tint' : ''}`}>
+            <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-slate-500">{label}</span>
+                <span className={`w-8 h-8 rounded-full inline-flex items-center justify-center shrink-0 ${badgeTone}`}>
+                    {icon}
+                </span>
             </div>
-            <div className={`p-2.5 rounded-lg ${bgColor} ${color} group-hover:scale-110 transition-transform`}>
-                {icon}
+            <div>
+                <h2 className="text-2xl font-semibold text-slate-900 tracking-tight leading-none tabular-nums">{value}</h2>
+                <p className="text-[11px] text-slate-500 mt-1.5">{detail}</p>
             </div>
         </div>
     );

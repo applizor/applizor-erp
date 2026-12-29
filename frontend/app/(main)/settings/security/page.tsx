@@ -126,7 +126,7 @@ export default function SecuritySettingsPage() {
     const roles = user?.roles ?? [];
 
     return (
-        <div className="max-w-4xl mx-auto space-y-6 pb-16">
+        <div className="max-w-4xl mx-auto space-y-5 pb-12">
             <PageHeader
                 title="Security"
                 subtitle="Account access, password and sessions"
@@ -135,28 +135,28 @@ export default function SecuritySettingsPage() {
 
             {/* Identity */}
             <section className="ent-card p-6" aria-labelledby="security-identity-heading">
-                <h2 id="security-identity-heading" className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-4">
+                <h2 id="security-identity-heading" className="text-[12px] font-medium text-[#64748b] mb-4">
                     Signed-in account
                 </h2>
                 <div className="flex flex-wrap items-center gap-4">
-                    <div className="h-11 w-11 rounded-md bg-primary-50 border border-primary-100 flex items-center justify-center text-primary-700 font-black text-sm uppercase" aria-hidden="true">
-                        {(user?.firstName?.[0] || user?.email?.[0] || '?')}{(user?.lastName?.[0] || '')}
+                    <div className="h-11 w-11 rounded-full bg-[#111827] text-white flex items-center justify-center font-semibold text-[13.5px] shrink-0" aria-hidden="true">
+                        {((user?.firstName?.[0] || user?.email?.[0] || '?') + (user?.lastName?.[0] || '')).toUpperCase()}
                     </div>
                     <div className="min-w-0">
-                        <p className="text-sm font-black text-slate-900 tracking-tight truncate">
+                        <p className="text-[15px] font-semibold text-[#0f172a] truncate">
                             {[user?.firstName, user?.lastName].filter(Boolean).join(' ') || 'Account'}
                         </p>
-                        <p className="text-[11px] font-bold text-slate-500 truncate">{user?.email || 'No email on file'}</p>
+                        <p className="text-[12.5px] text-[#64748b] truncate">{user?.email || 'No email on file'}</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 sm:ml-auto">
                         {roles.length > 0 ? (
                             roles.map((role) => (
-                                <span key={role} className="ent-badge bg-primary-50 text-primary-700 border-primary-100">
+                                <span key={role} className="ent-badge ent-badge-info">
                                     {role}
                                 </span>
                             ))
                         ) : (
-                            <span className="ent-badge bg-slate-50 text-slate-600 border-slate-200">No role assigned</span>
+                            <span className="ent-badge ent-badge-neutral">No role assigned</span>
                         )}
                     </div>
                 </div>
@@ -164,20 +164,22 @@ export default function SecuritySettingsPage() {
 
             {/* Change password */}
             <section className="ent-card p-6" aria-labelledby="security-change-password-heading">
-                <div className="flex items-center gap-2 mb-2">
-                    <KeyRound size={16} className="text-primary-600" aria-hidden="true" />
-                    <h2 id="security-change-password-heading" className="text-sm font-black text-slate-900 uppercase tracking-tight">
+                <div className="flex items-center gap-2.5 mb-2">
+                    <span className="w-8 h-8 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center shrink-0">
+                        <KeyRound size={15} aria-hidden="true" />
+                    </span>
+                    <h2 id="security-change-password-heading" className="text-[15px] font-semibold text-[#0f172a]">
                         Change password
                     </h2>
                 </div>
-                <p className="text-[11px] font-medium text-slate-500 leading-relaxed mb-5">
+                <p className="text-[12.5px] text-[#64748b] leading-relaxed mb-5">
                     At least 8 characters, with one letter and one number. You will be signed out and
                     need to sign in again with the new password.
                 </p>
 
                 <form onSubmit={handleChangePassword} noValidate className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                     <div>
-                        <label htmlFor="current-password" className="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5 block">
+                        <label htmlFor="current-password" className="ent-label mb-1.5">
                             Current password
                         </label>
                         <input
@@ -188,16 +190,16 @@ export default function SecuritySettingsPage() {
                             onChange={(e) => setPasswordForm({ ...passwordForm, currentPassword: e.target.value })}
                             aria-invalid={!!passwordErrors.currentPassword}
                             aria-describedby={passwordErrors.currentPassword ? 'current-password-error' : undefined}
-                            className="ent-input w-full"
+                            className="ent-input"
                         />
                         {passwordErrors.currentPassword && (
-                            <p id="current-password-error" className="text-[10px] text-rose-600 font-bold mt-1">
+                            <p id="current-password-error" className="text-[11.5px] text-[#be123c] font-medium mt-1">
                                 {passwordErrors.currentPassword}
                             </p>
                         )}
                     </div>
                     <div>
-                        <label htmlFor="new-password" className="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5 block">
+                        <label htmlFor="new-password" className="ent-label mb-1.5">
                             New password
                         </label>
                         <input
@@ -208,20 +210,20 @@ export default function SecuritySettingsPage() {
                             onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
                             aria-invalid={!!passwordErrors.newPassword}
                             aria-describedby={passwordErrors.newPassword ? 'new-password-error' : 'new-password-help'}
-                            className="ent-input w-full"
+                            className="ent-input"
                         />
                         {passwordErrors.newPassword ? (
-                            <p id="new-password-error" className="text-[10px] text-rose-600 font-bold mt-1">
+                            <p id="new-password-error" className="text-[11.5px] text-[#be123c] font-medium mt-1">
                                 {passwordErrors.newPassword}
                             </p>
                         ) : (
-                            <p id="new-password-help" className="text-[10px] text-slate-400 font-bold mt-1">
+                            <p id="new-password-help" className="text-[11px] text-[#64748b] mt-1">
                                 8+ characters, one letter, one number.
                             </p>
                         )}
                     </div>
                     <div>
-                        <label htmlFor="confirm-password" className="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5 block">
+                        <label htmlFor="confirm-password" className="ent-label mb-1.5">
                             Confirm new password
                         </label>
                         <input
@@ -232,24 +234,24 @@ export default function SecuritySettingsPage() {
                             onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
                             aria-invalid={!!passwordErrors.confirmPassword}
                             aria-describedby={passwordErrors.confirmPassword ? 'confirm-password-error' : undefined}
-                            className="ent-input w-full"
+                            className="ent-input"
                         />
                         {passwordErrors.confirmPassword && (
-                            <p id="confirm-password-error" className="text-[10px] text-rose-600 font-bold mt-1">
+                            <p id="confirm-password-error" className="text-[11.5px] text-[#be123c] font-medium mt-1">
                                 {passwordErrors.confirmPassword}
                             </p>
                         )}
                     </div>
-                    <div className="sm:col-span-3">
+                    <div className="sm:col-span-3 pt-1">
                         <button
                             type="submit"
                             disabled={changingPassword}
-                            className="ent-button-primary px-4 py-2.5 text-[10px] flex items-center gap-2 disabled:opacity-50 disabled:pointer-events-none"
+                            className="btn-primary gap-2 whitespace-nowrap"
                         >
                             {changingPassword ? (
-                                <Loader2 size={13} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                                <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
                             ) : (
-                                <KeyRound size={13} aria-hidden="true" />
+                                <KeyRound size={14} aria-hidden="true" />
                             )}
                             {changingPassword ? 'Updating…' : 'Update password'}
                         </button>
@@ -258,14 +260,14 @@ export default function SecuritySettingsPage() {
 
                 <div aria-live="polite" className="mt-4 min-h-[20px]">
                     {passwordMessage && (
-                        <p className="flex items-center gap-2 text-[11px] font-bold text-emerald-700">
-                            <CheckCircle2 size={13} aria-hidden="true" />
+                        <p className="flex items-center gap-2 text-[12.5px] font-medium text-[#15803d]">
+                            <CheckCircle2 size={14} aria-hidden="true" />
                             {passwordMessage}
                         </p>
                     )}
                     {passwordError && (
-                        <p role="alert" className="flex items-center gap-2 text-[11px] font-bold text-rose-700">
-                            <AlertTriangle size={13} aria-hidden="true" />
+                        <p role="alert" className="flex items-center gap-2 text-[12.5px] font-medium text-[#be123c]">
+                            <AlertTriangle size={14} aria-hidden="true" />
                             {passwordError}
                         </p>
                     )}
@@ -274,15 +276,17 @@ export default function SecuritySettingsPage() {
 
             {/* Forgot password */}
             <section className="ent-card p-6" aria-labelledby="security-reset-heading">
-                <div className="flex items-center gap-2 mb-2">
-                    <Send size={16} className="text-primary-600" aria-hidden="true" />
-                    <h2 id="security-reset-heading" className="text-sm font-black text-slate-900 uppercase tracking-tight">
+                <div className="flex items-center gap-2.5 mb-2">
+                    <span className="w-8 h-8 rounded-full bg-[#eef2f6] text-[#475569] flex items-center justify-center shrink-0">
+                        <Send size={15} aria-hidden="true" />
+                    </span>
+                    <h2 id="security-reset-heading" className="text-[15px] font-semibold text-[#0f172a]">
                         Forgot password
                     </h2>
                 </div>
-                <p className="text-[11px] font-medium text-slate-500 leading-relaxed mb-5">
+                <p className="text-[12.5px] text-[#64748b] leading-relaxed mb-5">
                     Do not remember your current password? We can email a one-time reset link to
-                    {user?.email ? <> <span className="font-bold text-slate-700">{user.email}</span></> : ' your account email'}.
+                    {user?.email ? <> <span className="font-semibold text-[#334155]">{user.email}</span></> : ' your account email'}.
                     The link expires after one hour.
                 </p>
 
@@ -291,30 +295,30 @@ export default function SecuritySettingsPage() {
                         type="button"
                         onClick={handleSendResetLink}
                         disabled={sending}
-                        className="ent-button-secondary px-4 py-2.5 text-[10px] flex items-center gap-2 disabled:opacity-50 disabled:pointer-events-none"
+                        className="btn-secondary gap-2 whitespace-nowrap"
                     >
                         {sending ? (
-                            <Loader2 size={13} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                            <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
                         ) : (
-                            <Send size={13} aria-hidden="true" />
+                            <Send size={14} aria-hidden="true" />
                         )}
                         {sending ? 'Sending…' : 'Email me a reset link'}
                     </button>
-                    <a href="/forgot-password" className="text-[10px] font-black uppercase tracking-widest text-primary-600 hover:underline">
+                    <a href="/forgot-password" className="text-[12.5px] font-medium text-[#111827] hover:underline">
                         Use a different email
                     </a>
                 </div>
 
                 <div aria-live="polite" className="mt-4 min-h-[20px]">
                     {sent && (
-                        <p className="flex items-center gap-2 text-[11px] font-bold text-emerald-700">
-                            <CheckCircle2 size={13} aria-hidden="true" />
+                        <p className="flex items-center gap-2 text-[12.5px] font-medium text-[#15803d]">
+                            <CheckCircle2 size={14} aria-hidden="true" />
                             {sent}
                         </p>
                     )}
                     {sendError && (
-                        <p role="alert" className="flex items-center gap-2 text-[11px] font-bold text-rose-700">
-                            <AlertTriangle size={13} aria-hidden="true" />
+                        <p role="alert" className="flex items-center gap-2 text-[12.5px] font-medium text-[#be123c]">
+                            <AlertTriangle size={14} aria-hidden="true" />
                             {sendError}
                         </p>
                     )}
@@ -323,37 +327,41 @@ export default function SecuritySettingsPage() {
 
             {/* Sessions */}
             <section className="ent-card p-6" aria-labelledby="security-sessions-heading">
-                <div className="flex items-center gap-2 mb-2">
-                    <MonitorSmartphone size={16} className="text-primary-600" aria-hidden="true" />
-                    <h2 id="security-sessions-heading" className="text-sm font-black text-slate-900 uppercase tracking-tight">
+                <div className="flex items-center gap-2.5 mb-2">
+                    <span className="w-8 h-8 rounded-full bg-[#f1ebff] text-[#6d28d9] flex items-center justify-center shrink-0">
+                        <MonitorSmartphone size={15} aria-hidden="true" />
+                    </span>
+                    <h2 id="security-sessions-heading" className="text-[15px] font-semibold text-[#0f172a]">
                         Sessions
                     </h2>
                 </div>
-                <p className="text-[11px] font-medium text-slate-500 leading-relaxed mb-5">
+                <p className="text-[12.5px] text-[#64748b] leading-relaxed mb-5">
                     Sign-in tokens are stateless and stored only in this browser, so there is no server-side
                     session list to review or revoke remotely. Signing out below ends the session on this device.
                 </p>
                 <button
                     type="button"
                     onClick={handleSignOut}
-                    className="ent-button-secondary px-4 py-2.5 text-[10px] flex items-center gap-2"
+                    className="btn-secondary gap-2 whitespace-nowrap"
                 >
-                    <LogOut size={13} aria-hidden="true" />
+                    <LogOut size={14} aria-hidden="true" />
                     Sign out of this browser
                 </button>
             </section>
 
             {/* Two-factor */}
             <section className="ent-card p-6" aria-labelledby="security-2fa-heading">
-                <div className="flex items-center gap-2 mb-2">
-                    <Shield size={16} className="text-primary-600" aria-hidden="true" />
-                    <h2 id="security-2fa-heading" className="text-sm font-black text-slate-900 uppercase tracking-tight">
+                <div className="flex items-center gap-2.5 mb-3">
+                    <span className="w-8 h-8 rounded-lg bg-[#eef2f6] text-[#475569] flex items-center justify-center shrink-0">
+                        <Shield size={15} aria-hidden="true" />
+                    </span>
+                    <h2 id="security-2fa-heading" className="text-[15px] font-semibold text-[#0f172a]">
                         Two-factor authentication
                     </h2>
                 </div>
-                <div className="flex items-start gap-3 rounded-md border border-slate-200 bg-slate-50 p-4">
-                    <Shield size={14} className="text-slate-400 mt-0.5 shrink-0" aria-hidden="true" />
-                    <p className="text-[11px] font-medium text-slate-500 leading-relaxed">
+                <div className="flex items-start gap-3 rounded-xl border border-slate-900/[0.08] bg-white/70 p-4">
+                    <Shield size={15} className="text-[#64748b] mt-0.5 shrink-0" aria-hidden="true" />
+                    <p className="text-[12.5px] text-[#64748b] leading-relaxed">
                         Two-factor authentication is not offered by this deployment.
                     </p>
                 </div>

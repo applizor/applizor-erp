@@ -63,8 +63,8 @@ export function TaskAttachmentsPanel({ task, onRefresh, canEdit = true }: TaskAt
 
     return (
         <div>
-            <h4 className="flex items-center gap-2 text-[9px] font-black text-slate-400 uppercase tracking-widest mb-3">
-                <Paperclip size={12} aria-hidden="true" /> Attachments
+            <h4 className="flex items-center gap-2 text-xs font-medium text-slate-500 mb-3">
+                <Paperclip size={13} aria-hidden="true" /> Attachments
             </h4>
             <div className="flex gap-3 flex-wrap">
                 {documents.map((doc) => (
@@ -73,14 +73,14 @@ export function TaskAttachmentsPanel({ task, onRefresh, canEdit = true }: TaskAt
                             href={doc.filePath.startsWith('http') ? doc.filePath : `${getBaseUrl()}/${doc.filePath}`}
                             target="_blank"
                             rel="noreferrer"
-                            className="flex items-center gap-3 px-3 py-2 bg-slate-50 border border-slate-200 rounded-md hover:border-primary-200 hover:bg-primary-50/50 transition-all group no-underline"
+                            className="flex items-center gap-3 px-3.5 py-2.5 bg-white/75 border border-slate-900/[0.08] rounded-xl hover:border-slate-300 hover:bg-white transition-all group no-underline"
                         >
-                            <div className="w-6 h-6 rounded bg-white border border-slate-200 flex items-center justify-center text-slate-500 group-hover:text-primary-600">
+                            <div className="w-7 h-7 rounded-lg bg-white border border-slate-900/[0.08] flex items-center justify-center text-slate-500 group-hover:text-slate-900 shrink-0">
                                 <Paperclip size={12} aria-hidden="true" />
                             </div>
                             <div>
-                                <p className="text-[10px] font-bold text-slate-700 truncate max-w-[150px]">{doc.name}</p>
-                                <p className="text-[9px] font-black text-slate-400 uppercase tracking-wider">
+                                <p className="text-xs font-semibold text-slate-800 truncate max-w-[160px]">{doc.name}</p>
+                                <p className="text-[11px] font-medium text-slate-400 tabular-nums">
                                     {(doc.fileSize / 1024).toFixed(0)} KB
                                 </p>
                             </div>
@@ -94,7 +94,7 @@ export function TaskAttachmentsPanel({ task, onRefresh, canEdit = true }: TaskAt
                                     handleDelete(doc.id, doc.name);
                                 }}
                                 aria-label={`Delete attachment ${doc.name}`}
-                                className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-rose-50 text-rose-600 border border-rose-100 rounded-full flex items-center justify-center opacity-0 group-hover/doc:opacity-100 focus:opacity-100 hover:bg-rose-100 transition-all shadow-sm z-10"
+                                className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-[#fdecec] text-[#be123c] border border-white rounded-md flex items-center justify-center opacity-0 group-hover/doc:opacity-100 focus:opacity-100 hover:bg-rose-100 transition-all shadow-sm z-10"
                             >
                                 <Trash2 size={10} aria-hidden="true" />
                             </button>
@@ -102,10 +102,10 @@ export function TaskAttachmentsPanel({ task, onRefresh, canEdit = true }: TaskAt
                     </div>
                 ))}
 
-                {documents.length === 0 && <p className="text-[10px] text-slate-400 italic">No attachments.</p>}
+                {documents.length === 0 && <p className="text-xs text-slate-400 italic">No attachments yet.</p>}
 
                 {canEdit && (
-                    <div className="relative flex items-center gap-2 px-3 py-2 bg-slate-50 border border-dashed border-slate-300 rounded-md hover:border-primary-300 hover:bg-primary-50/50 cursor-pointer overflow-hidden group">
+                    <div className="relative flex items-center gap-2.5 px-3.5 py-2.5 bg-white/60 border border-dashed border-slate-900/[0.16] rounded-xl hover:border-slate-400 hover:bg-white cursor-pointer overflow-hidden group transition-colors">
                         <input
                             ref={inputRef}
                             type="file"
@@ -115,11 +115,11 @@ export function TaskAttachmentsPanel({ task, onRefresh, canEdit = true }: TaskAt
                             aria-label="Upload attachments"
                             className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed"
                         />
-                        <div className="w-6 h-6 rounded bg-white border border-slate-200 flex items-center justify-center text-slate-400 group-hover:text-primary-600">
+                        <div className="w-7 h-7 rounded-lg bg-white border border-slate-900/[0.08] flex items-center justify-center text-slate-500 group-hover:text-slate-900">
                             {isUploading ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Plus size={12} aria-hidden="true" />}
                         </div>
-                        <span className="text-[10px] font-bold text-slate-500 group-hover:text-primary-600">
-                            {isUploading ? 'Uploading...' : 'Add Files'}
+                        <span className="text-xs font-medium text-slate-600 group-hover:text-slate-900 whitespace-nowrap">
+                            {isUploading ? 'Uploading...' : 'Add files'}
                         </span>
                     </div>
                 )}

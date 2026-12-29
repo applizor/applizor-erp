@@ -10,10 +10,10 @@ export default function PublicHelpCenterPage({ params }: { params: { companyId: 
     return (
         <PublicHelpCenterShell>
             <div className="mb-6">
-                <h1 className="text-xl font-black uppercase tracking-tight text-slate-900 md:text-2xl">
+                <h1 className="text-xl font-semibold tracking-tight text-slate-900 md:text-2xl">
                     How can we help?
                 </h1>
-                <p className="mt-1 text-xs font-medium text-slate-500">
+                <p className="mt-1 text-xs font-normal text-slate-500">
                     Search the knowledge base or browse by category.
                 </p>
             </div>

@@ -1,18 +1,16 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { Plus, Edit, Trash2, Briefcase, Info, ChevronRight, Search, LayoutGrid, Filter } from 'lucide-react';
+import { Plus, Edit, Trash2, Briefcase, Users } from 'lucide-react';
 import { departmentsApi, positionsApi, Position, Department } from '@/lib/api/hrms';
 import { useToast } from '@/hooks/useToast';
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Dialog } from '@/components/ui/Dialog';
 import PageHeader from '@/components/ui/PageHeader';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { MicroBentoCard } from '@/components/ui/DetailBentoPrimitives';
 
 export default function PositionsPage() {
-    const router = useRouter();
     const toast = useToast();
     const [positions, setPositions] = useState<Position[]>([]);
     const [departments, setDepartments] = useState<Department[]>([]);
@@ -44,7 +42,7 @@ export default function PositionsPage() {
             setDepartments(deptData);
         } catch (error) {
             console.error('Failed to load data:', error);
-            toast.error('Sync failed');
+            toast.error('Failed to load roles');
         } finally {
             setLoading(false);
         }
@@ -60,10 +58,10 @@ export default function PositionsPage() {
         if (!showDeleteConfirm) return;
         try {
             await positionsApi.delete(showDeleteConfirm);
-            toast.success('Designation purged');
+            toast.success('Role deleted');
             loadData();
         } catch (error: any) {
-            toast.error(error.response?.data?.error || 'Purge failed');
+            toast.error(error.response?.data?.error || 'Delete failed');
         } finally {
             setShowDeleteConfirm(null);
         }
@@ -75,16 +73,16 @@ export default function PositionsPage() {
             setSaving(true);
             if (isEditing && currentPosition.id) {
                 await positionsApi.update(currentPosition.id, currentPosition);
-                toast.success('Designation updated');
+                toast.success('Role updated');
             } else {
                 await positionsApi.create(currentPosition);
-                toast.success('Designation registered');
+                toast.success('Role created');
             }
             setShowModal(false);
             resetForm();
             loadData();
         } catch (error: any) {
-            toast.error(error.response?.data?.error || 'Commit failed');
+            toast.error(error.response?.data?.error || 'Save failed');
         } finally {
             setSaving(false);
         }
@@ -95,100 +93,128 @@ export default function PositionsPage() {
         setIsEditing(false);
     };
 
+    const activeCount = positions.filter((p) => p.isActive).length;
+    const assignedMembers = positions.reduce((sum, p) => sum + (p._count?.employees || 0), 0);
+    const activeRate = positions.length > 0 ? Math.round((activeCount / positions.length) * 100) : 0;
+
     return (
-        <div className="flex flex-col gap-6">
-            {/* Semantic Header Component */}
-            {/* Semantic Header Component */}
+        <div className="space-y-5 animate-fade-in pb-6">
             <PageHeader
-                title="Designation Nodes"
-                subtitle="Professional Talent Hierarchy Matrix"
+                title="Job roles"
+                subtitle={`${activeCount} active roles across departments`}
                 icon={Briefcase}
                 actions={
-                    <div className="flex flex-col sm:flex-row sm:items-center gap-4 w-full lg:w-auto">
-                        <div className="flex items-center gap-2 px-3 py-1 bg-gray-50 border border-gray-100 rounded-md focus-within:ring-1 focus-within:ring-primary-500/20 transition-all">
-                            <Filter size={12} className="text-gray-400" />
+                    <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
+                        <div className="min-w-[180px]">
                             <CustomSelect
                                 value={filterDept}
                                 onChange={(val) => setFilterDept(val)}
                                 options={[
-                                    { label: 'All Divisions', value: '' },
+                                    { label: 'All departments', value: '' },
                                     ...departments.map(dept => ({ label: dept.name, value: dept.id }))
                                 ]}
-                                placeholder="All Divisions"
-                                className="min-w-[140px] border-none bg-transparent"
+                                placeholder="All departments"
                             />
                         </div>
-                        <div className="flex items-center gap-3">
-                            <div className="hidden sm:flex items-center gap-2 px-3 py-1 bg-gray-50 border border-gray-100 rounded-md text-[10px] font-black uppercase tracking-widest text-gray-400">
-                                <LayoutGrid size={12} />
-                                <span>Active Nodes: {positions.filter(p => p.isActive).length}</span>
-                            </div>
-                            <button
-                                onClick={() => { resetForm(); setShowModal(true); }}
-                                className="px-4 py-2 bg-primary-600 text-white rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-primary-700 shadow-lg shadow-primary-900/10 flex items-center gap-2 transition-all"
-                            >
-                                <Plus size={14} /> Register Designation
-                            </button>
-                        </div>
+                        <button
+                            onClick={() => { resetForm(); setShowModal(true); }}
+                            className="btn-primary h-9 gap-1.5 shrink-0 whitespace-nowrap"
+                        >
+                            <Plus size={14} /> New role
+                        </button>
                     </div>
                 }
             />
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <MicroBentoCard
+                    label="Total job roles"
+                    value={positions.length}
+                    sublabel={`Across ${departments.length} departments`}
+                    visual="bars"
+                />
+                <MicroBentoCard
+                    label="Active roles"
+                    value={activeCount}
+                    sublabel={`${activeRate}% active definitions`}
+                    visual="ring"
+                    progress={activeRate}
+                    highlight
+                />
+                <MicroBentoCard
+                    label="Assigned members"
+                    value={assignedMembers}
+                    sublabel="Employees holding defined roles"
+                />
+                <MicroBentoCard
+                    label="Departments"
+                    value={departments.length}
+                    sublabel={filterDept ? 'Filtered by department' : 'All departments shown'}
+                />
+            </div>
+
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {loading ? (
                     Array(6).fill(0).map((_, i) => (
-                        <div key={i} className="h-40 rounded-md bg-gray-50 animate-pulse border border-gray-100" />
+                        <div key={i} className="ent-card p-5 h-40 shimmer" />
                     ))
                 ) : positions.length === 0 ? (
-                    <div className="col-span-full py-24 bg-gray-50/30 rounded-md border border-dashed border-gray-200 flex flex-col items-center">
-                        <Briefcase className="w-10 h-10 text-gray-200 mb-3" />
-                        <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Zero Designation Nodes Registered</p>
+                    <div className="col-span-full ent-card py-16 flex flex-col items-center text-center">
+                        <div className="w-11 h-11 rounded-full bg-[#f1f5f9] flex items-center justify-center mb-3">
+                            <Briefcase className="w-5 h-5 text-[#64748b]" />
+                        </div>
+                        <p className="text-[14px] font-semibold text-[#0f172a]">No roles found</p>
+                        <p className="text-[12.5px] text-[#64748b] mt-1">Create roles to define responsibilities within departments.</p>
                     </div>
                 ) : (
                     positions.map((pos) => (
-                        <div key={pos.id} className="ent-card group relative p-4 bg-white hover:border-primary-200 transition-all flex flex-col">
-                            {/* Identifier Protocol */}
-                            <div className="absolute top-3 right-3 opacity-60 group-hover:opacity-100 transition-opacity">
-                                <span className={`px-2 py-0.5 rounded-md text-[8px] font-black uppercase tracking-widest border ${pos.isActive ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-gray-50 text-gray-500 border-gray-200'
-                                    }`}>
-                                    {pos.isActive ? 'OPERATIONAL' : 'FROZEN'}
-                                </span>
-                            </div>
-
-                            <div className="mb-4">
-                                <h3 className="text-sm font-black text-gray-900 mb-1 group-hover:text-primary-600 transition-colors uppercase tracking-tight">
-                                    {pos.title}
-                                </h3>
-                                <div className="flex items-center gap-2 mb-2">
-                                    <span className="text-[8px] font-black text-primary-600 uppercase tracking-widest bg-primary-50 px-1.5 py-0.5 rounded-md border border-primary-100/50">
-                                        {pos.department?.name}
+                        <div key={pos.id} className="ent-card ent-card-interactive p-5 flex flex-col justify-between gap-4 group">
+                            <div className="space-y-3">
+                                <div className="flex items-start justify-between gap-3">
+                                    <div className="flex items-center gap-3 min-w-0">
+                                        <div className="w-9 h-9 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center shrink-0">
+                                            <Briefcase size={15} />
+                                        </div>
+                                        <div className="min-w-0">
+                                            <h3 className="text-[15px] font-semibold text-[#0f172a] truncate">
+                                                {pos.title}
+                                            </h3>
+                                            {pos.department?.name && (
+                                                <span className="text-[12px] text-[#64748b] truncate block">
+                                                    {pos.department.name}
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
+                                    <span className={`ent-badge shrink-0 ${pos.isActive ? 'ent-badge-success' : 'ent-badge-neutral'}`}>
+                                        {pos.isActive ? 'Active' : 'Inactive'}
                                     </span>
                                 </div>
-                                <p className="text-[10px] font-bold text-gray-500 line-clamp-2 min-h-[30px] leading-relaxed italic">
-                                    {pos.description || 'NO FUNCTIONAL BRIEF FILED'}
+
+                                <p className="text-[12.5px] text-[#64748b] line-clamp-2 min-h-[34px] leading-relaxed">
+                                    {pos.description?.trim() || 'No description added yet.'}
                                 </p>
                             </div>
 
-                            <div className="mt-auto flex items-center justify-between pt-3 border-t border-gray-100">
-                                <div className="flex items-center gap-2">
-                                    <div className={`w-1.5 h-1.5 rounded-full ${pos._count?.employees ? 'bg-emerald-500' : 'bg-amber-400'}`} />
-                                    <span className="text-[9px] font-black text-gray-600 uppercase tracking-widest">
-                                        {pos._count?.employees || 0} Occupants
-                                    </span>
-                                </div>
+                            <div className="flex items-center justify-between pt-3 border-t border-slate-900/[0.06]">
+                                <span className="ent-badge ent-badge-neutral tabular-nums gap-1">
+                                    <Users size={11} /> {pos._count?.employees || 0} {pos._count?.employees === 1 ? 'member' : 'members'}
+                                </span>
 
-                                <div className="flex gap-2">
+                                <div className="flex items-center gap-1">
                                     <button
                                         onClick={() => handleEdit(pos)}
-                                        className="p-1.5 text-gray-400 hover:text-primary-600 hover:bg-primary-50 rounded-md transition-all"
-                                        title="Modify Configuration"
+                                        className="w-8 h-8 rounded-lg flex items-center justify-center text-[#64748b] hover:text-[#0f172a] hover:bg-white transition-colors"
+                                        title="Edit role"
+                                        aria-label={`Edit ${pos.title}`}
                                     >
                                         <Edit size={14} />
                                     </button>
                                     <button
                                         onClick={() => setShowDeleteConfirm(pos.id)}
-                                        className="p-1.5 text-gray-300 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-all"
-                                        title="Execute Termination"
+                                        className="w-8 h-8 rounded-lg flex items-center justify-center text-[#94a3b8] hover:text-[#be123c] hover:bg-[#fdecec] transition-colors"
+                                        title="Delete role"
+                                        aria-label={`Delete ${pos.title}`}
                                     >
                                         <Trash2 size={14} />
                                     </button>
@@ -199,86 +225,83 @@ export default function PositionsPage() {
                 )}
             </div>
 
-            {/* Designation Configuration Portal */}
             <Dialog
                 isOpen={showModal}
                 onClose={() => setShowModal(false)}
-                title={isEditing ? 'Modify Designation Node' : 'Initialize Designation Node'}
+                title={isEditing ? 'Edit role' : 'New role'}
                 maxWidth="md"
             >
-                <form onSubmit={handleSubmit} className="space-y-5">
+                <form onSubmit={handleSubmit} className="space-y-4">
                     <div className="ent-form-group">
-                        <label className="text-[9px] font-black text-gray-500 mb-1 uppercase tracking-widest flex items-center gap-1.5">
-                            Division Assignment <span className="text-rose-500">*</span>
+                        <label className="ent-label">
+                            Department <span className="text-[#e11d48]">*</span>
                         </label>
                         <CustomSelect
                             value={currentPosition.departmentId}
                             onChange={(val) => setCurrentPosition({ ...currentPosition, departmentId: val })}
                             options={[
-                                { label: 'SELECT DIVISION', value: '' },
+                                { label: 'Select department…', value: '' },
                                 ...departments.map(dept => ({ label: dept.name, value: dept.id }))
                             ]}
-                            placeholder="SELECT DIVISION"
+                            placeholder="Select department…"
                             className="w-full"
                         />
                     </div>
 
                     <div className="ent-form-group">
-                        <label className="text-[9px] font-black text-gray-500 mb-1 uppercase tracking-widest flex items-center gap-1.5">
-                            Professional Nomenclature <span className="text-rose-500">*</span>
+                        <label className="ent-label">
+                            Role title <span className="text-[#e11d48]">*</span>
                         </label>
                         <input
                             type="text"
                             required
-                            placeholder="e.g., LEAD ARCHITECT"
+                            placeholder="e.g. Lead Architect"
                             value={currentPosition.title}
-                            onChange={(e) => setCurrentPosition({ ...currentPosition, title: e.target.value.toUpperCase() })}
-                            className="ent-input w-full p-2.5 text-[11px] font-black tracking-widest"
+                            onChange={(e) => setCurrentPosition({ ...currentPosition, title: e.target.value })}
+                            className="ent-input h-10"
                         />
                     </div>
 
                     <div className="ent-form-group">
-                        <label className="text-[9px] font-black text-gray-500 mb-1 uppercase tracking-widest flex items-center gap-1.5">
-                            Functional Brief
-                        </label>
+                        <label className="ent-label">Description</label>
                         <textarea
                             value={currentPosition.description || ''}
                             onChange={(e) => setCurrentPosition({ ...currentPosition, description: e.target.value })}
                             rows={3}
-                            placeholder="Detailed role parameters..."
-                            className="ent-input w-full p-2.5 text-[11px] font-bold resize-none"
+                            placeholder="Key responsibilities and role scope…"
+                            className="ent-textarea resize-none"
                         />
                     </div>
 
                     {isEditing && (
-                        <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-md border border-gray-100">
+                        <label className="flex items-center gap-2.5 pt-2 border-t border-slate-900/[0.06] cursor-pointer">
                             <input
                                 id="isActive"
                                 type="checkbox"
                                 checked={currentPosition.isActive}
                                 onChange={(e) => setCurrentPosition({ ...currentPosition, isActive: e.target.checked })}
-                                className="h-4 w-4 text-primary-600 border-gray-300 rounded-md focus:ring-primary-500"
+                                className="h-4 w-4 text-[#111827] border-slate-300 rounded"
                             />
-                            <label htmlFor="isActive" className="text-[9px] font-black text-gray-700 uppercase tracking-widest cursor-pointer">
-                                Role Availability Status (ACTIVE)
-                            </label>
-                        </div>
+                            <span className="text-[12.5px] font-medium text-[#334155]">
+                                Active role
+                            </span>
+                        </label>
                     )}
 
-                    <div className="flex justify-end gap-3 mt-8 pt-6 border-t border-gray-100">
+                    <div className="flex justify-end gap-2 pt-4 border-t border-slate-900/[0.06]">
                         <button
                             type="button"
                             onClick={() => setShowModal(false)}
-                            className="text-[10px] font-black text-gray-500 hover:text-gray-700 uppercase tracking-widest"
+                            className="btn-secondary"
                         >
-                            Abort
+                            Cancel
                         </button>
                         <button
                             type="submit"
                             disabled={saving}
-                            className="px-6 py-2 bg-primary-600 text-white rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-primary-700 transition-all flex items-center gap-2"
+                            className="btn-primary"
                         >
-                            {saving ? 'SYNCHRONIZING...' : (isEditing ? 'Commit Changes' : 'Execute Creation')}
+                            {saving ? 'Saving…' : (isEditing ? 'Save changes' : 'Create role')}
                         </button>
                     </div>
                 </form>
@@ -288,10 +311,10 @@ export default function PositionsPage() {
                 isOpen={!!showDeleteConfirm}
                 onClose={() => setShowDeleteConfirm(null)}
                 onConfirm={handleDelete}
-                title="Confirm Designation Deletion"
-                message="This will terminate this designation node. Current occupants may require relocation. This action is irreversible."
+                title="Delete role"
+                message="Are you sure you want to delete this role? Current team members may need to be reassigned."
                 type="danger"
-                confirmText="Confirm Delete"
+                confirmText="Delete role"
             />
         </div>
     );

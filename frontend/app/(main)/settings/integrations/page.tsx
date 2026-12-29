@@ -240,12 +240,14 @@ export default function IntegrationsSettingsPage() {
 
       {/* ── Microsoft 365 ─────────────────────────────────────────────────── */}
       <section className="ent-card p-6" aria-labelledby="ms365-heading" aria-busy={loading}>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-2 mb-2">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-900/[0.06] pb-3 mb-2">
           <h2
             id="ms365-heading"
-            className="text-sm font-black text-gray-900 uppercase tracking-tight flex items-center gap-2"
+            className="text-[15px] font-semibold text-[#0f172a] flex items-center gap-2.5"
           >
-            <MicrosoftLogo className="w-4 h-4" />
+            <span className="w-8 h-8 rounded-full bg-[#eef2f6] flex items-center justify-center shrink-0">
+              <MicrosoftLogo className="w-4 h-4" />
+            </span>
             Microsoft 365
           </h2>
           {!loading && !loadError && (
@@ -254,7 +256,7 @@ export default function IntegrationsSettingsPage() {
             </span>
           )}
         </div>
-        <p className="text-[10px] text-gray-500 mb-6 uppercase font-bold tracking-tight">
+        <p className="text-[12px] text-[#64748b] mb-6 leading-relaxed">
           One Microsoft 365 connection powers Teams, Outlook Calendar, OneDrive/SharePoint and directory
           sync. Permissions are granted once on the Microsoft consent screen.
         </p>
@@ -264,59 +266,59 @@ export default function IntegrationsSettingsPage() {
             <span className="sr-only">Loading Microsoft 365 connection…</span>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {[0, 1, 2, 3].map((i) => (
-                <div key={i} className="rounded-md border border-slate-100 p-3 space-y-2">
+                <div key={i} className="rounded-xl border border-slate-900/[0.08] bg-white/75 p-3.5 space-y-2">
                   <Skeleton className="h-4 w-24" />
                   <Skeleton className="h-3 w-full" />
                 </div>
               ))}
             </div>
-            <Skeleton className="h-9 w-48" />
+            <Skeleton className="h-9 w-48 rounded-lg" />
           </div>
         ) : loadError ? (
           <div
             role="alert"
-            className="rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-[11px] font-bold text-rose-700 flex flex-wrap items-center justify-between gap-3"
+            className="rounded-xl border border-rose-200/70 bg-[#fdecec] px-4 py-3 text-[12.5px] font-medium text-[#be123c] flex flex-wrap items-center justify-between gap-3"
           >
             <span className="flex items-center gap-2">
-              <AlertTriangle size={14} aria-hidden="true" />
+              <AlertTriangle size={15} aria-hidden="true" />
               {loadError}
             </span>
             <button
               type="button"
               onClick={loadIntegrations}
-              className="btn-secondary px-3 py-1.5 text-[10px] flex items-center gap-1.5"
+              className="btn-secondary !py-1.5 !px-3 gap-1.5 whitespace-nowrap"
             >
-              <RefreshCw size={12} aria-hidden="true" />
+              <RefreshCw size={13} aria-hidden="true" />
               Retry
             </button>
           </div>
         ) : (
-          <div className="space-y-6">
+          <div className="space-y-5">
             {/* Capabilities covered by the single connection */}
             <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {CAPABILITIES.map((cap) => (
-                <li key={cap.label} className="rounded-md border border-slate-200 bg-slate-50/60 p-3">
-                  <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-slate-700">
-                    <cap.icon size={12} className="text-slate-500" aria-hidden="true" />
+                <li key={cap.label} className="rounded-xl border border-slate-900/[0.08] bg-white/75 p-3.5">
+                  <div className="flex items-center gap-2 text-[12.5px] font-semibold text-[#0f172a]">
+                    <cap.icon size={14} className="text-[#475569]" aria-hidden="true" />
                     {cap.label}
                   </div>
-                  <p className="text-[10px] text-slate-500 font-medium mt-1 leading-relaxed">{cap.desc}</p>
+                  <p className="text-[11.5px] text-[#64748b] mt-1 leading-relaxed">{cap.desc}</p>
                 </li>
               ))}
             </ul>
 
             {/* Azure Redirect URI for Microsoft 365 Integrations */}
-            <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-4 space-y-2">
+            <div className="rounded-xl border border-slate-900/[0.08] bg-white/75 p-4 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-slate-700">
-                  Azure Redirect URI (Microsoft 365 Integrations)
+                <span className="text-[12px] font-semibold text-[#334155]">
+                  Azure redirect URI (Microsoft 365 integrations)
                 </span>
-                <span className="text-[11px] text-slate-500">
+                <span className="text-[11.5px] text-[#64748b]">
                   App registrations → Authentication → Web → Redirect URIs
                 </span>
               </div>
               <div className="flex items-stretch gap-2">
-                <code className="flex-1 min-w-0 rounded-md border border-slate-200 bg-white px-3 py-1.5 font-mono text-xs text-slate-800 break-all">
+                <code className="flex-1 min-w-0 rounded-xl border border-slate-900/[0.08] bg-white px-3 py-2 font-mono text-[12px] text-[#0f172a] break-all">
                   {baseUrl ? `${baseUrl}/api/settings/integrations/microsoft/callback` : 'Resolving…'}
                 </code>
                 <button
@@ -326,12 +328,12 @@ export default function IntegrationsSettingsPage() {
                     handleCopy('Microsoft 365 Redirect URI', `${baseUrl}/api/settings/integrations/microsoft/callback`)
                   }
                   aria-label="Copy Microsoft 365 Redirect URI"
-                  className="btn-secondary px-2.5 py-1.5 flex items-center gap-1.5 disabled:opacity-50"
+                  className="btn-secondary !px-3 gap-1.5 whitespace-nowrap"
                 >
                   <Copy size={13} aria-hidden="true" />
                 </button>
               </div>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11.5px] text-[#64748b]">
                 Requires delegated Graph scopes: Mail.Send, ChannelMessage.Send, ChannelMessage.Read.All, Calendars.ReadWrite, Files.ReadWrite.All, User.Read.All, User.Read, offline_access.
               </p>
             </div>
@@ -339,12 +341,12 @@ export default function IntegrationsSettingsPage() {
             {connected ? (
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
-                  <span className="text-[10px] font-black uppercase tracking-widest text-slate-700">
+                  <span className="h-2 w-2 rounded-full bg-[#16a34a]" aria-hidden="true" />
+                  <span className="text-[12.5px] font-semibold text-[#0f172a]">
                     Connected
                   </span>
                   {microsoft.connectedAt && (
-                    <span className="text-[9px] font-bold uppercase tracking-wide text-slate-500">
+                    <span className="text-[11.5px] text-[#64748b]">
                       since{' '}
                       {formatDateTime(microsoft.connectedAt, { locale: 'en-IN', day: '2-digit',
                         month: 'short',
@@ -357,7 +359,7 @@ export default function IntegrationsSettingsPage() {
 
                 {scopeGroups.length > 0 && (
                   <div>
-                    <h3 className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-2">
+                    <h3 className="text-[12px] font-medium text-[#64748b] mb-2">
                       Granted permissions
                     </h3>
                     <ul className="flex flex-wrap gap-1.5" aria-label="Granted Microsoft 365 permissions">
@@ -379,7 +381,7 @@ export default function IntegrationsSettingsPage() {
                     module="Company"
                     action="update"
                     fallback={
-                      <p className="text-[9px] text-gray-500 font-bold uppercase tracking-widest">
+                      <p className="text-[11.5px] text-[#64748b] font-medium">
                         Company update permission required to disconnect
                       </p>
                     }
@@ -388,12 +390,12 @@ export default function IntegrationsSettingsPage() {
                       type="button"
                       onClick={handleDisconnect}
                       disabled={disconnecting}
-                      className="ent-button-danger px-3 py-1.5 text-[10px] flex items-center gap-1.5"
+                      className="ent-button-danger gap-2 whitespace-nowrap"
                     >
                       {disconnecting ? (
-                        <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+                        <Loader2 size={13} className="animate-spin" aria-hidden="true" />
                       ) : (
-                        <Unplug size={12} aria-hidden="true" />
+                        <Unplug size={13} aria-hidden="true" />
                       )}
                       Disconnect Microsoft 365
                     </button>
@@ -401,13 +403,13 @@ export default function IntegrationsSettingsPage() {
                 </div>
 
                 {/* Directory import: preview + confirm flow */}
-                <div className="border-t border-gray-100 pt-4">
+                <div className="border-t border-slate-900/[0.06] pt-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h3 className="text-[10px] font-black uppercase tracking-widest text-slate-700">
+                      <h3 className="text-[13.5px] font-semibold text-[#0f172a]">
                         Directory import
                       </h3>
-                      <p className="text-[10px] text-slate-500 font-medium mt-1">
+                      <p className="text-[12px] text-[#64748b] mt-0.5">
                         Import Microsoft 365 tenant users as employees. Existing emails are skipped.
                       </p>
                     </div>
@@ -415,7 +417,7 @@ export default function IntegrationsSettingsPage() {
                       module="Company"
                       action="update"
                       fallback={
-                        <p className="text-[9px] text-gray-500 font-bold uppercase tracking-widest">
+                        <p className="text-[11.5px] text-[#64748b] font-medium">
                           Company update permission required to import users
                         </p>
                       }
@@ -423,9 +425,9 @@ export default function IntegrationsSettingsPage() {
                       <button
                         type="button"
                         onClick={() => setDirectoryOpen(true)}
-                        className="btn-secondary px-4 py-2 text-[10px] flex items-center gap-2"
+                        className="btn-secondary gap-2 whitespace-nowrap"
                       >
-                        <Users size={12} aria-hidden="true" />
+                        <Users size={13} aria-hidden="true" />
                         Import users from Microsoft 365
                       </button>
                     </PermissionGuard>
@@ -438,7 +440,7 @@ export default function IntegrationsSettingsPage() {
                   module="Company"
                   action="update"
                   fallback={
-                    <p className="text-[9px] text-gray-500 font-bold uppercase tracking-widest">
+                    <p className="text-[11.5px] text-[#64748b] font-medium">
                       Company update permission required to connect
                     </p>
                   }
@@ -447,17 +449,17 @@ export default function IntegrationsSettingsPage() {
                     type="button"
                     onClick={handleConnect}
                     disabled={connecting}
-                    className="btn-primary px-4 py-2 text-[10px] flex items-center gap-2"
+                    className="btn-primary gap-2 whitespace-nowrap"
                   >
                     {connecting ? (
-                      <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+                      <Loader2 size={13} className="animate-spin" aria-hidden="true" />
                     ) : (
                       <MicrosoftLogo className="w-3.5 h-3.5" />
                     )}
                     {connecting ? 'Redirecting…' : 'Connect Microsoft 365'}
                   </button>
                 </PermissionGuard>
-                <p className="text-[9px] text-gray-500 font-bold uppercase tracking-widest">
+                <p className="text-[11.5px] text-[#64748b] font-medium">
                   You will be redirected to Microsoft to sign in and grant access
                 </p>
               </div>
@@ -468,12 +470,14 @@ export default function IntegrationsSettingsPage() {
 
       {/* ── Slack ─────────────────────────────────────────────────────────── */}
       <section className="ent-card p-6" aria-labelledby="slack-heading" aria-busy={loading}>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-2 mb-2">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-900/[0.06] pb-3 mb-2">
           <h2
             id="slack-heading"
-            className="text-sm font-black text-gray-900 uppercase tracking-tight flex items-center gap-2"
+            className="text-[15px] font-semibold text-[#0f172a] flex items-center gap-2.5"
           >
-            <Hash className="w-4 h-4 text-slate-500" aria-hidden="true" />
+            <span className="w-8 h-8 rounded-full bg-[#f1ebff] text-[#6d28d9] flex items-center justify-center shrink-0">
+              <Hash className="w-4 h-4" aria-hidden="true" />
+            </span>
             Slack
           </h2>
           {!loading && !loadError && (
@@ -482,7 +486,7 @@ export default function IntegrationsSettingsPage() {
             </span>
           )}
         </div>
-        <p className="text-[10px] text-gray-500 mb-6 uppercase font-bold tracking-tight">
+        <p className="text-[12px] text-[#64748b] mb-6 leading-relaxed">
           Slack notifications for tasks, tickets and approvals. The workspace is authorised once through
           Slack&apos;s install screen.
         </p>
@@ -491,36 +495,36 @@ export default function IntegrationsSettingsPage() {
           <div role="status" aria-live="polite" className="space-y-3">
             <span className="sr-only">Loading Slack connection…</span>
             <Skeleton className="h-4 w-40" />
-            <Skeleton className="h-9 w-48" />
+            <Skeleton className="h-9 w-48 rounded-full" />
           </div>
         ) : loadError ? (
           <div
             role="alert"
-            className="rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-[11px] font-bold text-rose-700 flex flex-wrap items-center justify-between gap-3"
+            className="rounded-xl border border-rose-200/70 bg-[#fdecec] px-4 py-3 text-[12.5px] font-medium text-[#be123c] flex flex-wrap items-center justify-between gap-3"
           >
             <span className="flex items-center gap-2">
-              <AlertTriangle size={14} aria-hidden="true" />
+              <AlertTriangle size={15} aria-hidden="true" />
               {loadError}
             </span>
             <button
               type="button"
               onClick={loadIntegrations}
-              className="btn-secondary px-3 py-1.5 text-[10px] flex items-center gap-1.5"
+              className="btn-secondary !py-1.5 !px-3 gap-1.5 whitespace-nowrap"
             >
-              <RefreshCw size={12} aria-hidden="true" />
+              <RefreshCw size={13} aria-hidden="true" />
               Retry
             </button>
           </div>
         ) : slack.connected ? (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
-              <span className="text-[10px] font-black uppercase tracking-widest text-slate-700">
+              <span className="h-2 w-2 rounded-full bg-[#16a34a]" aria-hidden="true" />
+              <span className="text-[12.5px] font-semibold text-[#0f172a]">
                 Connected
               </span>
               {slack.teamName && <span className="ent-badge ent-badge-info">{slack.teamName}</span>}
               {slack.installedAt && (
-                <span className="text-[9px] font-bold uppercase tracking-wide text-slate-500">
+                <span className="text-[11.5px] text-[#64748b]">
                   installed{' '}
                   {formatDateTime(slack.installedAt, { locale: 'en-IN', day: '2-digit',
                     month: 'short',
@@ -533,7 +537,7 @@ export default function IntegrationsSettingsPage() {
 
             {slackScopeGroups.length > 0 && (
               <div>
-                <h3 className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-2">
+                <h3 className="text-[12px] font-medium text-[#64748b] mb-2">
                   Granted permissions
                 </h3>
                 <ul className="flex flex-wrap gap-1.5" aria-label="Granted Slack permissions">
@@ -550,7 +554,7 @@ export default function IntegrationsSettingsPage() {
               module="Company"
               action="update"
               fallback={
-                <p className="text-[9px] text-gray-500 font-bold uppercase tracking-widest">
+                <p className="text-[11.5px] text-[#64748b] font-medium">
                   Company update permission required to disconnect
                 </p>
               }
@@ -559,12 +563,12 @@ export default function IntegrationsSettingsPage() {
                 type="button"
                 onClick={handleDisconnectSlack}
                 disabled={slackDisconnecting}
-                className="ent-button-danger px-3 py-1.5 text-[10px] flex items-center gap-1.5"
+                className="ent-button-danger gap-2 whitespace-nowrap"
               >
                 {slackDisconnecting ? (
-                  <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+                  <Loader2 size={13} className="animate-spin" aria-hidden="true" />
                 ) : (
-                  <Unplug size={12} aria-hidden="true" />
+                  <Unplug size={13} aria-hidden="true" />
                 )}
                 Disconnect Slack
               </button>
@@ -576,7 +580,7 @@ export default function IntegrationsSettingsPage() {
               module="Company"
               action="update"
               fallback={
-                <p className="text-[9px] text-gray-500 font-bold uppercase tracking-widest">
+                <p className="text-[11.5px] text-[#64748b] font-medium">
                   Company update permission required to connect
                 </p>
               }
@@ -585,17 +589,17 @@ export default function IntegrationsSettingsPage() {
                 type="button"
                 onClick={handleConnectSlack}
                 disabled={slackConnecting}
-                className="btn-primary px-4 py-2 text-[10px] flex items-center gap-2"
+                className="btn-primary gap-2 whitespace-nowrap"
               >
                 {slackConnecting ? (
-                  <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+                  <Loader2 size={13} className="animate-spin" aria-hidden="true" />
                 ) : (
-                  <Hash size={12} aria-hidden="true" />
+                  <Hash size={13} aria-hidden="true" />
                 )}
                 {slackConnecting ? 'Redirecting…' : 'Connect Slack'}
               </button>
             </PermissionGuard>
-            <p className="text-[9px] text-gray-500 font-bold uppercase tracking-widest">
+            <p className="text-[11.5px] text-[#64748b] font-medium">
               You will be redirected to Slack to install the app
             </p>
           </div>

@@ -190,7 +190,7 @@ export default function PortalCreateIssueModal({ projectId, onClose, onSuccess }
                             {/* Description */}
                             <div className="ent-form-group">
                                 <label className="ent-label">Description</label>
-                                <div className="rounded-md border border-slate-200 overflow-hidden focus-within:ring-2 focus-within:ring-primary-500/10 focus-within:border-primary-500/50 transition-all">
+                                <div className="rounded-lg border border-slate-900/[0.08] overflow-hidden focus-within:ring-2 focus-within:ring-slate-900/15 focus-within:border-slate-900/30 transition-all">
                                     <Controller
                                         name="description"
                                         control={control}
@@ -210,7 +210,7 @@ export default function PortalCreateIssueModal({ projectId, onClose, onSuccess }
                             {/* Attachments */}
                             <div className="ent-form-group">
                                 <label className="ent-label">Attachments</label>
-                                <div className="border-2 border-dashed border-slate-200 rounded-xl p-6 text-center hover:bg-slate-50 hover:border-slate-300 transition-all cursor-pointer group relative">
+                                <div className="border-2 border-dashed border-slate-900/[0.14] rounded-xl p-6 text-center bg-white/55 hover:bg-white hover:border-slate-900/25 transition-all cursor-pointer group relative">
                                     <input
                                         type="file"
                                         multiple
@@ -218,7 +218,7 @@ export default function PortalCreateIssueModal({ projectId, onClose, onSuccess }
                                         onChange={handleFileChange}
                                     />
                                     <div className="flex flex-col items-center gap-3 pointer-events-none">
-                                        <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center group-hover:bg-white group-hover:shadow-sm transition-all text-slate-400 group-hover:text-primary-500">
+                                        <div className="w-10 h-10 rounded-lg bg-white border border-slate-900/[0.08] flex items-center justify-center transition-all text-slate-500 group-hover:text-slate-900">
                                             <Paperclip size={18} />
                                         </div>
                                         <div>

@@ -297,11 +297,11 @@ export default function DocumentsPage() {
         
         // Wait until required values are selected
         if (needsEmployee && !selectedEmployeeId) {
-            setPreviewHtml('<p class="text-slate-400 font-medium text-xs text-center py-20 uppercase tracking-wider">Select an employee from the dropdown to load preview.</p>');
+            setPreviewHtml('<p class="text-slate-400 font-medium text-xs text-center py-20">Select an employee from the dropdown to load a preview.</p>');
             return;
         }
         if (needsClient && !selectedClientId) {
-            setPreviewHtml('<p class="text-slate-400 font-medium text-xs text-center py-20 uppercase tracking-wider">Select a client from the dropdown to load preview.</p>');
+            setPreviewHtml('<p class="text-slate-400 font-medium text-xs text-center py-20">Select a client from the dropdown to load a preview.</p>');
             return;
         }
 
@@ -428,69 +428,78 @@ export default function DocumentsPage() {
     }, [wizardUseLetterhead, wizardTemplate, company]);
 
     return (
-        <div className="max-w-7xl mx-auto p-4 md:p-8 animate-fade-in pb-20 space-y-6">
+        <div className="max-w-7xl mx-auto pb-20 space-y-5">
 
             {/* Page Header & Tabs */}
-            <div className="flex flex-col md:flex-row justify-between items-end gap-4 border-b border-slate-200 pb-4">
-                <div>
-                    <h1 className="text-2xl font-black text-slate-900 tracking-tight uppercase">Document Hub</h1>
-                    <p className="text-sm font-medium text-slate-500 mt-1">Central command for automated and manual correspondence.</p>
+            <div className="ent-page-header-container">
+                <div className="flex items-center gap-3.5">
+                    <div className="ent-icon-box">
+                        <FileText size={18} aria-hidden="true" />
+                    </div>
+                    <div>
+                        <h1 className="ent-page-title">Documents</h1>
+                        <p className="ent-page-subtitle">Draft one-off letters or generate PDFs from templates.</p>
+                    </div>
                 </div>
-                <div className="flex bg-slate-100 p-1 rounded-lg">
+                <div className="ent-seg-tabs">
                     <button
+                        type="button"
                         onClick={() => setActiveTab('instant')}
-                        className={`px-4 py-2 text-xs font-black uppercase tracking-widest rounded-md transition-all ${activeTab === 'instant' ? 'bg-white text-primary-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                        data-active={activeTab === 'instant' ? 'true' : 'false'}
+                        className="ent-seg-tab inline-flex items-center gap-1.5"
                     >
-                        <PenTool size={14} className="inline mr-2 mb-0.5" /> Instant Write
+                        <PenTool size={13} /> Quick write
                     </button>
                     <button
+                        type="button"
                         onClick={() => setActiveTab('templates')}
-                        className={`px-4 py-2 text-xs font-black uppercase tracking-widest rounded-md transition-all ${activeTab === 'templates' ? 'bg-white text-primary-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                        data-active={activeTab === 'templates' ? 'true' : 'false'}
+                        className="ent-seg-tab inline-flex items-center gap-1.5"
                     >
-                        <LayoutTemplate size={14} className="inline mr-2 mb-0.5" /> Templates
+                        <LayoutTemplate size={13} /> Templates
                     </button>
                 </div>
             </div>
 
             {/* --- INSTANT TAB --- */}
             {activeTab === 'instant' && (
-                <div className="ent-card p-6 md:p-8 animate-fade-in">
-                    <div className="bg-primary-50/50 border border-primary-100 rounded-md p-4 mb-8 flex items-start gap-4">
-                        <div className="p-2 rounded-md bg-white border border-primary-100 shadow-sm">
-                            <FileText size={20} className="text-primary-600" />
+                <div className="ent-card p-6 md:p-7">
+                    <div className="ent-tip-card p-4 mb-6 flex flex-wrap items-center gap-4">
+                        <div className="w-9 h-9 rounded-full bg-white text-slate-700 flex items-center justify-center shrink-0">
+                            <FileText size={16} />
                         </div>
-                        <div>
-                            <h4 className="text-[10px] font-black text-primary-900 uppercase tracking-widest mb-1">Manual Mode: Letterhead v2.4</h4>
-                            <p className="text-[10px] font-bold text-primary-700 leading-relaxed">
-                                Use this for one-off letters. Content is automatically formatted with recipient details header.
+                        <div className="min-w-0 flex-1">
+                            <h4 className="text-xs font-semibold text-slate-900">Quick letter mode</h4>
+                            <p className="text-xs text-slate-600 mt-0.5">
+                                Use this for one-off letters. Content can optionally be placed on your company letterhead.
                             </p>
                         </div>
-                        <div className="ml-auto flex items-center gap-2 bg-white px-3 py-1.5 rounded-full border border-primary-100 shadow-sm">
-                            <Label htmlFor="lh-toggle" className="text-[10px] font-black uppercase tracking-wider text-primary-900 cursor-pointer">Use Letterhead</Label>
+                        <label htmlFor="lh-toggle" className="ml-auto flex items-center gap-2 bg-white px-3 py-1.5 rounded-lg border border-slate-200/70 text-xs font-medium text-slate-700 cursor-pointer">
                             <input
                                 id="lh-toggle"
                                 type="checkbox"
                                 checked={useLetterhead}
                                 onChange={(e) => setUseLetterhead(e.target.checked)}
-                                className="toggle toggle-primary toggle-sm"
+                                className="rounded border-slate-300 text-[#111827] focus:ring-slate-900"
                             />
-                        </div>
+                            Use letterhead
+                        </label>
                     </div>
 
-                    <form onSubmit={handleInstantGenerate} className="space-y-6 max-w-5xl mx-auto">
+                    <form onSubmit={handleInstantGenerate} className="space-y-5 max-w-5xl mx-auto">
                         <div className="ent-form-group">
-                            <Label>Document Title *</Label>
+                            <Label>Document title *</Label>
                             <Input
                                 value={documentTitle}
                                 onChange={e => setDocumentTitle(e.target.value)}
                                 required
-                                placeholder="e.g. Appointment Letter, Non-Disclosure Agreement, Company Policy, etc."
+                                placeholder="e.g. Appointment Letter, Non-Disclosure Agreement, Company Policy"
                             />
                         </div>
 
                         <div className="ent-form-group">
-                            <Label className="mb-2 block">Body Content *</Label>
-                            <div className="bg-white rounded-lg border border-slate-200 overflow-hidden min-h-[400px]">
+                            <Label className="mb-1.5 block">Body content *</Label>
+                            <div className="bg-white rounded-xl border border-slate-200/80 overflow-hidden min-h-[400px]">
                                 <RichTextEditor
                                     value={instantContent}
                                     placeholder="Type your letter content here..."
@@ -499,9 +508,9 @@ export default function DocumentsPage() {
                             </div>
                         </div>
 
-                        <div className="flex justify-end pt-4 border-t border-slate-100 mt-8">
-                            <Button type="submit" disabled={generating} className="btn-primary min-w-[200px] h-12 text-xs tracking-widest">
-                                {generating ? <><LoadingSpinner size="sm" className="mr-2" /> FORGING DOCUMENT...</> : 'GENERATE PDF'}
+                        <div className="flex justify-end pt-4 border-t border-slate-100 mt-6">
+                            <Button type="submit" disabled={generating} className="btn-primary min-w-[180px] whitespace-nowrap">
+                                {generating ? <><LoadingSpinner size="sm" className="mr-2" /> Generating PDF...</> : 'Generate PDF'}
                             </Button>
                         </div>
                     </form>
@@ -510,15 +519,15 @@ export default function DocumentsPage() {
 
             {/* --- TEMPLATES TAB --- */}
             {activeTab === 'templates' && (
-                <div className="space-y-6 animate-fade-in">
-                    <div className="flex flex-wrap justify-end gap-3">
+                <div className="space-y-5">
+                    <div className="flex flex-wrap justify-end gap-2.5">
                         <PermissionGuard module="Document" action="create">
-                            <Button variant="outline" onClick={() => setIsBulkGenerateOpen(true)}>
-                                <Layers size={16} className="mr-2" /> Bulk Generate
+                            <Button variant="secondary" onClick={() => setIsBulkGenerateOpen(true)}>
+                                <Layers size={15} className="mr-2" /> Bulk generate
                             </Button>
                         </PermissionGuard>
-                        <Button onClick={openCreateTemplate} className="btn-primary">
-                            <Plus size={16} className="mr-2" /> New Template
+                        <Button onClick={openCreateTemplate} variant="primary">
+                            <Plus size={15} className="mr-2" /> New template
                         </Button>
                     </div>
 
@@ -527,33 +536,33 @@ export default function DocumentsPage() {
                     ) : templates.length === 0 ? (
                         <EmptyState
                             icon={LayoutTemplate}
-                            title="No Templates Yet"
-                            description="Create your first template to automate workflows."
+                            title="No templates yet"
+                            description="Create your first template to automate documents."
                         />
                     ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                             {templates.map(t => (
-                                <div key={t.id} className="ent-card group hover:-translate-y-1 transition-all duration-300">
-                                    <div className="p-6 h-full flex flex-col relative overflow-hidden">
-                                        <div className="absolute top-0 right-0 w-24 h-24 bg-primary-50 rounded-bl-full -mr-10 -mt-10 opacity-50 group-hover:scale-110 transition-transform" />
-                                        <div className="flex justify-between items-start mb-6 relative z-10">
-                                            <div className="p-3 bg-white text-primary-700 rounded-lg border border-slate-100 shadow-sm group-hover:border-primary-200 transition-colors">
-                                                <FileText size={24} strokeWidth={1.5} />
+                                <div key={t.id} className="ent-card ent-card-interactive group">
+                                    <div className="p-5 h-full flex flex-col">
+                                        <div className="flex justify-between items-start mb-4">
+                                            <div className="w-9 h-9 rounded-full bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                                                <FileText size={17} />
                                             </div>
                                             <span className={`ent-badge ${t.isActive ? 'ent-badge-success' : 'ent-badge-neutral'}`}>{t.type}</span>
                                         </div>
-                                        <h3 className="text-base font-black text-slate-900 uppercase tracking-tight mb-2 truncate pr-4">{t.name}</h3>
-                                        <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mb-6">{extractVariables(t.content || '').length} Variables</p>
-                                        <div className="mt-auto pt-4 border-t border-slate-50 flex items-center justify-between gap-1 relative z-10">
+                                        <h3 className="text-sm font-semibold text-slate-900 mb-1 truncate pr-2">{t.name}</h3>
+                                        <p className="text-xs text-slate-500 mb-5 tabular-nums">{extractVariables(t.content || '').length} variables</p>
+                                        <div className="mt-auto pt-3.5 border-t border-slate-100 flex items-center justify-between gap-2">
                                             <button
+                                                type="button"
                                                 onClick={() => openGenerateWizard(t)}
-                                                className="flex items-center gap-1.5 px-3 py-1.5 bg-primary-900 text-white rounded-md text-[9px] font-black uppercase tracking-widest hover:bg-primary-800 transition-all shadow-sm active:scale-95"
+                                                className="btn-primary !py-1.5 !px-3 text-xs flex items-center gap-1.5 whitespace-nowrap"
                                             >
-                                                <PenTool size={11} /> Generate
+                                                <PenTool size={12} /> Generate
                                             </button>
-                                            <div className="flex gap-0.5">
-                                                <button onClick={() => openEditTemplate(t)} className="p-1.5 text-slate-400 hover:text-primary-600 hover:bg-slate-50 rounded transition-colors"><Edit size={13} /></button>
-                                                <button onClick={() => handleDeleteTemplate(t.id)} className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors"><Trash2 size={13} /></button>
+                                            <div className="flex gap-1">
+                                                <button type="button" onClick={() => openEditTemplate(t)} className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition-colors" title="Edit template" aria-label={`Edit ${t.name}`}><Edit size={13} /></button>
+                                                <button type="button" onClick={() => handleDeleteTemplate(t.id)} className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors" title="Delete template" aria-label={`Delete ${t.name}`}><Trash2 size={13} /></button>
                                             </div>
                                         </div>
                                     </div>
@@ -566,99 +575,92 @@ export default function DocumentsPage() {
 
 
             {/* TEMPLATE EDITOR DRAWER (Replaces Dialog) */}
-            <Drawer isOpen={isTemplateModalOpen} onClose={() => setIsTemplateModalOpen(false)} title="Template Studio Pro">
+            <Drawer isOpen={isTemplateModalOpen} onClose={() => setIsTemplateModalOpen(false)} title="Template studio">
                 <form onSubmit={handleSaveTemplate} className="h-full flex flex-col bg-slate-50">
                     <div className="flex-1 flex overflow-hidden">
 
                         {/* Sidebar */}
-                        <div className="w-80 flex-shrink-0 border-r border-slate-200 bg-white overflow-y-auto p-6 space-y-8">
+                        <div className="w-80 flex-shrink-0 border-r border-slate-200 bg-white overflow-y-auto p-6 space-y-6">
                             {/* Configuration Config */}
                             <div className="space-y-4">
-                                <h4 className="text-xs font-black text-slate-900 uppercase tracking-widest flex items-center gap-2">
-                                    <Settings size={14} className="text-primary-600" /> Configuration
+                                <h4 className="text-xs font-semibold text-slate-900 flex items-center gap-2">
+                                    <Settings size={14} className="text-slate-600" /> Configuration
                                 </h4>
                                 <div className="space-y-3">
                                     <div>
-                                        <Label className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-1.5 block">Template Name</Label>
+                                        <Label className="ent-label mb-1">Template name</Label>
                                         <Input
                                             value={templateForm.name}
                                             onChange={e => setTemplateForm({ ...templateForm, name: e.target.value })}
                                             required
-                                            className="font-medium text-sm"
-                                            placeholder="Overview Report..."
+                                            placeholder="Offer letter template..."
                                         />
                                     </div>
                                     <div>
-                                        <Label className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-1.5 block">Category</Label>
-                                        <select
-                                            className="ent-input w-full font-medium text-sm"
+                                        <Label className="ent-label mb-1">Category</Label>
+                                        <CustomSelect
+                                            searchable={false}
+                                            ariaLabel="Template category"
                                             value={templateForm.type}
-                                            onChange={e => setTemplateForm({ ...templateForm, type: e.target.value })}
-                                        >
-                                            <option>General</option>
-                                            <option>Offer Letter</option>
-                                            <option>Contract</option>
-                                            <option>Notice</option>
-                                            <option>Certificate</option>
-                                        </select>
+                                            onChange={val => setTemplateForm({ ...templateForm, type: val })}
+                                            options={['General', 'Offer Letter', 'Contract', 'Notice', 'Certificate'].map(t => ({
+                                                label: t,
+                                                value: t,
+                                            }))}
+                                        />
                                     </div>
                                 </div>
                             </div>
 
                             {/* Layout Settings (A4) */}
-                            <div className="space-y-4 pt-4 border-t border-slate-100">
-                                <h4 className="text-xs font-black text-slate-900 uppercase tracking-widest flex items-center gap-2">
-                                    <Scale size={14} className="text-primary-600" /> Layout & Margins
+                            <div className="space-y-3 pt-4 border-t border-slate-100">
+                                <h4 className="text-xs font-semibold text-slate-900 flex items-center gap-2">
+                                    <Scale size={14} className="text-slate-600" /> Layout &amp; margins
                                 </h4>
                                 <div className="grid grid-cols-2 gap-3">
                                     <div>
-                                        <Label className="text-[9px] text-slate-400 font-bold uppercase tracking-wider mb-1 block">First Page Top (px)</Label>
+                                        <Label className="text-[11px] text-slate-500 font-medium mb-1 block">First page top (px)</Label>
                                         <Input
                                             type="number"
                                             value={templateForm.pdfMarginTop}
                                             onChange={e => setTemplateForm({ ...templateForm, pdfMarginTop: parseInt(e.target.value) || 0 })}
                                             required
-                                            className="font-medium text-xs"
                                         />
                                     </div>
                                     <div>
-                                        <Label className="text-[9px] text-slate-400 font-bold uppercase tracking-wider mb-1 block">Continuation Top (px)</Label>
+                                        <Label className="text-[11px] text-slate-500 font-medium mb-1 block">Next page top (px)</Label>
                                         <Input
                                             type="number"
                                             value={templateForm.pdfContinuationTop}
                                             onChange={e => setTemplateForm({ ...templateForm, pdfContinuationTop: parseInt(e.target.value) || 0 })}
                                             required
-                                            className="font-medium text-xs"
                                         />
                                     </div>
                                     <div>
-                                        <Label className="text-[9px] text-slate-400 font-bold uppercase tracking-wider mb-1 block">Bottom Margin (px)</Label>
+                                        <Label className="text-[11px] text-slate-500 font-medium mb-1 block">Bottom margin (px)</Label>
                                         <Input
                                             type="number"
                                             value={templateForm.pdfMarginBottom}
                                             onChange={e => setTemplateForm({ ...templateForm, pdfMarginBottom: parseInt(e.target.value) || 0 })}
                                             required
-                                            className="font-medium text-xs"
                                         />
                                     </div>
                                     <div>
-                                        <Label className="text-[9px] text-slate-400 font-bold uppercase tracking-wider mb-1 block">Left Margin (px)</Label>
+                                        <Label className="text-[11px] text-slate-500 font-medium mb-1 block">Left margin (px)</Label>
                                         <Input
                                             type="number"
                                             value={templateForm.pdfMarginLeft}
                                             onChange={e => setTemplateForm({ ...templateForm, pdfMarginLeft: parseInt(e.target.value) || 0 })}
                                             required
-                                            className="font-medium text-xs"
                                         />
                                     </div>
                                     <div className="col-span-2">
-                                        <Label className="text-[9px] text-slate-400 font-bold uppercase tracking-wider mb-1 block">Right Margin (px)</Label>
+                                        <Label className="text-[11px] text-slate-500 font-medium mb-1 block">Right margin (px)</Label>
                                         <Input
                                             type="number"
                                             value={templateForm.pdfMarginRight}
                                             onChange={e => setTemplateForm({ ...templateForm, pdfMarginRight: parseInt(e.target.value) || 0 })}
                                             required
-                                            className="font-medium text-xs"
                                         />
                                     </div>
                                 </div>
@@ -667,23 +669,23 @@ export default function DocumentsPage() {
                             <hr className="border-slate-100" />
 
                             {/* Variables Panel */}
-                            <div className="space-y-6">
+                            <div className="space-y-5">
                                 <div className="flex items-center justify-between">
-                                    <h4 className="text-xs font-black text-slate-900 uppercase tracking-widest flex items-center gap-2">
-                                        <Copy size={14} className="text-primary-600" /> Variables
+                                    <h4 className="text-xs font-semibold text-slate-900 flex items-center gap-2">
+                                        <Copy size={14} className="text-slate-600" /> Variables
                                     </h4>
                                 </div>
                                 {Object.entries(VARIABLE_GROUPS).map(([group, vars]) => (
-                                    <div key={group} className="space-y-2.5">
-                                        <h5 className="text-[9px] font-black text-slate-400 uppercase tracking-widest">{group}</h5>
-                                        <div className="flex flex-wrap gap-2">
+                                    <div key={group} className="space-y-2">
+                                        <h5 className="text-[11.5px] font-medium text-slate-500">{group}</h5>
+                                        <div className="flex flex-wrap gap-1.5">
                                             {vars.map(v => (
                                                 <button
                                                     key={v}
                                                     type="button"
-                                                    onMouseDown={(e) => e.preventDefault()} // CRITICAL: Stop blur
+                                                    onMouseDown={(e) => e.preventDefault()}
                                                     onClick={() => insertVariable(v)}
-                                                    className="text-[10px] font-bold text-slate-600 bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded hover:bg-primary-50 hover:text-primary-700 hover:border-primary-200 transition-all active:scale-95"
+                                                    className="text-[11px] font-medium text-slate-700 bg-slate-100 border border-slate-200/70 px-2.5 py-1 rounded-md hover:bg-slate-200/70 transition-colors"
                                                     title={`Insert [${v}]`}
                                                 >
                                                     {v}
@@ -709,93 +711,93 @@ export default function DocumentsPage() {
                     </div>
 
                     {/* Footer Actions */}
-                    <div className="flex-shrink-0 px-8 py-4 bg-white border-t border-slate-200 flex justify-end gap-3 z-10">
-                        <Button type="button" variant="outline" onClick={() => setIsTemplateModalOpen(false)} className="px-6">Discard Changes</Button>
-                        <Button type="submit" disabled={savingTemplate} className="btn-primary px-8 min-w-[160px]">
-                            {savingTemplate ? <LoadingSpinner size="sm" /> : 'Save Configuration'}
+                    <div className="flex-shrink-0 px-8 py-4 bg-white border-t border-slate-200 flex justify-end gap-2.5 z-10">
+                        <Button type="button" variant="secondary" onClick={() => setIsTemplateModalOpen(false)}>Cancel</Button>
+                        <Button type="submit" disabled={savingTemplate} variant="primary" className="min-w-[140px]">
+                            {savingTemplate ? <LoadingSpinner size="sm" /> : 'Save template'}
                         </Button>
                     </div>
                 </form>
             </Drawer>
 
 
-            {/* DOCUMENT FORGE WIZARD DRAWER */}
-            <Drawer isOpen={isWizardOpen} onClose={() => setIsWizardOpen(false)} title="Document Forge Wizard">
+            {/* DOCUMENT GENERATOR DRAWER */}
+            <Drawer isOpen={isWizardOpen} onClose={() => setIsWizardOpen(false)} title="Generate document">
                 <div className="h-full flex flex-col bg-slate-50">
                     <div className="flex-1 flex overflow-hidden">
                         
                         {/* Control Panel Sidebar */}
                         <div className="w-80 flex-shrink-0 border-r border-slate-200 bg-white overflow-y-auto p-6 space-y-6">
                             <div>
-                                <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest">Selected Template</h3>
-                                <p className="text-sm font-black text-slate-900 mt-1 uppercase truncate">{wizardTemplate?.name}</p>
-                                <span className="inline-block text-[8px] font-black uppercase bg-primary-50 text-primary-700 px-2 py-0.5 rounded border border-primary-100 mt-1.5">{wizardTemplate?.type}</span>
+                                <h3 className="text-xs font-medium text-slate-400">Selected template</h3>
+                                <p className="text-sm font-semibold text-slate-900 mt-1 truncate">{wizardTemplate?.name}</p>
+                                <span className="ent-badge ent-badge-info mt-1.5">{wizardTemplate?.type}</span>
                             </div>
 
                             <hr className="border-slate-100" />
 
                             <div className="space-y-4">
-                                <h4 className="text-[10px] font-black text-slate-900 uppercase tracking-widest flex items-center gap-1.5">
-                                    <PenTool size={12} className="text-primary-600" /> Recipient Context
+                                <h4 className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
+                                    <PenTool size={12} className="text-slate-600" /> Recipient
                                 </h4>
 
                                 {needsEmployee && (
                                     <div className="ent-form-group">
-                                        <Label className="text-[9px] font-black text-slate-500 uppercase tracking-wider block mb-1">Target Employee *</Label>
+                                        <Label className="ent-label mb-1">Employee *</Label>
                                         <CustomSelect
                                             options={[
-                                                { label: 'Select Employee', value: '' },
+                                                { label: 'Select employee', value: '' },
                                                 ...employees.map(e => ({ label: `${e.firstName} ${e.lastName || ''} (${e.email || 'No email'})`, value: e.id }))
                                             ]}
                                             value={selectedEmployeeId}
                                             onChange={setSelectedEmployeeId}
-                                            className="w-full text-xs font-bold"
+                                            className="w-full"
                                         />
                                     </div>
                                 )}
 
                                 {needsClient && (
                                     <div className="ent-form-group">
-                                        <Label className="text-[9px] font-black text-slate-500 uppercase tracking-wider block mb-1">Target Client *</Label>
+                                        <Label className="ent-label mb-1">Client *</Label>
                                         <CustomSelect
                                             options={[
-                                                { label: 'Select Client', value: '' },
+                                                { label: 'Select client', value: '' },
                                                 ...clients.map(c => ({ label: `${c.name} (${c.email || 'No email'})`, value: c.id }))
                                             ]}
                                             value={selectedClientId}
                                             onChange={setSelectedClientId}
-                                            className="w-full text-xs font-bold"
+                                            className="w-full"
                                         />
                                     </div>
                                 )}
 
                                 {!needsEmployee && !needsClient && (
-                                    <div className="p-3 bg-slate-50 rounded-lg border border-slate-200/50">
-                                        <p className="text-[9px] text-slate-400 font-bold uppercase tracking-wider leading-relaxed">
-                                            This template contains no recipient variables. It can be forged directly without employee or client context.
+                                    <div className="p-3 bg-white/75 rounded-xl border border-slate-900/[0.08]">
+                                        <p className="text-xs text-slate-500 leading-relaxed">
+                                            This template requires no employee or client variables and can be generated directly.
                                         </p>
                                     </div>
                                 )}
 
-                                <div className="flex items-center justify-between p-3 bg-slate-50/50 border border-slate-200/40 rounded-lg">
-                                    <Label htmlFor="wiz-lh" className="text-[9px] font-black uppercase text-slate-600 cursor-pointer select-none">Overlay Letterhead</Label>
+                                <label htmlFor="wiz-lh" className="flex items-center justify-between p-3 bg-white/75 border border-slate-900/[0.08] rounded-xl cursor-pointer select-none">
+                                    <span className="text-xs font-medium text-slate-700">Overlay letterhead</span>
                                     <input
                                         id="wiz-lh"
                                         type="checkbox"
                                         checked={wizardUseLetterhead}
                                         onChange={e => setWizardUseLetterhead(e.target.checked)}
-                                        className="toggle toggle-primary toggle-sm"
+                                        className="rounded border-slate-300 text-[#111827] focus:ring-slate-900"
                                     />
-                                </div>
+                                </label>
                             </div>
 
                             <hr className="border-slate-100" />
 
                             <div className="space-y-2">
-                                <h4 className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Template Variables</h4>
-                                <div className="flex flex-wrap gap-1">
+                                <h4 className="text-xs font-medium text-slate-500">Template variables</h4>
+                                <div className="flex flex-wrap gap-1.5">
                                     {wizardTemplate && extractVariables(wizardTemplate.content || '').map(v => (
-                                        <span key={v} className="text-[8px] font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
+                                        <span key={v} className="ent-badge ent-badge-neutral">
                                             {v}
                                         </span>
                                     ))}
@@ -805,19 +807,19 @@ export default function DocumentsPage() {
 
                         {/* Live Sandbox Preview Area */}
                         <div className="flex-1 flex flex-col bg-slate-200 p-6 overflow-y-auto">
-                            <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-3">Live Document Preview (A4 Sheet Simulation)</span>
+                            <span className="text-xs font-medium text-slate-600 block mb-3">Live document preview (A4)</span>
                             
                             <div className="flex-1 flex items-start justify-center min-h-[900px] w-full">
                                 {loadingPreview ? (
                                     <div className="w-full h-96 flex items-center justify-center bg-white rounded-xl shadow border border-slate-200">
                                         <div className="text-center">
-                                            <LoadingSpinner size="lg" className="mx-auto mb-2 text-primary-900" />
-                                            <p className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Populating Context Variables...</p>
+                                            <LoadingSpinner size="lg" className="mx-auto mb-2 text-[#111827]" />
+                                            <p className="text-xs font-medium text-slate-500">Rendering preview...</p>
                                         </div>
                                     </div>
                                 ) : !previewHtml ? (
                                     <div className="w-full h-96 flex items-center justify-center bg-white rounded-xl shadow border border-slate-200">
-                                        <p className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Please select recipient context to load preview</p>
+                                        <p className="text-xs font-medium text-slate-500">Select a recipient to load the preview</p>
                                     </div>
                                 ) : (
                                     <div 
@@ -841,25 +843,25 @@ export default function DocumentsPage() {
                     </div>
 
                     {/* Footer Actions */}
-                    <div className="flex-shrink-0 px-8 py-4 bg-white border-t border-slate-200 flex justify-end gap-3 z-10 shadow-sm">
-                        <Button type="button" variant="outline" onClick={() => setIsWizardOpen(false)} className="px-6 text-[10px] font-black uppercase tracking-wider">
+                    <div className="flex-shrink-0 px-8 py-4 bg-white border-t border-slate-200 flex justify-end gap-2.5 z-10 shadow-sm">
+                        <Button type="button" variant="secondary" onClick={() => setIsWizardOpen(false)}>
                             Cancel
                         </Button>
                         <Button
                             type="button"
+                            variant="secondary"
                             onClick={handleDownloadPdf}
                             disabled={forging || (needsEmployee && !selectedEmployeeId) || (needsClient && !selectedClientId)}
-                            className="bg-slate-900 text-white hover:bg-slate-800 text-[10px] font-black uppercase tracking-widest px-6 inline-flex items-center gap-1.5"
                         >
-                            {forging ? <LoadingSpinner size="sm" /> : <><Download size={13} /> Download PDF</>}
+                            {forging ? <LoadingSpinner size="sm" /> : <><Download size={14} className="mr-1.5" /> Download PDF</>}
                         </Button>
                         <Button
                             type="button"
+                            variant="primary"
                             onClick={handleSaveAndIssue}
                             disabled={forging || (needsEmployee && !selectedEmployeeId) || (needsClient && !selectedClientId)}
-                            className="btn-primary text-[10px] font-black uppercase tracking-widest px-8 inline-flex items-center gap-1.5"
                         >
-                            {forging ? <LoadingSpinner size="sm" /> : <><Check size={13} /> Save & Issue</>}
+                            {forging ? <LoadingSpinner size="sm" /> : <><Check size={14} className="mr-1.5" /> Save &amp; Issue</>}
                         </Button>
                     </div>
                 </div>

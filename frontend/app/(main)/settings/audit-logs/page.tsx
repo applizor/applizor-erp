@@ -5,13 +5,9 @@ import {
     History,
     User,
     Globe,
-    Monitor,
-    Clock,
-    ShieldCheck,
-    Activity,
-    Search,
-    Filter
+    Monitor
 } from 'lucide-react';
+import PageHeader from '@/components/ui/PageHeader';
 import api from '@/lib/api';
 import { formatDate, formatTime } from '@/lib/format';
 import { Pagination } from '@/components/ui/Pagination';
@@ -42,108 +38,104 @@ export default function AuditLogsPage() {
     };
 
     return (
-        <div className="animate-fade-in pb-20">
-            <div className="max-w-7xl mx-auto px-4 lg:px-8 py-8">
-                <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-8 gap-4 px-2">
-                    <div className="space-y-0.5">
-                        <h1 className="text-2xl font-black text-slate-900 tracking-tight leading-tight flex items-center gap-3">
-                            Security Ledger
-                            {pagination.total > 0 && (
-                                <span className="text-[9px] px-2 py-0.5 rounded-full bg-primary-50 text-primary-700 border border-primary-100 uppercase font-black tracking-widest">
-                                    {pagination.total} EVENTS
-                                </span>
-                            )}
-                        </h1>
-                        <p className="text-slate-500 font-medium text-sm">
-                            Immutable audit trail of system-wide administrative actions and security events.
-                        </p>
-                    </div>
-                </div>
+        <div className="animate-fade-in pb-12">
+            <div className="max-w-7xl mx-auto space-y-5">
+                <PageHeader
+                    title="Audit logs"
+                    subtitle={
+                        pagination.total > 0
+                            ? `Administrative actions and security events · ${pagination.total} events`
+                            : 'Administrative actions and security events'
+                    }
+                    icon={History}
+                />
 
                 <div className="ent-card overflow-hidden">
-                    <div className="px-5 py-4 border-b border-slate-50 flex items-center justify-between bg-slate-50/30">
-                        <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">Activity Stream</h3>
+                    <div className="px-6 py-4 border-b border-slate-900/[0.06] flex items-center justify-between bg-slate-50/60">
+                        <h3 className="text-[14px] font-semibold text-[#0f172a]">Activity stream</h3>
                         <div className="flex items-center gap-2">
-                            <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Auto-Refresh</span>
-                            <div className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></div>
+                            <span className="text-[12px] font-medium text-[#64748b]">Live feed</span>
+                            <div className="h-2 w-2 rounded-full bg-[#16a34a] live-pulse-dot" />
                         </div>
                     </div>
-                    <div className="ent-table-container">
+                    <div className="overflow-x-auto">
                         <table className="ent-table">
                             <thead>
                                 <tr>
-                                    <th className="rounded-l-xl">Initiator</th>
-                                    <th>Action Protocol</th>
-                                    <th>Functional Module</th>
-                                    <th>Event Specifics</th>
-                                    <th>Network Origin</th>
-                                    <th className="text-right rounded-r-xl">Timestamp</th>
+                                    <th className="text-left">User</th>
+                                    <th className="text-left">Action</th>
+                                    <th className="text-left">Module</th>
+                                    <th className="text-left">Details</th>
+                                    <th className="text-left">IP address</th>
+                                    <th className="text-right">Timestamp</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {loading ? (
                                     <tr>
-                                        <td colSpan={6} className="px-6 py-12 text-center text-slate-400 animate-pulse font-black uppercase text-[10px] tracking-widest">Synchronizing ledger...</td>
+                                        <td colSpan={6} className="px-6 py-12 text-center text-[#64748b] text-[13px]">Loading audit logs…</td>
                                     </tr>
                                 ) : logs.length === 0 ? (
                                     <tr>
                                         <td colSpan={6} className="px-6 py-12 text-center">
                                             <div className="flex flex-col items-center">
-                                                <History size={24} className="text-slate-200 mb-2" />
-                                                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Zero security events recorded</p>
+                                                <div className="w-11 h-11 rounded-full bg-[#eef2f6] text-[#64748b] flex items-center justify-center mb-2.5">
+                                                    <History size={18} />
+                                                </div>
+                                                <p className="text-[13px] font-medium text-[#64748b]">No audit events recorded</p>
                                             </div>
                                         </td>
                                     </tr>
                                 ) : (
                                     logs.map((log) => (
-                                        <tr key={log.id} className="group hover:bg-slate-50/50 transition-colors">
-                                            <td className="px-4 py-3 whitespace-nowrap">
-                                                <div className="flex items-center gap-2.5">
-                                                    <div className="h-7 w-7 rounded-lg bg-slate-100 flex items-center justify-center text-slate-500 border border-slate-200">
+                                        <tr key={log.id} className="group">
+                                            <td className="whitespace-nowrap">
+                                                <div className="flex items-center gap-3">
+                                                    <div className="w-8 h-8 rounded-full bg-[#eef2f6] text-[#111827] flex items-center justify-center shrink-0">
                                                         <User size={14} />
                                                     </div>
                                                     <div>
-                                                        <div className="text-xs font-black text-slate-900 tracking-tight">
-                                                            {log.user ? `${log.user.firstName} ${log.user.lastName}` : 'System Kernel'}
+                                                        <div className="text-[13px] font-semibold text-[#0f172a]">
+                                                            {log.user ? `${log.user.firstName} ${log.user.lastName}` : 'System'}
                                                         </div>
-                                                        <div className="text-[9px] font-bold text-slate-400 uppercase tracking-tighter">
-                                                            {log.user?.email || 'N/A'}
+                                                        <div className="text-[11.5px] text-[#64748b]">
+                                                            {log.user?.email || '—'}
                                                         </div>
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td className="px-4 py-3 whitespace-nowrap">
-                                                <span className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-widest border ${log.action === 'LOGIN'
-                                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-100'
+                                            <td className="whitespace-nowrap">
+                                                <span className={`ent-badge ${log.action === 'LOGIN'
+                                                    ? 'ent-badge-success'
                                                     : log.action.includes('DELETE')
-                                                        ? 'bg-rose-50 text-rose-700 border-rose-100'
-                                                        : 'bg-primary-50 text-primary-700 border-primary-100'
+                                                        ? 'ent-badge-danger'
+                                                        : 'ent-badge-info'
                                                     }`}>
                                                     {log.action}
                                                 </span>
                                             </td>
-                                            <td className="px-4 py-3 whitespace-nowrap">
-                                                <div className="flex items-center gap-1.5 text-[10px] font-black text-slate-600 uppercase tracking-tight">
-                                                    <Globe size={10} className="text-slate-400" />
+                                            <td className="whitespace-nowrap">
+                                                <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[#334155]">
+                                                    <Globe size={12} className="text-[#64748b]" />
                                                     {log.module}
                                                 </div>
                                             </td>
-                                            <td className="px-4 py-3">
-                                                <div className="text-[10px] font-medium text-slate-500 max-w-xs truncate group-hover:block transition-all">
-                                                    {log.details || 'No extended metadata'}
+                                            <td>
+                                                <div className="text-[12.5px] text-[#475569] max-w-xs truncate">
+                                                    {log.details || '—'}
                                                 </div>
                                             </td>
-                                            <td className="px-4 py-3 whitespace-nowrap">
-                                                <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-400 font-mono">
-                                                    <Monitor size={10} />
+                                            <td className="whitespace-nowrap">
+                                                <div className="flex items-center gap-1.5 text-[12px] text-[#64748b] font-mono">
+                                                    <Monitor size={12} />
                                                     {log.ipAddress || '0.0.0.0'}
                                                 </div>
                                             </td>
-                                            <td className="px-4 py-3 text-right whitespace-nowrap">
-                                                <div className="text-[10px] font-black text-slate-900 tracking-tighter">
+                                            <td className="text-right whitespace-nowrap">
+                                                <div className="text-[12.5px] font-medium text-[#0f172a] tabular-nums">
                                                     {formatDate(log.createdAt)}
                                                 </div>
-                                                <div className="text-[9px] font-bold text-slate-400 uppercase tracking-tight">
+                                                <div className="text-[11.5px] text-[#64748b] tabular-nums">
                                                     {formatTime(log.createdAt, { hour: '2-digit', minute: '2-digit' })}
                                                 </div>
                                             </td>

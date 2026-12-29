@@ -57,12 +57,12 @@ export function GettingStartedChecklist() {
                 <div className="min-w-0">
                     <h2
                         id="getting-started-title"
-                        className="text-sm font-black text-slate-900 uppercase tracking-widest flex items-center gap-2"
+                        className="text-[14px] font-semibold text-[#0f172a] flex items-center gap-2"
                     >
-                        <Rocket size={15} className="text-primary-600 shrink-0" aria-hidden="true" />
-                        Getting Started
+                        <Rocket size={15} className="text-[#111827] shrink-0" aria-hidden="true" />
+                        Getting started
                     </h2>
-                    <p className="text-[11px] font-medium text-slate-500 mt-0.5">
+                    <p className="text-[12px] text-[#64748b] mt-0.5 tabular-nums">
                         {data.completed} of {data.total} steps complete
                     </p>
                 </div>
@@ -70,7 +70,7 @@ export function GettingStartedChecklist() {
                     <button
                         type="button"
                         onClick={() => router.push('/setup')}
-                        className="px-2 py-1.5 rounded-md text-[10px] font-black uppercase tracking-widest text-primary-600 hover:bg-primary-50 transition-colors"
+                        className="px-3 py-1 rounded-lg text-[11.5px] font-medium text-[#0f172a] bg-white/75 hover:bg-white border border-white transition-colors"
                     >
                         Setup guide
                     </button>
@@ -80,7 +80,7 @@ export function GettingStartedChecklist() {
                         disabled={dismiss.isPending}
                         aria-label="Dismiss getting started checklist"
                         title="Dismiss"
-                        className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors disabled:opacity-50"
+                        className="p-1.5 rounded-full text-[#64748b] hover:text-[#0f172a] hover:bg-white/70 transition-colors disabled:opacity-50"
                     >
                         <X size={14} aria-hidden="true" />
                     </button>
@@ -88,7 +88,7 @@ export function GettingStartedChecklist() {
             </div>
 
             <div
-                className={`mt-3 h-2 rounded-full overflow-hidden ${isGlass ? 'bg-[color:var(--glass-input-bg)]' : 'bg-slate-100'}`}
+                className={`mt-3 h-1.5 rounded-full overflow-hidden ${isGlass ? 'bg-[color:var(--glass-input-bg)]' : 'bg-slate-900/[0.07]'}`}
                 role="progressbar"
                 aria-valuemin={0}
                 aria-valuemax={data.total}
@@ -96,12 +96,12 @@ export function GettingStartedChecklist() {
                 aria-label={`${data.completed} of ${data.total} onboarding steps complete`}
             >
                 <div
-                    className={`h-full rounded-full transition-all duration-300 motion-reduce:transition-none ${isGlass ? 'bg-[color:var(--glass-accent)]' : 'bg-primary-600'}`}
+                    className={`h-full rounded-full transition-all duration-300 motion-reduce:transition-none ${isGlass ? 'bg-[color:var(--glass-accent)]' : 'bg-[#111827]'}`}
                     style={{ width: `${percent}%` }}
                 />
             </div>
 
-            <ul className={`mt-3 divide-y ${isGlass ? 'divide-[color:var(--glass-border-soft)]' : 'divide-slate-100'}`}>
+            <ul className={`mt-3 divide-y ${isGlass ? 'divide-[color:var(--glass-border-soft)]' : 'divide-slate-900/[0.05]'}`}>
                 {data.steps.map((step) => (
                     <li key={step.key}>
                         <button
@@ -114,34 +114,34 @@ export function GettingStartedChecklist() {
                             <span
                                 className={`w-6 h-6 rounded-full flex items-center justify-center border shrink-0 ${
                                     step.done
-                                        ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
-                                        : 'border-slate-200 text-slate-300'
+                                        ? 'bg-[#e6f7ee] border-transparent text-[#15803d]'
+                                        : 'border-slate-900/[0.12] text-[#94a3b8] bg-white/70'
                                 }`}
                                 aria-hidden="true"
                             >
-                                {step.done ? <Check size={13} /> : <Circle size={7} />}
+                                {step.done ? <Check size={12} /> : <Circle size={6} />}
                             </span>
                             <span className="min-w-0 flex-1">
                                 <span
-                                    className={`block text-xs font-bold ${
-                                        step.done ? 'line-through text-slate-400' : 'text-slate-800'
+                                    className={`block text-[12.5px] font-medium ${
+                                        step.done ? 'line-through text-[#64748b]' : 'text-[#0f172a]'
                                     }`}
                                 >
                                     {step.title}
                                 </span>
-                                <span className="block text-[10px] text-slate-500 truncate">
+                                <span className="block text-[11.5px] text-[#64748b] truncate">
                                     {step.description}
                                 </span>
                                 {step.done && <span className="sr-only">Completed</span>}
                             </span>
                             {step.done ? (
-                                <span className="text-[9px] font-black uppercase tracking-widest text-emerald-600 shrink-0">
+                                <span className="ent-badge ent-badge-success shrink-0">
                                     Done
                                 </span>
                             ) : (
                                 <ArrowRight
                                     size={13}
-                                    className="text-slate-300 group-hover:text-primary-600 transition-colors shrink-0"
+                                    className="text-[#94a3b8] group-hover:text-[#0f172a] transition-colors shrink-0"
                                     aria-hidden="true"
                                 />
                             )}

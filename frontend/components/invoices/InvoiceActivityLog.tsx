@@ -67,7 +67,7 @@ export function InvoiceActivityLog({ invoiceId }: InvoiceActivityLogProps) {
             case 'DOWNLOADED': return <Download className="w-4 h-4 text-emerald-500" />;
             case 'EMAIL_OPENED': return <Mail className="w-4 h-4 text-purple-500" />;
             case 'STATUS_CHANGE': return <CheckCircle2 className="w-4 h-4 text-blue-600" />;
-            default: return <Activity className="w-4 h-4 text-gray-400" />;
+            default: return <Activity className="w-4 h-4 text-[#94a3b8]" />;
         }
     };
 
@@ -95,77 +95,78 @@ export function InvoiceActivityLog({ invoiceId }: InvoiceActivityLogProps) {
     };
 
     return (
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
-            <div className="px-6 py-4 border-b border-gray-200 bg-gray-50 flex justify-between items-center">
-                <h3 className="text-sm font-black text-gray-900 uppercase tracking-widest flex items-center gap-2">
-                    <Activity size={16} className="text-primary-600" />
-                    Activity Log & Analytics
+        <div className="ent-card overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-900/[0.06] flex justify-between items-center">
+                <h3 className="text-[13.5px] font-semibold text-[#0f172a] flex items-center gap-2">
+                    <Activity size={15} className="text-[#111827]" />
+                    Activity log &amp; analytics
                 </h3>
                 <button
                     onClick={loadActivities}
-                    className="p-1 hover:bg-gray-200 rounded transition-colors"
+                    className="p-1.5 hover:bg-white/80 rounded-full transition-colors"
+                    aria-label="Refresh activity log"
                 >
-                    <RefreshCw size={14} className="text-gray-400" />
+                    <RefreshCw size={14} className="text-[#64748b]" />
                 </button>
             </div>
 
-            <div className="divide-y divide-gray-100 max-h-[600px] overflow-y-auto">
+            <div className="divide-y divide-slate-900/[0.05] max-h-[600px] overflow-y-auto">
                 {activities.length === 0 ? (
                     <div className="p-12 text-center">
-                        <Activity className="w-12 h-12 text-gray-200 mx-auto mb-4" />
-                        <p className="text-sm font-bold text-gray-400 uppercase tracking-widest">No activity recorded yet</p>
+                        <Activity className="w-10 h-10 text-[#cbd5e1] mx-auto mb-3" />
+                        <p className="text-[13px] font-medium text-[#64748b]">No activity recorded yet</p>
                     </div>
                 ) : (
                     activities.map((activity) => (
-                        <div key={activity.id} className="p-4 hover:bg-gray-50/50 transition-colors">
-                            <div className="flex items-start justify-between">
+                        <div key={activity.id} className="p-4 hover:bg-white/60 transition-colors">
+                            <div className="flex items-start justify-between gap-3">
                                 <div className="flex items-start space-x-3">
-                                    <div className={`p-2 rounded-lg mt-0.5 ${activity.type === 'VIEWED' ? 'bg-blue-50' :
-                                            activity.type === 'DOWNLOADED' ? 'bg-emerald-50' :
-                                                'bg-gray-100'
+                                    <div className={`p-2 rounded-full mt-0.5 ${activity.type === 'VIEWED' ? 'bg-[#e8f2ff]' :
+                                            activity.type === 'DOWNLOADED' ? 'bg-[#e6f7ee]' :
+                                                'bg-[#eef2f6]'
                                         }`}>
                                         {getActivityIcon(activity.type, activity.metadata)}
                                     </div>
                                     <div>
-                                        <p className="text-sm font-black text-gray-900 leading-none">
+                                        <p className="text-[13px] font-medium text-[#0f172a] leading-snug">
                                             {getActivityLabel(activity)}
                                         </p>
 
-                                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2">
+                                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5">
                                             {activity.deviceType && (
-                                                <span className="inline-flex items-center text-[10px] font-bold text-gray-500 uppercase tracking-wider">
+                                                <span className="inline-flex items-center text-[11px] font-medium text-[#64748b]">
                                                     {activity.deviceType === 'Mobile' ? <Smartphone className="w-3 h-3 mr-1" /> : <Monitor className="w-3 h-3 mr-1" />}
                                                     {activity.deviceType}
                                                 </span>
                                             )}
 
                                             {activity.browser && (
-                                                <span className="inline-flex items-center text-[10px] font-bold text-primary-600 uppercase tracking-widest bg-primary-50 px-1.5 py-0.5 rounded">
+                                                <span className="ent-badge ent-badge-info">
                                                     {activity.browser}
                                                 </span>
                                             )}
 
                                             {activity.ipAddress && (
-                                                <span className="inline-flex items-center text-[10px] font-bold text-gray-400 uppercase tracking-widest">
-                                                    <Globe className="w-3 h-3 mr-1 opacity-50" />
+                                                <span className="inline-flex items-center text-[11px] font-medium text-[#64748b]">
+                                                    <Globe className="w-3 h-3 mr-1 opacity-60" />
                                                     {activity.ipAddress === '::1' || activity.ipAddress === '127.0.0.1' ? 'Localhost' : activity.ipAddress}
                                                 </span>
                                             )}
                                         </div>
 
                                         {activity.metadata?.userName && (
-                                            <p className="text-[10px] font-bold text-gray-400 mt-1 uppercase tracking-wider">
-                                                By: <span className="text-gray-900">{activity.metadata.userName}</span>
+                                            <p className="text-[11px] text-[#64748b] mt-1">
+                                                By <span className="font-medium text-[#0f172a]">{activity.metadata.userName}</span>
                                             </p>
                                         )}
                                     </div>
                                 </div>
-                                <div className="text-right">
-                                    <div className="flex items-center text-[10px] font-black text-gray-400 uppercase tracking-tighter">
+                                <div className="text-right shrink-0">
+                                    <div className="flex items-center justify-end text-[11px] font-medium text-[#64748b] tabular-nums">
                                         <Clock className="w-3 h-3 mr-1" />
                                         {formatDate(activity.createdAt)}
                                     </div>
-                                    <div className="text-[10px] font-bold text-gray-900 mt-0.5">
+                                    <div className="text-[11px] font-medium text-[#0f172a] mt-0.5 tabular-nums">
                                         {formatTime(activity.createdAt, { hour: '2-digit', minute: '2-digit' })}
                                     </div>
                                 </div>

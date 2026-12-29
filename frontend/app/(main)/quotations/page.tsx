@@ -14,6 +14,8 @@ import { QuotationListSkeleton } from '@/components/quotations/QuotationListSkel
 import { QuotationEmptyState } from '@/components/quotations/QuotationEmptyState';
 import { QuotationFilterBar } from '@/components/quotations/QuotationFilterBar';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import PageHeader from '@/components/ui/PageHeader';
+import { MicroBentoCard } from '@/components/ui/DetailBentoPrimitives';
 import { formatDate, formatDateTime } from '@/lib/format';
 
 export default function QuotationsPage() {
@@ -105,55 +107,77 @@ export default function QuotationsPage() {
 
     const getStatusBadge = (status: string) => {
         const styles: Record<string, string> = {
-            draft: 'bg-gray-100 text-gray-800',
-            sent: 'bg-blue-100 text-blue-800',
-            accepted: 'bg-green-100 text-green-800',
-            rejected: 'bg-red-100 text-red-800',
-            expired: 'bg-orange-100 text-orange-800'
+            draft: 'ent-badge-neutral',
+            sent: 'ent-badge-info',
+            accepted: 'ent-badge-success',
+            rejected: 'ent-badge-danger',
+            expired: 'ent-badge-warning'
         };
-        return styles[status] || 'bg-gray-100 text-gray-800';
+        return `ent-badge capitalize ${styles[status] || 'ent-badge-neutral'}`;
     };
 
-    return (
-        <div className="animate-fade-in pb-20 space-y-6">
-            {/* Standardized Header */}
-            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center bg-white p-5 rounded-md border border-gray-200 shadow-sm gap-4">
-                <div className="flex items-center gap-4">
-                    <div className="p-2.5 bg-primary-900 rounded-md shadow-lg">
-                        <Briefcase className="w-5 h-5 text-white" />
-                    </div>
-                    <div>
-                        <h2 className="text-lg font-black text-gray-900 tracking-tight leading-none uppercase">Proposal Ledger</h2>
-                        <p className="text-[10px] text-gray-500 font-bold mt-1 uppercase tracking-widest leading-none">Executive management of strategic quotations and business proposals.</p>
-                    </div>
-                </div>
+    const totalValue = quotations.reduce((sum, q) => sum + (Number(q.total) || 0), 0);
+    const acceptedCount = quotations.filter((q) => q.status === 'accepted').length;
+    const totalViews = quotations.reduce((sum, q) => sum + (Number(q.viewCount) || 0), 0);
+    const acceptPct = quotations.length > 0 ? Math.round((acceptedCount / quotations.length) * 100) : 0;
 
-                <div className="flex items-center gap-3 w-full lg:w-auto">
+    return (
+        <div className="animate-fade-in pb-20 space-y-5">
+            <PageHeader
+                title="Quotations"
+                subtitle="Create, track, and manage commercial proposals and client quotes"
+                icon={Briefcase}
+                actions={
                     <PermissionGuard module="Lead" action="create">
                         <Link
                             href="/quotations/create"
-                            className="btn-primary flex items-center gap-2"
+                            className="btn-primary gap-1.5 whitespace-nowrap"
                         >
-                            <Plus size={14} /> Draft Proposal
+                            <Plus size={14} aria-hidden="true" /> New quotation
                         </Link>
                     </PermissionGuard>
-                </div>
+                }
+            />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <MicroBentoCard
+                    label="Total quotations"
+                    value={quotations.length}
+                    sublabel={`${clients.length} client accounts`}
+                    visual="bars"
+                />
+                <MicroBentoCard
+                    label="Pipeline value"
+                    value={formatCurrency(totalValue)}
+                    sublabel="Total quoted proposals"
+                    highlight
+                />
+                <MicroBentoCard
+                    label="Accepted"
+                    value={acceptedCount}
+                    sublabel={`${acceptPct}% conversion rate`}
+                    visual="ring"
+                    progress={acceptPct}
+                />
+                <MicroBentoCard
+                    label="Client views"
+                    value={totalViews}
+                    sublabel="Cumulative portal views"
+                />
             </div>
 
-            {/* Global Search & Filtration Area */}
-            <div className="space-y-6 px-1">
-                <div className="flex flex-col md:flex-row gap-4">
-                    <div className="flex-1 glass p-1.5 rounded-md border border-slate-100/50 shadow-sm focus-within:border-primary-500/50 transition-all">
-                        <div className="relative flex items-center">
-                            <Search size={16} className="absolute left-3.5 text-slate-400" />
-                            <input
-                                type="text"
-                                placeholder="Query by document serial or client identity..."
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                                className="w-full pl-10 pr-4 py-2 bg-transparent border-none focus:ring-0 text-slate-900 text-xs font-bold placeholder:text-slate-300 placeholder:font-medium"
-                            />
-                        </div>
+            {/* Search & Filters */}
+            <div className="space-y-4">
+                <div className="ent-card p-2">
+                    <div className="relative flex items-center">
+                        <Search size={15} className="absolute left-3.5 text-[#64748b]" aria-hidden="true" />
+                        <input
+                            type="text"
+                            placeholder="Search by quotation number or client name..."
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            className="w-full pl-10 pr-4 py-2 bg-transparent border-none focus:ring-0 text-[#0f172a] text-[13px] font-normal placeholder:text-[#94a3b8] outline-none"
+                        />
                     </div>
                 </div>
 
@@ -165,7 +189,7 @@ export default function QuotationsPage() {
                     onClearFilters={handleClearFilters}
                 />
 
-                {/* Content Engine */}
+                {/* Content */}
                 <div>
                     {loading ? (
                         <QuotationListSkeleton />
@@ -173,72 +197,77 @@ export default function QuotationsPage() {
                         <QuotationEmptyState />
                     ) : (
                         <div className="ent-card overflow-hidden">
-                            <div className="ent-table-container hidden md:block">
+                            <div className="overflow-x-auto hidden md:block">
                                 <table className="ent-table">
                                     <thead>
                                         <tr>
-                                            <th>Serial ID</th>
-                                            <th>Counterparty</th>
-                                            <th>Issuance</th>
-                                            <th>Expiration</th>
-                                            <th>Financial Value</th>
-                                            <th>Exposure</th>
-                                            <th>Lifecycle State</th>
+                                            <th className="text-left">Quotation #</th>
+                                            <th className="text-left">Client / Lead</th>
+                                            <th className="text-left">Issue date</th>
+                                            <th className="text-left">Valid until</th>
+                                            <th className="text-right">Amount</th>
+                                            <th className="text-center">Views</th>
+                                            <th className="text-left">Status</th>
                                             <th className="text-right">Actions</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-slate-50">
+                                    <tbody>
                                         {quotations.map((quotation) => (
-                                            <tr key={quotation.id} className="group hover:bg-slate-50/50 transition-colors">
-                                                <td className="px-4 py-3 whitespace-nowrap">
-                                                    <div className="text-xs font-black text-slate-900 tracking-tight">
+                                            <tr key={quotation.id} className="group">
+                                                <td className="whitespace-nowrap">
+                                                    <Link
+                                                        href={`/quotations/${quotation.id}`}
+                                                        className="text-[13px] font-semibold text-[#0f172a] hover:text-[#334155] tabular-nums transition-colors"
+                                                    >
                                                         {quotation.quotationNumber}
+                                                    </Link>
+                                                </td>
+                                                <td className="whitespace-nowrap">
+                                                    <div className="text-[13px] font-medium text-[#0f172a]">
+                                                        {quotation.lead?.name || quotation.client?.name || '—'}
+                                                    </div>
+                                                    <div className="text-[11.5px] text-[#64748b]">
+                                                        {quotation.lead ? 'Lead' : 'Client'}
                                                     </div>
                                                 </td>
-                                                <td className="px-4 py-3 whitespace-nowrap">
-                                                    <div className="text-xs font-black text-slate-700">
-                                                        {quotation.lead?.name || quotation.client?.name || '-'}
-                                                    </div>
-                                                    <div className="text-[9px] font-black text-slate-400 uppercase tracking-widest">
-                                                        {quotation.lead ? 'Lead Entity' : 'Client Registry'}
-                                                    </div>
-                                                </td>
-                                                <td className="px-4 py-3 whitespace-nowrap text-xs font-bold text-slate-500">
+                                                <td className="whitespace-nowrap text-[12.5px] text-[#475569] tabular-nums">
                                                     {formatDate(quotation.quotationDate)}
                                                 </td>
-                                                <td className="px-4 py-3 whitespace-nowrap text-xs font-bold text-slate-500">
+                                                <td className="whitespace-nowrap text-[12.5px] text-[#475569] tabular-nums">
                                                     {formatDate(quotation.validUntil)}
                                                 </td>
-                                                <td className="px-4 py-3 whitespace-nowrap text-sm font-black text-slate-900 tracking-tighter">
+                                                <td className="whitespace-nowrap text-right text-[13px] font-semibold text-[#0f172a] tabular-nums">
                                                     {formatCurrency(quotation.total)}
                                                 </td>
-                                                <td className="px-4 py-3 whitespace-nowrap text-xs font-bold text-slate-500">
-                                                    <div className="flex items-center" title={quotation.lastViewedAt ? `Last viewed: ${formatDateTime(quotation.lastViewedAt)}` : 'No exposure recorded'}>
-                                                        <Eye size={14} className="mr-1.5 text-slate-300 group-hover:text-primary-500 transition-colors" />
-                                                        <span className="font-black text-slate-600">{quotation.viewCount || 0}</span>
+                                                <td className="whitespace-nowrap text-center text-[12.5px] text-[#475569]">
+                                                    <div className="inline-flex items-center justify-center gap-1.5" title={quotation.lastViewedAt ? `Last viewed: ${formatDateTime(quotation.lastViewedAt)}` : 'Not viewed yet'}>
+                                                        <Eye size={13.5} className="text-[#94a3b8] group-hover:text-[#0f172a] transition-colors" aria-hidden="true" />
+                                                        <span className="font-medium text-[#334155] tabular-nums">{quotation.viewCount || 0}</span>
                                                     </div>
                                                 </td>
-                                                <td className="px-4 py-3 whitespace-nowrap">
-                                                    <span className={`ent-badge ${getStatusBadge(quotation.status)}`}>
+                                                <td className="whitespace-nowrap">
+                                                    <span className={getStatusBadge(quotation.status)}>
                                                         {quotation.status}
                                                     </span>
                                                 </td>
-                                                <td className="px-4 py-3 whitespace-nowrap text-right text-sm font-medium">
-                                                    <div className="flex items-center justify-end gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                                                <td className="whitespace-nowrap text-right">
+                                                    <div className="flex items-center justify-end gap-1.5 opacity-80 group-hover:opacity-100 transition-opacity">
                                                         <Link
                                                             href={`/quotations/${quotation.id}`}
-                                                            className="p-1.5 bg-white border border-slate-100 text-primary-600 hover:text-white hover:bg-primary-600 rounded-md transition-all shadow-sm"
-                                                            title="Strategic Intelligence"
+                                                            className="w-8 h-8 rounded-lg bg-white/90 border border-slate-900/[0.08] text-[#475569] hover:text-[#0f172a] hover:bg-white inline-flex items-center justify-center transition-colors shadow-sm"
+                                                            title="View quotation"
+                                                            aria-label={`View quotation ${quotation.quotationNumber}`}
                                                         >
-                                                            <Eye size={14} />
+                                                            <Eye size={14} aria-hidden="true" />
                                                         </Link>
                                                         <PermissionGuard module="Quotation" action="delete">
                                                             <button
                                                                 onClick={() => handleDeleteClick(quotation)}
-                                                                className="p-1.5 bg-white border border-slate-100 text-rose-500 hover:text-white hover:bg-rose-500 rounded-md transition-all shadow-sm"
-                                                                title="Purge Entry"
+                                                                className="w-8 h-8 rounded-lg bg-white/90 border border-slate-900/[0.08] text-[#be123c] hover:bg-[#fdecec] inline-flex items-center justify-center transition-colors shadow-sm"
+                                                                title="Delete quotation"
+                                                                aria-label={`Delete quotation ${quotation.quotationNumber}`}
                                                             >
-                                                                <Trash2 size={14} />
+                                                                <Trash2 size={14} aria-hidden="true" />
                                                             </button>
                                                         </PermissionGuard>
                                                     </div>
@@ -250,57 +279,62 @@ export default function QuotationsPage() {
                             </div>
 
                             {/* Mobile card layout (< md): same data and actions as the table */}
-                            <ul className="md:hidden divide-y divide-slate-100" aria-label="Quotations">
+                            <ul className="md:hidden divide-y divide-slate-900/[0.06]" aria-label="Quotations">
                                 {quotations.map((quotation) => (
                                     <li key={quotation.id} className="p-4 space-y-3">
                                         <div className="flex items-start justify-between gap-3">
                                             <div className="min-w-0">
-                                                <p className="text-xs font-black text-slate-900 tracking-tight truncate">{quotation.quotationNumber}</p>
-                                                <p className="text-[10px] font-bold text-slate-500 truncate">
-                                                    {quotation.lead?.name || quotation.client?.name || '-'}
-                                                    <span className="ml-1.5 text-[9px] uppercase tracking-widest text-slate-500">
-                                                        {quotation.lead ? 'Lead' : 'Client'}
+                                                <Link
+                                                    href={`/quotations/${quotation.id}`}
+                                                    className="text-[13.5px] font-semibold text-[#0f172a] truncate block tabular-nums"
+                                                >
+                                                    {quotation.quotationNumber}
+                                                </Link>
+                                                <p className="text-[12px] text-[#64748b] truncate mt-0.5">
+                                                    {quotation.lead?.name || quotation.client?.name || '—'}
+                                                    <span className="ml-1.5 text-[11px] text-[#94a3b8]">
+                                                        · {quotation.lead ? 'Lead' : 'Client'}
                                                     </span>
                                                 </p>
                                             </div>
-                                            <span className={`ent-badge shrink-0 ${getStatusBadge(quotation.status)}`}>
+                                            <span className={`shrink-0 ${getStatusBadge(quotation.status)}`}>
                                                 {quotation.status}
                                             </span>
                                         </div>
 
                                         <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
                                             <div>
-                                                <dt className="text-[9px] font-black uppercase tracking-widest text-slate-500">Issued</dt>
-                                                <dd className="text-[11px] font-bold text-slate-700">{formatDate(quotation.quotationDate)}</dd>
+                                                <dt className="text-[11px] font-medium text-[#64748b]">Issued</dt>
+                                                <dd className="text-[12.5px] font-medium text-[#334155] tabular-nums">{formatDate(quotation.quotationDate)}</dd>
                                             </div>
                                             <div>
-                                                <dt className="text-[9px] font-black uppercase tracking-widest text-slate-500">Expires</dt>
-                                                <dd className="text-[11px] font-bold text-slate-700">{formatDate(quotation.validUntil)}</dd>
+                                                <dt className="text-[11px] font-medium text-[#64748b]">Valid until</dt>
+                                                <dd className="text-[12.5px] font-medium text-[#334155] tabular-nums">{formatDate(quotation.validUntil)}</dd>
                                             </div>
                                             <div>
-                                                <dt className="text-[9px] font-black uppercase tracking-widest text-slate-500">Value</dt>
-                                                <dd className="text-sm font-black text-slate-900 tabular-nums tracking-tight">{formatCurrency(quotation.total)}</dd>
+                                                <dt className="text-[11px] font-medium text-[#64748b]">Amount</dt>
+                                                <dd className="text-[13.5px] font-semibold text-[#0f172a] tabular-nums">{formatCurrency(quotation.total)}</dd>
                                             </div>
                                             <div>
-                                                <dt className="text-[9px] font-black uppercase tracking-widest text-slate-500">Views</dt>
-                                                <dd className="text-[11px] font-black text-slate-700 flex items-center gap-1">
-                                                    <Eye size={12} className="text-slate-500" aria-hidden="true" />
+                                                <dt className="text-[11px] font-medium text-[#64748b]">Views</dt>
+                                                <dd className="text-[12.5px] font-medium text-[#334155] flex items-center gap-1 tabular-nums">
+                                                    <Eye size={12} className="text-[#64748b]" aria-hidden="true" />
                                                     {quotation.viewCount || 0}
                                                 </dd>
                                             </div>
                                         </dl>
 
-                                        <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                                        <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-900/[0.06]">
                                             <Link
                                                 href={`/quotations/${quotation.id}`}
-                                                className="px-3 py-2 text-[10px] font-black uppercase tracking-widest bg-white border border-slate-200 text-primary-700 rounded-md"
+                                                className="btn-secondary py-1.5 px-3 text-[12px]"
                                             >
                                                 View
                                             </Link>
                                             <PermissionGuard module="Quotation" action="delete">
                                                 <button
                                                     onClick={() => handleDeleteClick(quotation)}
-                                                    className="px-3 py-2 text-[10px] font-black uppercase tracking-widest bg-white border border-rose-200 text-rose-600 rounded-md"
+                                                    className="ent-button-danger py-1.5 px-3 text-[12px]"
                                                 >
                                                     Delete
                                                 </button>
@@ -317,7 +351,7 @@ export default function QuotationsPage() {
                         isOpen={deleteDialog.isOpen}
                         onClose={() => setDeleteDialog({ isOpen: false, quotationId: null, quotationNumber: '' })}
                         onConfirm={handleDeleteConfirm}
-                        title="Delete Quotation"
+                        title="Delete quotation"
                         message={`Are you sure you want to delete quotation "${deleteDialog.quotationNumber}"? This action cannot be undone.`}
                         confirmText="Delete"
                         cancelText="Cancel"

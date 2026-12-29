@@ -95,9 +95,9 @@ function CountCard({
     neutral: 'border-slate-200 bg-slate-50 text-slate-700',
   } as const;
   return (
-    <div className={`rounded-md border p-3 ${toneClasses[tone]}`}>
-      <p className="text-lg font-black leading-none tabular-nums">{value}</p>
-      <p className="mt-1 text-[9px] font-black uppercase tracking-widest opacity-80">{label}</p>
+    <div className={`rounded-xl border p-3.5 ${toneClasses[tone]}`}>
+      <p className="text-lg font-semibold leading-none tabular-nums">{value}</p>
+      <p className="mt-1 text-[11.5px] font-medium opacity-80">{label}</p>
     </div>
   );
 }
@@ -283,7 +283,7 @@ export function ImportDialog({
 
         {template && (
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+            <p className="text-[11.5px] font-medium text-slate-400">
               Start from the template
             </p>
             <button
@@ -309,12 +309,14 @@ export function ImportDialog({
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
             aria-busy={uploading || undefined}
-            className={`rounded-md border-2 border-dashed px-4 py-6 text-center transition-colors ${
-              dragActive ? 'border-primary-400 bg-primary-50/40' : 'border-slate-200 bg-slate-50/50'
+            className={`rounded-xl border border-dashed px-4 py-6 text-center transition-colors ${
+              dragActive ? 'border-[#111827] bg-white' : 'border-slate-900/[0.16] bg-[#f8fafc]/80'
             }`}
           >
-            <FileSpreadsheet size={20} className="mx-auto text-slate-400" aria-hidden="true" />
-            <p className="mt-2 text-[10px] font-black uppercase tracking-widest text-slate-500">
+            <span className="mx-auto mb-2 flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#111827] shadow-[var(--shadow-pill)]">
+              <FileSpreadsheet size={18} aria-hidden="true" />
+            </span>
+            <p className="mt-1 text-[12px] font-medium text-[#64748b]">
               Drag and drop a CSV here, or
             </p>
             <input
@@ -329,16 +331,16 @@ export function ImportDialog({
             />
             <label
               htmlFor={inputId}
-              className="mt-2 inline-flex cursor-pointer items-center rounded-md border border-slate-200 bg-white px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-slate-700 shadow-sm transition hover:bg-slate-50 peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 peer-focus-visible:ring-offset-1 peer-disabled:pointer-events-none peer-disabled:opacity-50"
+              className="btn-secondary mt-2.5 h-8 cursor-pointer px-3.5 text-[12px] peer-focus-visible:ring-2 peer-focus-visible:ring-slate-900/20 peer-disabled:pointer-events-none peer-disabled:opacity-50"
             >
               Browse file
             </label>
-            <p id={helpId} className="mt-2 text-[10px] font-medium text-slate-400">
+            <p id={helpId} className="mt-2 text-[11px] font-medium text-[#64748b]">
               CSV only · up to {maxSizeMb} MB
             </p>
 
             {uploading ? (
-              <div className="mt-3 inline-flex min-w-0 max-w-full items-center gap-2 text-[10px] font-black uppercase tracking-widest text-primary-700">
+              <div className="mt-3 inline-flex min-w-0 max-w-full items-center gap-2 text-[12px] font-medium text-[#0f172a]">
                 <Loader2 size={14} className="shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
                 <span className="min-w-0 truncate" title={file?.name}>
                   Uploading {file?.name}…
@@ -346,17 +348,17 @@ export function ImportDialog({
               </div>
             ) : (
               file && (
-                <div className="mt-3 flex min-w-0 flex-wrap items-center justify-center gap-2">
-                  <span className="min-w-0 max-w-full truncate text-[10px] font-bold text-slate-700" title={file.name}>
+                <div className="mt-3 inline-flex min-w-0 max-w-full flex-wrap items-center justify-center gap-2 rounded-lg border border-slate-900/[0.08] bg-white px-3 py-1.5 shadow-sm">
+                  <span className="min-w-0 max-w-full truncate text-[12px] font-medium text-[#0f172a]" title={file.name}>
                     {file.name}
                   </span>
-                  <span className="shrink-0 text-[9px] font-medium text-slate-400">
+                  <span className="shrink-0 text-[11px] text-[#64748b]">
                     ({formatFileSize(file.size)})
                   </span>
                   <button
                     type="button"
                     onClick={() => setFile(null)}
-                    className="shrink-0 text-[9px] font-black uppercase tracking-widest text-rose-600 hover:text-rose-700"
+                    className="shrink-0 text-[11.5px] font-medium text-[#be123c] hover:underline"
                   >
                     Remove
                   </button>
@@ -392,7 +394,7 @@ export function ImportDialog({
             <div role="status" className="space-y-3">
               <div className="flex items-center gap-2 text-emerald-700">
                 <CheckCircle2 size={16} aria-hidden="true" />
-                <p className="text-xs font-black uppercase tracking-widest">Upload processed</p>
+                <p className="text-[12.5px] font-semibold">Upload processed</p>
               </div>
 
               <div
@@ -421,7 +423,7 @@ export function ImportDialog({
             {outcome.failures.length > 0 && (
               <div className="overflow-hidden rounded-md border border-rose-100">
                 <div className="border-b border-rose-100 bg-rose-50/60 px-3 py-2">
-                  <p className="text-[9px] font-black uppercase tracking-widest text-rose-700">
+                  <p className="text-[11.5px] font-medium text-rose-700">
                     Row errors
                   </p>
                 </div>
@@ -439,7 +441,7 @@ export function ImportDialog({
             {outcome.warnings && outcome.warnings.length > 0 && (
               <div className="overflow-hidden rounded-md border border-amber-100">
                 <div className="border-b border-amber-100 bg-amber-50/60 px-3 py-2">
-                  <p className="text-[9px] font-black uppercase tracking-widest text-amber-700">
+                  <p className="text-[11.5px] font-medium text-amber-700">
                     Warnings
                   </p>
                 </div>

@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Dialog } from '@/components/ui/Dialog';
 import { Button } from '@/components/ui/Button';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
 import { Textarea } from '@/components/ui/Textarea';
@@ -219,24 +220,24 @@ export function KbArticleDialog({
                 </div>
 
                 <div className="space-y-1.5">
-                    <Label htmlFor="kb-article-category">Category</Label>
-                    <select
-                        id="kb-article-category"
-                        className="ent-select"
+                    <Label>Category</Label>
+                    <CustomSelect
+                        searchable
+                        ariaLabel="Article category"
                         value={form.categoryId}
-                        onChange={(e) => update({ categoryId: e.target.value })}
+                        onChange={(val) => update({ categoryId: val })}
                         disabled={submitting}
-                    >
-                        <option value="">Uncategorized</option>
-                        {form.categoryId && !categories.some((category) => category.id === form.categoryId) && (
-                            <option value={form.categoryId}>Current category (not in list)</option>
-                        )}
-                        {categories.map((category) => (
-                            <option key={category.id} value={category.id}>
-                                {category.name}
-                            </option>
-                        ))}
-                    </select>
+                        options={[
+                            { label: 'Uncategorized', value: '' },
+                            ...(form.categoryId && !categories.some((category) => category.id === form.categoryId)
+                                ? [{ label: 'Current category (not in list)', value: form.categoryId }]
+                                : []),
+                            ...categories.map((category) => ({
+                                label: category.name,
+                                value: category.id,
+                            })),
+                        ]}
+                    />
                 </div>
 
                 <div className="space-y-1.5">

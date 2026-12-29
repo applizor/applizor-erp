@@ -45,27 +45,29 @@ function SummaryCard({
     label,
     value,
     hint,
-    tone = 'default'
+    tone = 'default',
+    featured = false
 }: {
     label: string;
     value: string;
     hint?: string;
     tone?: 'default' | 'hired' | 'rejected' | 'rate';
+    featured?: boolean;
 }) {
     const toneClass =
         tone === 'hired'
-            ? 'text-emerald-700'
+            ? 'text-[#15803d]'
             : tone === 'rejected'
-              ? 'text-rose-700'
+              ? 'text-[#be123c]'
               : tone === 'rate'
-                ? 'text-primary-700'
-                : 'text-slate-900';
+                ? 'text-[#1d4ed8]'
+                : 'text-[#0f172a]';
     return (
-        <div className="ent-card min-w-0 p-4">
+        <div className={`ent-card min-w-0 p-4 ${featured ? 'ent-hero-tint' : ''}`}>
             <p className="stat-label">{label}</p>
-            <p className={`stat-value mt-1 font-mono tabular-nums ${toneClass}`}>{value}</p>
+            <p className={`stat-value mt-1 tabular-nums ${toneClass}`}>{value}</p>
             {hint && (
-                <p className="mt-0.5 truncate text-[9px] font-bold uppercase tracking-widest text-slate-500">
+                <p className="mt-0.5 truncate text-[11.5px] text-[#64748b]">
                     {hint}
                 </p>
             )}
@@ -302,7 +304,7 @@ export default function FunnelReportPage() {
             </form>
 
             {rangeError && (
-                <p id="funnel-range-error" role="alert" className="text-[11px] font-bold text-rose-600">
+                <p id="funnel-range-error" role="alert" className="text-[12px] font-medium text-[#be123c]">
                     {rangeError}
                 </p>
             )}
@@ -318,6 +320,7 @@ export default function FunnelReportPage() {
                             label="Total candidates"
                             value={String(total)}
                             hint={describeRange(report.range)}
+                            featured
                         />
                         <SummaryCard
                             label="Hired"
@@ -334,7 +337,7 @@ export default function FunnelReportPage() {
                         <SummaryCard
                             label="Rejected"
                             value={String(rejected)}
-                            hint="Terminal stage"
+                            hint="Closed without offer"
                             tone="rejected"
                         />
                     </div>
@@ -361,22 +364,22 @@ export default function FunnelReportPage() {
                             }
                         />
                     ) : (
-                        <section className="ent-card p-4 md:p-5" aria-labelledby="funnel-chart-heading">
+                        <section className="ent-card p-5" aria-labelledby="funnel-chart-heading">
                             <div className="flex flex-wrap items-start justify-between gap-3">
                                 <div className="min-w-0">
                                     <h2
                                         id="funnel-chart-heading"
-                                        className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500"
+                                        className="text-[14.5px] font-semibold text-[#0f172a]"
                                     >
                                         Pipeline stages
                                     </h2>
-                                    <p className="mt-1 text-[9px] font-bold uppercase tracking-widest text-slate-500">
+                                    <p className="mt-1 text-[11.5px] text-[#64748b] tabular-nums">
                                         {describeRange(report.range)} · {report.range.timezone} · generated{' '}
                                         {formatDateTime(report.generatedAt)}
                                     </p>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2">
-                                    <span className="text-[9px] font-black uppercase tracking-widest text-slate-500">
+                                    <span className="text-[12px] font-medium text-[#64748b]">
                                         Offers
                                     </span>
                                     <OfferBadge label="Pending" count={report.offers.pending} tone="warning" />
@@ -397,24 +400,24 @@ export default function FunnelReportPage() {
                                     return (
                                         <li key={key} className="min-w-0">
                                             <div className="flex items-baseline justify-between gap-3">
-                                                <span className="text-[10px] font-black uppercase tracking-widest text-slate-600">
+                                                <span className="text-[12.5px] font-medium text-[#334155]">
                                                     {stage?.label ?? key}
                                                 </span>
-                                                <span className="font-mono text-xs font-black tabular-nums text-slate-900">
+                                                <span className="font-mono text-[13px] font-semibold tabular-nums text-[#0f172a]">
                                                     {count}
                                                 </span>
                                             </div>
                                             <div
-                                                className="mt-1 h-2.5 overflow-hidden rounded-full bg-slate-100"
+                                                className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-900/[0.07]"
                                                 aria-hidden="true"
                                             >
                                                 <div
-                                                    className="h-full rounded-full bg-primary-600 transition-[width] duration-300 motion-reduce:transition-none"
+                                                    className="h-full rounded-full bg-[#111827] transition-[width] duration-300 motion-reduce:transition-none"
                                                     style={{ width: `${count > 0 ? Math.max(width, 2) : 0}%` }}
                                                 />
                                             </div>
                                             {conversion && nextLabel && (
-                                                <p className="mt-1 text-[9px] font-bold uppercase tracking-widest text-slate-500">
+                                                <p className="mt-1 text-[11.5px] text-[#64748b] tabular-nums">
                                                     {formatRate(conversion.rate)}{' '}
                                                     <span aria-hidden="true">→</span>
                                                     <span className="sr-only">to</span> {nextLabel}

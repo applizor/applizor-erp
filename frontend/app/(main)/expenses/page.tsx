@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AlertCircle, Eye, Plus, Receipt, RefreshCw } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
+import { MicroBentoCard } from '@/components/ui/DetailBentoPrimitives';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import AccessDenied from '@/components/AccessDenied';
 import { expensesApi, Expense, ExpenseStatus } from '@/lib/api/expenses';
@@ -65,20 +66,88 @@ export default function ExpensesPage() {
     if (!canRead) return <AccessDenied />;
 
     return (
-        <div className="space-y-4">
+        <div className="space-y-4 pb-8">
             <PageHeader
                 title="Expenses"
-                subtitle="Submissions, approvals and reimbursement status"
+                subtitle="Submissions, approvals, and reimbursement status"
                 icon={Receipt}
                 actions={
-                    <Link href="/expenses/new" className="ent-button-primary inline-flex items-center gap-2">
+                    <Link href="/expenses/new" className="btn-primary gap-2 whitespace-nowrap">
                         <Plus size={14} aria-hidden="true" />
                         Submit expense
                     </Link>
                 }
             />
 
-            <div className="ent-card flex flex-col gap-3 p-3 sm:flex-row sm:items-center">
+            {!error && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                    <MicroBentoCard
+                        label="Total claims"
+                        value={isLoading ? '—' : expenses.length}
+                        sublabel="Filtered expense submissions"
+                        highlight
+                        visual="bars"
+                    />
+                    <MicroBentoCard
+                        label="Total claimed"
+                        value={
+                            isLoading
+                                ? '—'
+                                : formatCurrency(
+                                      expenses.reduce((sum, e) => sum + Number(e.amount || 0), 0),
+                                      expenses[0]?.currency
+                                  )
+                        }
+                        sublabel={
+                            new Set(expenses.map((e) => e.currency).filter(Boolean)).size > 1
+                                ? 'Mixed currencies'
+                                : 'Aggregate claim amount'
+                        }
+                        badge="Claims"
+                        badgeTone="info"
+                    />
+                    <MicroBentoCard
+                        label="Pending review"
+                        value={
+                            isLoading
+                                ? '—'
+                                : expenses.filter((e) => e.status === 'pending' || e.status === 'under_review').length
+                        }
+                        sublabel="In multi-level approval flow"
+                        badge="Active"
+                        badgeTone="warning"
+                    />
+                    <MicroBentoCard
+                        label="Approved & paid"
+                        value={
+                            isLoading
+                                ? '—'
+                                : expenses.filter((e) => e.status === 'approved' || e.status === 'paid').length
+                        }
+                        sublabel="Cleared reimbursements"
+                        badgeTone="success"
+                        badge={
+                            expenses.length > 0
+                                ? `${Math.round(
+                                      (expenses.filter((e) => e.status === 'approved' || e.status === 'paid').length /
+                                          expenses.length) *
+                                          100
+                                  )}%`
+                                : '0%'
+                        }
+                        visual="ring"
+                        progress={
+                            expenses.length > 0
+                                ? (expenses.filter((e) => e.status === 'approved' || e.status === 'paid').length /
+                                      expenses.length) *
+                                  100
+                                : 0
+                        }
+                    />
+                </div>
+            )}
+
+            <div className="ent-card flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center">
                 <div className="flex-1">
                     <label htmlFor="expense-category-filter" className="sr-only">
                         Filter by category
@@ -86,7 +155,7 @@ export default function ExpensesPage() {
                     <input
                         id="expense-category-filter"
                         type="text"
-                        className="ent-input"
+                        className="ent-input h-9"
                         placeholder="Filter by category…"
                         value={category}
                         onChange={e => setCategory(e.target.value)}
@@ -97,24 +166,25 @@ export default function ExpensesPage() {
                         options={STATUS_OPTIONS}
                         value={status}
                         onChange={value => setStatus(value as ExpenseStatus | '')}
+                        searchable={false}
                         className="w-full"
                         ariaLabel="Filter by status"
                     />
                 </div>
-                <button type="button" onClick={load} className="ent-button-secondary inline-flex items-center gap-2" disabled={isFetching}>
+                <button type="button" onClick={load} className="btn-secondary h-9 gap-2 whitespace-nowrap" disabled={isFetching}>
                     <RefreshCw size={14} className={isFetching ? 'animate-spin' : ''} aria-hidden="true" />
                     Refresh
                 </button>
             </div>
 
             {error ? (
-                <div className="ent-card flex flex-col items-center justify-center gap-3 border-rose-200 px-6 py-12 text-center">
-                    <div className="flex h-14 w-14 items-center justify-center rounded-full bg-rose-50">
-                        <AlertCircle size={26} className="text-rose-400" aria-hidden="true" />
+                <div className="ent-card flex flex-col items-center justify-center gap-3 border-[#be123c]/20 px-6 py-12 text-center">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#fdecec]">
+                        <AlertCircle size={22} className="text-[#be123c]" aria-hidden="true" />
                     </div>
-                    <h2 className="text-sm font-black uppercase tracking-widest text-slate-900">Unable to load expenses</h2>
-                    <p className="max-w-md text-xs font-medium text-slate-500" role="alert">{error}</p>
-                    <button type="button" onClick={load} className="ent-button-primary mt-2">Retry</button>
+                    <h2 className="text-[14.5px] font-semibold text-[#0f172a]">Unable to load expenses</h2>
+                    <p className="max-w-md text-[12.5px] text-[#64748b]" role="alert">{error}</p>
+                    <button type="button" onClick={load} className="btn-primary mt-2 whitespace-nowrap">Retry</button>
                 </div>
             ) : isLoading ? (
                 <div className="ent-card overflow-hidden">
@@ -127,7 +197,7 @@ export default function ExpensesPage() {
                                 <th>Date</th>
                                 <th className="text-right">Amount</th>
                                 <th>Status</th>
-                                <th className="text-center">Actions</th>
+                                <th className="text-right">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -138,7 +208,7 @@ export default function ExpensesPage() {
             ) : expenses.length === 0 ? (
                 <ExpenseEmptyState
                     action={
-                        <Link href="/expenses/new" className="ent-button-primary inline-flex items-center gap-2">
+                        <Link href="/expenses/new" className="btn-primary gap-2 whitespace-nowrap">
                             <Plus size={14} aria-hidden="true" />
                             Submit expense
                         </Link>
@@ -158,41 +228,42 @@ export default function ExpensesPage() {
                                     <th>Date</th>
                                     <th className="text-right">Amount</th>
                                     <th>Status</th>
-                                    <th className="text-center">Actions</th>
+                                    <th className="text-right">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {expenses.map(expense => (
                                     <tr key={expense.id}>
                                         <td>
-                                            <Link href={`/expenses/${expense.id}`} className="font-bold text-slate-900 hover:text-primary-600">
+                                            <Link href={`/expenses/${expense.id}`} className="font-semibold text-[#0f172a] hover:text-[#1d4ed8]">
                                                 {expense.title}
                                             </Link>
-                                            <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                                            <div className="text-[11.5px] text-[#64748b] tabular-nums">
                                                 Level {expense.currentLevel} of {expense.totalLevels}
                                             </div>
                                         </td>
                                         <td>
-                                            <div className="text-xs font-bold text-slate-700">
+                                            <div className="text-[13px] font-medium text-[#334155]">
                                                 {expense.employee ? `${expense.employee.firstName} ${expense.employee.lastName}` : '—'}
                                             </div>
-                                            <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                                            <div className="text-[11.5px] text-[#64748b]">
                                                 {expense.employee?.department?.name || expense.employee?.employeeId || ''}
                                             </div>
                                         </td>
-                                        <td className="text-slate-600">{expense.category}</td>
-                                        <td className="text-slate-500">{formatDate(expense.expenseDate)}</td>
-                                        <td className="text-right font-mono font-bold tabular-nums text-slate-900">
+                                        <td className="text-[#475569]">{expense.category}</td>
+                                        <td className="text-[#64748b] tabular-nums">{formatDate(expense.expenseDate)}</td>
+                                        <td className="text-right font-mono font-semibold tabular-nums text-[#0f172a]">
                                             {formatCurrency(expense.amount, expense.currency)}
                                         </td>
                                         <td>
                                             <ExpenseStatusBadge status={expense.status} />
                                         </td>
-                                        <td className="text-center">
+                                        <td className="text-right">
                                             <Link
                                                 href={`/expenses/${expense.id}`}
-                                                className="inline-flex rounded-md p-1.5 text-slate-400 transition-colors hover:bg-slate-50 hover:text-primary-600"
+                                                className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[#64748b] transition-colors hover:bg-slate-100 hover:text-[#0f172a]"
                                                 aria-label={`View ${expense.title}`}
+                                                title="View expense"
                                             >
                                                 <Eye size={14} aria-hidden="true" />
                                             </Link>

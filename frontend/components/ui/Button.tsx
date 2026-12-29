@@ -17,12 +17,12 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         const isGlass = theme !== 'default';
 
         const baseStyles =
-            'inline-flex items-center justify-center font-medium rounded-lg whitespace-nowrap disabled:opacity-50 disabled:pointer-events-none disabled:cursor-not-allowed transition-[background-color,border-color,box-shadow,transform,opacity,color] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600/30 focus-visible:ring-offset-1';
+            'inline-flex items-center justify-center font-medium rounded-lg whitespace-nowrap disabled:opacity-50 disabled:pointer-events-none disabled:cursor-not-allowed transition-[background-color,border-color,box-shadow,opacity,color] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/25 focus-visible:ring-offset-1';
 
         const sizes = {
-            default: 'text-[13px] px-4 py-2 h-9',
+            default: 'text-[12.5px] px-4 py-2 h-9',
             sm: 'text-[12px] px-3 py-1.5 h-8',
-            lg: 'text-[14px] px-5 py-2.5 h-10',
+            lg: 'text-[13.5px] px-5 py-2.5 h-10',
             icon: 'h-9 w-9 p-0',
         };
 
@@ -31,8 +31,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
             secondary: 'ent-button-secondary',
             danger: 'ent-button-danger',
             outline:
-                'border border-slate-300/90 bg-white hover:bg-slate-50 hover:border-slate-400/70 text-slate-800 shadow-[0_1px_2px_rgb(15_23_42/0.04)]',
-            ghost: 'bg-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                'border border-white bg-white/88 hover:bg-white text-[#0f172a] shadow-[0_1px_0_rgba(255,255,255,0.9)_inset,0_4px_12px_-4px_rgba(15,23,42,0.08)]',
+            ghost: 'bg-transparent text-[#475569] hover:bg-white/70 hover:text-[#0f172a]',
         };
 
         const variantClass = variants[variant];

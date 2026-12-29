@@ -289,10 +289,10 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
             ref={dropdownRef}
             data-select-portal="true"
             style={dropdownStyle}
-            className={`bg-white border border-slate-200/90 rounded-xl shadow-[0_12px_32px_-6px_rgb(15_23_42/0.14),0_2px_8px_-2px_rgb(15_23_42/0.06)] animate-fluent-popover origin-top overflow-hidden flex flex-col${isGlass ? ' glass-overlay' : ''}`}
+            className={`bg-white/[0.97] border border-white rounded-xl shadow-[0_20px_48px_-14px_rgba(15,23,42,0.2),0_4px_12px_-4px_rgba(15,23,42,0.08)] animate-fluent-popover origin-top overflow-hidden flex flex-col${isGlass ? ' glass-overlay' : ''}`}
         >
             {searchable && (
-                <div className="p-2 border-b border-slate-100 flex items-center gap-2 sticky top-0 bg-white shrink-0">
+                <div className="p-2 border-b border-slate-900/[0.06] flex items-center gap-2 sticky top-0 bg-white/90 shrink-0">
                     <Search className="w-3.5 h-3.5 text-slate-500 ml-1 shrink-0" aria-hidden="true" />
                     <input
                         ref={searchInputRef}
@@ -339,9 +339,10 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                             onMouseEnter={() => setActiveIndex(index)}
                             onClick={() => handleSelect(option.value)}
                             className={`
-                                flex items-center justify-between w-full px-3 py-2 text-left transition-colors cursor-pointer
-                                ${index === activeIndex ? 'bg-primary-50 text-primary-900' : value === option.value ? 'bg-primary-50/60 text-primary-900' : 'text-slate-700 hover:bg-slate-50'}
+                                flex items-center justify-between w-full px-3 py-2 text-left transition-colors cursor-pointer rounded-lg mx-1
+                                ${index === activeIndex ? 'bg-[#f1f5f9] text-[#0f172a]' : value === option.value ? 'bg-[#f8fafc] text-[#0f172a]' : 'text-[#334155] hover:bg-[#f8fafc]'}
                             `}
+                            style={{ width: 'calc(100% - 8px)' }}
                         >
                             <div className="flex flex-col gap-0.5 overflow-hidden min-w-0 pr-1">
                                 <div className="flex items-start gap-2 min-w-0">
@@ -360,7 +361,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                                 )}
                             </div>
                             {value === option.value && (
-                                <Check className="w-4 h-4 text-primary-600 shrink-0 ml-2" aria-hidden="true" />
+                                <Check className="w-4 h-4 text-[#111827] shrink-0 ml-2" aria-hidden="true" />
                             )}
                         </div>
                     ))
@@ -398,13 +399,13 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                 aria-describedby={error ? errorId : undefined}
                 className={`
                     flex items-center justify-between w-full h-9 px-3 py-2
-                    bg-white border rounded-lg text-[13px] font-normal transition-[border-color,box-shadow,background-color] duration-150 ease-[cubic-bezier(0.33,0,0.67,1)]
-                    focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600/20 focus-visible:border-primary-600
-                    ${isOpen ? 'border-primary-600 ring-[3px] ring-primary-600/15' : 'border-slate-300/90'}
-                    ${disabled ? 'opacity-60 cursor-not-allowed bg-slate-50 text-slate-500' : 'hover:border-slate-400'}
+                    bg-white/85 border rounded-lg text-[13px] font-normal transition-[border-color,box-shadow,background-color] duration-150 ease-[cubic-bezier(0.33,0,0.67,1)]
+                    focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/15 focus-visible:border-[#111827]
+                    ${isOpen ? 'border-[#111827] bg-white ring-[3px] ring-slate-900/[0.08]' : 'border-slate-900/[0.09]'}
+                    ${disabled ? 'opacity-60 cursor-not-allowed bg-slate-100/70 text-slate-500' : 'hover:border-slate-900/[0.16] hover:bg-white'}
                     ${error ? 'border-rose-500' : ''}
                     ${isGlass ? 'glass-input' : ''}
-                    ${isGlass ? 'text-[color:var(--glass-text)]' : 'text-slate-900'}
+                    ${isGlass ? 'text-[color:var(--glass-text)]' : 'text-[#0f172a]'}
                 `}
             >
                 <div className="flex items-center gap-2 min-w-0 flex-1 text-left">
@@ -421,7 +422,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
 
             {isOpen && (portal ? createPortal(dropdown, document.body) : dropdown)}
 
-            {error && <span id={errorId} className="text-[10px] text-red-600 font-bold mt-1 block">{error}</span>}
+            {error && <span id={errorId} className="text-[11.5px] text-rose-600 font-medium mt-1 block">{error}</span>}
         </div>
     );
 };

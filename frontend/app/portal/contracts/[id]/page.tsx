@@ -158,19 +158,19 @@ export default function ContractDetailPage() {
                     <div className="flex flex-wrap gap-2">
                         <Link href="/portal/contracts" className="btn-secondary">
                             <ArrowLeft size={14} className="mr-2" />
-                            BACK
+                            Back
                         </Link>
                         <button onClick={handleDownloadPdf} className="btn-secondary">
                             <Download size={14} className="mr-2" />
-                            DOWNLOAD PDF
+                            Download PDF
                         </button>
                         {!contract.signedAt && (
                             <button
                                 onClick={() => setShowSignatureModal(true)}
-                                className="btn-primary"
+                                className="btn-primary whitespace-nowrap"
                             >
                                 <FileSignature size={14} className="mr-2" />
-                                SIGN CONTRACT
+                                Sign contract
                             </button>
                         )}
                     </div>
@@ -179,22 +179,22 @@ export default function ContractDetailPage() {
 
             {/* Status Banner */}
             {contract.signedAt ? (
-                <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-4 flex items-center gap-3">
-                    <CheckCircle size={20} className="text-emerald-600" />
+                <div className="bg-[#e6f7ee] border border-emerald-200/70 rounded-xl p-4 flex items-center gap-3">
+                    <CheckCircle size={20} className="text-[#15803d] shrink-0" />
                     <div>
-                        <p className="text-sm font-black text-emerald-900">Contract Signed</p>
+                        <p className="text-sm font-semibold text-emerald-900">Contract signed</p>
                         <p className="text-xs text-emerald-700 mt-0.5">
                             Signed on {formatDateTime(contract.signedAt)} from IP {contract.signerIp}
                         </p>
                     </div>
                 </div>
             ) : (
-                <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 flex items-center gap-3">
-                    <AlertCircle size={20} className="text-amber-600" />
+                <div className="bg-[#fff2e5] border border-amber-200/70 rounded-xl p-4 flex items-center gap-3">
+                    <AlertCircle size={20} className="text-[#c2410c] shrink-0" />
                     <div>
-                        <p className="text-sm font-black text-amber-900">Signature Required</p>
-                        <p className="text-xs text-amber-700 mt-0.5">
-                            Please review the contract and sign to proceed.
+                        <p className="text-sm font-semibold text-amber-900">Signature required</p>
+                        <p className="text-xs text-amber-800 mt-0.5">
+                            Please review the contract and add your digital signature below.
                         </p>
                     </div>
                 </div>
@@ -212,12 +212,10 @@ export default function ContractDetailPage() {
             <Dialog
                 isOpen={showSignatureModal}
                 onClose={() => setShowSignatureModal(false)}
-                title="Sign Contract"
+                title="Sign contract"
+                subtitle="Provide your legal name and digital signature"
                 maxWidth="2xl"
             >
-                <p className="text-[10px] text-slate-500 font-bold -mt-3 mb-4">
-                    PROVIDE YOUR DIGITAL SIGNATURE
-                </p>
 
                 <div className="space-y-4">
                     <div>
@@ -249,15 +247,15 @@ export default function ContractDetailPage() {
                         </button>
                     </div>
 
-                    <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-                        <p className="text-[10px] text-slate-600 font-bold">
+                    <div className="bg-white/70 border border-slate-900/[0.08] rounded-xl p-3.5">
+                        <p className="text-[11.5px] text-[#475569] leading-relaxed">
                             By signing this contract, you agree to the terms and conditions outlined above.
                             Your signature will be legally binding.
                         </p>
                     </div>
                 </div>
 
-                <div className="pt-4 mt-6 border-t border-gray-100 flex justify-end gap-3">
+                <div className="pt-4 mt-6 border-t border-slate-900/[0.06] flex justify-end gap-3">
                     <button
                         onClick={() => setShowSignatureModal(false)}
                         className="ent-button-secondary"

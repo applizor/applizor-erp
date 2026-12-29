@@ -146,9 +146,9 @@ export default function PortalFiles({ projectId }: { projectId: string }) {
             ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     {filteredDocs.map(doc => (
-                        <div key={doc.id} className="ent-card p-4 hover:border-primary-300 transition-all group">
+                        <div key={doc.id} className="ent-card p-4 hover:border-slate-900/20 transition-all group">
                             <div className="flex items-start gap-3">
-                                <div className="p-2.5 bg-slate-50 rounded-lg shrink-0">
+                                <div className="p-2.5 bg-white border border-slate-900/[0.08] rounded-lg shrink-0">
                                     {getFileIcon(doc.mimeType)}
                                 </div>
                                 <div className="flex-1 min-w-0">
@@ -161,7 +161,7 @@ export default function PortalFiles({ projectId }: { projectId: string }) {
                                         <span>{formatDate(doc.createdAt)}</span>
                                     </div>
                                     <div className="mt-3 flex items-center justify-between gap-2">
-                                        <span className={`text-[11px] font-medium capitalize px-2 py-0.5 rounded-full border ${statusBadge(doc.status)}`}>
+                                        <span className={`text-[11px] font-medium capitalize px-2 py-0.5 rounded-[6px] border ${statusBadge(doc.status)}`}>
                                             {doc.status || 'pending'}
                                         </span>
 

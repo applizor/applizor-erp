@@ -3,11 +3,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { DragDropContext, Droppable, Draggable, DropResult, DroppableProvided, DroppableStateSnapshot, DraggableProvided, DraggableStateSnapshot } from '@hello-pangea/dnd';
-import { LayoutDashboard, Filter, Plus, Users, Search, MoreVertical, Star, Calendar, FileText } from 'lucide-react';
+import { LayoutDashboard, Filter, Plus, Search, FileText, Users } from 'lucide-react';
 import api from '@/lib/api';
 import ScheduleInterviewModal from '@/components/recruitment/ScheduleInterviewModal';
 import GenerateOfferModal from '@/components/recruitment/GenerateOfferModal';
 import { KanbanMoveSelect } from '@/components/ui/KanbanMoveSelect';
+import { CustomSelect } from '@/components/ui/CustomSelect';
+import { KanbanColumnSkeleton } from '@/components/skeletons/KanbanColumnSkeleton';
 
 interface Candidate {
     id: string;
@@ -30,6 +32,15 @@ import { useSocket } from '@/context/SocketContext';
 import { useTheme } from '@/context/ThemeContext';
 
 const STAGES = ['Applied', 'Screening', 'Interview', 'Offer', 'Hired', 'Rejected'];
+
+const STAGE_BADGE_MAP: Record<string, string> = {
+    Applied: 'ent-badge-neutral',
+    Screening: 'ent-badge-info',
+    Interview: 'ent-badge-warning',
+    Offer: 'ent-badge-lavender',
+    Hired: 'ent-badge-success',
+    Rejected: 'ent-badge-danger',
+};
 
 // StrictMode Droppable Fix
 const StrictModeDroppable = ({ children, ...props }: any) => {
@@ -268,197 +279,205 @@ export default function KanbanBoardPage() {
         loadBoard();
     };
 
-    if (loading) return <div className="p-8 text-center">Loading Board...</div>;
+    if (loading) return <KanbanColumnSkeleton />;
 
     return (
-        <div className={`h-full flex flex-col${isGlass ? ' recruitment-kanban' : ''}`}>
-            {/* Page Header omitted for brevity in diff... keep existing */}
-            <div className={`flex justify-between items-center bg-slate-50/50 p-4 rounded-md border border-slate-100 mb-6${isGlass ? ' glass-panel' : ''}`}>
+        <div className={`h-full flex flex-col space-y-5${isGlass ? ' recruitment-kanban' : ''}`}>
+            <div className="ent-card p-4 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
                 <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 bg-primary-900 rounded-md flex items-center justify-center shadow-md">
-                        <LayoutDashboard size={16} className="text-white" />
+                    <div className="w-9 h-9 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center shrink-0">
+                        <LayoutDashboard size={17} aria-hidden="true" />
                     </div>
                     <div>
-                        <h2 className="text-sm font-black text-gray-900 uppercase tracking-tight">Candidate Pipeline</h2>
-                        <p className="text-[9px] text-gray-400 font-bold uppercase tracking-widest">Visual Talent Acquisition Workflow</p>
+                        <h2 className="text-[15px] font-semibold text-[#0f172a] leading-snug">Candidate pipeline</h2>
+                        <p className="text-[12px] text-[#64748b] mt-0.5">Drag candidates across stages to schedule interviews or send offers</p>
                     </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto justify-start lg:justify-end">
                     {showSearch && (
                         <div className="relative">
-                            <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                            <Search size={13.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#64748b]" aria-hidden="true" />
                             <input
                                 type="text"
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 placeholder="Search candidate..."
-                                className="pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-md text-[10px] font-bold w-44 focus:ring-1 focus:ring-primary-500 outline-none"
+                                className="ent-input pl-9 py-1.5 h-9 w-48"
                             />
                         </div>
                     )}
-                    <div className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 rounded-md">
-                        <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none">Filters:</span>
-                        <select
+                    <div className="w-48">
+                        <CustomSelect
+                            options={[
+                                { label: 'All job openings', value: '' },
+                                ...jobOptions
+                            ]}
                             value={jobFilter}
-                            onChange={(e) => setJobFilter(e.target.value)}
-                            className="bg-transparent border-none text-[9px] font-black uppercase tracking-widest text-primary-600 focus:ring-0 p-0 cursor-pointer max-w-[160px]"
-                        >
-                            <option value="">ALL REQUISITIONS</option>
-                            {jobOptions.map((j) => (
-                                <option key={j.value} value={j.value}>{j.label}</option>
-                            ))}
-                        </select>
+                            onChange={setJobFilter}
+                            placeholder="All job openings"
+                            ariaLabel="Filter by job opening"
+                        />
                     </div>
-                    <div className="h-6 w-px bg-slate-200 mx-1" />
                     <button
                         type="button"
                         onClick={() => setShowSearch((v) => !v)}
-                        className={`p-2 rounded-md transition-colors ${showSearch || searchQuery ? 'bg-primary-50 text-primary-600' : 'hover:bg-slate-100 text-slate-500'}`}
+                        className={`w-9 h-9 rounded-lg inline-flex items-center justify-center border transition-colors ${
+                            showSearch || searchQuery
+                                ? 'bg-[#111827] text-white border-[#111827]'
+                                : 'bg-white/90 border-white shadow-[var(--shadow-pill)] text-[#475569] hover:text-[#0f172a] hover:bg-white'
+                        }`}
                         title="Search candidates"
+                        aria-label="Toggle candidate search"
                     >
-                        <Filter size={14} />
+                        <Filter size={14} aria-hidden="true" />
                     </button>
-                    <Link href="/recruitment/candidates" className="btn-primary py-2 px-4 shadow-lg shadow-primary-900/10 active:scale-95 inline-flex items-center">
-                        <Plus size={14} className="mr-2" /> Add Candidate
+                    <Link href="/recruitment/candidates" className="btn-primary gap-1.5 whitespace-nowrap">
+                        <Plus size={14} aria-hidden="true" /> Add candidate
                     </Link>
                 </div>
             </div>
 
-            <div className="flex-1 overflow-x-auto overflow-y-hidden px-6 pb-6">
+            <div className="flex-1 overflow-x-auto pb-8">
                 <DragDropContext onDragEnd={onDragEnd}>
-                    <div className="flex h-full space-x-4">
-                        {STAGES.map((stage) => (
-                            <div key={stage} className={`flex flex-col w-72 ${isGlass ? 'glass-panel' : 'bg-slate-50/50 border-slate-100 hover:bg-slate-50'} rounded-[1.5rem] border h-full max-h-full transition-all`}>
-                                <div className="p-4 flex items-center justify-between border-b border-white/50">
-                                    <span className="text-[10px] font-black text-slate-900 uppercase tracking-widest">{stage}</span>
-                                    <span className="h-5 w-5 rounded-lg bg-white border border-slate-100 flex items-center justify-center text-[10px] font-black text-primary-600 shadow-sm">
-                                        {filteredColumns[stage]?.length || 0}
-                                    </span>
-                                </div>
+                    <div className="flex gap-4 min-w-max">
+                        {STAGES.map((stage) => {
+                            const stageCandidates = filteredColumns[stage] || [];
+                            return (
+                                <section key={stage} className="flex flex-col w-72 shrink-0">
+                                    <div className="mb-3 px-1 flex items-center justify-between gap-2">
+                                        <span className={`ent-badge ${STAGE_BADGE_MAP[stage] || 'ent-badge-neutral'}`}>
+                                            {stage}
+                                        </span>
+                                        <span className="text-[11.5px] font-semibold tabular-nums text-[#64748b] bg-white/80 px-2 py-0.5 rounded-[6px] border border-slate-900/[0.06] shadow-sm">
+                                            {stageCandidates.length}
+                                        </span>
+                                    </div>
 
-                                <StrictModeDroppable droppableId={stage}>
-                                    {(provided: DroppableProvided, snapshot: DroppableStateSnapshot) => (
-                                        <div
-                                            ref={provided.innerRef}
-                                            {...provided.droppableProps}
-                                            className={`flex-1 p-3 overflow-y-auto transition-all scrollbar-thin scrollbar-thumb-slate-200 ${snapshot.isDraggingOver ? 'bg-primary-50/40' : ''}`}
-                                        >
-                                            {filteredColumns[stage]?.map((candidate, index) => (
-                                                <Draggable
-                                                    key={candidate.id}
-                                                    draggableId={candidate.id}
-                                                    index={index}
-                                                >
-                                                    {(provided: DraggableProvided, snapshot: DraggableStateSnapshot) => (
-                                                        <div
-                                                            ref={provided.innerRef}
-                                                            {...provided.draggableProps}
-                                                            {...provided.dragHandleProps}
-                                                            className={`
-                                                                bg-white p-3.5 mb-3 rounded-md border border-slate-100 shadow-sm
-                                                                transition-all duration-200 group relative overflow-hidden
-                                                                ${snapshot.isDragging ? 'shadow-2xl ring-2 ring-primary-500/20 scale-[1.02] rotate-1 z-50' : 'hover:shadow-md hover:border-primary-100'}
-                                                                ${isGlass ? 'glass-card' : ''}
-                                                            `}
-                                                            style={provided.draggableProps.style}
+                                    <StrictModeDroppable droppableId={stage}>
+                                        {(provided: DroppableProvided, snapshot: DroppableStateSnapshot) => (
+                                            <div
+                                                ref={provided.innerRef}
+                                                {...provided.droppableProps}
+                                                className={`flex-1 rounded-xl p-2.5 min-h-[540px] transition-colors border border-dashed ${
+                                                    snapshot.isDraggingOver
+                                                        ? 'bg-white/80 border-slate-900/20'
+                                                        : 'bg-white/40 border-transparent'
+                                                }`}
+                                            >
+                                                {stageCandidates.map((candidate, index) => {
+                                                    const initials = `${candidate.firstName?.[0] || ''}${candidate.lastName?.[0] || ''}`.toUpperCase() || '?';
+                                                    return (
+                                                        <Draggable
+                                                            key={candidate.id}
+                                                            draggableId={candidate.id}
+                                                            index={index}
                                                         >
-                                                            {/* Selection Indicator */}
-                                                            <div className={`absolute top-0 left-0 bottom-0 w-1 ${candidate.status === 'rejected' ? 'bg-rose-400' :
-                                                                candidate.status === 'hired' ? 'bg-emerald-400' :
-                                                                    'bg-primary-600'
-                                                                }`} />
+                                                            {(provided: DraggableProvided, snapshot: DraggableStateSnapshot) => (
+                                                                <div
+                                                                    ref={provided.innerRef}
+                                                                    {...provided.draggableProps}
+                                                                    {...provided.dragHandleProps}
+                                                                    className={`ent-card p-3.5 mb-3 group relative overflow-hidden ${
+                                                                        snapshot.isDragging
+                                                                            ? 'shadow-2xl ring-2 ring-slate-900/15 scale-[1.02] z-50'
+                                                                            : 'hover:shadow-md'
+                                                                    }`}
+                                                                    style={provided.draggableProps.style}
+                                                                >
+                                                                    <div className="flex items-start justify-between gap-2.5 mb-2.5">
+                                                                        <div className="flex items-center gap-2.5 min-w-0">
+                                                                            <div className="w-8 h-8 rounded-full bg-[#111827] text-white flex items-center justify-center text-[11px] font-medium shrink-0">
+                                                                                {initials}
+                                                                            </div>
+                                                                            <div className="min-w-0">
+                                                                                <Link
+                                                                                    href={`/recruitment/candidates/${candidate.id}`}
+                                                                                    onClick={(e) => e.stopPropagation()}
+                                                                                    className="text-[13px] font-semibold text-[#0f172a] hover:text-[#334155] truncate block transition-colors"
+                                                                                >
+                                                                                    {candidate.firstName} {candidate.lastName}
+                                                                                </Link>
+                                                                                <p className="text-[11.5px] text-[#64748b] truncate">
+                                                                                    {candidate.jobOpening?.title || 'General pool'}
+                                                                                </p>
+                                                                            </div>
+                                                                        </div>
+                                                                        {(candidate.status === 'offer' || candidate.status === 'hired' || candidate.status === 'accepted') && (
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={async (e) => {
+                                                                                    e.stopPropagation();
+                                                                                    try {
+                                                                                        const res = await api.get(`/recruitment/candidates/${candidate.id}/offer/download`, { responseType: 'blob' });
+                                                                                        const url = window.URL.createObjectURL(new Blob([res.data]));
+                                                                                        const link = document.createElement('a');
+                                                                                        link.href = url;
+                                                                                        link.setAttribute('download', `Offer_${candidate.firstName}.pdf`);
+                                                                                        document.body.appendChild(link);
+                                                                                        link.click();
+                                                                                        link.remove();
+                                                                                    } catch (err) {
+                                                                                        console.error('Download failed', err);
+                                                                                    }
+                                                                                }}
+                                                                                className="w-7 h-7 rounded-full bg-[#e8f2ff] text-[#1d4ed8] hover:bg-[#dbeafe] flex items-center justify-center shrink-0 transition-colors"
+                                                                                title="Download offer letter"
+                                                                                aria-label="Download offer letter"
+                                                                            >
+                                                                                <FileText size={13} aria-hidden="true" />
+                                                                            </button>
+                                                                        )}
+                                                                    </div>
 
-                                                            <div className="flex justify-between items-start mb-2">
-                                                                <div className="flex-1 min-w-0">
-                                                                    <h4 className="text-[11px] font-black text-slate-900 truncate uppercase tracking-tight group-hover:text-primary-600 transition-colors">
-                                                                        {candidate.firstName} {candidate.lastName}
-                                                                    </h4>
-                                                                    <p className="text-[9px] font-bold text-slate-400 truncate uppercase mt-0.5">
-                                                                        {candidate.jobOpening?.title || 'GENERAL INTAKE'}
-                                                                    </p>
-                                                                </div>
-                                                                <div className="flex gap-1">
-                                                                    {(candidate.status === 'offer' || candidate.status === 'hired' || candidate.status === 'accepted') && (
-                                                                        <button
-                                                                            onClick={async (e) => {
-                                                                                e.stopPropagation();
-                                                                                try {
-                                                                                    const res = await api.get(`/recruitment/candidates/${candidate.id}/offer/download`, { responseType: 'blob' });
-                                                                                    const url = window.URL.createObjectURL(new Blob([res.data]));
-                                                                                    const link = document.createElement('a');
-                                                                                    link.href = url;
-                                                                                    link.setAttribute('download', `Offer_${candidate.firstName}.pdf`);
-                                                                                    document.body.appendChild(link);
-                                                                                    link.click();
-                                                                                    link.remove();
-                                                                                } catch (err) {
-                                                                                    console.error('Download failed', err);
-                                                                                    // Use global toast if available or silent fail with log
-                                                                                    console.error('Failed to download offer. Ensure offer details exist.');
-                                                                                }
-                                                                            }}
-                                                                            className="p-1 text-primary-600 hover:bg-primary-50 rounded"
-                                                                            title="Download Offer Letter"
+                                                                    <div className="mb-2.5">
+                                                                        <KanbanMoveSelect
+                                                                            label={`Move ${candidate.firstName} ${candidate.lastName} to another stage`}
+                                                                            value={stage}
+                                                                            options={stageOptions}
+                                                                            onChange={(nextStage) => handleMoveCandidate(candidate.id, nextStage)}
+                                                                        />
+                                                                    </div>
+
+                                                                    <div className="flex items-center justify-between pt-2.5 border-t border-slate-900/[0.06]">
+                                                                        <Link
+                                                                            href={`/recruitment/candidates/${candidate.id}`}
+                                                                            onClick={(e) => e.stopPropagation()}
+                                                                            className="text-[11.5px] font-medium text-[#64748b] hover:text-[#0f172a] transition-colors"
                                                                         >
-                                                                            <FileText size={12} />
-                                                                        </button>
-                                                                    )}
-                                                                    <button
-                                                                        type="button"
-                                                                        aria-label={`Actions for ${candidate.firstName} ${candidate.lastName}`}
-                                                                        className="p-1 text-slate-300 hover:text-slate-600 rounded"
-                                                                    >
-                                                                        <MoreVertical size={12} aria-hidden="true" />
-                                                                    </button>
-                                                                </div>
-                                                            </div>
-
-                                                            <div className="flex items-center gap-3 mb-3">
-                                                                <div className="flex items-center gap-1">
-                                                                    <Star size={10} className="text-amber-400 fill-amber-400" />
-                                                                    <span className="text-[10px] font-black text-slate-600">4.5</span>
-                                                                </div>
-                                                                <div className="h-3 w-px bg-slate-100" />
-                                                                <div className="flex items-center gap-1 text-slate-400">
-                                                                    <Calendar size={10} aria-hidden="true" />
-                                                                    <span className="text-[9px] font-bold">2D AGO</span>
-                                                                </div>
-                                                            </div>
-
-                                                            {/* Keyboard alternative to dragging */}
-                                                            <div className="mb-2">
-                                                                <KanbanMoveSelect
-                                                                    label={`Move ${candidate.firstName} ${candidate.lastName} to another stage`}
-                                                                    value={stage}
-                                                                    options={stageOptions}
-                                                                    onChange={(nextStage) => handleMoveCandidate(candidate.id, nextStage)}
-                                                                />
-                                                            </div>
-
-                                                            <div className="flex items-center justify-between pt-3 border-t border-slate-50">
-                                                                <div className="flex -space-x-1.5 overflow-hidden">
-                                                                    <div className="inline-block h-5 w-5 rounded-full ring-2 ring-white bg-slate-100 flex items-center justify-center">
-                                                                        <Users size={10} className="text-slate-400" />
+                                                                            View profile
+                                                                        </Link>
+                                                                        <span className={`ent-badge capitalize ${
+                                                                            candidate.status === 'rejected'
+                                                                                ? 'ent-badge-danger'
+                                                                                : candidate.status === 'hired' || candidate.status === 'accepted'
+                                                                                    ? 'ent-badge-success'
+                                                                                    : candidate.status === 'offer'
+                                                                                        ? 'ent-badge-lavender'
+                                                                                        : 'ent-badge-info'
+                                                                        }`}>
+                                                                            {candidate.status}
+                                                                        </span>
                                                                     </div>
                                                                 </div>
-                                                                <div className={`text-[8px] font-black uppercase tracking-widest px-2 py-0.5 rounded-md ${candidate.status === 'rejected' ? 'bg-rose-50 text-rose-700' :
-                                                                    candidate.status === 'hired' ? 'bg-emerald-50 text-emerald-700' :
-                                                                        'bg-primary-50 text-primary-700'
-                                                                    }`}>
-                                                                    {candidate.status}
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    )}
-                                                </Draggable>
-                                            ))}
-                                            {provided.placeholder}
-                                        </div>
-                                    )}
-                                </StrictModeDroppable>
-                            </div>
-                        ))}
+                                                            )}
+                                                        </Draggable>
+                                                    );
+                                                })}
+                                                {provided.placeholder}
+
+                                                {stageCandidates.length === 0 && !snapshot.isDraggingOver && (
+                                                    <div className="h-32 flex flex-col items-center justify-center text-[#94a3b8] mt-6">
+                                                        <Users size={22} className="mb-1.5 opacity-40" aria-hidden="true" />
+                                                        <p className="text-[12px]">No candidates</p>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+                                    </StrictModeDroppable>
+                                </section>
+                            );
+                        })}
                     </div>
                 </DragDropContext>
             </div>

@@ -131,16 +131,16 @@ export default function InvoiceDetails({ params }: { params: { id: string } }) {
                 <div className="flex-1 space-y-6">
                     <div className="ent-card p-0 overflow-hidden">
                         {/* Header */}
-                        <div className="p-6 border-b border-slate-100 flex justify-between items-start bg-slate-50/50">
+                        <div className="p-6 border-b border-slate-100 flex justify-between items-start ent-hero-tint">
                             <div>
-                                <h1 className="text-2xl font-black text-slate-900 tracking-tight">
-                                    INVOICE
+                                <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
+                                    Invoice
                                 </h1>
-                                <p className="text-sm font-medium text-slate-500 mt-1">
+                                <p className="text-xs font-medium text-slate-500 mt-1 tabular-nums">
                                     #{invoice.invoiceNumber}
                                 </p>
                             </div>
-                            <div className={`px-3 py-1 rounded-md text-xs font-black uppercase tracking-widest border ${getStatusColor(invoice.status)}`}>
+                            <div className={`px-2.5 py-1 rounded-md text-xs font-semibold border capitalize ${getStatusColor(invoice.status)}`}>
                                 {invoice.status}
                             </div>
                         </div>
@@ -168,37 +168,37 @@ export default function InvoiceDetails({ params }: { params: { id: string } }) {
 
                         {/* Items Table */}
                         <div className="border-t border-slate-100 ent-table-container hidden md:block">
-                            <table className="w-full text-left text-sm">
-                                <thead className="bg-slate-50 text-slate-500 font-medium">
+                            <table className="ent-table w-full text-left text-sm">
+                                <thead>
                                     <tr>
-                                        <th className="px-6 py-3">Description</th>
-                                        <th className="px-4 py-3 text-center w-24">HSN/SAC</th>
-                                        <th className="px-4 py-3 text-center w-20">Qty</th>
-                                        <th className="px-4 py-3 text-center w-20">UoM</th>
-                                        <th className="px-6 py-3 text-right">Rate</th>
-                                        <th className="px-4 py-3 text-center w-24">Disc %</th>
-                                        <th className="px-6 py-3 text-right w-32">Tax</th>
-                                        <th className="px-6 py-3 text-right">Amount</th>
+                                        <th>Description</th>
+                                        <th className="text-center w-24">HSN/SAC</th>
+                                        <th className="text-center w-20">Qty</th>
+                                        <th className="text-center w-20">UoM</th>
+                                        <th className="text-right">Rate</th>
+                                        <th className="text-center w-24">Disc %</th>
+                                        <th className="text-right w-32">Tax</th>
+                                        <th className="text-right">Amount</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-100">
+                                <tbody>
                                     {safeItems.map((item: any) => (
                                         <tr key={item.id}>
-                                            <td className="px-6 py-4">
-                                                <div className="font-medium text-slate-900">{item.description}</div>
+                                            <td className="font-medium text-slate-900">
+                                                {item.description}
                                             </td>
-                                            <td className="px-4 py-4 text-center text-slate-500 text-xs">
-                                                {item.hsnSacCode || '--'}
+                                            <td className="text-center text-slate-500 text-xs">
+                                                {item.hsnSacCode || '—'}
                                             </td>
-                                            <td className="px-4 py-4 text-center text-slate-600 font-bold">{item.quantity}</td>
-                                            <td className="px-4 py-4 text-center text-slate-500 text-xs uppercase">{item.unit || '-'}</td>
-                                            <td className="px-6 py-4 text-right text-slate-600">
+                                            <td className="text-center text-slate-700 font-medium tabular-nums">{item.quantity}</td>
+                                            <td className="text-center text-slate-500 text-xs uppercase">{item.unit || '—'}</td>
+                                            <td className="text-right text-slate-700 tabular-nums">
                                                 {money(Number(item.rate))}
                                             </td>
-                                            <td className="px-4 py-4 text-center font-bold text-rose-500">
-                                                {Number(item.discount) > 0 ? `${Number(item.discount)}%` : '-'}
+                                            <td className="text-center font-medium text-rose-600 tabular-nums">
+                                                {Number(item.discount) > 0 ? `${Number(item.discount)}%` : '—'}
                                             </td>
-                                            <td className="px-6 py-4 text-right text-xs">
+                                            <td className="text-right text-xs">
                                                 <div className="flex flex-col items-end gap-1">
                                                     {(item.appliedTaxes && item.appliedTaxes.length > 0) ? (
                                                         item.appliedTaxes.map((t: any, i: number) => (
@@ -207,11 +207,11 @@ export default function InvoiceDetails({ params }: { params: { id: string } }) {
                                                             </span>
                                                         ))
                                                     ) : (
-                                                        <span className="text-slate-300">-</span>
+                                                        <span className="text-slate-300">—</span>
                                                     )}
                                                 </div>
                                             </td>
-                                            <td className="px-6 py-4 text-right font-bold text-slate-900">
+                                            <td className="text-right font-semibold text-slate-900 tabular-nums">
                                                 {money(Number(item.amount))}
                                             </td>
                                         </tr>
@@ -231,20 +231,20 @@ export default function InvoiceDetails({ params }: { params: { id: string } }) {
                                     <p className="text-[9px] text-slate-500">HSN/SAC: {item.hsnSacCode || '--'}</p>
                                     <dl className="grid grid-cols-4 gap-x-2 text-[10px]">
                                         <div>
-                                            <dt className="text-[9px] uppercase tracking-widest text-slate-500">Qty</dt>
-                                            <dd className="font-bold text-slate-600">{item.quantity}</dd>
+                                            <dt className="text-[11px] text-slate-400">Qty</dt>
+                                            <dd className="font-semibold text-slate-700">{item.quantity}</dd>
                                         </div>
                                         <div>
-                                            <dt className="text-[9px] uppercase tracking-widest text-slate-500">UoM</dt>
-                                            <dd className="text-slate-500 uppercase">{item.unit || '-'}</dd>
+                                            <dt className="text-[11px] text-slate-400">UoM</dt>
+                                            <dd className="text-slate-500 uppercase">{item.unit || '—'}</dd>
                                         </div>
                                         <div>
-                                            <dt className="text-[9px] uppercase tracking-widest text-slate-500">Rate</dt>
-                                            <dd className="text-slate-600 tabular-nums">{money(Number(item.rate))}</dd>
+                                            <dt className="text-[11px] text-slate-400">Rate</dt>
+                                            <dd className="text-slate-700 tabular-nums">{money(Number(item.rate))}</dd>
                                         </div>
                                         <div>
-                                            <dt className="text-[9px] uppercase tracking-widest text-slate-500">Disc</dt>
-                                            <dd className="font-bold text-rose-500">{Number(item.discount) > 0 ? `${Number(item.discount)}%` : '-'}</dd>
+                                            <dt className="text-[11px] text-slate-400">Disc</dt>
+                                            <dd className="font-semibold text-rose-600">{Number(item.discount) > 0 ? `${Number(item.discount)}%` : '—'}</dd>
                                         </div>
                                     </dl>
                                     {(item.appliedTaxes && item.appliedTaxes.length > 0) && (
@@ -262,13 +262,13 @@ export default function InvoiceDetails({ params }: { params: { id: string } }) {
                         <div className="p-6 bg-slate-50/30 border-t border-slate-100">
                             <div className="flex justify-end">
                                 <div className="w-64 space-y-2">
-                                    <div className="flex justify-between text-sm text-slate-600">
-                                        <span className="font-bold text-slate-400 uppercase tracking-widest text-[9px]">Gross Subtotal:</span>
-                                        <span className="font-bold">{money(Number(invoice.subtotal))}</span>
+                                    <div className="flex justify-between text-xs text-slate-600">
+                                        <span className="font-medium text-slate-500">Gross subtotal:</span>
+                                        <span className="font-semibold text-slate-900 tabular-nums">{money(Number(invoice.subtotal))}</span>
                                     </div>
 
                                     {(() => {
-                                                                                const itemDiscounts = (invoice.items || []).reduce((acc: number, item: any) => {
+                                        const itemDiscounts = (invoice.items || []).reduce((acc: number, item: any) => {
                                             const gross = Number(item.quantity) * Number(item.rate);
                                             return acc + (gross * (Number(item.discount || 0) / 100));
                                         }, 0);
@@ -276,13 +276,13 @@ export default function InvoiceDetails({ params }: { params: { id: string } }) {
                                         if (itemDiscounts > 0) {
                                             return (
                                                 <>
-                                                    <div className="flex justify-between text-sm text-rose-600">
-                                                        <span className="font-bold uppercase tracking-widest text-[9px]">Item Discounts:</span>
-                                                        <span className="font-bold">-{money(itemDiscounts)}</span>
+                                                    <div className="flex justify-between text-xs text-rose-600">
+                                                        <span className="font-medium">Item discounts:</span>
+                                                        <span className="font-semibold tabular-nums">-{money(itemDiscounts)}</span>
                                                     </div>
-                                                    <div className="flex justify-between text-sm text-slate-900 border-t border-dashed border-slate-200 pt-1 mt-1 pb-1">
-                                                        <span className="font-black uppercase tracking-widest text-[9px]">Taxable Amount:</span>
-                                                        <span className="font-black">{money(Number(invoice.subtotal) - itemDiscounts)}</span>
+                                                    <div className="flex justify-between text-xs text-slate-900 border-t border-dashed border-slate-200 pt-1.5 mt-1 pb-1">
+                                                        <span className="font-medium">Taxable amount:</span>
+                                                        <span className="font-semibold tabular-nums">{money(Number(invoice.subtotal) - itemDiscounts)}</span>
                                                     </div>
                                                 </>
                                             );
@@ -312,14 +312,14 @@ export default function InvoiceDetails({ params }: { params: { id: string } }) {
 
                                         return (
                                             <>
-                                                <div className="flex justify-between text-sm text-slate-600">
-                                                    <span>Total Tax:</span>
-                                                    <span>{money(Number(invoice.tax))}</span>
+                                                <div className="flex justify-between text-xs text-slate-600">
+                                                    <span>Total tax:</span>
+                                                    <span className="tabular-nums">{money(Number(invoice.tax))}</span>
                                                 </div>
                                                 {Object.entries(taxBreakdown).map(([key, amount]) => (
-                                                    <div key={key} className="flex justify-between text-[11px] text-slate-500 pl-4 border-l-2 border-slate-100 ml-1">
+                                                    <div key={key} className="flex justify-between text-[11px] text-slate-500 pl-3 border-l-2 border-slate-200 ml-1">
                                                         <span>{key}:</span>
-                                                        <span>
+                                                        <span className="tabular-nums">
                                                             {money(amount as number)}
                                                         </span>
                                                     </div>
@@ -329,21 +329,21 @@ export default function InvoiceDetails({ params }: { params: { id: string } }) {
                                     })()}
 
                                     {Number(invoice.discount) > 0 && (
-                                        <div className="flex justify-between text-sm text-rose-600">
-                                            <span className="font-bold uppercase tracking-widest text-[9px]">Total Discount:</span>
-                                            <span className="font-bold">-{money(Number(invoice.discount))}</span>
+                                        <div className="flex justify-between text-xs text-rose-600">
+                                            <span className="font-medium">Total discount:</span>
+                                            <span className="font-semibold tabular-nums">-{money(Number(invoice.discount))}</span>
                                         </div>
                                     )}
-                                    <div className="flex justify-between text-base font-black text-slate-900 pt-2 border-t border-slate-200">
+                                    <div className="flex justify-between text-base font-semibold text-slate-900 pt-2 border-t border-slate-200 tabular-nums">
                                         <span>Total:</span>
                                         <span>{money(Number(invoice.total))}</span>
                                     </div>
-                                    <div className="flex justify-between text-xs text-emerald-600 font-bold pt-1">
+                                    <div className="flex justify-between text-xs text-[#15803d] font-medium pt-1 tabular-nums">
                                         <span>Paid:</span>
                                         <span>{money(Number(invoice.paidAmount))}</span>
                                     </div>
-                                    <div className="flex justify-between text-sm font-semibold text-rose-600 pt-2 border-t border-slate-100">
-                                        <span>Balance Due:</span>
+                                    <div className="flex justify-between text-sm font-semibold text-rose-600 pt-2 border-t border-slate-100 tabular-nums">
+                                        <span>Balance due:</span>
                                         <span>{money(Math.max(0, Number(invoice.total) - Number(invoice.paidAmount || 0)))}</span>
                                     </div>
                                 </div>
@@ -352,23 +352,23 @@ export default function InvoiceDetails({ params }: { params: { id: string } }) {
 
                         {/* Payment History Table */}
                         {invoice.payments && invoice.payments.length > 0 && (
-                            <div className="p-6 border-t border-slate-100 bg-slate-50/20">
-                                <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-4">Payment Records</h3>
+                            <div className="p-6 border-t border-slate-100 bg-slate-50/30">
+                                <h3 className="text-xs font-medium text-slate-500 mb-4">Payment records</h3>
                                 <div className="ent-table-container">
-                                    <table className="w-full text-left text-xs">
-                                        <thead className="text-slate-500 font-bold uppercase tracking-wider">
+                                    <table className="ent-table w-full text-left text-xs">
+                                        <thead>
                                             <tr>
-                                                <th className="pb-2">Date</th>
-                                                <th className="pb-2">Method</th>
-                                                <th className="pb-2 text-right">Amount</th>
+                                                <th>Date</th>
+                                                <th>Method</th>
+                                                <th className="text-right">Amount</th>
                                             </tr>
                                         </thead>
-                                        <tbody className="divide-y divide-slate-100">
+                                        <tbody>
                                             {invoice.payments.map((p: any) => (
                                                 <tr key={p.id}>
-                                                    <td className="py-2 font-medium text-slate-900">{formatDate(p.paymentDate)}</td>
-                                                    <td className="py-2 text-slate-600 uppercase">{p.paymentMethod?.replace('-', ' ')}</td>
-                                                    <td className="py-2 text-right font-bold text-emerald-600">
+                                                    <td className="font-medium text-slate-900 tabular-nums">{formatDate(p.paymentDate)}</td>
+                                                    <td className="text-slate-600 capitalize">{p.paymentMethod?.replace('-', ' ')}</td>
+                                                    <td className="text-right font-semibold text-[#15803d] tabular-nums">
                                                         {money(Number(p.amount))}
                                                     </td>
                                                 </tr>
@@ -382,32 +382,32 @@ export default function InvoiceDetails({ params }: { params: { id: string } }) {
                 </div>
 
                 {/* Sidebar Actions & Timeline */}
-                <div className="w-full md:w-80 space-y-6">
+                <div className="w-full md:w-80 space-y-5">
 
                     {/* Actions Card */}
-                    <div className="ent-card p-6 space-y-4">
+                    <div className="ent-card p-5 space-y-3">
                         {invoice.status !== 'paid' && invoice.status !== 'cancelled' && (
                             <button
                                 onClick={handlePayNow}
                                 disabled={paying}
-                                className="w-full flex items-center justify-center px-4 py-3 bg-emerald-600 text-white text-sm font-bold rounded-lg hover:bg-emerald-700 disabled:opacity-50 transition-all shadow-lg shadow-emerald-600/20"
+                                className="w-full flex items-center justify-center px-4 py-2.5 bg-[#15803d] text-white text-sm font-medium rounded-lg hover:bg-[#166534] disabled:opacity-50 transition-colors"
                             >
-                                <CreditCard size={18} className="mr-2" />
-                                {paying ? 'Redirecting...' : 'Pay Now'}
+                                <CreditCard size={16} className="mr-2" />
+                                {paying ? 'Redirecting...' : 'Pay now'}
                             </button>
                         )}
                         <button
                             onClick={handleDownloadPdf}
-                            className="w-full flex items-center justify-center px-4 py-3 bg-slate-900 text-white text-sm font-bold rounded-lg hover:bg-slate-800 transition-all shadow-lg shadow-slate-900/10"
+                            className="btn-primary w-full py-2.5 text-sm"
                         >
-                            <Download size={18} className="mr-2" />
+                            <Download size={16} className="mr-2" />
                             Download PDF
                         </button>
                     </div>
 
                     {/* Timeline Card */}
                     <div className="ent-card p-6">
-                        <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-6 border-b border-slate-100 pb-2">
+                        <h3 className="text-xs font-medium text-slate-400 mb-6 border-b border-slate-100 pb-2">
                             Payment Activity
                         </h3>
                         <div className="space-y-6 relative before:absolute before:inset-y-0 before:left-3.5 before:w-0.5 before:bg-slate-100">

@@ -289,99 +289,105 @@ export default function CourseDetailPage() {
     }
 
     return (
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-5 pb-12">
             {/* Header */}
             <PageHeader
                 title={course.title}
-                subtitle={`${course.code} • ${course.duration || 'Flexible Duration'}`}
+                subtitle={`${course.code} • ${course.duration || 'Flexible duration'}`}
                 icon={BookOpen}
                 actions={
-                    <div className="flex items-center gap-2">
-                        <Link href="/lms/courses" className="ent-button-secondary flex items-center gap-1.5 text-[10px]">
-                            <ChevronLeft size={14} /> Back
-                        </Link>
-                    </div>
+                    <Link href="/lms/courses" className="btn-secondary gap-1.5 whitespace-nowrap">
+                        <ChevronLeft size={14} aria-hidden="true" /> Back to courses
+                    </Link>
                 }
             />
 
             {/* Tab Switcher */}
-            <div className="flex gap-1 bg-slate-100 p-1 rounded-md w-fit">
+            <div className="ent-seg-tabs w-fit">
                 <button
+                    type="button"
+                    data-active={activeTab === 'lectures'}
                     onClick={() => setActiveTab('lectures')}
-                    className={`px-5 py-2 text-[10px] font-black uppercase tracking-widest rounded-md transition-all ${
-                        activeTab === 'lectures'
-                            ? 'bg-white text-primary-900 shadow-sm'
-                            : 'text-slate-400 hover:text-slate-600'
-                    }`}
+                    className="ent-seg-tab inline-flex items-center gap-1.5 px-4"
                 >
-                    <Video size={12} className="inline mr-1.5 -mt-0.5" /> Lectures ({lectures.length})
+                    <Video size={13} aria-hidden="true" /> Lectures ({lectures.length})
                 </button>
                 <button
+                    type="button"
+                    data-active={activeTab === 'exams'}
                     onClick={() => setActiveTab('exams')}
-                    className={`px-5 py-2 text-[10px] font-black uppercase tracking-widest rounded-md transition-all ${
-                        activeTab === 'exams'
-                            ? 'bg-white text-primary-900 shadow-sm'
-                            : 'text-slate-400 hover:text-slate-600'
-                    }`}
+                    className="ent-seg-tab inline-flex items-center gap-1.5 px-4"
                 >
-                    <ClipboardList size={12} className="inline mr-1.5 -mt-0.5" /> Exams ({exams.length})
+                    <ClipboardList size={13} aria-hidden="true" /> Exams ({exams.length})
                 </button>
             </div>
 
             {/* ─── LECTURES TAB ─────────────────────────────────────────── */}
             {activeTab === 'lectures' && (
-                <div>
-                    <div className="flex justify-between items-center mb-4">
-                        <h2 className="text-xs font-black text-slate-900 uppercase tracking-widest">Course Lectures</h2>
+                <div className="space-y-4">
+                    <div className="flex justify-between items-center">
+                        <h2 className="text-[15px] font-semibold text-[#0f172a]">Course lectures</h2>
                         <PermissionGuard module="Lecture" action="create">
-                            <button onClick={() => openLectureModal()} className="btn-primary flex items-center gap-1.5">
-                                <Plus size={14} /> Add Lecture
+                            <button type="button" onClick={() => openLectureModal()} className="btn-primary gap-1.5 whitespace-nowrap">
+                                <Plus size={14} aria-hidden="true" /> Add lecture
                             </button>
                         </PermissionGuard>
                     </div>
 
                     {lectures.length === 0 ? (
-                        <div className="ent-card p-12 text-center">
-                            <Video className="w-10 h-10 text-slate-200 mx-auto mb-3" />
-                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">No lectures added yet</p>
-                            <p className="text-[10px] text-slate-400 mt-1">Add prerecorded lectures with video URLs and content.</p>
+                        <div className="ent-card border-dashed p-12 text-center">
+                            <div className="w-12 h-12 rounded-full bg-[#eef2f6] text-[#64748b] flex items-center justify-center mx-auto mb-3">
+                                <Video className="w-5 h-5" aria-hidden="true" />
+                            </div>
+                            <p className="text-[14px] font-semibold text-[#0f172a]">No lectures added yet</p>
+                            <p className="text-[12.5px] text-[#64748b] mt-1">Add video lectures and reading material for students.</p>
                         </div>
                     ) : (
-                        <div className="space-y-2">
+                        <div className="space-y-2.5">
                             {lectures.map((lec, idx) => (
                                 <div
                                     key={lec.id}
-                                    className="ent-card p-4 bg-white flex items-center gap-4 hover:border-primary-200 transition-all group"
+                                    className="ent-card p-4 flex items-center gap-3.5 group"
                                 >
-                                    <div className="text-slate-300 flex-shrink-0">
-                                        <GripVertical size={16} />
+                                    <div className="text-[#94a3b8] shrink-0">
+                                        <GripVertical size={16} aria-hidden="true" />
                                     </div>
-                                    <div className="w-8 h-8 rounded-md bg-primary-50 flex items-center justify-center text-primary-600 font-black text-xs flex-shrink-0">
+                                    <div className="w-9 h-9 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center font-semibold text-[12.5px] shrink-0 tabular-nums">
                                         {lec.order || idx + 1}
                                     </div>
                                     <div className="flex-1 min-w-0">
                                         <div className="flex items-center gap-2">
-                                            <h4 className="text-xs font-bold text-slate-900 truncate">{lec.title}</h4>
-                                            {lec.videoUrl && <Video size={12} className="text-sky-500 flex-shrink-0" />}
+                                            <h4 className="text-[13.5px] font-semibold text-[#0f172a] truncate">{lec.title}</h4>
+                                            {lec.videoUrl && <Video size={13} className="text-[#1d4ed8] shrink-0" aria-hidden="true" />}
                                         </div>
                                         {lec.description && (
-                                            <p className="text-[10px] text-slate-400 truncate mt-0.5">{stripHtml(lec.description)}</p>
+                                            <p className="text-[12px] text-[#64748b] truncate mt-0.5">{stripHtml(lec.description)}</p>
                                         )}
                                     </div>
-                                    <span className={`text-[8px] font-black uppercase tracking-widest px-2 py-0.5 rounded-md ${
-                                        lec.isActive ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100 text-slate-400'
+                                    <span className={`ent-badge shrink-0 ${
+                                        lec.isActive ? 'ent-badge-success' : 'ent-badge-neutral'
                                     }`}>
                                         {lec.isActive ? 'Active' : 'Inactive'}
                                     </span>
-                                    <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                    <div className="flex items-center gap-1.5 opacity-80 group-hover:opacity-100 transition-opacity shrink-0">
                                         <PermissionGuard module="Lecture" action="update">
-                                            <button onClick={() => openLectureModal(lec)} className="p-1.5 hover:bg-slate-100 rounded-md transition-colors">
-                                                <Edit2 size={13} className="text-slate-400" />
+                                            <button
+                                                type="button"
+                                                onClick={() => openLectureModal(lec)}
+                                                className="w-8 h-8 rounded-full bg-white/90 border border-slate-900/[0.08] text-[#475569] hover:text-[#0f172a] hover:bg-white inline-flex items-center justify-center transition-colors"
+                                                aria-label={`Edit ${lec.title}`}
+                                            >
+                                                <Edit2 size={13.5} aria-hidden="true" />
                                             </button>
                                         </PermissionGuard>
                                         <PermissionGuard module="Lecture" action="delete">
-                                            <button onClick={() => setDeleteLectureId(lec.id)} className="p-1.5 hover:bg-rose-50 rounded-md transition-colors">
-                                                <Trash2 size={13} className="text-rose-400" />
+                                            <button
+                                                type="button"
+                                                onClick={() => setDeleteLectureId(lec.id)}
+                                                className="w-8 h-8 rounded-full bg-white/90 border border-slate-900/[0.08] text-[#be123c] hover:bg-[#fdecec] inline-flex items-center justify-center transition-colors"
+                                                aria-label={`Delete ${lec.title}`}
+                                            >
+                                                <Trash2 size={13.5} aria-hidden="true" />
                                             </button>
                                         </PermissionGuard>
                                     </div>
@@ -394,55 +400,69 @@ export default function CourseDetailPage() {
 
             {/* ─── EXAMS TAB ───────────────────────────────────────────── */}
             {activeTab === 'exams' && (
-                <div>
-                    <div className="flex justify-between items-center mb-4">
-                        <h2 className="text-xs font-black text-slate-900 uppercase tracking-widest">Course Exams</h2>
+                <div className="space-y-4">
+                    <div className="flex justify-between items-center">
+                        <h2 className="text-[15px] font-semibold text-[#0f172a]">Course exams</h2>
                         <PermissionGuard module="Exam" action="create">
-                            <button onClick={() => openExamModal()} className="btn-primary flex items-center gap-1.5">
-                                <Plus size={14} /> Add Exam
+                            <button type="button" onClick={() => openExamModal()} className="btn-primary gap-1.5 whitespace-nowrap">
+                                <Plus size={14} aria-hidden="true" /> Add exam
                             </button>
                         </PermissionGuard>
                     </div>
 
                     {exams.length === 0 ? (
-                        <div className="ent-card p-12 text-center">
-                            <ClipboardList className="w-10 h-10 text-slate-200 mx-auto mb-3" />
-                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">No exams created</p>
-                            <p className="text-[10px] text-slate-400 mt-1">Create exams with MCQ questions for this course.</p>
+                        <div className="ent-card border-dashed p-12 text-center">
+                            <div className="w-12 h-12 rounded-full bg-[#eef2f6] text-[#64748b] flex items-center justify-center mx-auto mb-3">
+                                <ClipboardList className="w-5 h-5" aria-hidden="true" />
+                            </div>
+                            <p className="text-[14px] font-semibold text-[#0f172a]">No exams created</p>
+                            <p className="text-[12.5px] text-[#64748b] mt-1">Create multiple-choice assessments for this course.</p>
                         </div>
                     ) : (
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                             {exams.map(exam => (
-                                <div key={exam.id} className="ent-card p-4 bg-white hover:border-primary-200 hover:shadow-lg transition-all group">
-                                    <div className="flex justify-between items-start mb-3">
-                                        <div className="p-2 bg-amber-50 rounded-md">
-                                            <ClipboardList size={16} className="text-amber-600" />
+                                <div key={exam.id} className="ent-card ent-card-interactive p-5 flex flex-col justify-between gap-4">
+                                    <div>
+                                        <div className="flex justify-between items-start mb-3">
+                                            <div className="w-9 h-9 rounded-full bg-[#fff2e5] text-[#c2410c] flex items-center justify-center">
+                                                <ClipboardList size={16} aria-hidden="true" />
+                                            </div>
+                                            <span className={`ent-badge ${
+                                                exam.isActive ? 'ent-badge-success' : 'ent-badge-neutral'
+                                            }`}>
+                                                {exam.isActive ? 'Active' : 'Inactive'}
+                                            </span>
                                         </div>
-                                        <span className={`text-[8px] font-black uppercase tracking-widest px-2 py-0.5 rounded-md ${
-                                            exam.isActive ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100 text-slate-400'
-                                        }`}>
-                                            {exam.isActive ? 'Active' : 'Inactive'}
-                                        </span>
+                                        <h4 className="text-[15px] font-semibold text-[#0f172a] mb-1">{exam.title}</h4>
+                                        {exam.description && (
+                                            <p className="text-[12.5px] text-[#64748b] line-clamp-2">{stripHtml(exam.description)}</p>
+                                        )}
                                     </div>
-                                    <h4 className="text-sm font-black text-slate-900 mb-1">{exam.title}</h4>
-                                    {exam.description && (
-                                        <p className="text-[10px] text-slate-400 line-clamp-2 mb-3">{exam.description}</p>
-                                    )}
-                                    <div className="flex items-center gap-3 text-[9px] font-bold text-slate-500 mb-4 bg-slate-50 p-2 rounded-md">
-                                        <span>Questions: <strong className="text-slate-900">{exam._count?.questions || 0}</strong></span>
-                                        <span>Pass: <strong className="text-slate-900">{exam.passingScore}%</strong></span>
-                                    </div>
-                                    <div className="flex items-center gap-2 pt-3 border-t border-slate-100">
-                                        <PermissionGuard module="Exam" action="update">
-                                            <button onClick={() => openExamModal(exam)} className="text-[9px] font-black text-primary-600 hover:text-primary-800 uppercase tracking-widest transition-all">
-                                                Edit Exam
-                                            </button>
-                                        </PermissionGuard>
-                                        <PermissionGuard module="Exam" action="delete">
-                                            <button onClick={() => setDeleteExamId(exam.id)} className="text-[9px] font-black text-slate-400 hover:text-rose-600 uppercase tracking-widest transition-colors">
-                                                Delete
-                                            </button>
-                                        </PermissionGuard>
+                                    <div className="space-y-3">
+                                        <div className="flex items-center justify-between text-[12px] text-[#64748b] bg-[#f8fafc] p-3 rounded-xl border border-slate-900/[0.05] tabular-nums">
+                                            <span>Questions: <strong className="text-[#0f172a] font-semibold">{exam._count?.questions || 0}</strong></span>
+                                            <span>Pass score: <strong className="text-[#0f172a] font-semibold">{exam.passingScore}%</strong></span>
+                                        </div>
+                                        <div className="flex items-center justify-between pt-3 border-t border-slate-900/[0.06]">
+                                            <PermissionGuard module="Exam" action="update">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => openExamModal(exam)}
+                                                    className="text-[12px] font-medium text-[#1d4ed8] hover:underline"
+                                                >
+                                                    Edit exam
+                                                </button>
+                                            </PermissionGuard>
+                                            <PermissionGuard module="Exam" action="delete">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setDeleteExamId(exam.id)}
+                                                    className="text-[12px] font-medium text-[#be123c] hover:underline"
+                                                >
+                                                    Delete
+                                                </button>
+                                            </PermissionGuard>
+                                        </div>
                                     </div>
                                 </div>
                             ))}
@@ -455,212 +475,241 @@ export default function CourseDetailPage() {
             <Dialog
                 isOpen={lectureModal}
                 onClose={() => setLectureModal(false)}
-                title={editingLecture ? 'Edit Lecture' : 'Add Lecture'}
+                title={editingLecture ? 'Edit lecture' : 'Add lecture'}
+                subtitle="Configure lecture video and reading material"
                 maxWidth="lg"
             >
-                <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400 -mt-3 mb-4">Prerecorded video content</p>
-                        <form onSubmit={saveLecture} className="space-y-4">
-                            <div className="grid grid-cols-2 gap-3">
-                                <div className="ent-form-group col-span-2">
-                                    <label className="ent-label">Title *</label>
+                <form onSubmit={saveLecture} className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="ent-form-group sm:col-span-2">
+                            <label className="ent-label">Title <span className="text-[#be123c]">*</span></label>
+                            <input
+                                type="text"
+                                required
+                                className="ent-input"
+                                placeholder="e.g. Introduction to Variables"
+                                value={lectureForm.title}
+                                onChange={e => setLectureForm({ ...lectureForm, title: e.target.value })}
+                            />
+                        </div>
+                        <div className="ent-form-group sm:col-span-2">
+                            <label className="ent-label">Video URL (YouTube / Vimeo / S3)</label>
+                            <div className="flex gap-2">
+                                <input
+                                    type="text"
+                                    className="ent-input flex-1"
+                                    placeholder="https://youtube.com/watch?v=... or S3 URL"
+                                    value={lectureForm.videoUrl}
+                                    onChange={e => setLectureForm({ ...lectureForm, videoUrl: e.target.value })}
+                                />
+                                <div className="relative">
                                     <input
-                                        type="text" required className="ent-input" placeholder="e.g. Introduction to Variables"
-                                        value={lectureForm.title}
-                                        onChange={e => setLectureForm({ ...lectureForm, title: e.target.value })}
+                                        type="file"
+                                        accept="video/*"
+                                        id="lecture-video-upload"
+                                        className="hidden"
+                                        onChange={handleVideoUpload}
+                                        disabled={uploadingVideo}
                                     />
-                                </div>
-                                <div className="ent-form-group col-span-2">
-                                    <label className="ent-label">Video URL (YouTube / Vimeo / Direct URL)</label>
-                                    <div className="flex gap-2">
-                                        <input
-                                            type="text" className="ent-input flex-1" placeholder="https://youtube.com/watch?v=... or S3 URL"
-                                            value={lectureForm.videoUrl}
-                                            onChange={e => setLectureForm({ ...lectureForm, videoUrl: e.target.value })}
-                                        />
-                                        <div className="relative">
-                                            <input
-                                                type="file"
-                                                accept="video/*"
-                                                id="lecture-video-upload"
-                                                className="hidden"
-                                                onChange={handleVideoUpload}
-                                                disabled={uploadingVideo}
-                                            />
-                                            <label
-                                                htmlFor="lecture-video-upload"
-                                                className={`btn-secondary h-full flex items-center justify-center gap-1.5 px-3 py-2 cursor-pointer text-[10px] font-black uppercase tracking-widest ${uploadingVideo ? 'opacity-50 cursor-not-allowed' : ''}`}
-                                            >
-                                                {uploadingVideo ? (
-                                                    <>
-                                                        <Loader2 size={12} className="animate-spin" />
-                                                        Uploading...
-                                                    </>
-                                                ) : (
-                                                    <>
-                                                        <Upload size={12} />
-                                                        Upload S3
-                                                    </>
-                                                )}
-                                            </label>
-                                        </div>
-                                    </div>
-                                    <p className="text-[9px] text-slate-400 mt-1 uppercase tracking-wider font-bold">
-                                        Paste a third-party link or upload directly (Max 10MB)
-                                    </p>
-                                </div>
-                                <div className="ent-form-group col-span-2">
-                                    <label className="ent-label">Description / Notes</label>
-                                    <RichTextEditor
-                                        placeholder="Lecture overview, key topics..."
-                                        value={lectureForm.description}
-                                        onChange={val => setLectureForm({ ...lectureForm, description: val })}
-                                    />
-                                </div>
-                                <div className="ent-form-group col-span-2">
-                                    <label className="ent-label">Rich Content / Reading Material</label>
-                                    <RichTextEditor
-                                        placeholder="Additional text content, code snippets, links..."
-                                        value={lectureForm.content}
-                                        onChange={val => setLectureForm({ ...lectureForm, content: val })}
-                                    />
-                                </div>
-                                <div className="ent-form-group">
-                                    <label className="ent-label">Order</label>
-                                    <input
-                                        type="number" className="ent-input" min={1}
-                                        value={lectureForm.order}
-                                        onChange={e => setLectureForm({ ...lectureForm, order: parseInt(e.target.value) || 0 })}
-                                    />
-                                </div>
-                                <div className="ent-form-group flex items-end gap-2 pb-1">
-                                    <label className="flex items-center gap-2 cursor-pointer">
-                                        <input
-                                            type="checkbox" checked={lectureForm.isActive}
-                                            onChange={e => setLectureForm({ ...lectureForm, isActive: e.target.checked })}
-                                            className="accent-primary-600"
-                                        />
-                                        <span className="text-[10px] font-bold text-slate-600">Active & visible to students</span>
+                                    <label
+                                        htmlFor="lecture-video-upload"
+                                        className={`btn-secondary h-full gap-1.5 px-3 cursor-pointer ${uploadingVideo ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                    >
+                                        {uploadingVideo ? (
+                                            <>
+                                                <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                                                Uploading…
+                                            </>
+                                        ) : (
+                                            <>
+                                                <Upload size={13} aria-hidden="true" />
+                                                Upload
+                                            </>
+                                        )}
                                     </label>
                                 </div>
                             </div>
-                            <div className="flex justify-end gap-2 pt-4 border-t border-gray-100">
-                                <button type="button" onClick={() => setLectureModal(false)} className="ent-button-secondary">Cancel</button>
-                                <button type="submit" disabled={lectureSubmitting} className="btn-primary">
-                                    {lectureSubmitting ? 'Saving...' : editingLecture ? 'Update Lecture' : 'Add Lecture'}
-                                </button>
-                            </div>
-                        </form>
+                            <p className="text-[11.5px] text-[#64748b] mt-1">
+                                Paste a video link or upload directly (max 10 MB).
+                            </p>
+                        </div>
+                        <div className="ent-form-group sm:col-span-2">
+                            <label className="ent-label">Description</label>
+                            <RichTextEditor
+                                placeholder="Lecture overview and key topics..."
+                                value={lectureForm.description}
+                                onChange={val => setLectureForm({ ...lectureForm, description: val })}
+                            />
+                        </div>
+                        <div className="ent-form-group sm:col-span-2">
+                            <label className="ent-label">Reading material</label>
+                            <RichTextEditor
+                                placeholder="Additional text content, code snippets, or links..."
+                                value={lectureForm.content}
+                                onChange={val => setLectureForm({ ...lectureForm, content: val })}
+                            />
+                        </div>
+                        <div className="ent-form-group">
+                            <label className="ent-label">Order</label>
+                            <input
+                                type="number"
+                                className="ent-input tabular-nums"
+                                min={1}
+                                value={lectureForm.order}
+                                onChange={e => setLectureForm({ ...lectureForm, order: parseInt(e.target.value) || 0 })}
+                            />
+                        </div>
+                        <div className="ent-form-group flex items-end pb-1.5">
+                            <label className="flex items-center gap-2 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={lectureForm.isActive}
+                                    onChange={e => setLectureForm({ ...lectureForm, isActive: e.target.checked })}
+                                    className="rounded border-slate-300 text-[#111827] focus:ring-slate-900/20"
+                                />
+                                <span className="text-[12.5px] font-medium text-[#334155]">Active &amp; visible to students</span>
+                            </label>
+                        </div>
+                    </div>
+                    <div className="flex justify-end gap-2 pt-4 border-t border-slate-900/[0.06]">
+                        <button type="button" onClick={() => setLectureModal(false)} className="btn-secondary">Cancel</button>
+                        <button type="submit" disabled={lectureSubmitting} className="btn-primary">
+                            {lectureSubmitting ? 'Saving…' : editingLecture ? 'Save changes' : 'Add lecture'}
+                        </button>
+                    </div>
+                </form>
             </Dialog>
 
             {/* ─── EXAM MODAL ──────────────────────────────────────────── */}
             <Dialog
                 isOpen={examModal}
                 onClose={() => setExamModal(false)}
-                title={editingExam ? 'Edit Exam' : 'Create Exam'}
+                title={editingExam ? 'Edit exam' : 'Create exam'}
+                subtitle="Multiple-choice assessment with auto-grading"
                 maxWidth="2xl"
             >
-                <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400 -mt-3 mb-4">MCQ assessment with auto-grading</p>
-                        <form onSubmit={saveExam} className="space-y-4">
-                            <div className="grid grid-cols-2 gap-3">
-                                <div className="ent-form-group col-span-2">
-                                    <label className="ent-label">Exam Title *</label>
-                                    <input type="text" required className="ent-input" placeholder="e.g. Module 1 Final Quiz"
-                                        value={examForm.title}
-                                        onChange={e => setExamForm({ ...examForm, title: e.target.value })}
-                                    />
-                                </div>
-                                <div className="ent-form-group col-span-2">
-                                    <label className="ent-label">Description</label>
-                                    <RichTextEditor
-                                        placeholder="Exam instructions..."
-                                        value={examForm.description}
-                                        onChange={val => setExamForm({ ...examForm, description: val })}
-                                    />
-                                </div>
-                                <div className="ent-form-group">
-                                    <label className="ent-label">Passing Score (%)</label>
-                                    <input type="number" className="ent-input" min={1} max={100}
-                                        value={examForm.passingScore}
-                                        onChange={e => setExamForm({ ...examForm, passingScore: parseInt(e.target.value) || 60 })}
-                                    />
-                                </div>
-                                <div className="ent-form-group flex items-end gap-2 pb-1">
-                                    <label className="flex items-center gap-2 cursor-pointer">
-                                        <input type="checkbox" checked={examForm.isActive}
-                                            onChange={e => setExamForm({ ...examForm, isActive: e.target.checked })}
-                                            className="accent-primary-600"
-                                        />
-                                        <span className="text-[10px] font-bold text-slate-600">Active</span>
-                                    </label>
-                                </div>
+                <form onSubmit={saveExam} className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="ent-form-group sm:col-span-2">
+                            <label className="ent-label">Exam title <span className="text-[#be123c]">*</span></label>
+                            <input
+                                type="text"
+                                required
+                                className="ent-input"
+                                placeholder="e.g. Module 1 Final Quiz"
+                                value={examForm.title}
+                                onChange={e => setExamForm({ ...examForm, title: e.target.value })}
+                            />
+                        </div>
+                        <div className="ent-form-group sm:col-span-2">
+                            <label className="ent-label">Instructions</label>
+                            <RichTextEditor
+                                placeholder="Exam instructions..."
+                                value={examForm.description}
+                                onChange={val => setExamForm({ ...examForm, description: val })}
+                            />
+                        </div>
+                        <div className="ent-form-group">
+                            <label className="ent-label">Passing score (%)</label>
+                            <input
+                                type="number"
+                                className="ent-input tabular-nums"
+                                min={1}
+                                max={100}
+                                value={examForm.passingScore}
+                                onChange={e => setExamForm({ ...examForm, passingScore: parseInt(e.target.value) || 60 })}
+                            />
+                        </div>
+                        <div className="ent-form-group flex items-end pb-1.5">
+                            <label className="flex items-center gap-2 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={examForm.isActive}
+                                    onChange={e => setExamForm({ ...examForm, isActive: e.target.checked })}
+                                    className="rounded border-slate-300 text-[#111827] focus:ring-slate-900/20"
+                                />
+                                <span className="text-[12.5px] font-medium text-[#334155]">Active</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    {/* Questions Builder */}
+                    <div className="border-t border-slate-900/[0.06] pt-4">
+                        <div className="flex justify-between items-center mb-3">
+                            <h4 className="text-[13.5px] font-semibold text-[#0f172a]">
+                                Questions ({questions.length})
+                            </h4>
+                            <button type="button" onClick={addQuestion} className="btn-secondary py-1.5 px-3 text-[12px] gap-1">
+                                <Plus size={13} aria-hidden="true" /> Add question
+                            </button>
+                        </div>
+
+                        {questions.length === 0 && (
+                            <div className="text-center py-6 bg-white/50 rounded-xl border border-dashed border-slate-900/[0.12]">
+                                <p className="text-[12.5px] text-[#64748b]">No questions added yet. Click &ldquo;Add question&rdquo; above.</p>
                             </div>
+                        )}
 
-                            {/* Questions Builder */}
-                            <div className="border-t border-slate-100 pt-4">
-                                <div className="flex justify-between items-center mb-3">
-                                    <h4 className="text-[10px] font-black text-slate-900 uppercase tracking-widest">
-                                        Questions ({questions.length})
-                                    </h4>
-                                    <button type="button" onClick={addQuestion} className="text-[9px] font-black text-primary-600 hover:text-primary-800 uppercase tracking-widest flex items-center gap-1">
-                                        <Plus size={12} /> Add Question
-                                    </button>
-                                </div>
-
-                                {questions.length === 0 && (
-                                    <div className="text-center py-6 bg-slate-50 rounded-md border border-dashed border-slate-200">
-                                        <p className="text-[10px] text-slate-400">No questions added. Click "Add Question" above.</p>
+                        <div className="space-y-3">
+                            {questions.map((q, qIdx) => (
+                                <div key={qIdx} className="bg-white/75 rounded-xl border border-slate-900/[0.08] p-4 space-y-3">
+                                    <div className="flex justify-between items-center">
+                                        <span className="ent-badge ent-badge-info">Q{qIdx + 1}</span>
+                                        <button
+                                            type="button"
+                                            onClick={() => removeQuestion(qIdx)}
+                                            className="w-7 h-7 rounded-lg text-[#be123c] hover:bg-[#fdecec] inline-flex items-center justify-center transition-colors"
+                                            aria-label={`Remove question ${qIdx + 1}`}
+                                        >
+                                            <Trash2 size={13.5} aria-hidden="true" />
+                                        </button>
                                     </div>
-                                )}
-
-                                <div className="space-y-4">
-                                    {questions.map((q, qIdx) => (
-                                        <div key={qIdx} className="bg-slate-50 rounded-md border border-slate-100 p-4">
-                                            <div className="flex justify-between items-start mb-3">
-                                                <span className="text-[9px] font-black text-primary-600 bg-primary-50 px-2 py-0.5 rounded">Q{qIdx + 1}</span>
-                                                <button type="button" onClick={() => removeQuestion(qIdx)} className="text-rose-400 hover:text-rose-600 transition-colors">
-                                                    <Trash2 size={13} />
-                                                </button>
-                                            </div>
-                                            <div className="ent-form-group mb-3">
-                                                <label className="ent-label">Question Text</label>
-                                                <input type="text" className="ent-input" placeholder="What is...?"
-                                                    value={q.questionText}
-                                                    onChange={e => updateQuestion(qIdx, 'questionText', e.target.value)}
+                                    <div className="ent-form-group">
+                                        <label className="ent-label">Question text</label>
+                                        <input
+                                            type="text"
+                                            className="ent-input"
+                                            placeholder="Enter question..."
+                                            value={q.questionText}
+                                            onChange={e => updateQuestion(qIdx, 'questionText', e.target.value)}
+                                        />
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                        {q.options.map((opt, oIdx) => (
+                                            <div key={oIdx} className="flex items-center gap-2">
+                                                <input
+                                                    type="radio"
+                                                    name={`correct-${qIdx}`}
+                                                    checked={q.correctOption === oIdx}
+                                                    onChange={() => updateQuestion(qIdx, 'correctOption', oIdx)}
+                                                    className="accent-[#15803d] cursor-pointer"
+                                                    title="Mark as correct answer"
+                                                />
+                                                <input
+                                                    type="text"
+                                                    className="ent-input flex-1"
+                                                    placeholder={`Option ${oIdx + 1}`}
+                                                    value={opt}
+                                                    onChange={e => updateOption(qIdx, oIdx, e.target.value)}
                                                 />
                                             </div>
-                                            <div className="grid grid-cols-2 gap-2">
-                                                {q.options.map((opt, oIdx) => (
-                                                    <div key={oIdx} className="flex items-center gap-2">
-                                                        <input
-                                                            type="radio" name={`correct-${qIdx}`}
-                                                            checked={q.correctOption === oIdx}
-                                                            onChange={() => updateQuestion(qIdx, 'correctOption', oIdx)}
-                                                            className="accent-emerald-600"
-                                                            title="Mark as correct answer"
-                                                        />
-                                                        <input
-                                                            type="text" className="ent-input flex-1" placeholder={`Option ${oIdx + 1}`}
-                                                            value={opt}
-                                                            onChange={e => updateOption(qIdx, oIdx, e.target.value)}
-                                                        />
-                                                    </div>
-                                                ))}
-                                            </div>
-                                            <p className="text-[8px] text-slate-400 mt-2 italic">
-                                                Select the radio button next to the correct answer.
-                                            </p>
-                                        </div>
-                                    ))}
+                                        ))}
+                                    </div>
+                                    <p className="text-[11.5px] text-[#64748b]">
+                                        Select the radio button next to the correct answer.
+                                    </p>
                                 </div>
-                            </div>
+                            ))}
+                        </div>
+                    </div>
 
-                            <div className="flex justify-end gap-2 pt-4 border-t border-gray-100">
-                                <button type="button" onClick={() => setExamModal(false)} className="ent-button-secondary">Cancel</button>
-                                <button type="submit" disabled={examSubmitting} className="btn-primary">
-                                    {examSubmitting ? 'Saving...' : editingExam ? 'Update Exam' : 'Create Exam'}
-                                </button>
-                            </div>
-                        </form>
+                    <div className="flex justify-end gap-2 pt-4 border-t border-slate-900/[0.06]">
+                        <button type="button" onClick={() => setExamModal(false)} className="btn-secondary">Cancel</button>
+                        <button type="submit" disabled={examSubmitting} className="btn-primary">
+                            {examSubmitting ? 'Saving…' : editingExam ? 'Save changes' : 'Create exam'}
+                        </button>
+                    </div>
+                </form>
             </Dialog>
 
             {/* Confirm Dialogs */}
@@ -668,19 +717,19 @@ export default function CourseDetailPage() {
                 isOpen={!!deleteLectureId}
                 onClose={() => setDeleteLectureId(null)}
                 onConfirm={confirmDeleteLecture}
-                title="Delete Lecture"
-                message="This will permanently remove this lecture and all associated student progress. This action is irreversible."
+                title="Delete lecture"
+                message="Are you sure you want to delete this lecture and all associated student progress? This action cannot be undone."
                 type="danger"
-                confirmText="Delete Lecture"
+                confirmText="Delete lecture"
             />
             <ConfirmDialog
                 isOpen={!!deleteExamId}
                 onClose={() => setDeleteExamId(null)}
                 onConfirm={confirmDeleteExam}
-                title="Delete Exam"
-                message="This will permanently remove this exam and all submissions. This action is irreversible."
+                title="Delete exam"
+                message="Are you sure you want to delete this exam and all submissions? This action cannot be undone."
                 type="danger"
-                confirmText="Delete Exam"
+                confirmText="Delete exam"
             />
         </div>
     );

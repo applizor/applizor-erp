@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
-    AlertCircle, ArrowLeftRight, Banknote, CheckCheck, FileUp, Landmark, Link2, RefreshCw, Undo2,
+    Banknote, CheckCheck, FileText, FileUp, Landmark, Link2, RefreshCw, Undo2,
 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import AccessDenied from '@/components/AccessDenied';
 import { Skeleton, TableRowSkeleton } from '@/components/ui/Skeleton';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { usePermission } from '@/hooks/usePermission';
 import { useToast } from '@/hooks/useToast';
 import {
@@ -130,7 +131,6 @@ export default function ReconciliationPage() {
         if (selectedStatementId) await loadStatement(selectedStatementId);
     }, [loadSnapshot, loadStatements, loadStatement, selectedStatementId]);
 
-    // Merge the two snapshot lists so older unreconciled lines outside the last 50 are not lost.
     const journalLines = useMemo(() => {
         const map = new Map<string, ReconciliationSnapshot['entries'][number]>();
         for (const line of snapshot?.entries || []) map.set(line.id, line);
@@ -182,14 +182,14 @@ export default function ReconciliationPage() {
     if (!canRead) return <AccessDenied />;
 
     return (
-        <div className="space-y-4">
+        <div className="space-y-4 pb-8">
             <PageHeader
-                title="Bank Reconciliation"
+                title="Bank reconciliation"
                 subtitle="Match journal lines against imported bank statements"
                 icon={Landmark}
                 actions={
                     <div className="flex flex-wrap items-center gap-2">
-                        <button type="button" onClick={refreshAll} className="ent-button-secondary inline-flex items-center gap-2">
+                        <button type="button" onClick={refreshAll} className="btn-secondary gap-2 whitespace-nowrap">
                             <RefreshCw size={14} aria-hidden="true" />
                             Refresh
                         </button>
@@ -198,7 +198,7 @@ export default function ReconciliationPage() {
                                 type="button"
                                 onClick={() => setImportOpen(true)}
                                 disabled={!accountId}
-                                className="ent-button-primary inline-flex items-center gap-2"
+                                className="btn-primary gap-2 whitespace-nowrap"
                             >
                                 <FileUp size={14} aria-hidden="true" />
                                 Import statement
@@ -208,92 +208,112 @@ export default function ReconciliationPage() {
                 }
             />
 
-            <div className="ent-card flex flex-col gap-3 p-3 lg:flex-row lg:items-end">
+            <div className="ent-card flex flex-col gap-3 p-3.5 lg:flex-row lg:items-end">
                 <div className="flex-1">
-                    <label htmlFor="reconciliation-account" className="ent-label">Bank ledger account</label>
-                    <select
-                        id="reconciliation-account"
-                        className="ent-input"
+                    <CustomSelect
+                        label="Bank ledger account"
+                        options={bankAccounts.map(account => ({
+                            label: `${account.code} · ${account.name}`,
+                            value: account.id,
+                        }))}
                         value={accountId}
-                        onChange={e => setAccountId(e.target.value)}
-                    >
-                        <option value="">Select account…</option>
-                        {bankAccounts.map(account => (
-                            <option key={account.id} value={account.id}>{account.code} · {account.name}</option>
-                        ))}
-                    </select>
+                        onChange={setAccountId}
+                        placeholder="Select account…"
+                        ariaLabel="Bank ledger account"
+                    />
                 </div>
                 <div>
-                    <label htmlFor="reconciliation-ason" className="ent-label">As on</label>
+                    <label htmlFor="reconciliation-ason" className="ent-label mb-1.5">As on</label>
                     <input
                         id="reconciliation-ason"
                         type="date"
-                        className="ent-input"
+                        className="ent-input h-9 tabular-nums"
                         value={asOn}
                         onChange={e => setAsOn(e.target.value)}
                     />
                 </div>
-                {accountsError && <p role="alert" className="pb-2 text-[10px] font-bold text-rose-600">{accountsError}</p>}
+                {accountsError && <p role="alert" className="pb-2 text-[12px] font-medium text-[#be123c]">{accountsError}</p>}
             </div>
 
             {bankAccounts.length === 0 && !accountsError ? (
                 <EmptyState
                     icon={Banknote}
                     title="No bank ledger accounts"
-                    description="Create an asset ledger account for your bank in Chart of Accounts to reconcile it."
-                    action={<Link href="/accounting/chart-of-accounts" className="ent-button-primary">Open Chart of Accounts</Link>}
+                    description="Create an asset ledger account for your bank in Chart of accounts to reconcile it."
+                    action={<Link href="/accounting/chart-of-accounts" className="btn-primary whitespace-nowrap">Open chart of accounts</Link>}
                 />
             ) : !accountId ? (
                 <EmptyState
                     icon={Landmark}
-                    title="Pick a bank account"
+                    title="Select a bank account"
                     description="Choose a ledger account above to see its journal lines and imported statements."
                 />
             ) : (
                 <>
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                        {snapshotLoading ? (
-                            Array.from({ length: 3 }).map((_, index) => (
-                                <div key={index} className="ent-card p-4">
+                    {snapshotLoading ? (
+                        <div className="ent-kpi-strip grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-900/[0.06]">
+                            {Array.from({ length: 3 }).map((_, index) => (
+                                <div key={index} className="ent-kpi-cell">
                                     <Skeleton className="h-3 w-1/2" />
                                     <Skeleton className="mt-2 h-6 w-2/3" />
                                 </div>
-                            ))
-                        ) : snapshot ? (
-                            <>
-                                <div className="ent-card border-t-4 border-t-primary-500 p-4">
-                                    <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">Ledger balance</p>
-                                    <p className="mt-1 text-lg font-black tabular-nums tracking-tight text-slate-900">{formatCurrency(snapshot.balance)}</p>
-                                    <p className="mt-0.5 text-[9px] font-bold uppercase tracking-widest text-slate-400">as on {formatDate(snapshot.asOn)}</p>
+                            ))}
+                        </div>
+                    ) : snapshot ? (
+                        <div className="ent-kpi-strip grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-900/[0.06]">
+                            <div className="ent-kpi-cell ent-hero-tint flex items-center justify-between gap-3">
+                                <div>
+                                    <p className="text-[12px] font-medium text-[#64748b]">Ledger balance</p>
+                                    <p className="mt-0.5 text-[22px] font-semibold tabular-nums tracking-[-0.025em] text-[#0f172a]">
+                                        {formatCurrency(snapshot.balance)}
+                                    </p>
+                                    <p className="mt-0.5 text-[11.5px] text-[#64748b]">As on {formatDate(snapshot.asOn)}</p>
                                 </div>
-                                <div className="ent-card border-t-4 border-t-slate-400 p-4">
-                                    <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">Journal lines</p>
-                                    <p className="mt-1 text-lg font-black tabular-nums tracking-tight text-slate-900">{snapshot.totalEntries}</p>
-                                    <p className="mt-0.5 text-[9px] font-bold uppercase tracking-widest text-slate-400">total entries</p>
+                                <span className="w-9 h-9 rounded-full bg-[#111827] text-white flex items-center justify-center shrink-0">
+                                    <Landmark size={16} aria-hidden="true" />
+                                </span>
+                            </div>
+                            <div className="ent-kpi-cell flex items-center justify-between gap-3">
+                                <div>
+                                    <p className="text-[12px] font-medium text-[#64748b]">Journal lines</p>
+                                    <p className="mt-0.5 text-[22px] font-semibold tabular-nums tracking-[-0.025em] text-[#0f172a]">
+                                        {snapshot.totalEntries}
+                                    </p>
+                                    <p className="mt-0.5 text-[11.5px] text-[#64748b]">Total entries</p>
                                 </div>
-                                <div className={`ent-card border-t-4 p-4 ${snapshot.unreconciledCount > 0 ? 'border-t-amber-500' : 'border-t-emerald-500'}`}>
-                                    <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">Unreconciled</p>
-                                    <p className="mt-1 text-lg font-black tabular-nums tracking-tight text-slate-900">{snapshot.unreconciledCount}</p>
-                                    <p className="mt-0.5 text-[9px] font-bold uppercase tracking-widest text-slate-400">
-                                        {snapshot.unreconciledCount > 0 ? 'lines need review' : 'fully reconciled'}
+                                <span className="w-9 h-9 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center shrink-0">
+                                    <FileText size={16} aria-hidden="true" />
+                                </span>
+                            </div>
+                            <div className="ent-kpi-cell flex items-center justify-between gap-3">
+                                <div>
+                                    <p className="text-[12px] font-medium text-[#64748b]">Unreconciled</p>
+                                    <p className="mt-0.5 text-[22px] font-semibold tabular-nums tracking-[-0.025em] text-[#0f172a]">
+                                        {snapshot.unreconciledCount}
+                                    </p>
+                                    <p className="mt-0.5 text-[11.5px] text-[#64748b]">
+                                        {snapshot.unreconciledCount > 0 ? 'Lines need review' : 'Fully reconciled'}
                                     </p>
                                 </div>
-                            </>
-                        ) : snapshotError ? (
-                            <div className="ent-card border-rose-200 p-4 sm:col-span-3">
-                                <p role="alert" className="text-xs font-bold text-rose-600">{snapshotError}</p>
-                                <button type="button" onClick={loadSnapshot} className="ent-button-secondary mt-2">Retry</button>
+                                <span className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${snapshot.unreconciledCount > 0 ? 'bg-[#fff2e5] text-[#c2410c]' : 'bg-[#e6f7ee] text-[#15803d]'}`}>
+                                    <CheckCheck size={16} aria-hidden="true" />
+                                </span>
                             </div>
-                        ) : null}
-                    </div>
+                        </div>
+                    ) : snapshotError ? (
+                        <div className="ent-card p-4 border-[#be123c]/20">
+                            <p role="alert" className="text-[12.5px] font-medium text-[#be123c]">{snapshotError}</p>
+                            <button type="button" onClick={loadSnapshot} className="btn-secondary mt-2 whitespace-nowrap">Retry</button>
+                        </div>
+                    ) : null}
 
                     <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
                         {/* Journal lines pane */}
                         <div className="ent-card overflow-hidden">
-                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-900/[0.06] px-5 py-3.5">
                                 <div>
-                                    <h2 className="text-xs font-black uppercase tracking-widest text-slate-900">Journal lines</h2>
-                                    <p className="mt-0.5 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                                    <h2 className="text-[13.5px] font-semibold text-[#0f172a]">Journal lines</h2>
+                                    <p className="mt-0.5 text-[11.5px] text-[#64748b]">
                                         Recent lines for this account
                                     </p>
                                 </div>
@@ -302,7 +322,7 @@ export default function ReconciliationPage() {
                                         type="button"
                                         onClick={handleMark}
                                         disabled={selectedLineIds.length === 0 || isMarking}
-                                        className="ent-button-primary inline-flex items-center gap-2"
+                                        className="btn-primary h-8 px-3.5 text-[12px] gap-1.5 whitespace-nowrap"
                                     >
                                         <CheckCheck size={14} aria-hidden="true" />
                                         {isMarking ? 'Marking…' : `Mark reconciled (${selectedLineIds.length})`}
@@ -321,6 +341,7 @@ export default function ReconciliationPage() {
                                                     onChange={e => setSelectedLineIds(e.target.checked ? unreconciledLines.map(line => line.id) : [])}
                                                     aria-label="Select all unreconciled lines"
                                                     disabled={unreconciledLines.length === 0}
+                                                    className="rounded border-slate-300 text-[#111827] focus:ring-slate-900/20"
                                                 />
                                             </th>
                                             <th>Date</th>
@@ -335,7 +356,7 @@ export default function ReconciliationPage() {
                                             <TableRowSkeleton rows={6} columns={6} />
                                         ) : journalLines.length === 0 ? (
                                             <tr>
-                                                <td colSpan={6} className="py-8 text-center text-xs font-bold uppercase tracking-widest text-slate-400">
+                                                <td colSpan={6} className="py-8 text-center text-[12.5px] text-[#64748b]">
                                                     No journal lines for this account
                                                 </td>
                                             </tr>
@@ -348,12 +369,13 @@ export default function ReconciliationPage() {
                                                         onChange={() => toggleLine(line.id)}
                                                         disabled={!!line.reconciledAt}
                                                         aria-label={`Select journal line ${line.journalEntry?.reference || line.id}`}
+                                                        className="rounded border-slate-300 text-[#111827] focus:ring-slate-900/20"
                                                     />
                                                 </td>
-                                                <td className="text-slate-500">{formatDate(line.journalEntry?.date)}</td>
+                                                <td className="text-[#64748b] tabular-nums">{formatDate(line.journalEntry?.date)}</td>
                                                 <td>
-                                                    <div className="text-xs font-bold text-slate-900">{line.journalEntry?.reference || 'No reference'}</div>
-                                                    <div className="max-w-[180px] truncate text-[10px] font-medium text-slate-400" title={line.journalEntry?.description || line.description || ''}>
+                                                    <div className="text-[13px] font-medium text-[#0f172a]">{line.journalEntry?.reference || 'No reference'}</div>
+                                                    <div className="max-w-[180px] truncate text-[11.5px] text-[#64748b]" title={line.journalEntry?.description || line.description || ''}>
                                                         {line.journalEntry?.description || line.description || 'Journal line'}
                                                     </div>
                                                 </td>
@@ -362,15 +384,15 @@ export default function ReconciliationPage() {
                                                 <td>
                                                     {line.reconciledAt ? (
                                                         <div className="flex items-center gap-1.5">
-                                                            <span className="ent-badge ent-badge-success inline-flex items-center gap-1.5">
-                                                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                                                            <span className="ent-badge ent-badge-success">
+                                                                <span className="h-1.5 w-1.5 rounded-full bg-[#16a34a]" aria-hidden="true" />
                                                                 Reconciled
                                                             </span>
                                                             {canUpdate && (
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => handleUnmark(line.id)}
-                                                                    className="rounded-md p-1 text-slate-400 transition-colors hover:bg-amber-50 hover:text-amber-600"
+                                                                    className="w-7 h-7 rounded-lg text-[#64748b] transition-colors hover:bg-[#fff2e5] hover:text-[#c2410c] inline-flex items-center justify-center"
                                                                     aria-label={`Unmark journal line ${line.journalEntry?.reference || line.id}`}
                                                                     title="Unmark reconciled"
                                                                 >
@@ -379,8 +401,8 @@ export default function ReconciliationPage() {
                                                             )}
                                                         </div>
                                                     ) : (
-                                                        <span className="ent-badge ent-badge-warning inline-flex items-center gap-1.5">
-                                                            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden="true" />
+                                                        <span className="ent-badge ent-badge-warning">
+                                                            <span className="h-1.5 w-1.5 rounded-full bg-[#ea580c]" aria-hidden="true" />
                                                             Open
                                                         </span>
                                                     )}
@@ -394,9 +416,9 @@ export default function ReconciliationPage() {
 
                         {/* Statements pane */}
                         <div className="ent-card overflow-hidden">
-                            <div className="border-b border-slate-100 px-5 py-3">
-                                <h2 className="text-xs font-black uppercase tracking-widest text-slate-900">Bank statements</h2>
-                                <p className="mt-0.5 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                            <div className="border-b border-slate-900/[0.06] px-5 py-3.5">
+                                <h2 className="text-[13.5px] font-semibold text-[#0f172a]">Bank statements</h2>
+                                <p className="mt-0.5 text-[11.5px] text-[#64748b]">
                                     Imported statements for this account
                                 </p>
                             </div>
@@ -408,17 +430,17 @@ export default function ReconciliationPage() {
                                 </div>
                             ) : statementsError ? (
                                 <div className="p-4">
-                                    <p role="alert" className="text-xs font-bold text-rose-600">{statementsError}</p>
-                                    <button type="button" onClick={loadStatements} className="ent-button-secondary mt-2">Retry</button>
+                                    <p role="alert" className="text-[12.5px] font-medium text-[#be123c]">{statementsError}</p>
+                                    <button type="button" onClick={loadStatements} className="btn-secondary mt-2 whitespace-nowrap">Retry</button>
                                 </div>
                             ) : statements.length === 0 ? (
                                 <div className="p-4">
                                     <EmptyState
-                                        icon={ArrowLeftRight}
+                                        icon={Landmark}
                                         title="No bank statements"
                                         description="Import a CSV statement to match it against journal lines."
                                         action={canUpdate ? (
-                                            <button type="button" onClick={() => setImportOpen(true)} className="ent-button-primary inline-flex items-center gap-2">
+                                            <button type="button" onClick={() => setImportOpen(true)} className="btn-primary gap-2 whitespace-nowrap">
                                                 <FileUp size={14} aria-hidden="true" />
                                                 Import statement
                                             </button>
@@ -426,7 +448,7 @@ export default function ReconciliationPage() {
                                     />
                                 </div>
                             ) : (
-                                <ul className="divide-y divide-slate-50">
+                                <ul className="divide-y divide-slate-100/80">
                                     {statements.map(statement => {
                                         const isSelected = statement.id === selectedStatementId;
                                         return (
@@ -435,20 +457,20 @@ export default function ReconciliationPage() {
                                                     type="button"
                                                     onClick={() => setSelectedStatementId(isSelected ? '' : statement.id)}
                                                     aria-pressed={isSelected}
-                                                    className={`flex w-full items-center justify-between gap-3 px-5 py-3 text-left transition-colors ${isSelected ? 'bg-primary-50/60' : 'hover:bg-slate-50'}`}
+                                                    className={`flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors ${isSelected ? 'bg-[#e8f2ff]/60' : 'hover:bg-white/75'}`}
                                                 >
                                                     <div className="min-w-0">
-                                                        <p className="truncate text-xs font-black text-slate-900">{statement.fileName || 'Statement'}</p>
-                                                        <p className="mt-0.5 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                                                        <p className="truncate text-[13px] font-semibold text-[#0f172a]">{statement.fileName || 'Statement'}</p>
+                                                        <p className="mt-0.5 text-[11.5px] text-[#64748b] tabular-nums">
                                                             {formatDate(statement.statementFrom)} → {formatDate(statement.statementTo)}
                                                         </p>
                                                     </div>
                                                     <div className="flex shrink-0 items-center gap-2">
-                                                        <span className={`ent-badge inline-flex items-center gap-1.5 ${statement.matchedCount === statement.lineCount && statement.lineCount > 0 ? 'ent-badge-success' : 'ent-badge-warning'}`}>
-                                                            <span className={`h-1.5 w-1.5 rounded-full ${statement.matchedCount === statement.lineCount && statement.lineCount > 0 ? 'bg-emerald-500' : 'bg-amber-500'}`} aria-hidden="true" />
+                                                        <span className={`ent-badge ${statement.matchedCount === statement.lineCount && statement.lineCount > 0 ? 'ent-badge-success' : 'ent-badge-warning'}`}>
+                                                            <span className={`h-1.5 w-1.5 rounded-full ${statement.matchedCount === statement.lineCount && statement.lineCount > 0 ? 'bg-[#16a34a]' : 'bg-[#ea580c]'}`} aria-hidden="true" />
                                                             {statement.matchedCount}/{statement.lineCount}
                                                         </span>
-                                                        <Link2 size={13} className={isSelected ? 'text-primary-600' : 'text-slate-300'} aria-hidden="true" />
+                                                        <Link2 size={14} className={isSelected ? 'text-[#111827]' : 'text-[#94a3b8]'} aria-hidden="true" />
                                                     </div>
                                                 </button>
                                             </li>
@@ -466,9 +488,9 @@ export default function ReconciliationPage() {
                                 <Skeleton className="h-32 w-full" />
                             </div>
                         ) : statementError ? (
-                            <div className="ent-card border-rose-200 p-5">
-                                <p role="alert" className="text-xs font-bold text-rose-600">{statementError}</p>
-                                <button type="button" onClick={() => loadStatement(selectedStatementId)} className="ent-button-secondary mt-2">Retry</button>
+                            <div className="ent-card border-[#be123c]/20 p-5">
+                                <p role="alert" className="text-[12.5px] font-medium text-[#be123c]">{statementError}</p>
+                                <button type="button" onClick={() => loadStatement(selectedStatementId)} className="btn-secondary mt-2 whitespace-nowrap">Retry</button>
                             </div>
                         ) : statementDetail ? (
                             <StatementDetailPanel

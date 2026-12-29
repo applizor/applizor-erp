@@ -27,6 +27,7 @@ import {
     Laptop,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Dialog } from '@/components/ui/Dialog';
 import { ErrorState } from '@/components/ui/ErrorState';
 import {
@@ -415,55 +416,51 @@ export function ProjectApiSettingsPanel({
                     </div>
 
                     {isPortal && (
-                        <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs text-slate-600">
+                        <div className="rounded-xl border border-slate-900/[0.08] bg-white/75 px-3.5 py-2.5 text-xs text-[#475569]">
                             Client Portal API access is controlled strictly by your delivery team. Contact your project manager to request changes.
                         </div>
                     )}
 
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                         {!isPortal && (
-                            <div className="rounded-xl border border-slate-200 p-4 space-y-3">
-                                <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
-                                    <Building2 className="h-4 w-4 text-primary-600" aria-hidden="true" />
+                            <div className="rounded-xl border border-slate-900/[0.08] bg-white/75 p-4 space-y-3">
+                                <div className="flex items-center gap-2 text-xs font-semibold text-[#0f172a]">
+                                    <Building2 className="h-4 w-4 text-[#111827]" aria-hidden="true" />
                                     Staff Project Members (Default)
                                 </div>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                    <label className="block space-y-1">
-                                        <span className="text-xs font-medium text-slate-600">Collections default</span>
-                                        <select
-                                            className="ent-input w-full text-xs"
+                                    <div className="space-y-1">
+                                        <span className="text-xs font-medium text-slate-600 block">Collections default</span>
+                                        <CustomSelect
+                                            searchable={false}
+                                            ariaLabel="Staff collections default"
                                             disabled={!effectiveCanEdit}
                                             value={settingsDraft.staffDefaultCollectionLevel}
-                                            onChange={(e) =>
+                                            onChange={(val) =>
                                                 setSettingsDraft({
                                                     ...settingsDraft,
-                                                    staffDefaultCollectionLevel: e.target.value as any,
+                                                    staffDefaultCollectionLevel: val as any,
                                                 })
                                             }
-                                        >
-                                            {DEFAULT_COLLECTION_OPTIONS.map((opt) => (
-                                                <option key={opt.value} value={opt.value}>{opt.label}</option>
-                                            ))}
-                                        </select>
-                                    </label>
-                                    <label className="block space-y-1">
-                                        <span className="text-xs font-medium text-slate-600">Docs default</span>
-                                        <select
-                                            className="ent-input w-full text-xs"
+                                            options={DEFAULT_COLLECTION_OPTIONS.map((opt) => ({ label: opt.label, value: opt.value }))}
+                                        />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <span className="text-xs font-medium text-slate-600 block">Docs default</span>
+                                        <CustomSelect
+                                            searchable={false}
+                                            ariaLabel="Staff docs default"
                                             disabled={!effectiveCanEdit}
                                             value={settingsDraft.staffDefaultDocLevel}
-                                            onChange={(e) =>
+                                            onChange={(val) =>
                                                 setSettingsDraft({
                                                     ...settingsDraft,
-                                                    staffDefaultDocLevel: e.target.value as any,
+                                                    staffDefaultDocLevel: val as any,
                                                 })
                                             }
-                                        >
-                                            {DEFAULT_DOC_OPTIONS.map((opt) => (
-                                                <option key={opt.value} value={opt.value}>{opt.label}</option>
-                                            ))}
-                                        </select>
-                                    </label>
+                                            options={DEFAULT_DOC_OPTIONS.map((opt) => ({ label: opt.label, value: opt.value }))}
+                                        />
+                                    </div>
                                 </div>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                                     {([
@@ -526,42 +523,38 @@ export function ProjectApiSettingsPanel({
                                         Main Client (Default)
                                     </div>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                        <label className="block space-y-1">
-                                            <span className="text-xs font-medium text-slate-600">Collections default</span>
-                                            <select
-                                                className="ent-input w-full text-xs"
+                                        <div className="space-y-1">
+                                            <span className="text-xs font-medium text-slate-600 block">Collections default</span>
+                                            <CustomSelect
+                                                searchable={false}
+                                                ariaLabel="Main client collections default"
                                                 disabled={!effectiveCanEdit || !settingsDraft.clientApiEnabled}
                                                 value={settingsDraft.clientDefaultCollectionLevel ?? 'none'}
-                                                onChange={(e) =>
+                                                onChange={(val) =>
                                                     setSettingsDraft({
                                                         ...settingsDraft,
-                                                        clientDefaultCollectionLevel: e.target.value as any,
+                                                        clientDefaultCollectionLevel: val as any,
                                                     })
                                                 }
-                                            >
-                                                {DEFAULT_COLLECTION_OPTIONS.map((opt) => (
-                                                    <option key={opt.value} value={opt.value}>{opt.label}</option>
-                                                ))}
-                                            </select>
-                                        </label>
-                                        <label className="block space-y-1">
-                                            <span className="text-xs font-medium text-slate-600">Docs default</span>
-                                            <select
-                                                className="ent-input w-full text-xs"
+                                                options={DEFAULT_COLLECTION_OPTIONS.map((opt) => ({ label: opt.label, value: opt.value }))}
+                                            />
+                                        </div>
+                                        <div className="space-y-1">
+                                            <span className="text-xs font-medium text-slate-600 block">Docs default</span>
+                                            <CustomSelect
+                                                searchable={false}
+                                                ariaLabel="Main client docs default"
                                                 disabled={!effectiveCanEdit || !settingsDraft.clientApiEnabled}
                                                 value={settingsDraft.clientDefaultDocLevel ?? 'none'}
-                                                onChange={(e) =>
+                                                onChange={(val) =>
                                                     setSettingsDraft({
                                                         ...settingsDraft,
-                                                        clientDefaultDocLevel: e.target.value as any,
+                                                        clientDefaultDocLevel: val as any,
                                                     })
                                                 }
-                                            >
-                                                {DEFAULT_DOC_OPTIONS.map((opt) => (
-                                                    <option key={opt.value} value={opt.value}>{opt.label}</option>
-                                                ))}
-                                            </select>
-                                        </label>
+                                                options={DEFAULT_DOC_OPTIONS.map((opt) => ({ label: opt.label, value: opt.value }))}
+                                            />
+                                        </div>
                                     </div>
                                 </div>
                             )}
@@ -571,42 +564,38 @@ export function ProjectApiSettingsPanel({
                                     Client Portal Members (Default)
                                 </div>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                    <label className="block space-y-1">
-                                        <span className="text-xs font-medium text-slate-600">Collections default</span>
-                                        <select
-                                            className="ent-input w-full text-xs"
+                                    <div className="space-y-1">
+                                        <span className="text-xs font-medium text-slate-600 block">Collections default</span>
+                                        <CustomSelect
+                                            searchable={false}
+                                            ariaLabel="Client portal collections default"
                                             disabled={!effectiveCanEdit || !settingsDraft.clientApiEnabled}
                                             value={settingsDraft.clientMemberDefaultCollectionLevel}
-                                            onChange={(e) =>
+                                            onChange={(val) =>
                                                 setSettingsDraft({
                                                     ...settingsDraft,
-                                                    clientMemberDefaultCollectionLevel: e.target.value as any,
+                                                    clientMemberDefaultCollectionLevel: val as any,
                                                 })
                                             }
-                                        >
-                                            {DEFAULT_COLLECTION_OPTIONS.map((opt) => (
-                                                <option key={opt.value} value={opt.value}>{opt.label}</option>
-                                            ))}
-                                        </select>
-                                    </label>
-                                    <label className="block space-y-1">
-                                        <span className="text-xs font-medium text-slate-600">Docs default</span>
-                                        <select
-                                            className="ent-input w-full text-xs"
+                                            options={DEFAULT_COLLECTION_OPTIONS.map((opt) => ({ label: opt.label, value: opt.value }))}
+                                        />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <span className="text-xs font-medium text-slate-600 block">Docs default</span>
+                                        <CustomSelect
+                                            searchable={false}
+                                            ariaLabel="Client portal docs default"
                                             disabled={!effectiveCanEdit || !settingsDraft.clientApiEnabled}
                                             value={settingsDraft.clientMemberDefaultDocLevel}
-                                            onChange={(e) =>
+                                            onChange={(val) =>
                                                 setSettingsDraft({
                                                     ...settingsDraft,
-                                                    clientMemberDefaultDocLevel: e.target.value as any,
+                                                    clientMemberDefaultDocLevel: val as any,
                                                 })
                                             }
-                                        >
-                                            {DEFAULT_DOC_OPTIONS.map((opt) => (
-                                                <option key={opt.value} value={opt.value}>{opt.label}</option>
-                                            ))}
-                                        </select>
-                                    </label>
+                                            options={DEFAULT_DOC_OPTIONS.map((opt) => ({ label: opt.label, value: opt.value }))}
+                                        />
+                                    </div>
                                 </div>
                             </div>
                             <p className="text-xs text-slate-500">
@@ -750,7 +739,7 @@ export function ProjectApiSettingsPanel({
                                                         <div className="text-xs text-slate-500">{info.sub}</div>
                                                     </td>
                                                     <td>
-                                                        <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-700 capitalize">
+                                                        <span className="ent-badge ent-badge-neutral capitalize">
                                                             {info.kind === 'team' ? 'Team' : info.kind === 'staff' ? 'Staff' : 'Client'}
                                                         </span>
                                                     </td>
@@ -762,7 +751,7 @@ export function ProjectApiSettingsPanel({
                                                                 badges.map((b) => (
                                                                     <span
                                                                         key={b}
-                                                                        className="rounded-md bg-primary-50 border border-primary-100 px-2 py-0.5 text-[11px] font-medium text-primary-700"
+                                                                        className="ent-badge ent-badge-info"
                                                                     >
                                                                         {b}
                                                                     </span>
@@ -809,7 +798,7 @@ export function ProjectApiSettingsPanel({
                                                 primary={info.name}
                                                 secondary={info.sub}
                                                 right={
-                                                    <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700 capitalize">
+                                                    <span className="ent-badge ent-badge-neutral capitalize">
                                                         {info.kind}
                                                     </span>
                                                 }
@@ -823,7 +812,7 @@ export function ProjectApiSettingsPanel({
                                                             {badges.length === 0 ? 'None' : badges.map((b) => (
                                                                 <span
                                                                     key={b}
-                                                                    className="rounded bg-primary-50 border border-primary-100 px-1.5 py-0.5 text-[11px] font-medium text-primary-700"
+                                                                    className="ent-badge ent-badge-info"
                                                                 >
                                                                     {b}
                                                                 </span>
@@ -836,7 +825,7 @@ export function ProjectApiSettingsPanel({
                                                 <button
                                                     type="button"
                                                     onClick={() => openEditDialog(row)}
-                                                    className="rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                                                    className="rounded-lg border border-slate-900/[0.08] bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
                                                 >
                                                     Edit
                                                 </button>
@@ -870,20 +859,22 @@ export function ProjectApiSettingsPanel({
                         <div className="space-y-2.5">
                             <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                                 {!isPortal && (
-                                    <select
+                                    <CustomSelect
+                                        searchable={false}
                                         value={candidateType}
-                                        onChange={(e) => {
-                                            setCandidateType(e.target.value as any);
+                                        onChange={(val) => {
+                                            setCandidateType(val as any);
                                             setSelectedCandidate(null);
                                         }}
-                                        className="ent-input h-9 text-xs sm:w-56 shrink-0"
-                                        aria-label="Filter candidate type"
-                                    >
-                                        <option value="all">All (Staff, Teams & Clients)</option>
-                                        <option value="team">Employee Teams (bulk)</option>
-                                        <option value="staff">Staff Members</option>
-                                        <option value="client">Client Portal Members</option>
-                                    </select>
+                                        className="sm:w-56 shrink-0"
+                                        ariaLabel="Filter candidate type"
+                                        options={[
+                                            { label: 'All (Staff, Teams & Clients)', value: 'all' },
+                                            { label: 'Employee Teams (bulk)', value: 'team' },
+                                            { label: 'Staff Members', value: 'staff' },
+                                            { label: 'Client Portal Members', value: 'client' },
+                                        ]}
+                                    />
                                 )}
                                 <div className="relative flex-1 min-w-0">
                                     <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
@@ -915,17 +906,17 @@ export function ProjectApiSettingsPanel({
                                                         setFlagsDraft((prev) => ({ ...prev, canManageAccess: false }));
                                                     }
                                                 }}
-                                                className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-md border text-left text-xs transition-colors ${
+                                                className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border text-left text-xs transition-colors ${
                                                     active
-                                                        ? 'bg-primary-50 border-primary-300 text-primary-900'
-                                                        : 'border-slate-100 hover:bg-slate-50 text-slate-700'
+                                                        ? 'bg-[#111827] border-[#111827] text-white'
+                                                        : 'border-slate-900/[0.08] bg-white/80 hover:bg-white text-slate-700'
                                                 }`}
                                             >
                                                 <div className="min-w-0">
                                                     <div className="font-medium truncate">{cand.label}</div>
-                                                    {cand.email && <div className="text-[11px] text-slate-500 truncate">{cand.email}</div>}
+                                                    {cand.email && <div className={`text-[11px] truncate ${active ? 'text-slate-300' : 'text-slate-500'}`}>{cand.email}</div>}
                                                 </div>
-                                                <span className="shrink-0 rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium capitalize text-slate-600">
+                                                <span className={`shrink-0 rounded-[6px] border px-2 py-0.5 text-[11px] font-medium capitalize ${active ? 'border-white/25 bg-white/15 text-white' : 'border-slate-900/[0.08] bg-slate-50 text-slate-600'}`}>
                                                     {cand.kind === 'team' ? `Team · ${cand.memberCount ?? 0}` : cand.kind}
                                                 </span>
                                             </button>
@@ -939,16 +930,16 @@ export function ProjectApiSettingsPanel({
                     {/* Quick Role Presets */}
                     <div className="flex flex-wrap items-center gap-2">
                         <span className="text-xs font-medium text-slate-600">Quick presets:</span>
-                        <button type="button" onClick={() => applyPreset('creator')} className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                        <button type="button" onClick={() => applyPreset('creator')} className="rounded-lg border border-slate-900/[0.08] bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
                             API Creator
                         </button>
-                        <button type="button" onClick={() => applyPreset('env_owner')} className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                        <button type="button" onClick={() => applyPreset('env_owner')} className="rounded-lg border border-slate-900/[0.08] bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
                             Env & Vars Owner
                         </button>
-                        <button type="button" onClick={() => applyPreset('qa_lead')} className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                        <button type="button" onClick={() => applyPreset('qa_lead')} className="rounded-lg border border-slate-900/[0.08] bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
                             QA Lead
                         </button>
-                        <button type="button" onClick={() => applyPreset('admin')} className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                        <button type="button" onClick={() => applyPreset('admin')} className="rounded-lg border border-slate-900/[0.08] bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
                             Full API Admin
                         </button>
                     </div>

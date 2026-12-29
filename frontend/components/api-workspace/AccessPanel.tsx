@@ -13,6 +13,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Search, Trash2, Users, Building2, UserRound, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import {
     MobileCard,
     MobileCardActions,
@@ -263,18 +264,17 @@ export function AccessPanel({
                             className="ent-input pl-8 h-9 text-xs w-full"
                         />
                     </div>
-                    <select
+                    <CustomSelect
+                        searchable={false}
                         value={level}
-                        onChange={(e) => setLevel(e.target.value as ApiAccessLevel)}
-                        aria-label="Access level to grant"
-                        className="ent-input h-9 text-xs"
-                    >
-                        {levels.map((l) => (
-                            <option key={l} value={l}>
-                                {l === 'execute' ? 'Run (Execute)' : l.charAt(0).toUpperCase() + l.slice(1)}
-                            </option>
-                        ))}
-                    </select>
+                        onChange={(val) => setLevel(val as ApiAccessLevel)}
+                        ariaLabel="Access level to grant"
+                        className="min-w-[140px]"
+                        options={levels.map((l) => ({
+                            label: l === 'execute' ? 'Run (Execute)' : l.charAt(0).toUpperCase() + l.slice(1),
+                            value: l,
+                        }))}
+                    />
                 </div>
 
                 <div className="max-h-36 overflow-y-auto rounded-lg border border-slate-200 divide-y divide-slate-100">
@@ -374,25 +374,25 @@ export function AccessPanel({
                                                     </div>
                                                 </td>
                                                 <td>
-                                                    <select
+                                                    <CustomSelect
+                                                        searchable={false}
+                                                        portal
                                                         value={g.level}
-                                                        onChange={(e) => handleUpdateLevel(g, e.target.value as ApiAccessLevel)}
-                                                        aria-label={`Level for ${info.name}`}
-                                                        className="ent-input h-8 text-xs py-0"
-                                                    >
-                                                        {levels.map((l) => (
-                                                            <option key={l} value={l}>
-                                                                {l === 'execute' ? 'Run' : l.charAt(0).toUpperCase() + l.slice(1)}
-                                                            </option>
-                                                        ))}
-                                                    </select>
+                                                        onChange={(val) => handleUpdateLevel(g, val as ApiAccessLevel)}
+                                                        ariaLabel={`Level for ${info.name}`}
+                                                        className="min-w-[120px]"
+                                                        options={levels.map((l) => ({
+                                                            label: l === 'execute' ? 'Run' : l.charAt(0).toUpperCase() + l.slice(1),
+                                                            value: l,
+                                                        }))}
+                                                    />
                                                 </td>
                                                 <td className="text-right">
                                                     <button
                                                         type="button"
                                                         onClick={() => handleRevoke(g)}
                                                         aria-label={`Revoke ${info.name}`}
-                                                        className="rounded-md border border-slate-200 p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200"
+                                                        className="rounded-lg border border-slate-900/[0.08] bg-white p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 transition-colors"
                                                     >
                                                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                                                     </button>
@@ -410,23 +410,23 @@ export function AccessPanel({
                                     <MobileCard key={g.id}>
                                         <MobileCardHeader primary={info.name} secondary={info.sub} />
                                         <MobileCardActions>
-                                            <select
+                                            <CustomSelect
+                                                searchable={false}
+                                                portal
                                                 value={g.level}
-                                                onChange={(e) => handleUpdateLevel(g, e.target.value as ApiAccessLevel)}
-                                                aria-label={`Level for ${info.name}`}
-                                                className="ent-input h-8 text-xs py-0"
-                                            >
-                                                {levels.map((l) => (
-                                                    <option key={l} value={l}>
-                                                        {l === 'execute' ? 'Run' : l.charAt(0).toUpperCase() + l.slice(1)}
-                                                    </option>
-                                                ))}
-                                            </select>
+                                                onChange={(val) => handleUpdateLevel(g, val as ApiAccessLevel)}
+                                                ariaLabel={`Level for ${info.name}`}
+                                                className="min-w-[115px]"
+                                                options={levels.map((l) => ({
+                                                    label: l === 'execute' ? 'Run' : l.charAt(0).toUpperCase() + l.slice(1),
+                                                    value: l,
+                                                }))}
+                                            />
                                             <button
                                                 type="button"
                                                 onClick={() => handleRevoke(g)}
                                                 aria-label={`Revoke ${info.name}`}
-                                                className="rounded-md border border-rose-200 px-2.5 py-1.5 text-xs font-medium text-rose-600"
+                                                className="rounded-lg border border-rose-200 bg-rose-50/60 px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100"
                                             >
                                                 Revoke
                                             </button>

@@ -16,11 +16,11 @@ export function QuotationFilterBar({ filters, clients, onFilterChange, onClearFi
     const hasActiveFilters = filters.status !== '' || filters.clientId !== '';
 
     return (
-        <div className="bg-white p-4 rounded-lg shadow-sm border border-gray-200 mb-6">
-            <div className="flex items-center gap-4 flex-wrap">
-                <div className="flex items-center text-sm font-medium text-gray-700">
-                    <Filter size={16} className="mr-2" />
-                    Filters:
+        <div className="ent-card p-3.5 mb-5">
+            <div className="flex items-center gap-3 flex-wrap">
+                <div className="flex items-center text-[12.5px] font-medium text-[#475569]">
+                    <Filter size={14} className="mr-1.5 text-[#64748b]" />
+                    Filters
                 </div>
 
                 <CustomSelect
@@ -52,7 +52,7 @@ export function QuotationFilterBar({ filters, clients, onFilterChange, onClearFi
                 {hasActiveFilters && (
                     <button
                         onClick={onClearFilters}
-                        className="inline-flex items-center px-3 py-1.5 text-sm text-gray-600 hover:text-gray-900 transition-colors"
+                        className="inline-flex items-center px-3 py-1.5 text-sm text-[#475569] hover:text-[#0f172a] rounded-lg hover:bg-slate-100 transition-colors"
                     >
                         <X size={14} className="mr-1" />
                         Clear Filters
@@ -60,7 +60,7 @@ export function QuotationFilterBar({ filters, clients, onFilterChange, onClearFi
                 )}
 
                 {hasActiveFilters && (
-                    <div className="text-sm text-gray-500">
+                    <div className="text-sm text-[#64748b]">
                         {Object.values(filters).filter(v => v !== '').length} filter(s) active
                     </div>
                 )}

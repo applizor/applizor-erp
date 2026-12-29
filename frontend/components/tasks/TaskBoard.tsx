@@ -106,10 +106,10 @@ export interface BoardColumn {
 const LEGACY_COLUMNS: BoardColumn[] = LEGACY_COLUMN_IDS.map((id) => ({ id, title: COLUMNS[id].title }));
 
 const STATUS_BADGE: Record<string, { label: string; className: string; dot: string }> = {
-    'todo': { label: 'To Do', className: 'bg-slate-100 text-slate-600 border-slate-200', dot: 'bg-slate-400' },
-    'in-progress': { label: 'In Progress', className: 'bg-blue-50 text-blue-700 border-blue-200', dot: 'bg-blue-500' },
-    'review': { label: 'Review', className: 'bg-purple-50 text-purple-700 border-purple-200', dot: 'bg-purple-500' },
-    'done': { label: 'Done', className: 'bg-emerald-50 text-emerald-700 border-emerald-200', dot: 'bg-emerald-500' },
+    'todo': { label: 'To Do', className: 'bg-[#eef2f6] text-[#475569] border-transparent', dot: 'bg-[#64748b]' },
+    'in-progress': { label: 'In Progress', className: 'bg-[#e8f2ff] text-[#1d4ed8] border-transparent', dot: 'bg-[#2563eb]' },
+    'review': { label: 'Review', className: 'bg-[#f1ebff] text-[#6d28d9] border-transparent', dot: 'bg-[#7c3aed]' },
+    'done': { label: 'Done', className: 'bg-[#e6f7ee] text-[#15803d] border-transparent', dot: 'bg-[#16a34a]' },
 };
 
 const PRIORITY_OPTIONS = [
@@ -178,7 +178,7 @@ export function TaskStatusBadge({ status, definition }: { status: string; defini
     // Project workflow name wins; unknown keys fall back to a humanised key.
     const label = definition?.title || fallbackStatusLabel(status);
     return (
-        <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[9px] font-black uppercase tracking-wider ${meta.className}`}>
+        <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold ${meta.className}`}>
             <span
                 className={`w-1.5 h-1.5 rounded-full ${definition?.color ? '' : meta.dot}`}
                 style={definition?.color ? { backgroundColor: definition.color } : undefined}
@@ -222,7 +222,7 @@ function LoadMoreTrigger({ colId, loadMore, pagination }: {
             {pagination[colId]?.loading && (
                 <div className="flex items-center justify-center gap-2 text-slate-400">
                     <div className="w-4 h-4 border-2 border-slate-300 border-t-primary-500 rounded-full animate-spin" />
-                    <span className="text-[10px] font-bold uppercase tracking-wider">Loading...</span>
+                    <span className="text-xs font-medium">Loading...</span>
                 </div>
             )}
         </div>
@@ -1243,7 +1243,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                     subtitle={subtitle}
                     icon={LayoutGrid}
                     actions={(
-                        <span className="px-2.5 py-1 rounded-full bg-slate-900 text-white text-[10px] tracking-widest font-bold" aria-label={`${totalCount} tasks`}>
+                        <span className="ent-badge ent-badge-neutral px-3 py-1 text-xs font-semibold tabular-nums" aria-label={`${totalCount} tasks`}>
                             {totalCount}
                         </span>
                     )}
@@ -1292,7 +1292,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                             type="button"
                             onClick={() => setView('board')}
                             aria-pressed={view === 'board'}
-                            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded text-[10px] font-black uppercase tracking-wider transition-colors ${view === 'board' ? (isGlass ? 'glass-card text-[color:var(--glass-text)]' : 'bg-white text-slate-900 shadow-sm') : (isGlass ? 'text-[color:var(--glass-text-muted)] hover:text-[color:var(--glass-text)]' : 'text-slate-500 hover:text-slate-800')}`}
+                            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded text-[10px] font-semibold transition-colors ${view === 'board' ? (isGlass ? 'glass-card text-[color:var(--glass-text)]' : 'bg-white text-slate-900 shadow-sm') : (isGlass ? 'text-[color:var(--glass-text-muted)] hover:text-[color:var(--glass-text)]' : 'text-slate-500 hover:text-slate-800')}`}
                         >
                             <LayoutGrid size={13} aria-hidden="true" /> Board
                         </button>
@@ -1300,7 +1300,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                             type="button"
                             onClick={() => setView('list')}
                             aria-pressed={view === 'list'}
-                            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded text-[10px] font-black uppercase tracking-wider transition-colors ${view === 'list' ? (isGlass ? 'glass-card text-[color:var(--glass-text)]' : 'bg-white text-slate-900 shadow-sm') : (isGlass ? 'text-[color:var(--glass-text-muted)] hover:text-[color:var(--glass-text)]' : 'text-slate-500 hover:text-slate-800')}`}
+                            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded text-[10px] font-semibold transition-colors ${view === 'list' ? (isGlass ? 'glass-card text-[color:var(--glass-text)]' : 'bg-white text-slate-900 shadow-sm') : (isGlass ? 'text-[color:var(--glass-text-muted)] hover:text-[color:var(--glass-text)]' : 'text-slate-500 hover:text-slate-800')}`}
                         >
                             <ListIcon size={13} aria-hidden="true" /> List
                         </button>
@@ -1356,15 +1356,15 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                 <div
                     role="region"
                     aria-label="Bulk actions"
-                    className={`fixed bottom-6 right-6 z-50 bg-white border border-slate-200 shadow-xl rounded-lg px-4 py-3 flex items-center gap-2 animate-in slide-in-from-bottom-4 flex-wrap max-w-[calc(100vw-3rem)]${isGlass ? ' glass-card' : ''}`}
+                    className={`fixed bottom-6 right-6 z-50 ent-card shadow-xl px-4 py-3 flex items-center gap-2.5 animate-in slide-in-from-bottom-4 flex-wrap max-w-[calc(100vw-3rem)]${isGlass ? ' glass-card' : ''}`}
                 >
-                    <span className="text-xs font-bold text-slate-700 mr-1">{selectedTaskIds.length} selected</span>
-                    <button type="button" onClick={() => setBulkDialog('status')} className="btn-primary text-[10px]">Status</button>
+                    <span className="text-xs font-semibold text-slate-700 mr-1">{selectedTaskIds.length} selected</span>
+                    <button type="button" onClick={() => setBulkDialog('status')} className="btn-primary !py-1.5 !px-3 text-xs">Status</button>
                     <button
                         type="button"
                         onClick={() => { setBulkDialog('assignee'); setBulkAssigneeId(''); }}
                         disabled={memberOptions.length === 0}
-                        className="px-3 py-2 rounded-md bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-[10px] font-black uppercase tracking-wider text-slate-600"
+                        className="px-3 py-1.5 rounded-lg bg-white border border-slate-900/[0.08] hover:bg-slate-50 disabled:opacity-40 text-xs font-medium text-slate-700 transition-colors"
                     >
                         Assignee
                     </button>
@@ -1373,14 +1373,14 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                         onClick={() => { setBulkDialog('sprint'); setBulkSprintId(''); }}
                         disabled={!boardContextProjectId || sprints.length === 0}
                         title={!boardContextProjectId ? 'Select a project to set sprint' : undefined}
-                        className="px-3 py-2 rounded-md bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-[10px] font-black uppercase tracking-wider text-slate-600"
+                        className="px-3 py-1.5 rounded-lg bg-white border border-slate-900/[0.08] hover:bg-slate-50 disabled:opacity-40 text-xs font-medium text-slate-700 transition-colors"
                     >
                         Sprint
                     </button>
                     <button
                         type="button"
                         onClick={() => setBulkDialog('priority')}
-                        className="px-3 py-2 rounded-md bg-slate-100 hover:bg-slate-200 text-[10px] font-black uppercase tracking-wider text-slate-600"
+                        className="px-3 py-1.5 rounded-lg bg-white border border-slate-900/[0.08] hover:bg-slate-50 text-xs font-medium text-slate-700 transition-colors"
                     >
                         Priority
                     </button>
@@ -1389,7 +1389,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                             type="button"
                             onClick={handleBulkDelete}
                             disabled={isBulkApplying}
-                            className="px-3 py-2 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-600 text-[10px] font-black uppercase tracking-wider"
+                            className="px-3 py-1.5 rounded-lg bg-[#fdecec] border border-rose-200/70 hover:bg-rose-100 text-[#be123c] text-xs font-medium transition-colors"
                         >
                             Delete
                         </button>
@@ -1513,7 +1513,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                     aria-label="Loading workflow statuses"
                 >
                     {LEGACY_COLUMN_IDS.map((id) => (
-                        <div key={id} className={`kanban-column flex-shrink-0 w-80 flex flex-col gap-3 rounded-xl bg-slate-50/50 border border-slate-200/60 p-4${isGlass ? ' glass-panel' : ''}`}>
+                        <div key={id} className={`kanban-column flex-shrink-0 w-80 flex flex-col gap-3 rounded-xl bg-white/55 border border-slate-900/[0.08] p-4${isGlass ? ' glass-panel' : ''}`}>
                             <div className="h-4 w-24 shimmer rounded" aria-hidden="true" />
                             <TaskCardSkeleton />
                             <TaskCardSkeleton />
@@ -1531,38 +1531,45 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                     <div className={`kanban-board flex-1 flex gap-4 overflow-x-auto pb-4 custom-scrollbar ${isBoardDragging ? 'is-dragging-board' : ''}`}>
                         {columnDefs.map((colDef) => {
                             const colId = colDef.id;
-                            // Legacy columns keep their token classes; project-defined
-                            // statuses render their configured hex via inline style.
-                            const legacy = colDef.color ? undefined : COLUMNS[colId as ColumnId];
-                            const borderClass = legacy ? legacy.color.split(' ').filter((c) => c.startsWith('border')).join(' ') : '';
-                            const textClass = legacy ? legacy.color.split(' ').filter((c) => c.startsWith('text')).join(' ') : 'text-slate-700';
+                            const pastelCol =
+                                colId === 'in-progress'
+                                    ? 'bg-[#e8f2ff]/50'
+                                    : colId === 'review'
+                                        ? 'bg-[#f1ebff]/50'
+                                        : colId === 'done'
+                                            ? 'bg-[#e6f7ee]/50'
+                                            : 'bg-white/[0.46]';
+                            const colDot =
+                                colDef.color ||
+                                (colId === 'in-progress'
+                                    ? '#2563eb'
+                                    : colId === 'review'
+                                        ? '#7c3aed'
+                                        : colId === 'done'
+                                            ? '#16a34a'
+                                            : '#64748b');
                             const colTasks = columns[colId] || [];
                             return (
                                 <section
                                     key={colId}
                                     aria-label={colDef.title}
-                                    className={`kanban-column flex-shrink-0 w-80 flex flex-col h-full rounded-xl bg-slate-50/50 border border-slate-200/60${isGlass ? ' glass-panel' : ''}`}
+                                    className={`kanban-column flex-shrink-0 w-80 flex flex-col h-full rounded-xl border border-white/85 ${pastelCol}${isGlass ? ' glass-panel' : ''}`}
                                 >
-                                    <div
-                                        className={`p-4 border-b ${borderClass} flex justify-between items-center rounded-t-xl ${isGlass ? 'bg-transparent' : 'bg-white/50 backdrop-blur-sm'}`}
-                                        style={colDef.color ? { borderBottomColor: colDef.color } : undefined}
-                                    >
+                                    <div className="px-4 py-3 flex justify-between items-center rounded-t-xl">
                                         <div className="flex items-center gap-2 min-w-0">
                                             <input
                                                 type="checkbox"
-                                                className="cursor-pointer"
+                                                className="cursor-pointer rounded border-slate-300 text-[#111827]"
                                                 aria-label={`Select all tasks in ${colDef.title}`}
                                                 checked={colTasks.length > 0 && colTasks.every((t) => selectedTaskIds.includes(t.id))}
                                                 onChange={(e) => toggleColumnSelection(colId, e.target.checked)}
                                             />
-                                            {colDef.color && (
-                                                <span
-                                                    className="h-2 w-2 rounded-full shrink-0"
-                                                    style={{ backgroundColor: colDef.color }}
-                                                    aria-hidden="true"
-                                                />
-                                            )}
-                                            <h3 className={`font-black text-[11px] uppercase tracking-widest ${textClass}`}>
+                                            <span
+                                                className="h-2 w-2 rounded-full shrink-0"
+                                                style={{ backgroundColor: colDot }}
+                                                aria-hidden="true"
+                                            />
+                                            <h3 className="font-semibold text-[13px] text-[#0f172a] truncate">
                                                 {colDef.title}
                                             </h3>
                                             <KanbanCountBadge count={taskCounts[colId] ?? colTasks.length} />
@@ -1576,7 +1583,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                                                 }}
                                                 aria-label={`Add task to ${colDef.title}`}
                                                 aria-expanded={quickAddColumn === colId}
-                                                className="p-1 rounded text-slate-400 hover:text-primary-600 hover:bg-white transition-colors"
+                                                className="w-7 h-7 rounded-lg flex items-center justify-center text-[#64748b] hover:text-[#0f172a] hover:bg-white/80 transition-colors"
                                             >
                                                 <Plus size={14} aria-hidden="true" />
                                             </button>
@@ -1685,9 +1692,9 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
 
                                 {!listPagination.loading && listTasks.length === 0 && (
                                     <tr>
-                                        <td colSpan={8} className="text-center py-12 text-slate-400">
-                                            <p className="text-xs font-bold uppercase tracking-widest">No tasks match these filters</p>
-                                            <p className="text-[11px] mt-1 normal-case tracking-normal font-medium">Try clearing a filter or switching project.</p>
+                                        <td colSpan={8} className="text-center py-12 text-[#64748b]">
+                                            <p className="text-[13px] font-medium text-[#0f172a]">No tasks match these filters</p>
+                                            <p className="text-[12px] mt-1">Try clearing a filter or switching project.</p>
                                         </td>
                                     </tr>
                                 )}
@@ -1720,9 +1727,9 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                                             </td>
                                             <td>
                                                 <div className="flex flex-col min-w-0">
-                                                    <span className="text-[11px] font-bold text-slate-900 truncate max-w-[24rem]">{task.title}</span>
+                                                    <span className="text-[13px] font-medium text-[#0f172a] truncate max-w-[24rem]">{task.title}</span>
                                                     {!projectId && task.project && (
-                                                        <span className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider">{task.project.name}</span>
+                                                        <span className="text-[11px] font-normal text-[#64748b]">{task.project.name}</span>
                                                     )}
                                                 </div>
                                             </td>
@@ -1782,8 +1789,8 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                         </table>
                     </div>
 
-                    <footer className={`flex items-center justify-between gap-3 px-4 py-3 border-t border-slate-100${isGlass ? ' glass-panel' : ' bg-white'}`}>
-                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest" aria-live="polite">
+                    <footer className={`flex items-center justify-between gap-3 px-4 py-3 border-t border-slate-900/[0.06]${isGlass ? ' glass-panel' : ' bg-white/40'}`}>
+                        <span className="text-[12px] font-medium text-[#64748b] tabular-nums" aria-live="polite">
                             Page {listPagination.page} of {listPagination.totalPages} · {listPagination.totalTasks} tasks
                         </span>
                         <div className="flex items-center gap-2">
@@ -1794,7 +1801,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                                     setListPage(prev => Math.max(1, prev - 1));
                                 }}
                                 disabled={listPagination.page <= 1 || listPagination.loading}
-                                className="px-3 py-1.5 rounded-md border border-slate-200 text-[10px] font-black uppercase tracking-wider text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none"
+                                className="btn-secondary h-8 px-3 text-[12px] disabled:opacity-40 disabled:pointer-events-none"
                             >
                                 Prev
                             </button>
@@ -1805,7 +1812,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                                     setListPage(prev => prev + 1);
                                 }}
                                 disabled={listPagination.page >= listPagination.totalPages || listPagination.loading}
-                                className="px-3 py-1.5 rounded-md border border-slate-200 text-[10px] font-black uppercase tracking-wider text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none"
+                                className="btn-secondary h-8 px-3 text-[12px] disabled:opacity-40 disabled:pointer-events-none"
                             >
                                 Next
                             </button>
@@ -1870,18 +1877,18 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                 <Portal>
                     <div
                         role="menu"
-                        className={`fixed z-[9999] rounded-md shadow-2xl w-40 overflow-hidden animate-in fade-in zoom-in duration-75 ${isGlass ? 'glass-overlay' : 'bg-white border border-slate-100'}`}
+                        className={`fixed z-[9999] rounded-xl shadow-[var(--shadow-modal)] w-44 overflow-hidden animate-fluent-popover p-1 ${isGlass ? 'glass-overlay' : 'bg-white/[0.97] border border-white'}`}
                         style={{ top: menuPosition.top, left: menuPosition.left }}
                         onClick={(e) => e.stopPropagation()}
                     >
-                        <div className="py-1">
+                        <div className="space-y-0.5">
                             <button
                                 type="button"
                                 role="menuitem"
                                 onClick={() => openTask(activeMenuId)}
-                                className="w-full text-left px-3 py-2 text-[10px] font-black uppercase text-slate-600 hover:bg-slate-50 flex items-center gap-2 transition-colors"
+                                className="w-full text-left px-3 py-2 text-[12.5px] font-medium text-[#334155] hover:bg-[#f1f5f9] hover:text-[#0f172a] rounded-xl flex items-center gap-2 transition-colors"
                             >
-                                <Edit2 size={12} className="text-sky-500" aria-hidden="true" /> Edit Detail
+                                <Edit2 size={13} className="text-[#1d4ed8]" aria-hidden="true" /> Edit detail
                             </button>
                             {canCreate && (
                                 <button
@@ -1891,9 +1898,9 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                                         const task = allLoadedTasks.find((t) => t.id === activeMenuId);
                                         if (task) void handleDuplicateTask(task);
                                     }}
-                                    className="w-full text-left px-3 py-2 text-[10px] font-black uppercase text-slate-600 hover:bg-slate-50 flex items-center gap-2 transition-colors"
+                                    className="w-full text-left px-3 py-2 text-[12.5px] font-medium text-[#334155] hover:bg-[#f1f5f9] hover:text-[#0f172a] rounded-xl flex items-center gap-2 transition-colors"
                                 >
-                                    <Copy size={12} className="text-violet-500" aria-hidden="true" /> Duplicate
+                                    <Copy size={13} className="text-[#6d28d9]" aria-hidden="true" /> Duplicate
                                 </button>
                             )}
                             <button
@@ -1903,13 +1910,13 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                                     const task = allLoadedTasks.find((t) => t.id === activeMenuId);
                                     if (task) handleCopyLink(task);
                                 }}
-                                className="w-full text-left px-3 py-2 text-[10px] font-black uppercase text-slate-600 hover:bg-slate-50 flex items-center gap-2 transition-colors"
+                                className="w-full text-left px-3 py-2 text-[12.5px] font-medium text-[#334155] hover:bg-[#f1f5f9] hover:text-[#0f172a] rounded-xl flex items-center gap-2 transition-colors"
                             >
-                                <LinkIcon size={12} className="text-emerald-500" aria-hidden="true" /> Copy Link
+                                <LinkIcon size={13} className="text-[#15803d]" aria-hidden="true" /> Copy link
                             </button>
                             {canDelete && (
                                 <>
-                                    <div className="h-[1px] bg-slate-50 my-1" />
+                                    <div className="h-px bg-slate-900/[0.06] my-1 mx-2" />
                                     <button
                                         type="button"
                                         role="menuitem"
@@ -1920,9 +1927,9 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                                                 setActiveMenuId(null);
                                             }
                                         }}
-                                        className="w-full text-left px-3 py-2 text-[10px] font-black uppercase text-rose-500 hover:bg-rose-50 flex items-center gap-2 transition-colors"
+                                        className="w-full text-left px-3 py-2 text-[12.5px] font-medium text-[#be123c] hover:bg-[#fdecec] rounded-xl flex items-center gap-2 transition-colors"
                                     >
-                                        <Trash2 size={12} aria-hidden="true" /> Delete Issue
+                                        <Trash2 size={13} aria-hidden="true" /> Delete issue
                                     </button>
                                 </>
                             )}

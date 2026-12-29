@@ -9,6 +9,8 @@ import { ChevronLeft, ChevronRight, Plus, Calendar, Trash2, Globe, Briefcase, Bu
 import { useConfirm } from '@/context/ConfirmationContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Dialog } from '@/components/ui/Dialog';
+import PageHeader from '@/components/ui/PageHeader';
+import { MicroBentoCard } from '@/components/ui/DetailBentoPrimitives';
 import { formatDate, formatDateTime } from '@/lib/format';
 
 export default function HolidaysPage() {
@@ -85,7 +87,7 @@ export default function HolidaysPage() {
 
     // Helper to generate calendar grid for a specific month
     const renderMonthCalendar = (monthIndex: number, year: number, isInteractive = true) => {
-        const firstDay = new Date(year, monthIndex, 1).getDay(); // 0 = Sunday
+        const firstDay = new Date(year, monthIndex, 1).getDay();
         const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
         const monthName = formatDateTime(new Date(year, monthIndex), { month: 'long' });
         const hasHolidays = holidays.some(h => {
@@ -94,35 +96,35 @@ export default function HolidaysPage() {
         });
 
         const days = [];
-        // Empty slots for days before the 1st
         for (let i = 0; i < firstDay; i++) {
-            days.push(<div key={`empty-${i}`} className="h-8 w-8"></div>);
+            days.push(<div key={`empty-${i}`} className="h-8 w-8" />);
         }
 
-        // Days
         for (let day = 1; day <= daysInMonth; day++) {
             const dateStr = `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
             const holiday = holidays.find(h => h.date === dateStr);
 
             days.push(
-                <div key={day} className={`h-8 w-8 flex items-center justify-center rounded-full text-xs font-bold relative group transition-all
+                <div
+                    key={day}
+                    className={`h-8 w-8 flex items-center justify-center rounded-full text-[12px] font-medium relative group transition-all tabular-nums
                     ${holiday
-                        ? (holiday.type === 'national' ? 'bg-blue-600 text-white shadow-md shadow-blue-200 hover:bg-blue-700'
-                            : holiday.type === 'regional' ? 'bg-amber-500 text-white shadow-md shadow-amber-200 hover:bg-amber-600'
-                                : 'bg-purple-600 text-white shadow-md shadow-purple-200 hover:bg-purple-700')
-                        : 'text-slate-600 hover:bg-slate-100'}
-                `}>
+                        ? (holiday.type === 'national' ? 'bg-[#1d4ed8] text-white'
+                            : holiday.type === 'regional' ? 'bg-[#ea580c] text-white'
+                                : 'bg-[#7c3aed] text-white')
+                        : 'text-[#475569] hover:bg-[#f1f5f9]'}
+                `}
+                >
                     {day}
                     {holiday && (
-                        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1 hidden group-hover:block z-20 w-max max-w-[180px]">
-                            <div className="bg-slate-900 text-white text-[10px] py-1.5 px-3 rounded-lg shadow-xl border border-slate-700">
-                                <p className="font-bold border-b border-slate-700 pb-1 mb-1">{holiday.name}</p>
-                                <div className="flex justify-between gap-4 opacity-90">
+                        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 hidden group-hover:block z-20 w-max max-w-[190px]">
+                            <div className="bg-[#111827] text-white text-[11px] py-2 px-3 rounded-xl shadow-[var(--shadow-modal)]">
+                                <p className="font-semibold border-b border-white/15 pb-1 mb-1">{holiday.name}</p>
+                                <div className="flex justify-between gap-4 text-white/80">
                                     <span className="capitalize">{holiday.type}</span>
                                     <span>{formatDate(holiday.date, { weekday: 'short' })}</span>
                                 </div>
                             </div>
-                            <div className="w-2 h-2 bg-slate-900 rotate-45 absolute left-1/2 -translate-x-1/2 -bottom-1"></div>
                         </div>
                     )}
                 </div>
@@ -138,16 +140,16 @@ export default function HolidaysPage() {
                         setViewMode('single-month');
                     }
                 }}
-                className={`ent-card p-4 transition-all duration-300 ${isInteractive ? 'cursor-pointer hover:border-primary-300 hover:shadow-md' : 'border-primary-100 shadow-sm'} ${hasHolidays && isInteractive ? 'ring-1 ring-primary-50 bg-primary-50/10' : ''}`}
+                className={`ent-card p-5 transition-all duration-200 ${isInteractive ? 'ent-card-interactive cursor-pointer' : ''} ${hasHolidays && isInteractive ? 'ent-hero-tint' : ''}`}
             >
                 <div className="flex justify-between items-center mb-4">
-                    <h3 className="text-sm font-black text-slate-900 uppercase tracking-widest">{monthName}</h3>
-                    {hasHolidays && <div className="h-1.5 w-1.5 rounded-full bg-primary-500"></div>}
+                    <h3 className="text-[14px] font-semibold text-[#0f172a]">{monthName}</h3>
+                    {hasHolidays && <div className="h-2 w-2 rounded-full bg-[#111827]" />}
                 </div>
 
                 <div className="grid grid-cols-7 gap-1 text-center mb-2">
-                    {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(d => (
-                        <span key={d} className="text-[9px] font-black text-slate-400">{d}</span>
+                    {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, idx) => (
+                        <span key={`${d}-${idx}`} className="text-[10.5px] font-medium text-[#94a3b8]">{d}</span>
                     ))}
                 </div>
                 <div className="grid grid-cols-7 gap-1 place-items-center">
@@ -160,11 +162,9 @@ export default function HolidaysPage() {
     const renderCalendarView = () => {
         const year = new Date().getFullYear();
         return (
-            <div className="animate-fade-in">
-                <div className="text-center mb-6">
-                    <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">Select a month to view details</p>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+            <div className="animate-fade-in space-y-4">
+                <p className="text-[12.5px] text-[#64748b] text-center">Select a month to inspect scheduled holidays</p>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                     {Array.from({ length: 12 }).map((_, i) => renderMonthCalendar(i, year))}
                 </div>
             </div>
@@ -176,7 +176,6 @@ export default function HolidaysPage() {
         const year = selectedDate.getFullYear();
         const monthName = formatDateTime(selectedDate, { month: 'long' });
 
-        // Filter holidays for this month
         const monthHolidays = holidays.filter(h => {
             const d = new Date(h.date);
             return d.getMonth() === monthIndex && d.getFullYear() === year;
@@ -189,67 +188,65 @@ export default function HolidaysPage() {
         };
 
         return (
-            <div className="animate-fade-in max-w-5xl mx-auto">
-                <div className="flex items-center justify-between mb-8">
-                    <button onClick={() => setViewMode('calendar')} className="text-xs font-bold text-slate-500 hover:text-primary-600 flex items-center gap-1 uppercase tracking-wider transition-colors">
-                        <ChevronLeft className="w-4 h-4" /> Back to Year View
+            <div className="animate-fade-in max-w-5xl mx-auto space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <button onClick={() => setViewMode('calendar')} className="btn-secondary h-9 gap-1.5">
+                        <ChevronLeft className="w-4 h-4" /> Year view
                     </button>
 
-                    <div className="flex items-center gap-6 bg-white px-6 py-2 rounded-full shadow-sm border border-slate-200">
-                        <button onClick={() => changeMonth(-1)} className="p-1.5 hover:bg-slate-100 rounded-full text-slate-400 hover:text-slate-700 transition-all">
-                            <ChevronLeft className="w-5 h-5" />
+                    <div className="flex items-center gap-4 bg-white/90 px-3.5 py-1.5 rounded-lg shadow-sm border border-slate-900/[0.08]">
+                        <button onClick={() => changeMonth(-1)} className="p-1 hover:bg-[#f1f5f9] rounded-md text-[#475569] transition-colors" aria-label="Previous month">
+                            <ChevronLeft className="w-4 h-4" />
                         </button>
-                        <h2 className="text-xl font-black text-slate-900 w-40 text-center select-none">
-                            {monthName} <span className="text-slate-400 font-bold">{year}</span>
+                        <h2 className="text-[15px] font-semibold text-[#0f172a] w-36 text-center select-none tabular-nums">
+                            {monthName} <span className="text-[#64748b] font-normal">{year}</span>
                         </h2>
-                        <button onClick={() => changeMonth(1)} className="p-1.5 hover:bg-slate-100 rounded-full text-slate-400 hover:text-slate-700 transition-all">
-                            <ChevronRight className="w-5 h-5" />
+                        <button onClick={() => changeMonth(1)} className="p-1 hover:bg-[#f1f5f9] rounded-md text-[#475569] transition-colors" aria-label="Next month">
+                            <ChevronRight className="w-4 h-4" />
                         </button>
                     </div>
 
-                    <div className="w-32"></div> {/* Spacer for centering */}
+                    <div className="w-24 hidden sm:block" />
                 </div>
 
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
                     <div className="lg:col-span-2">
-                        {/* Render larger month calendar */}
-                        <div className="ent-card p-8 bg-white shadow-xl shadow-primary-50/50">
-                            {/* Custom Large Grid Logic inline or reuse */}
-                            <div className="grid grid-cols-7 gap-4 text-center mb-6">
-                                {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map(d => (
-                                    <span key={d} className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{d.slice(0, 3)}</span>
+                        <div className="ent-card p-6">
+                            <div className="grid grid-cols-7 gap-3 text-center mb-4">
+                                {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => (
+                                    <span key={d} className="text-[11.5px] font-medium text-[#64748b]">{d}</span>
                                 ))}
                             </div>
-                            <div className="grid grid-cols-7 gap-4">
+                            <div className="grid grid-cols-7 gap-2.5">
                                 {(() => {
                                     const firstDay = new Date(year, monthIndex, 1).getDay();
                                     const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
                                     const grid = [];
 
-                                    for (let i = 0; i < firstDay; i++) grid.push(<div key={`empty-${i}`} className="h-14 lg:h-20"></div>);
+                                    for (let i = 0; i < firstDay; i++) grid.push(<div key={`empty-${i}`} className="h-14 lg:h-20" />);
 
                                     for (let day = 1; day <= daysInMonth; day++) {
                                         const dateStr = `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
                                         const holiday = holidays.find(h => h.date === dateStr);
 
                                         grid.push(
-                                            <div key={day} className={`h-14 lg:h-20 border rounded-md flex flex-col items-center justify-start py-2 relative transition-all duration-300
+                                            <div key={day} className={`h-14 lg:h-20 rounded-xl flex flex-col items-center justify-start py-2 relative transition-all
                                                 ${holiday
-                                                    ? (holiday.type === 'national' ? 'bg-blue-50 border-blue-200'
-                                                        : holiday.type === 'regional' ? 'bg-amber-50 border-amber-200'
-                                                            : 'bg-purple-50 border-purple-200')
-                                                    : 'bg-white border-transparent hover:border-slate-100 hover:shadow-sm'}
+                                                    ? (holiday.type === 'national' ? 'bg-[#e8f2ff] text-[#1d4ed8]'
+                                                        : holiday.type === 'regional' ? 'bg-[#fff2e5] text-[#c2410c]'
+                                                            : 'bg-[#f1ebff] text-[#6d28d9]')
+                                                    : 'bg-[#f8fafc]/70 hover:bg-white'}
                                             `}>
-                                                <span className={`text-sm font-black mb-1 ${holiday ? 'text-slate-900' : 'text-slate-400'}`}>{day}</span>
+                                                <span className={`text-[13px] font-semibold tabular-nums ${holiday ? '' : 'text-[#475569]'}`}>{day}</span>
                                                 {holiday && (
                                                     <div className={`w-1.5 h-1.5 rounded-full mt-1
-                                                        ${holiday.type === 'national' ? 'bg-blue-500'
-                                                            : holiday.type === 'regional' ? 'bg-amber-500'
-                                                                : 'bg-purple-500'}
-                                                    `}></div>
+                                                        ${holiday.type === 'national' ? 'bg-[#2563eb]'
+                                                            : holiday.type === 'regional' ? 'bg-[#ea580c]'
+                                                                : 'bg-[#7c3aed]'}
+                                                    `} />
                                                 )}
                                                 {holiday && (
-                                                    <span className="hidden lg:block text-[9px] font-bold text-center px-1 leading-tight text-slate-600 mt-1 line-clamp-2">{holiday.name}</span>
+                                                    <span className="hidden lg:block text-[10px] font-medium text-center px-1.5 leading-tight mt-1 line-clamp-2">{holiday.name}</span>
                                                 )}
                                             </div>
                                         );
@@ -261,41 +258,41 @@ export default function HolidaysPage() {
                     </div>
 
                     <div className="lg:col-span-1">
-                        <div className="ent-card p-6 h-full bg-slate-50/50 border-slate-200">
-                            <h3 className="text-sm font-black text-slate-900 uppercase tracking-widest mb-6 flex items-center gap-2">
-                                <Calendar className="w-4 h-4 text-primary-500" />
-                                Events this Month
+                        <div className="ent-card ent-hero-tint p-5 h-full space-y-4">
+                            <h3 className="text-[14px] font-semibold text-[#0f172a] flex items-center gap-2">
+                                <Calendar className="w-4 h-4 text-[#111827]" />
+                                Events this month
                             </h3>
 
                             {monthHolidays.length > 0 ? (
-                                <div className="space-y-4">
+                                <div className="space-y-3">
                                     {monthHolidays.map(holiday => (
-                                        <div key={holiday.id} className="bg-white p-4 rounded-md border border-slate-100 shadow-sm hover:shadow-md transition-all group">
-                                            <div className="flex items-start justify-between mb-2">
-                                                <div className={`text-[10px] font-black uppercase tracking-widest px-2 py-1 rounded border
-                                                    ${holiday.type === 'national' ? 'bg-blue-50 text-blue-700 border-blue-100'
-                                                        : holiday.type === 'regional' ? 'bg-amber-50 text-amber-700 border-amber-100'
-                                                            : 'bg-purple-50 text-purple-700 border-purple-100'}
+                                        <div key={holiday.id} className="bg-white/85 p-4 rounded-xl border border-white space-y-1.5">
+                                            <div className="flex items-center justify-between">
+                                                <span className={`ent-badge capitalize
+                                                    ${holiday.type === 'national' ? 'ent-badge-info'
+                                                        : holiday.type === 'regional' ? 'ent-badge-warning'
+                                                            : 'ent-badge-lavender'}
                                                 `}>
                                                     {holiday.type}
-                                                </div>
-                                                <span className="text-xs font-black text-slate-400">
+                                                </span>
+                                                <span className="text-[12.5px] font-semibold text-[#64748b] tabular-nums">
                                                     {new Date(holiday.date).getDate()}
                                                 </span>
                                             </div>
-                                            <h4 className="text-sm font-bold text-slate-900 leading-tight group-hover:text-primary-600 transition-colors">{holiday.name}</h4>
-                                            <p className="text-xs text-slate-400 mt-1 font-medium italic">
+                                            <h4 className="text-[13.5px] font-semibold text-[#0f172a] leading-snug">{holiday.name}</h4>
+                                            <p className="text-[12px] text-[#64748b]">
                                                 {formatDate(holiday.date, { weekday: 'long' })}
                                             </p>
                                         </div>
                                     ))}
                                 </div>
                             ) : (
-                                <div className="text-center py-10 opacity-50">
-                                    <div className="w-12 h-12 bg-slate-200 rounded-full flex items-center justify-center mx-auto mb-3">
-                                        <Calendar className="w-5 h-5 text-slate-400" />
+                                <div className="text-center py-10">
+                                    <div className="w-11 h-11 bg-white/80 rounded-full flex items-center justify-center mx-auto mb-3">
+                                        <Calendar className="w-5 h-5 text-[#94a3b8]" />
                                     </div>
-                                    <p className="text-xs font-bold text-slate-400 uppercase">No events scheduled</p>
+                                    <p className="text-[12.5px] text-[#64748b]">No holidays scheduled this month</p>
                                 </div>
                             )}
                         </div>
@@ -307,95 +304,123 @@ export default function HolidaysPage() {
 
     if (loading) return <LoadingSpinner />;
 
+    const nationalCount = holidays.filter((h) => h.type === 'national').length;
+    const regionalCount = holidays.filter((h) => h.type === 'regional').length;
+    const companyCount = holidays.filter((h) => h.type === 'company').length;
+    const upcomingCount = holidays.filter((h) => new Date(h.date) >= new Date()).length;
+
     return (
-        <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-4 rounded-md border border-gray-200 shadow-sm">
-                <div>
-                    <h2 className="text-xl font-black text-slate-900 flex items-center gap-2 tracking-tight">
-                        <Calendar className="w-6 h-6 text-primary-600" />
-                        Holiday Calendar ({new Date().getFullYear()})
-                    </h2>
-                    <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">
-                        Official company and public holiday ledger
-                    </p>
-                </div>
+        <div className="space-y-5 animate-fade-in pb-6">
+            <PageHeader
+                title={`Holiday calendar (${new Date().getFullYear()})`}
+                subtitle="Company and public holiday schedule"
+                icon={Calendar}
+                actions={
+                    <div className="flex flex-wrap items-center gap-2.5">
+                        <div className="ent-seg-tabs" role="tablist" aria-label="Holiday view">
+                            <button
+                                type="button"
+                                role="tab"
+                                aria-selected={viewMode === 'list'}
+                                data-active={viewMode === 'list' ? 'true' : 'false'}
+                                onClick={() => setViewMode('list')}
+                                className="ent-seg-tab"
+                            >
+                                List
+                            </button>
+                            <button
+                                type="button"
+                                role="tab"
+                                aria-selected={viewMode === 'calendar' || viewMode === 'single-month'}
+                                data-active={(viewMode === 'calendar' || viewMode === 'single-month') ? 'true' : 'false'}
+                                onClick={() => setViewMode('calendar')}
+                                className="ent-seg-tab"
+                            >
+                                Calendar
+                            </button>
+                        </div>
 
-                <div className="flex items-center gap-3">
-                    <div className="flex bg-slate-100 p-1 rounded-lg border border-slate-200">
-                        <button
-                            onClick={() => setViewMode('list')}
-                            className={`px-3 py-1.5 rounded-md text-xs font-black uppercase tracking-wider transition-all ${viewMode === 'list'
-                                ? 'bg-white text-primary-600 shadow-sm'
-                                : 'text-slate-500 hover:text-slate-700'
-                                }`}
-                        >
-                            List
-                        </button>
-                        <button
-                            onClick={() => setViewMode('calendar')}
-                            className={`px-3 py-1.5 rounded-md text-xs font-black uppercase tracking-wider transition-all ${viewMode === 'calendar'
-                                ? 'bg-white text-primary-600 shadow-sm'
-                                : 'text-slate-500 hover:text-slate-700'
-                                }`}
-                        >
-                            Calendar
-                        </button>
+                        <PermissionGuard module="Holiday" action="create">
+                            <button
+                                onClick={() => setIsModalOpen(true)}
+                                className="btn-primary h-9 gap-1.5"
+                            >
+                                <Plus className="w-3.5 h-3.5" />
+                                Add holiday
+                            </button>
+                        </PermissionGuard>
                     </div>
+                }
+            />
 
-                    <PermissionGuard module="Holiday" action="create">
-                        <button
-                            onClick={() => setIsModalOpen(true)}
-                            className="btn-primary"
-                        >
-                            <Plus className="w-4 h-4 mr-2" />
-                            Add Holiday
-                        </button>
-                    </PermissionGuard>
-                </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <MicroBentoCard
+                    label="Total holidays"
+                    value={holidays.length}
+                    sublabel={`${upcomingCount} upcoming this year`}
+                    visual="bars"
+                    highlight
+                />
+                <MicroBentoCard
+                    label="National"
+                    value={nationalCount}
+                    sublabel="Public statutory holidays"
+                    visual="progress"
+                    progress={holidays.length > 0 ? Math.round((nationalCount / holidays.length) * 100) : 0}
+                />
+                <MicroBentoCard
+                    label="Regional"
+                    value={regionalCount}
+                    sublabel="Location-specific observances"
+                />
+                <MicroBentoCard
+                    label="Company"
+                    value={companyCount}
+                    sublabel="Organization holidays"
+                />
             </div>
 
             {viewMode === 'list' ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 animate-fade-in">
                     {holidays.map((holiday) => (
-                        <div key={holiday.id} className="ent-card flex flex-col justify-between group hover:border-primary-300 transition-all p-4">
+                        <div key={holiday.id} className="ent-card ent-card-interactive flex flex-col justify-between group p-5 space-y-4">
+                            <div className="flex justify-between items-start gap-2">
+                                <span className={`ent-badge capitalize ${holiday.type === 'national' ? 'ent-badge-info' :
+                                    holiday.type === 'regional' ? 'ent-badge-warning' :
+                                        'ent-badge-lavender'
+                                    }`}>
+                                    {getHolidayIcon(holiday.type)}
+                                    {holiday.type}
+                                </span>
+                                <PermissionGuard module="Holiday" action="delete">
+                                    <button
+                                        onClick={() => handleDelete(holiday.id)}
+                                        title="Delete holiday"
+                                        aria-label={`Delete ${holiday.name}`}
+                                        className="w-7 h-7 rounded-full flex items-center justify-center text-[#94a3b8] hover:text-[#be123c] hover:bg-[#fdecec] transition-colors"
+                                    >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                </PermissionGuard>
+                            </div>
                             <div>
-                                <div className="flex justify-between items-start">
-                                    <span className={`ent-badge flex items-center gap-1.5 ${holiday.type === 'national' ? 'ent-badge-info' :
-                                        holiday.type === 'regional' ? 'ent-badge-warning' :
-                                            'ent-badge-neutral'
-                                        }`}>
-                                        {getHolidayIcon(holiday.type)}
-                                        {holiday.type}
+                                <h3 className="text-[14.5px] font-semibold text-[#0f172a] truncate" title={holiday.name}>{holiday.name}</h3>
+                                <div className="mt-2 flex items-baseline gap-2">
+                                    <span className="text-[28px] font-semibold text-[#111827] tracking-tight tabular-nums leading-none">
+                                        {new Date(holiday.date).getDate()}
                                     </span>
-                                    <PermissionGuard module="Holiday" action="delete">
-                                        <button
-                                            onClick={() => handleDelete(holiday.id)}
-                                            title="Delete"
-                                            className="text-slate-300 hover:text-rose-600 opacity-0 group-hover:opacity-100 transition-all p-1 hover:bg-rose-50 rounded"
-                                        >
-                                            <Trash2 className="w-4 h-4" />
-                                        </button>
-                                    </PermissionGuard>
-                                </div>
-                                <div className="mt-4">
-                                    <h3 className="text-sm font-black text-slate-900 truncate" title={holiday.name}>{holiday.name}</h3>
-                                    <div className="mt-2 flex items-baseline gap-1 text-primary-600">
-                                        <span className="text-3xl font-black tracking-tighter">
-                                            {new Date(holiday.date).getDate()}
-                                        </span>
-                                        <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">
-                                            {formatDate(holiday.date, { month: 'long', weekday: 'short' })}
-                                        </span>
-                                    </div>
+                                    <span className="text-[12px] font-medium text-[#64748b]">
+                                        {formatDate(holiday.date, { month: 'long', weekday: 'short' })}
+                                    </span>
                                 </div>
                             </div>
                         </div>
                     ))}
 
                     {holidays.length === 0 && (
-                        <div className="col-span-full py-12 text-center bg-slate-50 rounded-md border-2 border-dashed border-slate-200">
-                            <Calendar className="w-10 h-10 text-slate-300 mx-auto mb-2" />
-                            <p className="text-xs font-black text-slate-400 uppercase tracking-widest">No holidays scheduled for this cycle.</p>
+                        <div className="col-span-full ent-card py-14 text-center">
+                            <Calendar className="w-10 h-10 text-[#cbd5e1] mx-auto mb-2.5" />
+                            <p className="text-[13px] font-medium text-[#64748b]">No holidays scheduled for this year.</p>
                         </div>
                     )}
                 </div>
@@ -408,63 +433,63 @@ export default function HolidaysPage() {
             <Dialog
                 isOpen={isModalOpen}
                 onClose={() => setIsModalOpen(false)}
-                title="Add Holiday"
+                title="Add holiday"
                 maxWidth="md"
             >
                 <form onSubmit={handleSubmit} className="space-y-4">
-                            <div className="ent-form-group">
-                                <label className="text-xs font-bold text-gray-700 uppercase mb-1.5 block">Holiday Name</label>
-                                <input
-                                    type="text"
-                                    required
-                                    value={formData.name}
-                                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                                    placeholder="e.g. Independence Day"
-                                    className="ent-input"
-                                />
-                            </div>
+                    <div className="ent-form-group">
+                        <label className="ent-label">Holiday name</label>
+                        <input
+                            type="text"
+                            required
+                            value={formData.name}
+                            onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                            placeholder="e.g. Independence Day"
+                            className="ent-input h-10"
+                        />
+                    </div>
 
-                            <div className="grid grid-cols-2 gap-4">
-                                <div className="ent-form-group">
-                                    <label className="text-xs font-bold text-gray-700 uppercase mb-1.5 block">Date</label>
-                                    <input
-                                        type="date"
-                                        required
-                                        value={formData.date}
-                                        onChange={(e) => setFormData({ ...formData, date: e.target.value })}
-                                        className="ent-input"
-                                    />
-                                </div>
-                                <div className="ent-form-group">
-                                    <label className="text-xs font-bold text-gray-700 uppercase mb-1.5 block">Type</label>
-                                    <CustomSelect
-                                        value={formData.type}
-                                        onChange={(val) => setFormData({ ...formData, type: val })}
-                                        options={[
-                                            { label: 'National', value: 'national' },
-                                            { label: 'Regional', value: 'regional' },
-                                            { label: 'Company', value: 'company' }
-                                        ]}
-                                        className="w-full"
-                                    />
-                                </div>
-                            </div>
+                    <div className="grid grid-cols-2 gap-3.5">
+                        <div className="ent-form-group">
+                            <label className="ent-label">Date</label>
+                            <input
+                                type="date"
+                                required
+                                value={formData.date}
+                                onChange={(e) => setFormData({ ...formData, date: e.target.value })}
+                                className="ent-input h-10"
+                            />
+                        </div>
+                        <div className="ent-form-group">
+                            <label className="ent-label">Type</label>
+                            <CustomSelect
+                                value={formData.type}
+                                onChange={(val) => setFormData({ ...formData, type: val })}
+                                options={[
+                                    { label: 'National', value: 'national' },
+                                    { label: 'Regional', value: 'regional' },
+                                    { label: 'Company', value: 'company' }
+                                ]}
+                                className="w-full"
+                            />
+                        </div>
+                    </div>
 
-                            <div className="flex justify-end gap-3 pt-4 border-t border-gray-100 mt-2">
-                                <button
-                                    type="button"
-                                    onClick={() => setIsModalOpen(false)}
-                                    className="px-4 py-2 text-sm font-bold text-gray-600 hover:bg-gray-50 rounded transition-colors"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    type="submit"
-                                    className="bg-primary-600 text-white px-6 py-2 rounded text-sm font-bold hover:bg-primary-700 shadow-md transition-all active:scale-95"
-                                >
-                                    Create Holiday
-                                </button>
-                            </div>
+                    <div className="flex justify-end gap-2 pt-4 border-t border-slate-900/[0.06]">
+                        <button
+                            type="button"
+                            onClick={() => setIsModalOpen(false)}
+                            className="btn-secondary"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="submit"
+                            className="btn-primary"
+                        >
+                            Create holiday
+                        </button>
+                    </div>
                 </form>
             </Dialog>
         </div>

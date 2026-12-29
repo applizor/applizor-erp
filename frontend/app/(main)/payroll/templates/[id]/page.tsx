@@ -8,6 +8,7 @@ import { ArrowLeft, Save, Plus, Trash2, Calculator, GripVertical } from 'lucide-
 import Link from 'next/link';
 import api from '@/lib/api';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import PageHeader from '@/components/ui/PageHeader';
 import { useCurrency } from '@/context/CurrencyContext';
 
 // Formula evaluation utility
@@ -196,59 +197,61 @@ export default function EditSalaryTemplatePage({ params }: { params: { id: strin
         }
     };
 
-    if (fetching) return <div className="p-10 flex justify-center"><LoadingSpinner /></div>;
+    if (fetching) return (
+        <div className="ent-card py-16 flex flex-col items-center justify-center">
+            <LoadingSpinner size="lg" />
+            <p className="mt-3 text-[12.5px] font-medium text-[#64748b]">Loading salary template…</p>
+        </div>
+    );
 
     return (
-        <div className="h-[calc(100vh-100px)] flex flex-col gap-4">
-            {/* Header */}
-            <div className="flex justify-between items-center bg-white p-4 rounded-md border border-slate-200 shadow-sm shrink-0">
-                <div className="flex items-center gap-4">
-                    <Link href="/payroll/templates" className="p-2 hover:bg-slate-100 rounded-md text-slate-500 transition-colors">
-                        <ArrowLeft size={18} />
-                    </Link>
-                    <div>
-                        <h2 className="text-lg font-black text-slate-900 uppercase tracking-tight leading-none">Edit Template</h2>
-                        <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">Modify Remuneration Structure</p>
+        <div className="space-y-5 pb-8">
+            <PageHeader
+                title="Edit salary template"
+                subtitle="Modify component formulas and preview monthly pay"
+                icon={Calculator}
+                actions={
+                    <div className="flex flex-wrap items-center gap-2.5">
+                        <div className="ent-badge ent-badge-success tabular-nums">
+                            Est. net pay: {formatCurrency(previewNet)}
+                        </div>
+                        <Link href="/payroll/templates" className="btn-secondary gap-1.5 whitespace-nowrap">
+                            <ArrowLeft size={14} aria-hidden="true" /> Back
+                        </Link>
+                        <button
+                            type="button"
+                            onClick={handleSave}
+                            disabled={loading}
+                            className="btn-primary gap-1.5 whitespace-nowrap"
+                        >
+                            {loading ? <LoadingSpinner size="sm" /> : <Save size={14} aria-hidden="true" />}
+                            Update template
+                        </button>
                     </div>
-                </div>
-                <div className="flex items-center gap-3">
-                    <div className="text-right mr-4 border-r border-slate-200 pr-4 hidden md:block">
-                        <div className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Est. Net Pay</div>
-                        <div className="text-lg font-black text-emerald-600 tracking-tight leading-none">{formatCurrency(previewNet)}</div>
-                    </div>
-                    <button
-                        onClick={handleSave}
-                        disabled={loading}
-                        className="btn-primary flex items-center gap-2 shadow-lg shadow-primary-900/20"
-                    >
-                        {loading ? <LoadingSpinner /> : <Save size={14} />}
-                        Update Structure
-                    </button>
-                </div>
-            </div>
+                }
+            />
 
-            <div className="flex-1 grid grid-cols-12 gap-6 min-h-0">
+            <div className="grid grid-cols-12 gap-5 items-start">
                 {/* Left: Configuration */}
-                <div className="col-span-12 lg:col-span-8 flex flex-col gap-6 overflow-y-auto pr-2">
-
+                <div className="col-span-12 lg:col-span-8 flex flex-col gap-5">
                     {/* Meta Info */}
                     <div className="ent-card p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="ent-form-group">
-                            <label className="ent-label">Structure Name</label>
+                            <label className="ent-label">Template name</label>
                             <input
                                 type="text"
-                                className="ent-input text-sm font-bold"
-                                placeholder="E.g. Senior Management Structure"
+                                className="ent-input font-medium"
+                                placeholder="e.g. Senior management structure"
                                 value={name}
                                 onChange={(e) => setName(e.target.value)}
                             />
                         </div>
                         <div className="ent-form-group">
-                            <label className="ent-label">Description / Applicability</label>
+                            <label className="ent-label">Description</label>
                             <input
                                 type="text"
                                 className="ent-input"
-                                placeholder="E.g. Applicable for Grade A Employees"
+                                placeholder="e.g. Applicable for Grade A employees"
                                 value={description}
                                 onChange={(e) => setDescription(e.target.value)}
                             />
@@ -256,29 +259,30 @@ export default function EditSalaryTemplatePage({ params }: { params: { id: strin
                     </div>
 
                     {/* Component Builder */}
-                    <div className="ent-card flex-1 flex flex-col min-h-[400px]">
-                        <div className="p-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
-                            <div className="flex items-center gap-2">
-                                <div className="w-6 h-6 rounded bg-primary-100 text-primary-700 flex items-center justify-center">
+                    <div className="ent-card overflow-hidden">
+                        <div className="px-5 py-3.5 border-b border-slate-900/[0.06] flex justify-between items-center">
+                            <div className="flex items-center gap-2.5">
+                                <div className="w-7 h-7 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center" aria-hidden="true">
                                     <GripVertical size={14} />
                                 </div>
-                                <h3 className="text-xs font-black uppercase text-slate-700 tracking-wider">Components Sequence</h3>
+                                <h3 className="text-[13.5px] font-semibold text-[#0f172a]">Components sequence</h3>
                             </div>
                             <button
+                                type="button"
                                 onClick={addComponent}
-                                className="text-[10px] font-black uppercase tracking-wider text-white bg-slate-900 px-3 py-1.5 rounded-md hover:bg-slate-800 transition-all flex items-center gap-1 shadow-sm"
+                                className="btn-secondary h-8 px-3 text-[12px] gap-1 whitespace-nowrap"
                             >
-                                <Plus size={12} /> Add Component
+                                <Plus size={13} aria-hidden="true" /> Add component
                             </button>
                         </div>
 
-                        <div className="p-4 space-y-3 flex-1 overflow-y-auto">
+                        <div className="p-4 space-y-3">
                             {templateComponents.length === 0 ? (
-                                <div className="h-full flex flex-col items-center justify-center text-slate-300 gap-2 min-h-[200px]">
-                                    <div className="w-12 h-12 rounded-full bg-slate-50 flex items-center justify-center">
-                                        <Plus size={24} />
+                                <div className="py-12 flex flex-col items-center justify-center text-[#64748b] gap-2">
+                                    <div className="w-12 h-12 rounded-full bg-[#eef2f6] flex items-center justify-center">
+                                        <Plus size={20} aria-hidden="true" />
                                     </div>
-                                    <p className="text-xs font-bold uppercase tracking-wide">Start adding components</p>
+                                    <p className="text-[12.5px]">Start adding salary components</p>
                                 </div>
                             ) : (
                                 templateComponents.map((tc, index) => {
@@ -286,54 +290,50 @@ export default function EditSalaryTemplatePage({ params }: { params: { id: strin
                                     const isDeduction = selectedComp?.type === 'deduction';
 
                                     return (
-                                        <div key={tc.tempId} className="flex flex-col md:flex-row gap-3 items-start p-3 bg-white hover:bg-slate-50 rounded-lg border border-slate-200 shadow-sm transition-all group relative">
-                                            {/* Drag Handle */}
-                                            <div className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-300 hidden group-hover:block cursor-move">
-                                                <GripVertical size={14} />
-                                            </div>
-
-                                            <div className="w-8 h-8 rounded-md bg-slate-100 flex items-center justify-center text-slate-500 font-bold text-xs shrink-0 self-center ml-2">
+                                        <div key={tc.tempId} className="flex flex-col md:flex-row gap-3 items-start md:items-end p-3.5 bg-[#f8fafc] hover:bg-white rounded-xl border border-slate-900/[0.06] transition-colors group">
+                                            <div className="w-7 h-7 rounded-full bg-white border border-slate-900/[0.08] flex items-center justify-center text-[#475569] font-semibold text-[11.5px] shrink-0 md:mb-1 tabular-nums">
                                                 {index + 1}
                                             </div>
 
                                             {/* Component Select */}
-                                            <div className="flex-1 min-w-[200px]">
-                                                <label className="ent-label mb-1 block">Component</label>
+                                            <div className="flex-1 min-w-[180px] w-full">
                                                 <CustomSelect
+                                                    label="Component"
                                                     options={components.map(c => ({
                                                         label: c.name,
                                                         value: c.id,
-                                                        icon: c.type === 'deduction' ? <div className="w-2 h-2 rounded-full bg-rose-500" /> : <div className="w-2 h-2 rounded-full bg-emerald-500" />
+                                                        icon: c.type === 'deduction' ? <div className="w-2 h-2 rounded-full bg-[#e11d48]" /> : <div className="w-2 h-2 rounded-full bg-[#16a34a]" />
                                                     }))}
                                                     value={tc.componentId}
                                                     onChange={(val) => updateComponent(index, 'componentId', val)}
-                                                    placeholder="Select Component"
+                                                    placeholder="Select component"
                                                 />
                                             </div>
 
                                             {/* Calculation Logic */}
-                                            <div className="flex gap-3 flex-[2]">
-                                                <div className="w-[140px]">
-                                                    <label className="ent-label mb-1 block">Logic Type</label>
-                                                    <select
-                                                        className="ent-input h-[38px]"
+                                            <div className="flex flex-col sm:flex-row gap-3 flex-[2] w-full">
+                                                <div className="w-full sm:w-[155px]">
+                                                    <CustomSelect
+                                                        label="Calculation"
+                                                        options={[
+                                                            { label: 'Flat amount', value: 'flat' },
+                                                            { label: '% of gross', value: 'percentage' },
+                                                            { label: 'Custom formula', value: 'formula' },
+                                                        ]}
                                                         value={tc.calculationType}
-                                                        onChange={(e) => updateComponent(index, 'calculationType', e.target.value)}
-                                                    >
-                                                        <option value="flat">Flat Amount</option>
-                                                        <option value="percentage">% of Gross</option>
-                                                        <option value="formula">Custom Formula</option>
-                                                    </select>
+                                                        onChange={(val) => updateComponent(index, 'calculationType', val)}
+                                                        searchable={false}
+                                                    />
                                                 </div>
 
-                                                <div className="flex-1">
-                                                    <label className="ent-label mb-1 block">
+                                                <div className="flex-1 ent-form-group">
+                                                    <label className="ent-label">
                                                         {tc.calculationType === 'formula' ? 'Expression' : (tc.calculationType === 'percentage' ? 'Percentage' : 'Value')}
                                                     </label>
                                                     {tc.calculationType === 'formula' ? (
                                                         <input
                                                             type="text"
-                                                            className="ent-input font-mono text-xs text-blue-600 h-[38px]"
+                                                            className="ent-input font-mono text-[12.5px] text-[#1d4ed8] h-9"
                                                             placeholder="GROSS * 0.5"
                                                             value={tc.formula || ''}
                                                             onChange={(e) => updateComponent(index, 'formula', e.target.value)}
@@ -342,12 +342,12 @@ export default function EditSalaryTemplatePage({ params }: { params: { id: strin
                                                         <div className="relative">
                                                             <input
                                                                 type="number"
-                                                                className="ent-input h-[38px] pr-8"
+                                                                className="ent-input h-9 pr-8 tabular-nums"
                                                                 placeholder="0.00"
                                                                 value={tc.value}
                                                                 onChange={(e) => updateComponent(index, 'value', e.target.value)}
                                                             />
-                                                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-bold">
+                                                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748b] text-[12px] font-medium">
                                                                 {tc.calculationType === 'percentage' ? '%' : ''}
                                                             </span>
                                                         </div>
@@ -356,19 +356,21 @@ export default function EditSalaryTemplatePage({ params }: { params: { id: strin
                                             </div>
 
                                             {/* Preview Value */}
-                                            <div className="w-[120px] self-center text-right px-2">
-                                                <div className={`text-xs font-black ${isDeduction ? 'text-rose-600' : 'text-emerald-600'}`}>
+                                            <div className="md:w-[120px] md:text-right md:pb-1">
+                                                <div className={`text-[13px] font-semibold font-mono tabular-nums ${isDeduction ? 'text-[#be123c]' : 'text-[#15803d]'}`}>
                                                     {isDeduction ? '-' : '+'}{formatCurrency(previewBreakdown[tc.tempId] || 0)}
                                                 </div>
-                                                <div className="text-[9px] font-bold text-slate-400 uppercase">Est. Monthly</div>
+                                                <div className="text-[11px] text-[#64748b]">Est. monthly</div>
                                             </div>
 
                                             {/* Delete */}
                                             <button
+                                                type="button"
                                                 onClick={() => removeComponent(index)}
-                                                className="self-center p-2 text-slate-300 hover:text-rose-500 transition-colors hover:bg-rose-50 rounded-md"
+                                                className="w-8 h-8 rounded-lg text-[#64748b] hover:text-[#be123c] hover:bg-[#fdecec] inline-flex items-center justify-center transition-colors shrink-0 md:mb-0.5"
+                                                aria-label="Remove component"
                                             >
-                                                <Trash2 size={16} />
+                                                <Trash2 size={15} />
                                             </button>
                                         </div>
                                     );
@@ -379,29 +381,32 @@ export default function EditSalaryTemplatePage({ params }: { params: { id: strin
                 </div>
 
                 {/* Right: Live Preview */}
-                <div className="col-span-12 lg:col-span-4 flex flex-col gap-6 h-full overflow-hidden">
-                    <div className="ent-card bg-slate-900 text-white p-6 flex flex-col h-full shadow-xl shadow-slate-200">
-                        <div className="flex items-center gap-2 mb-6 text-slate-400 border-b border-slate-700 pb-4">
-                            <Calculator size={16} />
-                            <h3 className="text-xs font-black uppercase tracking-widest">Live Simulation</h3>
+                <div className="col-span-12 lg:col-span-4">
+                    <div className="ent-card ent-hero-tint p-6 flex flex-col gap-5">
+                        <div className="flex items-center gap-2.5 border-b border-slate-900/[0.06] pb-3.5">
+                            <div className="w-8 h-8 rounded-full bg-white/90 text-[#0f172a] flex items-center justify-center shadow-[var(--shadow-pill)]" aria-hidden="true">
+                                <Calculator size={15} />
+                            </div>
+                            <h3 className="text-[14px] font-semibold text-[#0f172a]">Live preview</h3>
                         </div>
 
                         {/* Simulator Input */}
-                        <div className="mb-8">
-                            <label className="text-[10px] font-bold uppercase text-slate-400 tracking-widest block mb-2">Test Annual CTC</label>
+                        <div className="ent-form-group">
+                            <label htmlFor="preview-ctc-edit" className="ent-label">Test annual CTC</label>
                             <input
+                                id="preview-ctc-edit"
                                 type="number"
                                 value={previewCtc}
                                 onChange={(e) => setPreviewCtc(Number(e.target.value))}
-                                className="w-full bg-slate-800 border border-slate-700 rounded-md px-4 py-3 text-lg font-mono font-bold text-white focus:ring-2 focus:ring-primary-500 focus:outline-none transition-all"
+                                className="ent-input font-mono font-semibold text-[16px] tabular-nums"
                             />
-                            <div className="text-right mt-1 text-[10px] text-slate-500 font-mono">
-                                Monthly Gross: {formatCurrency(Math.floor(previewCtc / 12))}
+                            <div className="text-right mt-1 text-[11.5px] text-[#64748b] font-mono tabular-nums">
+                                Monthly gross: {formatCurrency(Math.floor(previewCtc / 12))}
                             </div>
                         </div>
 
                         {/* Breakdown */}
-                        <div className="flex-1 overflow-y-auto space-y-1 mb-6 pr-2">
+                        <div className="space-y-1 max-h-[260px] overflow-y-auto pr-1 custom-scrollbar">
                             {templateComponents.length > 0 ? (
                                 templateComponents.map(tc => {
                                     const comp = components.find(c => c.id === tc.componentId);
@@ -409,41 +414,41 @@ export default function EditSalaryTemplatePage({ params }: { params: { id: strin
                                     if (!comp) return null;
 
                                     return (
-                                        <div key={tc.tempId} className="flex justify-between items-center py-2 border-b border-slate-800/50">
-                                            <span className="text-[11px] font-medium text-slate-300">{comp.name}</span>
-                                            <span className={`text-[11px] font-mono font-bold ${comp.type === 'deduction' ? 'text-rose-400' : 'text-emerald-400'}`}>
+                                        <div key={tc.tempId} className="flex justify-between items-center py-2 border-b border-slate-900/[0.05] last:border-b-0">
+                                            <span className="text-[12.5px] font-medium text-[#334155]">{comp.name}</span>
+                                            <span className={`text-[12.5px] font-mono font-semibold tabular-nums ${comp.type === 'deduction' ? 'text-[#be123c]' : 'text-[#15803d]'}`}>
                                                 {formatCurrency(val)}
                                             </span>
                                         </div>
                                     );
                                 })
                             ) : (
-                                <div className="text-center text-slate-600 text-xs py-10 italic">
-                                    Add components to see breakdown
+                                <div className="text-center text-[#64748b] text-[12.5px] py-8">
+                                    Add components to preview breakdown
                                 </div>
                             )}
                         </div>
 
                         {/* Summary Footer */}
-                        <div className="mt-auto bg-slate-800/50 rounded-lg p-4 space-y-2 border border-slate-700">
+                        <div className="rounded-xl bg-white/85 p-4 space-y-2 shadow-[var(--shadow-sm)]">
                             <div className="flex justify-between items-center">
-                                <span className="text-[10px] uppercase font-bold text-slate-400">Total Earnings</span>
-                                <span className="text-xs font-bold text-emerald-400">{formatCurrency(previewGross)}</span>
+                                <span className="text-[12px] text-[#64748b]">Total earnings</span>
+                                <span className="text-[13px] font-semibold font-mono text-[#15803d] tabular-nums">{formatCurrency(previewGross)}</span>
                             </div>
                             <div className="flex justify-between items-center">
-                                <span className="text-[10px] uppercase font-bold text-slate-400">Total Deductions</span>
-                                <span className="text-xs font-bold text-rose-400">{formatCurrency(previewGross - previewNet)}</span>
+                                <span className="text-[12px] text-[#64748b]">Total deductions</span>
+                                <span className="text-[13px] font-semibold font-mono text-[#be123c] tabular-nums">{formatCurrency(previewGross - previewNet)}</span>
                             </div>
-                            <div className="border-t border-slate-600 pt-2 flex justify-between items-center mt-2">
-                                <span className="text-[11px] uppercase font-black text-white tracking-widest">Net Pay</span>
-                                <span className="text-lg font-black text-white tracking-tight">{formatCurrency(previewNet)}</span>
+                            <div className="border-t border-slate-900/[0.06] pt-2.5 flex justify-between items-center mt-1">
+                                <span className="text-[13px] font-semibold text-[#0f172a]">Net pay</span>
+                                <span className="text-[18px] font-semibold text-[#0f172a] font-mono tabular-nums">{formatCurrency(previewNet)}</span>
                             </div>
                         </div>
 
                         {/* Formula Guide */}
-                        <div className="mt-4 pt-4 border-t border-slate-800 text-[10px] text-slate-500 leading-relaxed">
-                            <p className="font-bold text-slate-400 mb-1">Variables Available:</p>
-                            CTC, GROSS, BASIC, HRA... (use component names in CAPS)
+                        <div className="rounded-xl bg-white/65 px-3.5 py-2.5 text-[11.5px] text-[#64748b] leading-relaxed">
+                            <p className="font-medium text-[#334155] mb-0.5">Formula variables</p>
+                            CTC, GROSS, BASIC, HRA (use uppercase component names)
                         </div>
                     </div>
                 </div>

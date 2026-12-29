@@ -9,13 +9,13 @@ import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useConfirm } from '@/context/ConfirmationContext';
 import PageHeader from '@/components/ui/PageHeader';
-import { Settings, Sliders } from 'lucide-react';
+import { MicroBentoCard, InfoGrid, InfoField } from '@/components/ui/DetailBentoPrimitives';
+import { Settings, Sliders, Plus, Edit2, Trash2 } from 'lucide-react';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 
 export default function LeaveTypesPage() {
     const { can, user } = usePermission();
 
-    // Page Level Security (guard wrapper: inner component keeps hooks unconditional)
     if (user && !can('LeaveType', 'read')) {
         return <AccessDenied />;
     }
@@ -32,7 +32,6 @@ function LeaveTypesContent() {
     const [saving, setSaving] = useState(false);
     const { confirm } = useConfirm();
 
-    // Form Data
     const [formData, setFormData] = useState<Partial<LeaveType> & {
         noticePeriod: number;
         minDaysForNotice: number;
@@ -52,14 +51,13 @@ function LeaveTypesContent() {
         sandwichRule: false,
         encashable: false,
         proofRequired: false,
-        color: '#3B82F6',
+        color: '#111827',
         accrualType: 'yearly',
         accrualRate: 0,
         maxAccrual: 0,
         quarterlyLimit: 0,
         probationQuota: 0,
         confirmationBonus: 0,
-        // Dynamic
         noticePeriod: 0,
         minDaysForNotice: 0,
         minDaysForProof: 0,
@@ -118,7 +116,7 @@ function LeaveTypesContent() {
             sandwichRule: false,
             encashable: false,
             proofRequired: false,
-            color: '#3B82F6',
+            color: '#111827',
             accrualType: 'yearly',
             accrualRate: 0,
             maxAccrual: 0,
@@ -164,7 +162,7 @@ function LeaveTypesContent() {
     };
 
     const handleDelete = async (id: string) => {
-        if (!await confirm({ message: 'Are you sure?', type: 'danger' })) return;
+        if (!await confirm({ message: 'Are you sure you want to delete this leave type?', type: 'danger' })) return;
         try {
             await leaveTypesApi.delete(id);
             toast.success('Leave type deleted successfully');
@@ -174,70 +172,103 @@ function LeaveTypesContent() {
         }
     };
 
+    if (loading) return <LoadingSpinner />;
+
+    const paidCount = types.filter((t) => t.isPaid).length;
+    const accruingCount = types.filter((t) => t.accrualType !== 'yearly').length;
+    const carryForwardCount = types.filter((t) => t.carryForward).length;
+    const paidRate = types.length > 0 ? Math.round((paidCount / types.length) * 100) : 0;
+
     return (
-        <div className="flex flex-col gap-6">
+        <div className="space-y-5 animate-fade-in pb-6">
             <PageHeader
-                title="Leave Configuration"
-                subtitle="Define leave policies, quotas, and rules"
+                title="Leave policies"
+                subtitle="Configure leave types, accrual schedules, and carry-forward rules"
                 icon={Settings}
                 actions={
                     <PermissionGuard module="LeaveType" action="create">
                         <button
                             onClick={handleCreate}
-                            className="ent-button-primary"
+                            className="btn-primary h-9 gap-1.5"
                         >
-                            + Add Leave Type
+                            <Plus size={14} /> Add leave type
                         </button>
                     </PermissionGuard>
                 }
             />
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <MicroBentoCard
+                    label="Leave categories"
+                    value={types.length}
+                    sublabel="Configured entitlement policies"
+                    visual="bars"
+                />
+                <MicroBentoCard
+                    label="Paid policies"
+                    value={paidCount}
+                    sublabel={`${paidRate}% paid time off`}
+                    visual="ring"
+                    progress={paidRate}
+                    highlight
+                />
+                <MicroBentoCard
+                    label="Periodic accrual"
+                    value={accruingCount}
+                    sublabel="Monthly or daily accrued types"
+                    visual="progress"
+                    progress={types.length > 0 ? Math.round((accruingCount / types.length) * 100) : 0}
+                />
+                <MicroBentoCard
+                    label="Carry forward"
+                    value={carryForwardCount}
+                    sublabel="Eligible for annual rollover"
+                />
+            </div>
+
             {showForm && (
-                <div className="bg-white rounded-lg shadow-lg border border-gray-200 mb-8 overflow-hidden animate-in fade-in slide-in-from-top-4 duration-300">
-                    <div className="bg-gray-50 px-6 py-4 border-b border-gray-200 flex justify-between items-center">
-                        <h3 className="text-sm font-black text-gray-900 uppercase tracking-widest flex items-center gap-2">
+                <div className="ent-card overflow-hidden animate-fade-in">
+                    <div className="px-6 py-4 border-b border-slate-900/[0.06] flex justify-between items-center">
+                        <h3 className="text-[15px] font-semibold text-[#0f172a] flex items-center gap-2">
                             {editingType ? <Settings size={16} /> : <Sliders size={16} />}
-                            {editingType ? 'Edit Configuration' : 'New Leave Policy'}
+                            {editingType ? 'Edit leave policy' : 'New leave policy'}
                         </h3>
                     </div>
-                    <form onSubmit={handleSubmit} className="p-6 grid grid-cols-1 md:grid-cols-3 gap-6">
-
-                        {/* Basic Info */}
-                        <div className="md:col-span-3">
-                            <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-4 border-b border-gray-100 pb-2">Basic Information</h4>
+                    <form onSubmit={handleSubmit} className="p-6 space-y-6">
+                        <div className="space-y-4">
+                            <h4 className="text-[13px] font-semibold text-[#334155] border-b border-slate-900/[0.06] pb-2">Basic details</h4>
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <div className="ent-form-group">
-                                    <label className="ent-label">Policy Name</label>
-                                    <input type="text" required value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })} className="ent-input" placeholder="e.g. Annual Leave" />
+                                    <label className="ent-label">Policy name</label>
+                                    <input type="text" required value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })} className="ent-input h-10" placeholder="e.g. Annual Leave" />
                                 </div>
                                 <div className="ent-form-group">
-                                    <label className="ent-label">Annual Quota</label>
-                                    <input type="number" required value={formData.days} onChange={e => setFormData({ ...formData, days: parseInt(e.target.value) })} className="ent-input" />
+                                    <label className="ent-label">Annual quota (days)</label>
+                                    <input type="number" required value={formData.days} onChange={e => setFormData({ ...formData, days: parseInt(e.target.value) })} className="ent-input h-10" />
                                 </div>
                                 <div className="ent-form-group">
-                                    <label className="ent-label">UI Color Tag</label>
-                                    <input type="color" value={formData.color} onChange={e => setFormData({ ...formData, color: e.target.value })} className="mt-1 block w-full h-9 border-gray-200 rounded-md cursor-pointer" />
+                                    <label className="ent-label">Accent color</label>
+                                    <input type="color" value={formData.color} onChange={e => setFormData({ ...formData, color: e.target.value })} className="block w-full h-10 rounded-xl border border-slate-900/[0.09] bg-white/85 p-1 cursor-pointer" />
                                 </div>
                                 <div className="md:col-span-3 ent-form-group">
                                     <label className="ent-label">Description</label>
-                                    <input type="text" value={formData.description} onChange={e => setFormData({ ...formData, description: e.target.value })} className="ent-input" placeholder="Brief description of this leave policy..." />
+                                    <input type="text" value={formData.description} onChange={e => setFormData({ ...formData, description: e.target.value })} className="ent-input h-10" placeholder="Brief summary of this leave policy…" />
                                 </div>
                             </div>
                         </div>
 
-                        {/* Rules */}
-                        <div className="md:col-span-3 pt-2">
-                            <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-4 border-b border-gray-100 pb-2">Accrual & Limits</h4>
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                        <div className="space-y-4">
+                            <h4 className="text-[13px] font-semibold text-[#334155] border-b border-slate-900/[0.06] pb-2">Accrual &amp; limits</h4>
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <div className="ent-form-group">
-                                    <label className="ent-label">Accrual Type</label>
+                                    <label className="ent-label">Accrual schedule</label>
                                     <CustomSelect
                                         value={formData.accrualType}
                                         onChange={(val) => setFormData({ ...formData, accrualType: val as any })}
                                         options={[
-                                            { label: 'Yearly (Lump sum)', value: 'yearly' },
-                                            { label: 'Monthly Accrual', value: 'monthly' },
-                                            { label: 'Daily Accrual', value: 'daily' }
+                                            { label: 'Yearly (lump sum)', value: 'yearly' },
+                                            { label: 'Monthly accrual', value: 'monthly' },
+                                            { label: 'Daily accrual', value: 'daily' }
                                         ]}
                                         className="w-full"
                                     />
@@ -245,295 +276,290 @@ function LeaveTypesContent() {
                                 {formData.accrualType !== 'yearly' && (
                                     <>
                                         <div className="ent-form-group">
-                                            <label className="ent-label">Accrual Rate</label>
+                                            <label className="ent-label">Accrual rate</label>
                                             <div className="relative">
-                                                <input type="number" step="0.01" value={formData.accrualRate} onChange={e => setFormData({ ...formData, accrualRate: parseFloat(e.target.value) })} className="ent-input" />
-                                                <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-gray-400 text-[10px] font-bold">
-                                                    /{formData.accrualType === 'monthly' ? 'MO' : 'DAY'}
+                                                <input type="number" step="0.01" value={formData.accrualRate} onChange={e => setFormData({ ...formData, accrualRate: parseFloat(e.target.value) })} className="ent-input h-10 pr-14" />
+                                                <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-[#64748b] text-[11.5px] font-medium">
+                                                    /{formData.accrualType === 'monthly' ? 'mo' : 'day'}
                                                 </div>
                                             </div>
                                         </div>
                                         <div className="ent-form-group">
-                                            <label className="ent-label">Max Accrual Cap</label>
-                                            <input type="number" value={formData.maxAccrual} onChange={e => setFormData({ ...formData, maxAccrual: parseInt(e.target.value) })} className="ent-input" placeholder="0 = Unlimited" />
+                                            <label className="ent-label">Max accrual cap</label>
+                                            <input type="number" value={formData.maxAccrual} onChange={e => setFormData({ ...formData, maxAccrual: parseInt(e.target.value) })} className="ent-input h-10" placeholder="0 = unlimited" />
                                         </div>
                                     </>
                                 )}
 
-                                <div className="bg-gray-50/50 p-3 rounded-md border border-gray-100 flex items-center gap-3">
-                                    <input type="checkbox" checked={formData.carryForward} onChange={e => setFormData({ ...formData, carryForward: e.target.checked })} className="h-4 w-4 text-primary-600 focus:ring-primary-500 border-gray-300 rounded" />
+                                <label className="bg-white/75 p-3.5 rounded-xl border border-slate-900/[0.06] flex items-center gap-3 cursor-pointer hover:bg-white transition-colors">
+                                    <input type="checkbox" checked={formData.carryForward} onChange={e => setFormData({ ...formData, carryForward: e.target.checked })} className="h-4 w-4 text-[#111827] border-slate-300 rounded" />
                                     <div>
-                                        <label className="ent-label mb-0 cursor-pointer" onClick={() => setFormData({ ...formData, carryForward: !formData.carryForward })}>Allow Carry Forward</label>
-                                        <p className="text-[9px] text-gray-400">Transfer unused balance to next cycle</p>
+                                        <span className="text-[12.5px] font-medium text-[#0f172a] block">Allow carry forward</span>
+                                        <p className="text-[11px] text-[#64748b]">Transfer unused balance to next year</p>
                                     </div>
-                                </div>
+                                </label>
 
                                 <div className="ent-form-group">
-                                    <label className="ent-label">Max Carry Forward</label>
-                                    <input type="number" disabled={!formData.carryForward} value={formData.maxCarryForward} onChange={e => setFormData({ ...formData, maxCarryForward: parseInt(e.target.value) })} className="ent-input disabled:bg-gray-50 disabled:text-gray-400" />
+                                    <label className="ent-label">Max carry forward</label>
+                                    <input type="number" disabled={!formData.carryForward} value={formData.maxCarryForward} onChange={e => setFormData({ ...formData, maxCarryForward: parseInt(e.target.value) })} className="ent-input h-10" />
                                 </div>
                                 <div className="ent-form-group">
-                                    <label className="ent-label">Monthly Usage Limit</label>
-                                    <input type="number" value={formData.monthlyLimit} onChange={e => setFormData({ ...formData, monthlyLimit: parseInt(e.target.value) })} className="ent-input" placeholder="0 = Unlimited" />
+                                    <label className="ent-label">Monthly usage limit</label>
+                                    <input type="number" value={formData.monthlyLimit} onChange={e => setFormData({ ...formData, monthlyLimit: parseInt(e.target.value) })} className="ent-input h-10" placeholder="0 = unlimited" />
                                 </div>
                                 <div className="ent-form-group">
-                                    <label className="ent-label">Consecutive Days Limit</label>
-                                    <input type="number" value={formData.maxConsecutiveDays} onChange={e => setFormData({ ...formData, maxConsecutiveDays: parseInt(e.target.value) })} className="ent-input" placeholder="0 = Unlimited" />
+                                    <label className="ent-label">Consecutive days limit</label>
+                                    <input type="number" value={formData.maxConsecutiveDays} onChange={e => setFormData({ ...formData, maxConsecutiveDays: parseInt(e.target.value) })} className="ent-input h-10" placeholder="0 = unlimited" />
                                 </div>
                                 <div className="ent-form-group">
-                                    <label className="ent-label">Min Service Required</label>
-                                    <div className="relative">
-                                        <input type="number" value={formData.minServiceDays} onChange={e => setFormData({ ...formData, minServiceDays: parseInt(e.target.value) })} className="ent-input" />
-                                        <span className="absolute right-3 top-2 text-[10px] text-gray-400 font-bold">DAYS</span>
-                                    </div>
+                                    <label className="ent-label">Minimum service (days)</label>
+                                    <input type="number" value={formData.minServiceDays} onChange={e => setFormData({ ...formData, minServiceDays: parseInt(e.target.value) })} className="ent-input h-10" />
                                 </div>
 
-                                <div className="md:col-span-3 mt-2">
-                                    <div className="bg-primary-50/30 rounded-md border border-primary-100/50 p-4">
-                                        <h5 className="text-[10px] font-black text-primary-700 uppercase tracking-widest mb-3">Probation & Confirmation Rules</h5>
-                                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                            <div className="ent-form-group">
-                                                <label className="ent-label text-primary-600">Probation Quota</label>
-                                                <input type="number" step="0.5" value={formData.probationQuota} onChange={e => setFormData({ ...formData, probationQuota: parseFloat(e.target.value) })} className="ent-input border-primary-200 focus:border-primary-400" />
-                                            </div>
-                                            <div className="ent-form-group">
-                                                <label className="ent-label text-primary-600">Confirmation Bonus</label>
-                                                <input type="number" step="0.5" value={formData.confirmationBonus} onChange={e => setFormData({ ...formData, confirmationBonus: parseFloat(e.target.value) })} className="ent-input border-primary-200 focus:border-primary-400 font-bold text-primary-700" />
-                                            </div>
-                                            <div className="ent-form-group">
-                                                <label className="ent-label text-primary-600">Quarterly Limit</label>
-                                                <input type="number" value={formData.quarterlyLimit} onChange={e => setFormData({ ...formData, quarterlyLimit: parseInt(e.target.value) })} className="ent-input border-primary-200 focus:border-primary-400" />
-                                            </div>
+                                <div className="md:col-span-3 pt-4 border-t border-slate-900/[0.06] space-y-3">
+                                    <h5 className="text-[12.5px] font-semibold text-[#0f172a]">Probation &amp; confirmation rules</h5>
+                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                        <div className="ent-form-group">
+                                            <label className="ent-label">Probation quota</label>
+                                            <input type="number" step="0.5" value={formData.probationQuota} onChange={e => setFormData({ ...formData, probationQuota: parseFloat(e.target.value) })} className="ent-input h-10" />
+                                        </div>
+                                        <div className="ent-form-group">
+                                            <label className="ent-label">Confirmation bonus</label>
+                                            <input type="number" step="0.5" value={formData.confirmationBonus} onChange={e => setFormData({ ...formData, confirmationBonus: parseFloat(e.target.value) })} className="ent-input h-10" />
+                                        </div>
+                                        <div className="ent-form-group">
+                                            <label className="ent-label">Quarterly limit</label>
+                                            <input type="number" value={formData.quarterlyLimit} onChange={e => setFormData({ ...formData, quarterlyLimit: parseInt(e.target.value) })} className="ent-input h-10" />
                                         </div>
                                     </div>
                                 </div>
                             </div>
                         </div>
 
-                        {/* Special Rules */}
-                        <div className="md:col-span-3 pt-2">
-                            <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-4 border-b border-gray-100 pb-2">Boolean Policies</h4>
-                            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                                <label className="flex items-start p-3 bg-gray-50 rounded-md border border-gray-200 cursor-pointer hover:bg-white hover:border-gray-300 transition-all">
-                                    <input type="checkbox" checked={formData.isPaid} onChange={e => setFormData({ ...formData, isPaid: e.target.checked })} className="mt-0.5 h-4 w-4 text-primary-600 border-gray-300 rounded" />
-                                    <span className="ml-2">
-                                        <span className="block text-xs font-bold text-gray-900 uppercase">Paid Leave</span>
-                                        <span className="block text-[10px] text-gray-500 mt-0.5">Salary is not deducted</span>
+                        <div className="space-y-4">
+                            <h4 className="text-[13px] font-semibold text-[#334155] border-b border-slate-900/[0.06] pb-2">Policy options</h4>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3.5">
+                                <label className="flex items-start p-3.5 bg-white/75 rounded-xl border border-slate-900/[0.07] cursor-pointer hover:bg-white transition-colors">
+                                    <input type="checkbox" checked={formData.isPaid} onChange={e => setFormData({ ...formData, isPaid: e.target.checked })} className="mt-0.5 h-4 w-4 text-[#111827] border-slate-300 rounded" />
+                                    <span className="ml-2.5">
+                                        <span className="block text-[12.5px] font-medium text-[#0f172a]">Paid leave</span>
+                                        <span className="block text-[11px] text-[#64748b] mt-0.5">Salary is not deducted</span>
                                     </span>
                                 </label>
-                                <label className="flex items-start p-3 bg-gray-50 rounded-md border border-gray-200 cursor-pointer hover:bg-white hover:border-gray-300 transition-all">
-                                    <input type="checkbox" checked={formData.sandwichRule} onChange={e => setFormData({ ...formData, sandwichRule: e.target.checked })} className="mt-0.5 h-4 w-4 text-primary-600 border-gray-300 rounded" />
-                                    <span className="ml-2">
-                                        <span className="block text-xs font-bold text-gray-900 uppercase">Sandwich Rule</span>
-                                        <span className="block text-[10px] text-gray-500 mt-0.5">Include weekends gaps</span>
+                                <label className="flex items-start p-3.5 bg-white/75 rounded-xl border border-slate-900/[0.07] cursor-pointer hover:bg-white transition-colors">
+                                    <input type="checkbox" checked={formData.sandwichRule} onChange={e => setFormData({ ...formData, sandwichRule: e.target.checked })} className="mt-0.5 h-4 w-4 text-[#111827] border-slate-300 rounded" />
+                                    <span className="ml-2.5">
+                                        <span className="block text-[12.5px] font-medium text-[#0f172a]">Sandwich rule</span>
+                                        <span className="block text-[11px] text-[#64748b] mt-0.5">Include intervening off-days</span>
                                     </span>
                                 </label>
-                                <label className="flex items-start p-3 bg-gray-50 rounded-md border border-gray-200 cursor-pointer hover:bg-white hover:border-gray-300 transition-all">
-                                    <input type="checkbox" checked={formData.encashable} onChange={e => setFormData({ ...formData, encashable: e.target.checked })} className="mt-0.5 h-4 w-4 text-primary-600 border-gray-300 rounded" />
-                                    <span className="ml-2">
-                                        <span className="block text-xs font-bold text-gray-900 uppercase">Encashable</span>
-                                        <span className="block text-[10px] text-gray-500 mt-0.5">Pay out unused days</span>
+                                <label className="flex items-start p-3.5 bg-white/75 rounded-xl border border-slate-900/[0.07] cursor-pointer hover:bg-white transition-colors">
+                                    <input type="checkbox" checked={formData.encashable} onChange={e => setFormData({ ...formData, encashable: e.target.checked })} className="mt-0.5 h-4 w-4 text-[#111827] border-slate-300 rounded" />
+                                    <span className="ml-2.5">
+                                        <span className="block text-[12.5px] font-medium text-[#0f172a]">Encashable</span>
+                                        <span className="block text-[11px] text-[#64748b] mt-0.5">Pay out unused balance</span>
                                     </span>
                                 </label>
-                                <label className="flex items-start p-3 bg-gray-50 rounded-md border border-gray-200 cursor-pointer hover:bg-white hover:border-gray-300 transition-all">
-                                    <input type="checkbox" checked={formData.proofRequired} onChange={e => setFormData({ ...formData, proofRequired: e.target.checked })} className="mt-0.5 h-4 w-4 text-primary-600 border-gray-300 rounded" />
-                                    <span className="ml-2">
-                                        <span className="block text-xs font-bold text-gray-900 uppercase">Proof Required</span>
-                                        <span className="block text-[10px] text-gray-500 mt-0.5">Must upload document</span>
+                                <label className="flex items-start p-3.5 bg-white/75 rounded-xl border border-slate-900/[0.07] cursor-pointer hover:bg-white transition-colors">
+                                    <input type="checkbox" checked={formData.proofRequired} onChange={e => setFormData({ ...formData, proofRequired: e.target.checked })} className="mt-0.5 h-4 w-4 text-[#111827] border-slate-300 rounded" />
+                                    <span className="ml-2.5">
+                                        <span className="block text-[12.5px] font-medium text-[#0f172a]">Proof required</span>
+                                        <span className="block text-[11px] text-[#64748b] mt-0.5">Require supporting upload</span>
                                     </span>
                                 </label>
                             </div>
                         </div>
 
-                        {/* Dynamic Rules Section */}
-                        <div className="md:col-span-3 pt-2">
-                            <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-4 border-b border-gray-100 pb-2">Advanced Conditions</h4>
+                        <div className="space-y-4">
+                            <h4 className="text-[13px] font-semibold text-[#334155] border-b border-slate-900/[0.06] pb-2">Advanced conditions</h4>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                <div className="bg-gray-50/30 p-4 rounded-md border border-gray-100">
-                                    <label className="ent-label mb-2">Advance Notice Policy</label>
+                                <div className="space-y-3">
+                                    <label className="ent-label">Advance notice policy</label>
                                     <div className="grid grid-cols-2 gap-3">
                                         <div>
-                                            <span className="text-[9px] font-bold text-gray-400 uppercase block mb-1">Min Notice (Days)</span>
-                                            <input type="number" min="0" value={formData.noticePeriod} onChange={e => setFormData({ ...formData, noticePeriod: parseInt(e.target.value) })} className="ent-input" />
+                                            <span className="text-[11px] text-[#64748b] block mb-1">Min notice (days)</span>
+                                            <input type="number" min="0" value={formData.noticePeriod} onChange={e => setFormData({ ...formData, noticePeriod: parseInt(e.target.value) })} className="ent-input h-9" />
                                         </div>
                                         <div>
-                                            <span className="text-[9px] font-bold text-gray-400 uppercase block mb-1">If Duration &gt; X</span>
-                                            <input type="number" min="0" value={formData.minDaysForNotice} onChange={e => setFormData({ ...formData, minDaysForNotice: parseInt(e.target.value) })} className="ent-input" />
+                                            <span className="text-[11px] text-[#64748b] block mb-1">If duration &gt; days</span>
+                                            <input type="number" min="0" value={formData.minDaysForNotice} onChange={e => setFormData({ ...formData, minDaysForNotice: parseInt(e.target.value) })} className="ent-input h-9" />
                                         </div>
                                     </div>
-                                    <p className="text-[9px] text-gray-400 mt-2 font-medium">Example: Require 14 days notice if leave duration exceeds 4 days.</p>
+                                    <p className="text-[11px] text-[#64748b]">Example: require 14 days notice if leave duration exceeds 4 days.</p>
                                 </div>
 
-                                <div className="bg-gray-50/30 p-4 rounded-md border border-gray-100">
-                                    <div className="ent-form-group mb-4">
-                                        <label className="ent-label">Proof Threshold</label>
-                                        <div className="flex items-center gap-3">
-                                            <input type="number" min="0" value={formData.minDaysForProof} onChange={e => setFormData({ ...formData, minDaysForProof: parseInt(e.target.value) })} className="ent-input w-24" placeholder="0 = Always" />
-                                            <span className="text-[10px] text-gray-400 font-bold uppercase">Days</span>
-                                        </div>
-                                        <p className="text-[9px] text-gray-400 mt-1.5 font-medium">Require proof only if leave exceeds this many days.</p>
+                                <div className="space-y-3">
+                                    <div className="ent-form-group">
+                                        <label className="ent-label">Proof threshold (days)</label>
+                                        <input type="number" min="0" value={formData.minDaysForProof} onChange={e => setFormData({ ...formData, minDaysForProof: parseInt(e.target.value) })} className="ent-input h-9 w-32" placeholder="0 = always" />
+                                        <p className="text-[11px] text-[#64748b]">Require proof only if leave exceeds this many days (0 = always).</p>
                                     </div>
 
-                                    <div className="flex items-center pt-2 border-t border-gray-200/50">
-                                        <input type="checkbox" checked={formData.includeNonWorkingDays} onChange={e => setFormData({ ...formData, includeNonWorkingDays: e.target.checked })} className="h-4 w-4 text-primary-600 border-gray-300 rounded" />
-                                        <label className="ml-2 block text-xs font-bold text-gray-900 uppercase">
-                                            Include Non-Working Days
-                                        </label>
-                                    </div>
+                                    <label className="flex items-center gap-2.5 pt-2 border-t border-slate-900/[0.06] cursor-pointer">
+                                        <input type="checkbox" checked={formData.includeNonWorkingDays} onChange={e => setFormData({ ...formData, includeNonWorkingDays: e.target.checked })} className="h-4 w-4 text-[#111827] border-slate-300 rounded" />
+                                        <span className="text-[12.5px] font-medium text-[#0f172a]">
+                                            Include non-working days
+                                        </span>
+                                    </label>
                                 </div>
                             </div>
                         </div>
 
-                        <div className="md:col-span-3 flex justify-end space-x-3 pt-6 border-t border-gray-100 mt-2">
-                            <button type="button" onClick={() => setShowForm(false)} className="ent-button-secondary">Cancel</button>
-                            <button type="submit" disabled={saving} className="ent-button-primary flex items-center gap-2">
+                        <div className="flex justify-end gap-2 pt-4 border-t border-slate-900/[0.06]">
+                            <button type="button" onClick={() => setShowForm(false)} className="btn-secondary">Cancel</button>
+                            <button type="submit" disabled={saving} className="btn-primary gap-2">
                                 {saving && <LoadingSpinner size="sm" />}
-                                <span>{saving ? 'Saving...' : 'Save Configuration'}</span>
+                                <span>{saving ? 'Saving…' : 'Save policy'}</span>
                             </button>
                         </div>
                     </form>
                 </div>
             )}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {types.map(type => (
-                    <div key={type.id} className="ent-card p-5 relative overflow-hidden group hover:border-primary-200">
-                        <div className="h-1.5 w-full absolute top-0 left-0" style={{ backgroundColor: type.color }}></div>
-                        <div>
-                            <div className="flex justify-between items-start mb-4">
-                                <div>
-                                    <h3 className="text-lg font-black text-gray-900 tracking-tight">{type.name}</h3>
-                                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1.5">{type.days} Days / {type.frequency}</p>
+                    <div key={type.id} className="ent-card ent-card-interactive p-5 flex flex-col justify-between gap-4 group">
+                        <div className="space-y-4">
+                            <div className="flex justify-between items-start gap-3">
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                    <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: type.color }} aria-hidden="true" />
+                                    <div className="min-w-0">
+                                        <h3 className="text-[15px] font-semibold text-[#0f172a] truncate">{type.name}</h3>
+                                        <p className="text-[12px] text-[#64748b] mt-0.5 tabular-nums">{type.days} days / {type.frequency}</p>
+                                    </div>
                                 </div>
-                                <div className="flex flex-col items-end gap-1.5">
+                                <div className="flex items-center gap-1.5 shrink-0">
                                     <span className={`ent-badge ${type.isPaid ? 'ent-badge-success' : 'ent-badge-danger'}`}>
                                         {type.isPaid ? 'Paid' : 'Unpaid'}
                                     </span>
-                                    <span className="ent-badge bg-gray-100 text-gray-500 border-gray-200">
+                                    <span className="ent-badge ent-badge-neutral capitalize">
                                         {type.accrualType}
                                     </span>
                                 </div>
                             </div>
 
                             {type.description && (
-                                <p className="text-sm text-gray-600 mb-4 bg-gray-50 p-2 rounded-md italic border border-gray-100 line-clamp-2">"{type.description}"</p>
+                                <p className="text-[12.5px] text-[#475569] line-clamp-2 leading-relaxed">
+                                    {type.description}
+                                </p>
                             )}
 
-                            <div className="space-y-4">
-                                {/* Section 1: Limits & Accrual */}
-                                <div className="bg-gray-50/50 rounded-md p-3 border border-gray-100">
-                                    <h4 className="text-[10px] uppercase tracking-wider font-black text-gray-400 mb-2 flex items-center gap-1.5">
-                                        <div className="h-1 w-1 rounded-full bg-gray-300"></div>
-                                        Policy Limits
-                                    </h4>
-                                    <div className="grid grid-cols-2 gap-y-2 gap-x-4 text-xs">
-                                        <div className="flex justify-between items-center group/item hover:bg-white p-1 rounded transition-colors">
-                                            <span className="text-gray-500 font-medium">Monthly Limit</span>
-                                            <span className="font-bold text-gray-900 tabular-nums">{type.monthlyLimit > 0 ? `${type.monthlyLimit} Days` : '∞'}</span>
-                                        </div>
-                                        <div className="flex justify-between items-center group/item hover:bg-white p-1 rounded transition-colors">
-                                            <span className="text-gray-500 font-medium">Consecutive</span>
-                                            <span className="font-bold text-gray-900 tabular-nums">{type.maxConsecutiveDays > 0 ? `${type.maxConsecutiveDays} Days` : '∞'}</span>
-                                        </div>
-                                        {type.accrualType !== 'yearly' && (
-                                            <>
-                                                <div className="flex justify-between items-center group/item hover:bg-white p-1 rounded transition-colors">
-                                                    <span className="text-gray-500 font-medium">Accrual Rate</span>
-                                                    <span className="font-bold text-gray-900 tabular-nums">{type.accrualRate || 0}/{type.accrualType === 'monthly' ? 'Mo' : 'Day'}</span>
-                                                </div>
-                                                <div className="flex justify-between items-center group/item hover:bg-white p-1 rounded transition-colors">
-                                                    <span className="text-gray-500 font-medium">Max Accrual</span>
-                                                    <span className="font-bold text-gray-900 tabular-nums">{(type.maxAccrual ?? 0) > 0 ? type.maxAccrual : '∞'}</span>
-                                                </div>
-                                            </>
-                                        )}
-                                        <div className="flex justify-between items-center group/item hover:bg-white p-1 rounded transition-colors">
-                                            <span className="text-gray-500 font-medium">Min Service</span>
-                                            <span className="font-bold text-gray-900 tabular-nums">{type.minServiceDays} Days</span>
-                                        </div>
-                                        {type.quarterlyLimit ? (
-                                            <div className="flex justify-between items-center group/item hover:bg-white p-1 rounded transition-colors">
-                                                <span className="text-gray-500 font-medium">Quarterly Limit</span>
-                                                <span className="font-bold text-primary-700 tabular-nums">{type.quarterlyLimit} Days</span>
-                                            </div>
-                                        ) : null}
-                                        {type.probationQuota ? (
-                                            <div className="col-span-2 border-t border-dashed border-gray-200 mt-1 pt-1 flex justify-between items-center">
-                                                <span className="text-gray-400 font-medium text-[10px]">Probation Quota</span>
-                                                <span className="font-bold text-gray-700 text-[10px] tabular-nums">{type.probationQuota} Days</span>
-                                            </div>
-                                        ) : null}
-                                    </div>
-                                </div>
+                            <InfoGrid columns={2}>
+                                <InfoField
+                                    label="Monthly limit"
+                                    value={type.monthlyLimit > 0 ? `${type.monthlyLimit}d` : 'Unlimited'}
+                                    valueClassName="tabular-nums"
+                                />
+                                <InfoField
+                                    label="Consecutive"
+                                    value={type.maxConsecutiveDays > 0 ? `${type.maxConsecutiveDays}d` : 'Unlimited'}
+                                    valueClassName="tabular-nums"
+                                />
+                                {type.accrualType !== 'yearly' && (
+                                    <>
+                                        <InfoField
+                                            label="Accrual"
+                                            value={`${type.accrualRate || 0}/${type.accrualType === 'monthly' ? 'mo' : 'd'}`}
+                                            valueClassName="tabular-nums"
+                                        />
+                                        <InfoField
+                                            label="Max cap"
+                                            value={(type.maxAccrual ?? 0) > 0 ? type.maxAccrual : 'Unlimited'}
+                                            valueClassName="tabular-nums"
+                                        />
+                                    </>
+                                )}
+                                <InfoField
+                                    label="Min service"
+                                    value={`${type.minServiceDays}d`}
+                                    valueClassName="tabular-nums"
+                                />
+                                {type.quarterlyLimit ? (
+                                    <InfoField
+                                        label="Quarterly"
+                                        value={`${type.quarterlyLimit}d`}
+                                        valueClassName="tabular-nums"
+                                    />
+                                ) : null}
+                                {type.probationQuota ? (
+                                    <InfoField
+                                        label="Probation quota"
+                                        value={`${type.probationQuota} days`}
+                                        valueClassName="tabular-nums"
+                                    />
+                                ) : null}
+                            </InfoGrid>
 
-                                {/* Section 2: Boolean Rules */}
-                                <div>
-                                    <div className="flex flex-wrap gap-2">
-                                        {/* Existing Rules */}
-                                        {type.carryForward ? (
-                                            <span className="inline-flex items-center px-2 py-1 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-100 uppercase tracking-wide">
-                                                Carry Fwd ({type.maxCarryForward})
-                                            </span>
-                                        ) : null}
+                            <div className="flex flex-wrap gap-1.5">
+                                {type.carryForward ? (
+                                    <span className="ent-badge ent-badge-info">
+                                        Carry forward ({type.maxCarryForward})
+                                    </span>
+                                ) : null}
 
-                                        {type.sandwichRule && (
-                                            <span className="inline-flex items-center px-2 py-1 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-100 uppercase tracking-wide">
-                                                Sandwich Rule
-                                            </span>
-                                        )}
+                                {type.sandwichRule && (
+                                    <span className="ent-badge ent-badge-warning">
+                                        Sandwich rule
+                                    </span>
+                                )}
 
-                                        {type.encashable && (
-                                            <span className="inline-flex items-center px-2 py-1 rounded text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-100 uppercase tracking-wide">
-                                                Encashable
-                                            </span>
-                                        )}
+                                {type.encashable && (
+                                    <span className="ent-badge ent-badge-lavender">
+                                        Encashable
+                                    </span>
+                                )}
 
-                                        {/* Dynamic Policy Parsing */}
-                                        {(() => {
-                                            const policy = typeof type.policySettings === 'string'
-                                                ? JSON.parse(type.policySettings)
-                                                : type.policySettings || {};
+                                {(() => {
+                                    const policy = typeof type.policySettings === 'string'
+                                        ? JSON.parse(type.policySettings)
+                                        : type.policySettings || {};
 
-                                            return (
-                                                <>
-                                                    {type.proofRequired && (
-                                                        <span className="inline-flex items-center px-2 py-1 rounded text-[10px] font-bold bg-gray-100 text-gray-600 border border-gray-200 uppercase tracking-wide">
-                                                            Proof {policy.minDaysForProof ? `> ${policy.minDaysForProof} Days` : 'Req'}
-                                                        </span>
-                                                    )}
+                                    return (
+                                        <>
+                                            {type.proofRequired && (
+                                                <span className="ent-badge ent-badge-neutral">
+                                                    Proof {policy.minDaysForProof ? `> ${policy.minDaysForProof}d` : 'required'}
+                                                </span>
+                                            )}
 
-                                                    {type.confirmationBonus ? (
-                                                        <span className="inline-flex items-center px-2 py-1 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-100 uppercase tracking-wide">
-                                                            + {type.confirmationBonus} Days Bonus
-                                                        </span>
-                                                    ) : null}
+                                            {type.confirmationBonus ? (
+                                                <span className="ent-badge ent-badge-success">
+                                                    +{type.confirmationBonus}d bonus
+                                                </span>
+                                            ) : null}
 
-                                                    {policy.noticePeriod > 0 && (
-                                                        <span className="inline-flex items-center px-2 py-1 rounded text-[10px] font-bold bg-orange-50 text-orange-700 border border-orange-100 uppercase tracking-wide">
-                                                            Notice {policy.noticePeriod} Days
-                                                        </span>
-                                                    )}
-                                                </>
-                                            );
-                                        })()}
-                                    </div>
-                                </div>
+                                            {policy.noticePeriod > 0 && (
+                                                <span className="ent-badge ent-badge-warning">
+                                                    {policy.noticePeriod}d notice
+                                                </span>
+                                            )}
+                                        </>
+                                    );
+                                })()}
                             </div>
+                        </div>
 
-                            <div className="mt-5 pt-4 border-t border-gray-100 flex items-center justify-between">
-                                <span className="text-[10px] font-bold text-gray-300 uppercase tracking-widest group-hover:text-primary-300 transition-colors">ID: {type.id.toString().slice(0, 4)}</span>
-                                <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-                                    <PermissionGuard module="LeaveType" action="update">
-                                        <button onClick={() => handleEdit(type)} className="text-xs font-bold text-gray-600 hover:text-primary-600 px-3 py-1.5 rounded bg-gray-50 hover:bg-white border border-transparent hover:border-gray-200 transition-all shadow-sm">
-                                            Edit Policy
-                                        </button>
-                                    </PermissionGuard>
-                                    <PermissionGuard module="LeaveType" action="delete">
-                                        <button onClick={() => handleDelete(type.id)} className="text-xs font-bold text-red-500 hover:text-red-600 px-3 py-1.5 rounded bg-red-50 hover:bg-red-100 border border-transparent transition-all">
-                                            Delete
-                                        </button>
-                                    </PermissionGuard>
-                                </div>
+                        <div className="pt-3 border-t border-slate-900/[0.06] flex items-center justify-between">
+                            <span className="text-[11px] font-mono text-[#94a3b8]">#{type.id.toString().slice(0, 6)}</span>
+                            <div className="flex items-center gap-1">
+                                <PermissionGuard module="LeaveType" action="update">
+                                    <button
+                                        onClick={() => handleEdit(type)}
+                                        className="w-8 h-8 rounded-lg flex items-center justify-center text-[#64748b] hover:text-[#0f172a] hover:bg-white transition-colors"
+                                        title="Edit policy"
+                                    >
+                                        <Edit2 size={14} />
+                                    </button>
+                                </PermissionGuard>
+                                <PermissionGuard module="LeaveType" action="delete">
+                                    <button
+                                        onClick={() => handleDelete(type.id)}
+                                        className="w-8 h-8 rounded-lg flex items-center justify-center text-[#94a3b8] hover:text-[#be123c] hover:bg-[#fdecec] transition-colors"
+                                        title="Delete policy"
+                                    >
+                                        <Trash2 size={14} />
+                                    </button>
+                                </PermissionGuard>
                             </div>
                         </div>
                     </div>

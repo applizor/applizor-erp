@@ -40,6 +40,8 @@ import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Badge } from '@/components/ui/Badge';
 import { Pagination } from '@/components/ui/Pagination';
 import { Dialog } from '@/components/ui/Dialog';
+import PageHeader from '@/components/ui/PageHeader';
+import { MicroBentoCard } from '@/components/ui/DetailBentoPrimitives';
 
 function statusBadgeVariant(status: string): 'success' | 'destructive' | 'secondary' {
     if (status === 'approved') return 'success';
@@ -117,7 +119,6 @@ export default function TimesheetsPage() {
             if (filterStatus) params.set('status', filterStatus);
             if (debouncedSearch) params.set('search', debouncedSearch);
 
-            // For calendar, scope to visible month when no explicit date range
             if (viewMode === 'calendar' && !filterStartDate && !filterEndDate) {
                 params.set('startDate', format(startOfMonth(calendarMonth), 'yyyy-MM-dd'));
                 params.set('endDate', format(endOfMonth(calendarMonth), 'yyyy-MM-dd'));
@@ -223,8 +224,6 @@ export default function TimesheetsPage() {
         setPage(1);
     };
 
-    // Server export: same filters as the list (the endpoint applies the same
-    // permission scope and caps at 5000 rows).
     const requestExport = useCallback(
         () => api.get('/timesheets/export', {
             params: {
@@ -260,87 +259,122 @@ export default function TimesheetsPage() {
     const allDraft = selectedEntries.length > 0 && selectedEntries.every(t => t.status === 'draft');
     const allSubmitted = selectedEntries.length > 0 && selectedEntries.every(t => t.status === 'submitted');
 
+    const approvedCount = timesheets.filter((t) => t.status === 'approved').length;
+    const pendingOrDraftCount = timesheets.filter((t) => t.status === 'draft' || t.status === 'submitted').length;
+    const approvedPct = timesheets.length > 0 ? Math.round((approvedCount / timesheets.length) * 100) : 0;
+
     return (
         <PermissionGuard module="Timesheet" action="read">
-            <div className="space-y-6">
-                <div className="flex flex-col gap-4 sm:flex-row sm:justify-between sm:items-center">
-                    <div>
-                        <h1 className="text-2xl font-black text-slate-900 tracking-tight">Timesheets</h1>
-                        <p className="text-slate-500 text-sm mt-1">Track and manage time entries.</p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-3">
-                        <div className="flex bg-white px-4 py-2 rounded-lg border border-slate-200 shadow-sm flex-col items-end">
-                            <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">
-                                {viewMode === 'list' ? 'Page Hours' : 'Period Hours'}
-                            </span>
-                            <span className="text-xl font-black text-slate-900 leading-none">{totalHours.toFixed(2)}h</span>
-                        </div>
-                        {selectedIds.length > 0 ? (
-                            <div className="flex items-center gap-2 p-1 bg-slate-100 rounded-lg border border-slate-200 animate-in zoom-in-95">
-                                <span className="text-[10px] font-black uppercase px-3 text-slate-500">
-                                    {selectedIds.length} Selected
+            <div className="space-y-5 animate-fade-in pb-6">
+                <PageHeader
+                    title="Timesheets"
+                    subtitle="Track and manage logged work hours across projects"
+                    icon={Clock}
+                    actions={
+                        <div className="flex flex-wrap items-center gap-2.5">
+                            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/90 border border-slate-900/[0.08] shadow-sm">
+                                <span className="text-[11.5px] font-medium text-[#64748b]">
+                                    {viewMode === 'list' ? 'Page hours' : 'Period hours'}
                                 </span>
-                                {allDraft && (
-                                    <Button size="sm" onClick={() => handleBulkAction('submit')} disabled={isProcessing}>
-                                        <Send size={14} className="mr-2" /> Submit
+                                <span className="text-[14px] font-semibold text-[#0f172a] tabular-nums">{totalHours.toFixed(2)}h</span>
+                            </div>
+
+                            {selectedIds.length > 0 ? (
+                                <div className="flex items-center gap-2 p-1 bg-white/90 rounded-lg border border-slate-900/[0.08] shadow-sm">
+                                    <span className="text-[12px] font-medium px-3 text-[#475569]">
+                                        {selectedIds.length} selected
+                                    </span>
+                                    {allDraft && (
+                                        <Button size="sm" onClick={() => handleBulkAction('submit')} disabled={isProcessing}>
+                                            <Send size={13} className="mr-1.5" /> Submit
+                                        </Button>
+                                    )}
+                                    {can('Timesheet', 'update') && allSubmitted && (
+                                        <>
+                                            <Button
+                                                size="sm"
+                                                onClick={() => handleBulkAction('approve')}
+                                                disabled={isProcessing}
+                                                className="!bg-[#15803d] !border-[#15803d] hover:!bg-[#166534]"
+                                            >
+                                                <CheckCircle2 size={13} className="mr-1.5" /> Approve
+                                            </Button>
+                                            <Button
+                                                size="sm"
+                                                variant="danger"
+                                                onClick={() => handleBulkAction('reject')}
+                                                disabled={isProcessing}
+                                            >
+                                                <XCircle size={13} className="mr-1.5" /> Reject
+                                            </Button>
+                                        </>
+                                    )}
+                                    <Button variant="ghost" size="sm" onClick={() => setSelectedIds([])} disabled={isProcessing}>
+                                        Cancel
                                     </Button>
-                                )}
-                                {can('Timesheet', 'update') && allSubmitted && (
-                                    <>
-                                        <Button
-                                            size="sm"
-                                            onClick={() => handleBulkAction('approve')}
-                                            disabled={isProcessing}
-                                            className="bg-emerald-600 hover:bg-emerald-700"
-                                        >
-                                            <CheckCircle2 size={14} className="mr-2" /> Approve
-                                        </Button>
-                                        <Button
-                                            size="sm"
-                                            variant="outline"
-                                            onClick={() => handleBulkAction('reject')}
-                                            disabled={isProcessing}
-                                            className="text-rose-600 border-rose-200 hover:bg-rose-50"
-                                        >
-                                            <XCircle size={14} className="mr-2" /> Reject
-                                        </Button>
-                                    </>
-                                )}
-                                <Button variant="ghost" size="sm" onClick={() => setSelectedIds([])} disabled={isProcessing}>
-                                    Cancel
-                                </Button>
-                            </div>
-                        ) : (
-                            <div className="flex gap-2">
-                                <ExportButton
-                                    label="Export CSV"
-                                    filename="timesheets_export.csv"
-                                    request={requestExport}
-                                />
-                                <Button onClick={() => setIsLogModalOpen(true)}>
-                                    <Plus size={16} className="mr-2" /> Log Time
-                                </Button>
-                            </div>
-                        )}
-                    </div>
+                                </div>
+                            ) : (
+                                <div className="flex items-center gap-2">
+                                    <ExportButton
+                                        label="Export CSV"
+                                        filename="timesheets_export.csv"
+                                        request={requestExport}
+                                    />
+                                    <Button onClick={() => setIsLogModalOpen(true)}>
+                                        <Plus size={15} className="mr-1.5" /> Log time
+                                    </Button>
+                                </div>
+                            )}
+                        </div>
+                    }
+                />
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <MicroBentoCard
+                        label={viewMode === 'list' ? 'Page logged hours' : 'Period hours'}
+                        value={`${totalHours.toFixed(1)}h`}
+                        sublabel={`${timesheets.length} entries shown (${pagination.total || timesheets.length} total)`}
+                        visual="bars"
+                        highlight
+                    />
+                    <MicroBentoCard
+                        label="Approved entries"
+                        value={approvedCount}
+                        sublabel={`${approvedPct}% verified`}
+                        visual="ring"
+                        progress={approvedPct}
+                    />
+                    <MicroBentoCard
+                        label="Draft & submitted"
+                        value={pendingOrDraftCount}
+                        sublabel="Awaiting final sign-off"
+                        badge={pendingOrDraftCount > 0 ? 'Pending' : undefined}
+                        badgeTone="warning"
+                    />
+                    <MicroBentoCard
+                        label="Active projects"
+                        value={projects.length}
+                        sublabel={`${employees.length} team members tracked`}
+                    />
                 </div>
 
-                <div className="flex flex-col gap-4">
-                    <div className="flex flex-col gap-2 sm:flex-row sm:justify-between sm:items-center bg-white p-2 rounded-xl border border-slate-200 shadow-sm">
-                        <div className="flex flex-wrap items-center gap-2">
-                            <div className="relative">
-                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
+                <div className="space-y-3">
+                    <div className="ent-card p-3 flex flex-col gap-2 sm:flex-row sm:justify-between sm:items-center">
+                        <div className="flex flex-wrap items-center gap-2 flex-1">
+                            <div className="relative flex-1 sm:flex-initial">
+                                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748b] pointer-events-none" size={14} />
                                 <input
                                     type="text"
-                                    placeholder="Search description, employee, project, task..."
+                                    placeholder="Search description, employee, project…"
                                     value={filterSearch}
                                     onChange={(e) => setFilterSearch(e.target.value)}
-                                    className="pl-9 pr-8 py-2 bg-slate-50 border-none rounded-lg text-sm font-medium focus:ring-2 focus:ring-primary-500 w-72 max-w-full"
+                                    className="ent-input pl-9 pr-8 h-9 w-full sm:w-72"
                                 />
                                 {filterSearch && (
                                     <button
                                         onClick={() => setFilterSearch('')}
-                                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#0f172a]"
+                                        aria-label="Clear search"
                                     >
                                         <X size={14} />
                                     </button>
@@ -348,89 +382,95 @@ export default function TimesheetsPage() {
                             </div>
                             <Button
                                 variant={showFilters ? 'secondary' : 'ghost'}
+                                size="sm"
                                 onClick={() => setShowFilters(!showFilters)}
-                                className={showFilters ? 'bg-primary-50 text-primary-700' : 'text-slate-500'}
                             >
-                                <Filter size={14} className="mr-2" /> Filter
+                                <Filter size={13.5} className="mr-1.5" /> Filters
                                 {hasActiveFilters && (
-                                    <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary-600 px-1 text-[9px] font-black text-white">
+                                    <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#111827] px-1 text-[10px] font-semibold text-white">
                                         !
                                     </span>
                                 )}
                             </Button>
                             {hasActiveFilters && (
-                                <Button variant="ghost" size="sm" onClick={clearFilters} className="text-slate-500">
+                                <Button variant="ghost" size="sm" onClick={clearFilters}>
                                     Clear
                                 </Button>
                             )}
                         </div>
-                        <div className="flex bg-slate-100 p-1 rounded-lg self-end sm:self-auto">
+                        <div className="ent-seg-tabs self-end sm:self-auto" role="tablist" aria-label="View mode">
                             <button
+                                type="button"
+                                role="tab"
+                                aria-selected={viewMode === 'list'}
+                                data-active={viewMode === 'list' ? 'true' : 'false'}
                                 onClick={() => setViewMode('list')}
-                                className={`p-2 rounded-md transition-all ${viewMode === 'list' ? 'bg-white shadow text-primary-600' : 'text-slate-500 hover:text-slate-700'}`}
-                                title="List view"
+                                className="ent-seg-tab inline-flex items-center gap-1.5"
                             >
-                                <List size={16} />
+                                <List size={13} /> List
                             </button>
                             <button
+                                type="button"
+                                role="tab"
+                                aria-selected={viewMode === 'calendar'}
+                                data-active={viewMode === 'calendar' ? 'true' : 'false'}
                                 onClick={() => setViewMode('calendar')}
-                                className={`p-2 rounded-md transition-all ${viewMode === 'calendar' ? 'bg-white shadow text-primary-600' : 'text-slate-500 hover:text-slate-700'}`}
-                                title="Calendar view"
+                                className="ent-seg-tab inline-flex items-center gap-1.5"
                             >
-                                <CalendarIcon size={16} />
+                                <CalendarIcon size={13} /> Calendar
                             </button>
                         </div>
                     </div>
 
                     {showFilters && (
-                        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4 animate-in fade-in slide-in-from-top-2">
-                            <div>
-                                <label className="ent-label block mb-1">Project</label>
+                        <div className="ent-card p-4 grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-3.5 animate-fade-in">
+                            <div className="ent-form-group">
+                                <label className="ent-label">Project</label>
                                 <CustomSelect
                                     options={[
-                                        { value: '', label: 'All Projects' },
+                                        { value: '', label: 'All projects' },
                                         ...projects.map(p => ({ value: p.id, label: p.name }))
                                     ]}
                                     value={filterProject}
                                     onChange={setFilterProject}
-                                    placeholder="Select Project"
+                                    placeholder="Select project"
                                 />
                             </div>
-                            <div>
-                                <label className="ent-label block mb-1">Employee</label>
+                            <div className="ent-form-group">
+                                <label className="ent-label">Employee</label>
                                 <CustomSelect
                                     options={[
-                                        { value: '', label: 'All Employees' },
+                                        { value: '', label: 'All employees' },
                                         ...employees.map(e => ({ value: e.id, label: `${e.firstName} ${e.lastName}` }))
                                     ]}
                                     value={filterEmployee}
                                     onChange={setFilterEmployee}
-                                    placeholder="Select Employee"
+                                    placeholder="Select employee"
                                 />
                             </div>
-                            <div>
-                                <label className="ent-label block mb-1">Start Date</label>
+                            <div className="ent-form-group">
+                                <label className="ent-label">Start date</label>
                                 <input
                                     type="date"
-                                    className="ent-input w-full"
+                                    className="ent-input h-9"
                                     value={filterStartDate}
                                     onChange={(e) => setFilterStartDate(e.target.value)}
                                 />
                             </div>
-                            <div>
-                                <label className="ent-label block mb-1">End Date</label>
+                            <div className="ent-form-group">
+                                <label className="ent-label">End date</label>
                                 <input
                                     type="date"
-                                    className="ent-input w-full"
+                                    className="ent-input h-9"
                                     value={filterEndDate}
                                     onChange={(e) => setFilterEndDate(e.target.value)}
                                 />
                             </div>
-                            <div>
-                                <label className="ent-label block mb-1">Status</label>
+                            <div className="ent-form-group">
+                                <label className="ent-label">Status</label>
                                 <CustomSelect
                                     options={[
-                                        { value: '', label: 'All Status' },
+                                        { value: '', label: 'All statuses' },
                                         { value: 'draft', label: 'Draft' },
                                         { value: 'submitted', label: 'Submitted' },
                                         { value: 'approved', label: 'Approved' },
@@ -438,39 +478,39 @@ export default function TimesheetsPage() {
                                     ]}
                                     value={filterStatus}
                                     onChange={setFilterStatus}
-                                    placeholder="Filter Status"
+                                    placeholder="Filter status"
                                 />
                             </div>
                         </div>
                     )}
                 </div>
 
-                <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden min-h-[400px]">
+                <div className="ent-card overflow-hidden min-h-[400px]">
                     {loading ? (
                         <div className="flex items-center justify-center h-64">
-                            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600" />
+                            <div className="animate-spin rounded-full h-8 w-8 border-2 border-slate-200 border-t-[#111827]" />
                         </div>
                     ) : viewMode === 'calendar' ? (
-                        <div className="p-4 space-y-4">
+                        <div className="p-5 space-y-4">
                             <div className="flex items-center justify-between">
                                 <Button variant="ghost" size="sm" onClick={() => setCalendarMonth(m => subMonths(m, 1))}>
                                     <ChevronLeft size={16} />
                                 </Button>
-                                <h3 className="text-sm font-black uppercase tracking-widest text-slate-700">
+                                <h3 className="text-[15px] font-semibold text-[#0f172a]">
                                     {format(calendarMonth, 'MMMM yyyy')}
                                 </h3>
                                 <Button variant="ghost" size="sm" onClick={() => setCalendarMonth(m => addMonths(m, 1))}>
                                     <ChevronRight size={16} />
                                 </Button>
                             </div>
-                            <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">
+                            <div className="grid grid-cols-7 gap-1 text-center text-[11.5px] font-medium text-[#64748b] mb-1">
                                 {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => (
                                     <div key={d} className="py-1">{d}</div>
                                 ))}
                             </div>
-                            <div className="grid grid-cols-7 gap-1.5">
+                            <div className="grid grid-cols-7 gap-2">
                                 {Array.from({ length: startOfMonth(calendarMonth).getDay() }).map((_, i) => (
-                                    <div key={`pad-${i}`} className="min-h-[72px] rounded-lg bg-slate-50/40" />
+                                    <div key={`pad-${i}`} className="min-h-[76px] rounded-xl bg-[#f8fafc]/60" />
                                 ))}
                                 {calendarDays.map(day => {
                                     const key = format(day, 'yyyy-MM-dd');
@@ -487,22 +527,22 @@ export default function TimesheetsPage() {
                                                 setShowFilters(true);
                                                 setViewMode('list');
                                             }}
-                                            className={`min-h-[72px] rounded-lg border p-2 text-left transition-all ${
+                                            className={`min-h-[76px] rounded-xl border p-2.5 text-left transition-all ${
                                                 dayData
-                                                    ? 'border-primary-200 bg-primary-50/50 hover:bg-primary-50'
-                                                    : 'border-slate-100 bg-white hover:bg-slate-50'
-                                            } ${isToday ? 'ring-2 ring-primary-500/30' : ''}`}
+                                                    ? 'border-white bg-[#e8f2ff]/70 hover:bg-[#e8f2ff]'
+                                                    : 'border-slate-900/[0.05] bg-white/75 hover:bg-white'
+                                            } ${isToday ? 'ring-2 ring-[#111827]/25' : ''}`}
                                         >
-                                            <div className={`text-xs font-bold ${isSameMonth(day, calendarMonth) ? 'text-slate-700' : 'text-slate-300'}`}>
+                                            <div className={`text-[12.5px] font-semibold tabular-nums ${isSameMonth(day, calendarMonth) ? 'text-[#0f172a]' : 'text-[#cbd5e1]'}`}>
                                                 {format(day, 'd')}
                                             </div>
                                             {dayData && (
                                                 <div className="mt-1.5 space-y-0.5">
-                                                    <div className="text-[11px] font-black text-primary-800 tabular-nums">
+                                                    <div className="text-[12px] font-semibold text-[#1d4ed8] tabular-nums">
                                                         {dayData.hours.toFixed(1)}h
                                                     </div>
-                                                    <div className="text-[9px] font-bold text-slate-400 uppercase">
-                                                        {dayData.count} entr{dayData.count === 1 ? 'y' : 'ies'}
+                                                    <div className="text-[10.5px] text-[#64748b]">
+                                                        {dayData.count} {dayData.count === 1 ? 'entry' : 'entries'}
                                                     </div>
                                                 </div>
                                             )}
@@ -511,22 +551,22 @@ export default function TimesheetsPage() {
                                 })}
                             </div>
                             {timesheets.length === 0 && (
-                                <div className="text-center py-8 text-slate-400 text-sm">
+                                <div className="text-center py-8 text-[#64748b] text-[13px]">
                                     No entries this month. Adjust filters or log time.
                                 </div>
                             )}
                         </div>
                     ) : timesheets.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center h-64 text-slate-400">
-                            <Clock size={48} className="mb-4 text-slate-300" />
-                            <p className="text-lg font-bold text-slate-500">No timesheets found</p>
-                            <p className="text-sm mt-1">
+                        <div className="flex flex-col items-center justify-center h-64 text-[#64748b]">
+                            <Clock size={40} className="mb-3 text-[#cbd5e1]" />
+                            <p className="text-[14.5px] font-semibold text-[#0f172a]">No timesheets found</p>
+                            <p className="text-[12.5px] mt-1">
                                 {hasActiveFilters
                                     ? 'Try adjusting your filters or search term.'
-                                    : 'Click "Log Time" to create your first entry.'}
+                                    : 'Click "Log time" to create your first entry.'}
                             </p>
                             {hasActiveFilters && (
-                                <Button variant="outline" size="sm" className="mt-4" onClick={clearFilters}>
+                                <Button variant="secondary" size="sm" className="mt-4" onClick={clearFilters}>
                                     Clear filters
                                 </Button>
                             )}
@@ -534,72 +574,72 @@ export default function TimesheetsPage() {
                     ) : (
                         <>
                             <div className="ent-table-container">
-                                <table className="w-full text-sm text-left">
-                                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-medium">
+                                <table className="ent-table">
+                                    <thead>
                                         <tr>
-                                            <th className="px-4 py-4 w-10 text-center">
-                                                <button onClick={toggleSelectAll} className="text-slate-400 hover:text-primary-600 transition-colors">
+                                            <th className="w-10 text-center">
+                                                <button onClick={toggleSelectAll} className="text-[#64748b] hover:text-[#0f172a] transition-colors">
                                                     {selectedIds.length === timesheets.length && timesheets.length > 0
                                                         ? <CheckSquare size={16} />
                                                         : <Square size={16} />}
                                                 </button>
                                             </th>
-                                            <th className="px-6 py-4">Date</th>
-                                            <th className="px-6 py-4">Employee</th>
-                                            <th className="px-6 py-4">Project / Task</th>
-                                            <th className="px-6 py-4 text-center">Hours</th>
-                                            <th className="px-6 py-4">Status / Description</th>
+                                            <th className="text-left">Date</th>
+                                            <th className="text-left">Employee</th>
+                                            <th className="text-left">Project / Task</th>
+                                            <th className="text-center">Hours</th>
+                                            <th className="text-left">Status / Description</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-slate-100">
+                                    <tbody>
                                         {timesheets.map((entry) => (
                                             <tr
                                                 key={entry.id}
-                                                className={`hover:bg-slate-50 transition-colors cursor-pointer ${selectedIds.includes(entry.id) ? 'bg-primary-50/30' : ''}`}
+                                                className={`cursor-pointer ${selectedIds.includes(entry.id) ? 'bg-[#e8f2ff]/40' : ''}`}
                                                 onClick={() => setDetailEntry(entry)}
                                             >
-                                                <td className="px-4 py-4 text-center" onClick={(e) => e.stopPropagation()}>
+                                                <td className="text-center" onClick={(e) => e.stopPropagation()}>
                                                     <button
                                                         onClick={() => toggleSelect(entry.id)}
-                                                        className={`transition-colors ${selectedIds.includes(entry.id) ? 'text-primary-600' : 'text-slate-300'}`}
+                                                        className={`transition-colors ${selectedIds.includes(entry.id) ? 'text-[#111827]' : 'text-[#94a3b8]'}`}
                                                     >
                                                         {selectedIds.includes(entry.id) ? <CheckSquare size={16} /> : <Square size={16} />}
                                                     </button>
                                                 </td>
-                                                <td className="px-6 py-4 font-bold text-slate-700">
+                                                <td>
                                                     <div className="flex flex-col">
-                                                        <span>{format(new Date(entry.date), 'MMM d, yyyy')}</span>
+                                                        <span className="font-medium text-[#0f172a]">{format(new Date(entry.date), 'MMM d, yyyy')}</span>
                                                         {(entry.startTime || entry.endTime) ? (
-                                                            <span className="text-xs text-slate-500 font-medium flex items-center gap-1 mt-0.5">
+                                                            <span className="text-[11.5px] text-[#64748b] flex items-center gap-1 mt-0.5">
                                                                 <Clock size={10} />
                                                                 {entry.startTime ? format(new Date(entry.startTime), 'h:mm a') : '…'}
                                                                 {' – '}
                                                                 {entry.endTime ? format(new Date(entry.endTime), 'h:mm a') : '…'}
                                                             </span>
                                                         ) : entry.createdAt ? (
-                                                            <span className="text-[10px] text-slate-400 font-medium mt-0.5">
+                                                            <span className="text-[11px] text-[#94a3b8] mt-0.5">
                                                                 Logged {format(new Date(entry.createdAt), 'MMM d, h:mm a')}
                                                             </span>
                                                         ) : null}
                                                     </div>
                                                 </td>
-                                                <td className="px-6 py-4">
-                                                    <div className="flex items-center gap-2">
-                                                        <div className="w-6 h-6 rounded-full bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-500">
-                                                            {entry.employee?.firstName?.[0]}
+                                                <td>
+                                                    <div className="flex items-center gap-2.5">
+                                                        <div className="w-7 h-7 rounded-full bg-[#111827] flex items-center justify-center text-[10.5px] font-semibold text-white shrink-0">
+                                                            {entry.employee?.firstName?.[0]}{entry.employee?.lastName?.[0]}
                                                         </div>
-                                                        <span className="font-medium text-slate-600">
+                                                        <span className="font-medium text-[#0f172a]">
                                                             {entry.employee?.firstName} {entry.employee?.lastName}
                                                         </span>
                                                     </div>
                                                 </td>
-                                                <td className="px-6 py-4">
+                                                <td>
                                                     <div className="flex flex-col max-w-xs">
-                                                        <span className="font-bold text-slate-800 truncate" title={entry.project?.name}>
-                                                            {entry.project?.name || 'No Project'}
+                                                        <span className="font-medium text-[#0f172a] truncate" title={entry.project?.name}>
+                                                            {entry.project?.name || 'No project'}
                                                         </span>
                                                         <span
-                                                            className="text-xs text-slate-500 line-clamp-2 break-words"
+                                                            className="text-[12px] text-[#64748b] line-clamp-2 break-words"
                                                             title={entry.task?.title || undefined}
                                                         >
                                                             {entry.task?.title
@@ -607,36 +647,36 @@ export default function TimesheetsPage() {
                                                         </span>
                                                     </div>
                                                 </td>
-                                                <td className="px-6 py-4 text-center">
+                                                <td className="text-center">
                                                     <div className="inline-flex flex-col items-center gap-1">
-                                                        <span className="px-2.5 py-1 bg-slate-100 text-slate-700 rounded-full font-bold text-xs border border-slate-200">
+                                                        <span className="ent-badge ent-badge-neutral tabular-nums">
                                                             {Number(entry.hours).toFixed(2)}h
                                                         </span>
                                                         {canSeeBillable && entry.isBillable === false && (
-                                                            <span className="text-[9px] font-bold uppercase text-slate-400">Non-billable</span>
+                                                            <span className="text-[10.5px] text-[#64748b]">Non-billable</span>
                                                         )}
                                                     </div>
                                                 </td>
-                                                <td className="px-6 py-4">
+                                                <td>
                                                     <div className="flex flex-col gap-1.5">
                                                         <div className="flex items-center gap-2">
                                                             <Badge
                                                                 variant={statusBadgeVariant(entry.status)}
-                                                                className={`text-[10px] px-2 py-0 capitalize ${
+                                                                className={`capitalize ${
                                                                     entry.status === 'submitted'
-                                                                        ? 'bg-amber-100 text-amber-800 hover:bg-amber-100'
+                                                                        ? '!bg-[#fff2e5] !text-[#c2410c]'
                                                                         : ''
                                                                 }`}
                                                             >
                                                                 {entry.status}
                                                             </Badge>
                                                             {entry.rejectionReason && (
-                                                                <span className="text-[10px] text-rose-500 font-bold italic truncate max-w-[150px]" title={entry.rejectionReason}>
+                                                                <span className="text-[11.5px] text-[#be123c] truncate max-w-[160px]" title={entry.rejectionReason}>
                                                                     — {entry.rejectionReason}
                                                                 </span>
                                                             )}
                                                         </div>
-                                                        <div className="text-slate-500 text-xs font-medium max-w-xs truncate" title={entry.description || undefined}>
+                                                        <div className="text-[#64748b] text-[12px] max-w-xs truncate" title={entry.description || undefined}>
                                                             {entry.description || '—'}
                                                         </div>
                                                     </div>
@@ -680,40 +720,40 @@ export default function TimesheetsPage() {
             <Dialog
                 isOpen={showRejectDialog}
                 onClose={() => { setShowRejectDialog(false); setRejectReason(''); }}
-                title="Reject Timesheets"
+                title="Reject timesheets"
                 maxWidth="sm"
             >
                 <div className="space-y-4">
-                    <div className="flex items-start gap-3 p-3 bg-rose-50 rounded-lg border border-rose-200">
-                        <AlertCircle size={16} className="text-rose-500 mt-0.5 shrink-0" />
-                        <p className="text-sm text-rose-700">
+                    <div className="flex items-start gap-2.5 p-3.5 bg-[#fdecec] rounded-xl text-[#be123c]">
+                        <AlertCircle size={16} className="mt-0.5 shrink-0" />
+                        <p className="text-[12.5px]">
                             You are about to reject <strong>{selectedIds.length}</strong> timesheet(s). Please provide a reason.
                         </p>
                     </div>
-                    <div>
-                        <label className="text-xs font-bold text-slate-600 uppercase tracking-wider block mb-1.5">
-                            Rejection Reason *
+                    <div className="ent-form-group">
+                        <label className="ent-label">
+                            Rejection reason <span className="text-[#e11d48]">*</span>
                         </label>
                         <textarea
                             value={rejectReason}
                             onChange={(e) => setRejectReason(e.target.value)}
-                            placeholder="Enter the reason for rejection..."
-                            className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-rose-500 focus:border-rose-500 resize-none"
+                            placeholder="Enter the reason for rejection…"
+                            className="ent-textarea resize-none"
                             rows={4}
                             autoFocus
                         />
                     </div>
-                    <div className="flex justify-end gap-2 pt-2">
+                    <div className="flex justify-end gap-2 pt-3 border-t border-slate-900/[0.06]">
                         <Button variant="secondary" onClick={() => { setShowRejectDialog(false); setRejectReason(''); }}>
                             Cancel
                         </Button>
                         <Button
+                            variant="danger"
                             onClick={handleRejectConfirm}
                             disabled={!rejectReason.trim() || isProcessing}
                             isLoading={isProcessing}
-                            className="bg-rose-600 hover:bg-rose-700"
                         >
-                            <XCircle size={14} className="mr-2" /> Reject Timesheets
+                            <XCircle size={14} className="mr-1.5" /> Reject timesheets
                         </Button>
                     </div>
                 </div>

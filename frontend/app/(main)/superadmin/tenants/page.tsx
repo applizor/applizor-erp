@@ -6,10 +6,11 @@ import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import AccessDenied from '@/components/AccessDenied';
 import { useSuperAdminAccess } from '@/hooks/useSuperAdminAccess';
+import PageHeader from '@/components/ui/PageHeader';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Pagination } from '@/components/ui/Pagination';
-import { Plus, Search, Edit2, Trash2, Ban, Check, Activity, UserPlus, Copy, KeyRound } from 'lucide-react';
-import Portal from '@/components/ui/Portal';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { Plus, Search, Edit2, Trash2, Ban, Check, Activity, UserPlus, Copy, KeyRound, Building2 } from 'lucide-react';
 import { Dialog } from '@/components/ui/Dialog';
 import { formatDate } from '@/lib/format';
 
@@ -51,7 +52,8 @@ interface Tenant {
 
 export default function TenantsPage() {
   const hasAccess = useSuperAdminAccess();
-  const [tenants, setTenants] = useState<Tenant[]>([]);  const [plans, setPlans] = useState<any[]>([]);
+  const [tenants, setTenants] = useState<Tenant[]>([]);
+  const [plans, setPlans] = useState<any[]>([]);
   const [countries, setCountries] = useState<any[]>([]);
   const [states, setStates] = useState<any[]>([]);
   const [currencies, setCurrencies] = useState<any[]>([]);
@@ -162,7 +164,6 @@ export default function TenantsPage() {
     fetchReferenceData();
   }, [hasAccess]);
 
-  // Fetch states when country changes
   useEffect(() => {
     if (!hasAccess) return;
     const fetchStates = async () => {
@@ -405,53 +406,56 @@ export default function TenantsPage() {
   }
 
   return (
-    <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex justify-between items-center bg-white p-5 rounded-md border border-gray-200 shadow-sm">
-        <div>
-          <h1 className="text-lg font-black text-gray-900 uppercase">Tenant Management</h1>
-          <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest mt-1">
-            Monitor, onboard, and edit company subscription profiles
-          </p>
-        </div>
-        <button onClick={() => setIsOnboardOpen(true)} className="btn-primary flex items-center gap-2">
-          <Plus size={14} /> Onboard Company
-        </button>
-      </div>
+    <div className="space-y-5 pb-12 animate-fade-in">
+      <PageHeader
+        title="Tenant management"
+        subtitle="Monitor, onboard, and edit company subscription profiles"
+        icon={Building2}
+        actions={
+          <button
+            type="button"
+            onClick={() => setIsOnboardOpen(true)}
+            className="btn-primary gap-1.5 whitespace-nowrap"
+          >
+            <Plus size={14} aria-hidden="true" /> Onboard company
+          </button>
+        }
+      />
 
       {/* Filter and Search */}
-      <div className="bg-white p-4 rounded-md border border-gray-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <form onSubmit={handleSearchSubmit} className="relative flex-1 max-w-md">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
+      <div className="ent-card p-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <form onSubmit={handleSearchSubmit} className="relative flex-1 max-w-md w-full">
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748b]" size={15} aria-hidden="true" />
           <input
             type="text"
-            placeholder="Search company by name or email..."
+            placeholder="Search company by name or email…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+            className="ent-input pl-9 h-9"
           />
         </form>
 
-        <div className="flex flex-wrap gap-4 items-center">
-          <div className="w-40">
+        <div className="flex flex-wrap gap-3 items-center w-full md:w-auto">
+          <div className="w-full sm:w-44">
             <CustomSelect
-              label="Status"
+              searchable={false}
+              ariaLabel="Filter by tenant status"
               value={statusFilter}
               onChange={setStatusFilter}
               options={[
-                { label: 'All Statuses', value: '' },
-                { label: 'Active Only', value: 'active' },
-                { label: 'Suspended Only', value: 'suspended' },
+                { label: 'All statuses', value: '' },
+                { label: 'Active only', value: 'active' },
+                { label: 'Suspended only', value: 'suspended' },
               ]}
             />
           </div>
-          <div className="w-48">
+          <div className="w-full sm:w-52">
             <CustomSelect
-              label="Subscription Plan"
+              ariaLabel="Filter by subscription plan"
               value={planFilter}
               onChange={setPlanFilter}
               options={[
-                { label: 'All Plans', value: '' },
+                { label: 'All plans', value: '' },
                 ...plans.map((p) => ({ label: p.name, value: p.id })),
               ]}
             />
@@ -461,152 +465,173 @@ export default function TenantsPage() {
 
       {/* Tenants Table */}
       {loading ? (
-        <div className="flex justify-center p-12">
+        <div className="ent-card flex justify-center p-12">
           <LoadingSpinner />
         </div>
+      ) : tenants.length === 0 ? (
+        <EmptyState
+          icon={Building2}
+          title="No tenants found"
+          description={search || statusFilter || planFilter ? 'Try adjusting your search or filter selections.' : 'Onboard your first tenant company to get started.'}
+          action={!search && !statusFilter && !planFilter ? (
+            <button
+              type="button"
+              onClick={() => setIsOnboardOpen(true)}
+              className="btn-primary gap-1.5 whitespace-nowrap"
+            >
+              <Plus size={14} aria-hidden="true" /> Onboard company
+            </button>
+          ) : undefined}
+        />
       ) : (
-        <div className="bg-white rounded-md border border-gray-200 shadow-sm overflow-hidden">
+        <div className="ent-card overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="ent-table">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-200">
-                  <th className="p-4 text-[9px] font-black uppercase tracking-widest text-slate-500">Company</th>
-                  <th className="p-4 text-[9px] font-black uppercase tracking-widest text-slate-500">Contact details</th>
-                  <th className="p-4 text-[9px] font-black uppercase tracking-widest text-slate-500">Plan & Subscription</th>
-                  <th className="p-4 text-[9px] font-black uppercase tracking-widest text-slate-500">Scale Stats</th>
-                  <th className="p-4 text-[9px] font-black uppercase tracking-widest text-slate-500">Status</th>
-                  <th className="p-4 text-[9px] font-black uppercase tracking-widest text-slate-500 text-right">Actions</th>
+                <tr>
+                  <th className="text-left">Company</th>
+                  <th className="text-left">Contact details</th>
+                  <th className="text-left">Plan &amp; subscription</th>
+                  <th className="text-left">Usage</th>
+                  <th className="text-left">Status</th>
+                  <th className="text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {tenants.map((tenant) => (
-                  <tr key={tenant.id} className="border-b border-slate-100 last:border-0 hover:bg-slate-50/50">
-                    <td className="p-4">
-                      <div className="font-bold text-slate-900 text-xs">{tenant.name}</div>
-                      <div className="text-[9px] text-slate-400 font-mono mt-0.5">{tenant.id}</div>
+                  <tr key={tenant.id}>
+                    <td>
+                      <div className="font-semibold text-[#0f172a] text-[13px]">{tenant.name}</div>
+                      <div className="text-[11px] text-[#64748b] font-mono mt-0.5">{tenant.id}</div>
                       {tenant.countryData && (
-                        <div className="text-[8px] font-black text-indigo-500 uppercase tracking-wider mt-1">
+                        <div className="text-[11.5px] font-medium text-[#1d4ed8] mt-1">
                           {tenant.countryData.name} {tenant.stateData ? `— ${tenant.stateData.name}` : ''}
                         </div>
                       )}
                     </td>
-                    <td className="p-4">
-                      <div className="text-slate-600 text-xs">{tenant.email}</div>
-                      {tenant.phone && <div className="text-[9px] text-slate-400 font-mono mt-0.5">{tenant.phone}</div>}
+                    <td>
+                      <div className="text-[#334155] text-[13px]">{tenant.email}</div>
+                      {tenant.phone && <div className="text-[11.5px] text-[#64748b] font-mono mt-0.5">{tenant.phone}</div>}
                     </td>
-                    <td className="p-4">
+                    <td>
                       {tenant.tenantSubscription ? (
                         <div>
-                          <div className="font-bold text-xs text-slate-800">
+                          <div className="font-medium text-[13px] text-[#0f172a]">
                             {tenant.tenantSubscription.plan.name}
                           </div>
-                          <div className="flex gap-2 items-center mt-1">
-                            <span className={`text-[8px] font-black uppercase px-1.5 py-0.5 rounded ${
-                              tenant.tenantSubscription.status === 'active' ? 'bg-emerald-50 text-emerald-600 border border-emerald-100' :
-                              tenant.tenantSubscription.status === 'trial' ? 'bg-indigo-50 text-indigo-600 border border-indigo-100' :
-                              'bg-amber-50 text-amber-600 border border-amber-100'
+                          <div className="flex flex-wrap gap-1.5 items-center mt-1">
+                            <span className={`ent-badge capitalize ${
+                              tenant.tenantSubscription.status === 'active'
+                                ? 'ent-badge-success'
+                                : tenant.tenantSubscription.status === 'trial'
+                                  ? 'ent-badge-info'
+                                  : 'ent-badge-warning'
                             }`}>
                               {tenant.tenantSubscription.status}
                             </span>
                             {tenant.tenantSubscription.currentPeriodEnd && (
-                              <span className="text-[8px] text-slate-400 font-semibold">
-                                Ends: {formatDate(tenant.tenantSubscription.currentPeriodEnd)}
+                              <span className="text-[11px] text-[#64748b]">
+                                Ends {formatDate(tenant.tenantSubscription.currentPeriodEnd)}
                               </span>
                             )}
                           </div>
                         </div>
                       ) : (
-                        <span className="text-[9px] text-slate-400 font-black uppercase">No Active Plan</span>
+                        <span className="ent-badge ent-badge-neutral">No active plan</span>
                       )}
                     </td>
-                    <td className="p-4">
+                    <td>
                       <div className="flex gap-1.5 flex-wrap">
-                        <span className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded ${
+                        <span className={`ent-badge tabular-nums ${
                           (tenant._count?.users || 0) === 0
-                            ? 'bg-amber-50 text-amber-700 border border-amber-100'
-                            : 'bg-slate-100 text-slate-600'
+                            ? 'ent-badge-warning'
+                            : 'ent-badge-neutral'
                         }`}>
-                          {tenant._count.users} Users
-                          {(tenant._count?.users || 0) === 0 ? ' — orphan' : ''}
+                          {tenant._count.users} users
+                          {(tenant._count?.users || 0) === 0 ? ' · orphan' : ''}
                         </span>
-                        <span className="text-[9px] bg-slate-100 text-slate-600 font-extrabold px-1.5 py-0.5 rounded">
-                          {tenant._count.employees} Employees
+                        <span className="ent-badge ent-badge-neutral tabular-nums">
+                          {tenant._count.employees} employees
                         </span>
                       </div>
                     </td>
-                    <td className="p-4">
-                      <span className={`text-[9px] font-black uppercase px-2 py-1 rounded inline-block ${
-                        tenant.isActive ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-600'
+                    <td>
+                      <span className={`ent-badge ${
+                        tenant.isActive ? 'ent-badge-success' : 'ent-badge-danger'
                       }`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${tenant.isActive ? 'bg-[#16a34a]' : 'bg-[#e11d48]'}`} aria-hidden="true" />
                         {tenant.isActive ? 'Active' : 'Suspended'}
                       </span>
                     </td>
-                    <td className="p-4 text-right">
-                      <div className="flex justify-end gap-2">
+                    <td className="text-right">
+                      <div className="flex justify-end gap-1">
                         {(tenant._count?.users || 0) === 0 && (
                           <button
+                            type="button"
                             onClick={() => openProvisionModal(tenant)}
-                            title="Provision Admin User"
-                            className="p-1.5 text-amber-500 hover:text-amber-700 rounded hover:bg-amber-50"
+                            title="Provision admin user"
+                            aria-label={`Provision admin for ${tenant.name}`}
+                            className="w-8 h-8 rounded-lg text-[#c2410c] hover:bg-[#fff2e5] inline-flex items-center justify-center transition-colors"
                           >
-                            <UserPlus size={14} />
+                            <UserPlus size={14} aria-hidden="true" />
                           </button>
                         )}
                         <button
+                          type="button"
                           onClick={() => openEditModal(tenant)}
-                          title="Edit Tenant Details"
-                          className="p-1.5 text-slate-400 hover:text-blue-600 rounded hover:bg-slate-50"
+                          title="Edit tenant details"
+                          aria-label={`Edit ${tenant.name}`}
+                          className="w-8 h-8 rounded-lg text-[#64748b] hover:text-[#1d4ed8] hover:bg-[#e8f2ff]/60 inline-flex items-center justify-center transition-colors"
                         >
-                          <Edit2 size={14} />
+                          <Edit2 size={14} aria-hidden="true" />
                         </button>
                         <button
+                          type="button"
                           onClick={() => openSubModal(tenant)}
-                          title="Edit Subscription Plan"
-                          className="p-1.5 text-slate-400 hover:text-indigo-600 rounded hover:bg-slate-50"
+                          title="Edit subscription plan"
+                          aria-label={`Manage subscription for ${tenant.name}`}
+                          className="w-8 h-8 rounded-lg text-[#64748b] hover:text-[#6d28d9] hover:bg-[#f1ebff]/70 inline-flex items-center justify-center transition-colors"
                         >
-                          <Activity size={14} />
+                          <Activity size={14} aria-hidden="true" />
                         </button>
                         {tenant.isActive ? (
                           <button
+                            type="button"
                             onClick={() => handleSuspend(tenant.id)}
-                            title="Suspend Tenant"
-                            className="p-1.5 text-slate-400 hover:text-amber-600 rounded hover:bg-slate-50"
+                            title="Suspend tenant"
+                            aria-label={`Suspend ${tenant.name}`}
+                            className="w-8 h-8 rounded-lg text-[#64748b] hover:text-[#c2410c] hover:bg-[#fff2e5]/70 inline-flex items-center justify-center transition-colors"
                           >
-                            <Ban size={14} />
+                            <Ban size={14} aria-hidden="true" />
                           </button>
                         ) : (
                           <button
+                            type="button"
                             onClick={() => handleActivate(tenant.id)}
-                            title="Activate Tenant"
-                            className="p-1.5 text-slate-400 hover:text-emerald-600 rounded hover:bg-slate-50"
+                            title="Activate tenant"
+                            aria-label={`Activate ${tenant.name}`}
+                            className="w-8 h-8 rounded-lg text-[#64748b] hover:text-[#15803d] hover:bg-[#e6f7ee]/70 inline-flex items-center justify-center transition-colors"
                           >
-                            <Check size={14} />
+                            <Check size={14} aria-hidden="true" />
                           </button>
                         )}
                         <button
+                          type="button"
                           onClick={() => handleDelete(tenant.id)}
-                          title="Delete Company Data"
-                          className="p-1.5 text-slate-400 hover:text-red-600 rounded hover:bg-slate-50"
+                          title="Delete company data"
+                          aria-label={`Delete ${tenant.name}`}
+                          className="w-8 h-8 rounded-lg text-[#64748b] hover:text-[#be123c] hover:bg-[#fdecec] inline-flex items-center justify-center transition-colors"
                         >
-                          <Trash2 size={14} />
+                          <Trash2 size={14} aria-hidden="true" />
                         </button>
                       </div>
                     </td>
                   </tr>
                 ))}
-
-                {tenants.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="text-center py-12 text-slate-400 font-black uppercase text-xs">
-                      No tenants found
-                    </td>
-                  </tr>
-                )}
               </tbody>
             </table>
           </div>
 
-          {/* Pagination */}
           {totalPages > 1 && (
             <Pagination
               page={page}
@@ -619,418 +644,483 @@ export default function TenantsPage() {
       )}
 
       {/* Onboard Modal */}
-      <Portal>
-        {isOnboardOpen && (
-          <Dialog isOpen={true} onClose={() => setIsOnboardOpen(false)} title="Onboard New Tenant Company" maxWidth="lg">
-            <form onSubmit={handleOnboard} className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="ent-form-group">
-                    <label className="ent-label">Company Name</label>
-                    <input type="text" className="ent-input" value={name} onChange={(e) => setName(e.target.value)} required placeholder="e.g. Acme Corporation" />
-                  </div>
-                  <div className="ent-form-group">
-                    <label className="ent-label">Legal Name</label>
-                    <input type="text" className="ent-input" value={legalName} onChange={(e) => setLegalName(e.target.value)} placeholder="e.g. Acme Corp Private Ltd" />
-                  </div>
-                </div>
+      {isOnboardOpen && (
+        <Dialog
+          isOpen={true}
+          onClose={() => setIsOnboardOpen(false)}
+          title="Onboard new tenant company"
+          subtitle="Create company workspace, subscription, and initial admin user"
+          icon={<Building2 size={16} />}
+          maxWidth="lg"
+        >
+          <form onSubmit={handleOnboard} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="ent-form-group">
+                <label className="ent-label">Company name</label>
+                <input type="text" className="ent-input" value={name} onChange={(e) => setName(e.target.value)} required placeholder="e.g. Acme Corporation" />
+              </div>
+              <div className="ent-form-group">
+                <label className="ent-label">Legal name</label>
+                <input type="text" className="ent-input" value={legalName} onChange={(e) => setLegalName(e.target.value)} placeholder="e.g. Acme Corp Private Ltd" />
+              </div>
+            </div>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="ent-form-group">
-                    <label className="ent-label">Corporate Email</label>
-                    <input type="email" className="ent-input" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="admin@acme.com" />
-                  </div>
-                  <div className="ent-form-group">
-                    <label className="ent-label">Phone Contact</label>
-                    <input type="text" className="ent-input" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 9988776655" />
-                  </div>
-                </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="ent-form-group">
+                <label className="ent-label">Corporate email</label>
+                <input type="email" className="ent-input" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="admin@acme.com" />
+              </div>
+              <div className="ent-form-group">
+                <label className="ent-label">Phone contact</label>
+                <input type="text" className="ent-input" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 9988776655" />
+              </div>
+            </div>
 
+            <div className="ent-form-group">
+              <label className="ent-label">Headquarters address</label>
+              <textarea className="ent-textarea min-h-[60px]" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Suite 404, Tech Park" />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="ent-form-group">
+                <CustomSelect
+                  label="Country"
+                  value={countryId}
+                  onChange={setCountryId}
+                  options={[
+                    { label: 'Select country', value: '' },
+                    ...countries.map((c) => ({ label: `${c.name} (${c.code})`, value: c.id })),
+                  ]}
+                />
+              </div>
+              <div className="ent-form-group">
+                <CustomSelect
+                  label="State / province"
+                  value={stateId}
+                  onChange={setStateId}
+                  options={[
+                    { label: 'Select state', value: '' },
+                    ...states.map((s) => ({ label: s.name, value: s.id })),
+                  ]}
+                  disabled={!countryId}
+                />
+              </div>
+              <div className="ent-form-group">
+                <label className="ent-label">City</label>
+                <input type="text" className="ent-input" value={city} onChange={(e) => setCity(e.target.value)} placeholder="Mumbai" />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="ent-form-group">
+                <CustomSelect
+                  label="Locale"
+                  value={locale}
+                  onChange={setLocale}
+                  options={locales.map((l) => ({ label: l.label, value: l.code }))}
+                />
+              </div>
+              <div className="ent-form-group">
+                <CustomSelect
+                  label="Currency"
+                  value={currency}
+                  onChange={setCurrency}
+                  options={currencies.map((c) => ({ label: `${c.code} (${c.symbol})`, value: c.code }))}
+                />
+              </div>
+              <div className="ent-form-group">
+                <CustomSelect
+                  label="Default timezone"
+                  value={timezone}
+                  onChange={setTimezone}
+                  options={timezones.map((tz) => ({ label: tz, value: tz }))}
+                />
+              </div>
+            </div>
+
+            <div className="ent-form-group">
+              <CustomSelect
+                label="Initial plan assignment"
+                value={planCode}
+                onChange={setPlanCode}
+                options={[
+                  { label: 'Starter — Free trial (default)', value: '' },
+                  ...plans.map((p) => ({ label: `${p.name} ($${p.price}) · ${p.code}`, value: p.code })),
+                ]}
+              />
+            </div>
+
+            <div className="border-t border-slate-900/[0.06] pt-4 space-y-4">
+              <h4 className="text-[12.5px] font-semibold text-[#0f172a] flex items-center gap-2">
+                <KeyRound size={13} aria-hidden="true" /> Tenant admin login
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="ent-form-group">
-                  <label className="ent-label">Headquarters Address</label>
-                  <textarea className="ent-input min-h-[60px]" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Suite 404, Tech Park" />
-                </div>
-
-                <div className="grid grid-cols-3 gap-4">
-                  <div className="ent-form-group">
-                    <CustomSelect
-                      label="Country Master"
-                      value={countryId}
-                      onChange={setCountryId}
-                      options={[
-                        { label: '-- Select Country --', value: '' },
-                        ...countries.map((c) => ({ label: `${c.name} (${c.code})`, value: c.id })),
-                      ]}
-                    />
-                  </div>
-                  <div className="ent-form-group">
-                    <CustomSelect
-                      label="State / Province"
-                      value={stateId}
-                      onChange={setStateId}
-                      options={[
-                        { label: '-- Select State --', value: '' },
-                        ...states.map((s) => ({ label: s.name, value: s.id })),
-                      ]}
-                      disabled={!countryId}
-                    />
-                  </div>
-                  <div className="ent-form-group">
-                    <label className="ent-label">City</label>
-                    <input type="text" className="ent-input" value={city} onChange={(e) => setCity(e.target.value)} placeholder="Mumbai" />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-3 gap-4">
-                  <div className="ent-form-group">
-                    <CustomSelect
-                      label="Locale config"
-                      value={locale}
-                      onChange={setLocale}
-                      options={locales.map((l) => ({ label: l.label, value: l.code }))}
-                    />
-                  </div>
-                  <div className="ent-form-group">
-                    <CustomSelect
-                      label="System Currency"
-                      value={currency}
-                      onChange={setCurrency}
-                      options={currencies.map((c) => ({ label: `${c.code} (${c.symbol})`, value: c.code }))}
-                    />
-                  </div>
-                  <div className="ent-form-group">
-                    <CustomSelect
-                      label="Default Timezone"
-                      value={timezone}
-                      onChange={setTimezone}
-                      options={timezones.map((tz) => ({ label: tz, value: tz }))}
-                    />
-                  </div>
-                </div>
-
-                <div className="ent-form-group">
-                  <CustomSelect
-                    label="Initial Plan Assignment"
-                    value={planCode}
-                    onChange={setPlanCode}
-                    options={[
-                      { label: 'Starter — Free Trial (default)', value: '' },
-                      ...plans.map((p) => ({ label: `${p.name} ($${p.price}) · ${p.code}`, value: p.code })),
-                    ]}
+                  <label className="ent-label">Admin email</label>
+                  <input
+                    type="email"
+                    className="ent-input"
+                    value={adminEmail}
+                    onChange={(e) => setAdminEmail(e.target.value)}
+                    placeholder="Defaults to corporate email"
                   />
                 </div>
-
-                <div className="border-t border-slate-100 pt-4 space-y-4">
-                  <h4 className="text-[10px] font-black uppercase tracking-widest text-slate-500 flex items-center gap-2">
-                    <KeyRound size={12} /> Tenant Admin Login
-                  </h4>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="ent-form-group">
-                      <label className="ent-label">Admin Email</label>
-                      <input
-                        type="email"
-                        className="ent-input"
-                        value={adminEmail}
-                        onChange={(e) => setAdminEmail(e.target.value)}
-                        placeholder="Defaults to corporate email"
-                      />
-                    </div>
-                    <div className="ent-form-group">
-                      <label className="ent-label">Temp Password (optional)</label>
-                      <input
-                        type="text"
-                        className="ent-input"
-                        value={adminPassword}
-                        onChange={(e) => setAdminPassword(e.target.value)}
-                        placeholder="Auto-generated if blank"
-                        minLength={6}
-                      />
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="ent-form-group">
-                      <label className="ent-label">Admin First Name</label>
-                      <input type="text" className="ent-input" value={adminFirstName} onChange={(e) => setAdminFirstName(e.target.value)} placeholder="Optional" />
-                    </div>
-                    <div className="ent-form-group">
-                      <label className="ent-label">Admin Last Name</label>
-                      <input type="text" className="ent-input" value={adminLastName} onChange={(e) => setAdminLastName(e.target.value)} placeholder="Optional" />
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      id="sendWelcomeEmail"
-                      checked={sendWelcomeEmail}
-                      onChange={(e) => setSendWelcomeEmail(e.target.checked)}
-                      className="rounded border-gray-300 text-primary-600 focus:ring-primary-500 h-4 w-4"
-                    />
-                    <label htmlFor="sendWelcomeEmail" className="text-xs font-bold text-slate-700 uppercase tracking-wide">
-                      Send welcome email with credentials
-                    </label>
-                  </div>
+                <div className="ent-form-group">
+                  <label className="ent-label">Temp password (optional)</label>
+                  <input
+                    type="text"
+                    className="ent-input"
+                    value={adminPassword}
+                    onChange={(e) => setAdminPassword(e.target.value)}
+                    placeholder="Auto-generated if blank"
+                    minLength={6}
+                  />
                 </div>
-
-                <div className="pt-4 flex-shrink-0">
-                  <button type="submit" className="btn-primary w-full py-3" disabled={submitting}>
-                    {submitting ? 'Onboarding...' : 'Onboard & Launch Tenant'}
-                  </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="ent-form-group">
+                  <label className="ent-label">Admin first name</label>
+                  <input type="text" className="ent-input" value={adminFirstName} onChange={(e) => setAdminFirstName(e.target.value)} placeholder="Optional" />
                 </div>
-            </form>
-          </Dialog>
-        )}
-      </Portal>
+                <div className="ent-form-group">
+                  <label className="ent-label">Admin last name</label>
+                  <input type="text" className="ent-input" value={adminLastName} onChange={(e) => setAdminLastName(e.target.value)} placeholder="Optional" />
+                </div>
+              </div>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  id="sendWelcomeEmail"
+                  checked={sendWelcomeEmail}
+                  onChange={(e) => setSendWelcomeEmail(e.target.checked)}
+                  className="rounded border-slate-300 text-[#111827] focus:ring-slate-900/20 h-4 w-4"
+                />
+                <span className="text-[12.5px] font-medium text-[#334155]">
+                  Send welcome email with credentials
+                </span>
+              </label>
+            </div>
+
+            <div className="pt-4 border-t border-slate-900/[0.06] flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsOnboardOpen(false)}
+                className="btn-secondary whitespace-nowrap"
+              >
+                Cancel
+              </button>
+              <button type="submit" className="btn-primary whitespace-nowrap" disabled={submitting}>
+                {submitting ? 'Onboarding…' : 'Onboard & launch tenant'}
+              </button>
+            </div>
+          </form>
+        </Dialog>
+      )}
 
       {/* Edit Profile Modal */}
-      <Portal>
-        {isEditOpen && selectedTenant && (
-          <Dialog isOpen={true} onClose={() => { setIsEditOpen(false); resetOnboardForm(); }} title="Edit Tenant Company Profile" maxWidth="lg">
-            <form onSubmit={handleEditUpdate} className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="ent-form-group">
-                    <label className="ent-label">Company Name</label>
-                    <input type="text" className="ent-input" value={name} onChange={(e) => setName(e.target.value)} required placeholder="e.g. Acme Corporation" />
-                  </div>
-                  <div className="ent-form-group">
-                    <label className="ent-label">Legal Name</label>
-                    <input type="text" className="ent-input" value={legalName} onChange={(e) => setLegalName(e.target.value)} placeholder="e.g. Acme Corp Private Ltd" />
-                  </div>
-                </div>
+      {isEditOpen && selectedTenant && (
+        <Dialog
+          isOpen={true}
+          onClose={() => { setIsEditOpen(false); resetOnboardForm(); }}
+          title="Edit tenant company profile"
+          subtitle={selectedTenant.name}
+          icon={<Building2 size={16} />}
+          maxWidth="lg"
+        >
+          <form onSubmit={handleEditUpdate} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="ent-form-group">
+                <label className="ent-label">Company name</label>
+                <input type="text" className="ent-input" value={name} onChange={(e) => setName(e.target.value)} required placeholder="e.g. Acme Corporation" />
+              </div>
+              <div className="ent-form-group">
+                <label className="ent-label">Legal name</label>
+                <input type="text" className="ent-input" value={legalName} onChange={(e) => setLegalName(e.target.value)} placeholder="e.g. Acme Corp Private Ltd" />
+              </div>
+            </div>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="ent-form-group">
-                    <label className="ent-label">Corporate Email</label>
-                    <input type="email" className="ent-input" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="admin@acme.com" />
-                  </div>
-                  <div className="ent-form-group">
-                    <label className="ent-label">Phone Contact</label>
-                    <input type="text" className="ent-input" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 9988776655" />
-                  </div>
-                </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="ent-form-group">
+                <label className="ent-label">Corporate email</label>
+                <input type="email" className="ent-input" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="admin@acme.com" />
+              </div>
+              <div className="ent-form-group">
+                <label className="ent-label">Phone contact</label>
+                <input type="text" className="ent-input" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 9988776655" />
+              </div>
+            </div>
 
-                <div className="ent-form-group">
-                  <label className="ent-label">Headquarters Address</label>
-                  <textarea className="ent-input min-h-[60px]" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Suite 404, Tech Park" />
-                </div>
+            <div className="ent-form-group">
+              <label className="ent-label">Headquarters address</label>
+              <textarea className="ent-textarea min-h-[60px]" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Suite 404, Tech Park" />
+            </div>
 
-                <div className="grid grid-cols-3 gap-4">
-                  <div className="ent-form-group">
-                    <CustomSelect
-                      label="Country Master"
-                      value={countryId}
-                      onChange={setCountryId}
-                      options={[
-                        { label: '-- Select Country --', value: '' },
-                        ...countries.map((c) => ({ label: `${c.name} (${c.code})`, value: c.id })),
-                      ]}
-                    />
-                  </div>
-                  <div className="ent-form-group">
-                    <CustomSelect
-                      label="State / Province"
-                      value={stateId}
-                      onChange={setStateId}
-                      options={[
-                        { label: '-- Select State --', value: '' },
-                        ...states.map((s) => ({ label: s.name, value: s.id })),
-                      ]}
-                      disabled={!countryId}
-                    />
-                  </div>
-                  <div className="ent-form-group">
-                    <label className="ent-label">City</label>
-                    <input type="text" className="ent-input" value={city} onChange={(e) => setCity(e.target.value)} placeholder="Mumbai" />
-                  </div>
-                </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="ent-form-group">
+                <CustomSelect
+                  label="Country"
+                  value={countryId}
+                  onChange={setCountryId}
+                  options={[
+                    { label: 'Select country', value: '' },
+                    ...countries.map((c) => ({ label: `${c.name} (${c.code})`, value: c.id })),
+                  ]}
+                />
+              </div>
+              <div className="ent-form-group">
+                <CustomSelect
+                  label="State / province"
+                  value={stateId}
+                  onChange={setStateId}
+                  options={[
+                    { label: 'Select state', value: '' },
+                    ...states.map((s) => ({ label: s.name, value: s.id })),
+                  ]}
+                  disabled={!countryId}
+                />
+              </div>
+              <div className="ent-form-group">
+                <label className="ent-label">City</label>
+                <input type="text" className="ent-input" value={city} onChange={(e) => setCity(e.target.value)} placeholder="Mumbai" />
+              </div>
+            </div>
 
-                <div className="grid grid-cols-3 gap-4">
-                  <div className="ent-form-group">
-                    <CustomSelect
-                      label="Locale config"
-                      value={locale}
-                      onChange={setLocale}
-                      options={locales.map((l) => ({ label: l.label, value: l.code }))}
-                    />
-                  </div>
-                  <div className="ent-form-group">
-                    <CustomSelect
-                      label="System Currency"
-                      value={currency}
-                      onChange={setCurrency}
-                      options={currencies.map((c) => ({ label: `${c.code} (${c.symbol})`, value: c.code }))}
-                    />
-                  </div>
-                  <div className="ent-form-group">
-                    <CustomSelect
-                      label="Default Timezone"
-                      value={timezone}
-                      onChange={setTimezone}
-                      options={timezones.map((tz) => ({ label: tz, value: tz }))}
-                    />
-                  </div>
-                </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="ent-form-group">
+                <CustomSelect
+                  label="Locale"
+                  value={locale}
+                  onChange={setLocale}
+                  options={locales.map((l) => ({ label: l.label, value: l.code }))}
+                />
+              </div>
+              <div className="ent-form-group">
+                <CustomSelect
+                  label="Currency"
+                  value={currency}
+                  onChange={setCurrency}
+                  options={currencies.map((c) => ({ label: `${c.code} (${c.symbol})`, value: c.code }))}
+                />
+              </div>
+              <div className="ent-form-group">
+                <CustomSelect
+                  label="Default timezone"
+                  value={timezone}
+                  onChange={setTimezone}
+                  options={timezones.map((tz) => ({ label: tz, value: tz }))}
+                />
+              </div>
+            </div>
 
-                <div className="pt-4 flex-shrink-0">
-                  <button type="submit" className="btn-primary w-full py-3">
-                    Save Profile Settings
-                  </button>
-                </div>
-            </form>
-          </Dialog>
-        )}
-      </Portal>
+            <div className="pt-4 border-t border-slate-900/[0.06] flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => { setIsEditOpen(false); resetOnboardForm(); }}
+                className="btn-secondary whitespace-nowrap"
+              >
+                Cancel
+              </button>
+              <button type="submit" className="btn-primary whitespace-nowrap">
+                Save profile settings
+              </button>
+            </div>
+          </form>
+        </Dialog>
+      )}
 
       {/* Subscription Update Modal */}
-      <Portal>
-        {isSubOpen && selectedTenant && (
-          <Dialog isOpen={true} onClose={() => setIsSubOpen(false)} title={`Subscription: ${selectedTenant.name}`} maxWidth="md">
-            <form onSubmit={handleSubUpdate} className="space-y-4">
-                <div className="ent-form-group">
-                  <CustomSelect
-                    label="Assigned Service Plan"
-                    value={subPlanId}
-                    onChange={setSubPlanId}
-                    options={[
-                      { label: '-- Select Plan --', value: '' },
-                      ...plans.map((p) => ({ label: `${p.name} ($${p.price}/${p.interval})`, value: p.id })),
-                    ]}
-                  />
-                </div>
+      {isSubOpen && selectedTenant && (
+        <Dialog
+          isOpen={true}
+          onClose={() => setIsSubOpen(false)}
+          title={`Subscription: ${selectedTenant.name}`}
+          subtitle="Update assigned plan, status, and billing preferences"
+          icon={<Activity size={16} />}
+          maxWidth="md"
+        >
+          <form onSubmit={handleSubUpdate} className="space-y-4">
+            <div className="ent-form-group">
+              <CustomSelect
+                label="Assigned service plan"
+                value={subPlanId}
+                onChange={setSubPlanId}
+                options={[
+                  { label: 'Select plan', value: '' },
+                  ...plans.map((p) => ({ label: `${p.name} ($${p.price}/${p.interval})`, value: p.id })),
+                ]}
+              />
+            </div>
 
-                <div className="ent-form-group">
-                  <CustomSelect
-                    label="Subscription Status"
-                    value={subStatus}
-                    onChange={setSubStatus}
-                    options={[
-                      { label: 'Active', value: 'active' },
-                      { label: 'Trial', value: 'trial' },
-                      { label: 'Paused', value: 'paused' },
-                      { label: 'Cancelled', value: 'cancelled' },
-                      { label: 'Expired', value: 'expired' },
-                    ]}
-                  />
-                </div>
+            <div className="ent-form-group">
+              <CustomSelect
+                label="Subscription status"
+                searchable={false}
+                value={subStatus}
+                onChange={setSubStatus}
+                options={[
+                  { label: 'Active', value: 'active' },
+                  { label: 'Trial', value: 'trial' },
+                  { label: 'Paused', value: 'paused' },
+                  { label: 'Cancelled', value: 'cancelled' },
+                  { label: 'Expired', value: 'expired' },
+                ]}
+              />
+            </div>
 
-                <div className="flex items-center gap-2 pt-2">
-                  <input
-                    type="checkbox"
-                    id="autoRenew"
-                    checked={subAutoRenew}
-                    onChange={(e) => setSubAutoRenew(e.target.checked)}
-                    className="rounded border-gray-300 text-primary-600 focus:ring-primary-500 h-4 w-4"
-                  />
-                  <label htmlFor="autoRenew" className="text-xs font-bold text-slate-700 uppercase tracking-wide">
-                    Enable Auto-Renew Billing
-                  </label>
-                </div>
+            <label className="flex items-center gap-2 pt-1 cursor-pointer">
+              <input
+                type="checkbox"
+                id="autoRenew"
+                checked={subAutoRenew}
+                onChange={(e) => setSubAutoRenew(e.target.checked)}
+                className="rounded border-slate-300 text-[#111827] focus:ring-slate-900/20 h-4 w-4"
+              />
+              <span className="text-[12.5px] font-medium text-[#334155]">
+                Enable auto-renew billing
+              </span>
+            </label>
 
-                <div className="ent-form-group">
-                  <label className="ent-label">Subscription Admin Notes</label>
-                  <textarea
-                    className="ent-input min-h-[80px]"
-                    value={subNotes}
-                    onChange={(e) => setSubNotes(e.target.value)}
-                    placeholder="e.g. Manually extended trial period by 2 weeks."
-                  />
-                </div>
+            <div className="ent-form-group">
+              <label className="ent-label">Subscription admin notes</label>
+              <textarea
+                className="ent-textarea min-h-[80px]"
+                value={subNotes}
+                onChange={(e) => setSubNotes(e.target.value)}
+                placeholder="e.g. Manually extended trial period by 2 weeks."
+              />
+            </div>
 
-                <div className="pt-4">
-                  <button type="submit" className="btn-primary w-full py-3">
-                    Save Subscription Settings
-                  </button>
-                </div>
-            </form>
-          </Dialog>
-        )}
-      </Portal>
+            <div className="pt-4 border-t border-slate-900/[0.06] flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsSubOpen(false)}
+                className="btn-secondary whitespace-nowrap"
+              >
+                Cancel
+              </button>
+              <button type="submit" className="btn-primary whitespace-nowrap">
+                Save subscription settings
+              </button>
+            </div>
+          </form>
+        </Dialog>
+      )}
 
       {/* Provision Admin Modal (orphans) */}
-      <Portal>
-        {isProvisionOpen && selectedTenant && (
-          <Dialog isOpen={true} onClose={() => { setIsProvisionOpen(false); resetOnboardForm(); }} title={`Provision Admin: ${selectedTenant.name}`} maxWidth="md">
-            <form onSubmit={handleProvisionAdmin} className="space-y-4">
-                <p className="text-[11px] text-slate-500 font-medium">
-                  This company has no login users. Create an Admin account so the client can sign in.
-                </p>
-                <div className="ent-form-group">
-                  <label className="ent-label">Admin Email</label>
-                  <input type="email" className="ent-input" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} required />
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="ent-form-group">
-                    <label className="ent-label">First Name</label>
-                    <input type="text" className="ent-input" value={adminFirstName} onChange={(e) => setAdminFirstName(e.target.value)} />
-                  </div>
-                  <div className="ent-form-group">
-                    <label className="ent-label">Last Name</label>
-                    <input type="text" className="ent-input" value={adminLastName} onChange={(e) => setAdminLastName(e.target.value)} />
-                  </div>
-                </div>
-                <div className="ent-form-group">
-                  <label className="ent-label">Temp Password (optional)</label>
-                  <input type="text" className="ent-input" value={adminPassword} onChange={(e) => setAdminPassword(e.target.value)} placeholder="Auto-generated if blank" minLength={6} />
-                </div>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    id="provisionWelcomeEmail"
-                    checked={sendWelcomeEmail}
-                    onChange={(e) => setSendWelcomeEmail(e.target.checked)}
-                    className="rounded border-gray-300 text-primary-600 focus:ring-primary-500 h-4 w-4"
-                  />
-                  <label htmlFor="provisionWelcomeEmail" className="text-xs font-bold text-slate-700 uppercase tracking-wide">
-                    Send welcome email
-                  </label>
-                </div>
-                <button type="submit" className="btn-primary w-full py-3" disabled={submitting}>
-                  {submitting ? 'Creating...' : 'Create Admin User'}
-                </button>
-            </form>
-          </Dialog>
-        )}
-      </Portal>
+      {isProvisionOpen && selectedTenant && (
+        <Dialog
+          isOpen={true}
+          onClose={() => { setIsProvisionOpen(false); resetOnboardForm(); }}
+          title={`Provision admin: ${selectedTenant.name}`}
+          subtitle="Create an initial administrator user for this workspace"
+          icon={<UserPlus size={16} />}
+          maxWidth="md"
+        >
+          <form onSubmit={handleProvisionAdmin} className="space-y-4">
+            <p className="text-[12px] text-[#64748b]">
+              This company has no login users. Create an Admin account so the client can sign in.
+            </p>
+            <div className="ent-form-group">
+              <label className="ent-label">Admin email</label>
+              <input type="email" className="ent-input" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} required />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="ent-form-group">
+                <label className="ent-label">First name</label>
+                <input type="text" className="ent-input" value={adminFirstName} onChange={(e) => setAdminFirstName(e.target.value)} />
+              </div>
+              <div className="ent-form-group">
+                <label className="ent-label">Last name</label>
+                <input type="text" className="ent-input" value={adminLastName} onChange={(e) => setAdminLastName(e.target.value)} />
+              </div>
+            </div>
+            <div className="ent-form-group">
+              <label className="ent-label">Temp password (optional)</label>
+              <input type="text" className="ent-input" value={adminPassword} onChange={(e) => setAdminPassword(e.target.value)} placeholder="Auto-generated if blank" minLength={6} />
+            </div>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                id="provisionWelcomeEmail"
+                checked={sendWelcomeEmail}
+                onChange={(e) => setSendWelcomeEmail(e.target.checked)}
+                className="rounded border-slate-300 text-[#111827] focus:ring-slate-900/20 h-4 w-4"
+              />
+              <span className="text-[12.5px] font-medium text-[#334155]">
+                Send welcome email
+              </span>
+            </label>
+            <div className="pt-4 border-t border-slate-900/[0.06] flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => { setIsProvisionOpen(false); resetOnboardForm(); }}
+                className="btn-secondary whitespace-nowrap"
+              >
+                Cancel
+              </button>
+              <button type="submit" className="btn-primary whitespace-nowrap" disabled={submitting}>
+                {submitting ? 'Creating…' : 'Create admin user'}
+              </button>
+            </div>
+          </form>
+        </Dialog>
+      )}
 
       {/* Credentials reveal */}
-      <Portal>
-        {credentials && (
-          <Dialog isOpen={true} onClose={() => setCredentials(null)} title="Admin Credentials Ready" maxWidth="md">
-            <div className="space-y-4">
-                {credentials.companyName && (
-                  <p className="text-xs font-bold text-slate-600 uppercase tracking-wide">{credentials.companyName}</p>
-                )}
-                <div className="bg-slate-50 border border-slate-100 rounded-md p-4 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <span className="text-[9px] font-black uppercase text-slate-400 block">Login Email</span>
-                      <span className="text-sm font-bold text-slate-900 break-all">{credentials.email}</span>
-                    </div>
-                    <button type="button" onClick={() => copyText(credentials.email)} className="p-2 text-slate-400 hover:text-indigo-600 rounded hover:bg-white">
-                      <Copy size={14} />
-                    </button>
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <span className="text-[9px] font-black uppercase text-slate-400 block">Temporary Password</span>
-                      <span className="text-sm font-mono font-bold text-slate-900">{credentials.temporaryPassword}</span>
-                    </div>
-                    <button type="button" onClick={() => copyText(credentials.temporaryPassword)} className="p-2 text-slate-400 hover:text-indigo-600 rounded hover:bg-white">
-                      <Copy size={14} />
-                    </button>
-                  </div>
+      {credentials && (
+        <Dialog
+          isOpen={true}
+          onClose={() => setCredentials(null)}
+          title="Admin credentials ready"
+          subtitle={credentials.companyName}
+          icon={<KeyRound size={16} />}
+          maxWidth="md"
+        >
+          <div className="space-y-4">
+            <div className="bg-white/75 border border-slate-900/[0.08] rounded-xl p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="text-[11px] font-medium text-[#64748b] block">Login email</span>
+                  <span className="text-[13.5px] font-semibold text-[#0f172a] break-all">{credentials.email}</span>
                 </div>
-                <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-100 rounded px-3 py-2">
-                  {credentials.passwordWasGenerated !== false
-                    ? 'Copy these credentials now — the temporary password is shown only once.'
-                    : 'Share these login details with the client admin securely.'}
-                  {credentials.welcomeEmailSent ? ' A welcome email was also sent.' : ' Welcome email was not sent.'}
-                </p>
-                <button type="button" onClick={() => setCredentials(null)} className="btn-primary w-full py-3">
-                  Done
+                <button
+                  type="button"
+                  onClick={() => copyText(credentials.email)}
+                  aria-label="Copy login email"
+                  className="w-8 h-8 rounded-lg text-[#64748b] hover:text-[#0f172a] hover:bg-white inline-flex items-center justify-center shrink-0 transition-colors"
+                >
+                  <Copy size={14} aria-hidden="true" />
                 </button>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="text-[11px] font-medium text-[#64748b] block">Temporary password</span>
+                  <span className="text-[13.5px] font-mono font-semibold text-[#0f172a]">{credentials.temporaryPassword}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => copyText(credentials.temporaryPassword)}
+                  aria-label="Copy temporary password"
+                  className="w-8 h-8 rounded-lg text-[#64748b] hover:text-[#0f172a] hover:bg-white inline-flex items-center justify-center shrink-0 transition-colors"
+                >
+                  <Copy size={14} aria-hidden="true" />
+                </button>
+              </div>
             </div>
-          </Dialog>
-        )}
-      </Portal>
+            <p className="text-[12px] text-[#9a3412] bg-[#fff2e5]/75 border border-[#fed7aa]/60 rounded-lg px-3.5 py-2.5 leading-relaxed">
+              {credentials.passwordWasGenerated !== false
+                ? 'Copy these credentials now — the temporary password is shown only once.'
+                : 'Share these login details with the client admin securely.'}
+              {credentials.welcomeEmailSent ? ' A welcome email was also sent.' : ' Welcome email was not sent.'}
+            </p>
+            <div className="pt-2 flex justify-end">
+              <button type="button" onClick={() => setCredentials(null)} className="btn-primary whitespace-nowrap">
+                Done
+              </button>
+            </div>
+          </div>
+        </Dialog>
+      )}
     </div>
   );
 }

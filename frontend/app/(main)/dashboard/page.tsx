@@ -42,7 +42,7 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="animate-fade-in pb-20 px-2 lg:px-4 space-y-6">
+    <div className="animate-fade-in pb-4 space-y-4">
       {!isStudent && <GettingStartedChecklist />}
       {isStudent ? <StudentDashboard /> : isAdminView ? <AdminEnterpriseDashboard /> : <EmployeeDashboard />}
     </div>

@@ -3,38 +3,43 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
-  Activity,
   AlertTriangle,
+  ArrowUpRight,
   BarChart3,
   Briefcase,
   ChevronRight,
   FileText,
   RefreshCw,
-  ShieldCheck,
-  Target,
   TrendingUp,
   Users,
   Wallet,
-  Zap,
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { dashboardApi, type DashboardPeriod } from '@/lib/api/dashboard';
 import { useCurrency } from '@/context/CurrencyContext';
-import { useTheme } from '@/context/ThemeContext';
 import { DashboardSkeleton } from '@/components/skeletons/DashboardSkeleton';
 
-// Recharts is heavy — every chart lives in the lazy AdminCharts island and loads client-side.
-const chartLoading = () => <div className="h-full w-full animate-pulse rounded-md bg-slate-100/70" aria-hidden="true" />;
-const StatusCountChart = dynamic(() => import('./AdminCharts').then((m) => m.StatusCountChart), { ssr: false, loading: chartLoading });
-const RevenueCollectionsChart = dynamic(() => import('./AdminCharts').then((m) => m.RevenueCollectionsChart), { ssr: false, loading: chartLoading });
-const LeadPipelineChart = dynamic(() => import('./AdminCharts').then((m) => m.LeadPipelineChart), { ssr: false, loading: chartLoading });
-const TopClientsChart = dynamic(() => import('./AdminCharts').then((m) => m.TopClientsChart), { ssr: false, loading: chartLoading });
-const ReceivablesAgingChart = dynamic(() => import('./AdminCharts').then((m) => m.ReceivablesAgingChart), { ssr: false, loading: chartLoading });
+// Recharts loads lazily only for the main composed/aging/status charts.
+const chartLoading = () => (
+  <div className="h-full w-full animate-pulse rounded-xl bg-slate-900/[0.04]" aria-hidden="true" />
+);
+const StatusCountChart = dynamic(() => import('./AdminCharts').then((m) => m.StatusCountChart), {
+  ssr: false,
+  loading: chartLoading,
+});
+const RevenueCollectionsChart = dynamic(
+  () => import('./AdminCharts').then((m) => m.RevenueCollectionsChart),
+  { ssr: false, loading: chartLoading },
+);
+const ReceivablesAgingChart = dynamic(
+  () => import('./AdminCharts').then((m) => m.ReceivablesAgingChart),
+  { ssr: false, loading: chartLoading },
+);
 
 const PERIOD_OPTIONS: { value: DashboardPeriod; label: string }[] = [
-  { value: '6m', label: '6 Months' },
-  { value: '12m', label: '12 Months' },
+  { value: '6m', label: '6M' },
+  { value: '12m', label: '12M' },
   { value: 'ytd', label: 'YTD' },
 ];
 
@@ -46,38 +51,36 @@ const AGING_LABELS: Record<string, string> = {
 };
 
 const STATUS_COLORS: Record<string, string> = {
-  paid: '#059669',
-  sent: '#0284c7',
-  overdue: '#e11d48',
-  partial: '#d97706',
-  draft: '#64748b',
-  cancelled: '#94a3b8',
-  active: '#059669',
-  completed: '#0284c7',
-  'on-hold': '#d97706',
-  on_hold: '#d97706',
-  planning: '#64748b',
-  archived: '#94a3b8',
-  todo: '#64748b',
-  'in-progress': '#0284c7',
-  in_progress: '#0284c7',
-  in_review: '#6366f1',
-  review: '#6366f1',
-  blocked: '#e11d48',
-  done: '#059669',
-  // Lead pipeline stages (backend leadPipeline: stage or closed status won/lost).
-  new: '#0284c7',
-  contacted: '#3a8da1',
-  qualified: '#0b4d6e',
-  proposal: '#d97706',
-  negotiation: '#6366f1',
-  won: '#059669',
-  lost: '#e11d48',
+  paid: '#111827',
+  sent: '#475569',
+  overdue: '#be123c',
+  partial: '#c2410c',
+  draft: '#94a3b8',
+  cancelled: '#cbd5e1',
+  active: '#111827',
+  completed: '#334155',
+  'on-hold': '#c2410c',
+  on_hold: '#c2410c',
+  planning: '#94a3b8',
+  archived: '#cbd5e1',
+  todo: '#94a3b8',
+  'in-progress': '#334155',
+  in_progress: '#334155',
+  in_review: '#6d28d9',
+  review: '#6d28d9',
+  blocked: '#be123c',
+  done: '#15803d',
+  new: '#1d4ed8',
+  contacted: '#475569',
+  qualified: '#111827',
+  proposal: '#c2410c',
+  negotiation: '#6d28d9',
+  won: '#15803d',
+  lost: '#be123c',
 };
 
 type StatusRow = { name: string; count: number };
 
-/** byStatus map from GET /dashboard/summary → sorted chart rows (zeros dropped). */
 function toStatusRows(byStatus?: Record<string, number> | null): StatusRow[] {
   if (!byStatus) return [];
   return Object.entries(byStatus)
@@ -86,116 +89,181 @@ function toStatusRows(byStatus?: Record<string, number> | null): StatusRow[] {
     .sort((a, b) => b.count - a.count);
 }
 
-/** Backend revenueByMonth month key (`YYYY-MM`, UTC) → short axis label ("Dec 25"). */
 function monthLabel(key: string): string {
   const [year, month] = String(key).split('-').map(Number);
   if (!year || !month) return String(key);
   return new Date(year, month - 1, 1).toLocaleString('en', { month: 'short', year: '2-digit' });
 }
 
-function KpiCard({
-  label,
-  value,
-  hint,
-  icon: Icon,
-  tone = 'primary',
-}: {
-  label: string;
-  value: string;
-  hint?: string;
-  icon: any;
-  tone?: 'primary' | 'emerald' | 'amber' | 'rose' | 'sky';
-}) {
-  const tones = {
-    primary: 'border-t-primary-600 text-primary-600 bg-primary-50/80',
-    emerald: 'border-t-emerald-500 text-emerald-600 bg-emerald-50/80',
-    amber: 'border-t-amber-500 text-amber-600 bg-amber-50/80',
-    rose: 'border-t-rose-500 text-rose-600 bg-rose-50/80',
-    sky: 'border-t-sky-500 text-sky-600 bg-sky-50/80',
-  };
+function prettyLabel(raw: string): string {
+  return String(raw || '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
 
-  const displayValue = typeof value === 'string' && value.endsWith('.00') ? value.slice(0, -3) : value;
+/** Lightweight inline SVG area sparkline with dotted target line + floating dark tooltip pill. */
+function HeroSparkline({
+  points,
+  tooltipLabel,
+}: {
+  points: number[];
+  tooltipLabel: string;
+}) {
+  const series = points.length >= 2 ? points : points.length === 1 ? [points[0], points[0]] : [0, 0];
+  const width = 320;
+  const height = 74;
+  const padX = 6;
+  const padY = 10;
+  const maxVal = Math.max(...series, 1);
+  const minVal = Math.min(...series, 0);
+  const span = Math.max(maxVal - minVal, 1);
+  const avgVal = series.reduce((a, b) => a + b, 0) / series.length;
+
+  const coords = series.map((v, i) => {
+    const x = padX + (i / (series.length - 1)) * (width - padX * 2);
+    const y = padY + (1 - (v - minVal) / span) * (height - padY * 2);
+    return { x, y, v };
+  });
+
+  const linePath = coords
+    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+    .join(' ');
+  const areaPath = `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${height} L ${coords[0].x.toFixed(1)} ${height} Z`;
+  const targetY = padY + (1 - (avgVal - minVal) / span) * (height - padY * 2);
+
+  let peak = coords[coords.length - 1];
+  for (const c of coords) {
+    if (c.v >= peak.v) peak = c;
+  }
 
   return (
-    <div className={`ent-card p-3.5 border-t-[3px] ${tones[tone].split(' ')[0]} hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between`}>
-      <div>
-        <div className="flex items-center justify-between gap-2 mb-1.5">
-          <p className="text-[9px] font-black uppercase tracking-widest text-slate-400 truncate">{label}</p>
-          <div className={`p-1.5 rounded-lg shrink-0 ${tones[tone].split(' ').slice(1).join(' ')}`}>
-            <Icon size={14} />
-          </div>
-        </div>
-        <h3 className="text-sm sm:text-base xl:text-[17px] font-black text-slate-900 tracking-tight whitespace-nowrap overflow-hidden text-ellipsis" title={String(value)}>
-          {displayValue}
-        </h3>
-      </div>
-      <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between gap-1">
-        {hint && <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wide truncate">{hint}</p>}
+    <div className="relative w-full h-[84px]">
+      <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="w-full h-full overflow-visible" aria-hidden="true">
+        <defs>
+          <linearGradient id="heroSparkFill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#111827" stopOpacity="0.16" />
+            <stop offset="100%" stopColor="#111827" stopOpacity="0.01" />
+          </linearGradient>
+        </defs>
+        <line
+          x1={padX}
+          y1={targetY}
+          x2={width - padX}
+          y2={targetY}
+          stroke="#94a3b8"
+          strokeDasharray="3 4"
+          strokeWidth="1"
+        />
+        <path d={areaPath} fill="url(#heroSparkFill)" />
+        <path d={linePath} fill="none" stroke="#111827" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx={peak.x} cy={peak.y} r="4" fill="#111827" stroke="#ffffff" strokeWidth="2" />
+      </svg>
+      <div className="pointer-events-none absolute top-0 right-1 px-2 py-0.5 rounded-md bg-[#111827] text-white text-[10.5px] font-medium tabular-nums shadow-[0_6px_14px_-4px_rgba(17,24,39,0.45)]">
+        {tooltipLabel}
       </div>
     </div>
   );
 }
 
-function ChartCard({
+/** Inline micro bar chart built purely from CSS divs (zero Recharts overhead). */
+function MicroBars({ values }: { values: { label: string; value: number }[] }) {
+  const maxVal = Math.max(...values.map((v) => v.value), 1);
+  const peakIdx = values.reduce((best, cur, idx, arr) => (cur.value >= arr[best].value ? idx : best), 0);
+
+  return (
+    <div className="flex items-end gap-1.5 h-10 pt-1" aria-hidden="true">
+      {values.map((v, i) => {
+        const pct = v.value > 0 ? Math.max(18, Math.round((v.value / maxVal) * 100)) : 12;
+        const isPeak = i === peakIdx && v.value > 0;
+        return (
+          <div key={v.label} className="flex-1 flex flex-col items-center gap-1 h-full justify-end">
+            <div
+              className={`w-full rounded-full transition-colors ${
+                isPeak ? 'bg-[#111827]' : v.value > 0 ? 'bg-slate-900/20' : 'bg-slate-900/[0.07]'
+              }`}
+              style={{ height: `${pct}%` }}
+            />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Inline dot-matrix capacity strip scaled honestly to active headcount. */
+function MicroDotMatrix({ active, total }: { active: number; total: number }) {
+  const slots = 16;
+  const filled = total > 0 ? Math.min(slots, Math.max(active > 0 ? 1 : 0, Math.round((active / Math.max(total, 1)) * slots))) : 0;
+  return (
+    <div className="grid grid-cols-8 gap-1.5 pt-2" aria-hidden="true">
+      {Array.from({ length: slots }).map((_, idx) => (
+        <span
+          key={idx}
+          className={`h-2 rounded-full ${
+            idx < filled ? (idx === filled - 1 ? 'bg-[#111827]' : 'bg-slate-900/35') : 'bg-slate-900/[0.08]'
+          }`}
+        />
+      ))}
+    </div>
+  );
+}
+
+function SectionCard({
   title,
   subtitle,
-  icon: Icon,
-  iconClass,
   badge,
+  action,
   empty = false,
   emptyLabel,
-  heightClass = 'h-56',
+  heightClass,
   className = '',
   children,
 }: {
   title: string;
-  subtitle: string;
-  icon: any;
-  iconClass: string;
+  subtitle?: string;
   badge?: string;
+  action?: ReactNode;
   empty?: boolean;
-  emptyLabel: string;
+  emptyLabel?: string;
   heightClass?: string;
   className?: string;
   children: ReactNode;
 }) {
   return (
-    <div className={`ent-card p-5 ${className}`}>
-      <div className="flex items-center justify-between gap-2 mb-1">
-        <h2 className="text-xs font-black uppercase tracking-widest text-slate-900 flex items-center gap-2">
-          <Icon size={14} className={iconClass} />
-          {title}
-        </h2>
-        {badge && (
-          <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest whitespace-nowrap">
-            {badge}
-          </span>
-        )}
+    <section className={`ent-card p-5 flex flex-col ${className}`}>
+      <div className="flex items-start justify-between gap-3 mb-4">
+        <div className="min-w-0">
+          <h2 className="text-[14.5px] font-semibold text-[#0f172a] tracking-[-0.015em] leading-snug truncate">
+            {title}
+          </h2>
+          {subtitle && (
+            <p className="text-[12px] text-[#64748b] font-normal mt-0.5 truncate">{subtitle}</p>
+          )}
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {badge && (
+            <span className="ent-badge ent-badge-neutral tabular-nums">{badge}</span>
+          )}
+          {action}
+        </div>
       </div>
-      <p className="text-[10px] text-slate-400 font-bold mb-4">{subtitle}</p>
-      <div className={`${heightClass} w-full`}>
+      <div className={heightClass ? `${heightClass} w-full` : 'flex-1 w-full'}>
         {empty ? (
-          <div className="h-full flex items-center justify-center text-center px-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-            {emptyLabel}
+          <div className="h-full min-h-[160px] flex items-center justify-center text-center px-4 text-[12.5px] text-[#64748b] bg-white/45 rounded-xl border border-dashed border-slate-900/[0.12]">
+            {emptyLabel || 'No data for this period'}
           </div>
         ) : (
           children
         )}
       </div>
-    </div>
+    </section>
   );
 }
 
 export default function AdminEnterpriseDashboard() {
   const { formatCurrency } = useCurrency();
-  const { theme } = useTheme();
-  const isGlass = theme !== 'default';
   const [period, setPeriod] = useState<DashboardPeriod>('12m');
 
-  // One aggregate call replaces the old 8 capped list fetches (clients/leads/quotations/
-  // invoices/projects limit 500-200, accounts, invoice stats, task counts).
-  // Period change refetches GET /dashboard/summary?period=6m|12m|ytd; previous data stays
-  // visible (keepPreviousData) while the next period loads.
   const { data: summary, isPending, isError, isFetching, refetch } = useQuery({
     queryKey: ['dashboard-summary', period],
     queryFn: () => dashboardApi.getSummary(period),
@@ -216,6 +284,9 @@ export default function AdminEnterpriseDashboard() {
     [summary],
   );
   const revenueIsEmpty = revenueRows.every((row) => row.revenue === 0 && row.collections === 0);
+  const totalRevenue = useMemo(() => revenueRows.reduce((sum, r) => sum + r.revenue, 0), [revenueRows]);
+  const totalCollections = useMemo(() => revenueRows.reduce((sum, r) => sum + r.collections, 0), [revenueRows]);
+  const collectionRate = totalRevenue > 0 ? Math.min(100, Math.round((totalCollections / totalRevenue) * 100)) : 0;
 
   const leadRows = useMemo(
     () =>
@@ -234,6 +305,7 @@ export default function AdminEnterpriseDashboard() {
       })),
     [summary],
   );
+  const maxClientBilled = Math.max(...clientRows.map((c) => c.billed), 1);
 
   const agingRows = useMemo(
     () =>
@@ -251,18 +323,15 @@ export default function AdminEnterpriseDashboard() {
   if (isError || !summary) {
     return (
       <div className="ent-card p-10 flex flex-col items-center justify-center text-center gap-3">
-        <div className="w-14 h-14 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center">
-          <AlertTriangle size={24} />
+        <div className="w-12 h-12 rounded-full bg-[#fdecec] text-[#be123c] flex items-center justify-center">
+          <AlertTriangle size={22} />
         </div>
-        <h2 className="text-sm font-black text-slate-900 uppercase tracking-widest">Dashboard summary unavailable</h2>
-        <p className="text-xs font-medium text-slate-500 max-w-md">
-          The aggregate summary could not be loaded. Retry the request — no cached placeholder numbers are shown.
+        <h2 className="text-[15px] font-semibold text-[#0f172a]">Dashboard summary unavailable</h2>
+        <p className="text-[12.5px] text-[#64748b] max-w-md">
+          The aggregate summary could not be loaded. Retry the request — no placeholder numbers are shown.
         </p>
-        <button
-          onClick={() => refetch()}
-          className="mt-2 inline-flex items-center gap-2 bg-primary-600 text-white px-4 py-2 rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-primary-700 transition-colors"
-        >
-          <RefreshCw size={12} className={isFetching ? 'animate-spin' : ''} /> Retry
+        <button onClick={() => refetch()} className="btn-primary mt-2 gap-2">
+          <RefreshCw size={13} className={isFetching ? 'animate-spin' : ''} /> Retry
         </button>
       </div>
     );
@@ -271,299 +340,449 @@ export default function AdminEnterpriseDashboard() {
   const pendingInvoices = Number(summary.invoices?.pendingCount) || 0;
   const totalDue = Number(summary.invoices?.totalDue) || 0;
   const openTasks = Number(summary.tasks?.open) || 0;
-  // Backend `tasks` has no `total` field — derive the bucket total from byStatus.
   const totalTasks = Object.values(summary.tasks?.byStatus ?? {}).reduce(
     (sum, count) => sum + (Number(count) || 0),
     0,
   );
+  const completedTasks = Number(summary.tasks?.byStatus?.done) || 0;
   const totalProjects = Number(summary.projects?.total) || 0;
+  const activeClients = Number(summary.clients) || 0;
+  const activeEmployees = Number(summary.employeesActive) || 0;
+  const leadsOpen = Number(summary.leadsOpen) || 0;
   const receivables = Number(summary.financialPulse?.receivables) || 0;
   const netIncome = Number(summary.financialPulse?.netIncome) || 0;
   const gstPayable = Number(summary.financialPulse?.gstPayable) || 0;
 
+  const latestRevenuePoint = revenueRows.length > 0 ? revenueRows[revenueRows.length - 1] : null;
+  const sparkPoints = revenueRows.map((r) => r.revenue);
+  const compactNetIncome = formatCurrency(netIncome).replace(/\.00$/, '');
+  const compactTotalDue = formatCurrency(totalDue).replace(/\.00$/, '');
+
   return (
-    <div className="animate-fade-in pb-20 space-y-8">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+    <div className="animate-fade-in pb-6 space-y-5">
+      {/* Whisper-clean Dashboard Title Row (directly on Aurora mesh) */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pt-1">
         <div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight">Executive Command Center</h1>
-          <p className="mt-1 text-slate-500 font-medium text-sm flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            Cross-module intelligence · finance, CRM &amp; delivery
+          <h1 className="text-[24px] font-semibold tracking-[-0.03em] text-[#0f172a] leading-tight">
+            Overview
+          </h1>
+          <p className="text-[13px] text-[#64748b] mt-0.5">
+            Finance, CRM pipeline, and project delivery at a glance
           </p>
         </div>
+
         <div className="flex flex-wrap items-center gap-2">
-          <div
-            role="group"
-            aria-label="Reporting period"
-            className={`flex items-center gap-1 bg-white border border-slate-200 rounded-lg p-0.5 shadow-sm${isGlass ? ' glass-button' : ''}`}
-          >
+          <div role="group" aria-label="Reporting period" className="ent-seg-tabs">
             {PERIOD_OPTIONS.map((opt) => (
               <button
                 key={opt.value}
                 type="button"
-                onClick={() => setPeriod(opt.value)}
+                data-active={period === opt.value}
                 aria-pressed={period === opt.value}
-                className={`px-3 py-1.5 rounded-md text-[10px] font-black uppercase tracking-widest transition-colors ${
-                  period === opt.value
-                    ? 'bg-primary-600 text-white'
-                    : isGlass
-                      ? 'text-[color:var(--glass-text-muted)] hover:text-[color:var(--glass-text)]'
-                      : 'text-slate-500 hover:text-slate-800'
-                }`}
+                onClick={() => setPeriod(opt.value)}
+                className="ent-seg-tab"
               >
                 {opt.label}
               </button>
             ))}
           </div>
-          {isFetching && (
-            <span
-              role="status"
-              className={`text-[10px] font-black uppercase tracking-widest ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-slate-400'}`}
-            >
-              Updating…
-            </span>
-          )}
+
           <button
+            type="button"
             onClick={() => refetch()}
-            className={`bg-white border border-slate-200 p-2.5 rounded-lg hover:bg-slate-50 transition-colors shadow-sm${isGlass ? ' glass-button' : ''}`}
-            title="Refresh"
+            className="w-8 h-8 rounded-full bg-white/88 border border-white shadow-[0_4px_12px_-4px_rgba(15,23,42,0.08)] flex items-center justify-center text-[#475569] hover:text-[#0f172a] hover:bg-white transition-colors"
+            title="Refresh summary"
             aria-label="Refresh dashboard summary"
           >
-            <RefreshCw size={14} className={`${isFetching ? 'animate-spin ' : ''}${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-slate-400'}`} />
+            <RefreshCw size={14} className={isFetching ? 'animate-spin' : ''} />
           </button>
-          <Link
-            href="/accounting/reports/profit-loss"
-            className="bg-primary-900 text-white px-4 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest hover:bg-black transition-all shadow-md flex items-center gap-2"
-          >
-            <Zap size={14} className="text-amber-400" />
-            Full Reports
+
+          <Link href="/accounting/reports/profit-loss" className="btn-primary gap-1.5 h-9">
+            Full reports
+            <ArrowUpRight size={14} />
           </Link>
         </div>
       </div>
 
-      {/* KPI strip — every number comes straight from GET /dashboard/summary */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6 gap-3">
-        <KpiCard
-          label="Outstanding AR"
-          value={formatCurrency(totalDue)}
-          icon={Wallet}
-          tone="amber"
-          hint={`${pendingInvoices} ${pendingInvoices === 1 ? 'invoice' : 'invoices'} pending`}
-        />
-        <KpiCard
-          label="Pending Invoices"
-          value={String(pendingInvoices)}
-          icon={FileText}
-          tone="primary"
-          hint="Awaiting clearance"
-        />
-        <KpiCard
-          label="Open Leads"
-          value={String(Number(summary.leadsOpen) || 0)}
-          icon={TrendingUp}
-          tone="sky"
-          hint="CRM pipeline"
-        />
-        <KpiCard
-          label="Active Clients"
-          value={String(Number(summary.clients) || 0)}
-          icon={Users}
-          tone="emerald"
-          hint="Customer registry"
-        />
-        <KpiCard
-          label="Active Employees"
-          value={String(Number(summary.employeesActive) || 0)}
-          icon={Briefcase}
-          tone="sky"
-          hint="On rolls"
-        />
-        <KpiCard
-          label="Open Tasks"
-          value={String(openTasks)}
-          icon={Target}
-          tone="rose"
-          hint={`${totalTasks} ${totalTasks === 1 ? 'task' : 'tasks'} by status`}
-        />
+      {/* Row 1 — Slide 03 Hero Card + 2×2 Micro-Chart KPI Bento */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* Hero Net Income Card */}
+        <section className="lg:col-span-5 ent-card ent-hero-tint p-5 flex flex-col justify-between gap-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-[12.5px] font-medium text-[#475569]">Net income</p>
+              <p className="text-[32px] font-semibold tracking-[-0.035em] text-[#0f172a] tabular-nums leading-tight mt-1">
+                {compactNetIncome}
+              </p>
+            </div>
+            <span className={`ent-badge ${netIncome >= 0 ? 'ent-badge-success' : 'ent-badge-danger'}`}>
+              <span className={`w-1.5 h-1.5 rounded-full ${netIncome >= 0 ? 'bg-[#16a34a]' : 'bg-[#e11d48]'}`} />
+              {netIncome >= 0 ? 'Positive' : 'Deficit'}
+            </span>
+          </div>
+
+          <HeroSparkline
+            points={sparkPoints}
+            tooltipLabel={
+              latestRevenuePoint
+                ? `${latestRevenuePoint.month}: ${formatCurrency(latestRevenuePoint.revenue).replace(/\.00$/, '')}`
+                : 'No billing yet'
+            }
+          />
+
+          <div className="grid grid-cols-2 gap-3 pt-3 border-t border-slate-900/[0.06]">
+            <div>
+              <p className="text-[11px] font-medium text-[#64748b]">Receivables</p>
+              <p className="text-[14.5px] font-semibold text-[#0f172a] tabular-nums mt-0.5">
+                {formatCurrency(receivables).replace(/\.00$/, '')}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] font-medium text-[#64748b]">GST payable</p>
+              <p className="text-[14.5px] font-semibold text-[#0f172a] tabular-nums mt-0.5">
+                {formatCurrency(gstPayable).replace(/\.00$/, '')}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* 2×2 Micro-Chart KPI Grid */}
+        <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {/* 1. Outstanding AR */}
+          <Link href="/invoices" className="ent-card ent-card-interactive p-4 flex flex-col justify-between gap-2">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-[12px] font-medium text-[#64748b]">Outstanding AR</p>
+                <p className="text-[22px] font-semibold tracking-[-0.025em] text-[#0f172a] tabular-nums mt-0.5">
+                  {compactTotalDue}
+                </p>
+              </div>
+              <span className="ent-badge ent-badge-warning tabular-nums">
+                {pendingInvoices} pending
+              </span>
+            </div>
+            <MicroBars
+              values={
+                agingRows.length > 0
+                  ? agingRows.map((r) => ({ label: r.bucket, value: r.amount }))
+                  : [
+                      { label: '0-30', value: 0 },
+                      { label: '31-60', value: 0 },
+                      { label: '61-90', value: 0 },
+                      { label: '91+', value: 0 },
+                    ]
+              }
+            />
+          </Link>
+
+          {/* 2. Active Clients & Leads */}
+          <Link href="/clients" className="ent-card ent-card-interactive p-4 flex flex-col justify-between gap-2">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-[12px] font-medium text-[#64748b]">Active clients</p>
+                <p className="text-[22px] font-semibold tracking-[-0.025em] text-[#0f172a] tabular-nums mt-0.5">
+                  {activeClients}
+                </p>
+              </div>
+              <span className="ent-badge ent-badge-info tabular-nums">{leadsOpen} open leads</span>
+            </div>
+            <div className="pt-2 space-y-1.5">
+              <div className="flex h-2 w-full rounded-full overflow-hidden bg-slate-900/[0.06] gap-0.5">
+                {leadRows.length > 0 ? (
+                  leadRows.map((row) => (
+                    <div
+                      key={row.stage}
+                      style={{
+                        width: `${Math.max(8, Math.round((row.count / Math.max(leadTotal, 1)) * 100))}%`,
+                        backgroundColor: STATUS_COLORS[row.stage] || '#475569',
+                      }}
+                      className="h-full first:rounded-l-full last:rounded-r-full"
+                    />
+                  ))
+                ) : (
+                  <div className="h-full w-1/4 rounded-full bg-slate-900/[0.1]" />
+                )}
+              </div>
+              <p className="text-[11px] text-[#64748b] tabular-nums">
+                {leadTotal > 0 ? `${leadTotal} total leads across ${leadRows.length} stages` : 'Customer registry active'}
+              </p>
+            </div>
+          </Link>
+
+          {/* 3. Open Tasks */}
+          <Link href="/tasks" className="ent-card ent-card-interactive p-4 flex flex-col justify-between gap-2">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-[12px] font-medium text-[#64748b]">Open tasks</p>
+                <p className="text-[22px] font-semibold tracking-[-0.025em] text-[#0f172a] tabular-nums mt-0.5">
+                  {openTasks}
+                </p>
+              </div>
+              <span className="ent-badge ent-badge-lavender tabular-nums">
+                {totalTasks > 0 ? `${Math.round((completedTasks / totalTasks) * 100)}% done` : '0 tasks'}
+              </span>
+            </div>
+            <div className="pt-2 space-y-1.5">
+              <div className="relative h-2 w-full rounded-full bg-slate-900/[0.07] overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-[#111827]"
+                  style={{ width: `${totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0}%` }}
+                />
+              </div>
+              <p className="text-[11px] text-[#64748b] tabular-nums">
+                {completedTasks} completed of {totalTasks} tracked
+              </p>
+            </div>
+          </Link>
+
+          {/* 4. Active Employees & Projects */}
+          <Link href="/hrms/employees" className="ent-card ent-card-interactive p-4 flex flex-col justify-between gap-2">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-[12px] font-medium text-[#64748b]">Active team</p>
+                <p className="text-[22px] font-semibold tracking-[-0.025em] text-[#0f172a] tabular-nums mt-0.5">
+                  {activeEmployees}
+                </p>
+              </div>
+              <span className="ent-badge ent-badge-success tabular-nums">{totalProjects} projects</span>
+            </div>
+            <MicroDotMatrix active={activeEmployees} total={Math.max(activeEmployees, 20)} />
+          </Link>
+        </div>
       </div>
 
-      {/* Financial Pulse — ledger balances from summary.financialPulse */}
-      <section aria-labelledby="financial-pulse-heading" className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 id="financial-pulse-heading" className="text-[10px] font-black uppercase tracking-widest text-slate-400">
-            Financial Pulse
-          </h2>
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Ledger balances</span>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <KpiCard
-            label="Receivables"
-            value={formatCurrency(receivables)}
-            icon={Wallet}
-            tone="primary"
-            hint="Debtor ledger balance"
-          />
-          <KpiCard
-            label="Net Income"
-            value={formatCurrency(netIncome)}
-            icon={TrendingUp}
-            tone={netIncome >= 0 ? 'emerald' : 'rose'}
-            hint="Income minus expenses"
-          />
-          <KpiCard
-            label="GST Payable"
-            value={formatCurrency(gstPayable)}
-            icon={ShieldCheck}
-            tone="amber"
-            hint="Output GST minus input GST"
-          />
-        </div>
-      </section>
+      {/* Row 2 — Revenue vs Collections (7) + Lead Pipeline Funnel (5) */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+        <section className="xl:col-span-7 ent-card p-5 flex flex-col gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-[14.5px] font-semibold text-[#0f172a] tracking-[-0.015em]">
+                Revenue vs collections
+              </h2>
+              <p className="text-[12px] text-[#64748b] mt-0.5">
+                Billed volume against cash collected by month
+              </p>
+            </div>
+            <span className="ent-badge ent-badge-neutral tabular-nums">
+              {collectionRate}% collected
+            </span>
+          </div>
 
-      {/* Revenue vs Collections + Lead Pipeline */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-        <ChartCard
-          title="Revenue vs Collections"
-          subtitle="Billed volume against cash collected by month"
-          icon={BarChart3}
-          iconClass="text-primary-600"
-          empty={revenueIsEmpty}
-          emptyLabel="No billing activity in this period"
-          heightClass="h-64"
-          className="xl:col-span-2"
-        >
-          <RevenueCollectionsChart data={revenueRows} formatValue={formatCurrency} />
-        </ChartCard>
-        <ChartCard
-          title="Lead Pipeline"
+          {/* 4 Crisp Summary Metrics Strip */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-xl bg-white/55 border border-white px-4 py-3">
+            <div>
+              <p className="text-[11px] font-medium text-[#64748b]">Total billed</p>
+              <p className="text-[14px] font-semibold text-[#0f172a] tabular-nums mt-0.5">
+                {formatCurrency(totalRevenue).replace(/\.00$/, '')}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] font-medium text-[#64748b]">Collected</p>
+              <p className="text-[14px] font-semibold text-[#0f172a] tabular-nums mt-0.5">
+                {formatCurrency(totalCollections).replace(/\.00$/, '')}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] font-medium text-[#64748b]">Collection rate</p>
+              <p className="text-[14px] font-semibold text-[#0f172a] tabular-nums mt-0.5">{collectionRate}%</p>
+            </div>
+            <div>
+              <p className="text-[11px] font-medium text-[#64748b]">Outstanding</p>
+              <p className="text-[14px] font-semibold text-[#0f172a] tabular-nums mt-0.5">{compactTotalDue}</p>
+            </div>
+          </div>
+
+          <div className="h-60 w-full">
+            {revenueIsEmpty ? (
+              <div className="h-full flex items-center justify-center text-[12.5px] text-[#64748b] bg-white/45 rounded-xl border border-dashed border-slate-900/[0.12]">
+                No billing activity in this period
+              </div>
+            ) : (
+              <RevenueCollectionsChart data={revenueRows} formatValue={formatCurrency} />
+            )}
+          </div>
+        </section>
+
+        {/* Inline Lead Pipeline Funnel */}
+        <SectionCard
+          title="Lead pipeline"
           subtitle="Stage distribution across CRM"
-          icon={TrendingUp}
-          iconClass="text-sky-600"
           badge={leadTotal > 0 ? `${leadTotal} total` : undefined}
           empty={leadRows.length === 0}
           emptyLabel="No leads in pipeline"
-          heightClass="h-64"
+          className="xl:col-span-5"
         >
-          <LeadPipelineChart data={leadRows} colors={STATUS_COLORS} />
-        </ChartCard>
+          <div className="space-y-3 pt-1">
+            {leadRows.map((row, idx) => {
+              const pctOfTotal = Math.round((row.count / Math.max(leadTotal, 1)) * 100);
+              const maxStage = Math.max(...leadRows.map((r) => r.count), 1);
+              const barPct = Math.max(12, Math.round((row.count / maxStage) * 100));
+              return (
+                <div key={row.stage} className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[12.5px]">
+                    <span className="font-medium text-[#0f172a]">{prettyLabel(row.stage)}</span>
+                    <div className="flex items-center gap-2 tabular-nums">
+                      <span className="text-[11.5px] text-[#64748b]">{pctOfTotal}%</span>
+                      <span className="font-semibold text-[#0f172a] w-7 text-right">{row.count}</span>
+                    </div>
+                  </div>
+                  <div className="h-2.5 w-full rounded-full bg-slate-900/[0.06] overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all duration-300"
+                      style={{
+                        width: `${barPct}%`,
+                        backgroundColor: idx === 0 ? '#111827' : STATUS_COLORS[row.stage] || '#475569',
+                      }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </SectionCard>
       </div>
 
-      {/* Top Clients + Receivables Aging */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <ChartCard
-          title="Top Clients by Billing"
+      {/* Row 3 — Top Clients Leaderboard (6) + Receivables Aging (6) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <SectionCard
+          title="Top clients by billing"
           subtitle="Highest invoiced accounts"
-          icon={Users}
-          iconClass="text-primary-600"
+          badge={clientRows.length > 0 ? `${clientRows.length} shown` : undefined}
           empty={clientRows.length === 0}
           emptyLabel="No billed invoices yet"
+          className="lg:col-span-6"
         >
-          <TopClientsChart data={clientRows} formatValue={formatCurrency} />
-        </ChartCard>
-        <ChartCard
-          title="Receivables Aging"
+          <div className="space-y-2.5">
+            {clientRows.slice(0, 6).map((client, idx) => {
+              const share = Math.max(8, Math.round((client.billed / maxClientBilled) * 100));
+              const isLeader = idx === 0;
+              return (
+                <div
+                  key={`${client.name}-${idx}`}
+                  className={`flex items-center gap-3 px-3 py-2.5 rounded-xl border transition-colors ${
+                    isLeader
+                      ? 'bg-[#fff2e5]/65 border-white shadow-[0_4px_12px_-6px_rgba(194,65,12,0.2)]'
+                      : 'bg-white/50 border-white/80 hover:bg-white/75'
+                  }`}
+                >
+                  <span
+                    className={`w-6 h-6 rounded-full text-[11px] font-semibold flex items-center justify-center shrink-0 tabular-nums ${
+                      isLeader ? 'bg-[#111827] text-white' : 'bg-slate-900/[0.06] text-[#475569]'
+                    }`}
+                  >
+                    {idx + 1}
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="text-[13px] font-medium text-[#0f172a] truncate">{client.name}</span>
+                      <span className="text-[12.5px] font-semibold text-[#0f172a] tabular-nums shrink-0">
+                        {formatCurrency(client.billed).replace(/\.00$/, '')}
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-slate-900/[0.07] overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${isLeader ? 'bg-[#111827]' : 'bg-slate-900/35'}`}
+                        style={{ width: `${share}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </SectionCard>
+
+        <SectionCard
+          title="Receivables aging"
           subtitle="Outstanding balances by overdue bucket"
-          icon={Activity}
-          iconClass="text-amber-600"
-          badge={agingTotal > 0 ? formatCurrency(agingTotal) : undefined}
+          badge={agingTotal > 0 ? formatCurrency(agingTotal).replace(/\.00$/, '') : undefined}
           empty={agingTotal <= 0}
           emptyLabel="No open receivables"
+          heightClass="h-60"
+          className="lg:col-span-6"
         >
           <ReceivablesAgingChart data={agingRows} formatValue={formatCurrency} />
-        </ChartCard>
+        </SectionCard>
       </div>
 
-      {/* Status distribution charts */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <ChartCard
-          title="Invoice Status Mix"
-          subtitle="Invoice count by status"
-          icon={FileText}
-          iconClass="text-emerald-600"
-          badge={invoiceRows.length > 0 ? `${invoiceRows.reduce((sum, row) => sum + row.count, 0)} total` : undefined}
-          empty={invoiceRows.length === 0}
-          emptyLabel="No invoice status breakdown"
-        >
-          <StatusCountChart data={invoiceRows} colors={STATUS_COLORS} />
-        </ChartCard>
-        <ChartCard
-          title="Project Portfolio"
-          subtitle="Projects by status"
-          icon={BarChart3}
-          iconClass="text-primary-600"
-          badge={projectRows.length > 0 ? `${totalProjects} total` : undefined}
-          empty={projectRows.length === 0}
-          emptyLabel="No projects yet"
-        >
-          <StatusCountChart data={projectRows} colors={STATUS_COLORS} />
-        </ChartCard>
-        <ChartCard
-          title="Task Workload"
-          subtitle="Open tasks by status"
-          icon={Activity}
-          iconClass="text-amber-600"
-          badge={taskRows.length > 0 ? `${totalTasks} by status` : undefined}
-          empty={taskRows.length === 0}
-          emptyLabel="No tasks yet"
-        >
-          <StatusCountChart data={taskRows} colors={STATUS_COLORS} />
-        </ChartCard>
-      </div>
-
-      {/* Ops + actions */}
+      {/* Row 4 — Status Distribution (8) + Quick Actions Tip Card (4) */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-        <div className="xl:col-span-8 ent-card p-5">
-          <h2 className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-4">Delivery &amp; Ops</h2>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-            {[
-              { label: 'Customers', value: Number(summary.clients) || 0, href: '/clients' },
-              { label: 'Projects', value: totalProjects, href: '/projects' },
-              { label: 'Open Tasks', value: openTasks, href: '/tasks' },
-              { label: 'Pending Invoices', value: pendingInvoices, href: '/invoices' },
-            ].map((m) => (
-              <Link key={m.label} href={m.href} className="p-3 rounded-lg border border-slate-100 hover:border-primary-200 hover:bg-primary-50/30 transition-colors">
-                <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">{m.label}</p>
-                <p className="text-xl font-black text-slate-900 mt-1">{m.value}</p>
-              </Link>
-            ))}
-          </div>
-          {taskRows.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {taskRows.slice(0, 6).map((row) => (
-                <span key={row.name} className="px-2 py-1 rounded-md bg-slate-100 text-[9px] font-black uppercase tracking-wider text-slate-600">
-                  {row.name}: {row.count}
-                </span>
+        <div className="xl:col-span-8 grid grid-cols-1 md:grid-cols-3 gap-4">
+          <SectionCard
+            title="Invoices"
+            subtitle="By status"
+            badge={invoiceRows.length > 0 ? `${invoiceRows.reduce((s, r) => s + r.count, 0)}` : undefined}
+            empty={invoiceRows.length === 0}
+            emptyLabel="No invoices"
+            heightClass="h-44"
+          >
+            <StatusCountChart data={invoiceRows} colors={STATUS_COLORS} />
+          </SectionCard>
+
+          <SectionCard
+            title="Projects"
+            subtitle="Portfolio mix"
+            badge={projectRows.length > 0 ? `${totalProjects}` : undefined}
+            empty={projectRows.length === 0}
+            emptyLabel="No projects"
+            heightClass="h-44"
+          >
+            <StatusCountChart data={projectRows} colors={STATUS_COLORS} />
+          </SectionCard>
+
+          <SectionCard
+            title="Tasks"
+            subtitle="Workload mix"
+            badge={taskRows.length > 0 ? `${totalTasks}` : undefined}
+            empty={taskRows.length === 0}
+            emptyLabel="No tasks"
+            heightClass="h-44"
+          >
+            <StatusCountChart data={taskRows} colors={STATUS_COLORS} />
+          </SectionCard>
+        </div>
+
+        {/* Soft Lavender-Sky Tip / Quick Actions Card */}
+        <section className="xl:col-span-4 ent-tip-card p-5 flex flex-col justify-between gap-4">
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div>
+                <h2 className="text-[14.5px] font-semibold text-[#0f172a] tracking-[-0.015em]">Quick actions</h2>
+                <p className="text-[12px] text-[#475569] mt-0.5">Create records in one click</p>
+              </div>
+              <span className="ent-badge ent-badge-lavender">Shortcuts</span>
+            </div>
+
+            <div className="space-y-1.5">
+              {[
+                { title: 'Onboard client', href: '/clients/create', icon: Users },
+                { title: 'Capture lead', href: '/leads/create', icon: TrendingUp },
+                { title: 'Draft proposal', href: '/quotations/create', icon: FileText },
+                { title: 'Generate invoice', href: '/invoices/create', icon: Wallet },
+                { title: 'Profit & loss report', href: '/accounting/reports/profit-loss', icon: BarChart3 },
+              ].map((a) => (
+                <Link
+                  key={a.href}
+                  href={a.href}
+                  className="flex items-center gap-3 px-3 py-2 rounded-xl bg-white/70 hover:bg-white border border-white/90 transition-colors group"
+                >
+                  <span className="w-7 h-7 rounded-lg bg-[#111827] text-white flex items-center justify-center shrink-0">
+                    <a.icon size={13.5} />
+                  </span>
+                  <span className="text-[12.5px] font-medium text-[#0f172a] flex-1">{a.title}</span>
+                  <ChevronRight size={14} className="text-[#64748b] group-hover:text-[#0f172a] group-hover:translate-x-0.5 transition-all" />
+                </Link>
               ))}
             </div>
-          )}
-        </div>
-
-        <div className={`xl:col-span-4 ent-card p-5 ${isGlass ? 'glass-panel' : 'bg-slate-900 text-white'} relative overflow-hidden`}>
-          <div className="absolute top-0 right-0 w-40 h-40 bg-primary-500/20 rounded-full blur-3xl -translate-y-1/2 translate-x-1/3" />
-          <h2 className={`text-[10px] font-black uppercase tracking-widest ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-slate-400'} mb-4 relative z-10`}>Workflow Accelerators</h2>
-          <div className="space-y-2 relative z-10">
-            {[
-              { title: 'Onboard Client', href: '/clients/create', icon: Users },
-              { title: 'Capture Lead', href: '/leads/create', icon: TrendingUp },
-              { title: 'Draft Proposal', href: '/quotations/create', icon: FileText },
-              { title: 'Generate Invoice', href: '/invoices/create', icon: Wallet },
-              { title: 'P&L Report', href: '/accounting/reports/profit-loss', icon: BarChart3 },
-            ].map((a) => (
-              <Link
-                key={a.href}
-                href={a.href}
-                className={`flex items-center gap-3 p-2.5 rounded-lg ${isGlass ? 'hover:bg-[color:var(--glass-highlight)]' : 'hover:bg-white/5'} transition-colors group`}
-              >
-                <div className={`p-2 rounded-md ${isGlass ? 'bg-[color:var(--glass-accent-soft)] text-[color:var(--glass-accent)]' : 'bg-white/10 text-primary-200'} group-hover:bg-primary-600 group-hover:text-white transition-colors`}>
-                  <a.icon size={14} />
-                </div>
-                <span className={`text-xs font-bold ${isGlass ? 'text-[color:var(--glass-text)] group-hover:text-[color:var(--glass-accent)]' : 'text-slate-200 group-hover:text-white'} flex-1`}>{a.title}</span>
-                <ChevronRight size={14} className={`${isGlass ? 'text-[color:var(--glass-text-muted)] group-hover:text-[color:var(--glass-accent)]' : 'text-slate-600 group-hover:text-slate-300'}`} />
-              </Link>
-            ))}
           </div>
-        </div>
+
+          <div className="flex items-center gap-2 text-[11.5px] text-[#475569] pt-2 border-t border-slate-900/[0.06]">
+            <Briefcase size={13} className="shrink-0" />
+            <span>Press</span>
+            <kbd className="px-1.5 py-0.5 rounded-md bg-white text-[10px] font-mono border border-slate-900/[0.08]">⌘K</kbd>
+            <span>to jump anywhere</span>
+          </div>
+        </section>
       </div>
     </div>
   );

@@ -64,8 +64,8 @@ const theme = {
     paragraph: 'mb-0 leading-relaxed min-h-[1em]',
     quote: 'border-l-4 border-slate-200 pl-4 italic text-slate-500 my-2',
     heading: {
-        h1: 'text-2xl font-black uppercase tracking-tight mb-4',
-        h2: 'text-xl font-bold uppercase tracking-tight mb-3',
+        h1: 'text-2xl font-semibold tracking-tight mb-4',
+        h2: 'text-xl font-semibold tracking-tight mb-3',
     },
     list: {
         ol: 'list-decimal ml-10 mb-4',
@@ -187,13 +187,13 @@ const PagedRichTextEditor = forwardRef(({
 
     return (
         <LexicalComposer initialConfig={initialConfig}>
-            <div className={`flex flex-row h-full ${className} bg-slate-50`}>
+            <div className={`flex flex-row h-full ${className} bg-slate-50/60 rounded-xl overflow-hidden border border-slate-900/[0.08]`}>
                 {/* Variables Sidebar - Hide in ReadOnly */}
                 {!readOnly && (
-                    <div className="w-64 bg-white border-r border-slate-200 flex flex-col shrink-0 z-10 h-[calc(100vh-100px)] sticky top-0">
-                        <div className="p-4 border-b border-slate-100 bg-slate-50/50">
-                            <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
-                                <FileText size={14} className="text-primary-600" /> System Variables
+                    <div className="w-64 bg-white/90 border-r border-slate-900/[0.07] flex flex-col shrink-0 z-10 h-[calc(100vh-100px)] sticky top-0">
+                        <div className="p-4 border-b border-slate-900/[0.06] bg-slate-50/75">
+                            <h3 className="text-[12px] font-semibold text-[#334155] flex items-center gap-2">
+                                <FileText size={14} className="text-[#111827]" /> Template variables
                             </h3>
                         </div>
                         <div className="flex-1 overflow-y-auto p-2 no-scrollbar">
@@ -203,16 +203,16 @@ const PagedRichTextEditor = forwardRef(({
                                 ))}
                             </div>
                         </div>
-                        <div className="p-4 bg-slate-50 border-t border-slate-100 text-[9px] font-bold text-slate-400 uppercase tracking-widest text-center">
-                            Click to insert context
+                        <div className="p-3 bg-slate-50/75 border-t border-slate-900/[0.06] text-[11px] font-medium text-[#64748b] text-center">
+                            Click to insert variable
                         </div>
                     </div>
                 )}
 
                 {/* Editor Area */}
-                <div className={`flex-1 p-10 overflow-auto flex flex-col items-center no-scrollbar bg-slate-100/50 ${readOnly ? 'items-center justify-center' : ''}`}>
+                <div className={`flex-1 p-10 overflow-auto flex flex-col items-center no-scrollbar bg-slate-100/40 ${readOnly ? 'items-center justify-center' : ''}`}>
                     {!readOnly && <Toolbar />}
-                    <div className={`a4-page-simulation shadow-2xl relative ${!pageOneBg?.toLowerCase().endsWith('.pdf') ? (showLetterhead ? 'with-letterhead' : '') : ''}`}>
+                    <div className={`a4-page-simulation shadow-[var(--shadow-md)] border border-slate-900/[0.06] relative ${!pageOneBg?.toLowerCase().endsWith('.pdf') ? (showLetterhead ? 'with-letterhead' : '') : ''}`}>
 
                         {/* PDF Letterhead Overlay (Page 1) */}
                         {showLetterhead && pageOneBg?.toLowerCase().endsWith('.pdf') && (
@@ -276,7 +276,7 @@ const PagedRichTextEditor = forwardRef(({
                                     className="w-full border-b border-dashed border-slate-100 absolute flex justify-center items-center"
                                     style={{ top: `${i * 297}mm` }}
                                 >
-                                    <span className="bg-slate-50 text-slate-500 text-[10px] font-medium px-3 py-1 rounded-full border border-slate-200">Page {i + 1} Boundary</span>
+                                    <span className="bg-slate-50 text-slate-500 text-[10px] font-medium px-2.5 py-1 rounded-md border border-slate-900/[0.08]">Page {i + 1} Boundary</span>
                                 </div>
                             ))}
                         </div>
@@ -350,17 +350,18 @@ function VariableButton({ v, onCopy }: { v: any, onCopy: any }) {
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={insertVar}
-                className="flex-1 text-left px-3 py-2 text-xs font-bold text-slate-700 hover:bg-primary-50 hover:text-primary-700 rounded transition-all flex items-center justify-between"
+                className="flex-1 text-left px-3 py-2 text-[12px] font-medium text-[#334155] hover:bg-slate-100/80 hover:text-[#0f172a] rounded-xl transition-colors flex items-center justify-between gap-2 min-w-0"
             >
-                <span>{v.label}</span>
-                <code className="text-[9px] text-slate-400 bg-slate-50 px-1.5 py-0.5 rounded group-hover:bg-primary-100 group-hover:text-primary-500 font-mono">
+                <span className="truncate">{v.label}</span>
+                <code className="text-[10px] text-[#64748b] bg-slate-100 px-1.5 py-0.5 rounded-[6px] group-hover:bg-white font-mono shrink-0">
                     {v.value}
                 </code>
             </button>
             <button
                 type="button"
                 onClick={() => onCopy(v.value)}
-                className="p-2 text-slate-300 hover:text-primary-600 hover:bg-primary-50 rounded transition-colors opacity-0 group-hover:opacity-100"
+                className="w-7 h-7 flex items-center justify-center text-[#94a3b8] hover:text-[#0f172a] hover:bg-slate-100 rounded-lg transition-colors opacity-80 group-hover:opacity-100 shrink-0"
+                title="Copy variable"
             >
                 <Copy size={12} />
             </button>
@@ -425,18 +426,18 @@ const Toolbar = () => {
     };
 
     return (
-        <div className="w-[210mm] flex flex-wrap items-center gap-1 p-2 bg-white border border-slate-200 rounded-t-xl mb-0 sticky top-0 z-20 shadow-sm">
-            <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => format('bold')} className="p-2 rounded hover:bg-slate-100 text-slate-600 transition-all" title="Bold"><Bold size={16} strokeWidth={2.5} /></button>
-            <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => format('italic')} className="p-2 rounded hover:bg-slate-100 text-slate-600 transition-all" title="Italic"><Italic size={16} strokeWidth={2.5} /></button>
-            <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => format('underline')} className="p-2 rounded hover:bg-slate-100 text-slate-600 transition-all" title="Underline"><UnderlineIcon size={16} strokeWidth={2.5} /></button>
+        <div className="w-[210mm] flex flex-wrap items-center gap-1 p-2.5 bg-white/[0.95] border border-white rounded-t-xl mb-0 sticky top-0 z-20 shadow-[var(--shadow-sm)]">
+            <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => format('bold')} className="p-2 rounded-lg hover:bg-slate-100 text-[#475569] hover:text-[#0f172a] transition-colors" title="Bold"><Bold size={15} strokeWidth={2.2} /></button>
+            <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => format('italic')} className="p-2 rounded-lg hover:bg-slate-100 text-[#475569] hover:text-[#0f172a] transition-colors" title="Italic"><Italic size={15} strokeWidth={2.2} /></button>
+            <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => format('underline')} className="p-2 rounded-lg hover:bg-slate-100 text-[#475569] hover:text-[#0f172a] transition-colors" title="Underline"><UnderlineIcon size={15} strokeWidth={2.2} /></button>
             
-            <div className="w-px h-6 bg-slate-200 mx-1" />
+            <div className="w-px h-5 bg-slate-900/[0.08] mx-1" />
 
-            <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => editor.update(() => { const selection = $getSelection(); if (selection) $insertNodes([$createHeadingNode('h1')]) })} className="p-2 rounded hover:bg-slate-100 text-slate-600 transition-all" title="Heading 1"><Heading1 size={16} strokeWidth={2.5} /></button>
-            <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => editor.update(() => { const selection = $getSelection(); if (selection) $insertNodes([$createHeadingNode('h2')]) })} className="p-2 rounded hover:bg-slate-100 text-slate-600 transition-all" title="Heading 2"><Heading2 size={16} strokeWidth={2.5} /></button>
-            <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => editor.update(() => { const selection = $getSelection(); if (selection) $insertNodes([$createQuoteNode()]) })} className="p-2 rounded hover:bg-slate-100 text-slate-600 transition-all" title="Quote"><Quote size={16} strokeWidth={2.5} /></button>
+            <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => editor.update(() => { const selection = $getSelection(); if (selection) $insertNodes([$createHeadingNode('h1')]) })} className="p-2 rounded-lg hover:bg-slate-100 text-[#475569] hover:text-[#0f172a] transition-colors" title="Heading 1"><Heading1 size={15} strokeWidth={2.2} /></button>
+            <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => editor.update(() => { const selection = $getSelection(); if (selection) $insertNodes([$createHeadingNode('h2')]) })} className="p-2 rounded-lg hover:bg-slate-100 text-[#475569] hover:text-[#0f172a] transition-colors" title="Heading 2"><Heading2 size={15} strokeWidth={2.2} /></button>
+            <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => editor.update(() => { const selection = $getSelection(); if (selection) $insertNodes([$createQuoteNode()]) })} className="p-2 rounded-lg hover:bg-slate-100 text-[#475569] hover:text-[#0f172a] transition-colors" title="Quote"><Quote size={15} strokeWidth={2.2} /></button>
 
-            <div className="w-px h-6 bg-slate-200 mx-1" />
+            <div className="w-px h-5 bg-slate-900/[0.08] mx-1" />
 
             <div className="flex items-center relative">
                 {/* Font Size Selector */}
@@ -444,22 +445,22 @@ const Toolbar = () => {
                     <button
                         type="button"
                         onClick={() => { setFontSizeOpen(!fontSizeOpen); setTextColorOpen(false); setBgColorOpen(false); }}
-                        className="p-2 rounded transition-all text-slate-600 hover:bg-slate-100 flex items-center gap-0.5"
+                        className="p-2 rounded-full transition-colors text-[#475569] hover:bg-slate-100 hover:text-[#0f172a] flex items-center gap-0.5"
                         title="Font Size"
                     >
-                        <Type size={16} strokeWidth={2.5} />
+                        <Type size={15} strokeWidth={2.2} />
                         <ChevronDown size={10} />
                     </button>
                     {fontSizeOpen && (
                         <>
                             <div className="fixed inset-0 z-40" onClick={() => setFontSizeOpen(false)} />
-                            <div className="absolute left-0 mt-1 bg-white border border-slate-200 rounded shadow-lg z-50 py-1 w-24 max-h-48 overflow-y-auto">
+                            <div className="absolute left-0 mt-1.5 bg-white/[0.97] border border-white rounded-xl shadow-[var(--shadow-overlay)] z-50 py-1.5 w-24 max-h-48 overflow-y-auto">
                                 {fontSizes.map(size => (
                                     <button
                                         key={size}
                                         type="button"
                                         onClick={() => applyStyle({ 'font-size': size })}
-                                        className="w-full text-left px-3 py-1 text-xs hover:bg-slate-100 font-medium text-slate-700"
+                                        className="w-full text-left px-3 py-1.5 text-[12px] hover:bg-slate-100 font-medium text-[#334155]"
                                     >
                                         {size}
                                     </button>
@@ -474,22 +475,22 @@ const Toolbar = () => {
                     <button
                         type="button"
                         onClick={() => { setTextColorOpen(!textColorOpen); setFontSizeOpen(false); setBgColorOpen(false); }}
-                        className="p-2 rounded transition-all text-slate-600 hover:bg-slate-100 flex items-center gap-0.5"
+                        className="p-2 rounded-full transition-colors text-[#475569] hover:bg-slate-100 hover:text-[#0f172a] flex items-center gap-0.5"
                         title="Text Color"
                     >
-                        <Palette size={16} strokeWidth={2.5} />
+                        <Palette size={15} strokeWidth={2.2} />
                         <ChevronDown size={10} />
                     </button>
                     {textColorOpen && (
                         <>
                             <div className="fixed inset-0 z-40" onClick={() => setTextColorOpen(false)} />
-                            <div className="absolute left-0 mt-1 bg-white border border-slate-200 rounded shadow-lg z-50 p-2 w-32 grid grid-cols-4 gap-1">
+                            <div className="absolute left-0 mt-1.5 bg-white/[0.97] border border-white rounded-xl shadow-[var(--shadow-overlay)] z-50 p-2.5 w-32 grid grid-cols-4 gap-1.5">
                                 {textColors.map(color => (
                                     <button
                                         key={color}
                                         type="button"
                                         onClick={() => applyStyle({ 'color': color })}
-                                        className="w-6 h-6 rounded border border-slate-200 shadow-sm cursor-pointer"
+                                        className="w-6 h-6 rounded-full border border-slate-900/[0.12] shadow-sm cursor-pointer"
                                         style={{ backgroundColor: color }}
                                         title={color}
                                     />
@@ -504,27 +505,27 @@ const Toolbar = () => {
                     <button
                         type="button"
                         onClick={() => { setBgColorOpen(!bgColorOpen); setFontSizeOpen(false); setTextColorOpen(false); }}
-                        className="p-2 rounded transition-all text-slate-600 hover:bg-slate-100 flex items-center gap-0.5"
+                        className="p-2 rounded-full transition-colors text-[#475569] hover:bg-slate-100 hover:text-[#0f172a] flex items-center gap-0.5"
                         title="Highlight Color"
                     >
-                        <Highlighter size={16} strokeWidth={2.5} />
+                        <Highlighter size={15} strokeWidth={2.2} />
                         <ChevronDown size={10} />
                     </button>
                     {bgColorOpen && (
                         <>
                             <div className="fixed inset-0 z-40" onClick={() => setBgColorOpen(false)} />
-                            <div className="absolute left-0 mt-1 bg-white border border-slate-200 rounded shadow-lg z-50 p-2 w-32 grid grid-cols-4 gap-1">
+                            <div className="absolute left-0 mt-1.5 bg-white/[0.97] border border-white rounded-xl shadow-[var(--shadow-overlay)] z-50 p-2.5 w-32 grid grid-cols-4 gap-1.5">
                                 {bgColors.map(color => (
                                     <button
                                         key={color}
                                         type="button"
                                         onClick={() => applyStyle({ 'background-color': color })}
-                                        className="w-6 h-6 rounded border border-slate-200 shadow-sm cursor-pointer relative"
+                                        className="w-6 h-6 rounded-full border border-slate-900/[0.12] shadow-sm cursor-pointer relative"
                                         style={{ backgroundColor: color }}
                                         title={color === 'transparent' ? 'No Highlight' : color}
                                     >
                                         {color === 'transparent' && (
-                                            <div className="absolute inset-0 flex items-center justify-center text-[10px] font-black text-slate-400">X</div>
+                                            <div className="absolute inset-0 flex items-center justify-center text-[10px] font-semibold text-[#64748b]">×</div>
                                         )}
                                     </button>
                                 ))}
@@ -534,34 +535,34 @@ const Toolbar = () => {
                 </div>
             </div>
 
-            <div className="w-px h-6 bg-slate-200 mx-1" />
+            <div className="w-px h-5 bg-slate-900/[0.08] mx-1" />
 
-            <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => align('left')} className="p-2 rounded hover:bg-slate-100 text-slate-600 transition-all" title="Align Left"><AlignLeft size={16} /></button>
-            <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => align('center')} className="p-2 rounded hover:bg-slate-100 text-slate-600 transition-all" title="Align Center"><AlignCenter size={16} /></button>
-            <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => align('right')} className="p-2 rounded hover:bg-slate-100 text-slate-600 transition-all" title="Align Right"><AlignRight size={16} /></button>
+            <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => align('left')} className="p-2 rounded-lg hover:bg-slate-100 text-[#475569] hover:text-[#0f172a] transition-colors" title="Align Left"><AlignLeft size={15} /></button>
+            <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => align('center')} className="p-2 rounded-lg hover:bg-slate-100 text-[#475569] hover:text-[#0f172a] transition-colors" title="Align Center"><AlignCenter size={15} /></button>
+            <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => align('right')} className="p-2 rounded-lg hover:bg-slate-100 text-[#475569] hover:text-[#0f172a] transition-colors" title="Align Right"><AlignRight size={15} /></button>
 
-            <div className="w-px h-6 bg-slate-200 mx-1" />
+            <div className="w-px h-5 bg-slate-900/[0.08] mx-1" />
 
             <div className="flex items-center relative">
                 <div className="relative">
                     <button
                         type="button"
                         onClick={handleLinkClick}
-                        className={`p-2 rounded transition-all flex items-center ${linkPopoverOpen ? 'bg-primary-50 text-primary-600' : 'text-slate-600 hover:bg-slate-100'}`}
+                        className={`p-2 rounded-lg transition-colors flex items-center ${linkPopoverOpen ? 'bg-[#111827] text-white' : 'text-[#475569] hover:bg-slate-100 hover:text-[#0f172a]'}`}
                         title="Insert Link"
                     >
-                        <LinkIcon size={16} />
+                        <LinkIcon size={15} />
                     </button>
                     {linkPopoverOpen && (
                         <>
                             <div className="fixed inset-0 z-40" onClick={() => setLinkPopoverOpen(false)} />
-                            <div className="absolute left-0 mt-1 p-2 bg-white border border-slate-200 rounded shadow-lg z-50 flex items-center gap-1.5 w-64">
+                            <div className="absolute left-0 mt-1.5 p-2 bg-white/[0.97] border border-white rounded-xl shadow-[var(--shadow-overlay)] z-50 flex items-center gap-1.5 w-64">
                                 <input
                                     type="text"
                                     value={linkUrl}
                                     onChange={(e) => setLinkUrl(e.target.value)}
                                     placeholder="Enter URL..."
-                                    className="flex-1 text-xs border border-slate-200 rounded px-2 py-1 outline-none focus:border-primary-500"
+                                    className="ent-input !py-1.5 !px-3 !text-[12px] flex-1"
                                     onKeyDown={(e) => {
                                         if (e.key === 'Enter') {
                                             e.preventDefault();
@@ -572,7 +573,7 @@ const Toolbar = () => {
                                 <button
                                     type="button"
                                     onClick={applyLink}
-                                    className="bg-primary-600 hover:bg-primary-700 text-white text-[10px] font-black uppercase tracking-widest px-2 py-1.5 rounded shadow-sm"
+                                    className="btn-primary !px-3 !py-1.5 !text-[11px] shrink-0"
                                 >
                                     Apply
                                 </button>
@@ -582,10 +583,10 @@ const Toolbar = () => {
                 </div>
             </div>
 
-            <div className="w-px h-6 bg-slate-200 mx-1" />
+            <div className="w-px h-5 bg-slate-900/[0.08] mx-1" />
 
-            <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => editor.dispatchCommand(Undo as any, undefined)} className="p-2 rounded hover:bg-slate-100 text-slate-400 transition-all" title="Undo"><Undo size={16} /></button>
-            <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => editor.dispatchCommand(Redo as any, undefined)} className="p-2 rounded hover:bg-slate-100 text-slate-400 transition-all" title="Redo"><Redo size={16} /></button>
+            <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => editor.dispatchCommand(Undo as any, undefined)} className="p-2 rounded-lg hover:bg-slate-100 text-[#64748b] hover:text-[#0f172a] transition-colors" title="Undo"><Undo size={15} /></button>
+            <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => editor.dispatchCommand(Redo as any, undefined)} className="p-2 rounded-lg hover:bg-slate-100 text-[#64748b] hover:text-[#0f172a] transition-colors" title="Redo"><Redo size={15} /></button>
         </div>
     );
 };

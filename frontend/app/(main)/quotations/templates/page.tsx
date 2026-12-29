@@ -10,6 +10,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import PageHeader from '@/components/ui/PageHeader';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Dialog } from '@/components/ui/Dialog';
+import { MicroBentoCard } from '@/components/ui/DetailBentoPrimitives';
 
 interface Template {
     id: string;
@@ -98,46 +99,71 @@ export default function QuotationTemplatesPage() {
         );
     }
 
+    const totalUses = templates.reduce((sum, t) => sum + (t.usageCount || 0), 0);
+    const mostUsed = templates.reduce<Template | null>((best, t) => (!best || t.usageCount > best.usageCount ? t : best), null);
+
     return (
-        <div className="flex flex-col gap-6">
-            {/* Standardized Header */}
+        <div className="space-y-5 animate-fade-in pb-10">
             <PageHeader
-                title="Quotation Templates"
-                subtitle="Manage and organize reusable quotation structures"
+                title="Quotation templates"
+                subtitle="Manage and organize reusable commercial proposal structures"
                 icon={LayoutTemplate}
                 actions={
                     can('Quotation', 'create') && (
-                        <div className="flex gap-2">
-                            <button
-                                onClick={() => router.push('/quotations/templates/create')}
-                                className="ent-button-primary shadow-lg shadow-primary-500/20"
-                            >
-                                <Plus className="w-4 h-4 mr-2" />
-                                Create New Template
-                            </button>
-                        </div>
+                        <button
+                            onClick={() => router.push('/quotations/templates/create')}
+                            className="btn-primary gap-1.5 whitespace-nowrap"
+                        >
+                            <Plus className="w-4 h-4" aria-hidden="true" />
+                            Create template
+                        </button>
                     )
                 }
             />
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <MicroBentoCard
+                    label="Saved templates"
+                    value={templates.length}
+                    sublabel={`${categories.length} categories`}
+                    visual="bars"
+                />
+                <MicroBentoCard
+                    label="Total usage"
+                    value={totalUses}
+                    sublabel="Quotations generated from templates"
+                    highlight
+                />
+                <MicroBentoCard
+                    label="Top template"
+                    value={mostUsed ? mostUsed.name : '—'}
+                    sublabel={mostUsed ? `${mostUsed.usageCount} uses` : 'No usage recorded'}
+                />
+                <MicroBentoCard
+                    label="Categories"
+                    value={categories.length}
+                    sublabel={selectedCategory ? `Filter: ${selectedCategory}` : 'All categories active'}
+                />
+            </div>
+
             {/* Filters */}
-            <div className="bg-white rounded-md shadow-sm border border-gray-200 p-1.5 flex flex-col md:flex-row gap-2">
+            <div className="ent-card p-3 flex flex-col md:flex-row gap-3">
                 <div className="relative flex-1">
-                    <Search className="absolute left-3 top-2.5 text-gray-400 w-4 h-4" />
+                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748b] w-4 h-4 pointer-events-none" />
                     <input
                         type="text"
-                        placeholder="Search templates by name or description..."
+                        placeholder="Search templates by name or description…"
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
-                        onKeyPress={(e) => e.key === 'Enter' && handleSearch()}
-                        className="w-full pl-9 pr-4 py-2 bg-gray-50 border-transparent focus:bg-white border-gray-200 rounded-lg text-sm font-medium focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-all"
+                        onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+                        className="ent-input pl-9 h-9 text-[12.5px]"
                     />
                 </div>
 
                 <div className="min-w-[200px]">
                     <CustomSelect
                         options={[
-                            { label: 'All Categories', value: '' },
+                            { label: 'All categories', value: '' },
                             ...categories.map(cat => ({ label: cat, value: cat }))
                         ]}
                         value={selectedCategory}
@@ -149,95 +175,85 @@ export default function QuotationTemplatesPage() {
 
             {/* Templates Grid */}
             {templates.length === 0 ? (
-                <div className="ent-card p-16 text-center border-dashed border-2 bg-gray-50/50">
-                    <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gray-100 text-gray-400 mb-4 ring-8 ring-gray-50">
-                        <Copy className="w-8 h-8" />
+                <div className="ent-card py-14 px-6 text-center border-dashed">
+                    <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-[#f1f5f9] text-[#64748b] mb-3">
+                        <Copy className="w-5 h-5" />
                     </div>
-                    <h3 className="text-xl font-bold text-gray-900 mb-2">No templates found</h3>
-                    <p className="text-gray-500 mb-6 max-w-sm mx-auto">
+                    <h3 className="text-[16px] font-semibold text-[#0f172a] mb-1.5">No templates found</h3>
+                    <p className="text-[12.5px] text-[#64748b] mb-5 max-w-sm mx-auto">
                         {searchTerm || selectedCategory
                             ? "Try adjusting your search or filters to find what you're looking for."
-                            : "Create your first quotation template to standardize your proposals and save time."}
+                            : 'Create your first quotation template to standardize proposals and save time.'}
                     </p>
                     {can('Quotation', 'create') && !searchTerm && !selectedCategory && (
                         <button
                             onClick={() => router.push('/quotations/templates/create')}
-                            className="ent-button-primary"
+                            className="btn-primary gap-1.5"
                         >
-                            <Plus className="w-4 h-4 mr-2" />
-                            Draft New Template
+                            <Plus className="w-4 h-4" />
+                            Draft template
                         </button>
                     )}
                 </div>
             ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {templates.map((template) => (
                         <div
                             key={template.id}
-                            className="group bg-white rounded-md shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 border border-gray-100 overflow-hidden flex flex-col"
+                            className="ent-card ent-card-interactive flex flex-col justify-between p-5 gap-4"
                         >
-                            <div className="p-6 flex-1">
-                                <div className="flex justify-between items-start mb-4">
-                                    {/* Category Badge */}
-                                    {template.category ? (
-                                        <span className="ent-badge bg-blue-50 text-blue-700 border-blue-100">
-                                            {template.category}
-                                        </span>
-                                    ) : (
-                                        <span className="ent-badge bg-gray-50 text-gray-600 border-gray-100">
-                                            General
-                                        </span>
-                                    )}
-                                    <div className="flex items-center text-xs font-bold text-gray-400 bg-gray-50 px-2 py-1 rounded-md">
-                                        <TrendingUp className="w-3 h-3 mr-1.5 text-emerald-500" />
+                            <div className="space-y-3">
+                                <div className="flex justify-between items-start gap-2">
+                                    <span className={`ent-badge ${template.category ? 'ent-badge-info' : 'ent-badge-neutral'}`}>
+                                        {template.category || 'General'}
+                                    </span>
+                                    <span className="ent-badge ent-badge-neutral tabular-nums gap-1">
+                                        <TrendingUp className="w-3 h-3 text-[#15803d]" />
                                         {template.usageCount}
-                                    </div>
+                                    </span>
                                 </div>
 
-                                {/* Template Name */}
-                                <h3 className="text-lg font-bold text-gray-900 mb-2 group-hover:text-primary-600 transition-colors line-clamp-1">
-                                    {template.name}
-                                </h3>
+                                <div>
+                                    <h3 className="text-[15px] font-semibold text-[#0f172a] line-clamp-1">
+                                        {template.name}
+                                    </h3>
+                                    <p className="text-[12.5px] text-[#64748b] mt-1 line-clamp-3 leading-relaxed">
+                                        {template.description || 'No description provided.'}
+                                    </p>
+                                </div>
 
-                                {/* Description */}
-                                <p className="text-sm text-gray-500 mb-4 line-clamp-3 leading-relaxed">
-                                    {template.description || "No description provided."}
-                                </p>
-
-                                <div className="flex items-center gap-2 pt-4 border-t border-gray-50 mt-auto">
-                                    <div className="flex items-center text-xs text-gray-400 font-medium">
-                                        <FileText size={12} className="mr-1.5" />
-                                        {template.title || 'Untitled Proposal'}
-                                    </div>
+                                <div className="flex items-center text-[11.5px] text-[#64748b] font-medium pt-1">
+                                    <FileText size={12} className="mr-1.5 shrink-0" />
+                                    <span className="truncate">{template.title || 'Untitled proposal'}</span>
                                 </div>
                             </div>
 
                             {/* Actions */}
-                            <div className="px-6 py-4 bg-gray-50/50 border-t border-gray-100 flex items-center space-x-3">
+                            <div className="pt-3 border-t border-slate-900/[0.06] flex items-center gap-2">
                                 <button
                                     onClick={() => handleUseTemplate(template.id)}
-                                    className="flex-1 ent-button-primary text-xs py-2 bg-gray-900 border-gray-900 hover:bg-gray-800"
+                                    className="btn-primary h-8 flex-1 text-[12px]"
                                 >
-                                    Use
+                                    Use template
                                 </button>
 
                                 {can('Quotation', 'update') && (
                                     <button
                                         onClick={() => router.push(`/quotations/templates/${template.id}/edit`)}
-                                        className="p-2 border border-gray-200 text-gray-500 rounded-lg hover:bg-white hover:border-primary-200 hover:text-primary-600 hover:shadow-sm transition-all bg-white"
-                                        title="Edit Template"
+                                        className="w-8 h-8 rounded-lg border border-slate-900/[0.08] bg-white text-[#475569] hover:text-[#0f172a] hover:bg-[#f8fafc] inline-flex items-center justify-center transition-colors"
+                                        title="Edit template"
                                     >
-                                        <Edit className="w-4 h-4" />
+                                        <Edit className="w-3.5 h-3.5" />
                                     </button>
                                 )}
 
                                 {can('Quotation', 'delete') && (
                                     <button
                                         onClick={() => handleDelete(template.id)}
-                                        className="p-2 border border-gray-200 text-gray-400 rounded-lg hover:bg-white hover:border-red-200 hover:text-red-600 hover:shadow-sm transition-all bg-white"
-                                        title="Delete Template"
+                                        className="w-8 h-8 rounded-lg border border-slate-900/[0.08] bg-white text-[#94a3b8] hover:text-[#be123c] hover:bg-[#fdecec] inline-flex items-center justify-center transition-colors"
+                                        title="Delete template"
                                     >
-                                        <Trash2 className="w-4 h-4" />
+                                        <Trash2 className="w-3.5 h-3.5" />
                                     </button>
                                 )}
                             </div>
@@ -250,34 +266,34 @@ export default function QuotationTemplatesPage() {
             <Dialog
                 isOpen={showDeleteDialog}
                 onClose={() => setShowDeleteDialog(false)}
-                title="Delete Template"
-                maxWidth="lg"
+                title="Delete template"
+                maxWidth="md"
             >
-                <div className="sm:flex sm:items-start">
-                    <div className="mx-auto flex-shrink-0 flex items-center justify-center h-12 w-12 rounded-full bg-red-50 sm:mx-0 sm:h-10 sm:w-10 ring-4 ring-red-50/50">
-                        <Trash2 className="h-5 w-5 text-red-600" aria-hidden="true" />
-                    </div>
-                    <div className="mt-3 text-center sm:mt-0 sm:ml-4 sm:text-left">
-                        <p className="text-sm text-gray-500 leading-relaxed">
-                            Are you sure you want to delete this template? Any pending quotations created from this template will not be affected, but you won't be able to use it for new proposals.
+                <div className="space-y-4">
+                    <div className="flex items-start gap-3">
+                        <div className="w-9 h-9 rounded-full bg-[#fdecec] text-[#be123c] flex items-center justify-center shrink-0">
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        </div>
+                        <p className="text-[13px] text-[#475569] leading-relaxed">
+                            Are you sure you want to delete this template? Any existing quotations created from it will not be affected.
                         </p>
                     </div>
-                </div>
-                <div className="-mx-6 -mb-6 mt-6 bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse gap-3 rounded-b-md">
-                    <button
-                        type="button"
-                        onClick={confirmDelete}
-                        className="w-full inline-flex justify-center rounded-lg border border-transparent shadow-sm px-4 py-2 bg-red-600 text-base font-medium text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 sm:w-auto sm:text-sm"
-                    >
-                        Delete Template
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setShowDeleteDialog(false)}
-                        className="mt-3 w-full inline-flex justify-center rounded-lg border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 sm:mt-0 sm:w-auto sm:text-sm"
-                    >
-                        Cancel
-                    </button>
+                    <div className="flex justify-end gap-2 pt-3 border-t border-slate-900/[0.06]">
+                        <button
+                            type="button"
+                            onClick={() => setShowDeleteDialog(false)}
+                            className="btn-secondary"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="button"
+                            onClick={confirmDelete}
+                            className="ent-button-danger"
+                        >
+                            Delete template
+                        </button>
+                    </div>
                 </div>
             </Dialog>
         </div>

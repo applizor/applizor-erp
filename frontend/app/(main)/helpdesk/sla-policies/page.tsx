@@ -403,7 +403,7 @@ export default function SlaPoliciesPage() {
 
                                     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3 lg:w-48 lg:shrink-0 lg:flex-col lg:items-end lg:border-t-0 lg:pt-5">
                                         <div className="flex items-center gap-2">
-                                            <span className="text-[9px] font-black uppercase tracking-widest text-slate-500">
+                                            <span className="text-[11.5px] font-medium text-slate-500">
                                                 Active
                                             </span>
                                             <Switch

@@ -14,9 +14,9 @@ interface BulkImportModalProps {
 type BulkImportType = 'employees' | 'attendance' | 'shift-roster';
 
 const IMPORT_TYPE_OPTIONS = [
-  { label: 'Employee Registry (Bio & Profile Schema)', value: 'employees' },
-  { label: 'Daily Attendance Ledger (Check-In/Out Entries)', value: 'attendance' },
-  { label: 'Shift Roster Allocations (Weekly Schedules)', value: 'shift-roster' },
+  { label: 'Employees (profile & employment details)', value: 'employees' },
+  { label: 'Daily attendance (check-in and check-out entries)', value: 'attendance' },
+  { label: 'Shift rosters (weekly schedules)', value: 'shift-roster' },
 ];
 
 // Fallbacks only: the server sends the real filename via Content-Disposition.
@@ -40,13 +40,14 @@ export function BulkImportModal({ isOpen, onClose, onSuccess }: BulkImportModalP
       key={importType}
       isOpen={isOpen}
       onClose={onClose}
-      title="Bulk Data Registry Upload"
+      title="Bulk data import"
       description={
         <CustomSelect
-          label="Target Entity Protocol"
+          label="Import type"
           options={IMPORT_TYPE_OPTIONS}
           value={importType}
           onChange={(value) => setImportType(value as BulkImportType)}
+          searchable={false}
           className="w-full"
         />
       }

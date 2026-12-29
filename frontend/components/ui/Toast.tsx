@@ -52,37 +52,37 @@ export function Toast({ id, type, message, onClose }: ToastProps) {
 
     const meta = {
         success: {
-            accent: 'bg-emerald-500',
-            iconWrap: 'bg-emerald-50 text-emerald-600',
-            progress: 'bg-emerald-500/70',
+            accent: 'bg-[#16a34a]',
+            iconWrap: 'bg-[#e6f7ee] text-[#15803d]',
+            progress: 'bg-[#16a34a]/60',
             title: 'Success',
             Icon: CheckCircle2,
         },
         error: {
-            accent: 'bg-rose-500',
-            iconWrap: 'bg-rose-50 text-rose-600',
-            progress: 'bg-rose-500/70',
+            accent: 'bg-[#e11d48]',
+            iconWrap: 'bg-[#fdecec] text-[#be123c]',
+            progress: 'bg-[#e11d48]/60',
             title: 'Action failed',
             Icon: XCircle,
         },
         warning: {
-            accent: 'bg-amber-500',
-            iconWrap: 'bg-amber-50 text-amber-600',
-            progress: 'bg-amber-500/70',
+            accent: 'bg-[#ea580c]',
+            iconWrap: 'bg-[#fff2e5] text-[#c2410c]',
+            progress: 'bg-[#ea580c]/60',
             title: 'Attention',
             Icon: AlertTriangle,
         },
         info: {
-            accent: 'bg-sky-500',
-            iconWrap: 'bg-sky-50 text-sky-600',
-            progress: 'bg-sky-500/70',
+            accent: 'bg-[#2563eb]',
+            iconWrap: 'bg-[#e8f2ff] text-[#1d4ed8]',
+            progress: 'bg-[#2563eb]/60',
             title: 'Info',
             Icon: Info,
         },
         notification: {
-            accent: 'bg-primary-600',
-            iconWrap: 'bg-primary-50 text-primary-700',
-            progress: 'bg-primary-600/70',
+            accent: 'bg-[#111827]',
+            iconWrap: 'bg-[#f1f5f9] text-[#111827]',
+            progress: 'bg-[#111827]/50',
             title: 'Notification',
             Icon: Bell,
         },
@@ -98,33 +98,30 @@ export function Toast({ id, type, message, onClose }: ToastProps) {
             aria-atomic="true"
             onMouseEnter={() => setPaused(true)}
             onMouseLeave={() => setPaused(false)}
-            className={`pointer-events-auto relative overflow-hidden w-full sm:w-[360px] max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200/90 bg-white text-slate-900 shadow-[0_12px_32px_-6px_rgb(15_23_42/0.14),0_2px_8px_-2px_rgb(15_23_42/0.06)] ${
+            className={`pointer-events-auto relative overflow-hidden w-full sm:w-[360px] max-w-[calc(100vw-2rem)] rounded-xl border border-white bg-white/[0.96] text-[#0f172a] shadow-[0_18px_44px_-12px_rgba(15,23,42,0.18),0_4px_12px_-4px_rgba(15,23,42,0.08)] ${
                 exiting ? 'animate-toast-out' : 'animate-slide-in-right'
             }${isGlass ? ' glass-toast' : ''}`}
         >
-            {/* Fluent 2 left accent bar */}
-            <span className={`absolute left-0 top-0 bottom-0 w-1 ${meta.accent}`} aria-hidden="true" />
-
-            <div className="flex items-start gap-3 py-3.5 pl-4 pr-3">
-                <div className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${meta.iconWrap}`} aria-hidden="true">
+            <div className="flex items-start gap-3 py-3.5 px-4">
+                <div className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${meta.iconWrap}`} aria-hidden="true">
                     <Icon className="h-4 w-4" strokeWidth={2} />
                 </div>
                 <div className="min-w-0 flex-1">
-                    <p className="text-[12px] font-semibold text-slate-900 leading-tight">{meta.title}</p>
-                    <p className="mt-0.5 text-[12.5px] font-normal text-slate-600 leading-snug break-words">{message}</p>
+                    <p className="text-[12.5px] font-semibold text-[#0f172a] leading-tight">{meta.title}</p>
+                    <p className="mt-0.5 text-[12.5px] font-normal text-[#475569] leading-snug break-words">{message}</p>
                 </div>
                 <button
                     type="button"
                     onClick={dismiss}
                     aria-label={`Dismiss ${typeLabel}`}
-                    className="shrink-0 rounded-md p-1 text-slate-400 transition-colors duration-150 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600/35"
+                    className="shrink-0 rounded-full p-1 text-[#94a3b8] transition-colors duration-150 hover:bg-slate-900/[0.06] hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20"
                 >
-                    <X className="h-4 w-4" aria-hidden="true" />
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
             </div>
 
             {/* Subtle auto-dismiss progress bar (pauses on hover) */}
-            <div className="h-[2px] w-full bg-slate-100/80" aria-hidden="true">
+            <div className="h-[2px] w-full bg-slate-900/[0.05]" aria-hidden="true">
                 <div
                     className={`h-full w-full ${meta.progress} animate-toast-progress`}
                     style={{ animationPlayState: paused ? 'paused' : 'running' }}

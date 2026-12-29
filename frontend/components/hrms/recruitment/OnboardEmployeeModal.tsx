@@ -9,6 +9,7 @@ import AlertDialog from '@/components/ui/AlertDialog';
 import { User, Briefcase, Calendar, Shield, Lock } from 'lucide-react';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Dialog } from '@/components/ui/Dialog';
+import { InfoGrid, InfoField } from '@/components/ui/DetailBentoPrimitives';
 
 interface OnboardEmployeeModalProps {
     isOpen: boolean;
@@ -117,159 +118,147 @@ export default function OnboardEmployeeModal({ isOpen, onClose, onSubmit, candid
     };
 
     return (
-        <Dialog isOpen={isOpen} onClose={onClose} title="Onboard Employee" maxWidth="2xl">
-            <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400 -mt-3 mb-4">HRMS Intake Protocol</p>
+        <Dialog isOpen={isOpen} onClose={onClose} title="Onboard employee" subtitle="Create employee profile and login credentials" maxWidth="2xl">
+            <form onSubmit={handleSubmit} className="space-y-6">
+                <div className="space-y-3.5">
+                    <div className="flex items-center gap-3">
+                        <span className="h-px bg-slate-900/[0.06] flex-1" />
+                        <span className="text-[12px] font-medium text-[#64748b]">Personal details</span>
+                        <span className="h-px bg-slate-900/[0.06] flex-1" />
+                    </div>
+                    <InfoGrid columns={2}>
+                        <InfoField label="First name" value={formData.firstName || '—'} />
+                        <InfoField label="Last name" value={formData.lastName || '—'} />
+                        <InfoField label="Email" value={formData.email || '—'} />
+                        <InfoField label="Phone" value={formData.phone || '—'} />
+                    </InfoGrid>
+                </div>
 
-                <form onSubmit={handleSubmit} className="space-y-6">
-
-                    <div className="space-y-4">
-                        <div className="flex items-center gap-2 mb-2">
-                            <span className="h-px bg-gray-100 flex-1"></span>
-                            <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest text-center">Biographical Data</span>
-                            <span className="h-px bg-gray-100 flex-1"></span>
+                <div className="space-y-3.5">
+                    <div className="flex items-center gap-3">
+                        <span className="h-px bg-slate-900/[0.06] flex-1" />
+                        <span className="text-[12px] font-medium text-[#64748b]">Employment details</span>
+                        <span className="h-px bg-slate-900/[0.06] flex-1" />
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="ent-form-group">
+                            <label className="ent-label">Employee ID <span className="text-[#be123c]">*</span></label>
+                            <input
+                                type="text"
+                                required
+                                placeholder="e.g. EMP001"
+                                value={formData.employeeId}
+                                onChange={e => setFormData({ ...formData, employeeId: e.target.value })}
+                                className="ent-input w-full"
+                            />
                         </div>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div className="ent-form-group">
-                                <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">First Name</label>
-                                <input type="text" value={formData.firstName} disabled className="ent-input w-full bg-gray-50 text-gray-500 cursor-not-allowed" />
-                            </div>
-                            <div className="ent-form-group">
-                                <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Last Name</label>
-                                <input type="text" value={formData.lastName} disabled className="ent-input w-full bg-gray-50 text-gray-500 cursor-not-allowed" />
-                            </div>
-                            <div className="ent-form-group">
-                                <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Email</label>
-                                <input type="email" value={formData.email} disabled className="ent-input w-full bg-gray-50 text-gray-500 cursor-not-allowed" />
-                            </div>
-                            <div className="ent-form-group">
-                                <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Phone</label>
-                                <input type="text" value={formData.phone} disabled className="ent-input w-full bg-gray-50 text-gray-500 cursor-not-allowed" />
-                            </div>
+                        <div className="ent-form-group">
+                            <label className="ent-label">Joining date <span className="text-[#be123c]">*</span></label>
+                            <input
+                                type="date"
+                                required
+                                value={formData.dateOfJoining}
+                                onChange={e => setFormData({ ...formData, dateOfJoining: e.target.value })}
+                                className="ent-input w-full"
+                            />
+                        </div>
+
+                        <div className="ent-form-group">
+                            <CustomSelect
+                                label="Department"
+                                value={formData.departmentId}
+                                onChange={(val) => setFormData({ ...formData, departmentId: val })}
+                                options={[
+                                    { label: 'Select department', value: '' },
+                                    ...departments.map(d => ({ label: d.name, value: d.id }))
+                                ]}
+                                placeholder="Select department"
+                                className="w-full"
+                            />
+                        </div>
+                        <div className="ent-form-group">
+                            <CustomSelect
+                                label="Position"
+                                value={formData.positionId}
+                                onChange={(val) => setFormData({ ...formData, positionId: val })}
+                                options={[
+                                    { label: 'Select position', value: '' },
+                                    ...positions
+                                        .filter(p => !formData.departmentId || p.departmentId === formData.departmentId)
+                                        .map(p => ({ label: p.title, value: p.id }))
+                                ]}
+                                placeholder="Select position"
+                                className="w-full"
+                            />
                         </div>
                     </div>
+                </div>
 
-                    <div className="space-y-4">
-                        <div className="flex items-center gap-2 mb-2">
-                            <span className="h-px bg-gray-100 flex-1"></span>
-                            <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest text-center">Employment Configuration</span>
-                            <span className="h-px bg-gray-100 flex-1"></span>
-                        </div>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div className="ent-form-group">
-                                <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Employee ID <span className="text-rose-500">*</span></label>
+                <div className="pt-4 border-t border-slate-900/[0.06] space-y-3.5">
+                    <h4 className="text-[12.5px] font-semibold text-[#0f172a] flex items-center gap-2">
+                        <span className="w-7 h-7 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center shrink-0" aria-hidden="true">
+                            <Shield size={13} />
+                        </span>
+                        Login credentials
+                    </h4>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="ent-form-group">
+                            <label className="ent-label">Password <span className="text-[#be123c]">*</span></label>
+                            <div className="relative">
+                                <Lock size={13} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748b]" />
                                 <input
-                                    type="text"
+                                    type="password"
                                     required
-                                    placeholder="e.g. EMP001"
-                                    value={formData.employeeId}
-                                    onChange={e => setFormData({ ...formData, employeeId: e.target.value })}
-                                    className="ent-input w-full"
+                                    minLength={6}
+                                    value={formData.password}
+                                    onChange={e => setFormData({ ...formData, password: e.target.value })}
+                                    className="ent-input w-full pl-9"
                                 />
                             </div>
-                            <div className="ent-form-group">
-                                <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Joining Date <span className="text-rose-500">*</span></label>
+                        </div>
+                        <div className="ent-form-group">
+                            <label className="ent-label">Confirm password <span className="text-[#be123c]">*</span></label>
+                            <div className="relative">
+                                <Lock size={13} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748b]" />
                                 <input
-                                    type="date"
+                                    type="password"
                                     required
-                                    value={formData.dateOfJoining}
-                                    onChange={e => setFormData({ ...formData, dateOfJoining: e.target.value })}
-                                    className="ent-input w-full"
-                                />
-                            </div>
-
-                            <div className="ent-form-group">
-                                <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Department</label>
-                                <CustomSelect
-                                    value={formData.departmentId}
-                                    onChange={(val) => setFormData({ ...formData, departmentId: val })}
-                                    options={[
-                                        { label: 'Select Department', value: '' },
-                                        ...departments.map(d => ({ label: d.name, value: d.id }))
-                                    ]}
-                                    placeholder="Select Department"
-                                    className="w-full"
-                                />
-                            </div>
-                            <div className="ent-form-group">
-                                <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Position</label>
-                                <CustomSelect
-                                    value={formData.positionId}
-                                    onChange={(val) => setFormData({ ...formData, positionId: val })}
-                                    options={[
-                                        { label: 'Select Position', value: '' },
-                                        ...positions
-                                            .filter(p => !formData.departmentId || p.departmentId === formData.departmentId)
-                                            .map(p => ({ label: p.title, value: p.id }))
-                                    ]}
-                                    placeholder="Select Position"
-                                    className="w-full"
+                                    minLength={6}
+                                    value={formData.confirmPassword}
+                                    onChange={e => setFormData({ ...formData, confirmPassword: e.target.value })}
+                                    className="ent-input w-full pl-9"
                                 />
                             </div>
                         </div>
                     </div>
+                </div>
 
-                    <div className="p-4 bg-slate-50 rounded-lg border border-slate-100">
-                        <h4 className="text-[10px] font-black text-primary-600 uppercase tracking-widest mb-4 flex items-center gap-2">
-                            <Shield size={12} /> Access Credentials Setup
-                        </h4>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div className="ent-form-group">
-                                <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Password <span className="text-rose-500">*</span></label>
-                                <div className="relative">
-                                    <Lock size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                                    <input
-                                        type="password"
-                                        required
-                                        minLength={6}
-                                        value={formData.password}
-                                        onChange={e => setFormData({ ...formData, password: e.target.value })}
-                                        className="ent-input w-full pl-9"
-                                    />
-                                </div>
-                            </div>
-                            <div className="ent-form-group">
-                                <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Confirm Password <span className="text-rose-500">*</span></label>
-                                <div className="relative">
-                                    <Lock size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                                    <input
-                                        type="password"
-                                        required
-                                        minLength={6}
-                                        value={formData.confirmPassword}
-                                        onChange={e => setFormData({ ...formData, confirmPassword: e.target.value })}
-                                        className="ent-input w-full pl-9"
-                                    />
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                <div className="flex justify-end gap-2.5 pt-4 border-t border-slate-900/[0.06]">
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="btn-secondary whitespace-nowrap"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="submit"
+                        disabled={submitting}
+                        className="btn-primary whitespace-nowrap"
+                    >
+                        {submitting ? 'Onboarding…' : 'Complete onboarding'}
+                    </button>
+                </div>
+            </form>
 
-                    <div className="flex justify-end gap-3 pt-6 border-t border-gray-100">
-                        <button
-                            type="button"
-                            onClick={onClose}
-                            className="px-4 py-2 text-[10px] font-black uppercase tracking-widest text-gray-500 hover:text-gray-900 transition-colors"
-                        >
-                            Cancel
-                        </button>
-                        <button
-                            type="submit"
-                            disabled={submitting}
-                            className="px-5 py-2 bg-primary-900 text-white rounded text-[10px] font-black uppercase tracking-widest hover:bg-primary-950 transition-all shadow-lg shadow-primary-900/10 disabled:opacity-50"
-                        >
-                            {submitting ? 'Onboarding...' : 'Execute Onboarding'}
-                        </button>
-                    </div>
-                </form>
-
-                {/* Alert Dialog */}
-                <AlertDialog
-                    isOpen={alertDialog.isOpen}
-                    onClose={() => setAlertDialog({ ...alertDialog, isOpen: false })}
-                    type={alertDialog.type}
-                    title={alertDialog.title}
-                    message={alertDialog.message}
-                />
+            {/* Alert Dialog */}
+            <AlertDialog
+                isOpen={alertDialog.isOpen}
+                onClose={() => setAlertDialog({ ...alertDialog, isOpen: false })}
+                type={alertDialog.type}
+                title={alertDialog.title}
+                message={alertDialog.message}
+            />
         </Dialog>
     );
 }

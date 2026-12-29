@@ -2,7 +2,7 @@
 
 import { useToast } from '@/hooks/useToast';
 import { useConfirm } from '@/context/ConfirmationContext';
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import PageHeader from '@/components/ui/PageHeader';
 import api from '@/lib/api';
 
 import { useState, useEffect } from 'react';
@@ -14,12 +14,8 @@ import {
     Mail,
     Plus,
     Trash2,
-    Globe,
-    Activity,
     Edit,
-    ChevronRight,
-    Map,
-    Search
+    Map
 } from 'lucide-react';
 
 export default function LocationsPage() {
@@ -56,112 +52,101 @@ export default function LocationsPage() {
     };
 
     return (
-        <div className="animate-fade-in pb-20">
-            <div className="max-w-7xl mx-auto px-4 lg:px-8 py-8">
-                {/* Standardized Header */}
-                <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center bg-white p-5 rounded-md border border-gray-200 shadow-sm gap-4 mb-8">
-                    <div className="flex items-center gap-4">
-                        <div className="p-2.5 bg-primary-900 rounded-md shadow-lg">
-                            <MapPin className="w-5 h-5 text-white" />
-                        </div>
-                        <div>
-                            <h1 className="text-lg font-black text-slate-900 tracking-tight leading-none uppercase">
-                                Operational Verticals
-                                {locations.length > 0 && (
-                                    <span className="ml-3 text-[9px] px-2 py-0.5 rounded-md bg-primary-50 text-primary-700 border border-primary-100 uppercase font-black tracking-widest">
-                                        {locations.length} BRANCHES
-                                    </span>
-                                )}
-                            </h1>
-                            <p className="text-[10px] text-slate-500 font-bold mt-1 uppercase tracking-widest leading-none">
-                                Manage global corporate locations, regional hubs, and branch infrastructure.
-                            </p>
-                        </div>
-                    </div>
-                    <Link
-                        href="/settings/locations/create"
-                        className="btn-primary flex items-center gap-2"
-                    >
-                        <Plus size={14} /> Add Location
-                    </Link>
-                </div>
+        <div className="animate-fade-in pb-12">
+            <div className="max-w-7xl mx-auto space-y-5">
+                <PageHeader
+                    title="Locations"
+                    subtitle={locations.length > 0 ? `Manage corporate offices and branches · ${locations.length} branches` : 'Manage corporate offices and work locations'}
+                    icon={MapPin}
+                    actions={
+                        <Link
+                            href="/settings/locations/create"
+                            className="btn-primary gap-2 whitespace-nowrap"
+                        >
+                            <Plus size={14} /> Add location
+                        </Link>
+                    }
+                />
 
                 <div className="ent-card overflow-hidden">
-                    <div className="px-5 py-4 border-b border-slate-50 bg-slate-50/30">
-                        <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">Regional Branch Registry</h3>
+                    <div className="px-5 py-4 border-b border-slate-900/[0.06] bg-slate-50/60 flex items-center justify-between">
+                        <h3 className="text-[14px] font-semibold text-[#0f172a]">Company branches</h3>
+                        <span className="ent-badge ent-badge-neutral tabular-nums">{locations.length} total</span>
                     </div>
-                    <div className="ent-table-container">
+                    <div className="overflow-x-auto">
                         <table className="ent-table">
                             <thead>
                                 <tr>
-                                    <th className="rounded-l-md">Branch Identity</th>
-                                    <th>Geographic Coordinates</th>
-                                    <th>Communication Line</th>
-                                    <th>Status</th>
-                                    <th className="text-right rounded-r-md">Actions</th>
+                                    <th className="text-left">Branch</th>
+                                    <th className="text-left">Address</th>
+                                    <th className="text-left">Contact</th>
+                                    <th className="text-left">Status</th>
+                                    <th className="text-right">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {loading ? (
                                     <tr>
-                                        <td colSpan={5} className="px-6 py-12 text-center text-slate-400 animate-pulse font-black uppercase text-[10px] tracking-widest">Mapping locations...</td>
+                                        <td colSpan={5} className="px-6 py-12 text-center text-[#64748b] text-[13px]">Loading locations…</td>
                                     </tr>
                                 ) : locations.length === 0 ? (
                                     <tr>
                                         <td colSpan={5} className="px-6 py-12 text-center">
                                             <div className="flex flex-col items-center">
-                                                <MapPin size={24} className="text-slate-200 mb-2" />
-                                                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">No operational branches discovered</p>
+                                                <div className="w-11 h-11 rounded-full bg-[#eef2f6] text-[#64748b] flex items-center justify-center mb-2.5">
+                                                    <MapPin size={18} />
+                                                </div>
+                                                <p className="text-[13px] font-medium text-[#64748b]">No branches configured yet</p>
                                             </div>
                                         </td>
                                     </tr>
                                 ) : (
                                     locations.map((location) => (
-                                        <tr key={location.id} className="group hover:bg-slate-50/50 transition-colors">
-                                            <td className="px-4 py-3 whitespace-nowrap">
+                                        <tr key={location.id} className="group">
+                                            <td className="whitespace-nowrap">
                                                 <div className="flex items-center gap-3">
-                                                    <div className="h-8 w-8 rounded-md bg-primary-50 border border-primary-100 flex items-center justify-center text-primary-600 shadow-sm transition-transform group-hover:scale-110">
-                                                        <Building2 size={16} />
+                                                    <div className="w-9 h-9 rounded-full bg-[#eef2f6] text-[#111827] flex items-center justify-center shrink-0">
+                                                        <Building2 size={15} />
                                                     </div>
                                                     <div>
-                                                        <div className="text-xs font-black text-slate-900 tracking-tight">{location.name}</div>
-                                                        <div className="text-[9px] font-black text-slate-400 uppercase tracking-widest">{location.code || 'LOC-GENERIC'}</div>
+                                                        <div className="text-[13.5px] font-semibold text-[#0f172a]">{location.name}</div>
+                                                        <div className="text-[11.5px] font-mono text-[#64748b]">{location.code || 'LOC-GENERIC'}</div>
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td className="px-4 py-3 whitespace-nowrap">
-                                                <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-600">
-                                                    <Map size={10} className="text-slate-400" />
+                                            <td className="whitespace-nowrap">
+                                                <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[#334155]">
+                                                    <Map size={12} className="text-[#64748b]" />
                                                     {location.city}, {location.state}
                                                 </div>
-                                                <div className="text-[9px] font-bold text-slate-400 uppercase tracking-tight ml-4">
+                                                <div className="text-[11.5px] text-[#64748b] ml-4">
                                                     {location.country || 'India'}
                                                 </div>
                                             </td>
-                                            <td className="px-4 py-3 whitespace-nowrap">
+                                            <td className="whitespace-nowrap">
                                                 <div className="space-y-0.5">
-                                                    <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-600">
-                                                        <Phone size={10} className="text-primary-400" />
-                                                        {location.phone || 'N/A'}
+                                                    <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[#334155]">
+                                                        <Phone size={11} className="text-[#64748b]" />
+                                                        {location.phone || '—'}
                                                     </div>
-                                                    <div className="flex items-center gap-1.5 text-[9px] font-bold text-slate-400 lowercase">
-                                                        <Mail size={10} className="text-slate-300" />
-                                                        {location.email || 'no-email@corp.com'}
+                                                    <div className="flex items-center gap-1.5 text-[11.5px] text-[#64748b]">
+                                                        <Mail size={11} className="text-[#94a3b8]" />
+                                                        {location.email || '—'}
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td className="px-4 py-3 whitespace-nowrap">
-                                                <span className={`ent-badge ${location.isActive ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-rose-50 text-rose-700 border-rose-100'}`}>
-                                                    <Activity size={8} className="mr-1" />
-                                                    {location.isActive ? 'OPERATIONAL' : 'DECOMMISSIONED'}
+                                            <td className="whitespace-nowrap">
+                                                <span className={`ent-badge ${location.isActive ? 'ent-badge-success' : 'ent-badge-danger'}`}>
+                                                    <span className={`w-1.5 h-1.5 rounded-full ${location.isActive ? 'bg-[#16a34a]' : 'bg-[#e11d48]'}`} />
+                                                    {location.isActive ? 'Active' : 'Inactive'}
                                                 </span>
                                             </td>
-                                            <td className="px-4 py-3 whitespace-nowrap text-right text-sm font-medium">
-                                                <div className="flex justify-end gap-1 opacity-0 group-hover:opacity-100 transition-all transform translate-x-2 group-hover:translate-x-0">
-                                                    <button className="p-1.5 hover:bg-white hover:shadow-sm rounded-md text-slate-400 hover:text-primary-600 border border-transparent hover:border-slate-100 transition-all">
+                                            <td className="whitespace-nowrap text-right">
+                                                <div className="flex justify-end gap-1">
+                                                    <button className="w-8 h-8 rounded-lg hover:bg-slate-100 text-[#64748b] hover:text-[#0f172a] inline-flex items-center justify-center transition-colors" aria-label={`Edit ${location.name}`}>
                                                         <Edit size={14} />
                                                     </button>
-                                                    <button onClick={() => handleDelete(location.id)} className="p-1.5 hover:bg-white hover:shadow-sm rounded-md text-slate-400 hover:text-rose-600 border border-transparent hover:border-slate-100 transition-all">
+                                                    <button onClick={() => handleDelete(location.id)} className="w-8 h-8 rounded-lg hover:bg-[#fdecec] text-[#64748b] hover:text-[#be123c] inline-flex items-center justify-center transition-colors" aria-label={`Delete ${location.name}`}>
                                                         <Trash2 size={14} />
                                                     </button>
                                                 </div>

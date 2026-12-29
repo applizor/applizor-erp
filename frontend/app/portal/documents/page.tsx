@@ -15,10 +15,12 @@ import {
 } from 'lucide-react';
 import api from '@/lib/api';
 import PageHeader from '@/components/ui/PageHeader';
+import { MicroBentoCard } from '@/components/ui/DetailBentoPrimitives';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { Button } from '@/components/ui/Button';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Dialog } from '@/components/ui/Dialog';
 import {
   MobileCard,
@@ -255,6 +257,67 @@ export default function PortalDocumentsPage() {
         }
       />
 
+      {!error && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <MicroBentoCard
+            label="Total documents"
+            value={documents.length}
+            sublabel="Issued & uploaded files"
+            highlight
+            visual="bars"
+          />
+          <MicroBentoCard
+            label="Approved & final"
+            value={
+              documents.filter((d) =>
+                ['approved', 'final', 'issued'].includes((d.status || '').toLowerCase())
+              ).length
+            }
+            sublabel="Verified company & project files"
+            badgeTone="success"
+            badge={
+              documents.length > 0
+                ? `${Math.round(
+                    (documents.filter((d) =>
+                      ['approved', 'final', 'issued'].includes((d.status || '').toLowerCase())
+                    ).length /
+                      documents.length) *
+                      100
+                  )}%`
+                : '0%'
+            }
+            visual="ring"
+            progress={
+              documents.length > 0
+                ? (documents.filter((d) =>
+                    ['approved', 'final', 'issued'].includes((d.status || '').toLowerCase())
+                  ).length /
+                    documents.length) *
+                  100
+                : 0
+            }
+          />
+          <MicroBentoCard
+            label="Pending review"
+            value={
+              documents.filter((d) =>
+                ['pending', 'submitted'].includes((d.status || '').toLowerCase())
+              ).length
+            }
+            sublabel="Awaiting verification"
+            badge="Review"
+            badgeTone="warning"
+          />
+          <MicroBentoCard
+            label="Client uploads"
+            value={documents.filter((d) => !d.uploadedById).length}
+            sublabel="Uploaded from portal"
+            badge="Your team"
+            badgeTone="info"
+          />
+        </div>
+      )}
+
       {error ? (
         <ErrorState title="Couldn't load documents" message={error} onRetry={fetchDocuments} />
       ) : documents.length === 0 ? (
@@ -420,20 +483,21 @@ export default function PortalDocumentsPage() {
           </div>
 
           <div className="ent-form-group">
-            <label htmlFor="portal-doc-type" className="ent-label">
+            <label className="ent-label">
               Document type
             </label>
-            <select
-              id="portal-doc-type"
+            <CustomSelect
+              searchable={false}
+              ariaLabel="Document type"
               value={uploadForm.type}
-              onChange={(e) => setUploadForm((prev) => ({ ...prev, type: e.target.value }))}
-              className="ent-select"
-            >
-              <option value="Onboarding">Onboarding</option>
-              <option value="Legal">Legal</option>
-              <option value="Identification">Identification</option>
-              <option value="Other">Other</option>
-            </select>
+              onChange={(val) => setUploadForm((prev) => ({ ...prev, type: val }))}
+              options={[
+                { label: 'Onboarding', value: 'Onboarding' },
+                { label: 'Legal', value: 'Legal' },
+                { label: 'Identification', value: 'Identification' },
+                { label: 'Other', value: 'Other' },
+              ]}
+            />
           </div>
 
           <div className="ent-form-group">
@@ -442,7 +506,7 @@ export default function PortalDocumentsPage() {
             </label>
             <label
               htmlFor="file-upload"
-              className="mt-1 flex flex-col items-center justify-center px-4 py-6 border-2 border-slate-200 border-dashed rounded-xl hover:bg-slate-50/70 transition-colors cursor-pointer text-center focus-within:ring-2 focus-within:ring-primary-600/30"
+              className="mt-1 flex flex-col items-center justify-center px-4 py-6 border-2 border-slate-900/[0.14] border-dashed rounded-xl bg-white/50 hover:bg-white transition-colors cursor-pointer text-center focus-within:ring-2 focus-within:ring-slate-900/20"
             >
               <input
                 id="file-upload"
@@ -452,12 +516,12 @@ export default function PortalDocumentsPage() {
                 onChange={handleFileChange}
               />
               <Upload className="h-7 w-7 text-slate-400 mb-2" aria-hidden="true" />
-              <span className="text-[13px] font-medium text-primary-700">
+              <span className="text-[13px] font-medium text-[#0f172a]">
                 Choose a file to upload
               </span>
               <span className="text-[12px] text-slate-500 mt-1">PDF, PNG, JPG up to 10 MB</span>
               {uploadForm.file && (
-                <span className="text-[12px] font-medium text-emerald-700 mt-2 bg-emerald-50 border border-emerald-200 py-1 px-2.5 rounded-full break-all max-w-full">
+                <span className="text-[12px] font-medium text-[#15803d] mt-2 bg-[#e6f7ee] border border-emerald-200/80 py-1 px-2.5 rounded-[6px] break-all max-w-full">
                   Selected: {uploadForm.file.name}
                 </span>
               )}

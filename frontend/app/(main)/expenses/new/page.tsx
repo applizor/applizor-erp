@@ -72,37 +72,37 @@ export default function NewExpensePage() {
     };
 
     return (
-        <div className="space-y-4">
+        <div className="space-y-4 pb-8">
             <PageHeader
-                title="Submit Expense"
-                subtitle="New reimbursement claim"
+                title="Submit expense"
+                subtitle="Create a new reimbursement claim"
                 icon={Receipt}
                 actions={
-                    <Link href="/expenses" className="ent-button-secondary inline-flex items-center gap-2">
+                    <Link href="/expenses" className="btn-secondary gap-2 whitespace-nowrap">
                         <ArrowLeft size={14} aria-hidden="true" />
                         Back to expenses
                     </Link>
                 }
             />
 
-            <form onSubmit={handleSubmit(onSubmit)} noValidate className="ent-card max-w-3xl p-5">
+            <form onSubmit={handleSubmit(onSubmit)} noValidate className="ent-card max-w-3xl p-6">
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <div className="ent-form-group md:col-span-2">
                         <label htmlFor="expense-title" className="ent-label">
-                            Title <span className="text-rose-500" aria-hidden="true">*</span>
+                            Title <span className="text-[#be123c]" aria-hidden="true">*</span>
                         </label>
                         <input
                             id="expense-title"
                             type="text"
                             className={`ent-input ${errors.title ? 'ent-input-error' : ''}`}
-                            placeholder="e.g. Taxi to client"
+                            placeholder="e.g. Taxi to client meeting"
                             aria-required="true"
                             aria-invalid={!!errors.title}
                             aria-describedby={errors.title ? 'expense-title-error' : undefined}
                             {...register('title')}
                         />
                         {errors.title && (
-                            <p id="expense-title-error" role="alert" className="text-[10px] font-bold text-rose-600">
+                            <p id="expense-title-error" role="alert" className="text-[11.5px] font-medium text-[#be123c]">
                                 {errors.title.message}
                             </p>
                         )}
@@ -110,7 +110,7 @@ export default function NewExpensePage() {
 
                     <div className="ent-form-group">
                         <label htmlFor="expense-category" className="ent-label">
-                            Category <span className="text-rose-500" aria-hidden="true">*</span>
+                            Category <span className="text-[#be123c]" aria-hidden="true">*</span>
                         </label>
                         <input
                             id="expense-category"
@@ -129,7 +129,7 @@ export default function NewExpensePage() {
                             ))}
                         </datalist>
                         {errors.category && (
-                            <p id="expense-category-error" role="alert" className="text-[10px] font-bold text-rose-600">
+                            <p id="expense-category-error" role="alert" className="text-[11.5px] font-medium text-[#be123c]">
                                 {errors.category.message}
                             </p>
                         )}
@@ -137,19 +137,19 @@ export default function NewExpensePage() {
 
                     <div className="ent-form-group">
                         <label htmlFor="expense-date" className="ent-label">
-                            Expense date <span className="text-rose-500" aria-hidden="true">*</span>
+                            Expense date <span className="text-[#be123c]" aria-hidden="true">*</span>
                         </label>
                         <input
                             id="expense-date"
                             type="date"
-                            className={`ent-input ${errors.expenseDate ? 'ent-input-error' : ''}`}
+                            className={`ent-input tabular-nums ${errors.expenseDate ? 'ent-input-error' : ''}`}
                             aria-required="true"
                             aria-invalid={!!errors.expenseDate}
                             aria-describedby={errors.expenseDate ? 'expense-date-error' : undefined}
                             {...register('expenseDate')}
                         />
                         {errors.expenseDate && (
-                            <p id="expense-date-error" role="alert" className="text-[10px] font-bold text-rose-600">
+                            <p id="expense-date-error" role="alert" className="text-[11.5px] font-medium text-[#be123c]">
                                 {errors.expenseDate.message}
                             </p>
                         )}
@@ -157,7 +157,7 @@ export default function NewExpensePage() {
 
                     <div className="ent-form-group">
                         <label htmlFor="expense-amount" className="ent-label">
-                            Amount ({currency}) <span className="text-rose-500" aria-hidden="true">*</span>
+                            Amount ({currency}) <span className="text-[#be123c]" aria-hidden="true">*</span>
                         </label>
                         <input
                             id="expense-amount"
@@ -173,7 +173,7 @@ export default function NewExpensePage() {
                             {...register('amount', { valueAsNumber: true })}
                         />
                         {errors.amount && (
-                            <p id="expense-amount-error" role="alert" className="text-[10px] font-bold text-rose-600">
+                            <p id="expense-amount-error" role="alert" className="text-[11.5px] font-medium text-[#be123c]">
                                 {errors.amount.message}
                             </p>
                         )}
@@ -191,12 +191,12 @@ export default function NewExpensePage() {
                             {...register('receiptUrl')}
                         />
                         {errors.receiptUrl ? (
-                            <p id="expense-receipt-error" role="alert" className="text-[10px] font-bold text-rose-600">
+                            <p id="expense-receipt-error" role="alert" className="text-[11.5px] font-medium text-[#be123c]">
                                 {errors.receiptUrl.message}
                             </p>
                         ) : (
-                            <p id="expense-receipt-help" className="text-[10px] font-medium text-slate-400">
-                                Optional link to the scanned bill.
+                            <p id="expense-receipt-help" className="text-[11.5px] text-[#64748b]">
+                                Optional link to the scanned bill or receipt.
                             </p>
                         )}
                     </div>
@@ -205,14 +205,14 @@ export default function NewExpensePage() {
                         <label htmlFor="expense-description" className="ent-label">Description</label>
                         <textarea
                             id="expense-description"
-                            className={`ent-input min-h-[90px] ${errors.description ? 'ent-input-error' : ''}`}
+                            className={`ent-textarea min-h-[96px] ${errors.description ? 'ent-input-error' : ''}`}
                             placeholder="What was this spend for?"
                             aria-invalid={!!errors.description}
                             aria-describedby={errors.description ? 'expense-description-error' : undefined}
                             {...register('description')}
                         />
                         {errors.description && (
-                            <p id="expense-description-error" role="alert" className="text-[10px] font-bold text-rose-600">
+                            <p id="expense-description-error" role="alert" className="text-[11.5px] font-medium text-[#be123c]">
                                 {errors.description.message}
                             </p>
                         )}
@@ -220,14 +220,14 @@ export default function NewExpensePage() {
                 </div>
 
                 {submitError && (
-                    <div role="alert" className="mt-4 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700">
+                    <div role="alert" className="mt-4 rounded-xl border border-[#be123c]/20 bg-[#fdecec] px-4 py-2.5 text-[12.5px] font-medium text-[#be123c]">
                         {submitError}
                     </div>
                 )}
 
-                <div className="mt-5 flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
-                    <Link href="/expenses" className="ent-button-secondary">Cancel</Link>
-                    <button type="submit" className="ent-button-primary" disabled={isSubmitting}>
+                <div className="mt-5 flex flex-wrap justify-end gap-2 border-t border-slate-900/[0.06] pt-4">
+                    <Link href="/expenses" className="btn-secondary whitespace-nowrap">Cancel</Link>
+                    <button type="submit" className="btn-primary whitespace-nowrap" disabled={isSubmitting}>
                         {isSubmitting ? 'Submitting…' : 'Submit expense'}
                     </button>
                 </div>

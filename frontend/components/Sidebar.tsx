@@ -74,8 +74,10 @@ export default function Sidebar() {
     const { theme } = useTheme();
     const isGlass = theme !== 'default';
     const isLightGlass = theme === 'liquid-glass';
+    const isDarkGlass = theme === 'liquid-glass-dark';
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const [isCollapsed, setIsCollapsed] = useState(false);
+    const [menuFilter, setMenuFilter] = useState('');
 
     // Initial load for persistence
     useEffect(() => {
@@ -221,6 +223,7 @@ export default function Sidebar() {
     const toggleSidebar = () => {
         const next = !isCollapsed;
         setIsCollapsed(next);
+        if (next) setIsHovered(false);
         localStorage.setItem('sidebar_is_collapsed', String(next));
     };
 
@@ -285,19 +288,33 @@ export default function Sidebar() {
             return true;
         }), [navigation, isStudent, user, can]);
 
-    const groupedNav = useMemo(() => filteredNavigation.reduce((acc, item: any) => {
-        if (!acc[item.category]) acc[item.category] = [];
-        acc[item.category].push(item);
-        return acc;
-    }, {} as Record<string, typeof filteredNavigation>), [filteredNavigation]);
+    const groupedNav = useMemo(() => {
+        const q = menuFilter.trim().toLowerCase();
+        const visible = q
+            ? filteredNavigation.filter(item =>
+                item.name.toLowerCase().includes(q) || item.category.toLowerCase().includes(q)
+            )
+            : filteredNavigation;
+        return visible.reduce((acc, item: any) => {
+            if (!acc[item.category]) acc[item.category] = [];
+            acc[item.category].push(item);
+            return acc;
+        }, {} as Record<string, typeof filteredNavigation>);
+    }, [filteredNavigation, menuFilter]);
 
     // Initialize expanded state based on active route and scroll to active item
     useEffect(() => {
-        const foundCategory = Object.entries(groupedNav).find(([_, items]) =>
-            items.some(item =>
-                pathname === item.href || (item.href !== '/dashboard' && pathname?.startsWith(item.href + '/'))
-            )
-        )?.[0];
+        // Find single best-matching nav item (exact match wins; otherwise longest href prefix)
+        const flatItems = Object.values(groupedNav).flat();
+        const exact = flatItems.find(item => pathname === item.href);
+        const prefixMatches = flatItems
+            .filter(item => item.href !== '/dashboard' && pathname?.startsWith(item.href + '/'))
+            .sort((a, b) => b.href.length - a.href.length);
+        const bestMatch = exact || prefixMatches[0];
+
+        const foundCategory = bestMatch
+            ? Object.entries(groupedNav).find(([_, items]) => items.some(i => i.href === bestMatch.href))?.[0]
+            : undefined;
 
         if (foundCategory) {
             setExpandedCategories(prev => ({
@@ -328,148 +345,235 @@ export default function Sidebar() {
 
     return (
         <>
-            {/* Sidebar Container */}
-            <div 
+            {/* Reserved flow width follows ONLY pinned `isCollapsed`, so hovering the rail expands as an overlay without shifting page content */}
+            <div
+                className={`hidden md:block shrink-0 transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    isCollapsed ? 'w-[60px]' : 'w-[244px]'
+                }`}
+                aria-hidden="true"
+            />
+
+            {/* Integrated Translucent Light-Glass Sidebar (OPEN 244px / COLLAPSED 60px Icon Rail / Hover Overlay) */}
+            <div
                 className={`
-                    fixed inset-y-0 left-0 z-40 flex flex-col
-                    transition-[width,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]
+                    fixed inset-y-0 left-0 flex flex-col
+                    transition-[width,transform,box-shadow,background-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]
+                    ${isCollapsed && isHovered ? 'z-50' : 'z-40'}
                     ${isGlass
                         ? 'glass-sidebar'
-                        : 'bg-slate-950 text-white border-r border-white/5 shadow-[4px_0_24px_-8px_rgba(0,0,0,0.35)]'}
-                    ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}
-                    md:translate-x-0 md:sticky md:top-0 md:h-screen
-                    ${isExpanded ? 'w-64' : 'w-20'}
+                        : isCollapsed && isHovered
+                            ? 'bg-white/[0.97] border-r border-white shadow-[0_24px_60px_-15px_rgba(15,23,42,0.22),1px_0_0_rgba(15,23,42,0.06)] text-[#475569]'
+                            : 'bg-white/[0.58] border-r border-white/85 shadow-[1px_0_0_rgba(15,23,42,0.05)] text-[#475569]'}
+                    ${isMobileMenuOpen ? 'translate-x-0 bg-white/[0.97]' : '-translate-x-full'}
+                    md:translate-x-0
+                    ${isExpanded ? 'w-[244px] px-2.5 pt-3 pb-2.5 gap-2.5' : 'w-[60px] px-2 pt-3 pb-2.5 gap-2.5 items-center'}
                 `}
-                onMouseEnter={() => setIsHovered(true)}
+                onMouseEnter={() => { if (isCollapsed) setIsHovered(true); }}
                 onMouseLeave={() => setIsHovered(false)}
             >
 
-                {/* Brand Section */}
-                <div className={`h-16 flex items-center border-b bg-brand-gradient transition-all duration-300 ${isLightGlass ? 'border-[color:var(--glass-border)]' : 'border-white/5'} ${!isExpanded ? 'justify-center px-0' : 'px-5 gap-3'}`}>
-                    <div className="w-8 h-8 bg-white/10 rounded-lg flex items-center justify-center border border-white/10 flex-shrink-0">
-                        <Building2 size={18} className="text-white" />
+                {/* Head: Jet-black Rounded-Square Monogram + Brand + Collapse Toggle */}
+                <div className={`flex items-center shrink-0 ${!isExpanded ? 'justify-center' : 'justify-between px-1'}`}>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-[10px] bg-[#111827] text-white flex items-center justify-center flex-shrink-0 font-bold text-[14px] shadow-[0_6px_14px_-5px_rgba(17,24,39,0.45)]">
+                            A
+                        </div>
+                        {isExpanded && (
+                            <div className="overflow-hidden whitespace-nowrap">
+                                <h1 className={`text-[13.5px] font-semibold tracking-[-0.015em] leading-tight ${isDarkGlass ? 'text-white' : 'text-[#0f172a]'}`}>Applizor</h1>
+                                <p className={`text-[10.5px] font-normal leading-tight ${isDarkGlass ? 'text-slate-400' : 'text-[#64748b]'}`}>Softech ERP</p>
+                            </div>
+                        )}
                     </div>
                     {isExpanded && (
-                        <div className="overflow-hidden whitespace-nowrap animate-fade-in-shimmer">
-                            <h1 className="sidebar-logo-text text-sm">Applizor</h1>
-                            <p className="text-[9px] font-black text-primary-300 uppercase tracking-[0.2em]">Softech ERP</p>
-                        </div>
-                    )}
-                </div>
-
-                {/* Navigation Section */}
-                <div className="flex-1 overflow-y-auto py-4 no-scrollbar">
-                    {Object.entries(groupedNav).map(([category, items]) => (
-                        <div key={category} className={`mb-2 ${!isExpanded ? 'px-2' : 'px-3'}`}>
-
-                            {/* Category Header */}
-                            {category !== 'Main' && (
-                                !isExpanded ? (
-                                    <div className={`h-px mx-2 my-3 ${isLightGlass ? 'bg-slate-300' : 'bg-slate-800'}`} title={category} />
-                                ) : (
-                                    <button
-                                        type="button"
-                                        onClick={() => toggleCategory(category)}
-                                        aria-expanded={!!expandedCategories[category]}
-                                        className={`w-full flex items-center justify-between px-3 py-1.5 text-[11px] font-semibold tracking-[0.02em] text-slate-400 mb-0.5 transition-colors animate-fade-in-shimmer ${isLightGlass ? 'hover:text-slate-800' : 'hover:text-slate-200'}`}
-                                    >
-                                        <span>{category}</span>
-                                        {expandedCategories[category] ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
-                                    </button>
-                                )
-                            )}
-
-                            {/* When collapsed, Main category needs no header/separator if it's top of list */}
-                            {category === 'Main' && isExpanded && (
-                                <h3 className={`px-3 py-2 text-[9px] font-black uppercase tracking-[0.2em] mb-1 animate-fade-in-shimmer ${isLightGlass ? 'text-slate-600' : 'text-slate-500'}`}>
-                                    {category}
-                                </h3>
-                            )}
-
-                            {/* Collapsible Content */}
-                            <div className={`space-y-1 transition-all duration-300 ease-in-out overflow-hidden
-                                ${!isExpanded ? 'max-h-[2000px] opacity-100' : (category === 'Main' || expandedCategories[category] ? 'max-h-[1000px] opacity-100' : 'max-h-0 opacity-0')}
-                            `}>
-                                <nav className="space-y-1">
-                                    {items.map((item) => {
-                                        // Plan-locked: keep the entry visible (discoverability) but
-                                        // route it to the upgrade page instead of a 403 screen.
-                                        // Student nav is already a minimal LMS set — leave it alone.
-                                        const planLocked = !isStudent && isModuleLocked(item.planModule);
-                                        const isActive = !planLocked && (pathname === item.href ||
-                                            (item.href !== '/dashboard' && pathname?.startsWith(item.href + '/')));
-                                        const href = planLocked ? '/settings/billing' : item.href;
-                                        const lockHint = planLocked
-                                            ? `${item.name} is not included in your current plan. Upgrade to unlock.`
-                                            : item.name;
-
-                                        return (
-                                            <Link
-                                                key={item.name}
-                                                href={href}
-                                                ref={isActive ? activeLinkRef : null}
-                                                aria-label={!isExpanded || planLocked ? lockHint : undefined}
-                                                title={!isExpanded || planLocked ? lockHint : undefined}
-                                                aria-current={isActive ? 'page' : undefined}
-                                                data-plan-locked={planLocked || undefined}
-                                                className={`
-                                                    group flex items-center text-[13px] font-medium rounded-lg relative
-                                                    transition-[background-color,color,box-shadow] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)]
-                                                    ${!isExpanded ? 'justify-center p-2.5' : 'px-3 py-2'}
-                                                    ${isActive
-                                                        ? 'bg-primary-600 text-white shadow-[0_1px_3px_rgb(11_77_110/0.35)]'
-                                                        : planLocked
-                                                            ? isLightGlass
-                                                                ? 'text-slate-400 hover:text-primary-700 hover:bg-primary-50/60'
-                                                                : 'text-slate-500 hover:text-slate-200 hover:bg-white/5'
-                                                            : isLightGlass
-                                                                ? 'text-slate-600 hover:text-primary-800 hover:bg-primary-50/70'
-                                                                : 'text-slate-400 hover:text-white hover:bg-white/5'}
-                                                `}
-                                                onClick={() => setIsMobileMenuOpen(false)}
-                                            >
-                                                {isActive && isExpanded && (
-                                                    <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-5 rounded-r-full bg-primary-200" />
-                                                )}
-                                                <item.icon aria-hidden="true" className={`${!isExpanded ? 'mr-0' : 'mr-3'} h-4 w-4 flex-shrink-0 transition-colors duration-200 ${isActive ? 'text-white' : planLocked ? 'text-slate-500' : isLightGlass ? 'text-slate-500 group-hover:text-slate-900' : 'text-slate-500 group-hover:text-slate-200'}`} />
-                                                {isExpanded && <span className="animate-fade-in-shimmer whitespace-nowrap">{item.name}</span>}
-                                                {planLocked && (
-                                                    <Lock
-                                                        size={12}
-                                                        aria-hidden="true"
-                                                        className={`flex-shrink-0 ${isExpanded ? 'ml-auto' : 'absolute right-1 bottom-1'} ${isLightGlass ? 'text-amber-500' : 'text-amber-400'}`}
-                                                    />
-                                                )}
-                                            </Link>
-                                        );
-                                    })}
-                                </nav>
-                            </div>
-                        </div>
-                    ))}
-                </div>
-
-                {/* Footer Section: Toggle Only */}
-                <div className={`${isGlass ? 'border-t border-[color:var(--glass-border)]' : 'bg-slate-950/50 border-t border-slate-800/50'}`}>
-                    <div className="hidden md:flex justify-end p-2">
                         <button
                             type="button"
                             onClick={toggleSidebar}
-                            aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                            aria-expanded={!isCollapsed}
-                            title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                            className={`p-1.5 text-slate-500 rounded-md transition-colors ${isLightGlass ? 'hover:text-slate-900 hover:bg-white/60' : 'hover:text-white hover:bg-slate-800'}`}
+                            aria-label={isCollapsed ? 'Pin sidebar open' : 'Collapse sidebar'}
+                            title={isCollapsed ? 'Pin sidebar open' : 'Collapse to icon rail'}
+                            className={`hidden md:inline-flex w-6 h-6 items-center justify-center rounded-lg border transition-colors ${
+                                isDarkGlass
+                                    ? 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/15'
+                                    : 'border-slate-900/[0.07] bg-white/75 text-[#64748b] hover:bg-white hover:text-[#0f172a]'
+                            }`}
                         >
-                            {isCollapsed ? <ChevronRight size={16} aria-hidden="true" /> : <ChevronLeft size={16} aria-hidden="true" />}
+                            <ChevronLeft size={13} aria-hidden="true" />
                         </button>
+                    )}
+                </div>
+
+                {/* Inline Quick Menu Filter (Expanded only) */}
+                {isExpanded && (
+                    <div className={`flex items-center gap-2 h-8 px-2.5 rounded-lg border shrink-0 ${
+                        isDarkGlass
+                            ? 'bg-white/5 border-white/10 text-slate-300'
+                            : 'bg-white/70 border-white/95 shadow-[inset_0_1px_2px_rgba(15,23,42,0.04)] text-[#64748b]'
+                    }`}>
+                        <Menu size={12} className="opacity-60 shrink-0" aria-hidden="true" />
+                        <input
+                            type="text"
+                            value={menuFilter}
+                            onChange={(e) => setMenuFilter(e.target.value)}
+                            placeholder="Filter menu…"
+                            aria-label="Filter navigation menu"
+                            className="w-full bg-transparent text-[12px] outline-none placeholder:text-[#94a3b8] text-inherit"
+                        />
                     </div>
+                )}
+
+                {/* Navigation Groups — Zero Nested Heavy Boxes */}
+                <div className="flex-1 overflow-y-auto space-y-2.5 no-scrollbar w-full">
+                    {Object.entries(groupedNav).map(([category, items]) => {
+                        const isOpen = !!menuFilter.trim() || category === 'Main' || !!expandedCategories[category];
+                        const flatAll = filteredNavigation;
+                        const activeHref = (() => {
+                            const exact = flatAll.find(i => pathname === i.href);
+                            if (exact) return exact.href;
+                            const prefixes = flatAll
+                                .filter(i => i.href !== '/dashboard' && pathname?.startsWith(i.href + '/'))
+                                .sort((a, b) => b.href.length - a.href.length);
+                            return prefixes[0]?.href ?? '';
+                        })();
+                        return (
+                            <div key={category} className="flex flex-col gap-0.5">
+                                {category !== 'Main' && (
+                                    !isExpanded ? (
+                                        <div className={`h-px mx-2 my-1.5 ${isDarkGlass ? 'bg-white/10' : 'bg-slate-900/[0.07]'}`} title={category} />
+                                    ) : (
+                                        <button
+                                            type="button"
+                                            onClick={() => toggleCategory(category)}
+                                            aria-expanded={isOpen}
+                                            className={`w-full flex items-center justify-between px-2.5 py-1 text-[11px] font-medium transition-colors rounded-md ${
+                                                isDarkGlass
+                                                    ? 'text-slate-400 hover:text-white'
+                                                    : 'text-[#64748b] hover:text-[#0f172a]'
+                                            }`}
+                                        >
+                                            <span>{category}</span>
+                                            {isOpen ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
+                                        </button>
+                                    )
+                                )}
+
+                                {category === 'Main' && isExpanded && (
+                                    <h3 className={`px-2.5 py-1 text-[11px] font-medium ${isDarkGlass ? 'text-slate-400' : 'text-[#64748b]'}`}>
+                                        Workspace
+                                    </h3>
+                                )}
+
+                                <div className={`transition-all duration-150 overflow-hidden ${!isExpanded || isOpen ? 'max-h-[2000px] opacity-100' : 'max-h-0 opacity-0'}`}>
+                                    <nav className="space-y-0.5">
+                                        {items.map((item) => {
+                                            const planLocked = !isStudent && isModuleLocked(item.planModule);
+                                            const isActive = !planLocked && item.href === activeHref;
+                                            const href = planLocked ? '/settings/billing' : item.href;
+                                            const lockHint = planLocked
+                                                ? `${item.name} is not included in your current plan. Upgrade to unlock.`
+                                                : item.name;
+
+                                            return (
+                                                <Link
+                                                    key={item.name}
+                                                    href={href}
+                                                    ref={isActive ? activeLinkRef : null}
+                                                    aria-label={!isExpanded || planLocked ? lockHint : undefined}
+                                                    title={!isExpanded || planLocked ? lockHint : undefined}
+                                                    aria-current={isActive ? 'page' : undefined}
+                                                    data-plan-locked={planLocked || undefined}
+                                                    className={`
+                                                        group flex items-center text-[12.5px] rounded-lg relative border transition-[background-color,color,box-shadow] duration-120
+                                                        ${!isExpanded ? 'w-9 h-9 mx-auto justify-center p-0' : 'h-[33px] px-2.5 gap-2.5'}
+                                                        ${isActive
+                                                            ? isDarkGlass
+                                                                ? 'bg-white/15 border-white/20 text-white font-semibold'
+                                                                : 'bg-white border-white text-[#0f172a] font-semibold shadow-[0_3px_10px_-4px_rgba(15,23,42,0.14),0_1px_2px_rgba(15,23,42,0.05)]'
+                                                            : planLocked
+                                                                ? 'border-transparent text-[#94a3b8] hover:bg-white/50 font-normal'
+                                                                : isDarkGlass
+                                                                    ? 'border-transparent text-slate-300 hover:bg-white/10 hover:text-white font-medium'
+                                                                    : 'border-transparent text-[#475569] hover:bg-white/75 hover:text-[#0f172a] font-medium'}
+                                                    `}
+                                                    onClick={() => setIsMobileMenuOpen(false)}
+                                                >
+                                                    <item.icon aria-hidden="true" className={`h-[15px] w-[15px] flex-shrink-0 transition-colors ${
+                                                        isActive
+                                                            ? isDarkGlass ? 'text-white' : 'text-[#111827]'
+                                                            : planLocked
+                                                                ? 'text-[#94a3b8]'
+                                                                : isDarkGlass
+                                                                    ? 'text-slate-400 group-hover:text-white'
+                                                                    : 'text-[#64748b] group-hover:text-[#0f172a]'
+                                                    }`} />
+                                                    {isExpanded && <span className="whitespace-nowrap truncate">{item.name}</span>}
+                                                    {isActive && isExpanded && !planLocked && (
+                                                        <span className={`ml-auto w-1.5 h-1.5 rounded-full shrink-0 ${isDarkGlass ? 'bg-white' : 'bg-[#111827]'}`} aria-hidden="true" />
+                                                    )}
+                                                    {planLocked && (
+                                                        <Lock
+                                                            size={12}
+                                                            aria-hidden="true"
+                                                            className={`flex-shrink-0 ${isExpanded ? 'ml-auto' : 'absolute right-0.5 bottom-0.5'} text-amber-600`}
+                                                        />
+                                                    )}
+                                                </Link>
+                                            );
+                                        })}
+                                    </nav>
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+
+                {/* Bottom Divider + Expand/User Strip */}
+                <div className={`w-full border-t pt-2 space-y-2 shrink-0 ${isDarkGlass ? 'border-white/10' : 'border-slate-900/[0.06]'}`}>
+                    {!isExpanded && (
+                        <button
+                            type="button"
+                            onClick={toggleSidebar}
+                            aria-label="Expand sidebar"
+                            title="Expand sidebar"
+                            className={`hidden md:flex w-9 h-9 mx-auto items-center justify-center rounded-lg border transition-colors ${
+                                isDarkGlass
+                                    ? 'bg-white/10 border-white/15 text-white hover:bg-white/20'
+                                    : 'bg-white/80 border-white text-[#0f172a] shadow-[0_2px_8px_-3px_rgba(15,23,42,0.12)] hover:bg-white'
+                            }`}
+                        >
+                            <ChevronRight size={15} aria-hidden="true" />
+                        </button>
+                    )}
+
+                    <Link
+                        href="/profile"
+                        className={`flex items-center rounded-lg transition-colors ${
+                            !isExpanded
+                                ? 'justify-center w-9 h-9 mx-auto'
+                                : `gap-2.5 p-2 border ${isDarkGlass ? 'bg-white/5 border-white/10 hover:bg-white/10' : 'bg-white/70 border-white/95 shadow-[0_2px_8px_-4px_rgba(15,23,42,0.08)] hover:bg-white'}`
+                        }`}
+                        title={user ? `${user.firstName} ${user.lastName}` : 'Profile'}
+                    >
+                        <span className="w-7 h-7 rounded-full bg-[#111827] text-white text-[10.5px] font-semibold flex items-center justify-center shrink-0">
+                            {user?.firstName?.[0]}{user?.lastName?.[0]}
+                        </span>
+                        {isExpanded && (
+                            <span className="min-w-0 flex-1">
+                                <span className={`block text-[12px] font-semibold truncate leading-tight ${isDarkGlass ? 'text-white' : 'text-[#0f172a]'}`}>
+                                    {user?.firstName} {user?.lastName}
+                                </span>
+                                <span className={`block text-[10.5px] truncate leading-tight ${isDarkGlass ? 'text-slate-400' : 'text-[#64748b]'}`}>
+                                    {user?.email || 'Account'}
+                                </span>
+                            </span>
+                        )}
+                    </Link>
                 </div>
             </div>
 
             {/* Overlay for mobile */}
             {isMobileMenuOpen && (
                 <div
-                    className="fixed inset-0 bg-slate-950/60 z-30 md:hidden animate-fade-in"
+                    className="fixed inset-0 bg-slate-950/30 z-30 md:hidden animate-fade-in"
                     onClick={() => setIsMobileMenuOpen(false)}
                     aria-hidden="true"
                 />

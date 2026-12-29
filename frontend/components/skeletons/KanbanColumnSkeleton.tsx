@@ -14,12 +14,12 @@ export function KanbanColumnSkeleton() {
                             </div>
                         </div>
                     </div>
-                    <div className="flex-1 rounded-md p-3 min-h-[600px] bg-gray-50/30 border border-gray-100 space-y-4">
+                    <div className="flex-1 rounded-xl p-3 min-h-[600px] bg-white/45 border border-white/80 space-y-3">
                         {[1, 2, 3].map(card => (
                             <div key={card} className="ent-card p-4 space-y-3">
                                 <Skeleton className="h-4 w-3/4" />
                                 <Skeleton className="h-3 w-1/2" />
-                                <div className="flex justify-between pt-2 border-t border-gray-50">
+                                <div className="flex justify-between pt-2 border-t border-slate-900/[0.06]">
                                     <Skeleton className="h-4 w-16" />
                                     <Skeleton className="h-4 w-12" />
                                 </div>

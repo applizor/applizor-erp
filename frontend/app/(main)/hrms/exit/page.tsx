@@ -2,11 +2,13 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { LogOut, FileText, Package, CheckCircle2, AlertCircle, Calendar, Download, DollarSign, ArrowRight, Search, X, Loader2 } from 'lucide-react';
+import { LogOut, FileText, Package, CheckCircle2, AlertCircle, Calendar, Download, DollarSign, ArrowRight, Search, Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
 import { performanceApi } from '@/lib/api/performance';
 import { useCurrency } from '@/context/CurrencyContext';
 import { Dialog } from '@/components/ui/Dialog';
+import PageHeader from '@/components/ui/PageHeader';
+import { MicroBentoCard, InfoGrid, InfoField } from '@/components/ui/DetailBentoPrimitives';
 
 export default function ExitManagementPage() {
     const { formatCurrency } = useCurrency();
@@ -31,7 +33,7 @@ export default function ExitManagementPage() {
             const res = await fetch('/api/employees');
             const data = await res.json();
             setEmployees(Array.isArray(data) ? data : data?.data || []);
-        } catch (err) {
+        } catch {
             console.error('Failed to load employees');
         } finally {
             setLoading(false);
@@ -51,7 +53,7 @@ export default function ExitManagementPage() {
             setFnfLoading(true);
             const data = await performanceApi.getFnF(employeeId);
             setFnfData(data);
-        } catch (err) {
+        } catch {
             console.error('Failed to load FnF data');
             setFnfData(null);
         } finally {
@@ -76,7 +78,7 @@ export default function ExitManagementPage() {
             setShowExitModal(false);
             setExitForm({ resignationDate: '', lastWorkingDay: '', reason: '' });
             loadEmployees();
-        } catch (err) {
+        } catch {
             toast.error('Failed to initiate exit');
         } finally {
             setSubmitting(false);
@@ -92,64 +94,84 @@ export default function ExitManagementPage() {
     const netPayable = totalEarnings - totalDeductions;
 
     return (
-        <div className="space-y-6">
-            {/* Page Header */}
-            <div className="flex justify-between items-center bg-white p-5 rounded-md border border-gray-200 shadow-sm">
-                <div className="flex items-center gap-4">
-                    <div className="p-2.5 bg-rose-900 rounded-md shadow-lg shadow-rose-900/10">
-                        <LogOut size={20} className="text-white" />
+        <div className="space-y-5 animate-fade-in pb-6">
+            <PageHeader
+                title="Exit & offboarding"
+                subtitle="Manage resignations, clearances, and full & final settlements"
+                icon={LogOut}
+                actions={
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            onClick={() => setShowExitModal(true)}
+                            disabled={!selectedEmployee}
+                            className="btn-secondary h-9"
+                        >
+                            Initiate resignation
+                        </button>
+                        <button className="ent-button-danger h-9">
+                            Finalize exit
+                        </button>
                     </div>
-                    <div>
-                        <h2 className="text-lg font-black text-gray-900 tracking-tight uppercase leading-none">Exit Hub (Offboarding)</h2>
-                        <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest mt-1">End-of-Cycle Protocol & FnF Settlement</p>
-                    </div>
-                </div>
+                }
+            />
 
-                <div className="flex gap-2">
-                    <button
-                        onClick={() => setShowExitModal(true)}
-                        disabled={!selectedEmployee}
-                        className="ent-button-secondary py-2 px-4 text-[10px] font-black uppercase tracking-widest border-rose-200 text-rose-700 hover:bg-rose-50 disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                        Initiate Resignation
-                    </button>
-                    <button className="btn-primary py-2 px-4 text-[10px] font-black uppercase tracking-widest bg-rose-900 hover:bg-rose-950 shadow-rose-900/10">
-                        Terminate Session
-                    </button>
-                </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <MicroBentoCard
+                    label="Team directory"
+                    value={employees.length}
+                    sublabel="Eligible for offboarding workflows"
+                    visual="bars"
+                />
+                <MicroBentoCard
+                    label="Selected employee"
+                    value={selectedEmployee ? `${selectedEmployee.firstName} ${selectedEmployee.lastName}` : 'None'}
+                    sublabel={selectedEmployee?.employeeId || 'Search below to inspect'}
+                />
+                <MicroBentoCard
+                    label="Leave encashment"
+                    value={selectedEmployee ? `${fnfData?.earnedLeaveBalance || 0}d` : '—'}
+                    sublabel={selectedEmployee ? `${fnfData?.tenureYears || 0} yrs service tenure` : 'Select employee to calculate'}
+                    visual="progress"
+                    progress={selectedEmployee ? Math.min(100, Math.round(((fnfData?.tenureYears || 0) / 5) * 100)) : 0}
+                />
+                <MicroBentoCard
+                    label="Estimated FnF"
+                    value={selectedEmployee ? formatCurrency(netPayable) : '—'}
+                    sublabel={selectedEmployee ? `Earnings ${formatCurrency(totalEarnings)} · Deductions ${formatCurrency(totalDeductions)}` : 'Net payable settlement'}
+                    highlight
+                />
             </div>
 
-            {/* Employee Search */}
-            <div className="bg-white p-5 rounded-md border border-gray-200 shadow-sm">
+            <div className="ent-card p-4">
                 <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#64748b] pointer-events-none" />
                     <input
                         type="text"
-                        placeholder="Search employees by name or ID..."
-                        className="ent-input w-full pl-10"
+                        placeholder="Search employees by name or ID…"
+                        className="ent-input pl-10 h-10"
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
                     />
                 </div>
                 {searchTerm && (
-                    <div className="mt-3 max-h-48 overflow-y-auto border border-gray-100 rounded-md divide-y divide-gray-50">
+                    <div className="mt-3 max-h-48 overflow-y-auto rounded-xl border border-slate-900/[0.06] divide-y divide-slate-900/[0.05] bg-white/80">
                         {loading ? (
-                            <p className="p-3 text-xs text-gray-400 text-center">Loading...</p>
+                            <p className="p-3 text-[12px] text-[#64748b] text-center">Loading…</p>
                         ) : filteredEmployees.length === 0 ? (
-                            <p className="p-3 text-xs text-gray-400 text-center">No employees found</p>
+                            <p className="p-3 text-[12px] text-[#64748b] text-center">No employees found</p>
                         ) : (
                             filteredEmployees.map((emp: any) => (
                                 <button
                                     key={emp.id}
                                     onClick={() => { setSelectedEmployee(emp); setSearchTerm(''); }}
-                                    className={`w-full text-left p-3 hover:bg-gray-50 transition-colors flex items-center gap-3 ${selectedEmployee?.id === emp.id ? 'bg-primary-50' : ''}`}
+                                    className={`w-full text-left p-3 hover:bg-[#f8fafc] transition-colors flex items-center gap-3 ${selectedEmployee?.id === emp.id ? 'bg-[#e8f2ff]/60' : ''}`}
                                 >
-                                    <div className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-xs font-bold text-gray-600">
+                                    <div className="w-8 h-8 rounded-full bg-[#111827] flex items-center justify-center text-[11px] font-semibold text-white shrink-0">
                                         {emp.firstName?.[0]}{emp.lastName?.[0]}
                                     </div>
                                     <div>
-                                        <p className="text-xs font-bold text-gray-900">{emp.firstName} {emp.lastName}</p>
-                                        <p className="text-[9px] text-gray-400 font-mono">{emp.employeeId}</p>
+                                        <p className="text-[13px] font-medium text-[#0f172a]">{emp.firstName} {emp.lastName}</p>
+                                        <p className="text-[11.5px] text-[#64748b] font-mono">{emp.employeeId}</p>
                                     </div>
                                 </button>
                             ))
@@ -158,233 +180,235 @@ export default function ExitManagementPage() {
                 )}
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                {/* Protocol Progress */}
-                <div className="lg:col-span-4 space-y-6">
-                    <div className="bg-white p-6 rounded-md border border-gray-200 shadow-sm">
-                        <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-6">Offboarding Lifecycle</h3>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div className="lg:col-span-4 space-y-4">
+                    <div className="ent-card p-6">
+                        <h3 className="text-[13.5px] font-semibold text-[#0f172a] mb-5">Offboarding steps</h3>
 
-                        <div className="space-y-8 relative">
-                            <div className="absolute left-4 top-2 bottom-2 w-0.5 bg-slate-100 -z-0" />
+                        <div className="space-y-6 relative">
+                            <div className="absolute left-4 top-2 bottom-2 w-px bg-slate-900/[0.08]" />
 
                             {[
-                                { title: "Resignation Registered", status: selectedEmployee ? "completed" : "pending", date: "TBD", icon: CheckCircle2 },
-                                { title: "Notice Period Protocol", status: "pending", date: "Awaiting", icon: Calendar },
-                                { title: "Asset Recovery & Clearance", status: "pending", date: "Pending", icon: Package },
-                                { title: "Final Settlement (FnF)", status: fnfData ? "active" : "pending", date: fnfData ? "Ready" : "Awaiting", icon: DollarSign },
+                                { title: "Resignation submitted", status: selectedEmployee ? "completed" : "pending", date: selectedEmployee ? "Completed" : "Pending", icon: CheckCircle2 },
+                                { title: "Notice period", status: "pending", date: "Awaiting", icon: Calendar },
+                                { title: "Asset recovery & clearance", status: "pending", date: "Pending", icon: Package },
+                                { title: "Final settlement (FnF)", status: fnfData ? "active" : "pending", date: fnfData ? "Ready" : "Awaiting", icon: DollarSign },
                             ].map((s, i) => (
-                                <div key={i} className="flex gap-4 relative z-10">
-                                    <div className={`w-8 h-8 rounded-full flex items-center justify-center border-2 bg-white transition-colors i ${s.status === 'completed' ? 'border-emerald-500 text-emerald-500' :
-                                        s.status === 'active' ? 'border-primary-600 text-primary-600 animate-pulse' :
-                                            'border-slate-200 text-slate-300'
-                                        }`}>
-                                        <s.icon size={14} />
+                                <div key={i} className="flex gap-3.5 relative z-10">
+                                    <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
+                                        s.status === 'completed' ? 'bg-[#e6f7ee] text-[#15803d]' :
+                                        s.status === 'active' ? 'bg-[#e8f2ff] text-[#1d4ed8]' :
+                                        'bg-[#f1f5f9] text-[#94a3b8]'
+                                    }`}>
+                                        <s.icon size={15} />
                                     </div>
                                     <div>
-                                        <p className="text-[10px] font-black text-gray-900 uppercase tracking-tight">{s.title}</p>
-                                        <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">{s.date}</p>
+                                        <p className="text-[13px] font-medium text-[#0f172a]">{s.title}</p>
+                                        <p className="text-[11.5px] text-[#64748b] mt-0.5">{s.date}</p>
                                     </div>
                                 </div>
                             ))}
                         </div>
                     </div>
 
-                    <div className="bg-amber-50 p-5 rounded-md border border-amber-100 border-l-4 border-l-amber-500">
+                    <div className="ent-tip-card p-4">
                         <div className="flex gap-3">
-                            <AlertCircle size={18} className="text-amber-600 shrink-0" />
+                            <AlertCircle size={17} className="text-[#6d28d9] shrink-0 mt-0.5" />
                             <div>
-                                <p className="text-[10px] font-black text-amber-900 uppercase tracking-tight leading-tight">Important</p>
-                                <p className="text-[9px] font-bold text-amber-700/70 uppercase tracking-widest mt-1">
-                                    Select an employee to view their Full & Final Settlement calculation.
+                                <p className="text-[12.5px] font-semibold text-[#0f172a]">Settlement preview</p>
+                                <p className="text-[12px] text-[#475569] mt-0.5 leading-relaxed">
+                                    Select an employee above to view their estimated full and final settlement.
                                 </p>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                {/* FnF Visualization */}
-                <div className="lg:col-span-8 space-y-6">
+                <div className="lg:col-span-8">
                     {!selectedEmployee ? (
-                        <div className="bg-white rounded-md border border-gray-200 shadow-xl overflow-hidden p-12 text-center">
-                            <DollarSign size={48} className="mx-auto text-gray-200 mb-4" />
-                            <p className="text-sm font-bold text-gray-400 uppercase tracking-widest">Select an employee to view settlement</p>
+                        <div className="ent-card p-12 text-center">
+                            <div className="w-12 h-12 rounded-full bg-[#f1f5f9] flex items-center justify-center mx-auto mb-3 text-[#64748b]">
+                                <DollarSign size={22} />
+                            </div>
+                            <p className="text-[14px] font-semibold text-[#0f172a]">Select an employee</p>
+                            <p className="text-[12.5px] text-[#64748b] mt-1">Search for an employee above to review their settlement breakdown.</p>
                         </div>
                     ) : fnfLoading ? (
-                        <div className="bg-white rounded-md border border-gray-200 shadow-xl overflow-hidden p-12 text-center">
-                            <Loader2 size={32} className="mx-auto text-gray-300 mb-4 animate-spin" />
-                            <p className="text-sm font-bold text-gray-400 uppercase tracking-widest">Calculating FnF...</p>
+                        <div className="ent-card p-12 text-center">
+                            <Loader2 size={28} className="mx-auto text-[#64748b] mb-3 animate-spin" />
+                            <p className="text-[13px] font-medium text-[#64748b]">Calculating settlement…</p>
                         </div>
                     ) : (
-                    <div className="bg-white rounded-md border border-gray-200 shadow-xl overflow-hidden">
-                        <div className="bg-slate-900 p-8 text-white flex justify-between items-start gap-4">
-                            <div>
-                                <h3 className="text-xl font-black uppercase tracking-tight">Full & Final Settlement</h3>
-                                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">{selectedEmployee.firstName} {selectedEmployee.lastName} ({selectedEmployee.employeeId})</p>
-                            </div>
-                            <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
-                                <Link
-                                    href={`/payroll/fnf?employeeId=${selectedEmployee.id}`}
-                                    className="flex items-center gap-2 px-3 py-1.5 bg-white/10 hover:bg-white/20 rounded border border-white/20 transition-all text-[9px] font-black uppercase tracking-widest"
-                                >
-                                    Open FnF Settlement <ArrowRight size={12} aria-hidden="true" />
-                                </Link>
-                                <button className="flex items-center gap-2 px-3 py-1.5 bg-white/10 hover:bg-white/20 rounded border border-white/20 transition-all text-[9px] font-black uppercase tracking-widest">
-                                    <Download size={12} /> Get Digitally Signed PDF
-                                </button>
-                            </div>
-                        </div>
-
-                        <div className="p-8 space-y-8">
-                            {/* Summary Metadata */}
-                            <div className="grid grid-cols-3 gap-6 py-4 border-b border-slate-100">
+                        <div className="ent-card overflow-hidden">
+                            <div className="ent-hero-tint p-6 border-b border-slate-900/[0.06] flex flex-wrap justify-between items-start gap-4">
                                 <div>
-                                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Associate Identity</p>
-                                    <p className="text-xs font-black text-gray-900 uppercase">{selectedEmployee.firstName} {selectedEmployee.lastName}</p>
+                                    <h3 className="text-[18px] font-semibold text-[#0f172a]">Full &amp; final settlement</h3>
+                                    <p className="text-[12.5px] text-[#475569] mt-0.5">
+                                        {selectedEmployee.firstName} {selectedEmployee.lastName} · <span className="font-mono">{selectedEmployee.employeeId}</span>
+                                    </p>
                                 </div>
-                                <div>
-                                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Tenure</p>
-                                    <p className="text-xs font-black text-gray-900 uppercase">{fnfData?.tenureYears || 0} Years</p>
-                                </div>
-                                <div>
-                                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Earned Leave Balance</p>
-                                    <p className="text-xs font-black text-gray-900 uppercase">{fnfData?.earnedLeaveBalance || 0} Days</p>
+                                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                    <Link
+                                        href={`/payroll/fnf?employeeId=${selectedEmployee.id}`}
+                                        className="btn-secondary h-8.5 px-3 text-[12px] gap-1.5"
+                                    >
+                                        Open FnF settlement <ArrowRight size={13} aria-hidden="true" />
+                                    </Link>
+                                    <button className="btn-primary h-8.5 px-3.5 text-[12px] gap-1.5">
+                                        <Download size={13} /> Download PDF
+                                    </button>
                                 </div>
                             </div>
 
-                            {/* Detailed Breakdown */}
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
-                                {/* Earnings Column */}
-                                <div className="space-y-4">
-                                    <div className="flex justify-between items-center pb-2 border-b-2 border-slate-100">
-                                        <h4 className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Gross Credits</h4>
-                                        <span className="text-[10px] font-black text-emerald-600 uppercase tracking-widest">(+) ADDITIONS</span>
-                                    </div>
-                                    <div className="space-y-2">
-                                        <div className="flex justify-between group">
-                                            <span className="text-[10px] font-bold text-slate-600 uppercase tracking-tight group-hover:text-slate-900 transition-colors">Gratuity</span>
-                                            <span className="text-[10px] font-black text-gray-900">{formatCurrency(fnfData?.gratuity || 0)}</span>
+                            <div className="p-6 space-y-6">
+                                <InfoGrid columns={3}>
+                                    <InfoField
+                                        label="Employee"
+                                        value={`${selectedEmployee.firstName} ${selectedEmployee.lastName}`}
+                                    />
+                                    <InfoField
+                                        label="Tenure"
+                                        value={`${fnfData?.tenureYears || 0} years`}
+                                        valueClassName="tabular-nums"
+                                    />
+                                    <InfoField
+                                        label="Earned leave balance"
+                                        value={`${fnfData?.earnedLeaveBalance || 0} days`}
+                                        valueClassName="tabular-nums"
+                                    />
+                                </InfoGrid>
+
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                                    <div className="space-y-3">
+                                        <div className="flex justify-between items-center pb-2 border-b border-slate-900/[0.06]">
+                                            <h4 className="text-[13px] font-semibold text-[#0f172a]">Earnings</h4>
+                                            <span className="ent-badge ent-badge-success">Additions</span>
                                         </div>
-                                        <div className="flex justify-between group">
-                                            <span className="text-[10px] font-bold text-slate-600 uppercase tracking-tight group-hover:text-slate-900 transition-colors">Leave Encashment</span>
-                                            <span className="text-[10px] font-black text-gray-900">{formatCurrency(fnfData?.leaveEncashment || 0)}</span>
+                                        <div className="space-y-2.5 text-[12.5px]">
+                                            <div className="flex justify-between">
+                                                <span className="text-[#475569]">Gratuity</span>
+                                                <span className="font-semibold text-[#0f172a] tabular-nums">{formatCurrency(fnfData?.gratuity || 0)}</span>
+                                            </div>
+                                            <div className="flex justify-between">
+                                                <span className="text-[#475569]">Leave encashment</span>
+                                                <span className="font-semibold text-[#0f172a] tabular-nums">{formatCurrency(fnfData?.leaveEncashment || 0)}</span>
+                                            </div>
                                         </div>
-                                    </div>
-                                    <div className="pt-4 border-t border-slate-100 flex justify-between items-center">
-                                        <span className="text-xs font-black text-gray-900 uppercase">Total Credits</span>
-                                        <span className="text-xs font-black text-emerald-600">{formatCurrency((fnfData?.gratuity || 0) + (fnfData?.leaveEncashment || 0))}</span>
-                                    </div>
-                                </div>
-
-                                {/* Deductions Column */}
-                                <div className="space-y-4">
-                                    <div className="flex justify-between items-center pb-2 border-b-2 border-slate-100">
-                                        <h4 className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Protocol Debits</h4>
-                                        <span className="text-[10px] font-black text-rose-600 uppercase tracking-widest">(-) RECOVERIES</span>
-                                    </div>
-                                    <div className="space-y-2">
-                                        <div className="flex justify-between group">
-                                            <span className="text-[10px] font-bold text-slate-600 uppercase tracking-tight group-hover:text-slate-900 transition-colors">Notice Pay Recovery</span>
-                                            <span className="text-[10px] font-black text-gray-900">{formatCurrency(fnfData?.noticeRecovery || 0)}</span>
+                                        <div className="pt-3 border-t border-slate-900/[0.06] flex justify-between items-center text-[13px]">
+                                            <span className="font-semibold text-[#0f172a]">Total earnings</span>
+                                            <span className="font-semibold text-[#15803d] tabular-nums">{formatCurrency(totalEarnings)}</span>
                                         </div>
                                     </div>
-                                    <div className="pt-4 border-t border-slate-100 flex justify-between items-center">
-                                        <span className="text-xs font-black text-gray-900 uppercase">Total Debits</span>
-                                        <span className="text-xs font-black text-rose-600">{formatCurrency(fnfData?.noticeRecovery || 0)}</span>
+
+                                    <div className="space-y-3">
+                                        <div className="flex justify-between items-center pb-2 border-b border-slate-900/[0.06]">
+                                            <h4 className="text-[13px] font-semibold text-[#0f172a]">Deductions</h4>
+                                            <span className="ent-badge ent-badge-danger">Recoveries</span>
+                                        </div>
+                                        <div className="space-y-2.5 text-[12.5px]">
+                                            <div className="flex justify-between">
+                                                <span className="text-[#475569]">Notice pay recovery</span>
+                                                <span className="font-semibold text-[#0f172a] tabular-nums">{formatCurrency(fnfData?.noticeRecovery || 0)}</span>
+                                            </div>
+                                        </div>
+                                        <div className="pt-3 border-t border-slate-900/[0.06] flex justify-between items-center text-[13px]">
+                                            <span className="font-semibold text-[#0f172a]">Total deductions</span>
+                                            <span className="font-semibold text-[#be123c] tabular-nums">{formatCurrency(totalDeductions)}</span>
+                                        </div>
                                     </div>
+                                </div>
+
+                                <div className="ent-hero-tint rounded-xl border border-slate-900/[0.06] p-5 flex flex-col md:flex-row justify-between items-center gap-4">
+                                    <div className="flex items-center gap-3.5">
+                                        <div className="w-11 h-11 rounded-full bg-[#111827] text-white flex items-center justify-center shrink-0">
+                                            <DollarSign size={20} />
+                                        </div>
+                                        <div>
+                                            <p className="text-[12px] text-[#64748b] font-medium">Net settlement payable</p>
+                                            <p className="text-[28px] font-semibold text-[#0f172a] leading-tight tabular-nums">{formatCurrency(netPayable)}</p>
+                                        </div>
+                                    </div>
+                                    <button className="btn-primary h-10 px-6 gap-2 w-full md:w-auto">
+                                        Approve settlement <ArrowRight size={14} />
+                                    </button>
                                 </div>
                             </div>
 
-                            {/* Net Settlement Banner */}
-                            <div className="mt-8 p-6 bg-primary-900 rounded-md shadow-2xl shadow-primary-900/40 flex flex-col md:flex-row justify-between items-center gap-6">
-                                <div className="flex items-center gap-4">
-                                    <div className="w-12 h-12 bg-white/10 rounded-full flex items-center justify-center border border-white/20">
-                                        <DollarSign size={24} className="text-primary-100" />
-                                    </div>
-                                    <div>
-                                        <p className="text-[10px] text-primary-200 font-bold uppercase tracking-widest mb-1">Terminal Disbursement Amount</p>
-                                        <p className="text-4xl font-black text-white leading-none tracking-tighter">{formatCurrency((fnfData?.gratuity || 0) + (fnfData?.leaveEncashment || 0) - (fnfData?.noticeRecovery || 0))}</p>
-                                    </div>
-                                </div>
-                                <button className="w-full md:w-auto px-8 py-3 bg-white text-primary-900 text-xs font-black uppercase tracking-widest rounded shadow-xl hover:bg-primary-50 active:scale-95 transition-all flex items-center justify-center gap-2">
-                                    Approve Settlement <ArrowRight size={14} />
-                                </button>
+                            <div className="px-6 py-3.5 border-t border-slate-900/[0.06] flex items-center gap-2.5">
+                                <FileText size={14} className="text-[#64748b] shrink-0" />
+                                <p className="text-[11.5px] text-[#64748b]">
+                                    This statement is an estimated preview and remains subject to final audit and asset clearance verification.
+                                </p>
                             </div>
                         </div>
-
-                        <div className="px-8 py-4 bg-slate-50 border-t border-slate-100 flex items-center gap-3">
-                            <FileText size={14} className="text-slate-400" />
-                            <p className="text-[8px] font-bold text-slate-400 uppercase tracking-[0.2em] leading-relaxed">
-                                This statement is a computational preview and remains subject to final audit clearance and asset recovery verification.
-                            </p>
-                        </div>
-                    </div>
                     )}
                 </div>
             </div>
 
-            {/* Initiate Exit Modal */}
             <Dialog
                 isOpen={showExitModal}
                 onClose={() => setShowExitModal(false)}
-                title="Initiate Resignation"
+                title="Initiate resignation"
                 maxWidth="md"
             >
-                        {selectedEmployee && (
-                            <div className="mb-4 p-3 bg-gray-50 rounded border border-gray-100">
-                                <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest">Employee</p>
-                                <p className="text-sm font-black text-gray-900">{selectedEmployee.firstName} {selectedEmployee.lastName}</p>
-                            </div>
-                        )}
-
-                        <div className="space-y-4">
-                            <div>
-                                <label htmlFor="exit-resignation-date" className="text-[9px] font-black text-gray-500 uppercase tracking-widest block mb-1">Resignation Date</label>
-                                <input
-                                    id="exit-resignation-date"
-                                    type="date"
-                                    value={exitForm.resignationDate}
-                                    onChange={(e) => setExitForm({ ...exitForm, resignationDate: e.target.value })}
-                                    className="ent-input w-full"
-                                />
-                            </div>
-                            <div>
-                                <label htmlFor="exit-last-working-day" className="text-[9px] font-black text-gray-500 uppercase tracking-widest block mb-1">Last Working Day</label>
-                                <input
-                                    id="exit-last-working-day"
-                                    type="date"
-                                    value={exitForm.lastWorkingDay}
-                                    onChange={(e) => setExitForm({ ...exitForm, lastWorkingDay: e.target.value })}
-                                    className="ent-input w-full"
-                                />
-                            </div>
-                            <div>
-                                <label htmlFor="exit-reason" className="text-[9px] font-black text-gray-500 uppercase tracking-widest block mb-1">Reason</label>
-                                <textarea
-                                    id="exit-reason"
-                                    value={exitForm.reason}
-                                    onChange={(e) => setExitForm({ ...exitForm, reason: e.target.value })}
-                                    className="ent-input w-full"
-                                    rows={3}
-                                    placeholder="Reason for resignation..."
-                                />
-                            </div>
+                <div className="space-y-4">
+                    {selectedEmployee && (
+                        <div className="pb-3.5 border-b border-slate-900/[0.06]">
+                            <p className="text-[11.5px] font-medium text-[#64748b]">Employee</p>
+                            <p className="text-[14px] font-semibold text-[#0f172a] mt-0.5">{selectedEmployee.firstName} {selectedEmployee.lastName}</p>
                         </div>
+                    )}
 
-                        <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-gray-100">
-                            <button
-                                onClick={() => setShowExitModal(false)}
-                                className="ent-button-secondary py-2 px-4 text-[10px] font-black uppercase tracking-widest"
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                onClick={handleInitiateExit}
-                                disabled={submitting}
-                                className="btn-primary py-2 px-4 text-[10px] font-black uppercase tracking-widest bg-rose-900 hover:bg-rose-950 disabled:opacity-50"
-                            >
-                                {submitting ? 'Processing...' : 'Confirm Exit'}
-                            </button>
-                        </div>
+                    <div className="ent-form-group">
+                        <label htmlFor="exit-resignation-date" className="ent-label">Resignation date</label>
+                        <input
+                            id="exit-resignation-date"
+                            type="date"
+                            value={exitForm.resignationDate}
+                            onChange={(e) => setExitForm({ ...exitForm, resignationDate: e.target.value })}
+                            className="ent-input h-10"
+                        />
+                    </div>
+                    <div className="ent-form-group">
+                        <label htmlFor="exit-last-working-day" className="ent-label">Last working day</label>
+                        <input
+                            id="exit-last-working-day"
+                            type="date"
+                            value={exitForm.lastWorkingDay}
+                            onChange={(e) => setExitForm({ ...exitForm, lastWorkingDay: e.target.value })}
+                            className="ent-input h-10"
+                        />
+                    </div>
+                    <div className="ent-form-group">
+                        <label htmlFor="exit-reason" className="ent-label">Reason</label>
+                        <textarea
+                            id="exit-reason"
+                            value={exitForm.reason}
+                            onChange={(e) => setExitForm({ ...exitForm, reason: e.target.value })}
+                            className="ent-textarea resize-none"
+                            rows={3}
+                            placeholder="Reason for resignation…"
+                        />
+                    </div>
+
+                    <div className="flex justify-end gap-2 pt-4 border-t border-slate-900/[0.06]">
+                        <button
+                            type="button"
+                            onClick={() => setShowExitModal(false)}
+                            className="btn-secondary"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleInitiateExit}
+                            disabled={submitting}
+                            className="btn-primary"
+                        >
+                            {submitting ? 'Submitting…' : 'Confirm exit'}
+                        </button>
+                    </div>
+                </div>
             </Dialog>
         </div>
     );

@@ -1,0 +1,1632 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Applizor ERP — Static UI Component Library (Mo CRM Light Glass)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* =========================================================================
+       APPLIZOR ERP — MO CRM LIGHT GLASS DESIGN TOKENS (Synced with tokens.css)
+       Zero backdrop-filter: blur anywhere — 60fps Intel MacBook safe
+       ========================================================================= */
+    :root {
+      --ink: #0f172a;
+      --ink-secondary: #334155;
+      --muted: #64748b;
+      --subtle: #94a3b8;
+
+      --jet: #111827;
+      --jet-hover: #1f2937;
+      --jet-active: #030712;
+
+      --glass: rgba(255, 255, 255, 0.80);
+      --glass-strong: rgba(255, 255, 255, 0.92);
+      --glass-soft: rgba(255, 255, 255, 0.58);
+      --rim: rgba(255, 255, 255, 0.95);
+      --hairline: rgba(15, 23, 42, 0.07);
+      --hairline-strong: rgba(15, 23, 42, 0.13);
+
+      --mint-bg: #e6f7ee; --mint-fg: #15803d; --mint-dot: #16a34a;
+      --peach-bg: #fff2e5; --peach-fg: #c2410c; --peach-dot: #ea580c;
+      --rose-bg: #fdecec; --rose-fg: #be123c; --rose-dot: #e11d48;
+      --sky-bg: #e8f2ff; --sky-fg: #1d4ed8; --sky-dot: #2563eb;
+      --lav-bg: #f1ebff; --lav-fg: #6d28d9; --lav-dot: #7c3aed;
+      --slate-bg: #eef2f6; --slate-fg: #475569; --slate-dot: #64748b;
+
+      --radius-badge: 6px;
+      --radius-control: 8px;
+      --radius-tray: 10px;
+      --radius-card: 12px;
+      --radius-modal: 14px;
+      --radius-pill: 9999px;
+
+      --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.92) inset, 0 10px 26px -14px rgba(15, 23, 42, 0.11), 0 1px 3px rgba(15, 23, 42, 0.04);
+      --shadow-card-hover: 0 1px 0 rgba(255, 255, 255, 0.95) inset, 0 16px 34px -14px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.05);
+      --shadow-pill: 0 1px 0 rgba(255, 255, 255, 0.92) inset, 0 4px 12px -4px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-jet: 0 6px 16px -4px rgba(17, 24, 39, 0.42);
+      --shadow-modal: 0 24px 60px -16px rgba(15, 23, 42, 0.22), 0 4px 16px -4px rgba(15, 23, 42, 0.08);
+
+      --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.45;
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+      background-color: #f3f6fb;
+      background-image:
+        radial-gradient(ellipse 62% 52% at 6% 10%, rgba(196, 224, 255, 0.68) 0%, transparent 65%),
+        radial-gradient(ellipse 50% 48% at 50% 24%, rgba(255, 222, 202, 0.56) 0%, transparent 65%),
+        radial-gradient(ellipse 56% 56% at 90% 14%, rgba(232, 214, 255, 0.55) 0%, transparent 68%),
+        radial-gradient(ellipse 50% 44% at 72% 88%, rgba(204, 236, 255, 0.50) 0%, transparent 65%),
+        radial-gradient(ellipse 46% 42% at 22% 86%, rgba(254, 226, 232, 0.44) 0%, transparent 65%),
+        linear-gradient(180deg, #f4f7fc 0%, #edf1f8 100%);
+      min-height: 100vh;
+    }
+
+    button, input, select, textarea { font-family: inherit; }
+    .tabular { font-variant-numeric: tabular-nums; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+
+    /* Layout Shell */
+    .lib-shell { display: flex; min-height: 100vh; }
+
+    .lib-nav {
+      width: 256px;
+      flex-shrink: 0;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      padding: 16px 12px;
+      background: rgba(255, 255, 255, 0.64);
+      border-right: 1px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 1px 0 0 rgba(15, 23, 42, 0.05);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .lib-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 4px 6px;
+    }
+    .lib-brand-mark {
+      width: 34px; height: 34px; border-radius: 9999px;
+      background: var(--jet); color: #fff;
+      font-weight: 700; font-size: 14px;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 6px 14px -5px rgba(17, 24, 39, 0.45);
+      flex-shrink: 0;
+    }
+    .lib-filter {
+      display: flex; align-items: center; gap: 7px;
+      height: 34px; padding: 0 10px;
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid var(--hairline);
+      border-radius: var(--radius-control);
+    }
+    .lib-filter input {
+      border: 0; background: transparent; outline: none; width: 100%;
+      font-size: 12px; color: var(--ink);
+    }
+    .lib-nav-group-label {
+      font-size: 11px; font-weight: 600; color: var(--muted);
+      padding: 4px 10px 2px;
+    }
+    .lib-nav-link {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 7px 10px; border-radius: var(--radius-control);
+      text-decoration: none; font-size: 12.5px; font-weight: 500;
+      color: #475569; transition: background 140ms, color 140ms;
+    }
+    .lib-nav-link:hover { background: rgba(255, 255, 255, 0.85); color: var(--ink); }
+    .lib-nav-link.active {
+      background: #fff; color: var(--ink); font-weight: 600;
+      box-shadow: 0 3px 10px -4px rgba(15, 23, 42, 0.14);
+    }
+    .lib-nav-num {
+      font-size: 10.5px; color: var(--subtle); font-variant-numeric: tabular-nums;
+    }
+
+    /* Main Workspace */
+    .lib-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+    /* Opaque Sticky Aurora Header — prevents scroll bleed-through */
+    .app-header {
+      position: sticky; top: 0; z-index: 40; height: 56px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 0 24px;
+      background: linear-gradient(90deg, rgba(244, 247, 253, 0.98) 0%, rgba(247, 245, 253, 0.98) 55%, rgba(252, 244, 248, 0.98) 100%);
+      border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+      box-shadow: 0 4px 16px -8px rgba(15, 23, 42, 0.08);
+    }
+    .app-search {
+      height: 34px; width: 250px; padding: 0 10px 0 12px;
+      border-radius: var(--radius-control);
+      background: rgba(255, 255, 255, 0.90);
+      border: 1px solid var(--rim);
+      box-shadow: var(--shadow-pill);
+      display: inline-flex; align-items: center; gap: 8px;
+      color: var(--muted); font-size: 12px; cursor: pointer;
+    }
+    .app-search:hover { background: #fff; }
+    .kbd {
+      margin-left: auto; font-size: 10px; font-weight: 500;
+      padding: 1px 6px; border-radius: 5px;
+      background: #f1f5f9; border: 1px solid var(--hairline); color: var(--muted);
+    }
+    .hdr-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .hdr-icon-btn {
+      width: 34px; height: 34px; border-radius: var(--radius-control);
+      border: 1px solid var(--rim); background: var(--glass-strong);
+      box-shadow: var(--shadow-pill); color: var(--ink-secondary);
+      display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+    .hdr-icon-btn:hover { background: #fff; color: var(--ink); }
+
+    .lib-content {
+      max-width: 1260px; width: 100%; margin: 0 auto;
+      padding: 24px 28px 80px;
+      display: flex; flex-direction: column; gap: 36px;
+    }
+
+    .sec-head {
+      display: flex; align-items: flex-end; justify-content: space-between; gap: 12px;
+      flex-wrap: wrap; margin-bottom: 14px;
+      padding-bottom: 10px; border-bottom: 1px solid var(--hairline);
+    }
+    .sec-kicker {
+      font-size: 11px; font-weight: 600; color: var(--muted);
+      margin-bottom: 2px;
+    }
+    .sec-title {
+      margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.02em; color: var(--ink);
+    }
+    .sec-desc { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+    .spec-pill {
+      font-size: 11px; font-weight: 500; padding: 3px 9px;
+      border-radius: var(--radius-badge);
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid var(--hairline);
+      color: var(--ink-secondary);
+    }
+
+    /* Canonical ERP Classes */
+    .ent-card {
+      background: var(--glass);
+      border: 1px solid var(--rim);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-card);
+    }
+    .ent-card-interactive { transition: transform 150ms, box-shadow 150ms, background 150ms; }
+    .ent-card-interactive:hover { background: var(--glass-strong); box-shadow: var(--shadow-card-hover); transform: translateY(-1px); }
+    .ent-hero-tint {
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.90) 0%, rgba(255, 240, 228, 0.72) 55%, rgba(238, 243, 255, 0.82) 100%);
+    }
+    .ent-tip-card {
+      background: linear-gradient(135deg, rgba(244, 238, 255, 0.92), rgba(235, 244, 255, 0.86));
+      border: 1px solid var(--rim);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-card);
+    }
+
+    /* Buttons (8px radius!) */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      height: 36px; padding: 0 14px;
+      border-radius: var(--radius-control);
+      font-size: 12.5px; font-weight: 500;
+      cursor: pointer; white-space: nowrap;
+      border: 1px solid transparent;
+      transition: background 140ms, border-color 140ms, box-shadow 140ms, transform 100ms;
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn-sm { height: 30px; padding: 0 11px; font-size: 12px; }
+    .btn-primary {
+      background: var(--jet); color: #fff; border-color: var(--jet);
+      box-shadow: var(--shadow-jet);
+    }
+    .btn-primary:hover { background: var(--jet-hover); }
+    .btn-secondary {
+      background: var(--glass-strong); color: var(--ink);
+      border-color: var(--hairline); box-shadow: var(--shadow-pill);
+    }
+    .btn-secondary:hover { background: #fff; border-color: var(--hairline-strong); }
+    .btn-success { background: #15803d; color: #fff; }
+    .btn-success:hover { background: #166534; }
+    .btn-danger {
+      background: var(--rose-bg); color: var(--rose-fg);
+      border-color: rgba(190, 18, 60, 0.16);
+    }
+    .btn-danger:hover { background: #fbdada; }
+    .btn-ghost { background: transparent; color: var(--ink-secondary); }
+    .btn-ghost:hover { background: rgba(15, 23, 42, 0.05); color: var(--ink); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .icon-btn {
+      width: 34px; height: 34px; padding: 0;
+      border-radius: var(--radius-control);
+      background: var(--glass-strong); border: 1px solid var(--hairline);
+      color: var(--ink-secondary);
+      display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+    .icon-btn:hover { background: #fff; color: var(--ink); border-color: var(--hairline-strong); }
+
+    /* Badges (6px radius!) */
+    .ent-badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      height: 22px; padding: 0 8px;
+      border-radius: var(--radius-badge);
+      font-size: 11px; font-weight: 500; white-space: nowrap;
+    }
+    .dot { width: 6px; height: 6px; border-radius: 9999px; background: currentColor; flex-shrink: 0; }
+    .b-mint { background: var(--mint-bg); color: var(--mint-fg); }
+    .b-peach { background: var(--peach-bg); color: var(--peach-fg); }
+    .b-rose { background: var(--rose-bg); color: var(--rose-fg); }
+    .b-sky { background: var(--sky-bg); color: var(--sky-fg); }
+    .b-lav { background: var(--lav-bg); color: var(--lav-fg); }
+    .b-slate { background: var(--slate-bg); color: var(--slate-fg); }
+
+    /* Segmented Tabs (10px tray, 7px active tab) */
+    .ent-seg-tabs {
+      display: inline-flex; align-items: center; gap: 2px; padding: 3px;
+      border-radius: var(--radius-tray);
+      background: var(--glass-soft); border: 1px solid var(--rim);
+      box-shadow: var(--shadow-pill);
+    }
+    .ent-seg-tab {
+      border: 0; background: transparent; color: var(--muted);
+      font-size: 12px; font-weight: 500; height: 28px; padding: 0 12px;
+      border-radius: 7px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+      white-space: nowrap;
+    }
+    .ent-seg-tab[data-active="true"] {
+      background: #fff; color: var(--ink); font-weight: 600;
+      box-shadow: 0 2px 8px -2px rgba(15, 23, 42, 0.14);
+    }
+
+    /* Stage Stepper (Slide 04/05) */
+    .stage-stepper {
+      display: inline-flex; align-items: center; gap: 4px; padding: 3px;
+      background: var(--glass-soft); border: 1px solid var(--rim);
+      border-radius: var(--radius-tray); box-shadow: var(--shadow-pill); flex-wrap: wrap;
+    }
+    .stage-pill {
+      border: 0; background: transparent; color: var(--muted);
+      font-size: 11.5px; font-weight: 500; padding: 5px 12px;
+      border-radius: 7px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .stage-pill.done { color: var(--ink); }
+    .stage-pill.active { background: var(--jet); color: #fff; font-weight: 600; }
+
+    /* Form Controls */
+    .ent-label { display: block; font-size: 12px; font-weight: 500; color: var(--ink-secondary); margin-bottom: 5px; }
+    .ent-input, .ent-textarea, .custom-select-trigger {
+      width: 100%; height: 38px; padding: 0 12px;
+      border-radius: var(--radius-control);
+      background: rgba(255, 255, 255, 0.88);
+      border: 1px solid rgba(15, 23, 42, 0.10);
+      font-size: 13px; color: var(--ink); outline: none;
+      transition: border-color 140ms, box-shadow 140ms, background 140ms;
+    }
+    .ent-textarea { height: auto; padding: 9px 12px; resize: vertical; }
+    .ent-input:focus, .ent-textarea:focus, .custom-select-trigger.open {
+      background: #fff; border-color: var(--jet);
+      box-shadow: 0 0 0 3px rgba(17, 24, 39, 0.08);
+    }
+    .ent-input.error { border-color: #e11d48; }
+    .input-icon-wrap { position: relative; }
+    .input-icon-wrap .leading-icon {
+      position: absolute; left: 11px; top: 50%; transform: translateY(-50%);
+      color: var(--muted); pointer-events: none;
+    }
+    .input-icon-wrap .ent-input { padding-left: 34px; }
+
+    /* CustomSelect Menu */
+    .custom-select { position: relative; }
+    .custom-select-trigger {
+      display: flex; align-items: center; justify-content: space-between; cursor: pointer;
+    }
+    .custom-select-menu {
+      display: none; position: absolute; left: 0; right: 0; top: calc(100% + 5px); z-index: 30;
+      background: #fff; border: 1px solid rgba(15, 23, 42, 0.09);
+      border-radius: var(--radius-card); box-shadow: var(--shadow-modal);
+      padding: 5px; max-height: 220px; overflow-y: auto;
+    }
+    .custom-select.is-open .custom-select-menu { display: block; }
+    .cs-opt {
+      width: 100%; border: 0; background: transparent; text-align: left;
+      padding: 7px 10px; border-radius: var(--radius-control);
+      font-size: 12.5px; color: var(--ink-secondary); cursor: pointer;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .cs-opt:hover { background: #f1f5f9; color: var(--ink); }
+    .cs-opt.selected { background: var(--jet); color: #fff; font-weight: 500; }
+
+    /* FileDropzone & FilePickerButton (NO raw [Choose file] No file chosen!) */
+    .file-drop {
+      border: 1.5px dashed rgba(15, 23, 42, 0.16);
+      border-radius: var(--radius-card);
+      background: rgba(248, 250, 252, 0.85);
+      padding: 18px 16px; text-align: center; cursor: pointer;
+      transition: border-color 140ms, background 140ms;
+    }
+    .file-drop:hover { border-color: var(--jet); background: #fff; }
+    .file-inline-picker {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 7px 10px; border-radius: var(--radius-control);
+      border: 1px dashed rgba(15, 23, 42, 0.16);
+      background: rgba(248, 250, 252, 0.9);
+    }
+
+    /* Switch Toggle */
+    .switch-btn {
+      width: 40px; height: 22px; border-radius: 9999px; border: 0; padding: 2px;
+      background: #cbd5e1; cursor: pointer; transition: background 160ms;
+      display: inline-flex; align-items: center;
+    }
+    .switch-btn[aria-checked="true"] { background: var(--jet); }
+    .switch-knob {
+      width: 18px; height: 18px; border-radius: 9999px; background: #fff;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
+      transform: translateX(0); transition: transform 160ms;
+    }
+    .switch-btn[aria-checked="true"] .switch-knob { transform: translateX(18px); }
+
+    /* Profile InfoField (Read-only display — NO disabled input boxes!) */
+    .info-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; }
+    .info-cell {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--hairline);
+    }
+    .info-cell:nth-last-child(-n+2) { border-bottom: 0; }
+    .info-k { font-size: 11.5px; color: var(--muted); font-weight: 500; }
+    .info-v { font-size: 13px; color: var(--ink); font-weight: 500; margin-top: 2px; }
+
+    /* Enterprise Table */
+    .ent-table { width: 100%; border-collapse: separate; border-spacing: 0; }
+    .ent-table thead th {
+      padding: 10px 14px; text-align: left;
+      font-size: 11.5px; font-weight: 500; color: var(--muted);
+      background: rgba(255, 255, 255, 0.55);
+      border-bottom: 1px solid var(--hairline);
+      white-space: nowrap;
+    }
+    .ent-table tbody td {
+      padding: 11px 14px; font-size: 12.5px; color: var(--ink);
+      border-bottom: 1px solid rgba(15, 23, 42, 0.05);
+      vertical-align: middle;
+    }
+    .ent-table tbody tr:last-child td { border-bottom: 0; }
+    .ent-table tbody tr:hover td { background: rgba(255, 255, 255, 0.72); }
+
+    /* Avatars */
+    .avatar {
+      width: 32px; height: 32px; border-radius: 9999px;
+      background: var(--jet); color: #fff;
+      font-size: 11px; font-weight: 600;
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+
+    /* Grids & Helpers */
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .grid-bento-top { display: grid; grid-template-columns: 1.45fr 1.25fr 0.9fr; gap: 14px; }
+    .grid-bento-bot { display: grid; grid-template-columns: 1.4fr 1.05fr 0.95fr; gap: 14px; }
+    .grid-profile { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 16px; }
+    .grid-detail { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 16px; }
+    .grid-doc { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; }
+
+    /* Modal / Drawer / Command Palette / Toast overlays */
+    .modal-backdrop {
+      display: none; position: fixed; inset: 0; z-index: 100;
+      background: rgba(15, 23, 42, 0.34);
+      align-items: center; justify-content: center; padding: 20px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: 100%; max-width: 520px;
+      background: #fff; border: 1px solid #fff;
+      border-radius: var(--radius-modal);
+      box-shadow: var(--shadow-modal); overflow: hidden;
+    }
+    .drawer-backdrop {
+      display: none; position: fixed; inset: 0; z-index: 100;
+      background: rgba(15, 23, 42, 0.28); justify-content: flex-end;
+    }
+    .drawer-backdrop.open { display: flex; }
+    .drawer-panel {
+      width: 440px; max-width: 100vw; height: 100vh; overflow-y: auto;
+      background: rgba(255, 255, 255, 0.97);
+      border-left: 1px solid #fff;
+      box-shadow: var(--shadow-modal);
+      display: flex; flex-direction: column;
+    }
+    .toast-stack {
+      position: fixed; top: 70px; right: 20px; z-index: 120;
+      display: flex; flex-direction: column; gap: 8px; width: 320px; pointer-events: none;
+    }
+    .toast-item {
+      pointer-events: auto; background: #fff; border: 1px solid rgba(15, 23, 42, 0.08);
+      border-radius: var(--radius-card); padding: 11px 13px;
+      box-shadow: var(--shadow-modal); display: flex; align-items: flex-start; gap: 10px;
+      font-size: 12.5px;
+    }
+
+    @media (max-width: 1060px) {
+      .lib-nav { display: none; }
+      .grid-bento-top, .grid-bento-bot, .grid-3, .grid-4, .grid-2, .grid-profile, .grid-detail, .grid-doc {
+        grid-template-columns: 1fr;
+      }
+      .info-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="lib-shell">
+    <!-- Left Library Index -->
+    <aside class="lib-nav" aria-label="Component library index">
+      <div class="lib-brand">
+        <div class="lib-brand-mark">A</div>
+        <div>
+          <div style="font-size:13.5px;font-weight:600;color:var(--ink)">Applizor UI Kit</div>
+          <div style="font-size:11px;color:var(--muted)">Static Component Reference</div>
+        </div>
+      </div>
+
+      <div class="lib-filter">
+        <span style="color:var(--subtle)">⌕</span>
+        <input id="navFilter" placeholder="Filter components..." />
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:2px" id="navLinks">
+        <div class="lib-nav-group-label">Foundations</div>
+        <a href="#s01" class="lib-nav-link active"><span>Tokens, Colors & Radii</span><span class="lib-nav-num">01</span></a>
+        <a href="#s02" class="lib-nav-link"><span>Sidebar & Sticky Header</span><span class="lib-nav-num">02</span></a>
+        <a href="#s03" class="lib-nav-link"><span>Buttons, Tabs, Stepper, Badges</span><span class="lib-nav-num">03</span></a>
+
+        <div class="lib-nav-group-label" style="margin-top:6px">Inputs & Read Displays</div>
+        <a href="#s04" class="lib-nav-link"><span>Inputs, Select & File Picker</span><span class="lib-nav-num">04</span></a>
+        <a href="#s05" class="lib-nav-link"><span>Profile & Detail Bento</span><span class="lib-nav-num">05</span></a>
+
+        <div class="lib-nav-group-label" style="margin-top:6px">Data & Workspaces</div>
+        <a href="#s06" class="lib-nav-link"><span>Dashboard KPI & Charts</span><span class="lib-nav-num">06</span></a>
+        <a href="#s07" class="lib-nav-link"><span>Tables, Filters, Empty States</span><span class="lib-nav-num">07</span></a>
+        <a href="#s08" class="lib-nav-link"><span>Kanban, Calendar & Inbox</span><span class="lib-nav-num">08</span></a>
+        <a href="#s09" class="lib-nav-link"><span>Paper Document & Quote</span><span class="lib-nav-num">09</span></a>
+        <a href="#s10" class="lib-nav-link"><span>Modals, Drawer, ⌘K & Toasts</span><span class="lib-nav-num">10</span></a>
+      </div>
+
+      <div class="ent-tip-card" style="margin-top:auto;padding:11px 12px">
+        <div style="font-size:11.5px;font-weight:600;color:var(--ink)">Single Source of Truth</div>
+        <p style="margin:3px 0 0;font-size:11px;color:var(--ink-secondary);line-height:1.4">
+          Every ERP page, nested tab, modal & portal screen matches this library 1:1.
+        </p>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="lib-main">
+      <!-- Live Sticky Opaque TopHeader Demo -->
+      <header class="app-header">
+        <div style="display:flex;align-items:center;gap:12px">
+          <strong style="font-size:14px;letter-spacing:-0.015em">Static UI Library</strong>
+          <span class="ent-badge b-mint"><span class="dot"></span>Zero Blur · 60fps</span>
+          <span class="ent-badge b-slate">8px Controls · 12px Cards · 14px Modals</span>
+        </div>
+        <div class="hdr-actions">
+          <button type="button" class="app-search" onclick="openCmdPalette()">
+            <span>⌕ Search components...</span>
+            <span class="kbd">⌘K</span>
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="spawnToast('info','Matched!','Checking live component tokens.')">Test Toast</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="openDemoModal()">+ Open Modal</button>
+        </div>
+      </header>
+
+      <div class="lib-content">
+
+        <!-- ===============================================================
+             01 · TOKENS, PALETTE & RADII
+             =============================================================== -->
+        <section id="s01">
+          <div class="sec-head">
+            <div>
+              <div class="sec-kicker">01 · Design System Tokens</div>
+              <h2 class="sec-title">Color Palette, Surfaces & Enterprise Radius Scale</h2>
+              <p class="sec-desc">Synced directly with <code>frontend/design/tokens.css</code>. Static Aurora radial mesh + translucent frosted white surfaces + Jet Black action emphasis.</p>
+            </div>
+            <span class="spec-pill">font: Inter · 13px body</span>
+          </div>
+
+          <div class="grid-3">
+            <!-- Surfaces -->
+            <div class="ent-card" style="padding:16px">
+              <div style="font-weight:600;margin-bottom:10px">Surfaces (No blur-filter)</div>
+              <div style="display:flex;flex-direction:column;gap:8px;font-size:12px">
+                <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,0.80);border:1px solid var(--hairline)">
+                  <span>Frosted Card (<code>--glass</code>)</span><span class="mono" style="font-size:11px;color:var(--muted)">80%</span>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,0.92);border:1px solid var(--hairline)">
+                  <span>Strong Surface (<code>--glass-strong</code>)</span><span class="mono" style="font-size:11px;color:var(--muted)">92%</span>
+                </div>
+                <div class="ent-hero-tint" style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:8px;border:1px solid #fff">
+                  <span>Hero Gradient (<code>.ent-hero-tint</code>)</span><span class="mono" style="font-size:11px;color:var(--muted)">Warm</span>
+                </div>
+                <div class="ent-tip-card" style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:8px">
+                  <span>Advisory / Next Step (<code>.ent-tip-card</code>)</span><span class="mono" style="font-size:11px;color:var(--muted)">Lav</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Monochrome & Pastel Semantic -->
+            <div class="ent-card" style="padding:16px">
+              <div style="font-weight:600;margin-bottom:10px">Ink & Pastel Semantics</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:11.5px">
+                <div style="padding:8px 10px;border-radius:8px;background:#111827;color:#fff;display:flex;justify-content:space-between"><span>Jet CTA</span><span class="mono">#111827</span></div>
+                <div style="padding:8px 10px;border-radius:8px;background:#0f172a;color:#fff;display:flex;justify-content:space-between"><span>Ink</span><span class="mono">#0f172a</span></div>
+                <div class="b-mint" style="padding:8px 10px;border-radius:8px;display:flex;justify-content:space-between"><span>Success</span><span class="mono">#15803d</span></div>
+                <div class="b-peach" style="padding:8px 10px;border-radius:8px;display:flex;justify-content:space-between"><span>Warning</span><span class="mono">#c2410c</span></div>
+                <div class="b-rose" style="padding:8px 10px;border-radius:8px;display:flex;justify-content:space-between"><span>Danger</span><span class="mono">#be123c</span></div>
+                <div class="b-sky" style="padding:8px 10px;border-radius:8px;display:flex;justify-content:space-between"><span>Info</span><span class="mono">#1d4ed8</span></div>
+                <div class="b-lav" style="padding:8px 10px;border-radius:8px;display:flex;justify-content:space-between"><span>Review</span><span class="mono">#6d28d9</span></div>
+                <div class="b-slate" style="padding:8px 10px;border-radius:8px;display:flex;justify-content:space-between"><span>Neutral</span><span class="mono">#475569</span></div>
+              </div>
+            </div>
+
+            <!-- Strict Radius Scale -->
+            <div class="ent-card" style="padding:16px">
+              <div style="font-weight:600;margin-bottom:10px">Enterprise Border-Radius Rule</div>
+              <div style="display:flex;flex-direction:column;gap:8px;font-size:12px">
+                <div style="display:flex;align-items:center;gap:10px"><div style="width:28px;height:20px;background:var(--jet);border-radius:6px"></div><span><strong>6px</strong> — Badges & KPI tags</span></div>
+                <div style="display:flex;align-items:center;gap:10px"><div style="width:28px;height:24px;background:var(--jet);border-radius:8px"></div><span><strong>8px</strong> — Buttons, Inputs, Selects, Tabs</span></div>
+                <div style="display:flex;align-items:center;gap:10px"><div style="width:28px;height:24px;background:var(--jet);border-radius:12px"></div><span><strong>12px</strong> — Cards & Tables</span></div>
+                <div style="display:flex;align-items:center;gap:10px"><div style="width:28px;height:24px;background:var(--jet);border-radius:14px"></div><span><strong>14px</strong> — Modals & Drawers</span></div>
+                <div style="display:flex;align-items:center;gap:10px"><div style="width:24px;height:24px;background:var(--jet);border-radius:9999px"></div><span><strong>Full Circle</strong> — ONLY Avatars, Dots, Switches</span></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             02 · NAVIGATION SHELL (Expanded Sidebar + Rail + TopHeader)
+             =============================================================== -->
+        <section id="s02">
+          <div class="sec-head">
+            <div>
+              <div class="sec-kicker">02 · Application Shell</div>
+              <h2 class="sec-title">Translucent Sidebar (Expanded + Rail) & Opaque TopHeader</h2>
+              <p class="sec-desc">Sticky header (`z-40`) keeps aurora strip opaque over scrolled content; sidebar toggles between 244px menu and 60px icon rail.</p>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="toggleMiniSidebar()">Toggle Mini Sidebar State</button>
+          </div>
+
+          <div class="ent-card" style="padding:14px;overflow:hidden">
+            <div style="display:flex;border:1px solid var(--hairline);border-radius:10px;overflow:hidden;min-height:240px;background:rgba(255,255,255,0.45)">
+              <div id="miniSidebar" style="width:220px;background:rgba(255,255,255,0.7);border-right:1px solid var(--hairline);padding:12px 10px;display:flex;flex-direction:column;gap:8px;transition:width 180ms">
+                <div style="display:flex;align-items:center;gap:8px;padding:0 4px">
+                  <div class="avatar" style="width:28px;height:28px;font-size:11px">A</div>
+                  <div class="mini-sb-txt"><div style="font-size:12.5px;font-weight:600">Applizor</div><div style="font-size:10.5px;color:var(--muted)">Softech ERP</div></div>
+                </div>
+                <div class="mini-sb-txt" style="padding:5px 8px;border-radius:8px;background:#fff;border:1px solid var(--hairline);font-size:11.5px;color:var(--subtle)">⌕ Filter menu...</div>
+                <div style="display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:8px;background:#fff;font-weight:600;font-size:12px;box-shadow:0 2px 8px -3px rgba(15,23,42,0.12)">
+                  <span>⊞</span><span class="mini-sb-txt">Dashboard</span><span class="dot mini-sb-txt" style="margin-left:auto"></span>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:8px;color:#475569;font-size:12px">
+                  <span>👥</span><span class="mini-sb-txt">Employees</span><span class="ent-badge b-slate mini-sb-txt" style="margin-left:auto;height:18px">19</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:8px;color:#475569;font-size:12px">
+                  <span>⚡</span><span class="mini-sb-txt">Projects & API</span>
+                </div>
+              </div>
+              <div style="flex:1;display:flex;flex-direction:column">
+                <div style="height:46px;padding:0 16px;border-bottom:1px solid var(--hairline);background:rgba(246,248,253,0.98);display:flex;align-items:center;justify-content:space-between">
+                  <div style="padding:5px 10px;border-radius:8px;background:#fff;border:1px solid var(--hairline);font-size:11.5px;color:var(--muted);width:190px">⌕ Global search... <span style="float:right">⌘K</span></div>
+                  <div style="display:flex;align-items:center;gap:8px">
+                    <span class="ent-badge b-mint"><span class="dot"></span>Live</span>
+                    <div class="avatar" style="width:26px;height:26px;font-size:10px">AV</div>
+                  </div>
+                </div>
+                <div style="padding:18px;color:var(--muted);font-size:12px">
+                  Main content scrolls underneath sticky opaque header with zero visual collision.
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             03 · BUTTONS, SEGMENTED TABS, STAGE STEPPER & BADGES
+             =============================================================== -->
+        <section id="s03">
+          <div class="sec-head">
+            <div>
+              <div class="sec-kicker">03 · Actions, Navigation Tabs & Status Pills</div>
+              <h2 class="sec-title">Buttons (8px), Segmented Tabs, Interactive Stage Stepper & Badges</h2>
+              <p class="sec-desc">Zero underline tabs (<code>border-b-2</code>) and zero oversized pill buttons — controls keep clean 8px corners; badges use 6px soft pastel pills.</p>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="ent-card" style="padding:18px;display:flex;flex-direction:column;gap:14px">
+              <div style="font-weight:600">Button Hierarchy (8px radius)</div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+                <button type="button" class="btn btn-primary">+ Create Record</button>
+                <button type="button" class="btn btn-secondary">Export CSV</button>
+                <button type="button" class="btn btn-success">Approve</button>
+                <button type="button" class="btn btn-danger">Delete</button>
+                <button type="button" class="btn btn-ghost">Cancel</button>
+                <button type="button" class="btn btn-primary btn-sm">Compact</button>
+                <button type="button" class="icon-btn" title="Edit">✎</button>
+                <button type="button" class="btn btn-secondary" disabled>Disabled</button>
+              </div>
+
+              <div style="font-weight:600;margin-top:4px">Segmented Controls (Replaces Underline Tabs)</div>
+              <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
+                <div class="ent-seg-tabs" data-seg-group>
+                  <button type="button" class="ent-seg-tab" data-active="true">Overview</button>
+                  <button type="button" class="ent-seg-tab" data-active="false">Financial</button>
+                  <button type="button" class="ent-seg-tab" data-active="false">Documents</button>
+                  <button type="button" class="ent-seg-tab" data-active="false">Activity</button>
+                </div>
+
+                <div class="ent-seg-tabs" data-seg-group>
+                  <button type="button" class="ent-seg-tab" data-active="true">🔒 Internal</button>
+                  <button type="button" class="ent-seg-tab" data-active="false">👁 Client visible</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="ent-card" style="padding:18px;display:flex;flex-direction:column;gap:14px">
+              <div style="font-weight:600">Interactive Pipeline Stage Stepper (Lead / Deal / Ticket)</div>
+              <div class="stage-stepper" id="stageStepper">
+                <button type="button" class="stage-pill done" data-stage="0">✓ Lead</button>
+                <button type="button" class="stage-pill done" data-stage="1">✓ Contacted</button>
+                <button type="button" class="stage-pill active" data-stage="2">Proposal</button>
+                <button type="button" class="stage-pill" data-stage="3">Negotiation</button>
+                <button type="button" class="stage-pill" data-stage="4">Won</button>
+              </div>
+
+              <div style="font-weight:600;margin-top:4px">Pastel Semantic Badges (6px)</div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px">
+                <span class="ent-badge b-mint"><span class="dot"></span>Paid / Active</span>
+                <span class="ent-badge b-peach"><span class="dot"></span>Pending Review</span>
+                <span class="ent-badge b-rose"><span class="dot"></span>Overdue / Urgent</span>
+                <span class="ent-badge b-sky"><span class="dot"></span>Client Visible</span>
+                <span class="ent-badge b-lav"><span class="dot"></span>In Review</span>
+                <span class="ent-badge b-slate"><span class="dot"></span>Draft / Archived</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             04 · INPUTS, CUSTOM SELECT & SLEEK FILE UPLOADERS
+             =============================================================== -->
+        <section id="s04">
+          <div class="sec-head">
+            <div>
+              <div class="sec-kicker">04 · Form Controls & Uploaders</div>
+              <h2 class="sec-title">Inputs, Searchable CustomSelect & Custom File Pickers</h2>
+              <p class="sec-desc">Strictly replaces all 61 raw browser <code>&lt;select&gt;</code> dropdowns and all raw <code>[Choose file] No file chosen</code> inputs across Company Settings, HRMS Leaves, and Document Templates.</p>
+            </div>
+            <span class="spec-pill">0 raw &lt;select&gt; · 0 raw file inputs</span>
+          </div>
+
+          <div class="grid-3">
+            <!-- Standard + Prefixed Inputs -->
+            <div class="ent-card" style="padding:18px;display:flex;flex-direction:column;gap:12px">
+              <div style="font-weight:600">Text, Icon, Currency & Error States</div>
+              <div>
+                <label class="ent-label">Work Email</label>
+                <div class="input-icon-wrap">
+                  <span class="leading-icon">✉</span>
+                  <input type="email" class="ent-input" value="yogesh@applizor.com" />
+                </div>
+              </div>
+              <div>
+                <label class="ent-label">Monthly CTC Amount</label>
+                <div class="input-icon-wrap">
+                  <span class="leading-icon" style="font-weight:600">₹</span>
+                  <input type="text" class="ent-input tabular" style="font-weight:600" value="85,000.00" />
+                </div>
+              </div>
+              <div>
+                <label class="ent-label">Required Field (Error)</label>
+                <input type="text" class="ent-input error" value="Invalid GSTIN" />
+                <div style="font-size:11px;color:var(--rose-fg);margin-top:4px">Enter a valid 15-character GSTIN code.</div>
+              </div>
+            </div>
+
+            <!-- Interactive CustomSelect + Switch + Presets -->
+            <div class="ent-card" style="padding:18px;display:flex;flex-direction:column;gap:12px">
+              <div style="font-weight:600">CustomSelect (Replaces Native Select)</div>
+              <div class="custom-select" id="demoSelect">
+                <label class="ent-label">Department</label>
+                <div class="custom-select-trigger" onclick="toggleSelect('demoSelect')">
+                  <span id="demoSelectVal">Engineering</span>
+                  <span style="color:var(--muted);font-size:11px">⌄</span>
+                </div>
+                <div class="custom-select-menu">
+                  <button type="button" class="cs-opt selected" onclick="pickOpt('demoSelect','Engineering',this)"><span>Engineering</span><span>✓</span></button>
+                  <button type="button" class="cs-opt" onclick="pickOpt('demoSelect','Product & Design',this)"><span>Product & Design</span></button>
+                  <button type="button" class="cs-opt" onclick="pickOpt('demoSelect','Finance & Legal',this)"><span>Finance & Legal</span></button>
+                  <button type="button" class="cs-opt" onclick="pickOpt('demoSelect','Human Resources',this)"><span>Human Resources</span></button>
+                </div>
+              </div>
+
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:8px;background:rgba(248,250,252,0.85);margin-top:4px">
+                <div>
+                  <div style="font-size:12.5px;font-weight:500">Show tax breakdown</div>
+                  <div style="font-size:11px;color:var(--muted)">Print CGST / SGST on PDFs</div>
+                </div>
+                <button type="button" class="switch-btn" aria-checked="true" onclick="toggleSwitch(this)"><span class="switch-knob"></span></button>
+              </div>
+
+              <div>
+                <label class="ent-label">Notes / Remarks</label>
+                <textarea class="ent-textarea" rows="2" placeholder="Optional internal remarks..."></textarea>
+              </div>
+
+              <div>
+                <label class="ent-label">Multi-Select Team Tags</label>
+                <div style="display:flex;flex-wrap:wrap;gap:6px;padding:7px 9px;border-radius:var(--radius-control);background:rgba(255,255,255,0.88);border:1px solid rgba(15,23,42,0.10)">
+                  <span class="ent-badge b-sky">Frontend ×</span>
+                  <span class="ent-badge b-lav">UI Kit ×</span>
+                  <span class="ent-badge b-mint">API v2 ×</span>
+                  <span style="font-size:11.5px;color:var(--subtle);align-self:center">+ Add tag…</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Custom File Pickers (Zero native [Choose file]) + Selection Controls -->
+            <div class="ent-card" style="padding:18px;display:flex;flex-direction:column;gap:12px">
+              <div style="font-weight:600">File Uploaders, Checkboxes & Radio Cards</div>
+
+              <label class="file-drop">
+                <input type="file" hidden onchange="updateDropLabel(this,'dropName1')" />
+                <div style="width:36px;height:36px;border-radius:9999px;background:#fff;box-shadow:var(--shadow-pill);display:inline-flex;align-items:center;justify-content:center;margin-bottom:6px">↑</div>
+                <div style="font-size:12.5px;font-weight:600;color:var(--ink)" id="dropName1">Upload Brand Logo / Letterhead</div>
+                <div style="font-size:11px;color:var(--muted);margin-top:2px">PNG, SVG or PDF · click to browse</div>
+              </label>
+
+              <div>
+                <label class="ent-label">Inline Attachment (Leave Proof / Doc)</label>
+                <label class="file-inline-picker" style="cursor:pointer">
+                  <input type="file" hidden onchange="updateDropLabel(this,'inlineFileName')" />
+                  <span style="font-size:12px;color:var(--muted)" id="inlineFileName">medical_certificate_dec.pdf (240 KB)</span>
+                  <span class="btn btn-secondary btn-sm">Choose file</span>
+                </label>
+              </div>
+
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:2px">
+                <label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:#fff;border:1.5px solid var(--jet);font-size:12px;font-weight:500;cursor:pointer">
+                  <input type="checkbox" checked style="accent-color:#111827" /> Client visible
+                </label>
+                <label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,0.7);border:1px solid var(--hairline);font-size:12px;cursor:pointer">
+                  <input type="radio" name="taxMode" checked style="accent-color:#111827" /> Tax inclusive
+                </label>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             05 · PROFILE & DETAIL BENTO (No Disabled Inputs in View Mode!)
+             =============================================================== -->
+        <section id="s05">
+          <div class="sec-head">
+            <div>
+              <div class="sec-kicker">05 · Profile & Detail Views (Slide 05 & 06)</div>
+              <h2 class="sec-title">Employee / Client / Lead Detail Architecture</h2>
+              <p class="sec-desc">Replaces old gray disabled-input forms & nested gray boxes with clean Profile Cards, hairline Key-Value grids, inline Activity Composers, and Lavender Next-Best-Step cards.</p>
+            </div>
+            <span class="spec-pill">Fixes Employee/[id] & Lead/[id]</span>
+          </div>
+
+          <!-- Profile Pattern (Slide 06) -->
+          <div class="ent-card" style="padding:18px;margin-bottom:16px">
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px">
+              <div class="ent-seg-tabs" data-seg-group>
+                <button type="button" class="ent-seg-tab" data-active="true">Overview</button>
+                <button type="button" class="ent-seg-tab" data-active="false">Financial & Statutory</button>
+                <button type="button" class="ent-seg-tab" data-active="false">Employment & Skills</button>
+                <button type="button" class="ent-seg-tab" data-active="false">Documents</button>
+              </div>
+              <div style="display:flex;gap:8px">
+                <button type="button" class="btn btn-secondary btn-sm">Generate doc</button>
+                <button type="button" class="btn btn-primary btn-sm">✎ Edit details</button>
+              </div>
+            </div>
+
+            <div class="grid-profile">
+              <!-- Narrow Left Profile Card (Slide 06) -->
+              <div class="ent-card" style="padding:18px;background:var(--glass-strong)">
+                <div style="text-align:center">
+                  <div class="avatar" style="width:52px;height:52px;font-size:17px">YS</div>
+                  <div style="font-size:15px;font-weight:600;margin-top:10px">Yogesh Salaria</div>
+                  <div style="font-size:12px;color:var(--muted)">Senior Software Engineer</div>
+                  <div style="margin-top:8px"><span class="ent-badge b-mint"><span class="dot"></span>Active</span></div>
+
+                  <div style="display:flex;justify-content:center;gap:8px;margin-top:14px;padding-bottom:14px;border-bottom:1px solid var(--hairline)">
+                    <button type="button" class="icon-btn" title="Email">✉</button>
+                    <button type="button" class="icon-btn" title="Call">✆</button>
+                    <button type="button" class="icon-btn" title="Docs">📄</button>
+                    <button type="button" class="icon-btn" title="Edit">✎</button>
+                  </div>
+                </div>
+
+                <div style="margin-top:12px;display:flex;flex-direction:column;gap:8px;font-size:12px">
+                  <div style="color:var(--muted);font-weight:600;font-size:11px">About</div>
+                  <div style="display:flex;gap:8px"><span style="color:var(--muted)">✉</span><span>yogesh@applizor.com</span></div>
+                  <div style="display:flex;gap:8px"><span style="color:var(--muted)">⌘</span><span class="mono">EMP-0005</span></div>
+                  <div style="display:flex;gap:8px"><span style="color:var(--muted)">⚲</span><span>Head Office · India</span></div>
+                  <div style="display:flex;gap:8px"><span style="color:var(--muted)">◷</span><span>Joined Jul 17, 2026</span></div>
+                </div>
+
+                <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--hairline);display:flex;flex-wrap:wrap;gap:6px">
+                  <span class="ent-badge b-sky">Engineering</span>
+                  <span class="ent-badge b-slate">Full-Time</span>
+                  <span class="ent-badge b-lav">Portal Active</span>
+                </div>
+              </div>
+
+              <!-- Right Bento Workspace (Clean Key-Value Grid + 4 KPIs) -->
+              <div style="display:flex;flex-direction:column;gap:14px">
+                <div class="grid-4">
+                  <div class="ent-card" style="padding:12px 14px">
+                    <div style="font-size:11.5px;color:var(--muted)">Tenure</div>
+                    <div style="font-size:20px;font-weight:600;margin-top:4px" class="tabular">1y 5m</div>
+                  </div>
+                  <div class="ent-card" style="padding:12px 14px">
+                    <div style="font-size:11.5px;color:var(--muted)">Leave Balance</div>
+                    <div style="font-size:20px;font-weight:600;margin-top:4px" class="tabular">14.5d</div>
+                  </div>
+                  <div class="ent-card" style="padding:12px 14px">
+                    <div style="font-size:11.5px;color:var(--muted)">Logged (Month)</div>
+                    <div style="font-size:20px;font-weight:600;margin-top:4px" class="tabular">148h</div>
+                  </div>
+                  <div class="ent-card" style="padding:12px 14px">
+                    <div style="font-size:11.5px;color:var(--muted)">Documents Verified</div>
+                    <div style="font-size:20px;font-weight:600;margin-top:4px" class="tabular">4 / 5</div>
+                  </div>
+                </div>
+
+                <div class="ent-card" style="padding:16px">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+                    <span style="font-size:14px;font-weight:600">Role & Personal Summary (Read View — Zero Disabled Inputs)</span>
+                    <span class="ent-badge b-mint">Verified</span>
+                  </div>
+                  <div class="info-grid">
+                    <div class="info-cell"><div class="info-k">Full Name</div><div class="info-v">Yogesh Salaria</div></div>
+                    <div class="info-cell"><div class="info-k">Department</div><div class="info-v">Engineering</div></div>
+                    <div class="info-cell"><div class="info-k">Reporting Role</div><div class="info-v">Senior Software Engineer</div></div>
+                    <div class="info-cell"><div class="info-k">Joining Date</div><div class="info-v tabular">17 Jul 2026</div></div>
+                    <div class="info-cell"><div class="info-k">Gender & DOB</div><div class="info-v">Male · 14 Aug 1996</div></div>
+                    <div class="info-cell"><div class="info-k">Portal Access</div><div class="info-v">Employee Role · Active</div></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Detail Bento + Activity Composer + Lavender Next Step (Slide 05 Lead/Deal) -->
+          <div class="grid-detail">
+            <div class="ent-card" style="padding:16px">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">
+                <div class="ent-seg-tabs" data-seg-group>
+                  <button type="button" class="ent-seg-tab" data-active="true">Activity</button>
+                  <button type="button" class="ent-seg-tab" data-active="false">Emails</button>
+                  <button type="button" class="ent-seg-tab" data-active="false">Notes</button>
+                </div>
+                <span style="font-size:11.5px;color:var(--muted)">3 events logged</span>
+              </div>
+
+              <div style="display:flex;gap:8px;padding:6px 8px;border-radius:10px;background:#fff;border:1px solid var(--hairline);margin-bottom:14px">
+                <input type="text" placeholder="Log a call, add a follow-up note, or record email..." style="flex:1;border:0;outline:none;font-size:12.5px;padding:0 6px" />
+                <button type="button" class="btn btn-primary btn-sm">Post ↑</button>
+              </div>
+
+              <div style="display:flex;flex-direction:column;gap:12px;font-size:12.5px">
+                <div style="display:flex;gap:10px">
+                  <div class="avatar" style="width:26px;height:26px;font-size:10px;background:var(--sky-bg);color:var(--sky-fg)">✉</div>
+                  <div style="flex:1">
+                    <div><strong>Warmup email sent</strong> <span class="ent-badge b-sky">Email</span></div>
+                    <div style="font-size:11.5px;color:var(--muted);margin-top:2px">Today, 10:15 · Sent updated retainer brochure to info@quradiagnostics.com.</div>
+                  </div>
+                </div>
+                <div style="display:flex;gap:10px">
+                  <div class="avatar" style="width:26px;height:26px;font-size:10px;background:var(--mint-bg);color:var(--mint-fg)">✆</div>
+                  <div style="flex:1">
+                    <div><strong>Discovery call completed</strong> <span class="ent-badge b-mint">Positive</span></div>
+                    <div style="font-size:11.5px;color:var(--muted);margin-top:2px">Yesterday · Confirmed scope for 2 dedicated engineers.</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:12px">
+              <div class="ent-tip-card" style="padding:16px">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                  <strong style="font-size:13px">Next best step</strong>
+                  <span class="ent-badge b-lav">Recommended</span>
+                </div>
+                <p style="margin:0 0 12px;font-size:12px;color:var(--ink-secondary);line-height:1.45">
+                  Lead temperature is cold with ₹20,000 estimate. Send a quick proposal email or convert directly to Deal.
+                </p>
+                <div style="display:flex;gap:8px">
+                  <button type="button" class="btn btn-primary btn-sm">Convert to deal</button>
+                  <button type="button" class="btn btn-secondary btn-sm">Re-engage</button>
+                </div>
+              </div>
+
+              <div class="ent-card" style="padding:15px">
+                <div style="font-weight:600;font-size:13px;margin-bottom:10px">Contact details (Zero inner box)</div>
+                <div style="display:flex;flex-direction:column;gap:7px;font-size:12px">
+                  <div style="display:flex;justify-content:space-between"><span style="color:var(--muted)">Email</span><span>info@quradiagnostics.com</span></div>
+                  <div style="display:flex;justify-content:space-between"><span style="color:var(--muted)">Phone</span><span class="tabular">9755986999</span></div>
+                  <div style="display:flex;justify-content:space-between"><span style="color:var(--muted)">Source</span><span>Website</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             06 · ADMIN DASHBOARD BENTO & ALL CHARTS
+             =============================================================== -->
+        <section id="s06">
+          <div class="sec-head">
+            <div>
+              <div class="sec-kicker">06 · Admin Dashboard & Micro-Charts (Slide 03, 06, 09, 10)</div>
+              <h2 class="sec-title">Hero Sparkline, 2×2 Micro-Chart KPIs, Monochrome Bars, Pipeline Funnel, Ring Gauge & Leaderboard</h2>
+            </div>
+            <span class="spec-pill">SVG Micro-Charts · 0 heavy canvas</span>
+          </div>
+
+          <div class="grid-bento-top" style="margin-bottom:14px">
+            <!-- Hero Card -->
+            <div class="ent-card ent-hero-tint" style="padding:16px 18px;display:flex;flex-direction:column;justify-content:space-between">
+              <div>
+                <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted)">
+                  <span>Net Income · FY 2026</span>
+                  <span class="ent-badge b-mint">+18.4%</span>
+                </div>
+                <div style="display:flex;align-items:baseline;gap:8px;margin-top:6px">
+                  <span style="font-size:28px;font-weight:600;letter-spacing:-0.03em" class="tabular">₹3,57,602</span>
+                  <span style="font-size:12px;color:var(--muted)" class="tabular">of ₹4.30L goal</span>
+                </div>
+              </div>
+              <svg viewBox="0 0 360 76" style="width:100%;height:74px;margin-top:10px" preserveAspectRatio="none">
+                <defs>
+                  <linearGradient id="libArea" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#111827" stop-opacity="0.16"/><stop offset="100%" stop-color="#111827" stop-opacity="0"/>
+                  </linearGradient>
+                </defs>
+                <line x1="0" y1="20" x2="360" y2="20" stroke="#94a3b8" stroke-dasharray="3 3" stroke-opacity="0.55"/>
+                <path d="M0,62 C55,54 90,46 140,42 C185,38 220,48 265,28 C300,15 325,24 360,14 L360,76 L0,76 Z" fill="url(#libArea)"/>
+                <path d="M0,62 C55,54 90,46 140,42 C185,38 220,48 265,28 C300,15 325,24 360,14" fill="none" stroke="#111827" stroke-width="2"/>
+                <circle cx="298" cy="18" r="3.5" fill="#111827" stroke="#fff" stroke-width="1.5"/>
+                <rect x="256" y="1" width="84" height="17" rx="8.5" fill="#111827"/>
+                <text x="298" y="12.5" font-size="9" fill="#fff" text-anchor="middle" font-weight="600">₹3.57L now</text>
+              </svg>
+            </div>
+
+            <!-- 2x2 Micro Charts -->
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+              <div class="ent-card" style="padding:13px 14px">
+                <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted)"><span>Collected</span><span class="ent-badge b-mint">+12%</span></div>
+                <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-top:8px">
+                  <span style="font-size:19px;font-weight:600" class="tabular">₹6.41L</span>
+                  <svg width="56" height="26" viewBox="0 0 56 26">
+                    <rect x="2" y="14" width="5" height="12" rx="1.5" fill="#cbd5e1"/><rect x="10" y="10" width="5" height="16" rx="1.5" fill="#cbd5e1"/>
+                    <rect x="18" y="12" width="5" height="14" rx="1.5" fill="#94a3b8"/><rect x="26" y="6" width="5" height="20" rx="1.5" fill="#64748b"/>
+                    <rect x="34" y="9" width="5" height="17" rx="1.5" fill="#334155"/><rect x="42" y="2" width="5" height="24" rx="1.5" fill="#111827"/>
+                  </svg>
+                </div>
+              </div>
+
+              <div class="ent-card" style="padding:13px 14px">
+                <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted)"><span>Open Tasks</span><span class="ent-badge b-sky">Active</span></div>
+                <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-top:8px">
+                  <span style="font-size:19px;font-weight:600" class="tabular">82</span>
+                  <svg width="60" height="22" viewBox="0 0 60 22">
+                    <line x1="4" y1="11" x2="56" y2="11" stroke="#cbd5e1" stroke-width="2" stroke-linecap="round"/>
+                    <line x1="15" y1="11" x2="44" y2="11" stroke="#111827" stroke-width="2.5" stroke-linecap="round"/>
+                    <circle cx="15" cy="11" r="3" fill="#fff" stroke="#111827" stroke-width="1.5"/><circle cx="31" cy="11" r="3.5" fill="#111827"/><circle cx="44" cy="11" r="3" fill="#fff" stroke="#111827" stroke-width="1.5"/>
+                  </svg>
+                </div>
+              </div>
+
+              <div class="ent-card" style="padding:13px 14px">
+                <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted)"><span>Clients</span><span class="ent-badge b-lav">+2</span></div>
+                <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-top:8px">
+                  <span style="font-size:19px;font-weight:600" class="tabular">8</span>
+                  <svg width="56" height="24" viewBox="0 0 56 24">
+                    <circle cx="6" cy="17" r="2" fill="#94a3b8"/><circle cx="14" cy="9" r="2.5" fill="#475569"/>
+                    <circle cx="24" cy="15" r="2" fill="#cbd5e1"/><circle cx="32" cy="6" r="2.8" fill="#111827"/>
+                    <circle cx="42" cy="13" r="2.2" fill="#64748b"/><circle cx="50" cy="5" r="3" fill="#111827"/>
+                  </svg>
+                </div>
+              </div>
+
+              <div class="ent-card" style="padding:13px 14px">
+                <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted)"><span>Health Ring</span><span class="ent-badge b-mint">86%</span></div>
+                <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-top:4px">
+                  <span style="font-size:19px;font-weight:600" class="tabular">Strong</span>
+                  <svg width="34" height="34" viewBox="0 0 36 36">
+                    <circle cx="18" cy="18" r="14" fill="none" stroke="rgba(15,23,42,0.08)" stroke-width="4"/>
+                    <circle cx="18" cy="18" r="14" fill="none" stroke="#111827" stroke-width="4" stroke-dasharray="76 100" stroke-linecap="round" transform="rotate(-90 18 18)"/>
+                  </svg>
+                </div>
+              </div>
+            </div>
+
+            <!-- Schedule Widget -->
+            <div class="ent-card" style="padding:14px;background:var(--glass-strong)">
+              <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;margin-bottom:8px"><span>Today Schedule</span><span style="color:var(--muted);font-weight:400">3 items</span></div>
+              <div style="background:var(--jet);color:#fff;border-radius:9px;padding:8px 10px;display:flex;align-items:center;gap:8px;font-size:11.5px">
+                <span class="tabular" style="color:#94a3b8">11:30</span>
+                <div style="flex:1"><div style="font-weight:600">Sprint Demo</div><div style="font-size:10px;color:#cbd5e1">IT Lab Speed</div></div>
+                <span style="background:#fff;color:var(--ink);font-size:10px;font-weight:600;padding:2px 8px;border-radius:6px">Join</span>
+              </div>
+              <div style="background:rgba(255,255,255,0.7);border-radius:9px;padding:8px 10px;display:flex;align-items:center;gap:8px;font-size:11.5px;margin-top:6px">
+                <span class="tabular" style="color:var(--muted)">15:00</span>
+                <div><div style="font-weight:600">Payroll Dry Run</div><div style="font-size:10px;color:var(--muted)">HR & Finance</div></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-bento-bot">
+            <!-- Monochrome Column Chart -->
+            <div class="ent-card" style="padding:16px">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+                <div><strong>Revenue vs Target</strong><div style="font-size:11px;color:var(--muted)">Monthly billed · Jet highlights peak</div></div>
+                <span class="ent-badge b-mint">8 of 11 on target</span>
+              </div>
+              <svg viewBox="0 0 420 112" style="width:100%;height:110px">
+                <line x1="0" y1="34" x2="420" y2="34" stroke="#cbd5e1" stroke-dasharray="3 3"/>
+                <g fill="#d5dce7">
+                  <rect x="8" y="68" width="22" height="34" rx="4"/><rect x="42" y="54" width="22" height="48" rx="4"/>
+                  <rect x="76" y="62" width="22" height="40" rx="4"/><rect x="110" y="44" width="22" height="58" rx="4"/>
+                  <rect x="144" y="50" width="22" height="52" rx="4"/><rect x="178" y="38" width="22" height="64" rx="4"/>
+                  <rect x="212" y="56" width="22" height="46" rx="4"/><rect x="246" y="42" width="22" height="60" rx="4"/>
+                  <rect x="280" y="48" width="22" height="54" rx="4"/><rect x="314" y="36" width="22" height="66" rx="4"/>
+                </g>
+                <rect x="348" y="18" width="22" height="84" rx="4" fill="#111827"/>
+                <rect x="382" y="34" width="22" height="68" rx="4" fill="#cbd5e1"/>
+                <rect x="314" y="0" width="90" height="17" rx="5" fill="#111827"/>
+                <text x="359" y="11.5" font-size="9" fill="#fff" text-anchor="middle" font-weight="600">Nov · ₹1.45L</text>
+              </svg>
+            </div>
+
+            <!-- Pipeline Funnel w/ Conversion % -->
+            <div class="ent-card" style="padding:16px">
+              <div style="display:flex;justify-content:space-between;margin-bottom:10px"><strong>Conversion Funnel</strong><span class="ent-badge b-slate">82 total</span></div>
+              <div style="display:flex;flex-direction:column;gap:8px;font-size:11.5px">
+                <div>
+                  <div style="display:flex;justify-content:space-between;margin-bottom:3px"><span>Lead</span><strong class="tabular">142</strong></div>
+                  <div style="height:8px;border-radius:9999px;background:rgba(15,23,42,0.06)"><div style="width:94%;height:100%;border-radius:9999px;background:linear-gradient(90deg,#cbd5e1,#94a3b8)"></div></div>
+                  <div style="font-size:10px;color:var(--muted);text-align:right;margin-top:2px">→ 64% qualified</div>
+                </div>
+                <div>
+                  <div style="display:flex;justify-content:space-between;margin-bottom:3px"><span>Qualified</span><strong class="tabular">91</strong></div>
+                  <div style="height:8px;border-radius:9999px;background:rgba(15,23,42,0.06)"><div style="width:66%;height:100%;border-radius:9999px;background:linear-gradient(90deg,#fed7aa,#fb923c)"></div></div>
+                  <div style="font-size:10px;color:var(--muted);text-align:right;margin-top:2px">→ 72% proposal</div>
+                </div>
+                <div>
+                  <div style="display:flex;justify-content:space-between;margin-bottom:3px"><span>Won</span><strong class="tabular">38</strong></div>
+                  <div style="height:8px;border-radius:9999px;background:rgba(15,23,42,0.06)"><div style="width:42%;height:100%;border-radius:9999px;background:linear-gradient(90deg,#bbf7d0,#16a34a)"></div></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Leaderboard w/ Progress -->
+            <div class="ent-card" style="padding:16px">
+              <div style="display:flex;justify-content:space-between;margin-bottom:10px"><strong>Top Performers</strong><span style="font-size:11px;color:var(--muted)">Quota %</span></div>
+              <div class="ent-hero-tint" style="padding:9px 11px;border-radius:10px;border:1px solid #fff;display:flex;align-items:center;gap:9px;margin-bottom:10px">
+                <div class="avatar" style="width:28px;height:28px;font-size:10px;background:#111827">YS</div>
+                <div style="flex:1"><div style="font-size:12px;font-weight:600">Yogesh Salaria</div><div style="font-size:10.5px;color:var(--muted)" class="tabular">₹4.12L · 112% quota</div></div>
+                <span class="ent-badge b-mint">#1</span>
+              </div>
+              <div style="display:grid;grid-template-columns:22px 1fr 56px 48px;align-items:center;gap:8px;font-size:11.5px;padding:4px 0;border-bottom:1px solid var(--hairline)">
+                <div class="avatar" style="width:22px;height:22px;font-size:9px;background:#475569">SS</div><span>Sanket J.</span>
+                <div style="height:5px;background:rgba(15,23,42,0.08);border-radius:9999px"><div style="width:74%;height:100%;background:var(--jet);border-radius:9999px"></div></div>
+                <span class="tabular" style="text-align:right;font-weight:600">₹1.48L</span>
+              </div>
+              <div style="display:grid;grid-template-columns:22px 1fr 56px 48px;align-items:center;gap:8px;font-size:11.5px;padding:6px 0 0">
+                <div class="avatar" style="width:22px;height:22px;font-size:9px;background:#6d28d9">AK</div><span>Ajay K.</span>
+                <div style="height:5px;background:rgba(15,23,42,0.08);border-radius:9999px"><div style="width:48%;height:100%;background:var(--jet);border-radius:9999px"></div></div>
+                <span class="tabular" style="text-align:right;font-weight:600">₹92.0K</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Extra Reports & Forecast Row (Slide 09 & Slide 10) -->
+          <div class="grid-2" style="margin-top:14px">
+            <div class="ent-card" style="padding:16px">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+                <div><strong>Forecast vs Quota (Stacked Weekly · Slide 10)</strong><div style="font-size:11px;color:var(--muted)">Closed · Commit · Best Case</div></div>
+                <div style="display:flex;gap:10px;font-size:10.5px;color:var(--muted)"><span>■ Closed</span><span style="color:#64748b">■ Commit</span><span style="color:#cbd5e1">■ Upside</span></div>
+              </div>
+              <svg viewBox="0 0 380 96" style="width:100%;height:94px">
+                <g>
+                  <rect x="10" y="64" width="18" height="24" rx="3" fill="#111827"/><rect x="10" y="48" width="18" height="14" rx="3" fill="#64748b"/><rect x="10" y="36" width="18" height="10" rx="3" fill="#cbd5e1"/>
+                  <rect x="52" y="58" width="18" height="30" rx="3" fill="#111827"/><rect x="52" y="42" width="18" height="14" rx="3" fill="#64748b"/>
+                  <rect x="94" y="50" width="18" height="38" rx="3" fill="#111827"/><rect x="94" y="32" width="18" height="16" rx="3" fill="#64748b"/><rect x="94" y="22" width="18" height="8" rx="3" fill="#cbd5e1"/>
+                  <rect x="136" y="44" width="18" height="44" rx="3" fill="#111827"/><rect x="136" y="28" width="18" height="14" rx="3" fill="#64748b"/>
+                  <rect x="178" y="38" width="18" height="50" rx="3" fill="#111827"/><rect x="178" y="20" width="18" height="16" rx="3" fill="#64748b"/><rect x="178" y="10" width="18" height="8" rx="3" fill="#cbd5e1"/>
+                  <rect x="220" y="32" width="18" height="56" rx="3" fill="#111827"/><rect x="220" y="16" width="18" height="14" rx="3" fill="#64748b"/>
+                  <rect x="262" y="24" width="18" height="64" rx="3" fill="#111827"/><rect x="262" y="10" width="18" height="12" rx="3" fill="#cbd5e1"/>
+                  <rect x="304" y="42" width="18" height="46" rx="3" fill="#111827"/><rect x="304" y="24" width="18" height="16" rx="3" fill="#64748b"/>
+                  <rect x="346" y="34" width="18" height="54" rx="3" fill="#111827"/>
+                </g>
+              </svg>
+            </div>
+
+            <div class="ent-card" style="padding:16px">
+              <div style="display:flex;justify-content:space-between;margin-bottom:10px"><strong>Win Rate by Source (Slide 09)</strong><span class="ent-badge b-mint">46% top channel</span></div>
+              <div style="display:flex;flex-direction:column;gap:9px;font-size:12px">
+                <div><div style="display:flex;justify-content:space-between;margin-bottom:3px"><span>Client Referral</span><strong class="tabular">46%</strong></div><div style="height:6px;border-radius:9999px;background:rgba(15,23,42,0.06)"><div style="width:46%;height:100%;border-radius:9999px;background:#111827"></div></div></div>
+                <div><div style="display:flex;justify-content:space-between;margin-bottom:3px"><span>Inbound Website</span><strong class="tabular">38%</strong></div><div style="height:6px;border-radius:9999px;background:rgba(15,23,42,0.06)"><div style="width:38%;height:100%;border-radius:9999px;background:#475569"></div></div></div>
+                <div><div style="display:flex;justify-content:space-between;margin-bottom:3px"><span>LinkedIn Outbound</span><strong class="tabular">27%</strong></div><div style="height:6px;border-radius:9999px;background:rgba(15,23,42,0.06)"><div style="width:27%;height:100%;border-radius:9999px;background:#94a3b8"></div></div></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             07 · TABLES, TOOLBAR FILTERS, EMPTY & LOADING STATES
+             =============================================================== -->
+        <section id="s07">
+          <div class="sec-head">
+            <div>
+              <div class="sec-kicker">07 · Data Tables & Empty States</div>
+              <h2 class="sec-title">List Toolbar, Frosted Data Table & Pagination</h2>
+            </div>
+          </div>
+
+          <div class="ent-card" style="overflow:hidden;margin-bottom:14px">
+            <div style="padding:12px 14px;border-bottom:1px solid var(--hairline);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px">
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                <div class="input-icon-wrap" style="width:220px">
+                  <span class="leading-icon">⌕</span>
+                  <input type="text" class="ent-input" style="height:32px;font-size:12px" placeholder="Search employees..." />
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm">All departments ⌄</button>
+                <button type="button" class="btn btn-secondary btn-sm">Status: Active ⌄</button>
+              </div>
+              <div class="ent-seg-tabs" data-seg-group>
+                <button type="button" class="ent-seg-tab" data-active="true">Table</button>
+                <button type="button" class="ent-seg-tab" data-active="false">Cards</button>
+              </div>
+            </div>
+
+            <div style="overflow-x:auto">
+              <table class="ent-table">
+                <thead>
+                  <tr>
+                    <th>Employee</th>
+                    <th>Department</th>
+                    <th>Role</th>
+                    <th>Status</th>
+                    <th style="text-align:right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><div style="display:flex;align-items:center;gap:10px"><div class="avatar">YS</div><div><div style="font-weight:500">Yogesh Salaria</div><div style="font-size:11px;color:var(--muted)">yogesh@applizor.com</div></div></div></td>
+                    <td><span class="ent-badge b-slate">Engineering</span></td>
+                    <td>Senior Software Engineer</td>
+                    <td><span class="ent-badge b-mint"><span class="dot"></span>Active</span></td>
+                    <td style="text-align:right"><button type="button" class="btn btn-secondary btn-sm">View ↗</button></td>
+                  </tr>
+                  <tr>
+                    <td><div style="display:flex;align-items:center;gap:10px"><div class="avatar" style="background:#334155">SS</div><div><div style="font-weight:500">Sanket Jamdade</div><div style="font-size:11px;color:var(--muted)">sanket@applizor.com</div></div></div></td>
+                    <td><span class="ent-badge b-slate">Engineering</span></td>
+                    <td>Assistant Engineer</td>
+                    <td><span class="ent-badge b-peach"><span class="dot"></span>On leave</span></td>
+                    <td style="text-align:right"><button type="button" class="btn btn-secondary btn-sm">View ↗</button></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div style="padding:10px 14px;border-top:1px solid var(--hairline);display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted)">
+              <span class="tabular">Showing 1–2 of 19 records</span>
+              <div style="display:flex;gap:6px">
+                <button type="button" class="btn btn-secondary btn-sm" disabled>← Prev</button>
+                <button type="button" class="btn btn-primary btn-sm">1</button>
+                <button type="button" class="btn btn-secondary btn-sm">2</button>
+                <button type="button" class="btn btn-secondary btn-sm">Next →</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Empty State, Error Banner & Mobile Card / Shimmer States -->
+          <div class="grid-3">
+            <div class="ent-card" style="padding:24px;border-style:dashed;text-align:center">
+              <div style="width:40px;height:40px;border-radius:9999px;background:#fff;box-shadow:var(--shadow-pill);margin:0 auto 10px;display:flex;align-items:center;justify-content:center">📁</div>
+              <div style="font-weight:600;font-size:13.5px">No records match filters</div>
+              <p style="font-size:12px;color:var(--muted);margin:4px auto 12px">Reset filters or add a new item.</p>
+              <button type="button" class="btn btn-primary btn-sm">+ Add Item</button>
+            </div>
+            <div class="ent-card" style="padding:18px;background:rgba(253,236,236,0.65);border-color:rgba(190,18,60,0.18)">
+              <div style="font-weight:600;color:var(--rose-fg)">Alert & Error Banner</div>
+              <p style="font-size:12px;color:var(--rose-fg);margin:6px 0 12px">Unable to verify SMTP webhook token. Check Settings → Email.</p>
+              <button type="button" class="btn btn-danger btn-sm">Retry Sync</button>
+            </div>
+            <div class="ent-card" style="padding:16px">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+                <strong style="font-size:12.5px">Mobile List Card (320px)</strong>
+                <span class="ent-badge b-mint">Paid</span>
+              </div>
+              <div style="font-size:12.5px;font-weight:600">INV-2026-00021 · IT Lab Speed</div>
+              <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin:6px 0 10px"><span>28 Dec 2026</span><strong style="color:var(--ink)" class="tabular">₹3,30,400</strong></div>
+              <button type="button" class="btn btn-secondary btn-sm" style="width:100%">View Invoice</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             08 · KANBAN, CALENDAR & 3-PANE INBOX (Slides 04, 07, 08)
+             =============================================================== -->
+        <section id="s08">
+          <div class="sec-head">
+            <div>
+              <div class="sec-kicker">08 · Workspace Patterns (Slides 04, 07, 08)</div>
+              <h2 class="sec-title">Kanban Column & Card, Pastel Calendar Chips & 3-Pane Inbox</h2>
+            </div>
+          </div>
+
+          <div class="grid-3">
+            <!-- Kanban Column -->
+            <div class="ent-card" style="padding:12px;background:rgba(255,255,255,0.48)">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;padding:0 2px">
+                <span class="ent-badge b-peach"><span class="dot"></span>In Progress</span>
+                <span class="ent-badge b-slate tabular">3</span>
+              </div>
+              <div class="ent-card ent-card-interactive" style="padding:12px;margin-bottom:8px">
+                <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+                  <span class="ent-badge b-rose" style="height:19px;font-size:10px">High</span>
+                  <span class="ent-badge b-sky" style="height:19px;font-size:10px">Client</span>
+                </div>
+                <div style="font-weight:600;font-size:12.5px">API Collection RBAC Access Matrix</div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:11px;color:var(--muted)">
+                  <span class="tabular">Dec 30</span>
+                  <div class="avatar" style="width:22px;height:22px;font-size:9px">SS</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Calendar Event Pills (Slide 08) -->
+            <div class="ent-card" style="padding:14px">
+              <div style="display:flex;justify-content:space-between;margin-bottom:10px"><strong>Pastel Calendar Events</strong><span class="mono" style="font-size:11px;color:var(--muted)">Week view</span></div>
+              <div style="display:flex;flex-direction:column;gap:8px">
+                <div class="b-sky" style="padding:8px 10px;border-radius:8px;border-left:3px solid #2563eb"><div style="font-weight:600;font-size:12px">Client Design Review</div><div style="font-size:11px;opacity:0.8">10:00 – 11:00 · Meet link ready</div></div>
+                <div class="b-peach" style="padding:8px 10px;border-radius:8px;border-left:3px solid #ea580c"><div style="font-weight:600;font-size:12px">Salary Cycle Freeze</div><div style="font-size:11px;opacity:0.8">14:00 – 15:00 · Payroll & Ops</div></div>
+                <div class="b-lav" style="padding:8px 10px;border-radius:8px;border-left:3px solid #7c3aed"><div style="font-weight:600;font-size:12px">Release QA Walkthrough</div><div style="font-size:11px;opacity:0.8">16:30 – 17:30 · Staging</div></div>
+              </div>
+            </div>
+
+            <!-- Inbox Thread Preview (Slide 07) -->
+            <div class="ent-card" style="padding:14px">
+              <div style="display:flex;justify-content:space-between;margin-bottom:10px"><strong>Inbox Message Bubble</strong><span class="ent-badge b-mint">Reply chip</span></div>
+              <div style="padding:10px 12px;border-radius:10px;background:#fff;border:1px solid var(--hairline);font-size:12px">
+                <div style="display:flex;justify-content:space-between;margin-bottom:4px"><strong>Ajay Kumar</strong><span style="font-size:10.5px;color:var(--muted)">10:42</span></div>
+                <p style="margin:0;color:var(--ink-secondary)">Approved the December invoice — please enable API workspace access for two testers.</p>
+                <div style="display:flex;gap:6px;margin-top:8px">
+                  <button type="button" class="btn btn-secondary btn-sm" style="height:24px;font-size:11px">Grant access</button>
+                  <button type="button" class="btn btn-primary btn-sm" style="height:24px;font-size:11px">Reply ↵</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Sequence / Automation Step Card (Slide 11) -->
+            <div class="ent-card" style="padding:14px;grid-column:1 / -1">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">
+                <div><strong>Automation Sequence / Onboarding Steps (Slide 11)</strong><div style="font-size:11px;color:var(--muted)">Multi-step workflow cards with inline metrics</div></div>
+                <span class="ent-badge b-mint"><span class="dot"></span>Active Rule</span>
+              </div>
+              <div class="grid-3">
+                <div style="padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.86);border:1px solid var(--hairline);display:flex;justify-content:space-between;align-items:center">
+                  <div><span class="ent-badge b-slate" style="height:19px;font-size:10px">Day 1</span><div style="font-weight:600;font-size:12px;margin-top:4px">Send Offer & Portal Invite</div></div>
+                  <div style="text-align:right;font-size:11px"><strong class="tabular">96%</strong><div style="color:var(--muted)">Opened</div></div>
+                </div>
+                <div style="padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.86);border:1px solid var(--hairline);display:flex;justify-content:space-between;align-items:center">
+                  <div><span class="ent-badge b-peach" style="height:19px;font-size:10px">Day 3</span><div style="font-weight:600;font-size:12px;margin-top:4px">Document Submission Nudge</div></div>
+                  <div style="text-align:right;font-size:11px"><strong class="tabular">78%</strong><div style="color:var(--muted)">Signed</div></div>
+                </div>
+                <div style="padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.86);border:1px solid var(--hairline);display:flex;justify-content:space-between;align-items:center">
+                  <div><span class="ent-badge b-mint" style="height:19px;font-size:10px">Day 7</span><div style="font-weight:600;font-size:12px;margin-top:4px">Assign Default Shift Roster</div></div>
+                  <div style="text-align:right;font-size:11px"><strong class="tabular">100%</strong><div style="color:var(--muted)">Active</div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             09 · PAPER DOCUMENT / INVOICE / QUOTATION (Slide 12)
+             =============================================================== -->
+        <section id="s09">
+          <div class="sec-head">
+            <div>
+              <div class="sec-kicker">09 · Commercial Documents & Contracts (Slide 12)</div>
+              <h2 class="sec-title">Paper Canvas + Metadata & Approval Trail Sidebar</h2>
+            </div>
+          </div>
+
+          <div class="grid-doc">
+            <!-- Paper Canvas -->
+            <div class="ent-card" style="padding:22px;background:#fff">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:14px;border-bottom:1px solid var(--hairline);margin-bottom:14px;flex-wrap:wrap;gap:10px">
+                <div style="display:flex;align-items:center;gap:10px">
+                  <div class="avatar" style="width:36px;height:36px">AS</div>
+                  <div><div style="font-size:16px;font-weight:600">Tax Invoice · INV-2026-00021</div><div style="font-size:11.5px;color:var(--muted)">Applizor Softech LLP · GSTIN 23ACMFA4913C1ZU</div></div>
+                </div>
+                <div style="display:flex;gap:16px;font-size:11.5px">
+                  <div><div style="color:var(--muted)">Issued</div><strong class="tabular">28 Dec 2026</strong></div>
+                  <div><div style="color:var(--muted)">Due Date</div><strong class="tabular">12 Jan 2027</strong></div>
+                  <div><div style="color:var(--muted)">Total</div><strong class="tabular" style="font-size:14px">₹3,30,400</strong></div>
+                </div>
+              </div>
+
+              <table class="ent-table">
+                <thead><tr><th>Item Description</th><th>HSN/SAC</th><th style="text-align:right">Qty</th><th style="text-align:right">Amount</th></tr></thead>
+                <tbody>
+                  <tr><td>Dedicated Full-Stack Engineer Retainer</td><td class="mono">998314</td><td style="text-align:right" class="tabular">1 mo</td><td style="text-align:right;font-weight:600" class="tabular">₹1,80,000</td></tr>
+                  <tr><td>Frontend UI Modernization Sprint</td><td class="mono">998314</td><td style="text-align:right" class="tabular">1 mo</td><td style="text-align:right;font-weight:600" class="tabular">₹1,50,400</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Right Approval Rail -->
+            <div class="ent-card" style="padding:16px;display:flex;flex-direction:column;gap:12px">
+              <div style="font-weight:600;font-size:13px">Approval & Audit Trail</div>
+              <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px"><span>Account Manager</span><span class="ent-badge b-mint">Approved</span></div>
+              <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px"><span>Client Signature</span><span class="ent-badge b-peach">Awaiting</span></div>
+              <div style="border-top:1px solid var(--hairline);padding-top:10px;display:flex;flex-direction:column;gap:6px">
+                <button type="button" class="btn btn-primary btn-sm" style="width:100%">Send Payment Link</button>
+                <button type="button" class="btn btn-secondary btn-sm" style="width:100%">Download PDF</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             10 · OVERLAYS: MODAL, DRAWER, COMMAND PALETTE (⌘K) & TOASTS
+             =============================================================== -->
+        <section id="s10">
+          <div class="sec-head">
+            <div>
+              <div class="sec-kicker">10 · Interactive Overlays (Slide 13)</div>
+              <h2 class="sec-title">Dialog Modal (14px), Slide-Over Drawer, Command Palette (⌘K) & Toasts</h2>
+              <p class="sec-desc">Click any trigger below to inspect live interactive overlays & notifications directly in this file.</p>
+            </div>
+          </div>
+
+          <div class="ent-card" style="padding:18px;display:flex;flex-wrap:wrap;gap:10px">
+            <button type="button" class="btn btn-primary" onclick="openDemoModal()">Open Standard Form Modal</button>
+            <button type="button" class="btn btn-secondary" onclick="openDemoDrawer()">Open Slide-Over Task Drawer</button>
+            <button type="button" class="btn btn-secondary" onclick="openCmdPalette()">Open Command Palette (⌘K)</button>
+            <button type="button" class="btn btn-danger" onclick="openConfirmModal()">Danger Confirm Dialog</button>
+            <button type="button" class="btn btn-success" onclick="spawnToast('success','Changes saved','Updated across all modules immediately.')">Success Toast</button>
+            <button type="button" class="btn btn-secondary" onclick="spawnToast('error','Upload rejected','File exceeds the 10 MB limit.')">Error Toast</button>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive Modal Overlay -->
+  <div class="modal-backdrop" id="demoModal" onclick="if(event.target===this) closeDemoModal()">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="demoModalTitle">
+      <div style="padding:16px 20px;border-bottom:1px solid var(--hairline);display:flex;align-items:center;justify-content:space-between">
+        <div style="display:flex;align-items:center;gap:10px">
+          <div class="avatar" style="width:34px;height:34px">+</div>
+          <div>
+            <div id="demoModalTitle" style="font-size:15px;font-weight:600">Edit Role & Permissions</div>
+            <div style="font-size:12px;color:var(--muted)">Modal radius: 14px · Control radius: 8px</div>
+          </div>
+        </div>
+        <button type="button" class="icon-btn" onclick="closeDemoModal()" aria-label="Close">✕</button>
+      </div>
+      <div style="padding:18px 20px;display:flex;flex-direction:column;gap:12px">
+        <div><label class="ent-label">Role Name</label><input class="ent-input" value="Project Manager" /></div>
+        <div><label class="ent-label">Description</label><textarea class="ent-textarea" rows="2">Full access to sprint planning, API collections, and client visibility flags.</textarea></div>
+      </div>
+      <div style="padding:14px 20px;border-top:1px solid var(--hairline);background:#f8fafc;display:flex;justify-content:flex-end;gap:8px">
+        <button type="button" class="btn btn-secondary" onclick="closeDemoModal()">Cancel</button>
+        <button type="button" class="btn btn-primary" onclick="closeDemoModal();spawnToast('success','Role updated','Permissions saved successfully.')">Save Changes</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Slide-Over Drawer Overlay -->
+  <div class="drawer-backdrop" id="demoDrawer" onclick="if(event.target===this) closeDemoDrawer()">
+    <div class="drawer-panel" role="dialog" aria-modal="true">
+      <div style="padding:16px 20px;border-bottom:1px solid var(--hairline);display:flex;align-items:center;justify-content:space-between">
+        <div>
+          <span class="ent-badge b-peach"><span class="dot"></span>In Progress</span>
+          <h3 style="margin:6px 0 0;font-size:15.5px;font-weight:600">Task Detail Slide-Over Drawer</h3>
+        </div>
+        <button type="button" class="icon-btn" onclick="closeDemoDrawer()">✕</button>
+      </div>
+      <div style="padding:18px 20px;flex:1;display:flex;flex-direction:column;gap:14px">
+        <div class="info-grid" style="border:1px solid var(--hairline);border-radius:10px">
+          <div class="info-cell"><div class="info-k">Assignee</div><div class="info-v">Sanket Jamdade</div></div>
+          <div class="info-cell"><div class="info-k">Visibility</div><div class="info-v"><span class="ent-badge b-sky">Client Visible</span></div></div>
+        </div>
+        <div>
+          <div style="font-weight:600;font-size:12.5px;margin-bottom:6px">Quick Comment</div>
+          <div class="ent-seg-tabs" data-seg-group style="margin-bottom:8px">
+            <button type="button" class="ent-seg-tab" data-active="true">🔒 Internal</button>
+            <button type="button" class="ent-seg-tab" data-active="false">👁 Client</button>
+          </div>
+          <textarea class="ent-textarea" rows="3" placeholder="Write update..."></textarea>
+        </div>
+      </div>
+      <div style="padding:14px 20px;border-top:1px solid var(--hairline);display:flex;justify-content:flex-end;gap:8px">
+        <button type="button" class="btn btn-secondary" onclick="closeDemoDrawer()">Close</button>
+        <button type="button" class="btn btn-primary" onclick="closeDemoDrawer();spawnToast('success','Comment posted','Added to task thread.')">Post Update</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Command Palette (Slide 13) -->
+  <div class="modal-backdrop" id="cmdModal" onclick="if(event.target===this) closeCmdPalette()">
+    <div class="modal-box" style="max-width:560px">
+      <div style="padding:12px 16px;border-bottom:1px solid var(--hairline);display:flex;align-items:center;gap:10px">
+        <span style="color:var(--muted)">⌕</span>
+        <input id="cmdInput" type="text" placeholder="Type a command or search employees, leads, invoices..." style="flex:1;border:0;outline:none;font-size:13.5px" />
+        <span class="kbd">ESC</span>
+      </div>
+      <div style="padding:8px 14px;border-bottom:1px solid var(--hairline);display:flex;gap:6px;flex-wrap:wrap">
+        <span class="ent-badge b-slate" style="background:var(--jet);color:#fff">All</span>
+        <span class="ent-badge b-slate">Employees</span>
+        <span class="ent-badge b-slate">Leads</span>
+        <span class="ent-badge b-slate">Invoices</span>
+      </div>
+      <div style="padding:10px">
+        <div style="padding:8px 10px;border-radius:8px;background:#f8fafc;display:flex;justify-content:space-between;align-items:center;font-size:12.5px">
+          <span><strong>Yogesh Salaria</strong> · Senior Software Engineer</span>
+          <span class="ent-badge b-mint">Employee</span>
+        </div>
+        <div style="padding:8px 10px;border-radius:8px;display:flex;justify-content:space-between;align-items:center;font-size:12.5px;margin-top:4px">
+          <span><strong>Dr Abhishek Dwivedi</strong> · Lead · ₹20,000</span>
+          <span class="ent-badge b-sky">Lead</span>
+        </div>
+      </div>
+      <div style="padding:8px 14px;border-top:1px solid var(--hairline);font-size:11px;color:var(--muted);display:flex;justify-content:space-between">
+        <span>↑↓ Navigate · ↵ Open · Esc Close</span>
+        <span class="tabular">2 results in 14 ms</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Danger Confirm Dialog -->
+  <div class="modal-backdrop" id="confirmModal" onclick="if(event.target===this) closeConfirmModal()">
+    <div class="modal-box" style="max-width:420px" role="alertdialog" aria-modal="true">
+      <div style="padding:20px;display:flex;gap:14px;align-items:flex-start">
+        <div style="width:38px;height:38px;border-radius:9999px;background:var(--rose-bg);color:var(--rose-fg);display:flex;align-items:center;justify-content:center;font-weight:700;flex-shrink:0">!</div>
+        <div>
+          <div style="font-size:15px;font-weight:600">Delete employee record?</div>
+          <p style="font-size:12.5px;color:var(--muted);margin:5px 0 0;line-height:1.45">This action removes the employee profile from active payroll and attendance directories. This cannot be undone.</p>
+        </div>
+      </div>
+      <div style="padding:12px 20px;border-top:1px solid var(--hairline);background:#f8fafc;display:flex;justify-content:flex-end;gap:8px">
+        <button type="button" class="btn btn-secondary" onclick="closeConfirmModal()">Cancel</button>
+        <button type="button" class="btn btn-danger" onclick="closeConfirmModal();spawnToast('error','Record removed','Employee deleted from directory.')">Confirm Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live Toast Container -->
+  <div class="toast-stack" id="toastStack"></div>
+
+  <script>
+    // Segmented Tab Interactivity
+    document.querySelectorAll('[data-seg-group]').forEach(group => {
+      group.querySelectorAll('.ent-seg-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          group.querySelectorAll('.ent-seg-tab').forEach(b => b.dataset.active = 'false');
+          btn.dataset.active = 'true';
+        });
+      });
+    });
+
+    // Stage Stepper Interactivity
+    document.querySelectorAll('#stageStepper .stage-pill').forEach(pill => {
+      pill.addEventListener('click', () => {
+        const idx = Number(pill.dataset.stage);
+        document.querySelectorAll('#stageStepper .stage-pill').forEach(p => {
+          const pi = Number(p.dataset.stage);
+          p.classList.remove('done', 'active');
+          const clean = p.textContent.replace(/^✓\s*/, '');
+          if (pi < idx) { p.classList.add('done'); p.textContent = '✓ ' + clean; }
+          else if (pi === idx) { p.classList.add('active'); p.textContent = clean; }
+          else { p.textContent = clean; }
+        });
+      });
+    });
+
+    // CustomSelect
+    function toggleSelect(id) { document.getElementById(id).classList.toggle('is-open'); }
+    function pickOpt(id, label, btn) {
+      document.getElementById(id + 'Val').textContent = label;
+      btn.parentElement.querySelectorAll('.cs-opt').forEach(o => { o.classList.remove('selected'); if (o.children[1]) o.children[1].remove(); });
+      btn.classList.add('selected');
+      const chk = document.createElement('span'); chk.textContent = '✓'; btn.appendChild(chk);
+      document.getElementById(id).classList.remove('is-open');
+    }
+
+    // Switch
+    function toggleSwitch(el) {
+      el.setAttribute('aria-checked', el.getAttribute('aria-checked') === 'true' ? 'false' : 'true');
+    }
+
+    // File Upload Label
+    function updateDropLabel(input, targetId) {
+      if (input.files && input.files[0]) {
+        document.getElementById(targetId).textContent = input.files[0].name;
+      }
+    }
+
+    // Mini Sidebar Toggle
+    function toggleMiniSidebar() {
+      const sb = document.getElementById('miniSidebar');
+      const collapsed = sb.style.width === '56px';
+      sb.style.width = collapsed ? '220px' : '56px';
+      sb.querySelectorAll('.mini-sb-txt').forEach(el => el.style.display = collapsed ? '' : 'none');
+    }
+
+    // Filter Sidebar Nav
+    document.getElementById('navFilter').addEventListener('input', e => {
+      const q = e.target.value.toLowerCase();
+      document.querySelectorAll('#navLinks .lib-nav-link').forEach(a => {
+        a.style.display = a.textContent.toLowerCase().includes(q) ? 'flex' : 'none';
+      });
+    });
+
+    // Modals / Drawers / Command Palette
+    function openDemoModal() { document.getElementById('demoModal').classList.add('open'); }
+    function closeDemoModal() { document.getElementById('demoModal').classList.remove('open'); }
+    function openDemoDrawer() { document.getElementById('demoDrawer').classList.add('open'); }
+    function closeDemoDrawer() { document.getElementById('demoDrawer').classList.remove('open'); }
+    function openCmdPalette() {
+      document.getElementById('cmdModal').classList.add('open');
+      setTimeout(() => document.getElementById('cmdInput').focus(), 40);
+    }
+    function closeCmdPalette() { document.getElementById('cmdModal').classList.remove('open'); }
+    function openConfirmModal() { document.getElementById('confirmModal').classList.add('open'); }
+    function closeConfirmModal() { document.getElementById('confirmModal').classList.remove('open'); }
+
+    document.addEventListener('keydown', e => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmdPalette(); }
+      if (e.key === 'Escape') { closeDemoModal(); closeDemoDrawer(); closeCmdPalette(); closeConfirmModal(); }
+    });
+
+    // Live Toast Spawner
+    function spawnToast(type, title, msg) {
+      const el = document.createElement('div');
+      el.className = 'toast-item';
+      const badge = type === 'success' ? '<span class="ent-badge b-mint">✓</span>' : type === 'error' ? '<span class="ent-badge b-rose">!</span>' : '<span class="ent-badge b-sky">i</span>';
+      el.innerHTML = `${badge}<div style="flex:1"><div style="font-weight:600;color:var(--ink)">${title}</div><div style="font-size:11.5px;color:var(--muted);margin-top:2px">${msg}</div></div>`;
+      document.getElementById('toastStack').appendChild(el);
+      setTimeout(() => el.remove(), 3500);
+    }
+  </script>
+</body>
+</html>

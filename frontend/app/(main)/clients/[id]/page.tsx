@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, Edit, Trash2, Mail, Phone, MapPin, Building2, FileText, Calendar, Check, X, AlertCircle, Download, UserPlus, Users } from 'lucide-react';
+import { ArrowLeft, Edit, Trash2, Mail, MapPin, Building2, FileText, Calendar, Check, X, AlertCircle, Download, UserPlus, Users } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import api from '@/lib/api';
 import { getBaseUrl, resolveUrl } from '@/lib/utils/url';
@@ -11,10 +11,10 @@ import { clientsApi } from '@/lib/api/clients';
 import { quotationsApi } from '@/lib/api/quotations';
 import { useToast } from '@/hooks/useToast';
 import { useConfirm } from '@/hooks/useConfirm';
-import { usePermission } from '@/hooks/usePermission';
 import { PermissionGuard } from '@/components/PermissionGuard';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Dialog } from '@/components/ui/Dialog';
+import { MicroBentoCard, InfoGrid, InfoField } from '@/components/ui/DetailBentoPrimitives';
 import { ProfileSkeleton } from '@/components/skeletons/ProfileSkeleton';
 import { useCurrency } from '@/context/CurrencyContext';
 import { ClientQuotationsDialog } from '@/components/clients/ClientQuotationsDialog';
@@ -28,19 +28,17 @@ import {
 } from '@/lib/api/portal-team';
 import { formatDate } from '@/lib/format';
 
-// Used getBaseUrl() directly instead of static API_URL
 const SERVER_URL = getBaseUrl();
 
 export default function ClientDetailPage() {
     const router = useRouter();
     const params = useParams();
     const toast = useToast();
-    const { can } = usePermission();
     const { confirm: confirmAction } = useConfirm();
     const { formatCurrency } = useCurrency();
     const [client, setClient] = useState<any>(null);
     const [documents, setDocuments] = useState<any[]>([]);
-    const [activeTab, setActiveTab] = useState('overview'); // overview, documents, team
+    const [activeTab, setActiveTab] = useState('overview');
     const [quotationsList, setQuotationsList] = useState<any[]>([]);
     const [quotationsTotal, setQuotationsTotal] = useState(0);
     const [showQuotationsDialog, setShowQuotationsDialog] = useState(false);
@@ -48,13 +46,11 @@ export default function ClientDetailPage() {
     const [deleteDialog, setDeleteDialog] = useState(false);
     const [deleting, setDeleting] = useState(false);
 
-    // Document Rejection
     const [rejectDialog, setRejectDialog] = useState(false);
     const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
     const [rejectReason, setRejectReason] = useState('');
     const [processingDoc, setProcessingDoc] = useState(false);
 
-    // Portal Team (client team members)
     const [team, setTeam] = useState<ClientTeamMember[]>([]);
     const [teamLoading, setTeamLoading] = useState(false);
     const [inviteName, setInviteName] = useState('');
@@ -64,7 +60,6 @@ export default function ClientDetailPage() {
 
     const clientId = typeof params.id === 'string' ? params.id : '';
 
-    // Counts + outstanding balance come from the backend aggregate — no capped 1000-invoice fetch.
     const { data: summary } = useQuery({
         queryKey: ['client-summary', clientId],
         queryFn: () => clientsApi.getSummary(clientId),
@@ -79,13 +74,12 @@ export default function ClientDetailPage() {
         }
     }, [params.id]);
 
-    const loadTeam = async (clientId: string) => {
+    const loadTeam = async (id: string) => {
         try {
             setTeamLoading(true);
-            const members = await getClientTeam(clientId);
+            const members = await getClientTeam(id);
             setTeam(members || []);
         } catch (error: any) {
-            // Client read permission na ho to tab silently khali rahe — baaki page normal chalta hai.
             console.error('Failed to load client team', error);
         } finally {
             setTeamLoading(false);
@@ -121,7 +115,7 @@ export default function ClientDetailPage() {
         if (nextStatus === 'disabled') {
             const ok = await confirmAction({
                 title: 'Disable portal member',
-                message: `${member.name} portal login band ho jayega. Continue?`,
+                message: `${member.name} will no longer be able to sign in to the portal. Continue?`,
                 type: 'warning',
                 confirmText: 'Disable',
             });
@@ -284,7 +278,7 @@ export default function ClientDetailPage() {
 
     if (loading) {
         return (
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+            <div className="max-w-7xl mx-auto py-4">
                 <ProfileSkeleton />
             </div>
         );
@@ -295,11 +289,11 @@ export default function ClientDetailPage() {
     }
 
     return (
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="max-w-7xl mx-auto space-y-5 pb-16">
             {/* Header */}
-            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center bg-white p-5 rounded-md border border-gray-200 shadow-sm gap-4 mb-6">
-                <div className="flex items-center gap-4">
-                    <div className="p-4 bg-primary-900 rounded-md shadow-xl shadow-primary-900/20 relative overflow-hidden w-16 h-16 flex items-center justify-center">
+            <div className="ent-page-header-container">
+                <div className="flex items-start sm:items-center gap-4 min-w-0 flex-1">
+                    <div className="w-14 h-14 rounded-full bg-[#111827] text-white relative overflow-hidden flex items-center justify-center shrink-0">
                         {client.profilePicture ? (
                             <img
                                 src={`${SERVER_URL}${client.profilePicture}`}
@@ -307,250 +301,266 @@ export default function ClientDetailPage() {
                                 className="absolute inset-0 w-full h-full object-cover"
                             />
                         ) : (
-                            <span className="text-white font-black text-2xl">
+                            <span className="font-semibold text-[20px]">
                                 {client.name?.charAt(0).toUpperCase() || 'C'}
                             </span>
                         )}
                     </div>
-                    <div>
-                        <div className="flex items-center gap-2 mb-1">
-                            <Link
-                                href="/clients"
-                                className="text-[10px] font-black text-gray-400 uppercase tracking-widest hover:text-primary-600 transition-colors flex items-center gap-1"
-                            >
-                                <ArrowLeft size={10} /> Registry
-                            </Link>
-                        </div>
-                        <h1 className="text-2xl font-black text-gray-900 tracking-tight leading-none uppercase">{client.name}</h1>
-                        <div className="mt-2 flex items-center gap-2">
-                            <span className={`ent-badge ${client.clientType === 'customer' ? 'ent-badge-primary' : 'ent-badge-neutral'}`}>
+                    <div className="min-w-0 flex-1">
+                        <Link
+                            href="/clients"
+                            className="text-[12px] font-medium text-[#64748b] hover:text-[#0f172a] transition-colors inline-flex items-center gap-1 mb-1"
+                        >
+                            <ArrowLeft size={12} aria-hidden="true" /> Clients
+                        </Link>
+                        <div className="flex flex-wrap items-center gap-2.5">
+                            <h1 className="ent-page-title text-[21px] truncate">{client.name}</h1>
+                            <span className={`ent-badge capitalize ${client.clientType === 'customer' ? 'ent-badge-info' : 'ent-badge-neutral'}`}>
                                 {client.clientType}
                             </span>
-                            <span className={`ent-badge ${client.status === 'active' ? 'ent-badge-success' : 'ent-badge-danger'}`}>
+                            <span className={`ent-badge capitalize ${client.status === 'active' ? 'ent-badge-success' : 'ent-badge-danger'}`}>
+                                <span className="w-1.5 h-1.5 rounded-full bg-current" aria-hidden="true" />
                                 {client.status}
                             </span>
                         </div>
+                        {client.companyName && (
+                            <p className="ent-page-subtitle truncate">{client.companyName}</p>
+                        )}
                     </div>
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto justify-start lg:justify-end">
                     <PermissionGuard module="Client" action="update">
                         <Link
                             href={`/clients/${client.id}/edit`}
-                            className="px-4 py-2 bg-white border border-gray-200 text-gray-600 rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-gray-50 hover:text-primary-600 transition-all flex items-center gap-2 shadow-sm"
+                            className="btn-secondary gap-1.5 whitespace-nowrap"
                         >
-                            <Edit size={14} /> Modify
+                            <Edit size={14} aria-hidden="true" />
+                            Edit
                         </Link>
                     </PermissionGuard>
                     <PermissionGuard module="Client" action="delete">
                         <button
+                            type="button"
                             onClick={() => setDeleteDialog(true)}
-                            className="px-4 py-2 bg-white border border-rose-100 text-rose-600 rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-rose-50 transition-all flex items-center gap-2 shadow-sm"
+                            className="ent-button-danger gap-1.5 whitespace-nowrap"
                         >
-                            <Trash2 size={14} /> Purge
+                            <Trash2 size={14} aria-hidden="true" />
+                            Delete
                         </button>
                     </PermissionGuard>
                 </div>
             </div>
 
-            {/* Tabs */}
-            <div className="flex gap-4 mb-6 border-b border-gray-200">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <MicroBentoCard
+                    label="Total invoiced"
+                    value={summary ? formatCurrency(summary.invoices.totalInvoiced) : '—'}
+                    sublabel={`${quotationsTotal} quotations linked`}
+                    highlight
+                />
+                <MicroBentoCard
+                    label="Outstanding balance"
+                    value={summary ? formatCurrency(summary.invoices.outstanding) : '—'}
+                    sublabel={(summary?.invoices?.outstanding ?? 0) > 0 ? 'Balance due' : 'All settled'}
+                    badge={(summary?.invoices?.outstanding ?? 0) > 0 ? 'Open' : undefined}
+                    badgeTone="warning"
+                />
+                <MicroBentoCard
+                    label="Projects & tasks"
+                    value={summary ? summary.projects.total : '—'}
+                    sublabel={`${summary ? summary.tasks.total : 0} linked tasks`}
+                    visual="bars"
+                />
+                <MicroBentoCard
+                    label="Portal & docs"
+                    value={team.length}
+                    sublabel={`${documents.length} client documents`}
+                    visual="progress"
+                    progress={documents.length > 0 ? Math.min(100, documents.length * 20) : 0}
+                />
+            </div>
+
+            {/* Segmented Pill Tabs */}
+            <div className="ent-seg-tabs" role="tablist" aria-label="Client sections">
                 <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'overview'}
+                    data-active={activeTab === 'overview'}
                     onClick={() => setActiveTab('overview')}
-                    className={`pb-3 text-xs font-black uppercase tracking-widest ${activeTab === 'overview' ? 'text-primary-600 border-b-2 border-primary-600' : 'text-gray-400 hover:text-gray-600'}`}
+                    className="ent-seg-tab"
                 >
                     Overview
                 </button>
                 <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'documents'}
+                    data-active={activeTab === 'documents'}
                     onClick={() => setActiveTab('documents')}
-                    className={`pb-3 text-xs font-black uppercase tracking-widest ${activeTab === 'documents' ? 'text-primary-600 border-b-2 border-primary-600' : 'text-gray-400 hover:text-gray-600'}`}
+                    className="ent-seg-tab"
                 >
                     Documents ({documents.length})
                 </button>
                 <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'team'}
+                    data-active={activeTab === 'team'}
                     onClick={() => setActiveTab('team')}
-                    className={`pb-3 text-xs font-black uppercase tracking-widest ${activeTab === 'team' ? 'text-primary-600 border-b-2 border-primary-600' : 'text-gray-400 hover:text-gray-600'}`}
+                    className="ent-seg-tab"
                 >
                     Team ({team.length})
                 </button>
             </div>
 
-            {/* Content Grid */}
             {activeTab === 'overview' ? (
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
                     {/* Main Info */}
-                    <div className="lg:col-span-2 space-y-6">
+                    <div className="lg:col-span-2 space-y-5">
                         {/* Contact Information */}
                         <div className="ent-card p-6">
-                            <h2 className="text-sm font-black text-gray-900 mb-6 flex items-center gap-2 uppercase tracking-tight border-b border-gray-100 pb-2">
-                                <Mail className="w-4 h-4 text-primary-600" />
-                                Communication Protocols
-                            </h2>
-                            <dl className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-                                <div className="ent-form-group">
-                                    <dt className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1">Digital Address</dt>
-                                    <dd className="text-sm font-bold text-gray-900">{client.email || '-'}</dd>
-                                </div>
-                                <div className="ent-form-group">
-                                    <dt className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1">Telephony</dt>
-                                    <dd className="text-sm font-bold text-gray-900 font-mono">{client.phone || '-'}</dd>
-                                </div>
-                                <div className="ent-form-group">
-                                    <dt className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1">Mobile</dt>
-                                    <dd className="text-sm font-bold text-gray-900 font-mono">{client.mobile || '-'}</dd>
-                                </div>
-                                <div className="ent-form-group">
-                                    <dt className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1">Website</dt>
-                                    <dd className="text-sm font-bold text-primary-600">
-                                        {client.website ? (
-                                            <a href={client.website} target="_blank" rel="noopener noreferrer" className="hover:underline flex items-center gap-1">
+                            <div className="flex items-center gap-2.5 pb-3 mb-4 border-b border-slate-900/[0.06]">
+                                <span className="w-7 h-7 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center shrink-0">
+                                    <Mail size={14} aria-hidden="true" />
+                                </span>
+                                <h2 className="text-[14px] font-semibold text-[#0f172a]">Contact details</h2>
+                            </div>
+                            <InfoGrid columns={2}>
+                                <InfoField label="Email" value={client.email || '—'} />
+                                <InfoField label="Phone" value={client.phone || '—'} valueClassName="font-mono" />
+                                <InfoField label="Mobile" value={client.mobile || '—'} valueClassName="font-mono" />
+                                <InfoField
+                                    label="Website"
+                                    value={
+                                        client.website ? (
+                                            <a href={client.website} target="_blank" rel="noopener noreferrer" className="text-[#1d4ed8] hover:underline">
                                                 {client.website}
                                             </a>
-                                        ) : '-'}
-                                    </dd>
-                                </div>
-                            </dl>
+                                        ) : '—'
+                                    }
+                                />
+                            </InfoGrid>
                         </div>
 
                         {/* Address */}
                         <div className="ent-card p-6">
-                            <h2 className="text-sm font-black text-gray-900 mb-6 flex items-center gap-2 uppercase tracking-tight border-b border-gray-100 pb-2">
-                                <MapPin className="w-4 h-4 text-primary-600" />
-                                Geographic Coordinates
-                            </h2>
-                            <dl className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-                                <div className="sm:col-span-4 lg:col-span-4">
-                                    <dt className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1">Street Location</dt>
-                                    <dd className="text-sm font-bold text-gray-900">{client.address || '-'}</dd>
-                                </div>
-                                <div>
-                                    <dt className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1">City / Metro</dt>
-                                    <dd className="text-sm font-bold text-gray-900">{client.city || '-'}</dd>
-                                </div>
-                                <div>
-                                    <dt className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1">State / Province</dt>
-                                    <dd className="text-sm font-bold text-gray-900">{client.state || '-'}</dd>
-                                </div>
-                                <div>
-                                    <dt className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1">Nation</dt>
-                                    <dd className="text-sm font-bold text-gray-900">{client.country || '-'}</dd>
-                                </div>
-                                <div>
-                                    <dt className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1">Postal Code</dt>
-                                    <dd className="text-sm font-bold text-gray-900 font-mono">{client.pincode || '-'}</dd>
-                                </div>
-                            </dl>
+                            <div className="flex items-center gap-2.5 pb-3 mb-4 border-b border-slate-900/[0.06]">
+                                <span className="w-7 h-7 rounded-full bg-[#e6f7ee] text-[#15803d] flex items-center justify-center shrink-0">
+                                    <MapPin size={14} aria-hidden="true" />
+                                </span>
+                                <h2 className="text-[14px] font-semibold text-[#0f172a]">Address</h2>
+                            </div>
+                            <InfoGrid columns={2}>
+                                <InfoField label="Street address" value={client.address || '—'} className="sm:col-span-2" />
+                                <InfoField label="City" value={client.city || '—'} />
+                                <InfoField label="State" value={client.state || '—'} />
+                                <InfoField label="Country" value={client.country || '—'} />
+                                <InfoField label="Postal code" value={client.pincode || '—'} valueClassName="font-mono" />
+                            </InfoGrid>
                         </div>
 
-                        {/* Business Details */}
+                        {/* Business & Tax Details */}
                         <div className="ent-card p-6">
-                            <h2 className="text-sm font-black text-gray-900 mb-6 flex items-center gap-2 uppercase tracking-tight border-b border-gray-100 pb-2">
-                                <Building2 className="w-4 h-4 text-primary-600" />
-                                Fiscal Identity
-                            </h2>
-                            <dl className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-                                <div>
-                                    <dt className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1">Company Name</dt>
-                                    <dd className="text-sm font-bold text-gray-900">{client.companyName || '-'}</dd>
-                                </div>
-                                <div>
-                                    <dt className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1">Tax Name</dt>
-                                    <dd className="text-sm font-bold text-gray-900">{client.taxName || '-'}</dd>
-                                </div>
-                                <div>
-                                    <dt className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1">GSTIN Identifier</dt>
-                                    <dd className="text-sm font-bold text-gray-900 font-mono bg-gray-50 px-3 py-1.5 rounded-md border border-gray-200 inline-block">{client.gstin || 'N/A'}</dd>
-                                </div>
-                                <div>
-                                    <dt className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1">PAN Reference</dt>
-                                    <dd className="text-sm font-bold text-gray-900 font-mono bg-gray-50 px-3 py-1.5 rounded-md border border-gray-200 inline-block">{client.pan || 'N/A'}</dd>
-                                </div>
-                            </dl>
+                            <div className="flex items-center gap-2.5 pb-3 mb-4 border-b border-slate-900/[0.06]">
+                                <span className="w-7 h-7 rounded-full bg-[#fff2e5] text-[#c2410c] flex items-center justify-center shrink-0">
+                                    <Building2 size={14} aria-hidden="true" />
+                                </span>
+                                <h2 className="text-[14px] font-semibold text-[#0f172a]">Company &amp; tax details</h2>
+                            </div>
+                            <InfoGrid columns={2}>
+                                <InfoField label="Company name" value={client.companyName || '—'} />
+                                <InfoField label="Tax name" value={client.taxName || '—'} />
+                                <InfoField label="GSTIN" value={client.gstin || 'Not provided'} valueClassName="font-mono" />
+                                <InfoField label="PAN" value={client.pan || 'Not provided'} valueClassName="font-mono" />
+                            </InfoGrid>
                         </div>
 
                         {/* Notes */}
                         {client.notes && (
                             <div className="ent-card p-6">
-                                <h2 className="text-sm font-black text-gray-900 mb-4 flex items-center gap-2 uppercase tracking-tight border-b border-gray-100 pb-2">
-                                    <FileText className="w-4 h-4 text-gray-400" />
-                                    Internal Notes
-                                </h2>
-                                <p className="text-sm text-gray-600 whitespace-pre-wrap">{client.notes}</p>
+                                <div className="flex items-center gap-2.5 pb-3 mb-4 border-b border-slate-900/[0.06]">
+                                    <span className="w-7 h-7 rounded-full bg-[#eef2f6] text-[#475569] flex items-center justify-center shrink-0">
+                                        <FileText size={14} aria-hidden="true" />
+                                    </span>
+                                    <h2 className="text-[14px] font-semibold text-[#0f172a]">Notes</h2>
+                                </div>
+                                <p className="text-[13px] text-[#334155] whitespace-pre-wrap leading-relaxed">{client.notes}</p>
                             </div>
                         )}
                     </div>
 
                     {/* Sidebar */}
-                    <div className="space-y-6">
-                        {/* Quick Stats */}
-                        <div className="ent-card p-6">
-                            <h2 className="text-sm font-black text-gray-900 mb-4 uppercase tracking-tight">Performance Metrics</h2>
-                            <div className="space-y-4">
-                                <div
-                                    onClick={() => setShowQuotationsDialog(true)}
-                                    className="flex items-center justify-between p-3 bg-primary-50/50 rounded-md border border-primary-100 cursor-pointer hover:bg-primary-50 transition-colors group"
-                                >
-                                    <span className="text-[10px] font-black text-primary-600 uppercase tracking-widest group-hover:text-primary-700 transition-colors">Quotations Generated</span>
-                                    <span className="text-lg font-black text-gray-900 group-hover:text-primary-900 transition-colors">{quotationsTotal}</span>
-                                </div>
-                                <div className="flex items-center justify-between p-3 bg-violet-50/50 rounded-md border border-violet-100">
-                                    <span className="text-[10px] font-black text-violet-600 uppercase tracking-widest">Invoices Issued</span>
-                                    <span className="text-lg font-black text-gray-900">{summary ? formatCurrency(summary.invoices.totalInvoiced) : '—'}</span>
-                                </div>
-                                <div className="flex items-center justify-between p-3 bg-emerald-50/50 rounded-md border border-emerald-100">
-                                    <span className="text-[10px] font-black text-emerald-600 uppercase tracking-widest">Outstanding Balance</span>
-                                    <span className="text-lg font-black text-emerald-700">{summary ? formatCurrency(summary.invoices.outstanding) : '—'}</span>
-                                </div>
-                                <div className="flex items-center justify-between p-3 bg-sky-50/50 rounded-md border border-sky-100">
-                                    <span className="text-[10px] font-black text-sky-600 uppercase tracking-widest">Projects</span>
-                                    <span className="text-lg font-black text-gray-900">{summary ? summary.projects.total : '—'}</span>
-                                </div>
-                                <div className="flex items-center justify-between p-3 bg-amber-50/50 rounded-md border border-amber-100">
-                                    <span className="text-[10px] font-black text-amber-600 uppercase tracking-widest">Tasks</span>
-                                    <span className="text-lg font-black text-gray-900">{summary ? summary.tasks.total : '—'}</span>
-                                </div>
+                    <div className="space-y-5">
+                        {/* Summary Metrics */}
+                        <div className="ent-card ent-hero-tint p-5 space-y-3">
+                            <h2 className="text-[14px] font-semibold text-[#0f172a] mb-1">Account summary</h2>
+                            <button
+                                type="button"
+                                onClick={() => setShowQuotationsDialog(true)}
+                                className="w-full flex items-center justify-between p-3.5 bg-white/80 hover:bg-white rounded-xl border border-slate-900/[0.06] transition-colors text-left"
+                            >
+                                <span className="text-[12.5px] font-medium text-[#1d4ed8]">Quotations</span>
+                                <span className="text-[16px] font-semibold text-[#0f172a] tabular-nums">{quotationsTotal}</span>
+                            </button>
+                            <div className="flex items-center justify-between p-3.5 bg-white/80 rounded-xl border border-slate-900/[0.06]">
+                                <span className="text-[12.5px] font-medium text-[#6d28d9]">Total invoiced</span>
+                                <span className="text-[16px] font-semibold text-[#0f172a] tabular-nums">
+                                    {summary ? formatCurrency(summary.invoices.totalInvoiced) : '—'}
+                                </span>
+                            </div>
+                            <div className="flex items-center justify-between p-3.5 bg-[#e6f7ee]/80 rounded-xl border border-[#15803d]/10">
+                                <span className="text-[12.5px] font-medium text-[#15803d]">Outstanding balance</span>
+                                <span className="text-[16px] font-semibold text-[#15803d] tabular-nums">
+                                    {summary ? formatCurrency(summary.invoices.outstanding) : '—'}
+                                </span>
+                            </div>
+                            <div className="flex items-center justify-between p-3.5 bg-white/80 rounded-xl border border-slate-900/[0.06]">
+                                <span className="text-[12.5px] font-medium text-[#475569]">Projects</span>
+                                <span className="text-[16px] font-semibold text-[#0f172a] tabular-nums">
+                                    {summary ? summary.projects.total : '—'}
+                                </span>
+                            </div>
+                            <div className="flex items-center justify-between p-3.5 bg-white/80 rounded-xl border border-slate-900/[0.06]">
+                                <span className="text-[12.5px] font-medium text-[#c2410c]">Tasks</span>
+                                <span className="text-[16px] font-semibold text-[#0f172a] tabular-nums">
+                                    {summary ? summary.tasks.total : '—'}
+                                </span>
                             </div>
                         </div>
 
                         {/* Company Logo */}
                         {client.companyLogo && (
-                            <div className="ent-card p-6 flex flex-col items-center justify-center">
-                                <h2 className="text-sm font-black text-gray-900 mb-4 w-full uppercase tracking-tight">Organization Identity</h2>
-                                <div className="w-full relative flex items-center justify-center p-4 bg-gray-50 rounded-lg">
+                            <div className="ent-card p-5">
+                                <h2 className="text-[14px] font-semibold text-[#0f172a] mb-3">Company logo</h2>
+                                <div className="w-full flex items-center justify-center py-3">
                                     <img
                                         src={`${SERVER_URL}${client.companyLogo}`}
                                         alt="Company Logo"
-                                        className="max-w-full max-h-32 object-contain"
+                                        className="max-w-full max-h-28 object-contain"
                                     />
                                 </div>
                             </div>
                         )}
 
-                        {/* Metadata */}
-                        <div className="ent-card p-6">
-                            <h2 className="text-sm font-black text-gray-900 mb-4 flex items-center gap-2 uppercase tracking-tight border-b border-gray-100 pb-2">
-                                <Calendar className="w-4 h-4 text-gray-400" />
-                                System Metadata
-                            </h2>
-                            <dl className="space-y-4">
+                        {/* Record Info */}
+                        <div className="ent-card p-5 space-y-4">
+                            <div className="flex items-center gap-2 pb-2.5 border-b border-slate-900/[0.06]">
+                                <Calendar className="w-4 h-4 text-[#64748b]" aria-hidden="true" />
+                                <h2 className="text-[14px] font-semibold text-[#0f172a]">Record details</h2>
+                            </div>
+                            <dl className="space-y-3">
                                 <div>
-                                    <dt className="text-[9px] font-black uppercase tracking-widest text-gray-400 mb-1">Record Inception</dt>
-                                    <dd className="text-xs font-bold text-gray-900 font-mono">
-                                        {formatDate(client.createdAt, {
-                                            year: 'numeric',
-                                            month: 'long',
-                                            day: 'numeric'
-                                        })}
+                                    <dt className="text-[11.5px] font-medium text-[#64748b] mb-0.5">Created on</dt>
+                                    <dd className="text-[13px] font-medium text-[#0f172a]">
+                                        {formatDate(client.createdAt, { year: 'numeric', month: 'long', day: 'numeric' })}
                                     </dd>
                                 </div>
                                 <div>
-                                    <dt className="text-[9px] font-black uppercase tracking-widest text-gray-400 mb-1">Last Modification</dt>
-                                    <dd className="text-xs font-bold text-gray-900 font-mono">
-                                        {formatDate(client.updatedAt, {
-                                            year: 'numeric',
-                                            month: 'long',
-                                            day: 'numeric'
-                                        })}
+                                    <dt className="text-[11.5px] font-medium text-[#64748b] mb-0.5">Last updated</dt>
+                                    <dd className="text-[13px] font-medium text-[#0f172a]">
+                                        {formatDate(client.updatedAt, { year: 'numeric', month: 'long', day: 'numeric' })}
                                     </dd>
                                 </div>
                             </dl>
@@ -558,96 +568,101 @@ export default function ClientDetailPage() {
                     </div>
                 </div>
             ) : activeTab === 'documents' ? (
-                // Documents Tab
                 <div className="ent-card overflow-hidden">
-                    <div className="overflow-x-auto hidden md:block">
-                        <table className="ent-table w-full">
+                    <div className="ent-table-container hidden md:block">
+                        <table className="ent-table">
                             <thead>
                                 <tr>
-                                    <th className="text-left pl-6">Document Name</th>
+                                    <th>Document</th>
                                     <th>Type</th>
                                     <th>Status</th>
-                                    <th>Uploaded At</th>
-                                    <th className="text-right pr-6">Action</th>
+                                    <th>Uploaded</th>
+                                    <th className="text-right">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {documents.length === 0 ? (
                                     <tr>
-                                        <td colSpan={5} className="text-center py-8 text-slate-500 font-medium">
+                                        <td colSpan={5} className="text-center py-10 text-[#64748b] text-[13px]">
                                             No documents uploaded
                                         </td>
                                     </tr>
                                 ) : (
                                     documents.map((doc) => (
                                         <tr key={doc.id}>
-                                            <td className="pl-6">
-                                                <div className="font-bold text-slate-900">{doc.name}</div>
+                                            <td>
+                                                <div className="font-medium text-[#0f172a]">{doc.name}</div>
                                                 {doc.rejectionReason && (
-                                                    <div className="text-[10px] text-rose-500 mt-1 flex items-center gap-1">
-                                                        <AlertCircle size={10} />
+                                                    <div className="text-[11.5px] text-[#be123c] mt-1 flex items-center gap-1">
+                                                        <AlertCircle size={11} aria-hidden="true" />
                                                         Reason: {doc.rejectionReason}
                                                     </div>
                                                 )}
                                             </td>
-                                            <td className="font-bold text-slate-500">{doc.type}</td>
+                                            <td className="text-[#475569]">{doc.type}</td>
                                             <td>
-                                                <span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-widest
-                                                    ${doc.status === 'approved' ? 'bg-emerald-100 text-emerald-700' :
-                                                        doc.status === 'rejected' ? 'bg-rose-100 text-rose-700' :
-                                                            'bg-amber-100 text-amber-700'}`}
-                                                >
+                                                <span className={`ent-badge capitalize ${
+                                                    doc.status === 'approved'
+                                                        ? 'ent-badge-success'
+                                                        : doc.status === 'rejected'
+                                                            ? 'ent-badge-danger'
+                                                            : 'ent-badge-warning'
+                                                }`}>
                                                     {doc.status}
                                                 </span>
                                             </td>
-                                            <td className="font-bold text-slate-600 font-mono text-[10px]">
+                                            <td className="text-[#475569] text-[12.5px]">
                                                 {formatDate(doc.createdAt)}
                                             </td>
-                                            <td className="pr-6 text-right">
-                                                <div className="flex items-center justify-end gap-2">
+                                            <td className="text-right">
+                                                <div className="flex items-center justify-end gap-1">
                                                     <a
                                                         href={resolveUrl(doc.filePath)}
                                                         target="_blank"
                                                         rel="noreferrer"
-                                                        className="p-1.5 text-slate-400 hover:text-slate-900 transition-colors"
+                                                        className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[#64748b] hover:text-[#0f172a] hover:bg-slate-900/[0.06] transition-colors"
                                                         title="View"
                                                     >
-                                                        <FileText size={16} />
+                                                        <FileText size={14} aria-hidden="true" />
                                                     </a>
                                                     <button
+                                                        type="button"
                                                         onClick={() => handleDownloadDocument(doc.id, doc.name, doc.filePath)}
-                                                        className="p-1.5 text-slate-400 hover:text-indigo-600 transition-colors"
+                                                        className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[#64748b] hover:text-[#1d4ed8] hover:bg-[#e8f2ff] transition-colors"
                                                         title="Download"
                                                     >
-                                                        <Download size={16} />
+                                                        <Download size={14} aria-hidden="true" />
                                                     </button>
                                                     {(doc.status === 'pending' || doc.status === 'submitted') && (
                                                         <>
                                                             <button
+                                                                type="button"
                                                                 onClick={() => handleApproveDocument(doc.id)}
                                                                 disabled={processingDoc}
-                                                                className="p-1.5 text-emerald-400 hover:text-emerald-600 transition-colors disabled:opacity-50"
+                                                                className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[#15803d] hover:bg-[#e6f7ee] transition-colors disabled:opacity-50"
                                                                 title="Approve"
                                                             >
-                                                                <Check size={16} />
+                                                                <Check size={14} aria-hidden="true" />
                                                             </button>
                                                             <button
+                                                                type="button"
                                                                 onClick={() => openRejectDialog(doc.id)}
                                                                 disabled={processingDoc}
-                                                                className="p-1.5 text-rose-400 hover:text-rose-600 transition-colors disabled:opacity-50"
+                                                                className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[#be123c] hover:bg-[#fdecec] transition-colors disabled:opacity-50"
                                                                 title="Reject"
                                                             >
-                                                                <X size={16} />
+                                                                <X size={14} aria-hidden="true" />
                                                             </button>
                                                         </>
                                                     )}
                                                     <PermissionGuard module="Client" action="delete">
                                                         <button
+                                                            type="button"
                                                             onClick={() => handleDeleteDocument(doc.id, doc.name)}
-                                                            className="p-1.5 text-slate-400 hover:text-rose-600 transition-colors"
+                                                            className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[#64748b] hover:text-[#be123c] hover:bg-[#fdecec] transition-colors"
                                                             title="Delete"
                                                         >
-                                                            <Trash2 size={16} />
+                                                            <Trash2 size={14} aria-hidden="true" />
                                                         </button>
                                                     </PermissionGuard>
                                                 </div>
@@ -659,71 +674,55 @@ export default function ClientDetailPage() {
                         </table>
                     </div>
 
-                    {/* Mobile card layout (< md): same documents and actions as the table */}
-                    <ul className="md:hidden divide-y divide-slate-100" aria-label="Client documents">
+                    {/* Mobile card layout (< md) */}
+                    <ul className="md:hidden divide-y divide-slate-900/[0.06]" aria-label="Client documents">
                         {documents.length === 0 ? (
-                            <li className="text-center py-8 text-slate-500 font-medium text-xs">
+                            <li className="text-center py-8 text-[#64748b] text-[13px]">
                                 No documents uploaded
                             </li>
                         ) : (
                             documents.map((doc) => (
-                                <li key={doc.id} className="p-4 space-y-2">
+                                <li key={doc.id} className="p-4 space-y-2.5">
                                     <div className="flex items-start justify-between gap-3">
                                         <div className="min-w-0">
-                                            <p className="font-bold text-slate-900 text-[11px] truncate">{doc.name}</p>
-                                            <p className="text-[9px] font-bold text-slate-500 uppercase tracking-widest">{doc.type}</p>
+                                            <p className="font-medium text-[#0f172a] text-[13px] truncate">{doc.name}</p>
+                                            <p className="text-[11.5px] text-[#64748b]">{doc.type}</p>
                                         </div>
-                                        <span className={`shrink-0 px-2 py-1 rounded text-[9px] font-black uppercase tracking-widest
-                                            ${doc.status === 'approved' ? 'bg-emerald-100 text-emerald-700' :
-                                                doc.status === 'rejected' ? 'bg-rose-100 text-rose-700' :
-                                                    'bg-amber-100 text-amber-700'}`}>
+                                        <span className={`ent-badge capitalize shrink-0 ${
+                                            doc.status === 'approved'
+                                                ? 'ent-badge-success'
+                                                : doc.status === 'rejected'
+                                                    ? 'ent-badge-danger'
+                                                    : 'ent-badge-warning'
+                                        }`}>
                                             {doc.status}
                                         </span>
                                     </div>
-                                    <p className="font-bold text-slate-600 font-mono text-[10px]">{formatDate(doc.createdAt)}</p>
+                                    <p className="text-[12px] text-[#64748b]">{formatDate(doc.createdAt)}</p>
                                     {doc.rejectionReason && (
-                                        <p className="text-[10px] text-rose-600 flex items-center gap-1">
-                                            <AlertCircle size={10} aria-hidden="true" /> Reason: {doc.rejectionReason}
+                                        <p className="text-[11.5px] text-[#be123c] flex items-center gap-1">
+                                            <AlertCircle size={11} aria-hidden="true" /> Reason: {doc.rejectionReason}
                                         </p>
                                     )}
-                                    <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-100">
-                                        <a
-                                            href={resolveUrl(doc.filePath)}
-                                            target="_blank"
-                                            rel="noreferrer"
-                                            className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest border border-slate-200 text-slate-600 rounded-md"
-                                        >
+                                    <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-900/[0.06]">
+                                        <a href={resolveUrl(doc.filePath)} target="_blank" rel="noreferrer" className="btn-secondary h-8 px-3 text-[12px]">
                                             View
                                         </a>
-                                        <button
-                                            onClick={() => handleDownloadDocument(doc.id, doc.name, doc.filePath)}
-                                            className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest border border-slate-200 text-slate-600 rounded-md"
-                                        >
+                                        <button type="button" onClick={() => handleDownloadDocument(doc.id, doc.name, doc.filePath)} className="btn-secondary h-8 px-3 text-[12px]">
                                             Download
                                         </button>
                                         {(doc.status === 'pending' || doc.status === 'submitted') && (
                                             <>
-                                                <button
-                                                    onClick={() => handleApproveDocument(doc.id)}
-                                                    disabled={processingDoc}
-                                                    className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest border border-emerald-200 text-emerald-700 rounded-md disabled:opacity-50"
-                                                >
+                                                <button type="button" onClick={() => handleApproveDocument(doc.id)} disabled={processingDoc} className="btn-secondary h-8 px-3 text-[12px] text-[#15803d]">
                                                     Approve
                                                 </button>
-                                                <button
-                                                    onClick={() => openRejectDialog(doc.id)}
-                                                    disabled={processingDoc}
-                                                    className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest border border-rose-200 text-rose-600 rounded-md disabled:opacity-50"
-                                                >
+                                                <button type="button" onClick={() => openRejectDialog(doc.id)} disabled={processingDoc} className="ent-button-danger h-8 px-3 text-[12px]">
                                                     Reject
                                                 </button>
                                             </>
                                         )}
                                         <PermissionGuard module="Client" action="delete">
-                                            <button
-                                                onClick={() => handleDeleteDocument(doc.id, doc.name)}
-                                                className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest border border-rose-200 text-rose-600 rounded-md"
-                                            >
+                                            <button type="button" onClick={() => handleDeleteDocument(doc.id, doc.name)} className="ent-button-danger h-8 px-3 text-[12px]">
                                                 Delete
                                             </button>
                                         </PermissionGuard>
@@ -734,21 +733,23 @@ export default function ClientDetailPage() {
                     </ul>
                 </div>
             ) : (
-                // Team Tab — Client Portal Team (portal login identity per client)
-                <div className="space-y-6">
+                // Team Tab
+                <div className="space-y-5">
                     <PermissionGuard module="Client" action="update">
                         <form onSubmit={handleInviteTeamMember} className="ent-card p-5">
-                            <h2 className="text-sm font-black text-gray-900 mb-4 flex items-center gap-2 uppercase tracking-tight border-b border-gray-100 pb-2">
-                                <UserPlus className="w-4 h-4 text-primary-600" />
-                                Invite Portal Member
-                            </h2>
+                            <div className="flex items-center gap-2.5 pb-3 mb-4 border-b border-slate-900/[0.06]">
+                                <span className="w-7 h-7 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center shrink-0">
+                                    <UserPlus size={14} aria-hidden="true" />
+                                </span>
+                                <h2 className="text-[14px] font-semibold text-[#0f172a]">Invite portal member</h2>
+                            </div>
                             <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-3 md:items-end">
                                 <div>
-                                    <label className="ent-label block mb-1" htmlFor="client-team-invite-name">Name</label>
+                                    <label className="ent-label mb-1.5" htmlFor="client-team-invite-name">Name</label>
                                     <input
                                         id="client-team-invite-name"
                                         type="text"
-                                        className="ent-input w-full"
+                                        className="ent-input"
                                         placeholder="e.g. Priya Sharma"
                                         value={inviteName}
                                         onChange={(e) => setInviteName(e.target.value)}
@@ -757,11 +758,11 @@ export default function ClientDetailPage() {
                                     />
                                 </div>
                                 <div>
-                                    <label className="ent-label block mb-1" htmlFor="client-team-invite-email">Email</label>
+                                    <label className="ent-label mb-1.5" htmlFor="client-team-invite-email">Email</label>
                                     <input
                                         id="client-team-invite-email"
                                         type="email"
-                                        className="ent-input w-full"
+                                        className="ent-input"
                                         placeholder="name@company.com"
                                         value={inviteEmail}
                                         onChange={(e) => setInviteEmail(e.target.value)}
@@ -771,94 +772,95 @@ export default function ClientDetailPage() {
                                 <button
                                     type="submit"
                                     disabled={inviting || !inviteName.trim() || !inviteEmail.trim()}
-                                    className="px-4 py-2 bg-primary-600 text-white rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-primary-700 transition-all disabled:bg-gray-300 disabled:cursor-not-allowed"
+                                    className="btn-primary whitespace-nowrap h-[38px]"
                                 >
-                                    {inviting ? 'Sending...' : 'Send Invite'}
+                                    {inviting ? 'Sending...' : 'Send invite'}
                                 </button>
                             </div>
-                            <p className="text-[10px] text-gray-500 mt-3">
-                                An invite email with a temporary password is sent. Portal access ke saath member
-                                ko project-wise role flags se scope kiya jata hai (Projects → Members → Client team).
+                            <p className="text-[11.5px] text-[#64748b] mt-3">
+                                An invite email with a temporary password is sent. Project-level permissions can be configured per project under Members → Client team.
                             </p>
                         </form>
                     </PermissionGuard>
 
                     <div className="ent-card overflow-hidden">
-                        <div className="p-4 border-b border-gray-100 bg-gray-50 flex justify-between items-center">
-                            <h2 className="text-sm font-black text-gray-900 uppercase tracking-widest flex items-center gap-2">
-                                <Users size={14} className="text-primary-600" />
-                                Portal Team ({team.length})
+                        <div className="px-5 py-4 border-b border-slate-900/[0.06] flex justify-between items-center">
+                            <h2 className="text-[14px] font-semibold text-[#0f172a] flex items-center gap-2">
+                                <Users size={15} className="text-[#64748b]" aria-hidden="true" />
+                                Portal team ({team.length})
                             </h2>
                         </div>
-                        <div className="overflow-x-auto hidden md:block">
-                            <table className="ent-table w-full">
+                        <div className="ent-table-container hidden md:block">
+                            <table className="ent-table">
                                 <thead>
                                     <tr>
-                                        <th className="text-left pl-6">Member</th>
+                                        <th>Member</th>
                                         <th>Status</th>
-                                        <th>Last Login</th>
+                                        <th>Last login</th>
                                         <th>Added</th>
-                                        <th className="text-right pr-6">Action</th>
+                                        <th className="text-right">Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {teamLoading ? (
                                         <tr>
-                                            <td colSpan={5} className="text-center py-8 text-slate-500 font-medium">
+                                            <td colSpan={5} className="text-center py-8 text-[#64748b] text-[13px]">
                                                 Loading portal team...
                                             </td>
                                         </tr>
                                     ) : team.length === 0 ? (
                                         <tr>
-                                            <td colSpan={5} className="text-center py-8 text-slate-500 font-medium">
+                                            <td colSpan={5} className="text-center py-8 text-[#64748b] text-[13px]">
                                                 No portal team members yet.
                                             </td>
                                         </tr>
                                     ) : (
                                         team.map((member) => (
                                             <tr key={member.id}>
-                                                <td className="pl-6">
+                                                <td>
                                                     <div className="flex items-center gap-3">
-                                                        <div className="w-8 h-8 rounded-md bg-white border border-gray-200 text-gray-700 font-black text-xs flex items-center justify-center shadow-sm">
+                                                        <div className="w-8 h-8 rounded-full bg-[#111827] text-white font-medium text-[12px] flex items-center justify-center shrink-0">
                                                             {member.name?.charAt(0)?.toUpperCase() || 'M'}
                                                         </div>
                                                         <div>
-                                                            <div className="font-bold text-slate-900">{member.name}</div>
-                                                            <div className="text-[10px] text-slate-500">{member.email}</div>
+                                                            <div className="font-medium text-[#0f172a]">{member.name}</div>
+                                                            <div className="text-[11.5px] text-[#64748b]">{member.email}</div>
                                                         </div>
                                                     </div>
                                                 </td>
                                                 <td>
-                                                    <span className={`ent-badge ${member.status === 'active' ? 'ent-badge-success' : member.status === 'invited' ? 'ent-badge-warning' : 'ent-badge-neutral'}`}>
+                                                    <span className={`ent-badge capitalize ${member.status === 'active' ? 'ent-badge-success' : member.status === 'invited' ? 'ent-badge-warning' : 'ent-badge-neutral'}`}>
                                                         {member.status}
                                                     </span>
                                                 </td>
-                                                <td className="font-bold text-slate-600 font-mono text-[10px]">
+                                                <td className="text-[#475569] text-[12.5px]">
                                                     {member.lastLogin ? formatDate(member.lastLogin) : 'Never'}
                                                 </td>
-                                                <td className="font-bold text-slate-600 font-mono text-[10px]">
+                                                <td className="text-[#475569] text-[12.5px]">
                                                     {formatDate(member.createdAt)}
                                                 </td>
-                                                <td className="pr-6 text-right">
-                                                    <div className="flex items-center justify-end gap-2">
+                                                <td className="text-right">
+                                                    <div className="flex items-center justify-end gap-1">
                                                         <PermissionGuard module="Client" action="update">
                                                             {member.status !== 'invited' && (
                                                                 <button
+                                                                    type="button"
                                                                     onClick={() => handleToggleTeamMember(member)}
                                                                     disabled={busyTeamMemberId === member.id}
-                                                                    className="p-1.5 text-slate-400 hover:text-indigo-600 transition-colors disabled:opacity-50"
+                                                                    className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[#64748b] hover:text-[#1d4ed8] hover:bg-[#e8f2ff] transition-colors disabled:opacity-50"
                                                                     title={member.status === 'disabled' ? 'Enable' : 'Disable'}
                                                                 >
-                                                                    {member.status === 'disabled' ? <Check size={16} /> : <X size={16} />}
+                                                                    {member.status === 'disabled' ? <Check size={14} /> : <X size={14} />}
                                                                 </button>
                                                             )}
                                                             <button
+                                                                type="button"
                                                                 onClick={() => handleRemoveTeamMember(member)}
                                                                 disabled={busyTeamMemberId === member.id}
-                                                                className="p-1.5 text-slate-400 hover:text-rose-600 transition-colors disabled:opacity-50"
+                                                                className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[#64748b] hover:text-[#be123c] hover:bg-[#fdecec] transition-colors disabled:opacity-50"
                                                                 title="Remove"
                                                             >
-                                                                <Trash2 size={16} />
+                                                                <Trash2 size={14} aria-hidden="true" />
                                                             </button>
                                                         </PermissionGuard>
                                                     </div>
@@ -870,54 +872,56 @@ export default function ClientDetailPage() {
                             </table>
                         </div>
 
-                        {/* Mobile card layout (< md): same team data and actions as the table */}
-                        <ul className="md:hidden divide-y divide-slate-100" aria-label="Client portal team">
+                        {/* Mobile card layout (< md) */}
+                        <ul className="md:hidden divide-y divide-slate-900/[0.06]" aria-label="Client portal team">
                             {teamLoading ? (
-                                <li className="text-center py-8 text-slate-500 font-medium text-xs">Loading portal team...</li>
+                                <li className="text-center py-8 text-[#64748b] text-[13px]">Loading portal team...</li>
                             ) : team.length === 0 ? (
-                                <li className="text-center py-8 text-slate-500 font-medium text-xs">No portal team members yet.</li>
+                                <li className="text-center py-8 text-[#64748b] text-[13px]">No portal team members yet.</li>
                             ) : (
                                 team.map((member) => (
-                                    <li key={member.id} className="p-4 space-y-2">
+                                    <li key={member.id} className="p-4 space-y-2.5">
                                         <div className="flex items-start justify-between gap-3">
                                             <div className="flex items-center gap-3 min-w-0">
-                                                <div className="w-8 h-8 rounded-md bg-white border border-gray-200 text-gray-700 font-black text-xs flex items-center justify-center shadow-sm shrink-0" aria-hidden="true">
+                                                <div className="w-8 h-8 rounded-full bg-[#111827] text-white font-medium text-[12px] flex items-center justify-center shrink-0" aria-hidden="true">
                                                     {member.name?.charAt(0)?.toUpperCase() || 'M'}
                                                 </div>
                                                 <div className="min-w-0">
-                                                    <p className="font-bold text-slate-900 text-[11px] truncate">{member.name}</p>
-                                                    <p className="text-[10px] text-slate-500 truncate">{member.email}</p>
+                                                    <p className="font-medium text-[#0f172a] text-[13px] truncate">{member.name}</p>
+                                                    <p className="text-[11.5px] text-[#64748b] truncate">{member.email}</p>
                                                 </div>
                                             </div>
-                                            <span className={`ent-badge shrink-0 ${member.status === 'active' ? 'ent-badge-success' : member.status === 'invited' ? 'ent-badge-warning' : 'ent-badge-neutral'}`}>
+                                            <span className={`ent-badge capitalize shrink-0 ${member.status === 'active' ? 'ent-badge-success' : member.status === 'invited' ? 'ent-badge-warning' : 'ent-badge-neutral'}`}>
                                                 {member.status}
                                             </span>
                                         </div>
                                         <dl className="grid grid-cols-2 gap-2">
                                             <div>
-                                                <dt className="text-[9px] font-black uppercase tracking-widest text-slate-500">Last login</dt>
-                                                <dd className="font-bold text-slate-600 font-mono text-[10px]">{member.lastLogin ? formatDate(member.lastLogin) : 'Never'}</dd>
+                                                <dt className="text-[11px] font-medium text-[#64748b]">Last login</dt>
+                                                <dd className="text-[12.5px] text-[#334155]">{member.lastLogin ? formatDate(member.lastLogin) : 'Never'}</dd>
                                             </div>
                                             <div>
-                                                <dt className="text-[9px] font-black uppercase tracking-widest text-slate-500">Added</dt>
-                                                <dd className="font-bold text-slate-600 font-mono text-[10px]">{formatDate(member.createdAt)}</dd>
+                                                <dt className="text-[11px] font-medium text-[#64748b]">Added</dt>
+                                                <dd className="text-[12.5px] text-[#334155]">{formatDate(member.createdAt)}</dd>
                                             </div>
                                         </dl>
                                         <PermissionGuard module="Client" action="update">
-                                            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                                            <div className="flex justify-end gap-2 pt-2 border-t border-slate-900/[0.06]">
                                                 {member.status !== 'invited' && (
                                                     <button
+                                                        type="button"
                                                         onClick={() => handleToggleTeamMember(member)}
                                                         disabled={busyTeamMemberId === member.id}
-                                                        className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest border border-slate-200 text-slate-600 rounded-md disabled:opacity-50"
+                                                        className="btn-secondary h-8 px-3 text-[12px] disabled:opacity-50"
                                                     >
                                                         {member.status === 'disabled' ? 'Enable' : 'Disable'}
                                                     </button>
                                                 )}
                                                 <button
+                                                    type="button"
                                                     onClick={() => handleRemoveTeamMember(member)}
                                                     disabled={busyTeamMemberId === member.id}
-                                                    className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest border border-rose-200 text-rose-600 rounded-md disabled:opacity-50"
+                                                    className="ent-button-danger h-8 px-3 text-[12px] disabled:opacity-50"
                                                 >
                                                     Remove
                                                 </button>
@@ -930,6 +934,7 @@ export default function ClientDetailPage() {
                     </div>
                 </div>
             )}
+
             <ClientQuotationsDialog
                 isOpen={showQuotationsDialog}
                 onClose={() => setShowQuotationsDialog(false)}
@@ -938,12 +943,11 @@ export default function ClientDetailPage() {
                 total={quotationsTotal}
             />
 
-            {/* Delete Confirmation Dialog */}
             <ConfirmDialog
                 isOpen={deleteDialog}
                 onClose={() => setDeleteDialog(false)}
                 onConfirm={handleDelete}
-                title="Delete Client"
+                title="Delete client"
                 message={`Are you sure you want to delete "${client.name}"? This action cannot be undone.`}
                 confirmText="Delete"
                 cancelText="Cancel"
@@ -951,38 +955,39 @@ export default function ClientDetailPage() {
                 isLoading={deleting}
             />
 
-            {/* Reject Document Dialog */}
             <Dialog
                 isOpen={!!rejectDialog}
                 onClose={() => setRejectDialog(false)}
-                title="Reject Document"
+                title="Reject document"
                 maxWidth="sm"
             >
                 <div className="space-y-4">
                     <div>
-                        <label htmlFor="reject-reason" className="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1.5">Reason for Rejection</label>
+                        <label htmlFor="reject-reason" className="ent-label mb-1.5">Reason for rejection</label>
                         <textarea
                             id="reject-reason"
                             value={rejectReason}
                             onChange={(e) => setRejectReason(e.target.value)}
                             placeholder="e.g. Unclear image, expired document"
-                            className="w-full px-3 py-2 border border-slate-200 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-rose-500 focus:border-transparent font-medium min-h-[100px] resize-none"
+                            className="ent-textarea min-h-[100px] resize-none"
                             autoFocus
                         />
                     </div>
-                    <div className="pt-2 flex gap-3">
+                    <div className="pt-2 flex justify-end gap-2">
                         <button
+                            type="button"
                             onClick={() => setRejectDialog(false)}
-                            className="flex-1 px-4 py-2 border border-slate-200 text-slate-600 rounded-md text-sm font-bold hover:bg-slate-50 transition-colors"
+                            className="btn-secondary"
                         >
                             Cancel
                         </button>
                         <button
+                            type="button"
                             onClick={handleRejectDocument}
                             disabled={!rejectReason || processingDoc}
-                            className="flex-1 px-4 py-2 bg-rose-600 text-white rounded-md text-sm font-bold hover:bg-rose-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="ent-button-danger"
                         >
-                            {processingDoc ? 'Rejecting...' : 'Reject Document'}
+                            {processingDoc ? 'Rejecting...' : 'Reject document'}
                         </button>
                     </div>
                 </div>

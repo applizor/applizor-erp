@@ -151,7 +151,7 @@ export function KeyValueEditor({
                                             type="button"
                                             onClick={() => removeRow(row.id)}
                                             aria-label={`Remove ${row.key || 'row'}`}
-                                            className="rounded-md border border-slate-200 p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                                            className="rounded-lg border border-slate-900/[0.08] bg-white p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
                                         >
                                             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                                         </button>
@@ -166,7 +166,7 @@ export function KeyValueEditor({
                                             disabled={disabled}
                                             onChange={(e) => updateRow(row.id, { description: e.target.value })}
                                             placeholder="Description (optional)"
-                                            className="w-full rounded-md border border-slate-100 bg-slate-50/70 px-2 py-1 text-[11px] text-slate-600 focus:border-primary-300 focus:outline-none"
+                                            className="w-full rounded-lg border border-slate-900/[0.08] bg-white/75 px-2.5 py-1 text-[11px] text-slate-600 focus:border-[#111827] focus:outline-none"
                                         />
                                     </div>
                                 )}
@@ -180,7 +180,7 @@ export function KeyValueEditor({
                 <button
                     type="button"
                     onClick={() => onChange([...rows, newKeyValueRow()])}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-dashed border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-600 hover:border-primary-400 hover:text-primary-700"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-900/[0.16] bg-white/60 px-3 py-1.5 text-xs font-medium text-slate-600 hover:border-slate-400 hover:bg-white hover:text-slate-900 transition-colors"
                 >
                     <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                     {addLabel}

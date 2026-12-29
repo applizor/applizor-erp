@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { Plus, Trash2, AlertCircle, MapPin } from 'lucide-react';
+import { Plus, Trash2, AlertCircle } from 'lucide-react';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { getCurrencySymbol } from '@/lib/format';
 
 const INR = getCurrencySymbol('INR');
@@ -77,134 +78,142 @@ export default function PTSlabsConfig({ slabs, onChange, enabled }: PTSlabsConfi
     if (!enabled) return null;
 
     return (
-        <div className="bg-white p-6 rounded-md border border-slate-200 shadow-sm md:col-span-2 space-y-6 animate-fade-in">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+        <div className="ent-card p-6 md:col-span-2 space-y-5 animate-fade-in">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-900/[0.06] pb-4">
                 <div className="flex items-center gap-3">
-                    <div className="h-8 w-8 rounded bg-blue-50 flex items-center justify-center">
-                        <span className="font-black text-xs text-blue-600">PT</span>
+                    <div className="w-9 h-9 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center font-semibold text-[12px] shrink-0">
+                        PT
                     </div>
                     <div>
-                        <h3 className="text-xs font-black text-slate-900 uppercase tracking-widest">Professional Tax Slabs</h3>
-                        <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest mt-0.5">State-Specific Deduction Rules</p>
+                        <h3 className="text-[14px] font-semibold text-[#0f172a]">Professional tax slabs</h3>
+                        <p className="text-[12px] text-[#64748b] mt-0.5">State-specific deduction rules</p>
                     </div>
                 </div>
                 <button
+                    type="button"
                     onClick={addSlab}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded text-[9px] font-black uppercase tracking-widest text-slate-600 hover:bg-slate-100 transition-colors"
+                    className="btn-secondary h-8 px-3.5 text-[12px] gap-1.5 whitespace-nowrap"
                 >
-                    <Plus size={12} /> Add Range
+                    <Plus size={13} aria-hidden="true" /> Add range
                 </button>
             </div>
 
             {/* State Tabs */}
-            <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-thin">
-                {SUPPORTED_STATES.map(state => {
-                    const hasRule = (slabMap[state] || []).length > 0;
-                    return (
-                        <button
-                            key={state}
-                            onClick={() => setActiveState(state)}
-                            className={`
-                                whitespace-nowrap px-3 py-1.5 rounded text-[10px] uppercase font-bold tracking-wider transition-all border
-                                ${activeState === state
-                                    ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                                    : hasRule
-                                        ? 'bg-blue-50 text-blue-700 border-blue-100 hover:border-blue-300'
-                                        : 'bg-white text-slate-400 border-slate-100 hover:border-slate-300 hover:text-slate-600'
-                                }
-                            `}
-                        >
-                            {state} {hasRule && '✓'}
-                        </button>
-                    )
-                })}
+            <div className="overflow-x-auto no-scrollbar pb-1">
+                <div className="ent-seg-tabs" role="tablist" aria-label="States">
+                    {SUPPORTED_STATES.map(state => {
+                        const hasRule = (slabMap[state] || []).length > 0;
+                        return (
+                            <button
+                                key={state}
+                                type="button"
+                                role="tab"
+                                aria-selected={activeState === state}
+                                data-active={activeState === state ? 'true' : 'false'}
+                                onClick={() => setActiveState(state)}
+                                className="ent-seg-tab inline-flex items-center gap-1.5"
+                            >
+                                <span>{state}</span>
+                                {hasRule && (
+                                    <span className="w-1.5 h-1.5 rounded-full bg-[#16a34a]" aria-label="Configured" />
+                                )}
+                            </button>
+                        );
+                    })}
+                </div>
             </div>
 
-            <div className="overflow-x-auto">
-                <table className="ent-table w-full">
-                    <thead>
-                        <tr>
-                            <th className="w-[20%]">Min Salary ({INR})</th>
-                            <th className="w-[20%]">Max Salary ({INR})</th>
-                            <th className="w-[15%]">Amount ({INR})</th>
-                            <th className="w-[15%]">Exception Month</th>
-                            <th className="w-[15%]">Exception Amount ({INR})</th>
-                            <th className="w-[5%] text-center">Action</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {activeSlabs.length === 0 ? (
+            <div className="ent-card overflow-hidden">
+                <div className="overflow-x-auto">
+                    <table className="ent-table w-full">
+                        <thead>
                             <tr>
-                                <td colSpan={6} className="text-center py-6 text-[10px] text-slate-400 uppercase italic">
-                                    No slabs defined for <span className="font-bold text-slate-600">{activeState}</span>.
-                                </td>
+                                <th className="w-[20%] text-left">Min salary ({INR})</th>
+                                <th className="w-[20%] text-left">Max salary ({INR})</th>
+                                <th className="w-[15%] text-left">Amount ({INR})</th>
+                                <th className="w-[18%] text-left">Exception month</th>
+                                <th className="w-[17%] text-left">Exception amount ({INR})</th>
+                                <th className="w-[10%] text-center">Action</th>
                             </tr>
-                        ) : (
-                            activeSlabs.map((slab, index) => (
-                                <tr key={index} className="group hover:bg-slate-50/50">
-                                    <td className="p-2">
-                                        <input
-                                            type="number"
-                                            value={slab.min}
-                                            onChange={(e) => updateSlab(index, 'min', parseFloat(e.target.value))}
-                                            className="ent-input w-full"
-                                        />
-                                    </td>
-                                    <td className="p-2">
-                                        <input
-                                            type="number"
-                                            value={slab.max}
-                                            onChange={(e) => updateSlab(index, 'max', parseFloat(e.target.value))}
-                                            className="ent-input w-full"
-                                        />
-                                    </td>
-                                    <td className="p-2">
-                                        <input
-                                            type="number"
-                                            value={slab.amount}
-                                            onChange={(e) => updateSlab(index, 'amount', parseFloat(e.target.value))}
-                                            className="ent-input w-full"
-                                        />
-                                    </td>
-                                    <td className="p-2">
-                                        <select
-                                            value={slab.exceptionMonth || ''}
-                                            onChange={(e) => updateSlab(index, 'exceptionMonth', parseInt(e.target.value))}
-                                            className="ent-input w-full"
-                                        >
-                                            <option value="">None</option>
-                                            <option value="2">February (2)</option>
-                                            <option value="3">March (3)</option>
-                                        </select>
-                                    </td>
-                                    <td className="p-2">
-                                        <input
-                                            type="number"
-                                            value={slab.exceptionAmount || 0}
-                                            disabled={!slab.exceptionMonth}
-                                            onChange={(e) => updateSlab(index, 'exceptionAmount', parseFloat(e.target.value))}
-                                            className="ent-input w-full disabled:opacity-50"
-                                        />
-                                    </td>
-                                    <td className="p-2 text-center">
-                                        <button
-                                            onClick={() => removeSlab(index)}
-                                            className="p-1.5 text-slate-300 hover:text-red-500 transition-colors"
-                                        >
-                                            <Trash2 size={14} />
-                                        </button>
+                        </thead>
+                        <tbody>
+                            {activeSlabs.length === 0 ? (
+                                <tr>
+                                    <td colSpan={6} className="text-center py-8 text-[12.5px] text-[#64748b]">
+                                        No slabs defined for <span className="font-semibold text-[#0f172a]">{activeState}</span>.
                                     </td>
                                 </tr>
-                            ))
-                        )}
-                    </tbody>
-                </table>
+                            ) : (
+                                activeSlabs.map((slab, index) => (
+                                    <tr key={index}>
+                                        <td>
+                                            <input
+                                                type="number"
+                                                value={slab.min}
+                                                onChange={(e) => updateSlab(index, 'min', parseFloat(e.target.value))}
+                                                className="ent-input w-full h-9 tabular-nums"
+                                            />
+                                        </td>
+                                        <td>
+                                            <input
+                                                type="number"
+                                                value={slab.max}
+                                                onChange={(e) => updateSlab(index, 'max', parseFloat(e.target.value))}
+                                                className="ent-input w-full h-9 tabular-nums"
+                                            />
+                                        </td>
+                                        <td>
+                                            <input
+                                                type="number"
+                                                value={slab.amount}
+                                                onChange={(e) => updateSlab(index, 'amount', parseFloat(e.target.value))}
+                                                className="ent-input w-full h-9 tabular-nums"
+                                            />
+                                        </td>
+                                        <td>
+                                            <CustomSelect
+                                                options={[
+                                                    { label: 'None', value: '' },
+                                                    { label: 'February (2)', value: '2' },
+                                                    { label: 'March (3)', value: '3' },
+                                                ]}
+                                                value={slab.exceptionMonth ? String(slab.exceptionMonth) : ''}
+                                                onChange={(val) => updateSlab(index, 'exceptionMonth', val ? parseInt(val, 10) : 0)}
+                                                searchable={false}
+                                                ariaLabel="Exception month"
+                                            />
+                                        </td>
+                                        <td>
+                                            <input
+                                                type="number"
+                                                value={slab.exceptionAmount || 0}
+                                                disabled={!slab.exceptionMonth}
+                                                onChange={(e) => updateSlab(index, 'exceptionAmount', parseFloat(e.target.value))}
+                                                className="ent-input w-full h-9 tabular-nums"
+                                            />
+                                        </td>
+                                        <td className="text-center">
+                                            <button
+                                                type="button"
+                                                onClick={() => removeSlab(index)}
+                                                className="w-8 h-8 rounded-lg text-[#64748b] hover:text-[#be123c] hover:bg-[#fdecec] inline-flex items-center justify-center transition-colors"
+                                                aria-label="Remove slab"
+                                            >
+                                                <Trash2 size={14} />
+                                            </button>
+                                        </td>
+                                    </tr>
+                                ))
+                            )}
+                        </tbody>
+                    </table>
+                </div>
             </div>
 
-            <div className="flex items-start gap-2 p-3 bg-blue-50/50 rounded border border-blue-100">
-                <AlertCircle size={14} className="text-blue-600 mt-0.5" />
-                <p className="text-[10px] text-blue-900 leading-relaxed">
-                    <strong>Logic for {activeState}:</strong> If an employee's <strong>Gross Salary</strong> falls between Min and Max, the Amount will be deducted.
+            <div className="flex items-start gap-2.5 p-3.5 bg-[#e8f2ff] rounded-xl text-[12.5px] text-[#1d4ed8]">
+                <AlertCircle size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+                <p className="leading-relaxed">
+                    <strong>Logic for {activeState}:</strong> If an employee&apos;s <strong>Gross salary</strong> falls between Min and Max, the configured amount is deducted.
                 </p>
             </div>
         </div>

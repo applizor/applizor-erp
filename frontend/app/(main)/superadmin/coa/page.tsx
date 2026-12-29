@@ -1,12 +1,14 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { Button } from '@/components/ui/Button';
+import PageHeader from '@/components/ui/PageHeader';
 import { CustomSelect } from '@/components/ui/CustomSelect';
-import { Plus, Trash2, FolderMinus, CheckCircle2, ChevronRight } from 'lucide-react';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { Plus, Trash2, FolderMinus, CheckCircle2, ChevronRight, BookOpen, AlertTriangle } from 'lucide-react';
 import { Dialog } from '@/components/ui/Dialog';
 import AccessDenied from '@/components/AccessDenied';
 import { useSuperAdminAccess } from '@/hooks/useSuperAdminAccess';
@@ -44,6 +46,14 @@ interface Tenant {
   id: string;
   name: string;
 }
+
+const ACCOUNT_TYPE_BADGES: Record<string, string> = {
+  asset: 'ent-badge-success',
+  liability: 'ent-badge-warning',
+  equity: 'ent-badge-info',
+  income: 'ent-badge-lavender',
+  expense: 'ent-badge-danger',
+};
 
 export default function CoaPage() {
   const hasAccess = useSuperAdminAccess();
@@ -222,76 +232,87 @@ export default function CoaPage() {
   }
 
   return (
-    <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex justify-between items-center bg-white p-5 rounded-md border border-gray-200 shadow-sm">
-        <div>
-          <h1 className="text-lg font-black text-gray-900 uppercase">COA Templates</h1>
-          <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest mt-1">
-            Country templates for tenant ledgers — not Applizor platform SaaS books
-          </p>
-          <p className="text-xs text-slate-600 mt-2">
-            Platform subscription revenue is under{' '}
-            <a href="/superadmin/accounting" className="underline font-semibold text-slate-800">
-              Platform Accounting
-            </a>
-            .
-          </p>
-        </div>
-        <div className="flex gap-3">
-          <button
-            onClick={() => {
-              if (selectedTemplate) setApplyTemplateId(selectedTemplate.id);
-              setIsApplyModalOpen(true);
-            }}
-            className="btn-outline flex items-center gap-2 border-slate-300 text-slate-700 hover:bg-slate-50"
-          >
-            <CheckCircle2 size={14} /> Apply to Company
-          </button>
-          <button onClick={() => setIsTemplateModalOpen(true)} className="btn-primary flex items-center gap-2">
-            <Plus size={14} /> Create Template
-          </button>
-        </div>
+    <div className="space-y-5 pb-12 animate-fade-in">
+      <PageHeader
+        title="COA templates"
+        subtitle="Country Chart of Accounts templates for tenant ledgers — separate from Applizor platform SaaS books"
+        icon={BookOpen}
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                if (selectedTemplate) setApplyTemplateId(selectedTemplate.id);
+                setIsApplyModalOpen(true);
+              }}
+              className="btn-secondary gap-1.5 whitespace-nowrap"
+            >
+              <CheckCircle2 size={14} aria-hidden="true" /> Apply to company
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsTemplateModalOpen(true)}
+              className="btn-primary gap-1.5 whitespace-nowrap"
+            >
+              <Plus size={14} aria-hidden="true" /> Create template
+            </button>
+          </>
+        }
+      />
+
+      <div className="ent-card px-4 py-3 text-[12.5px] text-[#475569] flex items-center justify-between gap-3">
+        <span>
+          Platform subscription revenue is tracked under{' '}
+          <Link href="/superadmin/accounting" className="underline font-medium text-[#0f172a]">
+            Platform accounting
+          </Link>
+          .
+        </span>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-5">
         {/* Left Column: Templates List */}
-        <div className="lg:col-span-1 space-y-4">
-          <div className="bg-white rounded-md border border-gray-200 shadow-sm overflow-hidden">
-            <div className="p-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
-              <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Templates</span>
+        <div className="lg:col-span-1">
+          <div className="ent-card overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-900/[0.06] flex items-center justify-between">
+              <span className="text-[13px] font-semibold text-[#0f172a]">Templates</span>
+              <span className="ent-badge ent-badge-neutral tabular-nums">{templates.length}</span>
             </div>
             {loading ? (
               <div className="p-6 flex justify-center"><LoadingSpinner /></div>
             ) : (
-              <div className="divide-y divide-slate-100">
-                {templates.map((tpl) => (
-                  <div
-                    key={tpl.id}
-                    onClick={() => fetchTemplateDetails(tpl.id)}
-                    className={`p-3.5 cursor-pointer flex items-center justify-between transition-colors hover:bg-slate-50 ${
-                      selectedTemplate?.id === tpl.id ? 'bg-primary-50/50 border-l-4 border-primary-600' : ''
-                    }`}
-                  >
-                    <div>
-                      <h4 className="text-xs font-black uppercase text-slate-900 leading-tight">
-                        {tpl.name}
-                      </h4>
-                      <div className="flex gap-2 items-center mt-1">
-                        <span className="text-[8px] text-slate-400 font-black uppercase tracking-wider">
-                          V{tpl.version}
-                        </span>
-                        <span className="text-[8px] bg-slate-100 text-slate-500 font-black uppercase px-1 rounded">
-                          {tpl.country.code}
-                        </span>
+              <div className="divide-y divide-slate-900/[0.05]">
+                {templates.map((tpl) => {
+                  const isSelected = selectedTemplate?.id === tpl.id;
+                  return (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => fetchTemplateDetails(tpl.id)}
+                      className={`w-full text-left p-3.5 flex items-center justify-between gap-2 transition-colors hover:bg-white/70 ${
+                        isSelected ? 'bg-[#eef2f6]/90 border-l-2 border-l-[#111827]' : ''
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <h4 className="text-[13px] font-semibold text-[#0f172a] leading-snug truncate">
+                          {tpl.name}
+                        </h4>
+                        <div className="flex gap-1.5 items-center mt-1">
+                          <span className="text-[11px] font-mono text-[#64748b]">
+                            v{tpl.version}
+                          </span>
+                          <span className="ent-badge ent-badge-neutral">
+                            {tpl.country.code}
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                    <ChevronRight size={14} className="text-slate-300" />
-                  </div>
-                ))}
+                      <ChevronRight size={14} className="text-[#94a3b8] shrink-0" aria-hidden="true" />
+                    </button>
+                  );
+                })}
 
                 {templates.length === 0 && (
-                  <p className="text-[10px] text-slate-400 text-center py-6 font-bold uppercase">
+                  <p className="text-[12px] text-[#64748b] text-center py-8 px-4">
                     No templates found
                   </p>
                 )}
@@ -303,28 +324,31 @@ export default function CoaPage() {
         {/* Right Column: Template details / accounts list */}
         <div className="lg:col-span-3">
           {selectedTemplate ? (
-            <div className="bg-white rounded-md border border-gray-200 shadow-sm overflow-hidden">
-              <div className="p-5 bg-slate-50 border-b border-slate-200 flex justify-between items-center">
+            <div className="ent-card overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-900/[0.06] flex flex-wrap justify-between items-center gap-3">
                 <div>
-                  <h2 className="text-sm font-black text-slate-900 uppercase">
-                    {selectedTemplate.name} <span className="text-xs font-bold text-slate-400 normal-case">(Version {selectedTemplate.version})</span>
+                  <h2 className="text-[15px] font-semibold text-[#0f172a]">
+                    {selectedTemplate.name}{' '}
+                    <span className="text-[12.5px] font-normal text-[#64748b]">(Version {selectedTemplate.version})</span>
                   </h2>
-                  <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest mt-0.5">
-                    Standard Charts of Accounts for {selectedTemplate.country.name}
+                  <p className="text-[12px] text-[#64748b] mt-0.5">
+                    Standard Chart of Accounts for {selectedTemplate.country.name}
                   </p>
                 </div>
-                <div className="flex gap-3">
+                <div className="flex flex-wrap gap-2">
                   <button
+                    type="button"
                     onClick={() => handleDeactivateTemplate(selectedTemplate.id)}
-                    className="p-2 text-[10px] font-black uppercase text-red-600 hover:bg-red-50 border border-red-200 rounded transition-all"
+                    className="ent-button-danger h-8 px-3 text-[12px] whitespace-nowrap"
                   >
-                    Delete Template
+                    Delete template
                   </button>
                   <button
+                    type="button"
                     onClick={() => setIsEntryModalOpen(true)}
-                    className="btn-primary py-2 px-3 text-[10px] flex items-center gap-1.5"
+                    className="btn-primary h-8 px-3 text-[12px] gap-1.5 whitespace-nowrap"
                   >
-                    <Plus size={12} /> Add Account
+                    <Plus size={13} aria-hidden="true" /> Add account
                   </button>
                 </div>
               </div>
@@ -333,43 +357,39 @@ export default function CoaPage() {
                 <div className="flex justify-center p-12"><LoadingSpinner /></div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
+                  <table className="ent-table">
                     <thead>
-                      <tr className="border-b border-slate-200 bg-slate-50/50">
-                        <th className="p-4 text-[9px] font-black uppercase tracking-widest text-slate-500">Account Code</th>
-                        <th className="p-4 text-[9px] font-black uppercase tracking-widest text-slate-500">Account Name</th>
-                        <th className="p-4 text-[9px] font-black uppercase tracking-widest text-slate-500">Type</th>
-                        <th className="p-4 text-[9px] font-black uppercase tracking-widest text-slate-500">Parent Code</th>
-                        <th className="p-4 text-[9px] font-black uppercase tracking-widest text-slate-500">Description</th>
-                        <th className="p-4 text-[9px] font-black uppercase tracking-widest text-slate-500 text-right">Delete</th>
+                      <tr>
+                        <th className="text-left">Account code</th>
+                        <th className="text-left">Account name</th>
+                        <th className="text-left">Type</th>
+                        <th className="text-left">Parent code</th>
+                        <th className="text-left">Description</th>
+                        <th className="text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody>
                       {getSortedEntries().map((entry) => (
-                        <tr key={entry.id} className="border-b border-slate-100 last:border-0 hover:bg-slate-50/50 text-xs">
-                          <td className="p-4 font-mono font-bold text-slate-900">{entry.code}</td>
-                          <td className="p-4 font-bold text-slate-800">{entry.name}</td>
-                          <td className="p-4">
-                            <span className={`text-[8px] font-black uppercase px-1.5 py-0.5 rounded ${
-                              entry.type === 'asset' ? 'bg-emerald-50 text-emerald-600 border border-emerald-100' :
-                              entry.type === 'liability' ? 'bg-rose-50 text-rose-600 border border-rose-100' :
-                              entry.type === 'equity' ? 'bg-amber-50 text-amber-600 border border-amber-100' :
-                              entry.type === 'income' ? 'bg-sky-50 text-sky-600 border border-sky-100' :
-                              'bg-slate-100 text-slate-600 border border-slate-200'
-                            }`}>
+                        <tr key={entry.id}>
+                          <td className="font-mono font-medium text-[#0f172a]">{entry.code}</td>
+                          <td className="font-medium text-[#0f172a]">{entry.name}</td>
+                          <td>
+                            <span className={`ent-badge capitalize ${ACCOUNT_TYPE_BADGES[entry.type] || 'ent-badge-neutral'}`}>
                               {entry.type}
                             </span>
                           </td>
-                          <td className="p-4 font-mono text-slate-500">{entry.parentCode || '—'}</td>
-                          <td className="p-4 text-slate-500 truncate max-w-[200px]" title={entry.description || ''}>
+                          <td className="font-mono text-[#64748b]">{entry.parentCode || '—'}</td>
+                          <td className="text-[#64748b] truncate max-w-[220px]" title={entry.description || ''}>
                             {entry.description || '—'}
                           </td>
-                          <td className="p-4 text-right">
+                          <td className="text-right">
                             <button
+                              type="button"
                               onClick={() => handleDeleteEntry(entry.id)}
-                              className="p-1.5 text-slate-400 hover:text-red-600 rounded hover:bg-slate-50"
+                              aria-label={`Delete account ${entry.name}`}
+                              className="w-8 h-8 rounded-lg text-[#64748b] hover:text-[#be123c] hover:bg-[#fdecec] inline-flex items-center justify-center transition-colors"
                             >
-                              <Trash2 size={13} />
+                              <Trash2 size={14} aria-hidden="true" />
                             </button>
                           </td>
                         </tr>
@@ -377,7 +397,7 @@ export default function CoaPage() {
 
                       {(!selectedTemplate.entries || selectedTemplate.entries.length === 0) && (
                         <tr>
-                          <td colSpan={6} className="text-center py-12 text-slate-400 font-black uppercase text-[10px]">
+                          <td colSpan={6} className="text-center py-12 text-[#64748b] text-[12.5px]">
                             No accounts defined for this template
                           </td>
                         </tr>
@@ -388,173 +408,218 @@ export default function CoaPage() {
               )}
             </div>
           ) : (
-            <div className="bg-white rounded-md border border-gray-200 p-12 text-center shadow-sm">
-              <FolderMinus size={40} className="text-slate-300 mx-auto mb-4" />
-              <p className="text-xs font-black text-slate-400 uppercase tracking-widest">
-                Select or create a Chart of Accounts template to manage details
-              </p>
-            </div>
+            <EmptyState
+              icon={FolderMinus}
+              title="No template selected"
+              description="Select or create a Chart of Accounts template to manage account entries."
+            />
           )}
         </div>
       </div>
 
       {/* Template Modal */}
       {isTemplateModalOpen && (
-        <Dialog isOpen={true} onClose={() => setIsTemplateModalOpen(false)} title="New Chart of Accounts Template" maxWidth="md">
+        <Dialog
+          isOpen={true}
+          onClose={() => setIsTemplateModalOpen(false)}
+          title="New Chart of Accounts template"
+          subtitle="Create a country-specific COA blueprint"
+          icon={<BookOpen size={16} />}
+          maxWidth="md"
+        >
           <form onSubmit={handleCreateTemplate} className="space-y-4">
-              <div className="ent-form-group">
-                <CustomSelect
-                  label="Target Country"
-                  value={countryId}
-                  onChange={setCountryId}
-                  options={[
-                    { label: '-- Select Country --', value: '' },
-                    ...countries.map(c => ({ label: `${c.name} (${c.code})`, value: c.id })),
-                  ]}
-                />
-              </div>
+            <div className="ent-form-group">
+              <CustomSelect
+                label="Target country"
+                value={countryId}
+                onChange={setCountryId}
+                options={[
+                  { label: 'Select country', value: '' },
+                  ...countries.map(c => ({ label: `${c.name} (${c.code})`, value: c.id })),
+                ]}
+              />
+            </div>
 
-              <div className="ent-form-group">
-                <label className="ent-label">Template Title</label>
-                <input
-                  type="text"
-                  className="ent-input"
-                  value={templateName}
-                  onChange={e => setTemplateName(e.target.value)}
-                  required
-                  placeholder="e.g. India GAAP Schedule III"
-                />
-              </div>
+            <div className="ent-form-group">
+              <label className="ent-label">Template title</label>
+              <input
+                type="text"
+                className="ent-input"
+                value={templateName}
+                onChange={e => setTemplateName(e.target.value)}
+                required
+                placeholder="e.g. India GAAP Schedule III"
+              />
+            </div>
 
-              <div className="ent-form-group">
-                <label className="ent-label">Template Version</label>
-                <input
-                  type="text"
-                  className="ent-input"
-                  value={version}
-                  onChange={e => setVersion(e.target.value)}
-                  required
-                  placeholder="1.0"
-                />
-              </div>
+            <div className="ent-form-group">
+              <label className="ent-label">Template version</label>
+              <input
+                type="text"
+                className="ent-input font-mono"
+                value={version}
+                onChange={e => setVersion(e.target.value)}
+                required
+                placeholder="1.0"
+              />
+            </div>
 
-              <div className="pt-4">
-                <button type="submit" className="btn-primary w-full py-3">
-                  Create Template Structure
-                </button>
-              </div>
+            <div className="pt-4 border-t border-slate-900/[0.06] flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsTemplateModalOpen(false)}
+                className="btn-secondary whitespace-nowrap"
+              >
+                Cancel
+              </button>
+              <button type="submit" className="btn-primary whitespace-nowrap">
+                Create template
+              </button>
+            </div>
           </form>
         </Dialog>
       )}
 
       {/* Entry Modal */}
       {isEntryModalOpen && selectedTemplate && (
-        <Dialog isOpen={true} onClose={() => setIsEntryModalOpen(false)} title={`Add Account: ${selectedTemplate.name}`} maxWidth="md">
+        <Dialog
+          isOpen={true}
+          onClose={() => setIsEntryModalOpen(false)}
+          title={`Add account: ${selectedTemplate.name}`}
+          subtitle="Define a ledger account entry in this template"
+          icon={<Plus size={16} />}
+          maxWidth="md"
+        >
           <form onSubmit={handleAddEntry} className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="ent-form-group">
-                  <label className="ent-label">Account Code</label>
-                  <input
-                    type="text"
-                    className="ent-input"
-                    value={entryCode}
-                    onChange={e => setEntryCode(e.target.value)}
-                    required
-                    placeholder="e.g. 1200"
-                  />
-                </div>
-                <div className="ent-form-group">
-                  <CustomSelect
-                    label="Account Type"
-                    value={entryType}
-                    onChange={setEntryType}
-                    options={[
-                      { label: 'Asset', value: 'asset' },
-                      { label: 'Liability', value: 'liability' },
-                      { label: 'Equity', value: 'equity' },
-                      { label: 'Revenue / Income', value: 'income' },
-                      { label: 'Operating Expense', value: 'expense' },
-                    ]}
-                  />
-                </div>
-              </div>
-
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="ent-form-group">
-                <label className="ent-label">Account Name</label>
+                <label className="ent-label">Account code</label>
                 <input
                   type="text"
-                  className="ent-input"
-                  value={entryName}
-                  onChange={e => setEntryName(e.target.value)}
+                  className="ent-input font-mono"
+                  value={entryCode}
+                  onChange={e => setEntryCode(e.target.value)}
                   required
-                  placeholder="e.g. Accounts Receivable"
+                  placeholder="e.g. 1200"
                 />
               </div>
-
               <div className="ent-form-group">
-                <label className="ent-label">Parent Account Code (Optional)</label>
-                <input
-                  type="text"
-                  className="ent-input"
-                  value={parentCode}
-                  onChange={e => setParentCode(e.target.value)}
-                  placeholder="e.g. 1000"
+                <CustomSelect
+                  label="Account type"
+                  searchable={false}
+                  value={entryType}
+                  onChange={setEntryType}
+                  options={[
+                    { label: 'Asset', value: 'asset' },
+                    { label: 'Liability', value: 'liability' },
+                    { label: 'Equity', value: 'equity' },
+                    { label: 'Revenue / Income', value: 'income' },
+                    { label: 'Operating Expense', value: 'expense' },
+                  ]}
                 />
               </div>
+            </div>
 
-              <div className="ent-form-group">
-                <label className="ent-label">Account description</label>
-                <textarea
-                  className="ent-input min-h-[60px]"
-                  value={entryDescription}
-                  onChange={e => setEntryDescription(e.target.value)}
-                  placeholder="Used to track money owed by customers."
-                />
-              </div>
+            <div className="ent-form-group">
+              <label className="ent-label">Account name</label>
+              <input
+                type="text"
+                className="ent-input"
+                value={entryName}
+                onChange={e => setEntryName(e.target.value)}
+                required
+                placeholder="e.g. Accounts Receivable"
+              />
+            </div>
 
-              <div className="pt-4">
-                <button type="submit" className="btn-primary w-full py-3">
-                  Publish Account to Template
-                </button>
-              </div>
+            <div className="ent-form-group">
+              <label className="ent-label">Parent account code (optional)</label>
+              <input
+                type="text"
+                className="ent-input font-mono"
+                value={parentCode}
+                onChange={e => setParentCode(e.target.value)}
+                placeholder="e.g. 1000"
+              />
+            </div>
+
+            <div className="ent-form-group">
+              <label className="ent-label">Account description</label>
+              <textarea
+                className="ent-textarea min-h-[60px]"
+                value={entryDescription}
+                onChange={e => setEntryDescription(e.target.value)}
+                placeholder="Used to track money owed by customers."
+              />
+            </div>
+
+            <div className="pt-4 border-t border-slate-900/[0.06] flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsEntryModalOpen(false)}
+                className="btn-secondary whitespace-nowrap"
+              >
+                Cancel
+              </button>
+              <button type="submit" className="btn-primary whitespace-nowrap">
+                Add account to template
+              </button>
+            </div>
           </form>
         </Dialog>
       )}
 
       {/* Apply Template Modal */}
       {isApplyModalOpen && (
-        <Dialog isOpen={true} onClose={() => setIsApplyModalOpen(false)} title="Apply COA to Tenant" maxWidth="md">
+        <Dialog
+          isOpen={true}
+          onClose={() => setIsApplyModalOpen(false)}
+          title="Apply COA to tenant"
+          subtitle="Initialize ledger accounts for a tenant company"
+          icon={<CheckCircle2 size={16} />}
+          maxWidth="md"
+        >
           <form onSubmit={handleApplyTemplate} className="space-y-4">
-              <div className="bg-amber-50 border border-amber-200 text-amber-800 p-3.5 rounded text-[10px] font-bold uppercase tracking-wide leading-relaxed">
-                🚨 WARNING: Applying a Chart of Accounts template to a company will automatically construct its ledger accounts. Make sure you select the correct tenant.
-              </div>
+            <div className="bg-[#fff2e5]/80 border border-[#fed7aa]/60 text-[#9a3412] p-3.5 rounded-lg text-[12px] leading-relaxed flex items-start gap-2.5">
+              <AlertTriangle size={15} className="text-[#c2410c] shrink-0 mt-0.5" aria-hidden="true" />
+              <span>
+                Applying a Chart of Accounts template constructs ledger accounts for the selected tenant company. Confirm the target company before proceeding.
+              </span>
+            </div>
 
-              <div className="ent-form-group">
-                <CustomSelect
-                  label="Select COA Template"
-                  value={applyTemplateId}
-                  onChange={setApplyTemplateId}
-                  options={templates.map(t => ({ label: `${t.name} (V${t.version})`, value: t.id }))}
-                />
-              </div>
+            <div className="ent-form-group">
+              <CustomSelect
+                label="Select COA template"
+                value={applyTemplateId}
+                onChange={setApplyTemplateId}
+                options={templates.map(t => ({ label: `${t.name} (v${t.version})`, value: t.id }))}
+              />
+            </div>
 
-              <div className="ent-form-group">
-                <CustomSelect
-                  label="Select Target Tenant Company"
-                  value={targetCompanyId}
-                  onChange={setTargetCompanyId}
-                  options={[
-                    { label: '-- Select Tenant --', value: '' },
-                    ...tenants.map(t => ({ label: t.name, value: t.id })),
-                  ]}
-                />
-              </div>
+            <div className="ent-form-group">
+              <CustomSelect
+                label="Select target tenant company"
+                value={targetCompanyId}
+                onChange={setTargetCompanyId}
+                options={[
+                  { label: 'Select tenant', value: '' },
+                  ...tenants.map(t => ({ label: t.name, value: t.id })),
+                ]}
+              />
+            </div>
 
-              <div className="pt-4">
-                <button type="submit" className="btn-primary w-full py-3" disabled={!targetCompanyId || !applyTemplateId}>
-                  Initialize Company Accounts
-                </button>
-              </div>
+            <div className="pt-4 border-t border-slate-900/[0.06] flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsApplyModalOpen(false)}
+                className="btn-secondary whitespace-nowrap"
+              >
+                Cancel
+              </button>
+              <button type="submit" className="btn-primary whitespace-nowrap" disabled={!targetCompanyId || !applyTemplateId}>
+                Initialize company accounts
+              </button>
+            </div>
           </form>
         </Dialog>
       )}

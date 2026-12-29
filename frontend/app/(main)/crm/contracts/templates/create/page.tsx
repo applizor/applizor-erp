@@ -8,13 +8,11 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { Save, ArrowLeft, LayoutTemplate } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
 import Link from 'next/link';
-
 import dynamic from 'next/dynamic';
 
-// Heavy component — lazy-loaded client-side (bundle + first paint).
 const PagedRichTextEditor = dynamic(() => import('@/components/ui/PagedRichTextEditor'), {
   ssr: false,
-  loading: () => <div className="h-64 w-full animate-pulse rounded-md bg-slate-100" />,
+  loading: () => <div className="h-64 w-full animate-pulse rounded-xl bg-slate-100/70" />,
 });
 
 export default function CreateTemplatePage({ params }: { params: { id?: string } }) {
@@ -74,82 +72,81 @@ export default function CreateTemplatePage({ params }: { params: { id?: string }
         }
     };
 
-    if (initialLoading) return (
-        <div className="flex justify-center items-center h-96">
-            <LoadingSpinner size="lg" />
-        </div>
-    );
+    if (initialLoading) {
+        return (
+            <div className="flex justify-center items-center h-96">
+                <LoadingSpinner size="lg" />
+            </div>
+        );
+    }
 
     return (
-        <div className="max-w-7xl mx-auto pb-20 space-y-6 animate-fade-in my-6 px-4">
+        <div className="max-w-7xl mx-auto pb-16 space-y-5 animate-fade-in">
             <PageHeader
-                title={params?.id ? "Edit Template" : "New Template"}
-                subtitle="Design reusable contract layout"
+                title={params?.id ? 'Edit template' : 'New template'}
+                subtitle="Design a reusable contract layout"
                 icon={LayoutTemplate}
                 actions={
-                    <div className="flex gap-3">
+                    <>
                         <Link
                             href="/crm/contracts/templates"
-                            className="ent-button-secondary gap-2"
+                            className="btn-secondary gap-1.5 whitespace-nowrap"
                         >
-                            <ArrowLeft className="w-3 h-3" />
+                            <ArrowLeft size={14} aria-hidden="true" />
                             Cancel
                         </Link>
                         <button
+                            type="button"
                             onClick={handleSubmit}
                             disabled={loading}
-                            className="ent-button-primary gap-2"
+                            className="btn-primary gap-1.5 whitespace-nowrap"
                         >
-                            <Save className="w-4 h-4" />
-                            {loading ? 'Saving...' : 'Save Template'}
+                            <Save size={14} aria-hidden="true" />
+                            {loading ? 'Saving...' : 'Save template'}
                         </button>
-                    </div>
+                    </>
                 }
             />
 
-            <form onSubmit={handleSubmit} className="flex flex-col gap-6">
-
-                {/* Meta Data */}
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                    <div className="ent-card p-6 lg:col-span-2">
+            <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                    <div className="ent-card p-5 lg:col-span-2">
                         <div className="ent-form-group">
-                            <label className="ent-label">Template Name</label>
+                            <label className="ent-label">Template name</label>
                             <input
                                 type="text"
                                 required
                                 value={name}
                                 onChange={(e) => setName(e.target.value)}
-                                className="ent-input text-lg font-black"
-                                placeholder="E.G. NDA AGREEMENT"
+                                className="ent-input text-[15px] font-medium"
+                                placeholder="e.g. Standard NDA Agreement"
                             />
                         </div>
                     </div>
-                    <div className="ent-card p-6">
+                    <div className="ent-card p-5">
                         <div className="ent-form-group">
                             <label className="ent-label">Description</label>
                             <textarea
                                 value={description}
                                 onChange={(e) => setDescription(e.target.value)}
-                                className="ent-textarea resize-none h-[50px]"
+                                className="ent-textarea resize-none h-[44px]"
                                 placeholder="Brief description..."
                             />
                         </div>
                     </div>
                 </div>
 
-                {/* Main Editor - Full Width */}
-                <div className="ent-card overflow-hidden border-2 border-slate-100 shadow-xl">
-                    <div className="bg-slate-50 border-b border-slate-200 p-2 text-xs text-center text-slate-500 font-medium">
-                        DOCUMENT EDITOR - A4 PAGE VIEW
+                <div className="ent-card overflow-hidden">
+                    <div className="bg-slate-50/75 border-b border-slate-900/[0.06] px-4 py-2 text-[12px] text-center text-[#64748b] font-medium">
+                        Document editor — A4 page preview
                     </div>
                     <PagedRichTextEditor
                         value={content}
                         onChange={setContent}
                         className="h-[800px]"
-                        showLetterhead={true} // Preview with letterhead feel
+                        showLetterhead={true}
                     />
                 </div>
-
             </form>
         </div>
     );

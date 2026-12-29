@@ -73,50 +73,54 @@ export default function UnitConfiguration() {
     if (loading) return <div className="p-10 text-center"><Loader2 className="animate-spin mx-auto text-slate-400" /></div>;
 
     return (
-        <div className="space-y-6">
-            <div className="bg-white p-6 rounded-lg border border-slate-200 shadow-sm">
-                <h3 className="text-sm font-black uppercase text-slate-800 mb-4 flex items-center gap-2">
-                    <Scale size={16} className="text-primary-600" />
-                    New Measurement Unit
-                </h3>
+        <div className="space-y-5">
+            <div className="ent-card p-6">
+                <div className="flex items-center gap-3 mb-4">
+                    <span className="w-9 h-9 rounded-full bg-[#fff2e5] text-[#c2410c] flex items-center justify-center shrink-0">
+                        <Scale size={16} />
+                    </span>
+                    <h3 className="text-[15px] font-semibold text-[#0f172a]">
+                        New measurement unit
+                    </h3>
+                </div>
                 <form onSubmit={handleCreate} className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
                     <div className="ent-form-group md:col-span-2">
-                        <label className="text-[10px] font-black uppercase text-slate-500 mb-1 block">Unit Name</label>
+                        <label className="ent-label">Unit name</label>
                         <input
                             type="text"
                             placeholder="e.g. Kilogram, Hour, Box"
                             value={newName}
                             onChange={e => setNewName(e.target.value)}
                             required
-                            className="ent-input w-full"
+                            className="ent-input"
                         />
                     </div>
                     <div className="ent-form-group">
-                        <label className="text-[10px] font-black uppercase text-slate-500 mb-1 block">Symbol</label>
+                        <label className="ent-label">Symbol</label>
                         <input
                             type="text"
                             placeholder="e.g. kg, hr, box"
                             value={newSymbol}
                             onChange={e => setNewSymbol(e.target.value)}
                             required
-                            className="ent-input w-full"
+                            className="ent-input"
                         />
                     </div>
                     <div className="ent-form-group">
                         <button
                             type="submit"
                             disabled={creating}
-                            className="btn-primary w-full flex items-center justify-center gap-2"
+                            className="btn-primary w-full gap-2 whitespace-nowrap"
                         >
                             {creating ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
-                            ADD UNIT
+                            Add unit
                         </button>
                     </div>
                 </form>
 
                 {/* Suggestions Section */}
-                <div className="mt-6 pt-6 border-t border-slate-100">
-                    <p className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-3">Common Suggestions</p>
+                <div className="mt-5 pt-5 border-t border-slate-900/[0.06]">
+                    <p className="text-[12px] font-medium text-[#64748b] mb-3">Quick presets</p>
                     <div className="flex flex-wrap gap-2">
                         {[
                             { name: 'Service', symbol: 'srv' },
@@ -134,7 +138,7 @@ export default function UnitConfiguration() {
                                     setNewName(sug.name);
                                     setNewSymbol(sug.symbol);
                                 }}
-                                className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded text-[10px] font-bold text-slate-600 hover:border-primary-600 hover:text-primary-600 transition-all cursor-pointer"
+                                className="px-3.5 py-1.5 bg-slate-50/80 border border-slate-900/[0.08] rounded-lg text-[12px] font-medium text-[#334155] hover:bg-white hover:border-[#111827] hover:text-[#0f172a] transition-colors cursor-pointer whitespace-nowrap"
                             >
                                 {sug.name} ({sug.symbol})
                             </button>
@@ -144,37 +148,43 @@ export default function UnitConfiguration() {
             </div>
 
             <div className="ent-card overflow-hidden">
-                <table className="ent-table w-full">
-                    <thead>
-                        <tr>
-                            <th className="text-left px-4 py-3 text-[10px] font-black uppercase text-slate-500 tracking-wider">Name</th>
-                            <th className="text-left px-4 py-3 text-[10px] font-black uppercase text-slate-500 tracking-wider">Symbol</th>
-                            <th className="text-right px-4 py-3 text-[10px] font-black uppercase text-slate-500 tracking-wider">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                        {units.length === 0 ? (
+                <div className="overflow-x-auto">
+                    <table className="ent-table">
+                        <thead>
                             <tr>
-                                <td colSpan={3} className="text-center py-8 text-xs text-slate-400">No units configured.</td>
+                                <th className="text-left">Name</th>
+                                <th className="text-left">Symbol</th>
+                                <th className="text-right">Actions</th>
                             </tr>
-                        ) : (
-                            units.map(unit => (
-                                <tr key={unit.id} className="hover:bg-slate-50">
-                                    <td className="px-4 py-3 text-xs font-bold text-slate-900">{unit.name}</td>
-                                    <td className="px-4 py-3 text-xs font-mono text-slate-600 bg-slate-100/50 rounded inline-block my-1 px-2">{unit.symbol}</td>
-                                    <td className="px-4 py-3 text-right">
-                                        <button
-                                            onClick={() => handleDelete(unit.id)}
-                                            className="text-slate-400 hover:text-red-600 transition-colors"
-                                        >
-                                            <Trash2 size={14} />
-                                        </button>
-                                    </td>
+                        </thead>
+                        <tbody>
+                            {units.length === 0 ? (
+                                <tr>
+                                    <td colSpan={3} className="text-center py-8 text-[13px] text-[#64748b]">No units configured.</td>
                                 </tr>
-                            ))
-                        )}
-                    </tbody>
-                </table>
+                            ) : (
+                                units.map(unit => (
+                                    <tr key={unit.id}>
+                                        <td className="font-medium text-[#0f172a]">{unit.name}</td>
+                                        <td>
+                                            <span className="ent-badge ent-badge-neutral font-mono">{unit.symbol}</span>
+                                        </td>
+                                        <td className="text-right">
+                                            <button
+                                                onClick={() => handleDelete(unit.id)}
+                                                className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#64748b] hover:text-[#be123c] hover:bg-[#fdecec] transition-colors"
+                                                title="Delete unit"
+                                                aria-label={`Delete ${unit.name}`}
+                                            >
+                                                <Trash2 size={14} />
+                                            </button>
+                                        </td>
+                                    </tr>
+                                ))
+                            )}
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
     );

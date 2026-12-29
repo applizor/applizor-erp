@@ -21,7 +21,7 @@ export function VariablePalette({ variables, onInsert, disabled = false }: Varia
 
     return (
         <fieldset className="rounded-md border border-slate-200 bg-slate-50/60 px-3 py-2">
-            <legend className="px-1 text-[9px] font-black uppercase tracking-widest text-slate-400">
+            <legend className="px-1 text-[11.5px] font-medium text-slate-400">
                 Variables
             </legend>
             <div className="flex flex-wrap gap-1.5">

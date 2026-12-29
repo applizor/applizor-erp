@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import api from '@/lib/api';
 import PageHeader from '@/components/ui/PageHeader';
+import { MicroBentoCard } from '@/components/ui/DetailBentoPrimitives';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
@@ -100,6 +101,59 @@ export default function PortalContracts() {
                 subtitle="View and sign legal agreements and contracts."
                 icon={FileSignature}
             />
+
+            {!loadError && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                    <MicroBentoCard
+                        label="Total contracts"
+                        value={loading ? '—' : contracts.length}
+                        sublabel="Shared legal agreements"
+                        highlight
+                        visual="bars"
+                    />
+                    <MicroBentoCard
+                        label="Signed"
+                        value={loading ? '—' : contracts.filter((c) => Boolean(c.signedAt)).length}
+                        sublabel="Executed agreements"
+                        badgeTone="success"
+                        badge={
+                            contracts.length > 0
+                                ? `${Math.round(
+                                      (contracts.filter((c) => Boolean(c.signedAt)).length / contracts.length) * 100
+                                  )}%`
+                                : '0%'
+                        }
+                        visual="ring"
+                        progress={
+                            contracts.length > 0
+                                ? (contracts.filter((c) => Boolean(c.signedAt)).length / contracts.length) * 100
+                                : 0
+                        }
+                    />
+                    <MicroBentoCard
+                        label="Awaiting signature"
+                        value={
+                            loading
+                                ? '—'
+                                : contracts.filter((c) => !c.signedAt && c.status === 'sent').length
+                        }
+                        sublabel="Pending review & sign"
+                        badge="Action"
+                        badgeTone="warning"
+                    />
+                    <MicroBentoCard
+                        label="In preparation"
+                        value={
+                            loading
+                                ? '—'
+                                : contracts.filter((c) => !c.signedAt && c.status !== 'sent').length
+                        }
+                        sublabel="Draft or queued"
+                        badge="Status"
+                        badgeTone="neutral"
+                    />
+                </div>
+            )}
 
             <div className="ent-card p-3 sm:p-4">
                 <div className="relative w-full max-w-md">

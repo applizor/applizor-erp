@@ -17,7 +17,7 @@ type MobileCardListProps = React.HTMLAttributes<HTMLUListElement> & {
 
 export function MobileCardList({ label, className, children, ...props }: MobileCardListProps) {
     return (
-        <ul aria-label={label} className={cn('md:hidden divide-y divide-slate-100', className)} {...props}>
+        <ul aria-label={label} className={cn('md:hidden divide-y divide-slate-900/[0.06]', className)} {...props}>
             {children}
         </ul>
     );
@@ -108,7 +108,7 @@ export function MobileCardActions({ label = 'Actions', className, children, ...p
             role="group"
             aria-label={label}
             className={cn(
-                'flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-2',
+                'flex flex-wrap items-center justify-end gap-2 border-t border-slate-900/[0.06] pt-2.5',
                 className
             )}
             {...props}
@@ -128,7 +128,7 @@ interface MobileCardSkeletonProps {
 export function MobileCardSkeleton({ label, rows = 4 }: MobileCardSkeletonProps) {
     return (
         <div className="ent-card md:hidden" role="status" aria-label={label}>
-            <ul className="divide-y divide-slate-100">
+            <ul className="divide-y divide-slate-900/[0.06]">
                 {Array.from({ length: rows }).map((_, index) => (
                     <li key={index} className="space-y-2 p-4">
                         <div className="flex items-center justify-between gap-3">

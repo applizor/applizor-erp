@@ -15,21 +15,29 @@ import {
 } from 'recharts';
 
 const tooltipStyle = {
-  backgroundColor: '#0f172a',
+  backgroundColor: '#111827',
   border: 'none',
-  borderRadius: 8,
-  fontSize: 11,
-  fontWeight: 700,
-  boxShadow: '0 12px 32px rgba(15,23,42,0.25)',
+  borderRadius: 12,
+  fontSize: 11.5,
+  fontWeight: 500,
+  color: '#ffffff',
+  boxShadow: '0 10px 24px -6px rgba(17, 24, 39, 0.45)',
+  padding: '8px 12px',
 };
 
-const FALLBACK_COLORS = ['#0b4d6e', '#3a8da1', '#0284c7', '#059669', '#d97706', '#6366f1', '#e11d48', '#64748b'];
+const FALLBACK_COLORS = ['#111827', '#334155', '#64748b', '#94a3b8', '#c2410c', '#6d28d9', '#be123c', '#15803d'];
 
 type FormatValue = (value: number) => string;
 
+function prettyLabel(raw: string): string {
+  return String(raw || '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 /**
  * Horizontal count distribution for status buckets coming from
- * GET /dashboard/summary (projects.byStatus / tasks.byStatus).
+ * GET /dashboard/summary (invoices / projects / tasks).
  */
 export function StatusCountChart({
   data,
@@ -40,28 +48,33 @@ export function StatusCountChart({
 }) {
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={data} layout="vertical" margin={{ left: 8, right: 16, top: 4, bottom: 4 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={false} />
+      <BarChart data={data} layout="vertical" margin={{ left: 4, right: 12, top: 2, bottom: 2 }}>
+        <CartesianGrid strokeDasharray="3 4" stroke="rgba(15,23,42,0.06)" horizontal={false} />
         <XAxis
           type="number"
           allowDecimals={false}
-          tick={{ fontSize: 10, fill: '#94a3b8', fontWeight: 700 }}
+          tick={{ fontSize: 10.5, fill: '#64748b', fontWeight: 500 }}
           axisLine={false}
           tickLine={false}
         />
         <YAxis
           type="category"
           dataKey="name"
-          width={92}
-          tick={{ fontSize: 10, fill: '#64748b', fontWeight: 800 }}
+          width={80}
+          tickFormatter={prettyLabel}
+          tick={{ fontSize: 11, fill: '#334155', fontWeight: 500 }}
           axisLine={false}
           tickLine={false}
         />
         <Tooltip
           contentStyle={tooltipStyle}
+          itemStyle={{ color: '#f8fafc' }}
+          labelStyle={{ color: '#cbd5e1', marginBottom: 2, fontWeight: 500 }}
+          labelFormatter={(label) => prettyLabel(String(label ?? ''))}
+          cursor={{ fill: 'rgba(15, 23, 42, 0.04)' }}
           formatter={(value: any) => [String(value), 'Count']}
         />
-        <Bar dataKey="count" radius={[0, 4, 4, 0]} maxBarSize={22}>
+        <Bar dataKey="count" radius={[0, 8, 8, 0]} maxBarSize={16}>
           {data.map((entry, index) => (
             <Cell
               key={entry.name}
@@ -75,8 +88,7 @@ export function StatusCountChart({
 }
 
 /**
- * Monthly revenue (invoiced, area) vs collections (cash received, bars)
- * from GET /dashboard/summary → revenueByMonth.
+ * Monthly revenue (area trend) vs collections (monochrome slate bars w/ jet-black hero peak).
  */
 export function RevenueCollectionsChart({
   data,
@@ -85,61 +97,64 @@ export function RevenueCollectionsChart({
   data: { month: string; revenue: number; collections: number }[];
   formatValue: FormatValue;
 }) {
+  const peakIdx = data.reduce(
+    (best, row, idx, arr) => (row.collections >= arr[best].collections ? idx : best),
+    0,
+  );
+
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <ComposedChart data={data} margin={{ top: 12, right: 12, left: -8, bottom: 0 }}>
+      <ComposedChart data={data} margin={{ top: 10, right: 10, left: -8, bottom: 0 }}>
         <defs>
           <linearGradient id="dashRevenueFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#0284c7" stopOpacity={0.22} />
-            <stop offset="100%" stopColor="#0284c7" stopOpacity={0} />
-          </linearGradient>
-          <linearGradient id="dashCollectionsFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#10b981" stopOpacity={0.95} />
-            <stop offset="100%" stopColor="#047857" stopOpacity={0.9} />
+            <stop offset="0%" stopColor="#111827" stopOpacity={0.12} />
+            <stop offset="100%" stopColor="#111827" stopOpacity={0.01} />
           </linearGradient>
         </defs>
-        <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+        <CartesianGrid strokeDasharray="3 4" stroke="rgba(15,23,42,0.06)" vertical={false} />
         <XAxis
           dataKey="month"
-          tick={{ fontSize: 10, fontWeight: 700, fill: '#64748b' }}
+          tick={{ fontSize: 11, fontWeight: 500, fill: '#64748b' }}
           axisLine={false}
           tickLine={false}
         />
         <YAxis
-          tick={{ fontSize: 10, fontWeight: 700, fill: '#64748b' }}
+          tick={{ fontSize: 11, fontWeight: 500, fill: '#64748b' }}
           axisLine={false}
           tickLine={false}
-          width={52}
+          width={56}
         />
         <Tooltip
           contentStyle={tooltipStyle}
-          labelStyle={{ color: '#94a3b8', marginBottom: 4 }}
+          itemStyle={{ color: '#f8fafc' }}
+          labelStyle={{ color: '#cbd5e1', marginBottom: 4, fontWeight: 600 }}
+          cursor={{ fill: 'rgba(15, 23, 42, 0.035)' }}
           formatter={(value: any, name: any) => [formatValue(Number(value) || 0), String(name)]}
         />
-        <Legend wrapperStyle={{ fontSize: 10, fontWeight: 800, textTransform: 'uppercase', paddingTop: 8 }} />
+        <Legend wrapperStyle={{ fontSize: 11.5, fontWeight: 500, paddingTop: 8, color: '#475569' }} />
         <Area
           type="monotone"
           dataKey="revenue"
           name="Revenue"
-          stroke="#0284c7"
+          stroke="#111827"
           fill="url(#dashRevenueFill)"
-          strokeWidth={2.5}
+          strokeWidth={2}
         />
-        <Bar
-          dataKey="collections"
-          name="Collections"
-          fill="url(#dashCollectionsFill)"
-          radius={[6, 6, 0, 0]}
-          maxBarSize={22}
-        />
+        <Bar dataKey="collections" name="Collections" radius={[8, 8, 2, 2]} maxBarSize={26}>
+          {data.map((entry, index) => (
+            <Cell
+              key={entry.month}
+              fill={index === peakIdx && entry.collections > 0 ? '#111827' : '#cbd5e1'}
+            />
+          ))}
+        </Bar>
       </ComposedChart>
     </ResponsiveContainer>
   );
 }
 
 /**
- * Lead counts per pipeline stage from GET /dashboard/summary → leadPipeline
- * (backend already returns stages in pipeline order).
+ * Lead counts per pipeline stage (kept exported for any secondary consumers).
  */
 export function LeadPipelineChart({
   data,
@@ -150,12 +165,12 @@ export function LeadPipelineChart({
 }) {
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={data} layout="vertical" margin={{ left: 8, right: 16, top: 4, bottom: 4 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={false} />
+      <BarChart data={data} layout="vertical" margin={{ left: 6, right: 16, top: 4, bottom: 4 }}>
+        <CartesianGrid strokeDasharray="3 4" stroke="rgba(15,23,42,0.06)" horizontal={false} />
         <XAxis
           type="number"
           allowDecimals={false}
-          tick={{ fontSize: 10, fill: '#94a3b8', fontWeight: 700 }}
+          tick={{ fontSize: 11, fill: '#64748b', fontWeight: 500 }}
           axisLine={false}
           tickLine={false}
         />
@@ -163,15 +178,20 @@ export function LeadPipelineChart({
           type="category"
           dataKey="stage"
           width={86}
-          tick={{ fontSize: 10, fill: '#64748b', fontWeight: 800 }}
+          tickFormatter={prettyLabel}
+          tick={{ fontSize: 11, fill: '#334155', fontWeight: 500 }}
           axisLine={false}
           tickLine={false}
         />
         <Tooltip
           contentStyle={tooltipStyle}
+          itemStyle={{ color: '#f8fafc' }}
+          labelStyle={{ color: '#cbd5e1' }}
+          labelFormatter={(label) => prettyLabel(String(label ?? ''))}
+          cursor={{ fill: 'rgba(15, 23, 42, 0.04)' }}
           formatter={(value: any) => [String(value), 'Leads']}
         />
-        <Bar dataKey="count" radius={[0, 4, 4, 0]} maxBarSize={22}>
+        <Bar dataKey="count" radius={[0, 8, 8, 0]} maxBarSize={20}>
           {data.map((entry, index) => (
             <Cell
               key={entry.stage}
@@ -185,7 +205,7 @@ export function LeadPipelineChart({
 }
 
 /**
- * Top clients by invoiced total from GET /dashboard/summary → topClients.
+ * Top clients by invoiced total (kept exported for reuse).
  */
 export function TopClientsChart({
   data,
@@ -196,11 +216,11 @@ export function TopClientsChart({
 }) {
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={data} layout="vertical" margin={{ left: 8, right: 20, top: 4, bottom: 4 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={false} />
+      <BarChart data={data} layout="vertical" margin={{ left: 6, right: 20, top: 4, bottom: 4 }}>
+        <CartesianGrid strokeDasharray="3 4" stroke="rgba(15,23,42,0.06)" horizontal={false} />
         <XAxis
           type="number"
-          tick={{ fontSize: 10, fill: '#94a3b8', fontWeight: 700 }}
+          tick={{ fontSize: 11, fill: '#64748b', fontWeight: 500 }}
           axisLine={false}
           tickLine={false}
         />
@@ -208,7 +228,7 @@ export function TopClientsChart({
           type="category"
           dataKey="name"
           width={108}
-          tick={{ fontSize: 10, fill: '#64748b', fontWeight: 800 }}
+          tick={{ fontSize: 11, fill: '#334155', fontWeight: 500 }}
           axisLine={false}
           tickLine={false}
           tickFormatter={(value: any) => {
@@ -218,16 +238,19 @@ export function TopClientsChart({
         />
         <Tooltip
           contentStyle={tooltipStyle}
+          itemStyle={{ color: '#f8fafc' }}
+          labelStyle={{ color: '#cbd5e1' }}
+          cursor={{ fill: 'rgba(15, 23, 42, 0.04)' }}
           formatter={(value: any) => [formatValue(Number(value) || 0), 'Billed']}
         />
-        <Bar dataKey="billed" fill="#0b4d6e" radius={[0, 4, 4, 0]} maxBarSize={22} />
+        <Bar dataKey="billed" fill="#111827" radius={[0, 8, 8, 0]} maxBarSize={20} />
       </BarChart>
     </ResponsiveContainer>
   );
 }
 
 /**
- * Outstanding receivables per aging bucket from GET /dashboard/summary → receivablesAging.
+ * Outstanding receivables per aging bucket (slate bars w/ highest bucket in jet black).
  */
 export function ReceivablesAgingChart({
   data,
@@ -236,30 +259,29 @@ export function ReceivablesAgingChart({
   data: { bucket: string; amount: number; count: number }[];
   formatValue: FormatValue;
 }) {
+  const peakIdx = data.reduce((best, row, idx, arr) => (row.amount >= arr[best].amount ? idx : best), 0);
+
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={data} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
-        <defs>
-          <linearGradient id="dashAgingFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#f59e0b" stopOpacity={0.95} />
-            <stop offset="100%" stopColor="#b45309" stopOpacity={0.9} />
-          </linearGradient>
-        </defs>
-        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+      <BarChart data={data} margin={{ top: 10, right: 8, left: -8, bottom: 0 }}>
+        <CartesianGrid strokeDasharray="3 4" stroke="rgba(15,23,42,0.06)" vertical={false} />
         <XAxis
           dataKey="bucket"
-          tick={{ fontSize: 10, fill: '#64748b', fontWeight: 800 }}
+          tick={{ fontSize: 11, fill: '#334155', fontWeight: 500 }}
           axisLine={false}
           tickLine={false}
         />
         <YAxis
-          tick={{ fontSize: 10, fill: '#94a3b8', fontWeight: 700 }}
+          tick={{ fontSize: 11, fill: '#64748b', fontWeight: 500 }}
           axisLine={false}
           tickLine={false}
-          width={52}
+          width={56}
         />
         <Tooltip
           contentStyle={tooltipStyle}
+          itemStyle={{ color: '#f8fafc' }}
+          labelStyle={{ color: '#cbd5e1' }}
+          cursor={{ fill: 'rgba(15, 23, 42, 0.04)' }}
           formatter={(value: any, _name: any, item: any) => {
             const count = Number(item?.payload?.count) || 0;
             return [
@@ -268,7 +290,14 @@ export function ReceivablesAgingChart({
             ];
           }}
         />
-        <Bar dataKey="amount" name="Outstanding" fill="url(#dashAgingFill)" radius={[4, 4, 0, 0]} maxBarSize={38} />
+        <Bar dataKey="amount" name="Outstanding" radius={[8, 8, 2, 2]} maxBarSize={42}>
+          {data.map((entry, idx) => (
+            <Cell
+              key={entry.bucket}
+              fill={idx === peakIdx && entry.amount > 0 ? '#111827' : '#cbd5e1'}
+            />
+          ))}
+        </Bar>
       </BarChart>
     </ResponsiveContainer>
   );

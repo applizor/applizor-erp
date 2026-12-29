@@ -4,8 +4,6 @@ import { useState, useEffect } from 'react';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { Clock, Filter, CheckCircle, XCircle, Pencil, Eye } from 'lucide-react';
-import { Button } from '@/components/ui/Button';
-import { Badge } from '@/components/ui/Badge';
 import { format } from 'date-fns';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useProjectEvents } from '@/hooks/useProjectEvents';
@@ -123,15 +121,15 @@ export default function ProjectTimesheetPage({ params }: { params: { id: string 
     const getStatusBadge = (status: string) => {
         switch (status) {
             case 'approved':
-                return <Badge className="bg-emerald-50 text-emerald-700 border-emerald-100 hover:bg-emerald-50 capitalize">Approved</Badge>;
+                return <span className="ent-badge ent-badge-success capitalize">Approved</span>;
             case 'rejected':
-                return <Badge className="bg-rose-50 text-rose-700 border-rose-100 hover:bg-rose-50 capitalize">Rejected</Badge>;
+                return <span className="ent-badge ent-badge-danger capitalize">Rejected</span>;
             case 'submitted':
-                return <Badge className="bg-amber-50 text-amber-700 border-amber-100 hover:bg-amber-50 capitalize">Submitted</Badge>;
+                return <span className="ent-badge ent-badge-warning capitalize">Submitted</span>;
             case 'pending':
-                return <Badge className="bg-amber-50 text-amber-700 border-amber-100 hover:bg-amber-50 capitalize">Pending</Badge>;
+                return <span className="ent-badge ent-badge-warning capitalize">Pending</span>;
             default:
-                return <Badge className="bg-slate-50 text-slate-600 border-slate-100 hover:bg-slate-50 capitalize">{status}</Badge>;
+                return <span className="ent-badge ent-badge-neutral capitalize">{status}</span>;
         }
     };
 
@@ -140,47 +138,47 @@ export default function ProjectTimesheetPage({ params }: { params: { id: string 
         (entry.status === 'draft' || entry.status === 'rejected' || getScope('Timesheet', 'update') === 'all');
 
     return (
-        <div className="space-y-6">
-            {/* Filters */}
-            <div className="flex items-center justify-between">
+        <div className="space-y-5">
+            {/* Toolbar & KPI pill */}
+            <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
-                    <h2 className="text-lg font-bold text-slate-800 uppercase tracking-tight">Timesheets</h2>
-                    <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-1">Track and approve work hours for this project</p>
+                    <h2 className="text-base font-semibold text-slate-900">Timesheets</h2>
+                    <p className="text-xs text-slate-500 mt-0.5">Track and approve logged work hours for this project</p>
                 </div>
-                <div className="flex items-center gap-4">
-                    <div className="bg-white px-4 py-2 rounded-md border border-slate-200 shadow-sm flex flex-col items-center">
-                        <span className="text-[9px] font-black uppercase tracking-widest text-slate-400">Approved Hours</span>
-                        <span className="text-lg font-black text-emerald-600">{totalHours.toFixed(2)}h</span>
+                <div className="flex items-center gap-3">
+                    <div className="ent-card px-4 py-2 flex items-center gap-3">
+                        <span className="text-xs font-medium text-slate-500">Approved hours</span>
+                        <span className="text-base font-semibold text-slate-900 tabular-nums">{totalHours.toFixed(2)}h</span>
                     </div>
-                    <Button 
-                        variant={showFilters ? 'secondary' : 'ghost'} 
+                    <button
+                        type="button"
                         onClick={() => setShowFilters(!showFilters)}
-                        className={`rounded-md h-10 px-4 text-[10px] font-black uppercase tracking-widest border transition-all ${showFilters ? 'bg-primary-50 text-primary-700 border-primary-200' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50 shadow-sm'}`}
+                        className={showFilters ? 'btn-primary gap-1.5 whitespace-nowrap' : 'btn-secondary gap-1.5 whitespace-nowrap'}
                     >
-                        <Filter size={14} className="mr-2" /> Filters
-                    </Button>
+                        <Filter size={14} aria-hidden="true" /> Filters
+                    </button>
                 </div>
             </div>
 
             {showFilters && (
-                <div className="bg-white p-5 rounded-md border border-slate-200 shadow-sm grid grid-cols-1 md:grid-cols-4 gap-4 animate-in fade-in slide-in-from-top-2">
+                <div className="ent-card p-5 grid grid-cols-1 md:grid-cols-4 gap-4">
                     <div>
-                        <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 block mb-1.5">Employee</label>
+                        <label className="ent-label mb-1.5">Employee</label>
                         <CustomSelect
                             options={[
-                                { value: '', label: 'All Employees' },
+                                { value: '', label: 'All employees' },
                                 ...employees.map(e => ({ value: e.id, label: `${e.firstName} ${e.lastName}` }))
                             ]}
                             value={filterEmployee}
                             onChange={setFilterEmployee}
-                            placeholder="Select Employee"
+                            placeholder="Select employee"
                         />
                     </div>
                     <div>
-                        <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 block mb-1.5">Status</label>
+                        <label className="ent-label mb-1.5">Status</label>
                         <CustomSelect
                             options={[
-                                { value: '', label: 'All Status' },
+                                { value: '', label: 'All statuses' },
                                 { value: 'draft', label: 'Draft' },
                                 { value: 'submitted', label: 'Submitted' },
                                 { value: 'approved', label: 'Approved' },
@@ -188,23 +186,23 @@ export default function ProjectTimesheetPage({ params }: { params: { id: string 
                             ]}
                             value={filterStatus}
                             onChange={setFilterStatus}
-                            placeholder="Filter Status"
+                            placeholder="Filter status"
                         />
                     </div>
                     <div>
-                        <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 block mb-1.5">Start Date</label>
-                        <input 
-                            type="date" 
-                            className="ent-input w-full" 
+                        <label className="ent-label mb-1.5">Start date</label>
+                        <input
+                            type="date"
+                            className="ent-input w-full"
                             value={filterStartDate}
                             onChange={(e) => setFilterStartDate(e.target.value)}
                         />
                     </div>
                     <div>
-                        <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 block mb-1.5">End Date</label>
-                        <input 
-                            type="date" 
-                            className="ent-input w-full" 
+                        <label className="ent-label mb-1.5">End date</label>
+                        <input
+                            type="date"
+                            className="ent-input w-full"
                             value={filterEndDate}
                             onChange={(e) => setFilterEndDate(e.target.value)}
                         />
@@ -212,119 +210,118 @@ export default function ProjectTimesheetPage({ params }: { params: { id: string 
                 </div>
             )}
 
-            <div className="bg-white rounded-md border border-slate-200 shadow-sm overflow-hidden">
-                <div className="ent-table-container">
-                    <table className="w-full text-xs text-left">
-                        <thead className="bg-slate-50 border-b border-slate-200 text-[9px] font-black uppercase tracking-widest text-slate-500">
+            <div className="ent-card overflow-hidden">
+                <div className="overflow-x-auto">
+                    <table className="ent-table">
+                        <thead>
                             <tr>
-                                <th className="px-5 py-4">Date & Time</th>
-                                <th className="px-5 py-4">Employee</th>
-                                <th className="px-5 py-4">Task</th>
-                                <th className="px-5 py-4">Hours</th>
-                                <th className="px-5 py-4">Status</th>
-                                <th className="px-5 py-4">Description</th>
-                                <th className="px-5 py-4 text-right">Actions</th>
+                                <th>Date &amp; time</th>
+                                <th>Employee</th>
+                                <th>Task</th>
+                                <th>Hours</th>
+                                <th>Status</th>
+                                <th>Description</th>
+                                <th className="text-right">Actions</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100">
+                        <tbody>
                             {loading ? (
                                 <tr>
                                     <td colSpan={7} className="px-5 py-16 text-center text-slate-400">
                                         <div className="flex flex-col items-center gap-2">
                                             <LoadingSpinner />
-                                            <span className="text-[10px] font-bold uppercase tracking-widest">Loading entries...</span>
+                                            <span className="text-xs font-medium">Loading entries...</span>
                                         </div>
                                     </td>
                                 </tr>
                             ) : timesheets.length === 0 ? (
                                 <tr>
                                     <td colSpan={7} className="px-5 py-16 text-center text-slate-400">
-                                        <Clock size={40} className="mx-auto mb-3 opacity-20" />
-                                        <p className="text-[10px] font-black uppercase tracking-widest">No time entries found</p>
+                                        <Clock size={36} className="mx-auto mb-3 opacity-25" aria-hidden="true" />
+                                        <p className="text-xs font-medium text-slate-500">No time entries found</p>
                                     </td>
                                 </tr>
                             ) : (
                                 timesheets.map((entry) => (
-                                    <tr key={entry.id} className="hover:bg-slate-50/50 transition-colors group">
-                                        <td className="px-5 py-4">
+                                    <tr key={entry.id}>
+                                        <td>
                                             <div className="flex flex-col">
-                                                <span className="font-bold text-slate-900">{format(new Date(entry.date), 'MMM d, yyyy')}</span>
+                                                <span className="font-semibold text-slate-900">{format(new Date(entry.date), 'MMM d, yyyy')}</span>
                                                 {(entry.startTime || entry.endTime) && (
-                                                    <span className="text-[10px] text-slate-500 flex items-center gap-1 mt-1 font-medium">
-                                                        <Clock size={10} className="text-slate-400" />
-                                                        {entry.startTime ? format(new Date(entry.startTime), 'h:mm a') : '...'} - {entry.endTime ? format(new Date(entry.endTime), 'h:mm a') : '...'}
+                                                    <span className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5 tabular-nums">
+                                                        <Clock size={11} className="text-slate-400" aria-hidden="true" />
+                                                        {entry.startTime ? format(new Date(entry.startTime), 'h:mm a') : '...'} – {entry.endTime ? format(new Date(entry.endTime), 'h:mm a') : '...'}
                                                     </span>
                                                 )}
                                             </div>
                                         </td>
-                                        <td className="px-5 py-4">
+                                        <td>
                                             <div className="flex items-center gap-2.5">
-                                                <div className="w-7 h-7 rounded-md bg-primary-900 flex items-center justify-center text-[10px] font-black text-white shadow-sm">
+                                                <div className="w-8 h-8 rounded-full bg-[#111827] flex items-center justify-center text-[11px] font-semibold text-white shrink-0">
                                                     {entry.employee?.firstName?.[0]}
                                                 </div>
-                                                <div className="flex flex-col">
-                                                    <span className="font-bold text-slate-900">{entry.employee?.firstName} {entry.employee?.lastName}</span>
-                                                    <span className="text-[9px] text-slate-400 font-bold uppercase tracking-tight">ID: {entry.employee?.id.slice(0, 8)}</span>
+                                                <div className="flex flex-col min-w-0">
+                                                    <span className="font-medium text-slate-900 truncate">{entry.employee?.firstName} {entry.employee?.lastName}</span>
+                                                    <span className="text-[11px] text-slate-400 tabular-nums">#{entry.employee?.id.slice(0, 8)}</span>
                                                 </div>
                                             </div>
                                         </td>
-                                        <td className="px-5 py-4">
+                                        <td>
                                             <div className="flex flex-col max-w-[220px]">
-                                                <span className="font-bold text-slate-700 break-words whitespace-normal line-clamp-2" title={entry.task?.title || undefined}>
+                                                <span className="font-medium text-slate-700 break-words whitespace-normal line-clamp-2" title={entry.task?.title || undefined}>
                                                     {entry.task?.title || (entry.taskId ? '(Task unavailable)' : 'General work')}
                                                 </span>
                                             </div>
                                         </td>
-                                        <td className="px-5 py-4">
-                                            <Badge variant="secondary" className="font-black bg-slate-100 text-slate-700 border-none px-2 py-0.5 rounded text-[10px]">
+                                        <td>
+                                            <span className="ent-badge ent-badge-neutral tabular-nums">
                                                 {Number(entry.hours).toFixed(2)}h
-                                            </Badge>
+                                            </span>
                                         </td>
-                                        <td className="px-5 py-4">
+                                        <td>
                                             {getStatusBadge(entry.status)}
                                             {entry.status === 'rejected' && entry.rejectionReason && (
-                                                <p className="text-[9px] text-rose-500 mt-1 font-bold italic line-clamp-1" title={entry.rejectionReason}>
-                                                    "{entry.rejectionReason}"
+                                                <p className="text-[11px] text-rose-600 mt-1 line-clamp-1" title={entry.rejectionReason}>
+                                                    &ldquo;{entry.rejectionReason}&rdquo;
                                                 </p>
                                             )}
                                         </td>
-                                        <td className="px-5 py-4 text-slate-500 max-w-xs truncate font-medium" title={entry.description}>
-                                            {entry.description || '-'}
+                                        <td className="text-slate-500 max-w-xs truncate" title={entry.description}>
+                                            {entry.description || '—'}
                                         </td>
-                                        <td className="px-5 py-4 text-right">
+                                        <td className="text-right">
                                             <div className="flex items-center justify-end gap-1.5">
                                                 {entry.status === 'submitted' && (can('Timesheet', 'update') || isProjectManager) && (
                                                     <>
-                                                        <Button
-                                                            size="sm"
+                                                        <button
+                                                            type="button"
                                                             onClick={() => handleApprove(entry.id)}
                                                             disabled={!!processing}
-                                                            className="h-7 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white border-none rounded-md"
+                                                            className="w-8 h-8 rounded-lg inline-flex items-center justify-center bg-[#e6f7ee] text-[#15803d] hover:bg-emerald-100 transition-colors"
                                                             title="Approve"
                                                         >
                                                             {processing === entry.id ? <LoadingSpinner size="sm" /> : <CheckCircle size={14} />}
-                                                        </Button>
-                                                        <Button
-                                                            size="sm"
+                                                        </button>
+                                                        <button
+                                                            type="button"
                                                             onClick={() => handleReject(entry.id)}
                                                             disabled={!!processing}
-                                                            className="h-7 px-2.5 bg-rose-600 hover:bg-rose-700 text-white border-none rounded-md"
+                                                            className="w-8 h-8 rounded-lg inline-flex items-center justify-center bg-[#fdecec] text-[#be123c] hover:bg-rose-100 transition-colors"
                                                             title="Reject"
                                                         >
                                                             <XCircle size={14} />
-                                                        </Button>
+                                                        </button>
                                                     </>
                                                 )}
-                                                <Button
-                                                    size="sm"
-                                                    variant="ghost"
+                                                <button
+                                                    type="button"
                                                     onClick={() => setDetailEntry(entry)}
                                                     disabled={!!processing}
-                                                    className="h-7 px-2 text-slate-500 hover:text-primary-700"
+                                                    className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
                                                     title={canEditEntry(entry) ? 'View / Edit' : 'View details'}
                                                 >
                                                     {canEditEntry(entry) ? <Pencil size={14} /> : <Eye size={14} />}
-                                                </Button>
+                                                </button>
                                             </div>
                                         </td>
                                     </tr>

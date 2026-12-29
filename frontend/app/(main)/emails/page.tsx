@@ -5,6 +5,7 @@ import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { MicroBentoCard } from '@/components/ui/DetailBentoPrimitives';
 import { Pagination } from '@/components/ui/Pagination';
 import { Mail, Send, History, RefreshCw, AlertTriangle, CheckCircle, Clock, Search, Users, Plus, ShieldCheck, Scale } from 'lucide-react';
 
@@ -232,55 +233,52 @@ export default function EmailCenterPage() {
   });
 
   return (
-    <div className="animate-fade-in pb-20">
-      <div className="max-w-7xl mx-auto px-4 lg:px-8 py-8">
-        {/* Page Header */}
-        <div className="flex justify-between items-center mb-8 px-2">
-          <div className="space-y-0.5">
-            <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-3">
-              Email Dispatch Center
-              <span className="text-[9px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-100 uppercase font-black tracking-widest">
-                Transactional
-              </span>
-            </h1>
-            <p className="text-slate-500 font-medium text-sm">
-              Compose, route, and audit outbound emails from integrated corporate mailboxes.
-            </p>
+    <div className="pb-16">
+      <div className="space-y-5">
+        {/* Page Header + Segmented Navigation */}
+        <div className="ent-page-header-container">
+          <div className="flex items-center gap-3.5">
+            <div className="ent-icon-box">
+              <Mail size={18} aria-hidden="true" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2.5">
+                <h1 className="ent-page-title">Email center</h1>
+                <span className="ent-badge ent-badge-success">Transactional</span>
+              </div>
+              <p className="ent-page-subtitle">
+                Compose, route, and monitor outbound messages from integrated mailboxes.
+              </p>
+            </div>
           </div>
-        </div>
-
-        {/* Navigation Tabs & Outbox Overview */}
-        <div className="flex border-b border-slate-200 mb-6">
-          <button
-            onClick={() => setActiveTab('compose')}
-            className={`py-3 px-6 text-xs font-black uppercase tracking-widest border-b-2 transition-all flex items-center gap-2 ${
-              activeTab === 'compose'
-                ? 'border-primary-900 text-primary-900'
-                : 'border-transparent text-slate-400 hover:text-slate-600'
-            }`}
-          >
-            <Send size={14} /> Compose Message
-          </button>
-          <button
-            onClick={() => setActiveTab('history')}
-            className={`py-3 px-6 text-xs font-black uppercase tracking-widest border-b-2 transition-all flex items-center gap-2 ${
-              activeTab === 'history'
-                ? 'border-primary-900 text-primary-900'
-                : 'border-transparent text-slate-400 hover:text-slate-600'
-            }`}
-          >
-            <History size={14} /> Outbox Logs & Stats
-          </button>
+          <div className="ent-seg-tabs">
+            <button
+              type="button"
+              onClick={() => setActiveTab('compose')}
+              data-active={activeTab === 'compose' ? 'true' : 'false'}
+              className="ent-seg-tab inline-flex items-center gap-1.5"
+            >
+              <Send size={13} /> Compose
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('history')}
+              data-active={activeTab === 'history' ? 'true' : 'false'}
+              className="ent-seg-tab inline-flex items-center gap-1.5"
+            >
+              <History size={13} /> Outbox &amp; stats
+            </button>
+          </div>
         </div>
 
         {activeTab === 'compose' ? (
           /* COMPOSE EMAIL FORM */
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
             <div className="lg:col-span-2 ent-card p-6">
               <form onSubmit={handleSend} className="space-y-4">
                 <div className="grid grid-cols-2 gap-4">
                   <div className="ent-form-group col-span-2">
-                    <label className="ent-label">From Department (Sender Mailbox)</label>
+                    <label className="ent-label">From department</label>
                     <CustomSelect
                       options={[
                         { label: 'Accounts Department (accounts@)', value: 'accounts' },
@@ -303,11 +301,11 @@ export default function EmailCenterPage() {
 
                   <div className="ent-form-group col-span-2">
                     <div className="flex justify-between items-center mb-1">
-                      <label className="ent-label !mb-0">To (Recipients - separated with commas) *</label>
+                      <label className="ent-label !mb-0">To (comma separated) *</label>
                       <button
                         type="button"
                         onClick={() => clearField('to')}
-                        className="text-[8px] font-black uppercase text-slate-400 hover:text-slate-600 tracking-wider"
+                        className="text-[11px] font-medium text-slate-400 hover:text-slate-700"
                       >
                         Clear field
                       </button>
@@ -324,11 +322,11 @@ export default function EmailCenterPage() {
 
                   <div className="ent-form-group">
                     <div className="flex justify-between items-center mb-1">
-                      <label className="ent-label !mb-0">Cc (Carbon Copy)</label>
+                      <label className="ent-label !mb-0">Cc</label>
                       <button
                         type="button"
                         onClick={() => clearField('cc')}
-                        className="text-[8px] font-black uppercase text-slate-400 hover:text-slate-600 tracking-wider"
+                        className="text-[11px] font-medium text-slate-400 hover:text-slate-700"
                       >
                         Clear
                       </button>
@@ -343,11 +341,11 @@ export default function EmailCenterPage() {
                   </div>
                   <div className="ent-form-group">
                     <div className="flex justify-between items-center mb-1">
-                      <label className="ent-label !mb-0">Bcc (Blind Carbon Copy)</label>
+                      <label className="ent-label !mb-0">Bcc</label>
                       <button
                         type="button"
                         onClick={() => clearField('bcc')}
-                        className="text-[8px] font-black uppercase text-slate-400 hover:text-slate-600 tracking-wider"
+                        className="text-[11px] font-medium text-slate-400 hover:text-slate-700"
                       >
                         Clear
                       </button>
@@ -362,7 +360,7 @@ export default function EmailCenterPage() {
                   </div>
 
                   <div className="ent-form-group col-span-2">
-                    <label className="ent-label">Subject Line *</label>
+                    <label className="ent-label">Subject *</label>
                     <input
                       type="text"
                       required
@@ -374,7 +372,7 @@ export default function EmailCenterPage() {
                   </div>
 
                   <div className="ent-form-group col-span-2">
-                    <label className="ent-label">Email Body (HTML supported)</label>
+                    <label className="ent-label">Message body</label>
                     <RichTextEditor
                       value={body}
                       onChange={setBody}
@@ -388,15 +386,15 @@ export default function EmailCenterPage() {
                   <button
                     type="submit"
                     disabled={sending}
-                    className="btn-primary py-3 px-6 flex items-center gap-2"
+                    className="btn-primary flex items-center gap-2 whitespace-nowrap"
                   >
                     {sending ? (
                       <>
-                        <LoadingSpinner /> Dispatching...
+                        <LoadingSpinner /> Sending...
                       </>
                     ) : (
                       <>
-                        <Send size={14} /> Send Message
+                        <Send size={14} /> Send message
                       </>
                     )}
                   </button>
@@ -405,77 +403,77 @@ export default function EmailCenterPage() {
             </div>
 
             {/* COMPOSE SIDEBAR NOTES & DIRECTORY */}
-            <div className="space-y-6">
+            <div className="space-y-5">
               {/* Recipient Directory panel */}
-              <div className="ent-card p-5 bg-slate-50/50 flex flex-col max-h-[600px]">
-                <h4 className="text-[10px] font-black text-slate-800 uppercase tracking-widest mb-3 flex items-center gap-2">
+              <div className="ent-card p-5 flex flex-col max-h-[600px]">
+                <h4 className="text-xs font-semibold text-slate-900 mb-3 flex items-center gap-2">
                   <Users size={14} className="text-slate-500" />
-                  Recipient Directory
+                  Recipient directory
                 </h4>
-                
+
                 {/* Send to all buttons */}
-                <div className="space-y-2 mb-4 bg-white border border-slate-200/60 p-3 rounded-lg">
-                  <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-1">Global Quick Add</span>
+                <div className="space-y-2 mb-3.5 bg-white/70 border border-slate-900/[0.08] p-3 rounded-xl">
+                  <span className="text-[11px] font-medium text-slate-500 block">Quick add all</span>
                   <div className="flex gap-1.5 justify-between">
                     <button
                       type="button"
                       onClick={() => addAllEmployees('to')}
-                      className="flex-1 py-1 px-2 bg-primary-50 text-primary-700 text-[8px] font-black uppercase rounded border border-primary-100 hover:bg-primary-100 transition-colors text-center"
+                      className="flex-1 py-1.5 px-2 bg-[#111827] text-white text-[11px] font-medium rounded-lg hover:bg-slate-800 transition-colors text-center"
                     >
-                      + To All
+                      + To all
                     </button>
                     <button
                       type="button"
                       onClick={() => addAllEmployees('cc')}
-                      className="flex-1 py-1 px-2 bg-slate-100 text-slate-700 text-[8px] font-black uppercase rounded border border-slate-200 hover:bg-slate-200 transition-colors text-center"
+                      className="flex-1 py-1.5 px-2 bg-white text-slate-700 text-[11px] font-medium rounded-lg border border-slate-900/[0.08] hover:bg-slate-100 transition-colors text-center"
                     >
-                      + Cc All
+                      + Cc all
                     </button>
                     <button
                       type="button"
                       onClick={() => addAllEmployees('bcc')}
-                      className="flex-1 py-1 px-2 bg-slate-100 text-slate-700 text-[8px] font-black uppercase rounded border border-slate-200 hover:bg-slate-200 transition-colors text-center"
+                      className="flex-1 py-1.5 px-2 bg-white text-slate-700 text-[11px] font-medium rounded-lg border border-slate-900/[0.08] hover:bg-slate-100 transition-colors text-center"
                     >
-                      + Bcc All
+                      + Bcc all
                     </button>
                   </div>
                 </div>
 
                 {/* Department quick add */}
-                <div className="space-y-2 mb-4 bg-white border border-slate-200/60 p-3 rounded-lg">
-                  <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-1">Department Quick Add</span>
+                <div className="space-y-2 mb-3.5 bg-white/70 border border-slate-900/[0.08] p-3 rounded-xl">
+                  <span className="text-[11px] font-medium text-slate-500 block">By department</span>
                   <CustomSelect
                     options={[
-                      { label: 'All Departments', value: '' },
+                      { label: 'All departments', value: '' },
                       ...departments.map(d => ({ label: d.name, value: d.id }))
                     ]}
                     value={selectedDeptId}
                     onChange={setSelectedDeptId}
-                    placeholder="Select Department"
-                    className="w-full text-[10px]"
+                    placeholder="Select department"
+                    className="w-full"
                   />
                   {selectedDeptId && (
                     <div className="flex gap-1.5 justify-between pt-1">
                       <button
                         type="button"
                         onClick={() => addDepartmentEmails(selectedDeptId, 'to')}
-                        className="flex-1 py-1 px-2 bg-primary-50 text-primary-700 text-[8px] font-black uppercase rounded border border-primary-100 hover:bg-primary-100 transition-colors text-center"
+                        className="flex-1 py-1 px-2 bg-[#111827] text-white text-[11px] font-medium rounded-lg hover:bg-slate-800 transition-colors text-center"
                       >
-                        + To Dept
+                        + To dept
                       </button>
                       <button
                         type="button"
                         onClick={() => addDepartmentEmails(selectedDeptId, 'cc')}
-                        className="flex-1 py-1 px-2 bg-slate-100 text-slate-700 text-[8px] font-black uppercase rounded border border-slate-200 hover:bg-slate-200 transition-colors text-center"
+                        className="flex-1 py-1 px-2 bg-white text-slate-700 text-[11px] font-medium rounded-lg border border-slate-900/[0.08] hover:bg-slate-100 transition-colors text-center"
                       >
-                        + Cc Dept
+                        + Cc dept
                       </button>
                       <button
                         type="button"
                         onClick={() => addDepartmentEmails(selectedDeptId, 'bcc')}
-                        className="flex-1 py-1 px-2 bg-slate-100 text-slate-700 text-[8px] font-black uppercase rounded border border-slate-200 hover:bg-slate-200 transition-colors text-center"
+                        className="flex-1 py-1 px-2 bg-white text-slate-700 text-[11px] font-medium rounded-lg border border-slate-900/[0.08] hover:bg-slate-100 transition-colors text-center"
                       >
-                        + Bcc Dept
+                        + Bcc dept
                       </button>
                     </div>
                   )}
@@ -483,21 +481,21 @@ export default function EmailCenterPage() {
 
                 {/* Employee Directory List */}
                 <div className="flex-1 overflow-hidden flex flex-col">
-                  <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">Individual Employees</span>
+                  <span className="text-[11px] font-medium text-slate-500 block mb-1.5">Employees</span>
                   <div className="relative mb-2">
-                    <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <Search size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                     <input
                       type="text"
                       placeholder="Search employee..."
-                      className="ent-input pl-8 py-1.5 text-[10px] w-full"
+                      className="ent-input pl-8 py-1.5 text-xs w-full"
                       value={searchEmployee}
                       onChange={e => setSearchEmployee(e.target.value)}
                     />
                   </div>
 
-                  <div className="flex-1 overflow-y-auto divide-y divide-slate-100 bg-white border border-slate-200/60 rounded-lg max-h-[250px] scrollbar-thin">
+                  <div className="flex-1 overflow-y-auto divide-y divide-slate-100 bg-white/80 border border-slate-200/70 rounded-xl max-h-[250px] scrollbar-thin">
                     {filteredEmployees.length === 0 ? (
-                      <div className="py-8 text-center text-[10px] font-bold text-slate-400 uppercase italic">
+                      <div className="py-8 text-center text-xs text-slate-400">
                         No employees found
                       </div>
                     ) : (
@@ -509,12 +507,12 @@ export default function EmailCenterPage() {
                         return (
                           <div key={emp.id} className="p-2.5 flex items-center justify-between hover:bg-slate-50 transition-colors">
                             <div className="min-w-0 pr-2">
-                              <div className="text-[10px] font-black text-slate-800 truncate">
+                              <div className="text-xs font-medium text-slate-900 truncate">
                                 {emp.firstName} {emp.lastName}
                               </div>
-                              <div className="text-[9px] text-slate-400 font-bold truncate lowercase">{emp.email}</div>
+                              <div className="text-[11px] text-slate-500 truncate">{emp.email}</div>
                               {emp.department && (
-                                <span className="inline-block text-[7px] font-black uppercase tracking-wider text-slate-500 bg-slate-100 px-1 py-0.5 rounded mt-0.5">
+                                <span className="inline-block text-[10px] font-medium text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded mt-0.5">
                                   {emp.department.name}
                                 </span>
                               )}
@@ -523,10 +521,10 @@ export default function EmailCenterPage() {
                               <button
                                 type="button"
                                 onClick={() => toggleEmailInField(emp.email, 'to')}
-                                className={`px-1.5 py-0.5 rounded text-[8px] font-black uppercase border transition-all ${
-                                  inTo 
-                                    ? 'bg-primary-900 border-primary-950 text-white shadow-sm' 
-                                    : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                                className={`px-2 py-0.5 rounded-lg text-[11px] font-medium border transition-colors ${
+                                  inTo
+                                    ? 'bg-[#111827] border-[#111827] text-white'
+                                    : 'bg-white border-slate-900/[0.08] text-slate-600 hover:bg-slate-100'
                                 }`}
                               >
                                 To
@@ -534,10 +532,10 @@ export default function EmailCenterPage() {
                               <button
                                 type="button"
                                 onClick={() => toggleEmailInField(emp.email, 'cc')}
-                                className={`px-1.5 py-0.5 rounded text-[8px] font-black uppercase border transition-all ${
-                                  inCc 
-                                    ? 'bg-blue-600 border-blue-700 text-white shadow-sm' 
-                                    : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                                className={`px-2 py-0.5 rounded-lg text-[11px] font-medium border transition-colors ${
+                                  inCc
+                                    ? 'bg-[#1d4ed8] border-[#1d4ed8] text-white'
+                                    : 'bg-white border-slate-900/[0.08] text-slate-600 hover:bg-slate-100'
                                 }`}
                               >
                                 Cc
@@ -545,10 +543,10 @@ export default function EmailCenterPage() {
                               <button
                                 type="button"
                                 onClick={() => toggleEmailInField(emp.email, 'bcc')}
-                                className={`px-1.5 py-0.5 rounded text-[8px] font-black uppercase border transition-all ${
-                                  inBcc 
-                                    ? 'bg-emerald-600 border-emerald-700 text-white shadow-sm' 
-                                    : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                                className={`px-2 py-0.5 rounded-lg text-[11px] font-medium border transition-colors ${
+                                  inBcc
+                                    ? 'bg-[#15803d] border-[#15803d] text-white'
+                                    : 'bg-white border-slate-900/[0.08] text-slate-600 hover:bg-slate-100'
                                 }`}
                               >
                                 Bcc
@@ -565,41 +563,42 @@ export default function EmailCenterPage() {
           </div>
         ) : (
           /* OUTBOX LOGS & STATS */
-          <div className="space-y-6">
+          <div className="space-y-5">
             {/* Stats Dashboard */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-              <div className="bg-white p-5 rounded-xl border border-slate-200/60 shadow-sm flex items-center justify-between">
-                <div>
-                  <p className="text-[9px] font-black text-slate-400 uppercase tracking-wider">Total Dispatched</p>
-                  <h3 className="text-2xl font-black text-slate-900 mt-1">{stats.total}</h3>
-                </div>
-                <div className="p-3 bg-slate-100 rounded-lg text-slate-600"><Mail size={20} /></div>
-              </div>
-              <div className="bg-white p-5 rounded-xl border border-slate-200/60 shadow-sm flex items-center justify-between">
-                <div>
-                  <p className="text-[9px] font-black text-slate-400 uppercase tracking-wider">Sent Successfully</p>
-                  <h3 className="text-2xl font-black text-emerald-600 mt-1">{stats.totalSent}</h3>
-                </div>
-                <div className="p-3 bg-emerald-50 rounded-lg text-emerald-600"><CheckCircle size={20} /></div>
-              </div>
-              <div className="bg-white p-5 rounded-xl border border-slate-200/60 shadow-sm flex items-center justify-between">
-                <div>
-                  <p className="text-[9px] font-black text-slate-400 uppercase tracking-wider">Failed Delivery</p>
-                  <h3 className="text-2xl font-black text-rose-600 mt-1">{stats.totalFailed}</h3>
-                </div>
-                <div className="p-3 bg-rose-50 rounded-lg text-rose-600"><AlertTriangle size={20} /></div>
-              </div>
-              <div className="bg-white p-5 rounded-xl border border-slate-200/60 shadow-sm flex items-center justify-between">
-                <div>
-                  <p className="text-[9px] font-black text-slate-400 uppercase tracking-wider">Pending / Outbox</p>
-                  <h3 className="text-2xl font-black text-amber-500 mt-1">{stats.totalPending}</h3>
-                </div>
-                <div className="p-3 bg-amber-50 rounded-lg text-amber-500"><Clock size={20} /></div>
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <MicroBentoCard
+                label="Total sent & queued"
+                value={stats.total}
+                sublabel="All outbox records"
+                highlight
+                visual="bars"
+              />
+              <MicroBentoCard
+                label="Delivered"
+                value={stats.totalSent}
+                sublabel={`${stats.total > 0 ? Math.round((stats.totalSent / stats.total) * 100) : 0}% delivery rate`}
+                badge={stats.totalSent > 0 ? 'Healthy' : undefined}
+                badgeTone="success"
+                visual="ring"
+                progress={stats.total > 0 ? Math.round((stats.totalSent / stats.total) * 100) : 0}
+              />
+              <MicroBentoCard
+                label="Failed"
+                value={stats.totalFailed}
+                sublabel={stats.totalFailed > 0 ? 'Needs retry' : 'No failures'}
+                badge={stats.totalFailed > 0 ? 'Attention' : undefined}
+                badgeTone="danger"
+              />
+              <MicroBentoCard
+                label="Pending queue"
+                value={stats.totalPending}
+                sublabel="Awaiting dispatch"
+                badgeTone="warning"
+              />
             </div>
 
             {/* Filter controls */}
-            <div className="bg-white p-4 rounded-xl border border-slate-200/60 shadow-sm flex flex-col md:flex-row gap-3 items-center justify-between">
+            <div className="ent-card p-4 flex flex-col md:flex-row gap-3 items-center justify-between">
               <form onSubmit={handleSearch} className="relative w-full md:w-80">
                 <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
@@ -614,7 +613,7 @@ export default function EmailCenterPage() {
               <div className="flex items-center gap-3 w-full md:w-auto">
                 <CustomSelect
                   options={[
-                    { label: 'All Statuses', value: 'all' },
+                    { label: 'All statuses', value: 'all' },
                     { label: 'Sent', value: 'sent' },
                     { label: 'Failed', value: 'failed' },
                     { label: 'Pending', value: 'pending' }
@@ -625,7 +624,7 @@ export default function EmailCenterPage() {
                 />
                 <CustomSelect
                   options={[
-                    { label: 'All Departments', value: 'all' },
+                    { label: 'All departments', value: 'all' },
                     { label: 'Accounts', value: 'accounts' },
                     { label: 'Billing', value: 'billing' },
                     { label: 'Connect', value: 'connect' },
@@ -641,75 +640,76 @@ export default function EmailCenterPage() {
                   ]}
                   value={deptFilter}
                   onChange={setDeptFilter}
-                  className="w-full md:w-36"
+                  className="w-full md:w-40"
                 />
               </div>
             </div>
 
             {/* Outbox Table */}
             <div className="ent-card overflow-hidden">
-              <div className="ent-table-container">
+              <div className="overflow-x-auto">
                 {loadingLogs ? (
                   <div className="py-20 flex justify-center"><LoadingSpinner /></div>
                 ) : logs.length === 0 ? (
-                  <div className="py-20 text-center text-slate-400 font-bold uppercase text-xs tracking-wider">
+                  <div className="py-20 text-center text-slate-500 text-xs font-medium">
                     No email logs found.
                   </div>
                 ) : (
                   <table className="ent-table w-full text-left">
                     <thead>
-                      <tr className="bg-slate-50">
+                      <tr>
                         <th>Recipient</th>
                         <th>Subject</th>
                         <th>Department</th>
-                        <th>Dispatched</th>
+                        <th>Sent at</th>
                         <th>Status</th>
                         <th className="text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody>
                       {logs.map(log => (
-                        <tr key={log.id} className="hover:bg-slate-50/30 transition-colors">
-                          <td className="px-4 py-3.5">
-                            <div className="text-xs font-black text-slate-900 tracking-tight">{log.recipient}</div>
-                            <div className="text-[9px] font-bold text-slate-400 uppercase mt-0.5">Sender: {log.sender}</div>
+                        <tr key={log.id}>
+                          <td>
+                            <div className="text-[13px] font-semibold text-slate-900">{log.recipient}</div>
+                            <div className="text-[11px] text-slate-500 mt-0.5">From: {log.sender}</div>
                           </td>
-                          <td className="px-4 py-3.5 text-xs font-bold text-slate-700 max-w-[250px] truncate">
+                          <td className="text-[13px] font-medium text-slate-700 max-w-[260px] truncate">
                             {log.subject}
                           </td>
-                          <td className="px-4 py-3.5 whitespace-nowrap">
-                            <span className="px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-widest bg-slate-100 text-slate-600 border border-slate-200">
+                          <td className="whitespace-nowrap">
+                            <span className="ent-badge ent-badge-neutral capitalize">
                               {log.department}
                             </span>
                           </td>
-                          <td className="px-4 py-3.5 whitespace-nowrap text-[10px] text-slate-500 font-medium">
+                          <td className="whitespace-nowrap text-xs text-slate-500 tabular-nums">
                             {formatDateTime(log.sentAt)}
                           </td>
-                          <td className="px-4 py-3.5 whitespace-nowrap">
+                          <td className="whitespace-nowrap">
                             {log.status === 'sent' ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest bg-emerald-50 text-emerald-700 border border-emerald-100">
+                              <span className="ent-badge ent-badge-success">
                                 <CheckCircle size={10} /> Sent
                               </span>
                             ) : log.status === 'failed' ? (
                               <span
-                                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest bg-rose-50 text-rose-700 border border-rose-100 cursor-pointer"
+                                className="ent-badge ent-badge-danger cursor-pointer"
                                 title={log.errorMessage || 'Unknown delivery failure'}
                               >
                                 <AlertTriangle size={10} /> Failed
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest bg-amber-50 text-amber-700 border border-amber-100">
+                              <span className="ent-badge ent-badge-warning">
                                 <Clock size={10} /> Pending
                               </span>
                             )}
                           </td>
-                          <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                          <td className="text-right whitespace-nowrap">
                             {log.status === 'failed' && (
                               <button
+                                type="button"
                                 onClick={() => handleRetry(log.id)}
-                                className="inline-flex items-center gap-1.5 px-3 py-1 bg-primary-950 text-white rounded text-[9px] font-black uppercase tracking-widest hover:bg-primary-900 transition-colors shadow-sm"
+                                className="btn-primary !py-1 !px-3 text-xs inline-flex items-center gap-1.5 whitespace-nowrap"
                               >
-                                <RefreshCw size={10} /> Retry Send
+                                <RefreshCw size={11} /> Retry send
                               </button>
                             )}
                           </td>

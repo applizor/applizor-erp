@@ -73,21 +73,26 @@ export function ExpenseActionDialog({ expense, action, onClose, onSuccess }: Exp
         >
             {expense && (
                 <div className="space-y-4">
-                    <div className="rounded-md border border-slate-200 bg-slate-50/60 p-3">
-                        <p className="text-xs font-black text-slate-900">{expense.title}</p>
-                        <p className="mt-0.5 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                    <div className="ent-hero-tint rounded-xl p-4">
+                        <p className="text-[13.5px] font-semibold text-[#0f172a]">{expense.title}</p>
+                        <p className="mt-0.5 text-[12px] text-[#64748b]">
                             {expense.employee?.firstName} {expense.employee?.lastName} · Level {expense.currentLevel} of {expense.totalLevels}
                         </p>
-                        <p className="mt-1 text-sm font-black text-slate-900">{formatCurrency(expense.amount, expense.currency)}</p>
+                        <p className="mt-2 text-[16px] font-semibold text-[#0f172a] font-mono tabular-nums">
+                            {formatCurrency(expense.amount, expense.currency)}
+                        </p>
                     </div>
 
-                    <div className="flex items-start gap-2 rounded-md border border-slate-200 bg-white px-3 py-2">
-                        {isReject ? (
-                            <XCircle size={14} className="mt-0.5 shrink-0 text-rose-500" aria-hidden="true" />
-                        ) : (
-                            <CheckCircle2 size={14} className="mt-0.5 shrink-0 text-emerald-500" aria-hidden="true" />
-                        )}
-                        <p className="text-[11px] font-medium text-slate-500">
+                    <div className="flex items-start gap-3 rounded-xl bg-[#f8fafc] px-3.5 py-3">
+                        <span
+                            className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
+                                isReject ? 'bg-[#fdecec] text-[#be123c]' : 'bg-[#e6f7ee] text-[#15803d]'
+                            }`}
+                            aria-hidden="true"
+                        >
+                            {isReject ? <XCircle size={14} /> : <CheckCircle2 size={14} />}
+                        </span>
+                        <p className="text-[12px] text-[#475569] leading-relaxed">
                             {isReject
                                 ? 'Rejecting stops the workflow for this expense. The reason is shown to the submitter.'
                                 : 'Approving moves the expense to the next level, or to approved when this is the final level.'}
@@ -95,9 +100,9 @@ export function ExpenseActionDialog({ expense, action, onClose, onSuccess }: Exp
                     </div>
 
                     {isReject && (
-                        <div className="space-y-1">
+                        <div className="ent-form-group">
                             <label htmlFor="expense-rejection-reason" className="ent-label">
-                                Rejection reason <span className="text-rose-500" aria-hidden="true">*</span>
+                                Rejection reason <span className="text-[#be123c]" aria-hidden="true">*</span>
                             </label>
                             <input
                                 id="expense-rejection-reason"
@@ -114,13 +119,13 @@ export function ExpenseActionDialog({ expense, action, onClose, onSuccess }: Exp
                         </div>
                     )}
 
-                    <div className="space-y-1">
+                    <div className="ent-form-group">
                         <label htmlFor="expense-action-comments" className="ent-label">
-                            Comments {isReject ? '(optional)' : '(optional)'}
+                            Comments (optional)
                         </label>
                         <textarea
                             id="expense-action-comments"
-                            className="ent-input min-h-[80px]"
+                            className="ent-textarea min-h-[84px]"
                             value={comments}
                             maxLength={1000}
                             onChange={e => setComments(e.target.value)}
@@ -129,20 +134,20 @@ export function ExpenseActionDialog({ expense, action, onClose, onSuccess }: Exp
                     </div>
 
                     {error && (
-                        <div id="expense-action-error" role="alert" className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700">
+                        <div id="expense-action-error" role="alert" className="rounded-xl bg-[#fdecec] px-3.5 py-2.5 text-[12px] font-medium text-[#be123c]">
                             {error}
                         </div>
                     )}
 
-                    <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
-                        <button type="button" onClick={onClose} className="ent-button-secondary" disabled={isSubmitting}>
+                    <div className="flex flex-wrap justify-end gap-2 border-t border-slate-900/[0.06] pt-4">
+                        <button type="button" onClick={onClose} className="btn-secondary whitespace-nowrap" disabled={isSubmitting}>
                             Cancel
                         </button>
                         <button
                             type="button"
                             onClick={handleSubmit}
                             disabled={isSubmitting}
-                            className={isReject ? 'ent-button-danger' : 'ent-button-primary'}
+                            className={`${isReject ? 'ent-button-danger' : 'btn-primary'} whitespace-nowrap`}
                         >
                             {isSubmitting ? 'Submitting…' : isReject ? 'Reject expense' : 'Approve expense'}
                         </button>

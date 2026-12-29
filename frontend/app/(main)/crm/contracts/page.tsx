@@ -2,26 +2,22 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
 import PageHeader from '@/components/ui/PageHeader';
+import { MicroBentoCard } from '@/components/ui/DetailBentoPrimitives';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { Plus, Search, Filter, FileText, Calendar, User, MoreVertical, Edit, Trash, Eye, Download, LayoutTemplate } from 'lucide-react';
+import { Plus, Search, FileText, Calendar, Edit, Trash2, Eye, Download, LayoutTemplate } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
-import { useAuth } from '@/lib/auth';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { formatDate } from '@/lib/format';
 
 export default function ContractsList() {
-    const { user } = useAuth();
     const toast = useToast();
-    const router = useRouter();
     const [loading, setLoading] = useState(true);
     const [contracts, setContracts] = useState<any[]>([]);
     const [searchTerm, setSearchTerm] = useState('');
     const [filterStatus, setFilterStatus] = useState('all');
 
-    // Stats
     const stats = {
         total: contracts.length,
         signed: contracts.filter(c => c.status === 'signed').length,
@@ -33,7 +29,6 @@ export default function ContractsList() {
         }).length
     };
 
-    // Delete Dialog State
     const [deleteDialog, setDeleteDialog] = useState<{ isOpen: boolean; id: string | null }>({
         isOpen: false,
         id: null
@@ -73,17 +68,19 @@ export default function ContractsList() {
     };
 
     const getStatusBadge = (status: string) => {
-        const styles: any = {
+        const styles: Record<string, string> = {
             draft: 'ent-badge ent-badge-neutral',
             sent: 'ent-badge ent-badge-info',
             viewed: 'ent-badge ent-badge-warning',
             signed: 'ent-badge ent-badge-success',
             expired: 'ent-badge ent-badge-danger',
-            cancelled: 'ent-badge bg-slate-100 text-slate-400 border-slate-200'
+            cancelled: 'ent-badge ent-badge-neutral'
         };
+        const label = status ? status.charAt(0).toUpperCase() + status.slice(1) : 'Draft';
         return (
             <span className={styles[status] || styles.draft}>
-                {status.toUpperCase()}
+                <span className="w-1.5 h-1.5 rounded-full bg-current" aria-hidden="true" />
+                {label}
             </span>
         );
     };
@@ -103,73 +100,114 @@ export default function ContractsList() {
         return matchesSearch && c.status === filterStatus;
     });
 
-    if (loading) return (
-        <div className="flex justify-center items-center h-96">
-            <LoadingSpinner size="lg" />
-        </div>
-    );
+    if (loading) {
+        return (
+            <div className="flex justify-center items-center h-96">
+                <LoadingSpinner size="lg" />
+            </div>
+        );
+    }
+
+    const filterTabs = [
+        { key: 'all', label: 'All' },
+        { key: 'draft', label: 'Draft' },
+        { key: 'sent', label: 'Sent' },
+        { key: 'signed', label: 'Signed' },
+        { key: 'expired', label: 'Expired' },
+        { key: 'expiring', label: 'Expiring soon' },
+    ];
 
     return (
-        <div className="space-y-6 animate-fade-in my-6">
+        <div className="space-y-4 animate-fade-in">
             <PageHeader
-                title="Contracts & Agreements"
-                subtitle="Manage legal documents and client agreements"
+                title="Contracts"
+                subtitle="Manage legal agreements and client signatures"
                 icon={FileText}
                 actions={
-                    <div className="flex gap-2">
+                    <>
                         <Link
                             href="/crm/contracts/templates"
-                            className="ent-button-secondary gap-2"
+                            className="btn-secondary gap-2 whitespace-nowrap"
                         >
-                            <LayoutTemplate size={14} />
+                            <LayoutTemplate size={14} aria-hidden="true" />
                             Templates
                         </Link>
                         <Link
                             href="/crm/contracts/create"
-                            className="btn-primary"
+                            className="btn-primary gap-2 whitespace-nowrap"
                         >
-                            <Plus size={14} className="mr-2" />
-                            Create Contract
+                            <Plus size={14} aria-hidden="true" />
+                            Create contract
                         </Link>
-                    </div>
+                    </>
                 }
             />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <MicroBentoCard
+                    label="Total contracts"
+                    value={stats.total}
+                    sublabel={`${filteredContracts.length} matching filter`}
+                    visual="bars"
+                />
+                <MicroBentoCard
+                    label="Signed & active"
+                    value={stats.signed}
+                    sublabel={stats.total > 0 ? `${Math.round((stats.signed / stats.total) * 100)}% executed` : '0% executed'}
+                    visual="ring"
+                    progress={stats.total > 0 ? Math.round((stats.signed / stats.total) * 100) : 0}
+                    highlight
+                />
+                <MicroBentoCard
+                    label="Awaiting signature"
+                    value={stats.sent}
+                    sublabel="Sent to client"
+                />
+                <MicroBentoCard
+                    label="Expiring soon"
+                    value={stats.expiringSoon}
+                    sublabel="Within next 30 days"
+                    badge={stats.expiringSoon > 0 ? 'Renew' : undefined}
+                    badgeTone="warning"
+                />
+            </div>
 
             <ConfirmDialog
                 isOpen={deleteDialog.isOpen}
                 onClose={() => setDeleteDialog({ isOpen: false, id: null })}
                 onConfirm={handleConfirmDelete}
-                title="Delete Contract"
+                title="Delete contract"
                 message="Are you sure you want to delete this contract? This action cannot be undone."
-                confirmText="Delete Contract"
+                confirmText="Delete contract"
                 type="danger"
             />
 
             {/* Filters */}
-            <div className="ent-card p-4 flex flex-col md:flex-row gap-4 items-center justify-between">
-                <div className="relative w-full md:w-96">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
+            <div className="ent-card p-3 flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
+                <div className="relative w-full lg:w-80">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#64748b]" size={14} aria-hidden="true" />
                     <input
                         type="text"
-                        placeholder="SEARCH CONTRACTS..."
+                        placeholder="Search contracts or clients..."
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
-                        className="ent-input pl-9"
+                        className="ent-input pl-9 h-9"
                     />
                 </div>
-                <div className="flex items-center gap-2 w-full md:w-auto overflow-x-auto">
-                    {['all', 'draft', 'sent', 'signed', 'expired', 'expiring'].map((status) => (
+                <div className="ent-seg-tabs overflow-x-auto no-scrollbar max-w-full" role="tablist" aria-label="Contract status filter">
+                    {filterTabs.map((tab) => (
                         <button
-                            key={status}
-                            onClick={() => setFilterStatus(status)}
-                            className={`px-3 py-1.5 rounded text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${filterStatus === status
-                                ? 'bg-slate-900 text-white shadow-md'
-                                : 'bg-white border border-slate-200 text-slate-500 hover:bg-slate-50'
-                                }`}
+                            key={tab.key}
+                            type="button"
+                            role="tab"
+                            aria-selected={filterStatus === tab.key}
+                            data-active={filterStatus === tab.key}
+                            onClick={() => setFilterStatus(tab.key)}
+                            className="ent-seg-tab inline-flex items-center gap-1.5"
                         >
-                            {status === 'expiring' ? 'Expiring Soon' : status}
-                            {status === 'expiring' && stats.expiringSoon > 0 && (
-                                <span className="bg-rose-500 text-white px-1.5 py-0.5 rounded-full text-[8px] animate-pulse">
+                            {tab.label}
+                            {tab.key === 'expiring' && stats.expiringSoon > 0 && (
+                                <span className="bg-[#fdecec] text-[#be123c] px-1.5 py-0.5 rounded-md text-[10px] font-semibold tabular-nums">
                                     {stats.expiringSoon}
                                 </span>
                             )}
@@ -178,24 +216,24 @@ export default function ContractsList() {
                 </div>
             </div>
 
-            {/* List */}
+            {/* Table */}
             <div className="ent-card overflow-hidden">
-            <div className="ent-table-container">
-                <table className="ent-table">
+                <div className="ent-table-container">
+                    <table className="ent-table">
                         <thead>
                             <tr>
-                                <th>Contract Title</th>
-                                <th>Client Name</th>
-                                <th>Created Date</th>
-                                <th>Current Status</th>
+                                <th>Contract</th>
+                                <th>Client</th>
+                                <th>Dates</th>
+                                <th>Status</th>
                                 <th className="text-right">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
                             {filteredContracts.length === 0 ? (
                                 <tr>
-                                    <td colSpan={5} className="px-6 py-12 text-center text-slate-400 text-xs font-bold uppercase tracking-widest">
-                                        No contracts found matching your filters.
+                                    <td colSpan={5} className="px-6 py-12 text-center text-[#64748b] text-[13px]">
+                                        No contracts match your current filters.
                                     </td>
                                 </tr>
                             ) : (
@@ -203,38 +241,41 @@ export default function ContractsList() {
                                     <tr key={contract.id} className="group">
                                         <td>
                                             <div className="flex items-center gap-3">
-                                                <div className="ent-icon-box w-8 h-8 rounded bg-primary-900 shadow-none">
-                                                    <FileText size={14} className="text-white" />
+                                                <div className="w-9 h-9 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center shrink-0">
+                                                    <FileText size={15} aria-hidden="true" />
                                                 </div>
-                                                <div>
-                                                    <p className="font-black text-slate-900">{contract.title}</p>
-                                                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none mt-0.5">
-                                                        REF: {contract.id.split('-')[0]} • BY {contract.creator.firstName}
+                                                <div className="min-w-0">
+                                                    <Link
+                                                        href={`/crm/contracts/${contract.id}`}
+                                                        className="font-medium text-[#0f172a] hover:underline block truncate max-w-[260px]"
+                                                    >
+                                                        {contract.title}
+                                                    </Link>
+                                                    <p className="text-[11.5px] text-[#64748b] mt-0.5">
+                                                        Created by {contract.creator?.firstName || 'Team'}
                                                     </p>
                                                 </div>
                                             </div>
                                         </td>
                                         <td>
                                             <div>
-                                                <p className="font-black text-slate-900">{contract.client.name}</p>
-                                                <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none mt-0.5">{contract.client.company?.name || 'INDIVIDUAL'}</p>
+                                                <p className="font-medium text-[#0f172a]">{contract.client.name}</p>
+                                                <p className="text-[11.5px] text-[#64748b] mt-0.5">{contract.client.company?.name || 'Individual'}</p>
                                             </div>
                                         </td>
                                         <td>
-                                            <div className="flex items-center gap-2 font-bold text-slate-500">
-                                                <Calendar size={12} />
+                                            <div className="flex items-center gap-1.5 text-[12.5px] text-[#334155]">
+                                                <Calendar size={12} className="text-[#64748b]" aria-hidden="true" />
                                                 {formatDate(contract.createdAt)}
                                             </div>
                                             {contract.validUntil && (
-                                                <div className={`mt-1 text-[10px] font-bold flex items-center gap-1 ${(() => {
+                                                <div className={`mt-1 text-[11px] flex items-center gap-1 ${(() => {
                                                     const days = Math.ceil((new Date(contract.validUntil).getTime() - new Date().getTime()) / (1000 * 3600 * 24));
-                                                    if (days <= 0) return 'text-rose-600';
-                                                    if (days <= 30) return 'text-amber-500';
-                                                    return 'text-slate-400';
-                                                })()
-                                                    }`}>
-                                                    <Calendar size={10} />
-                                                    Expires: {formatDate(contract.validUntil)}
+                                                    if (days <= 0) return 'text-[#be123c] font-medium';
+                                                    if (days <= 30) return 'text-[#c2410c] font-medium';
+                                                    return 'text-[#64748b]';
+                                                })()}`}>
+                                                    Expires {formatDate(contract.validUntil)}
                                                 </div>
                                             )}
                                         </td>
@@ -242,39 +283,44 @@ export default function ContractsList() {
                                             {getStatusBadge(contract.status)}
                                         </td>
                                         <td className="text-right">
-                                            <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-all">
+                                            <div className="flex items-center justify-end gap-1">
                                                 {contract.status === 'signed' && (
                                                     <a
                                                         href={`${process.env.NEXT_PUBLIC_API_URL}/contracts/${contract.id}/pdf`}
                                                         target="_blank"
-                                                        className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors"
-                                                        title="Download Signed PDF"
+                                                        className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[#64748b] hover:text-[#1d4ed8] hover:bg-[#e8f2ff] transition-colors"
+                                                        title="Download signed PDF"
+                                                        aria-label={`Download signed PDF for ${contract.title}`}
                                                     >
-                                                        <Download size={14} />
+                                                        <Download size={14} aria-hidden="true" />
                                                     </a>
                                                 )}
                                                 <Link
                                                     href={`/crm/contracts/${contract.id}`}
-                                                    className="p-1.5 text-slate-400 hover:text-primary-600 hover:bg-primary-50 rounded transition-colors"
-                                                    title="View"
+                                                    className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[#64748b] hover:text-[#0f172a] hover:bg-slate-900/[0.06] transition-colors"
+                                                    title="View contract"
+                                                    aria-label={`View ${contract.title}`}
                                                 >
-                                                    <Eye size={14} />
+                                                    <Eye size={14} aria-hidden="true" />
                                                 </Link>
                                                 {contract.status === 'draft' && (
                                                     <Link
                                                         href={`/crm/contracts/${contract.id}/edit`}
-                                                        className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded transition-colors"
-                                                        title="Edit"
+                                                        className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[#64748b] hover:text-[#c2410c] hover:bg-[#fff2e5] transition-colors"
+                                                        title="Edit contract"
+                                                        aria-label={`Edit ${contract.title}`}
                                                     >
-                                                        <Edit size={14} />
+                                                        <Edit size={14} aria-hidden="true" />
                                                     </Link>
                                                 )}
                                                 <button
+                                                    type="button"
                                                     onClick={() => handleDeleteClick(contract.id)}
-                                                    className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors"
-                                                    title="Delete"
+                                                    className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[#64748b] hover:text-[#be123c] hover:bg-[#fdecec] transition-colors"
+                                                    title="Delete contract"
+                                                    aria-label={`Delete ${contract.title}`}
                                                 >
-                                                    <Trash size={14} />
+                                                    <Trash2 size={14} aria-hidden="true" />
                                                 </button>
                                             </div>
                                         </td>

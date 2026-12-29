@@ -24,7 +24,6 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const toDateInput = (date: Date): string =>
     `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
-/** Default range for new accounting report pages: first of the current month → today. */
 const currentMonthToToday = () => {
     const now = new Date();
     return {
@@ -49,7 +48,6 @@ const toUtcMs = (key: string): number => {
     return Date.UTC(year, month - 1, day);
 };
 
-/** Same messages as the API (spec §3.0), so inline errors match a 400 exactly. */
 const validateRange = (startDate: string, endDate: string): string => {
     if (!startDate || !endDate) return 'startDate and endDate are required';
     if (!isValidDateKey(startDate) || !isValidDateKey(endDate)) {
@@ -63,41 +61,13 @@ const validateRange = (startDate: string, endDate: string): string => {
 };
 
 const SECTIONS: { key: CashFlowSectionKey; label: string; hint: string }[] = [
-    { key: 'operating', label: 'Operating Activities', hint: 'Day-to-day receipts and payments' },
-    { key: 'investing', label: 'Investing Activities', hint: 'Asset purchases and disposals' },
-    { key: 'financing', label: 'Financing Activities', hint: 'Capital, loans and equity' },
+    { key: 'operating', label: 'Operating activities', hint: 'Day-to-day receipts and payments' },
+    { key: 'investing', label: 'Investing activities', hint: 'Asset purchases and disposals' },
+    { key: 'financing', label: 'Financing activities', hint: 'Capital, loans, and equity' },
     { key: 'unclassified', label: 'Unclassified', hint: 'Accounts with no matching classification' },
 ];
 
 type FormatCurrency = (amount: number | string | null | undefined) => string;
-
-function SummaryCard({
-    label,
-    value,
-    hint,
-    tone = 'default',
-}: {
-    label: string;
-    value: string;
-    hint?: string;
-    tone?: 'default' | 'in' | 'out';
-}) {
-    const toneClass =
-        tone === 'in' ? 'text-emerald-700' : tone === 'out' ? 'text-rose-700' : 'text-slate-900';
-    return (
-        <div className="ent-card p-4">
-            <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">{label}</p>
-            <p className={`mt-1 font-mono text-lg font-black tabular-nums tracking-tight ${toneClass}`}>
-                {value}
-            </p>
-            {hint && (
-                <p className="mt-0.5 truncate text-[9px] font-bold uppercase tracking-widest text-slate-400">
-                    {hint}
-                </p>
-            )}
-        </div>
-    );
-}
 
 function SectionTable({
     label,
@@ -115,30 +85,26 @@ function SectionTable({
 
     return (
         <div className="ent-card overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/50 px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-900/[0.06] px-5 py-3.5">
                 <div>
-                    <h2 className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500">
-                        {label}
-                    </h2>
-                    <p className="mt-0.5 text-[9px] font-bold uppercase tracking-widest text-slate-400">
-                        {hint}
-                    </p>
+                    <h2 className="text-[14px] font-semibold text-[#0f172a]">{label}</h2>
+                    <p className="mt-0.5 text-[11.5px] text-[#64748b]">{hint}</p>
                 </div>
-                <div className="flex items-center gap-3 font-mono text-[10px] font-black tabular-nums">
-                    <span className="inline-flex items-center gap-1 text-emerald-700">
-                        <ArrowDownLeft size={11} aria-hidden="true" />
+                <div className="flex items-center gap-3 font-mono text-[12px] font-semibold tabular-nums">
+                    <span className="inline-flex items-center gap-1 text-[#15803d]">
+                        <ArrowDownLeft size={13} aria-hidden="true" />
                         {formatCurrency(section.inflow)}
                     </span>
-                    <span className="inline-flex items-center gap-1 text-rose-700">
-                        <ArrowUpRight size={11} aria-hidden="true" />
+                    <span className="inline-flex items-center gap-1 text-[#be123c]">
+                        <ArrowUpRight size={13} aria-hidden="true" />
                         {formatCurrency(section.outflow)}
                     </span>
-                    <span className="text-slate-900">Net {formatSigned(section.net)}</span>
+                    <span className="text-[#0f172a]">Net {formatSigned(section.net)}</span>
                 </div>
             </div>
 
             {section.lines.length === 0 ? (
-                <p className="px-4 py-6 text-center text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                <p className="px-5 py-6 text-center text-[12.5px] text-[#64748b]">
                     No activity in this period
                 </p>
             ) : (
@@ -159,31 +125,29 @@ function SectionTable({
                                 {section.lines.map((line) => (
                                     <tr key={line.accountId}>
                                         <td>
-                                            <span className="font-mono text-[10px] font-black text-slate-400">
+                                            <span className="font-mono text-[12px] text-[#64748b]">
                                                 {line.code}
                                             </span>{' '}
-                                            <span className="text-[11px] font-bold text-slate-800">
+                                            <span className="font-medium text-[#0f172a]">
                                                 {line.name}
                                             </span>
                                         </td>
-                                        <td className="text-[10px] font-bold uppercase tracking-widest text-slate-500">
-                                            {line.type}
-                                        </td>
-                                        <td className="text-right font-mono text-[11px] tabular-nums">
+                                        <td className="text-[#64748b] capitalize">{line.type}</td>
+                                        <td className="text-right font-mono tabular-nums">
                                             {line.inflow ? (
                                                 formatCurrency(line.inflow)
                                             ) : (
                                                 <span className="text-slate-300">—</span>
                                             )}
                                         </td>
-                                        <td className="text-right font-mono text-[11px] tabular-nums">
+                                        <td className="text-right font-mono tabular-nums">
                                             {line.outflow ? (
                                                 formatCurrency(line.outflow)
                                             ) : (
                                                 <span className="text-slate-300">—</span>
                                             )}
                                         </td>
-                                        <td className="text-right font-mono text-[11px] font-bold tabular-nums">
+                                        <td className="text-right font-mono font-semibold tabular-nums text-[#0f172a]">
                                             {formatSigned(line.net)}
                                         </td>
                                     </tr>
@@ -198,12 +162,12 @@ function SectionTable({
                                     primary={`${line.code} · ${line.name}`}
                                     secondary={line.type}
                                     right={
-                                        <span className="font-mono text-[11px] font-black tabular-nums text-slate-900">
+                                        <span className="font-mono text-[13px] font-semibold tabular-nums text-[#0f172a]">
                                             {formatSigned(line.net)}
                                         </span>
                                     }
                                 />
-                                <div className="flex justify-between font-mono text-[10px] text-slate-500">
+                                <div className="flex justify-between font-mono text-[11.5px] text-[#64748b] tabular-nums">
                                     <span>In {formatCurrency(line.inflow)}</span>
                                     <span>Out {formatCurrency(line.outflow)}</span>
                                 </div>
@@ -270,9 +234,9 @@ export default function CashFlowPage() {
     if (!canRead) return <AccessDenied />;
 
     return (
-        <div className="space-y-4">
+        <div className="space-y-4 pb-8">
             <PageHeader
-                title="Cash Flow"
+                title="Cash flow"
                 subtitle="Direct method · cash and bank movements by activity"
                 icon={Activity}
                 actions={
@@ -288,16 +252,16 @@ export default function CashFlowPage() {
 
             <form
                 onSubmit={handleApply}
-                className="ent-card flex flex-col gap-3 p-3 lg:flex-row lg:items-end"
+                className="ent-card flex flex-col gap-3 p-3.5 lg:flex-row lg:items-end"
             >
                 <div>
-                    <label htmlFor="cashflow-start" className="ent-label">
+                    <label htmlFor="cashflow-start" className="ent-label mb-1">
                         From
                     </label>
                     <input
                         id="cashflow-start"
                         type="date"
-                        className={`ent-input ${rangeError ? 'ent-input-error' : ''}`}
+                        className={`ent-input h-9 tabular-nums ${rangeError ? 'ent-input-error' : ''}`}
                         value={startDate}
                         onChange={(e) => setStartDate(e.target.value)}
                         aria-invalid={!!rangeError}
@@ -305,13 +269,13 @@ export default function CashFlowPage() {
                     />
                 </div>
                 <div>
-                    <label htmlFor="cashflow-end" className="ent-label">
+                    <label htmlFor="cashflow-end" className="ent-label mb-1">
                         To
                     </label>
                     <input
                         id="cashflow-end"
                         type="date"
-                        className={`ent-input ${rangeError ? 'ent-input-error' : ''}`}
+                        className={`ent-input h-9 tabular-nums ${rangeError ? 'ent-input-error' : ''}`}
                         value={endDate}
                         onChange={(e) => setEndDate(e.target.value)}
                         aria-invalid={!!rangeError}
@@ -321,21 +285,20 @@ export default function CashFlowPage() {
                 <button
                     type="submit"
                     disabled={!!rangeError}
-                    className="ent-button-primary inline-flex items-center gap-2"
+                    className="btn-primary h-9 gap-2 whitespace-nowrap"
                 >
                     <Filter size={14} aria-hidden="true" />
                     Apply
                 </button>
                 {report && (
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 lg:ml-auto">
-                        {report.period.startDate} → {report.period.endDate} · {entryCount} cash
-                        entries
+                    <p className="text-[12px] text-[#64748b] lg:ml-auto tabular-nums">
+                        {report.period.startDate} → {report.period.endDate} · {entryCount} cash entries
                     </p>
                 )}
             </form>
 
             {rangeError && (
-                <p id="cashflow-range-error" role="alert" className="text-[11px] font-bold text-rose-600">
+                <p id="cashflow-range-error" role="alert" className="text-[12px] font-medium text-[#be123c]">
                     {rangeError}
                 </p>
             )}
@@ -344,11 +307,11 @@ export default function CashFlowPage() {
                 <ErrorState title="Unable to load cash flow" message={error} onRetry={load} />
             ) : isLoading ? (
                 <div className="space-y-4">
-                    <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                    <div className="ent-kpi-strip grid-cols-2 md:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-900/[0.06]">
                         {Array.from({ length: 4 }).map((_, index) => (
-                            <div key={index} className="ent-card p-4">
+                            <div key={index} className="ent-kpi-cell">
                                 <Skeleton className="h-3 w-2/3" />
-                                <Skeleton className="mt-2 h-5 w-1/2" />
+                                <Skeleton className="mt-2 h-6 w-1/2" />
                             </div>
                         ))}
                     </div>
@@ -359,49 +322,55 @@ export default function CashFlowPage() {
                 </div>
             ) : report && summary ? (
                 <>
-                    <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                        <SummaryCard
-                            label="Opening cash"
-                            value={formatCurrency(summary.openingBalance)}
-                            hint="Before period start"
-                        />
-                        <SummaryCard
-                            label="Total inflow"
-                            value={formatCurrency(summary.totalInflow)}
-                            tone="in"
-                            hint="Receipts into cash/bank"
-                        />
-                        <SummaryCard
-                            label="Total outflow"
-                            value={formatCurrency(summary.totalOutflow)}
-                            tone="out"
-                            hint="Payments from cash/bank"
-                        />
-                        <SummaryCard
-                            label="Closing cash"
-                            value={formatCurrency(summary.closingBalance)}
-                            hint={`Net change ${formatSigned(summary.netChange)}`}
-                        />
+                    <div className="ent-kpi-strip grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-slate-900/[0.06]">
+                        <div className="ent-kpi-cell">
+                            <p className="text-[12px] font-medium text-[#64748b]">Opening cash</p>
+                            <p className="mt-1 font-mono text-[20px] font-semibold tabular-nums tracking-[-0.025em] text-[#0f172a]">
+                                {formatCurrency(summary.openingBalance)}
+                            </p>
+                            <p className="mt-0.5 text-[11.5px] text-[#64748b]">Before period start</p>
+                        </div>
+                        <div className="ent-kpi-cell">
+                            <p className="text-[12px] font-medium text-[#64748b]">Total inflow</p>
+                            <p className="mt-1 font-mono text-[20px] font-semibold tabular-nums tracking-[-0.025em] text-[#15803d]">
+                                {formatCurrency(summary.totalInflow)}
+                            </p>
+                            <p className="mt-0.5 text-[11.5px] text-[#64748b]">Receipts into cash/bank</p>
+                        </div>
+                        <div className="ent-kpi-cell">
+                            <p className="text-[12px] font-medium text-[#64748b]">Total outflow</p>
+                            <p className="mt-1 font-mono text-[20px] font-semibold tabular-nums tracking-[-0.025em] text-[#be123c]">
+                                {formatCurrency(summary.totalOutflow)}
+                            </p>
+                            <p className="mt-0.5 text-[11.5px] text-[#64748b]">Payments from cash/bank</p>
+                        </div>
+                        <div className="ent-kpi-cell ent-hero-tint">
+                            <p className="text-[12px] font-medium text-[#64748b]">Closing cash</p>
+                            <p className="mt-1 font-mono text-[20px] font-semibold tabular-nums tracking-[-0.025em] text-[#0f172a]">
+                                {formatCurrency(summary.closingBalance)}
+                            </p>
+                            <p className="mt-0.5 text-[11.5px] text-[#64748b] tabular-nums">Net change {formatSigned(summary.netChange)}</p>
+                        </div>
                     </div>
 
                     {hasCashAccounts && (
-                        <div className="ent-card px-4 py-3">
-                            <h2 className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">
-                                <Wallet size={12} aria-hidden="true" />
+                        <div className="ent-card px-5 py-3.5">
+                            <h2 className="flex items-center gap-2 text-[12.5px] font-semibold text-[#0f172a]">
+                                <Wallet size={14} className="text-[#64748b]" aria-hidden="true" />
                                 Cash &amp; bank accounts
                             </h2>
-                            <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-1.5">
+                            <dl className="mt-2.5 flex flex-wrap gap-x-6 gap-y-2">
                                 {report.cashAccounts.map((account) => (
                                     <div key={account.id} className="flex items-baseline gap-2">
-                                        <dt className="text-[10px] font-bold text-slate-700">
-                                            <span className="font-mono text-slate-400">
+                                        <dt className="text-[12.5px] font-medium text-[#334155]">
+                                            <span className="font-mono text-[#64748b]">
                                                 {account.code}
                                             </span>{' '}
                                             {account.name}
                                         </dt>
-                                        <dd className="font-mono text-[10px] tabular-nums text-slate-500">
+                                        <dd className="font-mono text-[12px] tabular-nums text-[#64748b]">
                                             {formatCurrency(account.openingBalance)} →{' '}
-                                            <span className="font-black text-slate-900">
+                                            <span className="font-semibold text-[#0f172a]">
                                                 {formatCurrency(account.closingBalance)}
                                             </span>
                                         </dd>
@@ -415,7 +384,7 @@ export default function CashFlowPage() {
                         <EmptyState
                             icon={Landmark}
                             title="No cash or bank accounts"
-                            description="Cash equivalents come from the cash/bank posting-account mappings (or legacy ledger codes 1000/1001). No accounts were found, so the statement is zeroed."
+                            description="Cash equivalents come from cash/bank posting-account mappings (or legacy ledger codes 1000/1001). No accounts were found, so the statement is zeroed."
                         />
                     ) : entryCount === 0 ? (
                         <EmptyState

@@ -149,10 +149,8 @@ const STATUS_TONES: Record<string, string> = {
     cancelled: 'ent-badge-danger',
 };
 
-const ACTION_BUTTON =
-    'inline-flex min-h-[28px] items-center gap-1 rounded-md border bg-white px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1';
-const ACTION_NEUTRAL = `${ACTION_BUTTON} border-slate-200 text-slate-600 hover:bg-slate-50`;
-const ACTION_DANGER = `${ACTION_BUTTON} border-rose-200 text-rose-600 hover:bg-rose-50`;
+const ACTION_NEUTRAL = 'btn-secondary h-7 px-3 text-[11.5px] gap-1 whitespace-nowrap';
+const ACTION_DANGER = 'ent-button-danger h-7 px-3 text-[11.5px] gap-1 whitespace-nowrap';
 
 interface RevisionFormState {
     employeeId: string;
@@ -212,8 +210,8 @@ const buildEmptyBonusForm = (): BonusFormState => {
 
 function StatusBadge({ status }: { status: string }) {
     return (
-        <span className={`ent-badge inline-flex items-center gap-1 ${STATUS_TONES[status] ?? 'ent-badge-neutral'}`}>
-            <span aria-hidden="true" className="h-1 w-1 rounded-full bg-current" />
+        <span className={`ent-badge capitalize ${STATUS_TONES[status] ?? 'ent-badge-neutral'}`}>
+            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
             {status}
         </span>
     );
@@ -225,7 +223,7 @@ function FormError({ id, message }: { id: string; message: string }) {
         <div
             id={id}
             role="alert"
-            className="flex items-start gap-2 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-bold text-rose-700"
+            className="flex items-start gap-2 rounded-xl bg-[#fdecec] px-3.5 py-2.5 text-[12px] font-medium text-[#be123c]"
         >
             <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
             <span>{message}</span>
@@ -236,8 +234,8 @@ function FormError({ id, message }: { id: string; message: string }) {
 function SummaryItem({ label, value }: { label: string; value: ReactNode }) {
     return (
         <div className="min-w-0">
-            <dt className="text-[9px] font-black uppercase tracking-widest text-slate-400">{label}</dt>
-            <dd className="truncate text-[11px] font-bold text-slate-800">{value}</dd>
+            <dt className="text-[11.5px] font-medium text-[#64748b]">{label}</dt>
+            <dd className="truncate text-[13px] font-semibold text-[#0f172a]">{value}</dd>
         </div>
     );
 }
@@ -606,19 +604,12 @@ export default function PayrollAdjustmentsPage() {
         document.getElementById(`adjustment-tab-${nextId}`)?.focus();
     };
 
-    const tabClass = (active: boolean): string =>
-        `-mb-px inline-flex items-center gap-2 border-b-2 px-1 py-3 text-[10px] font-black uppercase tracking-widest transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1 ${
-            active
-                ? 'border-primary-600 text-primary-700'
-                : 'border-transparent text-slate-400 hover:text-slate-600'
-        }`;
-
     /** Signed money with semantic color (arrears can be negative recoveries). */
     const renderSignedMoney = (value: Money) => {
         const amount = num(value);
-        const tone = amount > 0 ? 'text-emerald-600' : amount < 0 ? 'text-rose-600' : 'text-slate-600';
+        const tone = amount > 0 ? 'text-[#15803d]' : amount < 0 ? 'text-[#be123c]' : 'text-[#475569]';
         return (
-            <span className={`font-mono tabular-nums ${tone}`}>
+            <span className={`font-mono tabular-nums font-medium ${tone}`}>
                 {amount > 0 ? '+' : ''}
                 {formatCurrency(amount)}
             </span>
@@ -636,44 +627,44 @@ export default function PayrollAdjustmentsPage() {
     const revisionDetail = revisionDetailQuery.data;
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-5">
             <PageHeader
                 title="Adjustments"
-                subtitle="Salary revisions, arrears and bonus entries"
+                subtitle="Salary revisions, arrears, and bonus entries"
                 icon={Scale}
+                actions={
+                    <div role="tablist" aria-label="Payroll adjustments" className="ent-seg-tabs">
+                        <button
+                            type="button"
+                            role="tab"
+                            id="adjustment-tab-arrears"
+                            aria-selected={activeTab === 'arrears'}
+                            aria-controls="adjustment-panel-arrears"
+                            data-active={activeTab === 'arrears' ? 'true' : 'false'}
+                            tabIndex={activeTab === 'arrears' ? 0 : -1}
+                            onClick={() => setActiveTab('arrears')}
+                            onKeyDown={(event) => handleTabKeyDown(event, 'arrears')}
+                            className="ent-seg-tab inline-flex items-center gap-1.5"
+                        >
+                            <History size={13} aria-hidden="true" /> Arrears
+                        </button>
+                        <button
+                            type="button"
+                            role="tab"
+                            id="adjustment-tab-bonuses"
+                            aria-selected={activeTab === 'bonuses'}
+                            aria-controls="adjustment-panel-bonuses"
+                            data-active={activeTab === 'bonuses' ? 'true' : 'false'}
+                            tabIndex={activeTab === 'bonuses' ? 0 : -1}
+                            onClick={() => setActiveTab('bonuses')}
+                            onKeyDown={(event) => handleTabKeyDown(event, 'bonuses')}
+                            className="ent-seg-tab inline-flex items-center gap-1.5"
+                        >
+                            <Gift size={13} aria-hidden="true" /> Bonuses
+                        </button>
+                    </div>
+                }
             />
-
-            {/* Tabs */}
-            <div className="ent-card px-4">
-                <div role="tablist" aria-label="Payroll adjustments" className="flex gap-6">
-                    <button
-                        type="button"
-                        role="tab"
-                        id="adjustment-tab-arrears"
-                        aria-selected={activeTab === 'arrears'}
-                        aria-controls="adjustment-panel-arrears"
-                        tabIndex={activeTab === 'arrears' ? 0 : -1}
-                        onClick={() => setActiveTab('arrears')}
-                        onKeyDown={(event) => handleTabKeyDown(event, 'arrears')}
-                        className={tabClass(activeTab === 'arrears')}
-                    >
-                        <History size={12} aria-hidden="true" /> Arrears
-                    </button>
-                    <button
-                        type="button"
-                        role="tab"
-                        id="adjustment-tab-bonuses"
-                        aria-selected={activeTab === 'bonuses'}
-                        aria-controls="adjustment-panel-bonuses"
-                        tabIndex={activeTab === 'bonuses' ? 0 : -1}
-                        onClick={() => setActiveTab('bonuses')}
-                        onKeyDown={(event) => handleTabKeyDown(event, 'bonuses')}
-                        className={tabClass(activeTab === 'bonuses')}
-                    >
-                        <Gift size={12} aria-hidden="true" /> Bonuses
-                    </button>
-                </div>
-            </div>
 
             {/* ── Arrears tab ─────────────────────────────────────────────── */}
             <div
@@ -681,23 +672,23 @@ export default function PayrollAdjustmentsPage() {
                 role="tabpanel"
                 aria-labelledby="adjustment-tab-arrears"
                 hidden={activeTab !== 'arrears'}
-                className="space-y-8"
+                className="space-y-7"
             >
                 {/* Revisions */}
                 <section aria-labelledby="revisions-heading" className="space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-center gap-2">
-                            <History size={16} className="text-primary-600" aria-hidden="true" />
+                            <History size={15} className="text-[#1d4ed8]" aria-hidden="true" />
                             <h2
                                 id="revisions-heading"
-                                className="text-[11px] font-black uppercase tracking-widest text-slate-700"
+                                className="text-[14px] font-semibold text-[#0f172a]"
                             >
-                                Salary Revisions
+                                Salary revisions
                             </h2>
                         </div>
                         {canUpdate && (
-                            <button type="button" className="ent-button-primary" onClick={openRevisionDialog}>
-                                <Plus size={14} className="mr-1.5" aria-hidden="true" /> New Revision
+                            <button type="button" className="btn-primary gap-1.5 whitespace-nowrap" onClick={openRevisionDialog}>
+                                <Plus size={14} aria-hidden="true" /> New revision
                             </button>
                         )}
                     </div>
@@ -711,7 +702,7 @@ export default function PayrollAdjustmentsPage() {
                                         <thead>
                                             <tr>
                                                 <th scope="col">Employee</th>
-                                                <th scope="col">Effective Date</th>
+                                                <th scope="col">Effective date</th>
                                                 <th scope="col" className="text-right">Previous CTC</th>
                                                 <th scope="col" className="text-right">New CTC</th>
                                                 <th scope="col">Status</th>
@@ -739,8 +730,8 @@ export default function PayrollAdjustmentsPage() {
                             description="Apply an effective-dated salary revision to regenerate the structure and arrears."
                             action={
                                 canUpdate ? (
-                                    <button type="button" className="ent-button-primary" onClick={openRevisionDialog}>
-                                        New Revision
+                                    <button type="button" className="btn-primary whitespace-nowrap" onClick={openRevisionDialog}>
+                                        New revision
                                     </button>
                                 ) : undefined
                             }
@@ -753,7 +744,7 @@ export default function PayrollAdjustmentsPage() {
                                     <thead>
                                         <tr>
                                             <th scope="col">Employee</th>
-                                            <th scope="col">Effective Date</th>
+                                            <th scope="col">Effective date</th>
                                             <th scope="col" className="text-right">Previous CTC</th>
                                             <th scope="col" className="text-right">New CTC</th>
                                             <th scope="col">Status</th>
@@ -764,10 +755,10 @@ export default function PayrollAdjustmentsPage() {
                                         {revisions.map((revision) => (
                                             <tr key={revision.id}>
                                                 <td>
-                                                    <div className="text-[11px] font-black uppercase text-slate-900">
+                                                    <div className="text-[13px] font-medium text-[#0f172a]">
                                                         {employeeName(revision.employee)}
                                                     </div>
-                                                    <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                                                    <div className="text-[11.5px] text-[#64748b] font-mono">
                                                         {revision.employee?.employeeId ?? '—'}
                                                     </div>
                                                 </td>
@@ -777,7 +768,7 @@ export default function PayrollAdjustmentsPage() {
                                                         ? '—'
                                                         : formatCurrency(num(revision.previousCtc))}
                                                 </td>
-                                                <td className="text-right font-mono tabular-nums">
+                                                <td className="text-right font-mono font-semibold tabular-nums">
                                                     {formatCurrency(num(revision.newCtc))}
                                                 </td>
                                                 <td>
@@ -858,22 +849,22 @@ export default function PayrollAdjustmentsPage() {
                 <section aria-labelledby="arrears-heading" className="space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-center gap-2">
-                            <Coins size={16} className="text-primary-600" aria-hidden="true" />
+                            <Coins size={15} className="text-[#1d4ed8]" aria-hidden="true" />
                             <h2
                                 id="arrears-heading"
-                                className="text-[11px] font-black uppercase tracking-widest text-slate-700"
+                                className="text-[14px] font-semibold text-[#0f172a]"
                             >
                                 Arrears
                             </h2>
                         </div>
                         {canUpdate && (
-                            <button type="button" className="ent-button-secondary" onClick={openManualArrearDialog}>
-                                <Plus size={14} className="mr-1.5" aria-hidden="true" /> Manual Arrear
+                            <button type="button" className="btn-secondary gap-1.5 whitespace-nowrap" onClick={openManualArrearDialog}>
+                                <Plus size={14} aria-hidden="true" /> Manual arrear
                             </button>
                         )}
                     </div>
 
-                    <div className="ent-card p-4">
+                    <div className="ent-card p-3.5">
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <CustomSelect
                                 options={STATUS_OPTIONS}
@@ -951,10 +942,10 @@ export default function PayrollAdjustmentsPage() {
                                         {arrears.map((row) => (
                                             <tr key={row.id}>
                                                 <td>
-                                                    <div className="text-[11px] font-black uppercase text-slate-900">
+                                                    <div className="text-[13px] font-medium text-[#0f172a]">
                                                         {employeeName(row.employee)}
                                                     </div>
-                                                    <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                                                    <div className="text-[11.5px] text-[#64748b] font-mono">
                                                         {row.employee?.employeeId ?? '—'}
                                                     </div>
                                                 </td>
@@ -966,7 +957,7 @@ export default function PayrollAdjustmentsPage() {
                                                 <td>
                                                     <StatusBadge status={row.status} />
                                                 </td>
-                                                <td className="font-mono text-[10px] text-slate-500">
+                                                <td className="font-mono text-[11.5px] text-[#64748b]">
                                                     {row.payrollId ? (
                                                         <span title={row.payrollId}>{shortId(row.payrollId)}</span>
                                                     ) : (
@@ -985,7 +976,7 @@ export default function PayrollAdjustmentsPage() {
                                                             <Ban size={12} aria-hidden="true" /> Cancel
                                                         </button>
                                                     ) : (
-                                                        <span className="text-[9px] font-bold uppercase tracking-widest text-slate-300">
+                                                        <span className="text-[12px] text-[#94a3b8]">
                                                             —
                                                         </span>
                                                     )}
@@ -1081,22 +1072,22 @@ export default function PayrollAdjustmentsPage() {
             >
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-2">
-                        <Gift size={16} className="text-primary-600" aria-hidden="true" />
+                        <Gift size={15} className="text-[#1d4ed8]" aria-hidden="true" />
                         <h2
                             id="bonuses-heading"
-                            className="text-[11px] font-black uppercase tracking-widest text-slate-700"
+                            className="text-[14px] font-semibold text-[#0f172a]"
                         >
                             Bonuses
                         </h2>
                     </div>
                     {canUpdate && (
-                        <button type="button" className="ent-button-primary" onClick={openBonusDialog}>
-                            <Plus size={14} className="mr-1.5" aria-hidden="true" /> New Bonus
+                        <button type="button" className="btn-primary gap-1.5 whitespace-nowrap" onClick={openBonusDialog}>
+                            <Plus size={14} aria-hidden="true" /> New bonus
                         </button>
                     )}
                 </div>
 
-                <div className="ent-card p-4">
+                <div className="ent-card p-3.5">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         <CustomSelect
                             options={BONUS_TYPE_FILTER_OPTIONS}
@@ -1160,11 +1151,11 @@ export default function PayrollAdjustmentsPage() {
                     <EmptyState
                         icon={Gift}
                         title="No bonuses"
-                        description="Create a bonus entry - statutory, performance, festival, referral or other."
+                        description="Create a bonus entry — statutory, performance, festival, referral, or other."
                         action={
                             canUpdate ? (
-                                <button type="button" className="ent-button-primary" onClick={openBonusDialog}>
-                                    New Bonus
+                                <button type="button" className="btn-primary whitespace-nowrap" onClick={openBonusDialog}>
+                                    New bonus
                                 </button>
                             ) : undefined
                         }
@@ -1189,17 +1180,17 @@ export default function PayrollAdjustmentsPage() {
                                     {bonuses.map((row) => (
                                         <tr key={row.id}>
                                             <td>
-                                                <div className="text-[11px] font-black uppercase text-slate-900">
+                                                <div className="text-[13px] font-medium text-[#0f172a]">
                                                     {employeeName(row.employee)}
                                                 </div>
-                                                <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                                                <div className="text-[11.5px] text-[#64748b] font-mono">
                                                     {row.employee?.employeeId ?? '—'}
                                                 </div>
                                             </td>
                                             <td>
-                                                <span className="ent-badge ent-badge-info">{row.type}</span>
+                                                <span className="ent-badge ent-badge-info capitalize">{row.type}</span>
                                             </td>
-                                            <td className="text-right font-mono tabular-nums">
+                                            <td className="text-right font-mono font-semibold tabular-nums">
                                                 {formatCurrency(num(row.amount))}
                                             </td>
                                             <td>{periodLabel(row.month, row.year)}</td>
@@ -1225,7 +1216,7 @@ export default function PayrollAdjustmentsPage() {
                                                         <Ban size={12} aria-hidden="true" /> Cancel
                                                     </button>
                                                 ) : (
-                                                    <span className="text-[9px] font-bold uppercase tracking-widest text-slate-300">
+                                                    <span className="text-[12px] text-[#94a3b8]">
                                                         —
                                                     </span>
                                                 )}
@@ -1319,7 +1310,7 @@ export default function PayrollAdjustmentsPage() {
                 {revisionDetailQuery.isPending ? (
                     <div
                         role="status"
-                        className="flex items-center justify-center gap-2 py-12 text-[10px] font-black uppercase tracking-widest text-slate-400"
+                        className="flex items-center justify-center gap-2 py-12 text-[12.5px] font-medium text-[#64748b]"
                     >
                         <Loader2 size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
                         Loading revision…
@@ -1332,7 +1323,7 @@ export default function PayrollAdjustmentsPage() {
                     />
                 ) : revisionDetail ? (
                     <div className="space-y-5">
-                        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                        <dl className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 rounded-xl bg-[#f8fafc] p-4">
                             <SummaryItem label="Employee" value={employeeName(revisionDetail.employee)} />
                             <SummaryItem label="Status" value={<StatusBadge status={revisionDetail.status} />} />
                             <SummaryItem
@@ -1355,36 +1346,36 @@ export default function PayrollAdjustmentsPage() {
                         </dl>
 
                         {revisionDetail.notes && (
-                            <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-medium text-slate-600">
-                                <span className="font-black uppercase tracking-widest text-slate-400">Notes: </span>
+                            <p className="rounded-xl bg-[#f8fafc] px-4 py-3 text-[12.5px] text-[#334155]">
+                                <span className="font-medium text-[#64748b]">Notes: </span>
                                 {revisionDetail.notes}
                             </p>
                         )}
 
-                        <section aria-labelledby="revision-arrears-heading" className="space-y-2">
+                        <section aria-labelledby="revision-arrears-heading" className="space-y-2.5">
                             <h4
                                 id="revision-arrears-heading"
-                                className="text-[10px] font-black uppercase tracking-widest text-slate-500"
+                                className="text-[13px] font-semibold text-[#0f172a]"
                             >
-                                Generated Arrears
+                                Generated arrears
                             </h4>
                             {revisionDetail.arrears.length === 0 ? (
-                                <p className="rounded-md border border-dashed border-slate-200 px-4 py-6 text-center text-[10px] font-black uppercase tracking-widest text-slate-400">
+                                <p className="rounded-xl border border-dashed border-slate-900/[0.12] px-4 py-6 text-center text-[12.5px] text-[#64748b]">
                                     No arrears were generated for this revision.
                                 </p>
                             ) : (
-                                <ul className="divide-y divide-slate-100 rounded-md border border-slate-200">
+                                <ul className="divide-y divide-slate-900/[0.06] rounded-xl bg-[#f8fafc] overflow-hidden">
                                     {revisionDetail.arrears.map((row) => (
                                         <li
                                             key={row.id}
-                                            className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+                                            className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5"
                                         >
-                                            <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
+                                            <span className="text-[12.5px] font-medium text-[#334155]">
                                                 {periodLabel(row.month, row.year)}
                                             </span>
                                             {renderSignedMoney(row.amount)}
                                             <StatusBadge status={row.status} />
-                                            <span className="font-mono text-[10px] text-slate-400">
+                                            <span className="font-mono text-[11.5px] text-[#64748b]">
                                                 {row.payrollId ? (
                                                     <span title={row.payrollId}>{shortId(row.payrollId)}</span>
                                                 ) : (
@@ -1404,7 +1395,7 @@ export default function PayrollAdjustmentsPage() {
             <Dialog
                 isOpen={revisionOpen}
                 onClose={() => setRevisionOpen(false)}
-                title="New Salary Revision"
+                title="New salary revision"
                 maxWidth="2xl"
             >
                 <form onSubmit={handleRevisionSubmit} className="space-y-4" noValidate>
@@ -1419,7 +1410,7 @@ export default function PayrollAdjustmentsPage() {
                         className="w-full"
                     />
                     {employeesQuery.isError && (
-                        <p className="text-[10px] font-bold text-rose-600">
+                        <p className="text-[11.5px] font-medium text-[#be123c]">
                             Couldn&apos;t load employees.{' '}
                             <button type="button" onClick={() => employeesQuery.refetch()} className="underline">
                                 Retry
@@ -1430,7 +1421,7 @@ export default function PayrollAdjustmentsPage() {
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <div className="ent-form-group">
                             <label htmlFor="revision-effective-date" className="ent-label">
-                                Effective Date *
+                                Effective date *
                             </label>
                             <input
                                 id="revision-effective-date"
@@ -1445,7 +1436,7 @@ export default function PayrollAdjustmentsPage() {
                         </div>
 
                         <CustomSelect
-                            label="Salary Template *"
+                            label="Salary template *"
                             options={templateOptions}
                             value={revisionForm.templateId}
                             onChange={(value) => setRevisionForm((prev) => ({ ...prev, templateId: value }))}
@@ -1467,13 +1458,13 @@ export default function PayrollAdjustmentsPage() {
                                 onChange={(event) =>
                                     setRevisionForm((prev) => ({ ...prev, ctc: event.target.value }))
                                 }
-                                className="ent-input"
+                                className="ent-input tabular-nums"
                             />
                         </div>
 
                         <div className="ent-form-group">
                             <label htmlFor="revision-net-salary" className="ent-label">
-                                Monthly Net Salary *
+                                Monthly net salary *
                             </label>
                             <input
                                 id="revision-net-salary"
@@ -1485,7 +1476,7 @@ export default function PayrollAdjustmentsPage() {
                                 onChange={(event) =>
                                     setRevisionForm((prev) => ({ ...prev, netSalary: event.target.value }))
                                 }
-                                className="ent-input"
+                                className="ent-input tabular-nums"
                             />
                         </div>
 
@@ -1507,7 +1498,7 @@ export default function PayrollAdjustmentsPage() {
                     </div>
 
                     {templatesQuery.isError && (
-                        <p className="text-[10px] font-bold text-rose-600">
+                        <p className="text-[11.5px] font-medium text-[#be123c]">
                             Couldn&apos;t load salary templates.{' '}
                             <button type="button" onClick={() => templatesQuery.refetch()} className="underline">
                                 Retry
@@ -1515,32 +1506,32 @@ export default function PayrollAdjustmentsPage() {
                         </p>
                     )}
                     {!templatesQuery.isPending && !templatesQuery.isError && (templatesQuery.data?.length ?? 0) === 0 && (
-                        <p className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-800">
+                        <p className="flex items-start gap-2 rounded-xl bg-[#fff2e5] px-3.5 py-2.5 text-[12px] font-medium text-[#c2410c]">
                             <Info size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-                            No salary templates found. Create one under Structure Admin before applying a revision.
+                            No salary templates found. Create one under Salary templates before applying a revision.
                         </p>
                     )}
 
-                    <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
-                        <button type="button" className="ent-button-secondary" onClick={() => setRevisionOpen(false)}>
+                    <div className="flex justify-end gap-2.5 border-t border-slate-900/[0.06] pt-4">
+                        <button type="button" className="btn-secondary whitespace-nowrap" onClick={() => setRevisionOpen(false)}>
                             Cancel
                         </button>
                         <button
                             type="submit"
-                            className="ent-button-primary"
+                            className="btn-primary gap-1.5 whitespace-nowrap"
                             disabled={applyRevisionMutation.isPending}
                             aria-busy={applyRevisionMutation.isPending || undefined}
                         >
                             {applyRevisionMutation.isPending ? (
                                 <Loader2
                                     size={14}
-                                    className="mr-1.5 animate-spin motion-reduce:animate-none"
+                                    className="animate-spin motion-reduce:animate-none"
                                     aria-hidden="true"
                                 />
                             ) : (
-                                <Plus size={14} className="mr-1.5" aria-hidden="true" />
+                                <Plus size={14} aria-hidden="true" />
                             )}
-                            {applyRevisionMutation.isPending ? 'Applying…' : 'Apply Revision'}
+                            {applyRevisionMutation.isPending ? 'Applying…' : 'Apply revision'}
                         </button>
                     </div>
                 </form>
@@ -1550,7 +1541,7 @@ export default function PayrollAdjustmentsPage() {
             <Dialog
                 isOpen={manualArrearOpen}
                 onClose={() => setManualArrearOpen(false)}
-                title="Manual Arrear"
+                title="Manual arrear"
                 maxWidth="lg"
             >
                 <form onSubmit={handleManualArrearSubmit} className="space-y-4" noValidate>
@@ -1589,7 +1580,7 @@ export default function PayrollAdjustmentsPage() {
                                 onChange={(event) =>
                                     setManualArrearForm((prev) => ({ ...prev, year: event.target.value }))
                                 }
-                                className="ent-input"
+                                className="ent-input tabular-nums"
                             />
                         </div>
                         <div className="ent-form-group">
@@ -1606,11 +1597,11 @@ export default function PayrollAdjustmentsPage() {
                                     setManualArrearForm((prev) => ({ ...prev, amount: event.target.value }))
                                 }
                                 aria-describedby="arrear-amount-help"
-                                className="ent-input"
+                                className="ent-input tabular-nums"
                             />
                         </div>
                     </div>
-                    <p id="arrear-amount-help" className="text-[10px] font-medium text-slate-500">
+                    <p id="arrear-amount-help" className="text-[11.5px] text-[#64748b]">
                         Positive amount = extra earning, negative amount = recovery.
                     </p>
 
@@ -1631,37 +1622,37 @@ export default function PayrollAdjustmentsPage() {
                         />
                     </div>
 
-                    <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
+                    <div className="flex justify-end gap-2.5 border-t border-slate-900/[0.06] pt-4">
                         <button
                             type="button"
-                            className="ent-button-secondary"
+                            className="btn-secondary whitespace-nowrap"
                             onClick={() => setManualArrearOpen(false)}
                         >
                             Cancel
                         </button>
                         <button
                             type="submit"
-                            className="ent-button-primary"
+                            className="btn-primary gap-1.5 whitespace-nowrap"
                             disabled={manualArrearMutation.isPending}
                             aria-busy={manualArrearMutation.isPending || undefined}
                         >
                             {manualArrearMutation.isPending ? (
                                 <Loader2
                                     size={14}
-                                    className="mr-1.5 animate-spin motion-reduce:animate-none"
+                                    className="animate-spin motion-reduce:animate-none"
                                     aria-hidden="true"
                                 />
                             ) : (
-                                <Plus size={14} className="mr-1.5" aria-hidden="true" />
+                                <Plus size={14} aria-hidden="true" />
                             )}
-                            {manualArrearMutation.isPending ? 'Creating…' : 'Create Arrear'}
+                            {manualArrearMutation.isPending ? 'Creating…' : 'Create arrear'}
                         </button>
                     </div>
                 </form>
             </Dialog>
 
             {/* ── New bonus dialog ──────────────────────────────────────── */}
-            <Dialog isOpen={bonusOpen} onClose={() => setBonusOpen(false)} title="New Bonus" maxWidth="2xl">
+            <Dialog isOpen={bonusOpen} onClose={() => setBonusOpen(false)} title="New bonus" maxWidth="2xl">
                 <form onSubmit={handleBonusSubmit} className="space-y-4" noValidate>
                     <FormError id={BONUS_FORM_ERROR_ID} message={bonusError} />
 
@@ -1700,7 +1691,7 @@ export default function PayrollAdjustmentsPage() {
                                 onChange={(event) =>
                                     setBonusForm((prev) => ({ ...prev, amount: event.target.value }))
                                 }
-                                className="ent-input"
+                                className="ent-input tabular-nums"
                             />
                         </div>
 
@@ -1728,12 +1719,12 @@ export default function PayrollAdjustmentsPage() {
                                 onChange={(event) =>
                                     setBonusForm((prev) => ({ ...prev, year: event.target.value }))
                                 }
-                                className="ent-input"
+                                className="ent-input tabular-nums"
                             />
                         </div>
 
-                        <div className="flex items-center justify-between gap-3 rounded-md border border-slate-200 px-3 py-2">
-                            <span className="text-[9px] font-black uppercase tracking-widest text-slate-500">
+                        <div className="flex items-center justify-between gap-3 rounded-xl bg-[#f8fafc] px-3.5 py-2.5">
+                            <span className="text-[12.5px] font-medium text-[#334155]">
                                 Taxable
                             </span>
                             <Switch
@@ -1763,14 +1754,14 @@ export default function PayrollAdjustmentsPage() {
                     </div>
 
                     {/* Statutory bonus calculator (suggestion only) */}
-                    <fieldset className="space-y-3 rounded-md border border-slate-200 p-3">
-                        <legend className="px-1 text-[9px] font-black uppercase tracking-widest text-slate-500">
-                            Statutory Bonus Calculator
+                    <fieldset className="space-y-3 rounded-xl bg-[#f8fafc] p-4">
+                        <legend className="px-1.5 text-[12px] font-semibold text-[#334155]">
+                            Statutory bonus calculator
                         </legend>
-                        <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end">
                             <div className="ent-form-group flex-1">
                                 <label htmlFor="bonus-financial-year" className="ent-label">
-                                    Financial Year
+                                    Financial year
                                 </label>
                                 <input
                                     id="bonus-financial-year"
@@ -1788,13 +1779,13 @@ export default function PayrollAdjustmentsPage() {
                                     aria-describedby="bonus-financial-year-help"
                                     className="ent-input"
                                 />
-                                <p id="bonus-financial-year-help" className="text-[10px] font-medium text-slate-500">
+                                <p id="bonus-financial-year-help" className="text-[11.5px] text-[#64748b]">
                                     Format YYYY-YY (e.g. 2025-26).
                                 </p>
                             </div>
                             <button
                                 type="button"
-                                className="ent-button-secondary"
+                                className="btn-secondary gap-1.5 whitespace-nowrap sm:mb-5"
                                 onClick={handleStatutoryPreview}
                                 disabled={
                                     previewMutation.isPending ||
@@ -1806,24 +1797,24 @@ export default function PayrollAdjustmentsPage() {
                                 {previewMutation.isPending ? (
                                     <Loader2
                                         size={14}
-                                        className="mr-1.5 animate-spin motion-reduce:animate-none"
+                                        className="animate-spin motion-reduce:animate-none"
                                         aria-hidden="true"
                                     />
                                 ) : (
-                                    <Percent size={14} className="mr-1.5" aria-hidden="true" />
+                                    <Percent size={14} aria-hidden="true" />
                                 )}
                                 Calculate statutory
                             </button>
                         </div>
 
                         {previewError && (
-                            <p role="alert" className="text-[10px] font-bold text-rose-600">
+                            <p role="alert" className="text-[11.5px] font-medium text-[#be123c]">
                                 {previewError}
                             </p>
                         )}
 
                         {statutoryPreview && (
-                            <dl className="grid grid-cols-2 gap-2 rounded-md bg-slate-50 px-3 py-2 sm:grid-cols-4">
+                            <dl className="grid grid-cols-2 gap-3 rounded-xl bg-white/85 px-4 py-3 sm:grid-cols-4 shadow-[var(--shadow-sm)]">
                                 <SummaryItem label="Rate" value={`${statutoryPreview.rate}%`} />
                                 <SummaryItem label="Eligible months" value={statutoryPreview.eligibleMonths} />
                                 <SummaryItem
@@ -1838,26 +1829,26 @@ export default function PayrollAdjustmentsPage() {
                         )}
                     </fieldset>
 
-                    <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
-                        <button type="button" className="ent-button-secondary" onClick={() => setBonusOpen(false)}>
+                    <div className="flex justify-end gap-2.5 border-t border-slate-900/[0.06] pt-4">
+                        <button type="button" className="btn-secondary whitespace-nowrap" onClick={() => setBonusOpen(false)}>
                             Cancel
                         </button>
                         <button
                             type="submit"
-                            className="ent-button-primary"
+                            className="btn-primary gap-1.5 whitespace-nowrap"
                             disabled={bonusMutation.isPending}
                             aria-busy={bonusMutation.isPending || undefined}
                         >
                             {bonusMutation.isPending ? (
                                 <Loader2
                                     size={14}
-                                    className="mr-1.5 animate-spin motion-reduce:animate-none"
+                                    className="animate-spin motion-reduce:animate-none"
                                     aria-hidden="true"
                                 />
                             ) : (
-                                <Plus size={14} className="mr-1.5" aria-hidden="true" />
+                                <Plus size={14} aria-hidden="true" />
                             )}
-                            {bonusMutation.isPending ? 'Creating…' : 'Create Bonus'}
+                            {bonusMutation.isPending ? 'Creating…' : 'Create bonus'}
                         </button>
                     </div>
                 </form>

@@ -44,23 +44,27 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50">
-      <div className="max-w-md w-full space-y-8 p-8 bg-white rounded-lg shadow-md">
-        <div>
-          <h2 className="text-3xl font-bold text-center text-gray-900">
+    <div className="min-h-screen flex items-center justify-center p-4 sm:p-6">
+      <div className="ent-card max-w-md w-full space-y-6 p-7 sm:p-9">
+        <div className="text-center">
+          <div className="w-9 h-9 bg-[#111827] rounded-[10px] flex items-center justify-center mx-auto mb-4 shadow-[0_6px_14px_-4px_rgba(17,24,39,0.42)]">
+            <span className="text-[15px] font-bold text-white leading-none">A</span>
+          </div>
+          <h2 className="text-[22px] font-semibold tracking-[-0.025em] text-[#0f172a]">
             Create your account
           </h2>
+          <p className="mt-1 text-[13px] text-[#64748b]">Get started with Applizor Softech ERP</p>
         </div>
-        <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
+        <form className="space-y-4" onSubmit={handleSubmit}>
           {error && (
-            <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded">
+            <div className="bg-[#fdecec] text-[#be123c] px-3.5 py-2.5 rounded-xl text-[12.5px] font-medium">
               {error}
             </div>
           )}
-          <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor="firstName" className="block text-sm font-medium text-gray-700">
-                First Name
+              <label htmlFor="firstName" className="ent-label mb-1.5">
+                First name
               </label>
               <input
                 id="firstName"
@@ -69,12 +73,12 @@ export default function RegisterPage() {
                 required
                 value={formData.firstName}
                 onChange={handleChange}
-                className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-primary-500 focus:border-primary-500"
+                className="ent-input h-10"
               />
             </div>
             <div>
-              <label htmlFor="lastName" className="block text-sm font-medium text-gray-700">
-                Last Name
+              <label htmlFor="lastName" className="ent-label mb-1.5">
+                Last name
               </label>
               <input
                 id="lastName"
@@ -83,81 +87,76 @@ export default function RegisterPage() {
                 required
                 value={formData.lastName}
                 onChange={handleChange}
-                className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-primary-500 focus:border-primary-500"
-              />
-            </div>
-            <div>
-              <label htmlFor="email" className="block text-sm font-medium text-gray-700">
-                Email address
-              </label>
-              <input
-                id="email"
-                name="email"
-                type="email"
-                required
-                value={formData.email}
-                onChange={handleChange}
-                className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-primary-500 focus:border-primary-500"
-              />
-            </div>
-            <div>
-              <label htmlFor="password" className="block text-sm font-medium text-gray-700">
-                Password
-              </label>
-              <input
-                id="password"
-                name="password"
-                type="password"
-                required
-                value={formData.password}
-                onChange={handleChange}
-                className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-primary-500 focus:border-primary-500"
-              />
-            </div>
-            <div>
-              <label htmlFor="phone" className="block text-sm font-medium text-gray-700">
-                Phone (Optional)
-              </label>
-              <input
-                id="phone"
-                name="phone"
-                type="tel"
-                value={formData.phone}
-                onChange={handleChange}
-                className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-primary-500 focus:border-primary-500"
-              />
-            </div>
-            <div>
-              <label htmlFor="companyName" className="block text-sm font-medium text-gray-700">
-                Company Name (Optional)
-              </label>
-              <input
-                id="companyName"
-                name="companyName"
-                type="text"
-                value={formData.companyName}
-                onChange={handleChange}
-                className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-primary-500 focus:border-primary-500"
+                className="ent-input h-10"
               />
             </div>
           </div>
-
           <div>
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50"
-            >
-              {loading ? 'Creating account...' : 'Create account'}
-            </button>
+            <label htmlFor="email" className="ent-label mb-1.5">
+              Email address
+            </label>
+            <input
+              id="email"
+              name="email"
+              type="email"
+              required
+              value={formData.email}
+              onChange={handleChange}
+              className="ent-input h-10"
+            />
+          </div>
+          <div>
+            <label htmlFor="password" className="ent-label mb-1.5">
+              Password
+            </label>
+            <input
+              id="password"
+              name="password"
+              type="password"
+              required
+              value={formData.password}
+              onChange={handleChange}
+              className="ent-input h-10"
+            />
+          </div>
+          <div>
+            <label htmlFor="phone" className="ent-label mb-1.5">
+              Phone (optional)
+            </label>
+            <input
+              id="phone"
+              name="phone"
+              type="tel"
+              value={formData.phone}
+              onChange={handleChange}
+              className="ent-input h-10"
+            />
+          </div>
+          <div>
+            <label htmlFor="companyName" className="ent-label mb-1.5">
+              Company name (optional)
+            </label>
+            <input
+              id="companyName"
+              name="companyName"
+              type="text"
+              value={formData.companyName}
+              onChange={handleChange}
+              className="ent-input h-10"
+            />
           </div>
 
-          <div className="text-center">
-            <a
-              href="/login"
-              className="text-sm text-primary-600 hover:text-primary-500"
-            >
-              Already have an account? Sign in
+          <button
+            type="submit"
+            disabled={loading}
+            className="btn-primary w-full h-10"
+          >
+            {loading ? 'Creating account...' : 'Create account'}
+          </button>
+
+          <div className="text-center pt-1">
+            <a href="/login" className="text-[12.5px] font-medium text-[#475569] hover:text-[#0f172a]">
+              Already have an account? <span className="text-[#0f172a] font-semibold">Sign in</span>
             </a>
           </div>
         </form>

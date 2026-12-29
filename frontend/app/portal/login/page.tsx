@@ -44,7 +44,7 @@ export default function ClientLoginPage() {
         >
             <form className="space-y-4" onSubmit={handleSubmit}>
                 <div>
-                    <label htmlFor="portal-email" className="block text-[13px] font-medium text-slate-700 mb-1.5">
+                    <label htmlFor="portal-email" className="ent-label mb-1.5">
                         Email address
                     </label>
                     <input
@@ -56,18 +56,18 @@ export default function ClientLoginPage() {
                         value={formData.email}
                         onChange={(e) => setFormData((prev) => ({ ...prev, email: e.target.value }))}
                         placeholder="you@company.com"
-                        className="ent-input w-full text-[14px] min-h-[40px]"
+                        className="ent-input h-10 text-[13.5px]"
                     />
                 </div>
 
                 <div>
                     <div className="flex items-center justify-between gap-2 mb-1.5">
-                        <label htmlFor="portal-password" className="block text-[13px] font-medium text-slate-700">
+                        <label htmlFor="portal-password" className="ent-label">
                             Password
                         </label>
                         <Link
                             href="/portal/forgot-password"
-                            className="text-[12px] font-medium text-primary-600 hover:text-primary-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded"
+                            className="text-[12px] font-medium text-[#475569] hover:text-[#0f172a] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20 rounded"
                         >
                             Forgot password?
                         </Link>
@@ -81,16 +81,16 @@ export default function ClientLoginPage() {
                         value={formData.password}
                         onChange={(e) => setFormData((prev) => ({ ...prev, password: e.target.value }))}
                         placeholder="Enter your password"
-                        className="ent-input w-full text-[14px] min-h-[40px]"
+                        className="ent-input h-10 text-[13.5px]"
                     />
                 </div>
 
                 {error && (
                     <div
                         role="alert"
-                        className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-[13px] font-medium text-rose-700"
+                        className="flex items-start gap-2 rounded-xl bg-[#fdecec] px-3.5 py-2.5 text-[12.5px] font-medium text-[#be123c]"
                     >
-                        <AlertCircle size={16} className="shrink-0 mt-0.5" aria-hidden="true" />
+                        <AlertCircle size={15} className="shrink-0 mt-0.5" aria-hidden="true" />
                         <span>{error}</span>
                     </div>
                 )}
@@ -98,7 +98,7 @@ export default function ClientLoginPage() {
                 <button
                     type="submit"
                     disabled={loading}
-                    className="btn-primary w-full min-h-[42px] flex items-center justify-center gap-2 text-[14px] font-semibold disabled:opacity-60"
+                    className="btn-primary w-full h-10 gap-2 text-[13px]"
                 >
                     {loading ? (
                         <>

@@ -6,11 +6,11 @@ import { Building2, Download, ShieldCheck, Wallet, Landmark, RefreshCw, PieChart
 import { useToast } from '@/hooks/useToast';
 import { useCurrency } from '@/context/CurrencyContext';
 import dynamic from 'next/dynamic';
+import PageHeader from '@/components/ui/PageHeader';
 
-// Recharts is heavy — load the chart island client-side on demand.
 const BalanceSheetChart = dynamic(() => import('./BalanceSheetChart'), {
     ssr: false,
-    loading: () => <div className="h-full w-full animate-pulse rounded-md bg-slate-100/70" aria-hidden="true" />,
+    loading: () => <div className="h-full w-full animate-pulse rounded-xl bg-slate-100/70" aria-hidden="true" />,
 });
 
 export default function BalanceSheetPage() {
@@ -30,7 +30,7 @@ export default function BalanceSheetPage() {
             const data = await accountingApi.getBalanceSheet();
             setAccounts(data);
         } catch (error) {
-            toast.error('Failed to fetch Balance Sheet');
+            toast.error('Failed to fetch balance sheet');
         } finally {
             setIsLoading(false);
         }
@@ -38,20 +38,20 @@ export default function BalanceSheetPage() {
 
     const handleSync = async () => {
         try {
-            toast.info('Reconciling ledger balances...');
+            toast.info('Syncing ledger balances…');
             setIsLoading(true);
             await accountingApi.reconcileLedger();
-            toast.success('Ledger reconciled successfully');
+            toast.success('Ledgers synced successfully');
             fetchData();
         } catch (error) {
-            toast.error('Reconciliation failed');
+            toast.error('Sync failed');
             setIsLoading(false);
         }
     };
 
     const handleExportPdf = async () => {
         try {
-            toast.info('Generating PDF...');
+            toast.info('Generating PDF…');
             await accountingApi.downloadExport(
                 'BALANCE_SHEET',
                 `Balance_Sheet_${new Date().toISOString().split('T')[0]}.pdf`
@@ -84,6 +84,7 @@ export default function BalanceSheetPage() {
     const totalLiabilities = allLiabilities.reduce((sum, a) => sum + Number(a.balance), 0);
     const totalEquity = allEquity.reduce((sum, a) => sum + Number(a.balance), 0);
     const totalLiabilitiesEquity = totalLiabilities + totalEquity;
+    const isBalanced = Math.abs(totalAssets - totalLiabilitiesEquity) < 1;
 
     const assets = showZeroBalances ? allAssets : allAssets.filter(a => Math.abs(Number(a.balance)) > 0.001);
     const liabilities = showZeroBalances ? allLiabilities : allLiabilities.filter(a => Math.abs(Number(a.balance)) > 0.001);
@@ -95,218 +96,211 @@ export default function BalanceSheetPage() {
         { name: 'Equity', value: Math.abs(totalEquity) }
     ];
 
-    return (
-        <div className="p-6">
-            {/* Standard Page Header */}
-            <div className="bg-white p-5 rounded-md border border-gray-200 shadow-sm flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 mb-6">
-                <div className="flex items-center gap-4">
-                    <div className="p-2.5 bg-primary-900 rounded-md shadow-lg">
-                        <Building2 className="w-5 h-5 text-white" />
-                    </div>
-                    <div>
-                        <h1 className="text-lg font-black text-gray-900 tracking-tight leading-none uppercase">
-                            Balance Sheet
-                        </h1>
-                        <p className="text-[10px] text-gray-500 font-bold mt-1 uppercase tracking-widest leading-none">
-                            Financial Position Statement
-                        </p>
-                    </div>
-                </div>
-                <div className="flex items-center gap-3">
-                    <button
-                        onClick={() => setShowZeroBalances(!showZeroBalances)}
-                        className={`px-3 py-1.5 rounded-md text-[10px] font-black uppercase tracking-widest border transition-all ${showZeroBalances ? 'bg-primary-900 text-white border-primary-900' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}`}
-                    >
-                        {showZeroBalances ? 'Hide 0-Balances' : 'Show 0-Balances'}
-                    </button>
-                    <button
-                        onClick={handleSync}
-                        className="ent-button-secondary flex items-center gap-2"
-                        title="Fix balance discrepancies"
-                    >
-                        <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
-                        Sync Ledgers
-                    </button>
-                    <button
-                        onClick={handleExportCsv}
-                        className="btn-secondary flex items-center gap-2"
-                    >
-                        <FileSpreadsheet size={14} />
-                        Export CSV
-                    </button>
-                    <button
-                        onClick={handleExportPdf}
-                        className="btn-secondary flex items-center gap-2"
-                    >
-                        <Download size={14} />
-                        Export PDF
-                    </button>
-                </div>
-            </div>
+    const kpis = [
+        { title: 'Total assets', value: totalAssets, icon: Landmark, pillClass: 'bg-[#e6f7ee] text-[#15803d]' },
+        { title: 'Total liabilities', value: totalLiabilities, icon: ShieldCheck, pillClass: 'bg-[#fdecec] text-[#be123c]' },
+        { title: 'Shareholder equity', value: totalEquity, icon: Wallet, pillClass: 'bg-[#e8f2ff] text-[#1d4ed8]' },
+    ];
 
-            {/* Premium Asset Summary */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-                {[
-                    { title: 'Total Assets', value: totalAssets, icon: Landmark, color: 'emerald' },
-                    { title: 'Total Liabilities', value: totalLiabilities, icon: ShieldCheck, color: 'rose' },
-                    { title: 'Shareholder Equity', value: totalEquity, icon: Wallet, color: 'sky' },
-                ].map((stat, i) => (
-                    <div key={i} className="ent-card p-4 relative overflow-hidden group">
-                        <div className={`absolute top-0 right-0 w-12 h-12 bg-${stat.color === 'primary' ? 'primary-600' : stat.color + '-500'}/10 rounded-full -translate-y-1/2 translate-x-1/2 group-hover:scale-150 transition-transform duration-700`} />
-                        <div className="flex items-center gap-3">
-                            <div className={`p-2 rounded bg-${stat.color}-50 text-${stat.color}-600`}>
-                                <stat.icon size={16} />
-                            </div>
-                            <div>
-                                <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest">{stat.title}</p>
-                                <h3 className="text-sm font-black text-gray-900">
-                                    {formatCurrency(stat.value)}
-                                </h3>
-                            </div>
+    return (
+        <div className="space-y-4 pb-8">
+            <PageHeader
+                title="Balance sheet"
+                subtitle="Statement of financial position across assets, liabilities, and equity"
+                icon={Building2}
+                actions={
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setShowZeroBalances(!showZeroBalances)}
+                            className={`${showZeroBalances ? 'btn-primary' : 'btn-secondary'} whitespace-nowrap`}
+                        >
+                            {showZeroBalances ? 'Hide zero balances' : 'Show zero balances'}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleSync}
+                            className="btn-secondary gap-2 whitespace-nowrap"
+                            title="Recalculate account balances from posted journal lines"
+                        >
+                            <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} aria-hidden="true" />
+                            Sync ledgers
+                        </button>
+                        <button type="button" onClick={handleExportCsv} className="btn-secondary gap-2 whitespace-nowrap">
+                            <FileSpreadsheet size={14} aria-hidden="true" />
+                            Export CSV
+                        </button>
+                        <button type="button" onClick={handleExportPdf} className="btn-secondary gap-2 whitespace-nowrap">
+                            <Download size={14} aria-hidden="true" />
+                            Export PDF
+                        </button>
+                    </div>
+                }
+            />
+
+            <div className="ent-kpi-strip grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-900/[0.06]">
+                {kpis.map((stat) => (
+                    <div key={stat.title} className="ent-kpi-cell flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                            <p className="text-[12px] font-medium text-[#64748b]">{stat.title}</p>
+                            <p className="text-[22px] font-semibold text-[#0f172a] tracking-[-0.025em] tabular-nums mt-0.5 truncate">
+                                {formatCurrency(stat.value)}
+                            </p>
                         </div>
+                        <span className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${stat.pillClass}`}>
+                            <stat.icon size={16} aria-hidden="true" />
+                        </span>
                     </div>
                 ))}
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                {/* Reports Columns */}
-                <div className="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                <div className="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-4">
                     {/* Assets Column */}
-                    <div className="ent-card p-6 border-t-4 border-t-emerald-500">
-                        <h3 className="text-[10px] font-black uppercase text-emerald-700 mb-6 tracking-widest flex items-center gap-2">
-                            <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                            Asset Portfolio
-                        </h3>
-                        <div className="space-y-3">
-                            {assets.length === 0 && <span className="text-[10px] text-gray-400 italic">No assets recorded.</span>}
-                            {assets.map(acc => (
-                                <div key={acc.id} className="flex justify-between text-xs group py-1 border-b border-gray-50 last:border-0">
-                                    <a
-                                        href={`/accounting/reports/ledger/${acc.id}`}
-                                        className="text-gray-600 font-bold hover:text-emerald-700 hover:underline transition-colors capitalize"
-                                    >
-                                        {acc.name}
-                                    </a>
-                                    <span className="font-mono font-black text-gray-900">
-                                        {formatCurrency(Number(acc.balance))}
-                                    </span>
-                                </div>
-                            ))}
+                    <div className="ent-card p-6 flex flex-col justify-between gap-6">
+                        <div>
+                            <div className="flex items-center gap-2.5 pb-4 border-b border-slate-900/[0.06]">
+                                <span className="w-8 h-8 rounded-full bg-[#e6f7ee] text-[#15803d] flex items-center justify-center shrink-0">
+                                    <Landmark size={15} aria-hidden="true" />
+                                </span>
+                                <h3 className="text-[14px] font-semibold text-[#0f172a]">Assets</h3>
+                            </div>
+                            <div className="divide-y divide-slate-100/80 mt-2">
+                                {assets.length === 0 ? (
+                                    <p className="text-[12.5px] text-[#64748b] py-3">No assets recorded.</p>
+                                ) : assets.map(acc => (
+                                    <div key={acc.id} className="flex justify-between items-center text-[13px] py-2.5">
+                                        <a
+                                            href={`/accounting/reports/ledger/${acc.id}`}
+                                            className="font-medium text-[#334155] hover:text-[#15803d] transition-colors"
+                                        >
+                                            {acc.name}
+                                        </a>
+                                        <span className="font-mono font-semibold text-[#0f172a] tabular-nums">
+                                            {formatCurrency(Number(acc.balance))}
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
                         </div>
-                        <div className="mt-8 pt-4 border-t-2 border-slate-100 flex justify-between items-center">
-                            <span className="text-[9px] font-black uppercase text-slate-400">Net Assets</span>
-                            <span className="text-sm font-black text-emerald-700 font-mono">
+                        <div className="pt-4 border-t border-slate-900/[0.08] flex justify-between items-center">
+                            <span className="text-[12.5px] font-medium text-[#64748b]">Total assets</span>
+                            <span className="text-[16px] font-semibold text-[#15803d] font-mono tabular-nums">
                                 {formatCurrency(totalAssets)}
                             </span>
                         </div>
                     </div>
 
                     {/* Liabilities & Equity Column */}
-                    <div className="ent-card p-6 border-t-4 border-t-rose-500 space-y-8">
-                        {/* Liabilities */}
-                        <div>
-                            <h3 className="text-[10px] font-black uppercase text-rose-700 mb-6 tracking-widest flex items-center gap-2">
-                                <div className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                                Obligations / Liabilities
-                            </h3>
-                            <div className="space-y-3">
-                                {liabilities.length === 0 && <span className="text-[10px] text-gray-400 italic">No liabilities recorded.</span>}
-                                {liabilities.map(acc => (
-                                    <div key={acc.id} className="flex justify-between text-xs group py-1 border-b border-gray-50 last:border-0">
-                                        <a
-                                            href={`/accounting/reports/ledger/${acc.id}`}
-                                            className="text-gray-600 font-bold hover:text-rose-700 hover:underline transition-colors capitalize"
-                                        >
-                                            {acc.name}
-                                        </a>
-                                        <span className="font-mono font-black text-gray-900">
-                                            {formatCurrency(Number(acc.balance))}
-                                        </span>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-
-                        {/* Equity */}
-                        <div>
-                            <h3 className="text-[10px] font-black uppercase text-sky-700 mb-6 tracking-widest flex items-center gap-2">
-                                <div className="w-1.5 h-1.5 rounded-full bg-sky-500" />
-                                Capital / Equity
-                            </h3>
-                            <div className="space-y-3">
-                                {equity.length === 0 && <span className="text-[10px] text-gray-400 italic">No equity recorded.</span>}
-                                {equity.map(acc => (
-                                    <div key={acc.id} className="flex justify-between text-xs group py-1 border-b border-gray-50 last:border-0">
-                                        {acc.id === 'virtual-net-profit' ? (
-                                            <a
-                                                href="/accounting/reports/profit-loss"
-                                                className="text-emerald-700 font-bold hover:underline transition-colors capitalize"
-                                            >
-                                                {acc.name}
-                                            </a>
-                                        ) : (
+                    <div className="ent-card p-6 flex flex-col justify-between gap-6">
+                        <div className="space-y-6">
+                            <div>
+                                <div className="flex items-center gap-2.5 pb-4 border-b border-slate-900/[0.06]">
+                                    <span className="w-8 h-8 rounded-full bg-[#fdecec] text-[#be123c] flex items-center justify-center shrink-0">
+                                        <ShieldCheck size={15} aria-hidden="true" />
+                                    </span>
+                                    <h3 className="text-[14px] font-semibold text-[#0f172a]">Liabilities</h3>
+                                </div>
+                                <div className="divide-y divide-slate-100/80 mt-2">
+                                    {liabilities.length === 0 ? (
+                                        <p className="text-[12.5px] text-[#64748b] py-3">No liabilities recorded.</p>
+                                    ) : liabilities.map(acc => (
+                                        <div key={acc.id} className="flex justify-between items-center text-[13px] py-2.5">
                                             <a
                                                 href={`/accounting/reports/ledger/${acc.id}`}
-                                                className="text-gray-600 font-bold hover:text-sky-700 hover:underline transition-colors capitalize"
+                                                className="font-medium text-[#334155] hover:text-[#be123c] transition-colors"
                                             >
                                                 {acc.name}
                                             </a>
-                                        )}
-                                        <span className="font-mono font-black text-gray-900">
-                                            {formatCurrency(Number(acc.balance))}
-                                        </span>
-                                    </div>
-                                ))}
+                                            <span className="font-mono font-semibold text-[#0f172a] tabular-nums">
+                                                {formatCurrency(Number(acc.balance))}
+                                            </span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+
+                            <div>
+                                <div className="flex items-center gap-2.5 pb-4 border-b border-slate-900/[0.06]">
+                                    <span className="w-8 h-8 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center shrink-0">
+                                        <Wallet size={15} aria-hidden="true" />
+                                    </span>
+                                    <h3 className="text-[14px] font-semibold text-[#0f172a]">Equity</h3>
+                                </div>
+                                <div className="divide-y divide-slate-100/80 mt-2">
+                                    {equity.length === 0 ? (
+                                        <p className="text-[12.5px] text-[#64748b] py-3">No equity recorded.</p>
+                                    ) : equity.map(acc => (
+                                        <div key={acc.id} className="flex justify-between items-center text-[13px] py-2.5">
+                                            {acc.id === 'virtual-net-profit' ? (
+                                                <a
+                                                    href="/accounting/reports/profit-loss"
+                                                    className="font-medium text-[#15803d] hover:underline transition-colors"
+                                                >
+                                                    {acc.name}
+                                                </a>
+                                            ) : (
+                                                <a
+                                                    href={`/accounting/reports/ledger/${acc.id}`}
+                                                    className="font-medium text-[#334155] hover:text-[#1d4ed8] transition-colors"
+                                                >
+                                                    {acc.name}
+                                                </a>
+                                            )}
+                                            <span className="font-mono font-semibold text-[#0f172a] tabular-nums">
+                                                {formatCurrency(Number(acc.balance))}
+                                            </span>
+                                        </div>
+                                    ))}
+                                </div>
                             </div>
                         </div>
 
-                        {/* Grand Total */}
-                        <div className="pt-4 border-t-2 border-slate-100 flex justify-between items-center">
-                            <span className="text-[9px] font-black uppercase text-slate-400">Total Capital & Lias</span>
-                            <span className="text-sm font-black text-rose-700 font-mono">
+                        <div className="pt-4 border-t border-slate-900/[0.08] flex justify-between items-center">
+                            <span className="text-[12.5px] font-medium text-[#64748b]">Liabilities &amp; equity</span>
+                            <span className="text-[16px] font-semibold text-[#0f172a] font-mono tabular-nums">
                                 {formatCurrency(totalLiabilitiesEquity)}
                             </span>
                         </div>
                     </div>
                 </div>
 
-                {/* Sidebar Charts */}
-                <div className="lg:col-span-4 space-y-6">
+                <div className="lg:col-span-4 space-y-4">
                     <div className="ent-card p-5">
-                        <h3 className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-6 flex items-center gap-2">
-                            <PieChartIcon size={12} />
-                            Distribution Analysis
+                        <h3 className="text-[13.5px] font-semibold text-[#0f172a] mb-4 flex items-center gap-2">
+                            <PieChartIcon size={15} className="text-[#64748b]" aria-hidden="true" />
+                            Financial mix
                         </h3>
                         <div className="h-64">
                             <BalanceSheetChart data={chartData} currency={currency} />
                         </div>
                     </div>
 
-                    <div className={`ent-card p-5 border-none shadow-xl text-white ${Math.abs(totalAssets - totalLiabilitiesEquity) < 1 ? 'bg-primary-900' : 'bg-rose-900'}`}>
-                        <div className="flex justify-between items-center mb-6">
-                            <h3 className="text-[10px] font-black uppercase tracking-[0.2em] opacity-60">Accounting Equilibrium</h3>
-                            <div className={`w-2 h-2 rounded-full ${Math.abs(totalAssets - totalLiabilitiesEquity) < 1 ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
+                    <div className="ent-card ent-hero-tint p-5 space-y-4">
+                        <div className="flex justify-between items-center">
+                            <h3 className="text-[13.5px] font-semibold text-[#0f172a]">Balance check</h3>
+                            <span className={`ent-badge ${isBalanced ? 'ent-badge-success' : 'ent-badge-danger'}`}>
+                                {isBalanced ? 'Balanced' : 'Out of balance'}
+                            </span>
                         </div>
-                        <div className="space-y-4">
-                            <p className="text-[9px] font-medium opacity-50 leading-relaxed italic">
-                                {Math.abs(totalAssets - totalLiabilitiesEquity) < 1
-                                    ? "Ledger is in perfect equilibrium. Total Assets exactly equal the sum of Liabilities and Equity."
-                                    : "Equilibrium Alert: There is a discrepancy between assets and liabilities. Recalculate balances using the 'Sync' feature."}
-                            </p>
-                            <div className="flex items-center gap-3 pt-2">
-                                <div className="flex-1">
-                                    <p className="text-[8px] font-bold opacity-40 uppercase">Equilibrium Status</p>
-                                    <p className="text-xs font-black uppercase tracking-widest">
-                                        {Math.abs(totalAssets - totalLiabilitiesEquity) < 1 ? 'Balanced' : 'Disharmony'}
-                                    </p>
-                                </div>
-                                <div className="h-8 w-px bg-white/10" />
-                                <div className="flex-1">
-                                    <p className="text-[8px] font-bold opacity-40 uppercase">Variance</p>
-                                    <p className="text-xs font-black font-mono">
-                                        {(totalAssets - totalLiabilitiesEquity).toFixed(2)}
-                                    </p>
-                                </div>
+                        <p className="text-[12px] text-[#475569] leading-relaxed">
+                            {isBalanced
+                                ? 'Total assets equal total liabilities plus equity.'
+                                : 'Assets do not match liabilities plus equity. Run Sync ledgers to recalculate balances.'}
+                        </p>
+                        <div className="flex items-center gap-3 pt-2 border-t border-slate-900/[0.07]">
+                            <div className="flex-1">
+                                <p className="text-[11px] font-medium text-[#64748b]">Status</p>
+                                <p className="text-[13px] font-semibold text-[#0f172a]">
+                                    {isBalanced ? 'Balanced' : 'Variance detected'}
+                                </p>
+                            </div>
+                            <div className="h-8 w-px bg-slate-900/[0.08]" aria-hidden="true" />
+                            <div className="flex-1">
+                                <p className="text-[11px] font-medium text-[#64748b]">Variance</p>
+                                <p className="text-[13px] font-semibold font-mono text-[#0f172a] tabular-nums">
+                                    {(totalAssets - totalLiabilitiesEquity).toFixed(2)}
+                                </p>
                             </div>
                         </div>
                     </div>

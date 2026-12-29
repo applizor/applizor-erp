@@ -217,7 +217,7 @@ export function TaskFilterBar({ filters, onFilterChange, onClearFilters, members
                             setSearchInput('');
                             onClearFilters();
                         }}
-                        className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-[10px] font-black uppercase tracking-widest text-slate-500 rounded-md flex items-center gap-2 transition-all whitespace-nowrap self-start md:self-auto"
+                        className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-[11.5px] font-medium text-slate-500 rounded-md flex items-center gap-2 transition-all whitespace-nowrap self-start md:self-auto"
                     >
                         <X size={14} />
                         Reset
@@ -229,7 +229,7 @@ export function TaskFilterBar({ filters, onFilterChange, onClearFilters, members
 
             {filters.datePreset === 'custom' && (
                 <div className="flex flex-wrap items-center gap-3 pl-0.5">
-                    <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">Updated</span>
+                    <span className="text-[11.5px] font-medium text-slate-400">Updated</span>
                     <input
                         type="date"
                         className="ent-input w-auto text-xs"

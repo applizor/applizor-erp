@@ -3,27 +3,28 @@
 import { useState, useEffect } from 'react';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { BookOpen, Plus, FileText, Download, Trash2, ShieldCheck, ChevronRight, Search, Upload } from 'lucide-react';
+import { BookOpen, Plus, FileText, Download, Trash2, ShieldCheck, ChevronRight, Search } from 'lucide-react';
 import { PermissionGuard } from '@/components/PermissionGuard';
-import { usePermission } from '@/hooks/usePermission';
 import { Dialog } from '@/components/ui/Dialog';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { getBaseUrl, resolveUrl } from '@/lib/utils/url';
+import { CustomSelect } from '@/components/ui/CustomSelect';
+import { FilePickerButton } from '@/components/ui/FilePickerButton';
+import { MicroBentoCard } from '@/components/ui/DetailBentoPrimitives';
+import PageHeader from '@/components/ui/PageHeader';
+import { resolveUrl } from '@/lib/utils/url';
 import apiClient from '@/lib/api';
 
 import dynamic from 'next/dynamic';
 
-// Heavy component — lazy-loaded client-side (bundle + first paint).
 const RichTextEditor = dynamic(() => import('@/components/ui/RichTextEditor'), {
   ssr: false,
-  loading: () => <div className="h-48 w-full animate-pulse rounded-md bg-slate-100" />,
+  loading: () => <div className="h-48 w-full animate-pulse rounded-xl bg-slate-100" />,
 });
 
 export default function PoliciesPage() {
-    const { can } = usePermission();
     const toast = useToast();
     const [policies, setPolicies] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
@@ -36,11 +37,9 @@ export default function PoliciesPage() {
     const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
     const [policyToDelete, setPolicyToDelete] = useState<string | null>(null);
 
-    // View Policy State
     const [isViewDialogOpen, setIsViewDialogOpen] = useState(false);
     const [viewingPolicy, setViewingPolicy] = useState<any>(null);
 
-    // Form State
     const [formData, setFormData] = useState({ title: '', description: '', category: '', status: 'DRAFT' });
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [submitting, setSubmitting] = useState(false);
@@ -108,7 +107,7 @@ export default function PoliciesPage() {
             setIsDeleteConfirmOpen(false);
             setPolicyToDelete(null);
             fetchPolicies();
-        } catch (error) {
+        } catch {
             toast.error('Failed to delete policy');
         } finally {
             setSubmitting(false);
@@ -134,12 +133,6 @@ export default function PoliciesPage() {
         setEditingPolicyId(null);
     };
 
-    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        if (e.target.files && e.target.files[0]) {
-            setSelectedFile(e.target.files[0]);
-        }
-    };
-
     const openPolicy = (url?: string) => {
         if (!url) return;
         const fullUrl = resolveUrl(url);
@@ -160,89 +153,125 @@ export default function PoliciesPage() {
 
     if (loading) return <div className="flex justify-center py-20"><LoadingSpinner /></div>;
 
-    return (
-        <div className="space-y-6">
-            {/* Header */}
-            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center bg-white p-5 rounded-md border border-gray-200 shadow-sm gap-4">
-                <div className="flex items-center gap-4">
-                    <div className="p-2.5 bg-primary-900 rounded-md shadow-lg">
-                        <BookOpen className="w-5 h-5 text-white" />
-                    </div>
-                    <div>
-                        <h2 className="text-lg font-black text-gray-900 tracking-tight leading-none uppercase">Company Policies</h2>
-                        <p className="text-[10px] text-gray-500 font-bold mt-1.5 uppercase tracking-widest flex items-center gap-2">
-                            HR Handbook <ChevronRight size={10} className="text-primary-600" /> Compliance Protocols
-                        </p>
-                    </div>
-                </div>
+    const publishedCount = policies.filter((p) => p.status === 'PUBLISHED').length;
+    const draftCount = policies.filter((p) => p.status !== 'PUBLISHED').length;
+    const withPdfCount = policies.filter((p) => Boolean(p.fileUrl)).length;
+    const publishRate = policies.length > 0 ? Math.round((publishedCount / policies.length) * 100) : 0;
 
-                <div className="flex items-center gap-3">
-                    <div className="relative">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={14} />
-                        <input
-                            type="text"
-                            placeholder="SEARCH..."
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                            className="pl-9 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-md text-[10px] font-black uppercase tracking-widest w-40 md:w-64 focus:outline-none focus:border-primary-500 transition-all"
-                        />
+    return (
+        <div className="space-y-5 animate-fade-in pb-6">
+            <PageHeader
+                title="Company policies"
+                subtitle="HR handbook, workplace guidelines, and compliance documents"
+                icon={BookOpen}
+                actions={
+                    <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
+                        <div className="relative flex-1 lg:w-56">
+                            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748b] pointer-events-none" size={14} />
+                            <input
+                                type="text"
+                                placeholder="Search policies…"
+                                value={searchTerm}
+                                onChange={(e) => setSearchTerm(e.target.value)}
+                                className="ent-input pl-9 h-9 text-[12.5px]"
+                            />
+                        </div>
+                        <div className="min-w-[140px]">
+                            <CustomSelect
+                                value={statusFilter}
+                                onChange={(val) => setStatusFilter(val as any)}
+                                options={[
+                                    { label: 'All statuses', value: 'ALL' },
+                                    { label: 'Draft', value: 'DRAFT' },
+                                    { label: 'Published', value: 'PUBLISHED' },
+                                ]}
+                                searchable={false}
+                            />
+                        </div>
+                        <PermissionGuard module="Policy" action="create">
+                            <button
+                                onClick={() => { resetForm(); setIsDialogOpen(true); }}
+                                className="btn-primary h-9 gap-1.5 shrink-0 whitespace-nowrap"
+                            >
+                                <Plus size={14} /> New policy
+                            </button>
+                        </PermissionGuard>
                     </div>
-                    <select
-                        value={statusFilter}
-                        onChange={(e) => setStatusFilter(e.target.value as any)}
-                        className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-md text-[10px] font-black uppercase tracking-widest focus:outline-none focus:border-primary-500 transition-all"
-                    >
-                        <option value="ALL">ALL STATUS</option>
-                        <option value="DRAFT">DRAFT</option>
-                        <option value="PUBLISHED">PUBLISHED</option>
-                    </select>
-                    <PermissionGuard module="Policy" action="create">
-                        <button
-                            onClick={() => { resetForm(); setIsDialogOpen(true); }}
-                            className="px-4 py-2 bg-primary-900 text-white rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-black shadow-lg shadow-primary-900/10 flex items-center gap-2 transition-all active:scale-95 whitespace-nowrap"
-                        >
-                            <Plus size={14} /> New Policy
-                        </button>
-                    </PermissionGuard>
-                </div>
+                }
+            />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <MicroBentoCard
+                    label="Total policies"
+                    value={policies.length}
+                    sublabel={`${filteredPolicies.length} matching filter`}
+                    visual="bars"
+                />
+                <MicroBentoCard
+                    label="Published"
+                    value={publishedCount}
+                    sublabel={`${publishRate}% live for employees`}
+                    visual="progress"
+                    progress={publishRate}
+                    highlight
+                />
+                <MicroBentoCard
+                    label="Drafts"
+                    value={draftCount}
+                    sublabel="Awaiting review and publish"
+                    badge={draftCount > 0 ? 'In draft' : undefined}
+                    badgeTone="warning"
+                />
+                <MicroBentoCard
+                    label="PDF attachments"
+                    value={withPdfCount}
+                    sublabel="Policies with downloadable PDF"
+                    visual="ring"
+                    progress={policies.length > 0 ? Math.round((withPdfCount / policies.length) * 100) : 0}
+                />
             </div>
 
-            {/* Content Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {filteredPolicies.length === 0 ? (
-                    <div className="col-span-full text-center py-10 text-gray-400 text-xs">No policies found.</div>
+                    <div className="col-span-full ent-card py-14 text-center text-[#64748b] text-[13px]">
+                        No policies found.
+                    </div>
                 ) : (
                     filteredPolicies.map((policy) => (
-                        <div key={policy.id} className="ent-card group hover:border-primary-200 transition-all duration-300 flex flex-col cursor-pointer" onClick={() => openViewPolicy(policy)}>
-                            <div className="p-5 space-y-4 flex-1">
-                                <div className="flex justify-between items-start">
-                                    <div className={`p-2 rounded-md ${policy.status === 'PUBLISHED' ? 'bg-green-50 text-green-600' : 'bg-amber-50 text-amber-600'}`}>
-                                        <ShieldCheck size={20} />
+                        <div key={policy.id} className="ent-card ent-card-interactive group flex flex-col cursor-pointer" onClick={() => openViewPolicy(policy)}>
+                            <div className="p-5 space-y-3.5 flex-1">
+                                <div className="flex justify-between items-start gap-2">
+                                    <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${policy.status === 'PUBLISHED' ? 'bg-[#e6f7ee] text-[#15803d]' : 'bg-[#fff2e5] text-[#c2410c]'}`}>
+                                        <ShieldCheck size={17} />
                                     </div>
-                                    <div className="flex flex-col items-end gap-1">
-                                        <span className={`text-[8px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full border ${policy.status === 'PUBLISHED' ? 'bg-green-100 border-green-200 text-green-700' : 'bg-amber-100 border-amber-200 text-amber-700'}`}>
-                                            {policy.status}
-                                        </span>
-                                        <span className="text-[9px] font-black uppercase tracking-widest text-gray-400">
+                                    <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                                        <span className="ent-badge ent-badge-neutral">
                                             {policy.category || 'General'}
+                                        </span>
+                                        <span className={`ent-badge ${policy.status === 'PUBLISHED' ? 'ent-badge-success' : 'ent-badge-warning'}`}>
+                                            {policy.status === 'PUBLISHED' ? 'Published' : 'Draft'}
                                         </span>
                                     </div>
                                 </div>
 
                                 <div>
-                                    <h3 className="text-sm font-black text-gray-900 uppercase tracking-tight mb-1 group-hover:text-primary-600 transition-colors">
+                                    <h3 className="text-[15px] font-semibold text-[#0f172a] mb-1.5">
                                         {policy.title}
                                     </h3>
                                     <div
-                                        className="text-xs text-gray-500 line-clamp-3 leading-relaxed"
+                                        className="text-[12.5px] text-[#64748b] line-clamp-3 leading-relaxed"
                                         dangerouslySetInnerHTML={{ __html: policy.description }}
                                     />
                                 </div>
                             </div>
-                            <div className="px-5 py-4 bg-gray-50/30 border-t border-gray-100 flex items-center justify-between mt-auto">
-                                <div className="flex gap-2">
+                            <div className="px-5 py-3.5 border-t border-slate-900/[0.06] flex items-center justify-between mt-auto">
+                                <div className="flex gap-1">
                                     <PermissionGuard module="Policy" action="update">
-                                        <button onClick={(e) => { e.stopPropagation(); openEdit(policy); }} className="p-1.5 bg-white border border-gray-100 rounded text-gray-400 hover:text-primary-600 hover:border-primary-100 transition-all shadow-sm">
+                                        <button
+                                            onClick={(e) => { e.stopPropagation(); openEdit(policy); }}
+                                            className="w-8 h-8 rounded-lg flex items-center justify-center text-[#64748b] hover:text-[#0f172a] hover:bg-white transition-colors"
+                                            title="Edit policy"
+                                        >
                                             <FileText size={14} />
                                         </button>
                                     </PermissionGuard>
@@ -253,17 +282,18 @@ export default function PoliciesPage() {
                                                 setPolicyToDelete(policy.id);
                                                 setIsDeleteConfirmOpen(true);
                                             }}
-                                            className="p-1.5 bg-white border border-gray-100 rounded text-gray-400 hover:text-red-600 hover:border-red-100 transition-all shadow-sm"
+                                            className="w-8 h-8 rounded-lg flex items-center justify-center text-[#94a3b8] hover:text-[#be123c] hover:bg-[#fdecec] transition-colors"
+                                            title="Delete policy"
                                         >
                                             <Trash2 size={14} />
                                         </button>
                                     </PermissionGuard>
                                 </div>
-                                <div className="flex items-center gap-3">
+                                <div className="flex items-center gap-2">
                                     {policy.fileUrl && (
                                         <button
                                             onClick={(e) => { e.stopPropagation(); openPolicy(policy.fileUrl); }}
-                                            className="p-1.5 bg-primary-50 text-primary-600 rounded hover:bg-primary-100 transition-colors"
+                                            className="w-8 h-8 rounded-lg flex items-center justify-center bg-[#e8f2ff] text-[#1d4ed8] hover:bg-[#dbeafe] transition-colors"
                                             title="Download PDF"
                                         >
                                             <Download size={14} />
@@ -271,9 +301,9 @@ export default function PoliciesPage() {
                                     )}
                                     <button
                                         onClick={(e) => { e.stopPropagation(); openViewPolicy(policy); }}
-                                        className="text-[9px] font-black uppercase tracking-widest text-primary-600 hover:text-primary-700 flex items-center gap-1"
+                                        className="btn-secondary h-8 px-3 text-[12px] gap-1"
                                     >
-                                        READ MORE <ChevronRight size={12} />
+                                        Read <ChevronRight size={12} />
                                     </button>
                                 </div>
                             </div>
@@ -282,22 +312,21 @@ export default function PoliciesPage() {
                 )}
             </div>
 
-            {/* Modal */}
             <Dialog
                 isOpen={isDialogOpen}
                 onClose={() => setIsDialogOpen(false)}
-                title={isEditMode ? "Update Policy Protocol" : "New Policy Protocol"}
+                title={isEditMode ? "Edit policy" : "New policy"}
                 maxWidth="4xl"
             >
-                <div className="space-y-4 p-1">
-                    <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="space-y-1.5">
-                            <Label>Policy Title</Label>
+                            <Label>Policy title</Label>
                             <Input
                                 required
                                 value={formData.title}
                                 onChange={e => setFormData({ ...formData, title: e.target.value })}
-                                placeholder="EX: EMPLOYEE CONDUCT..."
+                                placeholder="e.g. Employee Code of Conduct"
                             />
                         </div>
                         <div className="space-y-1.5">
@@ -305,59 +334,52 @@ export default function PoliciesPage() {
                             <Input
                                 value={formData.category}
                                 onChange={e => setFormData({ ...formData, category: e.target.value })}
-                                placeholder="EX: HR, IT, SAFETY"
+                                placeholder="e.g. HR, IT, Safety"
                             />
                         </div>
                     </div>
 
                     <div className="space-y-1.5">
-                        <Label>Detailed Protocol Content</Label>
+                        <Label>Policy content</Label>
                         <div className="h-[300px]">
                             <RichTextEditor
                                 value={formData.description}
                                 onChange={(value) => setFormData({ ...formData, description: value })}
-                                placeholder="Enter detailed policy guidelines here..."
+                                placeholder="Enter policy guidelines here…"
                             />
                         </div>
                     </div>
 
                     <div className="space-y-1.5">
-                        <Label>Policy Document (PDF Attachment)</Label>
-                        <div className="border-2 border-dashed border-gray-100 rounded-md p-6 text-center hover:bg-gray-50 transition-colors relative">
-                            <input
-                                type="file"
-                                accept="application/pdf"
-                                onChange={handleFileChange}
-                                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer text-[0]"
-                            />
-                            <div className="flex flex-col items-center gap-2 text-gray-400">
-                                <Upload size={24} />
-                                <span className="text-[10px] font-black uppercase tracking-widest">
-                                    {selectedFile ? selectedFile.name : (isEditMode ? 'Replace PDF Document (Optional)' : 'Upload Official Protocol PDF')}
-                                </span>
-                            </div>
-                        </div>
+                        <Label>Policy document (PDF attachment)</Label>
+                        <FilePickerButton
+                            variant="dropzone"
+                            accept="application/pdf"
+                            file={selectedFile}
+                            onFileSelect={setSelectedFile}
+                            buttonLabel={isEditMode ? 'Replace PDF document (optional)' : 'Upload policy PDF'}
+                            placeholder="PDF attachment"
+                            helperText="PDF document visible to staff when published"
+                        />
                     </div>
 
-                    <div className="pt-6 flex justify-between items-center bg-gray-50/50 -mx-6 -mb-6 p-4 px-6 rounded-b-md border-t border-gray-100">
-                        <Button type="button" variant="ghost" onClick={() => setIsDialogOpen(false)} className="text-gray-500 text-[10px] font-black uppercase tracking-widest">Close</Button>
-                        <div className="flex gap-3">
+                    <div className="pt-4 flex justify-between items-center border-t border-slate-900/[0.06]">
+                        <Button type="button" variant="ghost" onClick={() => setIsDialogOpen(false)}>Close</Button>
+                        <div className="flex gap-2">
                             <Button
                                 type="button"
                                 variant="secondary"
                                 onClick={(e) => handleSubmit(e, 'DRAFT')}
                                 disabled={submitting}
-                                className="bg-white border-gray-200 text-[10px] font-black uppercase tracking-widest"
                             >
-                                {submitting ? '...' : 'Save as Draft'}
+                                {submitting ? 'Saving…' : 'Save as draft'}
                             </Button>
                             <Button
                                 type="button"
                                 onClick={(e) => handleSubmit(e, 'PUBLISHED')}
                                 disabled={submitting}
-                                className="text-[10px] font-black uppercase tracking-widest px-6"
                             >
-                                {submitting ? 'Processing...' : (isEditMode ? 'Update & Publish' : 'Publish Protocol')}
+                                {submitting ? 'Publishing…' : (isEditMode ? 'Update & publish' : 'Publish policy')}
                             </Button>
                         </div>
                     </div>
@@ -368,83 +390,73 @@ export default function PoliciesPage() {
                 isOpen={isDeleteConfirmOpen}
                 onClose={() => setIsDeleteConfirmOpen(false)}
                 onConfirm={handleDelete}
-                title="Delete Policy"
-                message="Are you sure you want to delete this policy protocol? This action cannot be undone."
+                title="Delete policy"
+                message="Are you sure you want to delete this policy? This action cannot be undone."
                 type="danger"
                 isLoading={submitting}
             />
 
-            {/* View Policy Modal */}
             <Dialog
                 isOpen={isViewDialogOpen}
                 onClose={() => setIsViewDialogOpen(false)}
-                title={viewingPolicy?.title || "Policy Details"}
+                title={viewingPolicy?.title || "Policy details"}
                 maxWidth="6xl"
             >
-                <div className="space-y-6 py-2">
-                    <div className="flex items-center justify-between pb-4 border-b border-gray-100">
+                <div className="space-y-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-900/[0.06]">
                         <div className="flex items-center gap-3">
-                            <div className={`p-2 rounded-md ${viewingPolicy?.status === 'PUBLISHED' ? 'bg-green-50 text-green-600' : 'bg-amber-50 text-amber-600'}`}>
-                                <ShieldCheck size={24} />
+                            <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${viewingPolicy?.status === 'PUBLISHED' ? 'bg-[#e6f7ee] text-[#15803d]' : 'bg-[#fff2e5] text-[#c2410c]'}`}>
+                                <ShieldCheck size={20} />
                             </div>
                             <div>
-                                <h3 className="text-xl font-black text-gray-900 uppercase tracking-tight leading-none">
+                                <h3 className="text-[17px] font-semibold text-[#0f172a] leading-snug">
                                     {viewingPolicy?.title}
                                 </h3>
-                                <p className="text-[10px] text-gray-500 font-bold mt-1.5 uppercase tracking-widest">
-                                    Protocol ID: {viewingPolicy?.id?.split('-')[0]} | Category: {viewingPolicy?.category || 'General'}
+                                <p className="text-[12px] text-[#64748b] mt-0.5">
+                                    ID: #{viewingPolicy?.id?.split('-')[0]} · Category: {viewingPolicy?.category || 'General'}
                                 </p>
                             </div>
                         </div>
-                        <div className="flex items-center gap-2">
-                            <span className={`text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full border ${viewingPolicy?.status === 'PUBLISHED' ? 'bg-green-100 border-green-200 text-green-700' : 'bg-amber-100 border-amber-200 text-amber-700'}`}>
-                                {viewingPolicy?.status}
-                            </span>
-                        </div>
+                        <span className={`ent-badge ${viewingPolicy?.status === 'PUBLISHED' ? 'ent-badge-success' : 'ent-badge-warning'}`}>
+                            {viewingPolicy?.status === 'PUBLISHED' ? 'Published' : 'Draft'}
+                        </span>
                     </div>
 
-                    <div className="bg-gray-50/50 p-6 rounded-lg border border-gray-100 min-h-[400px]">
+                    <div className="py-2 min-h-[280px]">
                         <div
-                            className="prose prose-sm max-w-none text-gray-700 leading-relaxed font-medium"
-                            dangerouslySetInnerHTML={{ __html: viewingPolicy?.description || '<p className="text-gray-400 italic">No description provided for this protocol.</p>' }}
+                            className="prose prose-sm max-w-none text-[#334155] leading-relaxed"
+                            dangerouslySetInnerHTML={{ __html: viewingPolicy?.description || '<p class="text-[#94a3b8]">No description added yet.</p>' }}
                         />
                     </div>
 
                     {viewingPolicy?.fileUrl && (
-                        <div className="p-4 bg-primary-50 rounded-lg border border-primary-100 flex items-center justify-between">
+                        <div className="p-4 bg-[#e8f2ff] rounded-xl flex flex-wrap items-center justify-between gap-3">
                             <div className="flex items-center gap-3">
-                                <div className="p-2 bg-primary-900 text-white rounded">
-                                    <FileText size={20} />
+                                <div className="w-9 h-9 rounded-full bg-white text-[#1d4ed8] flex items-center justify-center shrink-0">
+                                    <FileText size={16} />
                                 </div>
                                 <div>
-                                    <p className="text-xs font-black text-primary-900 uppercase tracking-tight">Official Attachment Available</p>
-                                    <p className="text-[10px] text-primary-600 font-bold uppercase tracking-widest">Signed Protocol Document (PDF)</p>
+                                    <p className="text-[13px] font-semibold text-[#0f172a]">Attached policy PDF</p>
+                                    <p className="text-[11.5px] text-[#1d4ed8]">Downloadable official policy document</p>
                                 </div>
                             </div>
-                            <Button
-                                onClick={() => openPolicy(viewingPolicy.fileUrl)}
-                                className="bg-primary-900 text-[10px] font-black uppercase tracking-widest px-6"
-                            >
-                                <Download size={14} className="mr-2" /> Download Document
+                            <Button onClick={() => openPolicy(viewingPolicy.fileUrl)}>
+                                <Download size={14} className="mr-1.5" /> Download PDF
                             </Button>
                         </div>
                     )}
 
-                    <div className="pt-4 flex justify-end gap-3 border-t border-gray-100 mt-6">
+                    <div className="pt-4 flex justify-end gap-2 border-t border-slate-900/[0.06]">
                         <PermissionGuard module="Policy" action="update">
                             <Button
                                 variant="secondary"
                                 onClick={() => { setIsViewDialogOpen(false); openEdit(viewingPolicy); }}
-                                className="text-[10px] font-black uppercase tracking-widest border-gray-200"
                             >
-                                <FileText size={14} className="mr-2" /> Edit Protocol
+                                <FileText size={14} className="mr-1.5" /> Edit policy
                             </Button>
                         </PermissionGuard>
-                        <Button
-                            onClick={() => setIsViewDialogOpen(false)}
-                            className="bg-gray-900 text-[10px] font-black uppercase tracking-widest px-8"
-                        >
-                            Close Reader
+                        <Button onClick={() => setIsViewDialogOpen(false)}>
+                            Close
                         </Button>
                     </div>
                 </div>

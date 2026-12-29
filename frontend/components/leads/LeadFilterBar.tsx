@@ -15,28 +15,30 @@ export function LeadFilterBar({ filters, onFilterChange, onClearFilters }: LeadF
     const hasActiveFilters = filters.status !== '' || filters.source !== '' || filters.priority !== '';
 
     return (
-        <div className="ent-card p-3 flex flex-col md:flex-row items-center gap-3 bg-white/80 backdrop-blur border-primary-100/50">
-            <div className="flex items-center gap-2 px-2 border-r border-gray-100 min-w-max">
-                <Filter size={14} className="text-primary-600" />
-                <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">FILTERS</span>
+        <div className="ent-card p-3 flex flex-col md:flex-row items-center gap-3">
+            <div className="flex items-center gap-2 px-2 md:border-r border-slate-900/[0.06] min-w-max">
+                <Filter size={14} className="text-[#475569]" aria-hidden="true" />
+                <span className="text-[12px] font-medium text-[#64748b]">Filters</span>
             </div>
 
-            <div className="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-2 w-full">
+            <div className="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-2.5 w-full">
                 <div className="relative">
                     <CustomSelect
                         value={filters.status}
                         onChange={(val) => onFilterChange('status', val)}
+                        searchable={false}
                         options={[
                             { label: 'Status: All', value: '' },
-                            { label: 'Raw Inquiry', value: 'new' },
-                            { label: 'Discovery', value: 'contacted' },
+                            { label: 'New', value: 'new' },
+                            { label: 'Contacted', value: 'contacted' },
                             { label: 'Qualified', value: 'qualified' },
                             { label: 'Proposal', value: 'proposal' },
                             { label: 'Negotiation', value: 'negotiation' },
-                            { label: 'Secured', value: 'won' },
-                            { label: 'Shelved', value: 'lost' }
+                            { label: 'Won', value: 'won' },
+                            { label: 'Lost', value: 'lost' }
                         ]}
                         placeholder="Status: All"
+                        ariaLabel="Filter by lead status"
                         className="w-full"
                     />
                 </div>
@@ -45,13 +47,15 @@ export function LeadFilterBar({ filters, onFilterChange, onClearFilters }: LeadF
                     <CustomSelect
                         value={filters.priority}
                         onChange={(val) => onFilterChange('priority', val)}
+                        searchable={false}
                         options={[
                             { label: 'Priority: All', value: '' },
                             { label: 'Low', value: 'low' },
-                            { label: 'Standard', value: 'medium' },
-                            { label: 'Critical', value: 'high' }
+                            { label: 'Medium', value: 'medium' },
+                            { label: 'High', value: 'high' }
                         ]}
                         placeholder="Priority: All"
+                        ariaLabel="Filter by lead priority"
                         className="w-full"
                     />
                 </div>
@@ -60,15 +64,17 @@ export function LeadFilterBar({ filters, onFilterChange, onClearFilters }: LeadF
                     <CustomSelect
                         value={filters.source}
                         onChange={(val) => onFilterChange('source', val)}
+                        searchable={false}
                         options={[
                             { label: 'Source: All', value: '' },
-                            { label: 'Web Portal', value: 'website' },
+                            { label: 'Website', value: 'website' },
                             { label: 'Referral', value: 'referral' },
                             { label: 'LinkedIn', value: 'linkedin' },
-                            { label: 'Cold Protocol', value: 'cold_call' },
-                            { label: 'Misc.', value: 'other' }
+                            { label: 'Cold call', value: 'cold_call' },
+                            { label: 'Other', value: 'other' }
                         ]}
                         placeholder="Source: All"
+                        ariaLabel="Filter by lead source"
                         className="w-full"
                     />
                 </div>
@@ -76,10 +82,11 @@ export function LeadFilterBar({ filters, onFilterChange, onClearFilters }: LeadF
 
             {hasActiveFilters && (
                 <button
+                    type="button"
                     onClick={onClearFilters}
-                    className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-[9px] font-black uppercase tracking-widest text-gray-500 rounded flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                    className="btn-secondary h-9 px-3 text-[12px] gap-1.5 whitespace-nowrap"
                 >
-                    <X size={12} />
+                    <X size={13} aria-hidden="true" />
                     Reset
                 </button>
             )}

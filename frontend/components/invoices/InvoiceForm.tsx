@@ -1,18 +1,15 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useForm, useFieldArray } from 'react-hook-form';
+import { useForm, useFieldArray, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { Plus, Trash2, Calculator, Info, Calendar, DollarSign, User, ShieldCheck, FileType, FileCode2 } from 'lucide-react';
+import { Plus, Trash2, Calculator, Calendar, DollarSign, User, ShieldCheck, FileType, FileCode2 } from 'lucide-react';
 import { useCurrency } from '@/context/CurrencyContext';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { CurrencySelect } from '@/components/ui/CurrencySelect';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { MultiSelect } from '@/components/ui/MultiSelect';
-import { Controller } from 'react-hook-form';
 import api from '@/lib/api';
-import { useTheme } from '@/context/ThemeContext';
 import { currencyLabel } from '@/lib/format';
 
 const itemSchema = z.object({
@@ -28,7 +25,7 @@ const itemSchema = z.object({
 const invoiceSchema = z.object({
     type: z.enum(['invoice', 'quotation', 'proforma']),
     clientId: z.string().min(1, 'Client selection required'),
-    projectId: z.string().optional(), // Optional Project
+    projectId: z.string().optional(),
     invoiceDate: z.string(),
     dueDate: z.string(),
     currency: z.string(),
@@ -56,8 +53,6 @@ interface InvoiceFormProps {
 
 export function InvoiceForm({ initialData, clients, onSubmit, loading }: InvoiceFormProps) {
     const { currency: globalCurrency, formatCurrency } = useCurrency();
-    const { theme } = useTheme();
-    const isGlass = theme !== 'default';
 
     const [projects, setProjects] = useState<any[]>([]);
     const [loadingProjects, setLoadingProjects] = useState(false);
@@ -94,7 +89,6 @@ export function InvoiceForm({ initialData, clients, onSubmit, loading }: Invoice
 
     const watchCurrency = watch('currency') || globalCurrency || 'USD';
 
-    // Format local invoice currency helper
     const formatInvoiceCurrency = (amount: number | string | null | undefined) => {
         if (amount === null || amount === undefined || amount === '') return `${watchCurrency} 0.00`;
         const num = Number(amount);
@@ -107,7 +101,6 @@ export function InvoiceForm({ initialData, clients, onSubmit, loading }: Invoice
         }).format(num);
     };
 
-    // Load dynamic exchange rates
     useEffect(() => {
         if (!globalCurrency) return;
         if (watchCurrency === globalCurrency) {
@@ -144,7 +137,6 @@ export function InvoiceForm({ initialData, clients, onSubmit, loading }: Invoice
 
     const watchClientId = watch('clientId');
 
-    // Fetch Projects when Client Changes
     useEffect(() => {
         if (watchClientId) {
             setLoadingProjects(true);
@@ -165,7 +157,6 @@ export function InvoiceForm({ initialData, clients, onSubmit, loading }: Invoice
         }
     }, [watchClientId, clients, globalCurrency, setValue]);
 
-    // Fetch Tax Rates and Units
     const [taxRates, setTaxRates] = useState<any[]>([]);
     const [unitTypes, setUnitTypes] = useState<any[]>([]);
     const [services, setServices] = useState<any[]>([]);
@@ -270,13 +261,13 @@ export function InvoiceForm({ initialData, clients, onSubmit, loading }: Invoice
     return (
         <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-6">
             {/* Primary Configuration Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                {/* Meta Configuration */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                {/* Document & Client */}
                 <div className="space-y-4">
                     <div className="ent-form-group">
-                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-1.5 mb-2">
-                            <FileType className="w-3 h-3" />
-                            Protocol Type
+                        <label className="ent-label flex items-center gap-1.5">
+                            <FileType className="w-3.5 h-3.5 text-[#64748b]" aria-hidden="true" />
+                            Document type
                         </label>
                         <Controller
                             name="type"
@@ -284,22 +275,24 @@ export function InvoiceForm({ initialData, clients, onSubmit, loading }: Invoice
                             render={({ field }) => (
                                 <CustomSelect
                                     options={[
-                                        { label: 'Standard Tax Invoice', value: 'invoice' },
-                                        { label: 'Commercial Quotation', value: 'quotation' },
-                                        { label: 'Proforma Memorandum', value: 'proforma' }
+                                        { label: 'Tax invoice', value: 'invoice' },
+                                        { label: 'Quotation', value: 'quotation' },
+                                        { label: 'Proforma invoice', value: 'proforma' }
                                     ]}
                                     value={field.value}
                                     onChange={field.onChange}
+                                    searchable={false}
                                     className="w-full"
+                                    ariaLabel="Document type"
                                 />
                             )}
                         />
                     </div>
 
                     <div className="ent-form-group">
-                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-1.5 mb-2">
-                            <User className="w-3 h-3" />
-                            Consignee Entity
+                        <label className="ent-label flex items-center gap-1.5">
+                            <User className="w-3.5 h-3.5 text-[#64748b]" aria-hidden="true" />
+                            Client
                         </label>
                         <Controller
                             name="clientId"
@@ -307,26 +300,25 @@ export function InvoiceForm({ initialData, clients, onSubmit, loading }: Invoice
                             render={({ field }) => (
                                 <CustomSelect
                                     options={clients.map(client => ({
-                                        label: `${client.name} ${client.email ? `(${client.email})` : ''}`,
+                                        label: `${client.name}${client.email ? ` (${client.email})` : ''}`,
                                         value: client.id,
                                         description: client.companyName
                                     }))}
                                     value={field.value}
                                     onChange={field.onChange}
-                                    placeholder="Select Target Entity..."
+                                    placeholder="Select a client…"
                                     error={errors.clientId?.message}
                                     className="w-full"
+                                    ariaLabel="Client"
                                 />
                             )}
                         />
-                        {errors.clientId && <p className="mt-1 text-[9px] font-black text-rose-500 uppercase tracking-tight">{errors.clientId.message}</p>}
                     </div>
 
-                    {/* Optional Project Selection */}
                     <div className="ent-form-group">
-                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-1.5 mb-2">
-                            <FileCode2 className="w-3 h-3" /> {/* Using FileCode2 for Project icon */}
-                            Project Reference (Optional)
+                        <label className="ent-label flex items-center gap-1.5">
+                            <FileCode2 className="w-3.5 h-3.5 text-[#64748b]" aria-hidden="true" />
+                            Project (optional)
                         </label>
                         <Controller
                             name="projectId"
@@ -336,48 +328,51 @@ export function InvoiceForm({ initialData, clients, onSubmit, loading }: Invoice
                                     options={projects.map(p => ({ label: p.name, value: p.id }))}
                                     value={field.value}
                                     onChange={field.onChange}
-                                    placeholder="-- No Specific Project --"
+                                    placeholder="No specific project"
                                     disabled={!watchClientId || loadingProjects}
                                     className="w-full"
+                                    ariaLabel="Project"
                                 />
                             )}
                         />
                     </div>
                 </div>
 
-                {/* Temporal Parameters */}
+                {/* Dates */}
                 <div className="space-y-4">
                     <div className="ent-form-group">
-                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-1.5 mb-2">
-                            <Calendar className="w-3 h-3" />
-                            Origination Date
+                        <label htmlFor="invoice-issue-date" className="ent-label flex items-center gap-1.5">
+                            <Calendar className="w-3.5 h-3.5 text-[#64748b]" aria-hidden="true" />
+                            Issue date
                         </label>
                         <input
+                            id="invoice-issue-date"
                             type="date"
                             {...register('invoiceDate')}
-                            className="ent-input w-full font-bold text-xs"
+                            className="ent-input tabular-nums"
                         />
                     </div>
 
                     <div className="ent-form-group">
-                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-1.5 mb-2">
-                            <Calendar className="w-3 h-3" />
-                            Maturity Deadline
+                        <label htmlFor="invoice-due-date" className="ent-label flex items-center gap-1.5">
+                            <Calendar className="w-3.5 h-3.5 text-[#64748b]" aria-hidden="true" />
+                            Due date
                         </label>
                         <input
+                            id="invoice-due-date"
                             type="date"
                             {...register('dueDate')}
-                            className="ent-input w-full font-bold text-xs"
+                            className="ent-input tabular-nums"
                         />
                     </div>
                 </div>
 
-                {/* Financial Context */}
+                {/* Currency & Schedule */}
                 <div className="space-y-4">
                     <div className="ent-form-group">
-                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-1.5 mb-2">
-                            <DollarSign className="w-3 h-3" />
-                            Currency Base
+                        <label className="ent-label flex items-center gap-1.5">
+                            <DollarSign className="w-3.5 h-3.5 text-[#64748b]" aria-hidden="true" />
+                            Currency
                         </label>
                         <Controller
                             name="currency"
@@ -394,74 +389,79 @@ export function InvoiceForm({ initialData, clients, onSubmit, loading }: Invoice
                                     value={field.value}
                                     onChange={field.onChange}
                                     className="w-full"
+                                    ariaLabel="Currency"
                                 />
                             )}
                         />
                     </div>
 
-                    <div className="ent-form-group">
-                        <div className="flex items-center gap-2 mt-6">
-                            <input
-                                type="checkbox"
-                                id="includeBankDetails"
-                                {...register('includeBankDetails')}
-                                className="w-4 h-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500 cursor-pointer"
-                            />
-                            <label htmlFor="includeBankDetails" className="text-[10px] font-black text-gray-500 uppercase tracking-widest cursor-pointer select-none">
-                                Include Bank Details
-                            </label>
-                        </div>
-                    </div>
+                    <label
+                        htmlFor="includeBankDetails"
+                        className="flex items-center gap-2.5 bg-white/70 border border-slate-900/[0.08] rounded-xl px-3.5 py-2.5 cursor-pointer select-none hover:bg-white transition-colors"
+                    >
+                        <input
+                            type="checkbox"
+                            id="includeBankDetails"
+                            {...register('includeBankDetails')}
+                            className="w-4 h-4 rounded border-slate-300 text-[#111827] focus:ring-slate-900/20 cursor-pointer"
+                        />
+                        <span className="text-[12.5px] font-medium text-[#334155]">
+                            Include bank details on invoice
+                        </span>
+                    </label>
 
-                    {/* Automation Logic */}
                     {watchType === 'invoice' && (
-                        <div className="p-3 bg-primary-50/50 rounded-lg border border-primary-100/50 flex flex-col gap-2">
-                            <div className="flex items-center gap-2">
+                        <div className="p-3.5 bg-white/70 rounded-xl border border-slate-900/[0.08] flex flex-col gap-2.5">
+                            <label htmlFor="isRecurring" className="flex items-center gap-2.5 cursor-pointer select-none">
                                 <input
                                     type="checkbox"
                                     id="isRecurring"
                                     {...register('isRecurring')}
-                                    className="w-4 h-4 rounded border-primary-300 text-primary-600 focus:ring-primary-500 cursor-pointer"
+                                    className="w-4 h-4 rounded border-slate-300 text-[#111827] focus:ring-slate-900/20 cursor-pointer"
                                 />
-                                <label htmlFor="isRecurring" className="text-[10px] font-black text-primary-900 uppercase tracking-widest cursor-pointer">
-                                    Enable Automated Cycle
-                                </label>
-                            </div>
+                                <span className="text-[12.5px] font-medium text-[#0f172a]">
+                                    Recurring invoice schedule
+                                </span>
+                            </label>
 
                             {watch('isRecurring') && (
-                                <div className="space-y-2 animate-in fade-in slide-in-from-top-1 duration-200">
+                                <div className="space-y-2.5 pt-1">
                                     <Controller
                                         name="recurringInterval"
                                         control={control}
                                         render={({ field }) => (
                                             <CustomSelect
                                                 options={[
-                                                    { label: 'Monthly Cycle', value: 'monthly' },
-                                                    { label: 'Weekly Cycle', value: 'weekly' },
-                                                    { label: 'Quarterly Cycle', value: 'quarterly' },
-                                                    { label: 'Yearly Cycle', value: 'yearly' }
+                                                    { label: 'Monthly', value: 'monthly' },
+                                                    { label: 'Weekly', value: 'weekly' },
+                                                    { label: 'Quarterly', value: 'quarterly' },
+                                                    { label: 'Yearly', value: 'yearly' }
                                                 ]}
                                                 value={field.value}
                                                 onChange={field.onChange}
+                                                searchable={false}
                                                 className="w-full"
+                                                ariaLabel="Recurring interval"
                                             />
                                         )}
                                     />
                                     <div className="grid grid-cols-2 gap-2">
                                         <div>
-                                            <label className="text-[9px] font-black text-primary-900 uppercase tracking-widest block mb-1">Start Date</label>
+                                            <label htmlFor="recurring-start" className="ent-label mb-1">Start date</label>
                                             <input
+                                                id="recurring-start"
                                                 type="date"
                                                 {...register('recurringStartDate')}
-                                                className="w-full bg-white border-primary-200 rounded py-1 px-2 text-[10px] font-bold text-gray-700 outline-none focus:ring-0 shadow-sm"
+                                                className="ent-input h-9 text-[12px] tabular-nums"
                                             />
                                         </div>
                                         <div>
-                                            <label className="text-[9px] font-black text-primary-900 uppercase tracking-widest block mb-1">End Date (Opt)</label>
+                                            <label htmlFor="recurring-end" className="ent-label mb-1">End date (opt.)</label>
                                             <input
+                                                id="recurring-end"
                                                 type="date"
                                                 {...register('recurringEndDate')}
-                                                className="w-full bg-white border-primary-200 rounded py-1 px-2 text-[10px] font-bold text-gray-700 outline-none focus:ring-0 shadow-sm"
+                                                className="ent-input h-9 text-[12px] tabular-nums"
                                             />
                                         </div>
                                     </div>
@@ -472,58 +472,60 @@ export function InvoiceForm({ initialData, clients, onSubmit, loading }: Invoice
                 </div>
             </div>
 
-            {/* Line Item Architecture */}
-            <div className={`border border-gray-100 rounded-lg overflow-hidden bg-white shadow-sm${isGlass ? ' glass-card' : ''}`}>
-                <div className="px-4 py-3 bg-gray-50/50 border-b border-gray-100 flex justify-between items-center">
-                    <h3 className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] flex items-center gap-2">
-                        <Calculator className="w-3.5 h-3.5 text-primary-600" />
-                        Line Item Breakdown
-                    </h3>
-                    <div className="flex items-center gap-3">
-                        <label className="flex items-center gap-2 text-[10px] font-black uppercase tracking-wider text-gray-600 cursor-pointer select-none px-2.5 py-1 bg-white hover:bg-gray-100 rounded border border-gray-200 transition-colors">
+            {/* Line Items Table */}
+            <div className="ent-card overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-slate-900/[0.06] flex flex-wrap justify-between items-center gap-3">
+                    <div className="flex items-center gap-2.5">
+                        <span className="w-8 h-8 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center shrink-0">
+                            <Calculator size={15} aria-hidden="true" />
+                        </span>
+                        <h3 className="text-[14px] font-semibold text-[#0f172a]">Line items</h3>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                        <label className="inline-flex items-center gap-2 text-[12px] font-medium text-[#334155] cursor-pointer select-none px-3 h-8 bg-white/90 hover:bg-white rounded-full border border-slate-900/[0.08] transition-colors">
                             <input
                                 type="checkbox"
                                 {...register('isTaxInclusive')}
-                                className="rounded border-gray-300 text-primary-600 focus:ring-primary-500 w-3.5 h-3.5 cursor-pointer"
+                                className="rounded border-slate-300 text-[#111827] focus:ring-slate-900/20 w-3.5 h-3.5 cursor-pointer"
                             />
-                            <span>Tax Inclusive</span>
+                            <span>Tax inclusive</span>
                         </label>
                         <button
                             type="button"
                             onClick={() => append({ description: '', quantity: 1, rate: 0, taxRateIds: [], discount: 0, hsnSacCode: '' })}
-                            className="text-[10px] font-black text-primary-600 hover:text-primary-700 uppercase tracking-widest flex items-center gap-1 transition-all"
+                            className="btn-secondary h-8 px-3.5 text-[12px] gap-1.5 whitespace-nowrap"
                         >
-                            <Plus size={14} /> Append Component
+                            <Plus size={14} aria-hidden="true" /> Add item
                         </button>
                     </div>
                 </div>
 
                 <div className="ent-table-container">
-                    <table className={`w-full border-collapse${isGlass ? ' glass-table' : ''}`}>
+                    <table className="ent-table">
                         <thead>
-                            <tr className="bg-gray-50/30 text-left border-b border-gray-50">
-                                <th className="px-4 py-2 text-[9px] font-black text-gray-400 uppercase tracking-[0.1em]">Resource Description</th>
-                                <th className="px-4 py-2 text-[9px] font-black text-gray-400 uppercase tracking-[0.1em] w-20">UoM</th>
-                                <th className="px-4 py-2 text-[9px] font-black text-gray-400 uppercase tracking-[0.1em] w-24">Units</th>
-                                <th className="px-4 py-2 text-[9px] font-black text-gray-400 uppercase tracking-[0.1em] w-28">
-                                    Unit Rate {watchIsTaxInclusive && <span className="text-primary-600 font-bold lowercase tracking-normal">(incl. tax)</span>}
+                            <tr>
+                                <th className="text-left min-w-[200px]">Description</th>
+                                <th className="text-left w-24">UoM</th>
+                                <th className="text-center w-24">Qty</th>
+                                <th className="text-right w-28">
+                                    Rate {watchIsTaxInclusive && <span className="text-[10.5px] text-[#15803d] font-medium">(incl. tax)</span>}
                                 </th>
-                                <th className="px-4 py-2 text-[9px] font-black text-gray-400 uppercase tracking-[0.1em] w-24">Disc %</th>
-                                <th className="px-4 py-2 text-[9px] font-black text-gray-400 uppercase tracking-[0.1em] w-24">HSN/SAC</th>
-                                <th className="px-4 py-2 text-[9px] font-black text-gray-400 uppercase tracking-[0.1em] w-24">Tax Factor %</th>
-                                <th className="px-4 py-2 text-[9px] font-black text-gray-400 uppercase tracking-[0.1em] w-32 text-right">Net Value</th>
-                                <th className="px-4 py-2 w-10"></th>
+                                <th className="text-center w-24">Disc %</th>
+                                <th className="text-center w-28">HSN/SAC</th>
+                                <th className="text-left w-36">Taxes</th>
+                                <th className="text-right w-32">Amount</th>
+                                <th className="w-12"></th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-gray-50">
+                        <tbody>
                             {fields.map((field, index) => (
-                                <tr key={field.id} className="group hover:bg-gray-50 transition-colors">
-                                    <td className="px-4 py-2">
+                                <tr key={field.id} className="group">
+                                    <td>
                                         <input
                                             {...register(`items.${index}.description`)}
                                             list={`services-list-${index}`}
-                                            placeholder="Component or service identifier..."
-                                            className="w-full border-none bg-transparent focus:ring-0 text-[11px] font-bold placeholder:text-gray-300 placeholder:italic p-0"
+                                            placeholder="Item or service description…"
+                                            className="ent-input h-9 text-[12.5px]"
                                         />
                                         <datalist id={`services-list-${index}`}>
                                             {services.map((s: any) => (
@@ -533,10 +535,10 @@ export function InvoiceForm({ initialData, clients, onSubmit, loading }: Invoice
                                             ))}
                                         </datalist>
                                         {errors.items?.[index]?.description && (
-                                            <span className="text-[8px] font-black text-rose-500 uppercase block leading-none mt-1">{errors.items[index]?.description?.message}</span>
+                                            <span className="text-[11px] font-medium text-[#be123c] block mt-1">{errors.items[index]?.description?.message}</span>
                                         )}
                                     </td>
-                                    <td className="px-4 py-2">
+                                    <td>
                                         <Controller
                                             name={`items.${index}.unit`}
                                             control={control}
@@ -545,47 +547,48 @@ export function InvoiceForm({ initialData, clients, onSubmit, loading }: Invoice
                                                     options={unitTypes.map(u => ({ label: `${u.name} (${u.symbol})`, value: u.symbol }))}
                                                     value={field.value}
                                                     onChange={field.onChange}
-                                                    placeholder="-"
+                                                    placeholder="—"
                                                     className="w-full"
                                                     align="right"
+                                                    ariaLabel={`Unit for item ${index + 1}`}
                                                 />
                                             )}
                                         />
                                     </td>
-                                    <td className="px-4 py-2">
+                                    <td>
                                         <input
                                             type="number"
                                             step="any"
                                             {...register(`items.${index}.quantity`, { valueAsNumber: true })}
-                                            className="w-full bg-gray-50/50 border border-transparent focus:border-gray-200 focus:bg-white rounded px-1.5 py-1 text-[11px] font-black text-gray-900 transition-all text-center"
+                                            className="ent-input h-9 text-center tabular-nums"
                                         />
                                     </td>
-                                    <td className="px-4 py-2">
+                                    <td>
                                         <input
                                             type="number"
                                             step="any"
                                             {...register(`items.${index}.rate`, { valueAsNumber: true })}
-                                            className="w-full bg-gray-50/50 border border-transparent focus:border-gray-200 focus:bg-white rounded px-1.5 py-1 text-[11px] font-black text-gray-900 transition-all text-right"
+                                            className="ent-input h-9 text-right tabular-nums"
                                         />
                                     </td>
-                                    <td className="px-4 py-2">
+                                    <td>
                                         <input
                                             type="number"
                                             step="any"
                                             {...register(`items.${index}.discount`, { valueAsNumber: true })}
-                                            className="w-full bg-gray-50/50 border border-transparent focus:border-rose-200 focus:bg-white rounded px-1.5 py-1 text-[11px] font-black text-rose-500 transition-all text-center"
+                                            className="ent-input h-9 text-center text-[#be123c] tabular-nums"
                                             placeholder="0"
                                         />
                                     </td>
-                                    <td className="px-4 py-2">
+                                    <td>
                                         <input
                                             type="text"
                                             {...register(`items.${index}.hsnSacCode`)}
-                                            className="w-full bg-gray-50/50 border border-transparent focus:border-gray-200 focus:bg-white rounded px-1.5 py-1 text-[11px] font-black text-gray-900 transition-all text-center"
+                                            className="ent-input h-9 text-center font-mono text-[12px]"
                                             placeholder="Code"
                                         />
                                     </td>
-                                    <td className="px-4 py-2">
+                                    <td>
                                         <Controller
                                             name={`items.${index}.taxRateIds`}
                                             control={control}
@@ -605,17 +608,18 @@ export function InvoiceForm({ initialData, clients, onSubmit, loading }: Invoice
                                             )}
                                         />
                                     </td>
-                                    <td className="px-4 py-2 text-right text-[11px] font-black text-gray-900">
+                                    <td className="text-right text-[13px] font-semibold text-[#0f172a] tabular-nums">
                                         {formatInvoiceCurrency(((watchItems[index]?.quantity || 0) * (watchItems[index]?.rate || 0)) * (1 - (watchItems[index]?.discount || 0) / 100))}
                                     </td>
-                                    <td className="px-4 py-2 text-center">
+                                    <td className="text-center">
                                         {fields.length > 1 && (
                                             <button
                                                 type="button"
                                                 onClick={() => remove(index)}
-                                                className="text-gray-300 hover:text-rose-500 transition-all opacity-0 group-hover:opacity-100"
+                                                className="w-8 h-8 rounded-lg hover:bg-[#fdecec] text-[#64748b] hover:text-[#be123c] inline-flex items-center justify-center transition-colors opacity-60 group-hover:opacity-100"
+                                                aria-label={`Remove line item ${index + 1}`}
                                             >
-                                                <Trash2 size={12} />
+                                                <Trash2 size={14} aria-hidden="true" />
                                             </button>
                                         )}
                                     </td>
@@ -626,123 +630,141 @@ export function InvoiceForm({ initialData, clients, onSubmit, loading }: Invoice
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                {/* Supplemental Intelligence */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+                {/* Notes & Terms */}
                 <div className="space-y-4">
                     <div className="ent-form-group">
-                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-1.5 mb-2">
-                            Custom Payment URL
+                        <label htmlFor="invoice-payment-url" className="ent-label">
+                            Payment link (optional)
                         </label>
                         <input
+                            id="invoice-payment-url"
                             type="text"
                             {...register('customPaymentUrl')}
-                            className="ent-input w-full text-xs font-medium"
-                            placeholder="e.g. https://link.cashfree.com/your-custom-link"
+                            className="ent-input"
+                            placeholder="https://pay.example.com/your-payment-link"
                         />
                     </div>
                     <div className="ent-form-group">
-                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-1.5 mb-2">
-                            Communication Notes
+                        <label htmlFor="invoice-notes" className="ent-label">
+                            Notes
                         </label>
                         <textarea
+                            id="invoice-notes"
                             {...register('notes')}
                             rows={3}
-                            className="ent-input w-full text-xs font-medium min-h-[100px]"
-                            placeholder="Directives or clarifications for the consignee entity..."
+                            className="ent-textarea min-h-[96px]"
+                            placeholder="Notes or instructions visible to the client…"
                         />
                     </div>
                     <div className="ent-form-group">
-                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-1.5 mb-2">
-                            Contractual Terms
+                        <label htmlFor="invoice-terms" className="ent-label">
+                            Terms &amp; conditions
                         </label>
                         <textarea
+                            id="invoice-terms"
                             {...register('terms')}
                             rows={3}
-                            className="ent-input w-full text-xs font-medium min-h-[100px]"
-                            placeholder="Regulatory or commercial terms governing this transaction..."
+                            className="ent-textarea min-h-[96px]"
+                            placeholder="Payment terms, late fees, or statutory conditions…"
                         />
                     </div>
                 </div>
 
-                {/* Final Calculation Matrix */}
-                <div className="bg-gray-900 text-white p-6 rounded-lg shadow-2xl relative overflow-hidden group">
-                    <div className="absolute top-0 right-0 w-32 h-32 bg-primary-600/10 rounded-full blur-3xl -translate-y-12 translate-x-12 group-hover:bg-primary-600/20 transition-all duration-700" />
-                    <div className="space-y-3 relative z-10 border-b border-white/5 pb-6">
-                        <div className="flex justify-between items-center text-gray-400">
-                            <span className="text-[10px] font-black uppercase tracking-widest leading-none">
-                                {watchIsTaxInclusive ? 'Subtotal (Taxable)' : 'Gross Subtotal'}
+                {/* Totals Summary Card */}
+                <div className="ent-card ent-hero-tint p-6 flex flex-col justify-between gap-5">
+                    <div className="space-y-2.5 border-b border-slate-900/[0.08] pb-5 tabular-nums">
+                        <div className="flex justify-between items-center text-[13px]">
+                            <span className="text-[#475569]">
+                                {watchIsTaxInclusive ? 'Subtotal (taxable)' : 'Subtotal'}
                             </span>
-                            <span className="text-xs font-black text-white">{formatInvoiceCurrency(totals.subtotal)}</span>
+                            <span className="font-semibold text-[#0f172a]">{formatInvoiceCurrency(totals.subtotal)}</span>
                         </div>
-                        <div className="flex justify-between items-center text-gray-400">
-                            <span className="text-[10px] font-black uppercase tracking-widest leading-none">Total Item Discounts</span>
-                            <span className="text-xs font-black text-rose-400">-{formatInvoiceCurrency(totals.totalItemDiscount)}</span>
+                        <div className="flex justify-between items-center text-[13px]">
+                            <span className="text-[#475569]">Item discounts</span>
+                            <span className="font-semibold text-[#be123c]">-{formatInvoiceCurrency(totals.totalItemDiscount)}</span>
                         </div>
-                        <div className="flex justify-between items-center text-gray-400">
-                            <span className="text-[10px] font-black uppercase tracking-widest leading-none">Total Tax</span>
-                            <span className="text-xs font-black text-emerald-400">+{formatInvoiceCurrency(totals.totalTax)}</span>
+                        <div className="flex justify-between items-center text-[13px]">
+                            <span className="text-[#475569]">Total tax</span>
+                            <span className="font-semibold text-[#15803d]">+{formatInvoiceCurrency(totals.totalTax)}</span>
                         </div>
-                        {Object.entries(totals.taxBreakdown).map(([name, amount]) => (
-                            <div key={name} className="flex justify-between text-[10px] items-center text-gray-500 pl-2 border-l border-gray-700/50">
-                                <span>{name}</span>
-                                <span>{formatInvoiceCurrency(amount)}</span>
+                        {Object.keys(totals.taxBreakdown).length > 0 && (
+                            <div className="bg-[#e6f7ee]/65 rounded-xl px-3 py-2 space-y-1">
+                                {Object.entries(totals.taxBreakdown).map(([name, amount]) => (
+                                    <div key={name} className="flex justify-between text-[11.5px] font-medium text-[#15803d]">
+                                        <span>{name}</span>
+                                        <span>{formatInvoiceCurrency(amount)}</span>
+                                    </div>
+                                ))}
                             </div>
-                        ))}
-                        <div className="flex justify-between items-center gap-4">
-                            <span className="text-[10px] font-black uppercase tracking-widest text-gray-400 leading-none">Additional Discount</span>
-                            <div className="w-24 flex items-center bg-white/5 rounded px-2 border border-white/10 hover:border-white/20 transition-all">
-                                <span className="text-[10px] text-gray-500 mr-1">-</span>
+                        )}
+                        <div className="flex justify-between items-center gap-4 pt-1">
+                            <label htmlFor="invoice-additional-discount" className="text-[13px] text-[#475569]">
+                                Additional discount
+                            </label>
+                            <div className="w-28 relative">
+                                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[12px] text-[#64748b]">-</span>
                                 <input
+                                    id="invoice-additional-discount"
                                     type="number"
                                     {...register('discount', { valueAsNumber: true })}
-                                    className="bg-transparent border-none focus:ring-0 text-[11px] font-black text-rose-400 text-right w-full p-1"
+                                    className="ent-input h-8 pl-5 pr-2.5 text-right text-[12.5px] font-semibold text-[#be123c] tabular-nums"
                                 />
                             </div>
                         </div>
                     </div>
-                    <div className="pt-6 relative z-10">
-                        <div className="flex justify-between items-end">
+
+                    <div className="space-y-3">
+                        <div className="flex flex-wrap justify-between items-end gap-3">
                             <div>
-                                <p className="text-[10px] font-black text-primary-400 uppercase tracking-[0.2em] mb-2 leading-none">Consolidated Valuation</p>
-                                <h2 className="text-3xl font-black tracking-tighter text-white">{formatInvoiceCurrency(totals.total)}</h2>
+                                <p className="text-[12px] font-medium text-[#64748b]">Total amount</p>
+                                <h2 className="text-[28px] font-semibold tracking-[-0.025em] text-[#0f172a] tabular-nums leading-tight mt-0.5">
+                                    {formatInvoiceCurrency(totals.total)}
+                                </h2>
                             </div>
-                            <div className="flex flex-col items-end gap-1">
-                                <span className="flex items-center gap-1 text-[8px] font-black text-gray-400 uppercase bg-white/5 px-2 py-1 rounded-full border border-white/10">
-                                    <ShieldCheck size={10} className="text-primary-500" />
-                                    Secure Computation
-                                </span>
-                                <span className="text-[9px] font-bold text-gray-500">Billed in {watchCurrency}</span>
-                            </div>
+                            <span className="ent-badge ent-badge-neutral">
+                                Billed in {watchCurrency}
+                            </span>
                         </div>
                         {watchCurrency !== globalCurrency && (
-                            <div className="mt-2 text-[10px] text-gray-400 font-medium leading-relaxed border-t border-white/5 pt-2">
-                                Exchange rate: 1 {watchCurrency} = {exchangeRate} {globalCurrency}
-                                <br />
-                                Base currency equivalent: <span className="font-black text-emerald-400">{formatCurrency(totals.total * exchangeRate)}</span>
+                            <div className="rounded-xl bg-white/75 border border-white px-3.5 py-2.5 text-[12px] text-[#475569] space-y-0.5">
+                                <p className="tabular-nums">
+                                    {loadingExchangeRate
+                                        ? 'Checking exchange rate…'
+                                        : `Exchange rate: 1 ${watchCurrency} = ${exchangeRate} ${globalCurrency}`}
+                                </p>
+                                <p className="tabular-nums">
+                                    Base currency equivalent:{' '}
+                                    <span className="font-semibold text-[#15803d]">
+                                        {formatCurrency(totals.total * exchangeRate)}
+                                    </span>
+                                </p>
                             </div>
                         )}
                     </div>
                 </div>
             </div>
 
-            {/* Execution Controls */}
-            <div className="flex justify-end gap-3 pt-6 border-t border-gray-100">
+            {/* Form Actions */}
+            <div className="flex justify-end gap-3 pt-4 border-t border-slate-900/[0.06]">
                 <button
                     type="button"
                     onClick={() => window.history.back()}
-                    className="px-6 py-2 rounded text-[10px] font-black text-gray-500 uppercase tracking-widest hover:bg-gray-100 hover:text-gray-900 transition-all"
+                    className="btn-secondary whitespace-nowrap"
                 >
-                    Discard Draft
+                    Cancel
                 </button>
                 <button
                     type="submit"
                     disabled={loading}
-                    className="px-10 py-2 rounded bg-primary-600 text-white text-[10px] font-black uppercase tracking-[0.15em] hover:bg-primary-700 shadow-lg shadow-primary-500/20 disabled:opacity-50 transition-all flex items-center gap-2 group"
+                    className="btn-primary gap-2 whitespace-nowrap"
                 >
                     {loading ? <LoadingSpinner size="sm" /> : (
                         <>
-                            Commit {watchType === 'quotation' ? 'Quotation' : 'Invoice'}
-                            <ShieldCheck className="w-3.5 h-3.5 group-hover:scale-110 transition-transform" />
+                            <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                            {initialData
+                                ? `Save ${watchType === 'quotation' ? 'quotation' : watchType === 'proforma' ? 'proforma' : 'invoice'}`
+                                : `Create ${watchType === 'quotation' ? 'quotation' : watchType === 'proforma' ? 'proforma' : 'invoice'}`}
                         </>
                     )}
                 </button>

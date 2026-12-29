@@ -178,7 +178,7 @@ export function DirectoryImportDialog({ isOpen, onClose }: DirectoryImportDialog
           <div className="relative flex-1 min-w-[220px]">
             <Search
               size={14}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-[#64748b]"
               aria-hidden="true"
             />
             <input
@@ -195,20 +195,20 @@ export function DirectoryImportDialog({ isOpen, onClose }: DirectoryImportDialog
             type="button"
             onClick={() => loadUsers(debouncedSearch)}
             disabled={loading}
-            className="btn-secondary px-3 py-2 text-[10px] flex items-center gap-1.5 disabled:opacity-50"
+            className="btn-secondary gap-1.5 whitespace-nowrap"
           >
-            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
+            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
             Refresh
           </button>
         </div>
 
         {/* Preview list: loading / error / empty / table */}
         {loading ? (
-          <div role="status" aria-live="polite" className="space-y-2 rounded-md border border-slate-200 p-3">
+          <div role="status" aria-live="polite" className="space-y-2.5 rounded-xl border border-slate-900/[0.08] bg-white/75 p-4">
             <span className="sr-only">Loading Microsoft 365 directory users…</span>
             {[0, 1, 2, 3, 4].map((i) => (
               <div key={i} className="flex items-center gap-3">
-                <Skeleton className="h-4 w-4" />
+                <Skeleton className="h-4 w-4 rounded" />
                 <Skeleton className="h-3 w-32" />
                 <Skeleton className="h-3 flex-1" />
                 <Skeleton className="h-3 w-20" />
@@ -218,34 +218,36 @@ export function DirectoryImportDialog({ isOpen, onClose }: DirectoryImportDialog
         ) : loadError ? (
           <div
             role="alert"
-            className="rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-[11px] font-bold text-rose-700 flex flex-wrap items-center justify-between gap-3"
+            className="rounded-xl border border-rose-200/80 bg-[#fdecec] px-4 py-3 text-[12.5px] font-medium text-[#be123c] flex flex-wrap items-center justify-between gap-3"
           >
             <span className="flex items-center gap-2">
-              <AlertTriangle size={14} aria-hidden="true" />
+              <AlertTriangle size={15} aria-hidden="true" />
               {loadError}
             </span>
             <button
               type="button"
               onClick={() => loadUsers(debouncedSearch)}
-              className="btn-secondary px-3 py-1.5 text-[10px]"
+              className="btn-secondary !py-1.5 !px-3 !text-[12px] whitespace-nowrap"
             >
               Retry
             </button>
           </div>
         ) : users.length === 0 ? (
-          <div className="rounded-md border border-dashed border-slate-200 px-4 py-8 text-center">
-            <Users size={20} className="mx-auto text-slate-400" aria-hidden="true" />
-            <p className="mt-2 text-[11px] font-bold uppercase tracking-widest text-slate-500">
+          <div className="rounded-xl border border-dashed border-slate-900/[0.12] bg-white/50 px-4 py-8 text-center">
+            <div className="w-10 h-10 rounded-full bg-[#eef2f6] text-[#64748b] flex items-center justify-center mx-auto">
+              <Users size={18} aria-hidden="true" />
+            </div>
+            <p className="mt-2.5 text-[13px] font-semibold text-[#0f172a]">
               {debouncedSearch ? 'No users match this search' : 'No Microsoft 365 users found'}
             </p>
-            <p className="mt-1 text-[10px] text-slate-400 font-medium">
+            <p className="mt-1 text-[12px] text-[#64748b]">
               {debouncedSearch
                 ? 'Try a different name, email, job title or department.'
                 : 'The connected Microsoft 365 tenant returned no users with an email address.'}
             </p>
           </div>
         ) : (
-          <div className="max-h-[340px] overflow-y-auto rounded-md border border-slate-200">
+          <div className="ent-card overflow-hidden max-h-[340px] overflow-y-auto">
             {/* ent-table carries the sticky header + glass-theme contrast overrides */}
             <table className="ent-table">
               <caption className="sr-only">
@@ -259,7 +261,7 @@ export function DirectoryImportDialog({ isOpen, onClose }: DirectoryImportDialog
                       checked={allVisibleSelected}
                       onChange={toggleAll}
                       aria-label={allVisibleSelected ? 'Deselect all listed users' : 'Select all listed users'}
-                      className="rounded border-gray-300 text-primary-600 focus:ring-primary-500 w-3.5 h-3.5"
+                      className="rounded border-slate-300 text-[#111827] focus:ring-slate-900/20 w-3.5 h-3.5"
                     />
                   </th>
                   <th scope="col">Name</th>
@@ -277,7 +279,7 @@ export function DirectoryImportDialog({ isOpen, onClose }: DirectoryImportDialog
                         checked={selected.has(user.id)}
                         onChange={() => toggleUser(user.id)}
                         aria-label={`Select ${user.name}`}
-                        className="rounded border-gray-300 text-primary-600 focus:ring-primary-500 w-3.5 h-3.5"
+                        className="rounded border-slate-300 text-[#111827] focus:ring-slate-900/20 w-3.5 h-3.5"
                       />
                     </td>
                     <td>{user.name}</td>
@@ -299,7 +301,7 @@ export function DirectoryImportDialog({ isOpen, onClose }: DirectoryImportDialog
 
         {/* Import result summary */}
         {result && (
-          <div role="status" aria-live="polite" className="rounded-md border border-slate-200 p-3 space-y-2">
+          <div role="status" aria-live="polite" className="rounded-xl border border-slate-900/[0.08] bg-white/75 p-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="ent-badge ent-badge-success">{result.imported} imported</span>
               <span className="ent-badge ent-badge-neutral">{result.skipped} skipped</span>
@@ -309,14 +311,14 @@ export function DirectoryImportDialog({ isOpen, onClose }: DirectoryImportDialog
             </div>
             {result.failed.length > 0 && (
               <ul
-                className="space-y-1 rounded border border-rose-200 bg-rose-50 p-2 text-[11px] text-rose-700 font-medium"
+                className="space-y-1.5 rounded-xl border border-rose-200/80 bg-[#fdecec] p-3 text-[12px] text-[#be123c] font-medium"
                 aria-label="Failed imports"
               >
                 {result.failed.map((failure, index) => (
                   <li key={`${failure.email}-${index}`} className="flex gap-1.5">
-                    <AlertTriangle size={12} className="mt-0.5 flex-shrink-0" aria-hidden="true" />
+                    <AlertTriangle size={13} className="mt-0.5 flex-shrink-0" aria-hidden="true" />
                     <span>
-                      <span className="font-bold">{failure.email || 'Unknown user'}</span> —{' '}
+                      <span className="font-semibold">{failure.email || 'Unknown user'}</span> —{' '}
                       {failure.reason}
                     </span>
                   </li>
@@ -329,22 +331,22 @@ export function DirectoryImportDialog({ isOpen, onClose }: DirectoryImportDialog
         {importError && (
           <div
             role="alert"
-            className="rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-[11px] font-bold text-rose-700"
+            className="rounded-xl border border-rose-200/80 bg-[#fdecec] px-4 py-3 text-[12.5px] font-medium text-[#be123c]"
           >
             {importError}
           </div>
         )}
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-4">
-          <p className="text-[10px] font-bold uppercase tracking-widest text-gray-500">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-900/[0.06] pt-4">
+          <p className="text-[12px] font-medium text-[#64748b] tabular-nums">
             {selected.size} selected{users.length > 0 ? ` · ${users.length} shown` : ''}
           </p>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="btn-secondary px-3 py-2 text-[10px]"
+              className="btn-secondary whitespace-nowrap"
               disabled={importing}
             >
               Cancel
@@ -353,12 +355,12 @@ export function DirectoryImportDialog({ isOpen, onClose }: DirectoryImportDialog
               type="button"
               onClick={handleImport}
               disabled={selected.size === 0 || importing}
-              className="btn-primary px-4 py-2 text-[10px] flex items-center gap-1.5 disabled:opacity-50"
+              className="btn-primary gap-1.5 whitespace-nowrap"
             >
               {importing ? (
-                <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+                <Loader2 size={13} className="animate-spin" aria-hidden="true" />
               ) : (
-                <UserPlus size={12} aria-hidden="true" />
+                <UserPlus size={13} aria-hidden="true" />
               )}
               {importing ? 'Importing…' : `Import selected${selected.size ? ` (${selected.size})` : ''}`}
             </button>

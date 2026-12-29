@@ -227,7 +227,7 @@ export function SavedViewsMenu({ filters, canSave, onApply, activeViewId }: Save
                 <button
                     type="button"
                     onClick={openSaveDialog}
-                    className={`px-3 py-2 text-[10px] font-black uppercase tracking-widest rounded-md flex items-center gap-2 transition-all whitespace-nowrap ${isGlass ? 'glass-button border text-[color:var(--glass-accent)]' : 'bg-primary-600 hover:bg-primary-700 text-white'}`}
+                    className={`px-3 py-2 text-[11.5px] font-medium rounded-lg flex items-center gap-2 transition-all whitespace-nowrap ${isGlass ? 'glass-button border text-[color:var(--glass-accent)]' : 'bg-[#111827] hover:bg-slate-800 text-white'}`}
                 >
                     <BookmarkPlus size={14} aria-hidden="true" />
                     Save view
@@ -243,7 +243,7 @@ export function SavedViewsMenu({ filters, canSave, onApply, activeViewId }: Save
                     aria-expanded={open}
                     aria-controls={open ? menuId : undefined}
                     aria-label="Saved views"
-                    className={`px-3 py-2 text-[10px] font-black uppercase tracking-widest rounded-md flex items-center gap-2 transition-all whitespace-nowrap ${secondaryButton}`}
+                    className={`px-3 py-2 text-[11.5px] font-medium rounded-md flex items-center gap-2 transition-all whitespace-nowrap ${secondaryButton}`}
                 >
                     <Bookmark size={14} aria-hidden="true" />
                     Views
@@ -275,7 +275,7 @@ export function SavedViewsMenu({ filters, canSave, onApply, activeViewId }: Save
                                 <button
                                     type="button"
                                     onClick={() => void loadViews()}
-                                    className={`mt-2 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-[10px] font-black uppercase tracking-widest ${secondaryButton}`}
+                                    className={`mt-2 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-[11.5px] font-medium ${secondaryButton}`}
                                 >
                                     <RefreshCw size={12} aria-hidden="true" /> Retry
                                 </button>
@@ -294,7 +294,7 @@ export function SavedViewsMenu({ filters, canSave, onApply, activeViewId }: Save
                             <div className="max-h-80 overflow-y-auto py-1">
                                 {myViews.length > 0 && (
                                     <div role="group" aria-label="My views">
-                                        <p className={`px-3 pt-2 pb-1 text-[9px] font-black uppercase tracking-widest ${mutedText}`} aria-hidden="true">
+                                        <p className={`px-3 pt-2 pb-1 text-[11.5px] font-medium ${mutedText}`} aria-hidden="true">
                                             My views
                                         </p>
                                         {myViews.map(renderViewRow)}
@@ -302,7 +302,7 @@ export function SavedViewsMenu({ filters, canSave, onApply, activeViewId }: Save
                                 )}
                                 {sharedViews.length > 0 && (
                                     <div role="group" aria-label="Shared views">
-                                        <p className={`px-3 pt-2 pb-1 text-[9px] font-black uppercase tracking-widest ${mutedText}`} aria-hidden="true">
+                                        <p className={`px-3 pt-2 pb-1 text-[11.5px] font-medium ${mutedText}`} aria-hidden="true">
                                             Shared
                                         </p>
                                         {sharedViews.map(renderViewRow)}
@@ -323,7 +323,7 @@ export function SavedViewsMenu({ filters, canSave, onApply, activeViewId }: Save
                     className="space-y-4"
                 >
                     <div>
-                        <label htmlFor={nameId} className={`block text-[10px] font-black uppercase tracking-widest mb-1.5 ${mutedText}`}>
+                        <label htmlFor={nameId} className={`block text-[11.5px] font-medium mb-1.5 ${mutedText}`}>
                             View name <span className="text-rose-500" aria-hidden="true">*</span>
                         </label>
                         <input
@@ -371,7 +371,7 @@ export function SavedViewsMenu({ filters, canSave, onApply, activeViewId }: Save
                             type="button"
                             onClick={() => setSaveOpen(false)}
                             disabled={saving}
-                            className={`px-3 py-2 text-[10px] font-black uppercase tracking-widest rounded-md disabled:opacity-50 ${isGlass ? 'glass-button border text-[color:var(--glass-text)]' : 'bg-slate-100 hover:bg-slate-200 text-slate-500'}`}
+                            className={`px-3 py-2 text-[11.5px] font-medium rounded-md disabled:opacity-50 ${isGlass ? 'glass-button border text-[color:var(--glass-text)]' : 'bg-slate-100 hover:bg-slate-200 text-slate-500'}`}
                         >
                             Cancel
                         </button>

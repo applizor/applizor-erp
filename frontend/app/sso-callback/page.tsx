@@ -53,10 +53,10 @@ function SsoCallbackInner() {
   }, [searchParams, router, toast, refresh]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50">
-      <div className="max-w-md w-full space-y-4 p-8 bg-white rounded-lg shadow-md text-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600 mx-auto"></div>
-        <p className="text-xs font-black text-gray-500 uppercase tracking-widest">{status}</p>
+    <div className="min-h-screen flex items-center justify-center px-4">
+      <div className="ent-card max-w-md w-full space-y-4 p-8 text-center">
+        <div className="animate-spin rounded-full h-8 w-8 border-2 border-slate-200 border-t-[#111827] mx-auto" />
+        <p className="text-[13px] font-medium text-[#64748b]">{status}</p>
       </div>
     </div>
   );
@@ -65,10 +65,10 @@ function SsoCallbackInner() {
 export default function SsoCallbackPage() {
   return (
     <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="max-w-md w-full space-y-4 p-8 bg-white rounded-lg shadow-md text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600 mx-auto"></div>
-          <p className="text-xs font-black text-gray-500 uppercase tracking-widest">Initializing OAuth Callback...</p>
+      <div className="min-h-screen flex items-center justify-center px-4">
+        <div className="ent-card max-w-md w-full space-y-4 p-8 text-center">
+          <div className="animate-spin rounded-full h-8 w-8 border-2 border-slate-200 border-t-[#111827] mx-auto" />
+          <p className="text-[13px] font-medium text-[#64748b]">Signing you in with SSO…</p>
         </div>
       </div>
     }>

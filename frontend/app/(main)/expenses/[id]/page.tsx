@@ -86,7 +86,7 @@ export default function ExpenseDetailPage({ params }: { params: { id: string } }
                 <div className="flex h-14 w-14 items-center justify-center rounded-full bg-rose-50">
                     <AlertCircle size={26} className="text-rose-400" aria-hidden="true" />
                 </div>
-                <h2 className="text-sm font-black uppercase tracking-widest text-slate-900">Expense unavailable</h2>
+                <h2 className="text-sm font-semibold text-slate-900">Expense unavailable</h2>
                 <p role="alert" className="max-w-md text-xs font-medium text-slate-500">{error || 'Expense not found'}</p>
                 <div className="mt-2 flex gap-2">
                     <button type="button" onClick={load} className="ent-button-secondary">Retry</button>
@@ -135,9 +135,9 @@ export default function ExpenseDetailPage({ params }: { params: { id: string } }
             />
 
             {expense.status === 'rejected' && expense.rejectionReason && (
-                <div role="alert" className="rounded-md border border-rose-200 bg-rose-50 px-4 py-3">
-                    <p className="text-[10px] font-black uppercase tracking-widest text-rose-500">Rejected</p>
-                    <p className="mt-1 text-xs font-bold text-rose-700">{expense.rejectionReason}</p>
+                <div role="alert" className="rounded-xl border border-rose-200/80 bg-[#fdecec] px-4 py-3.5">
+                    <p className="text-[11.5px] font-semibold text-rose-700">Rejected</p>
+                    <p className="mt-1 text-xs font-medium text-rose-800">{expense.rejectionReason}</p>
                 </div>
             )}
 
@@ -146,8 +146,8 @@ export default function ExpenseDetailPage({ params }: { params: { id: string } }
                     <div className="ent-card p-5">
                         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
                             <div>
-                                <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">Claim amount</p>
-                                <p className="mt-1 text-2xl font-black tabular-nums tracking-tight text-slate-900">
+                                <p className="text-[11.5px] font-medium text-slate-500">Claim amount</p>
+                                <p className="mt-1 text-3xl font-semibold tabular-nums tracking-tight text-slate-900">
                                     {formatCurrency(expense.amount, expense.currency)}
                                 </p>
                             </div>
@@ -155,23 +155,23 @@ export default function ExpenseDetailPage({ params }: { params: { id: string } }
                         </div>
                         <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <div>
-                                <dt className="text-[9px] font-black uppercase tracking-widest text-slate-400">Employee</dt>
-                                <dd className="mt-0.5 flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                                <dt className="text-[11.5px] font-medium text-slate-400">Employee</dt>
+                                <dd className="mt-0.5 flex items-center gap-1.5 text-xs font-semibold text-slate-900">
                                     <User size={12} className="text-slate-400" aria-hidden="true" />
                                     {expense.employee ? `${expense.employee.firstName} ${expense.employee.lastName}` : '—'}
-                                    {expense.employee?.employeeId ? <span className="text-[9px] font-bold uppercase text-slate-400">({expense.employee.employeeId})</span> : null}
+                                    {expense.employee?.employeeId ? <span className="text-[11px] font-medium text-slate-500">({expense.employee.employeeId})</span> : null}
                                 </dd>
                             </div>
                             <div>
-                                <dt className="text-[9px] font-black uppercase tracking-widest text-slate-400">Department</dt>
+                                <dt className="text-[11.5px] font-medium text-slate-400">Department</dt>
                                 <dd className="mt-0.5 text-xs font-bold text-slate-900">{expense.employee?.department?.name || '—'}</dd>
                             </div>
                             <div>
-                                <dt className="text-[9px] font-black uppercase tracking-widest text-slate-400">Category</dt>
+                                <dt className="text-[11.5px] font-medium text-slate-400">Category</dt>
                                 <dd className="mt-0.5 text-xs font-bold text-slate-900">{expense.category}</dd>
                             </div>
                             <div>
-                                <dt className="text-[9px] font-black uppercase tracking-widest text-slate-400">Expense date</dt>
+                                <dt className="text-[11.5px] font-medium text-slate-400">Expense date</dt>
                                 <dd className="mt-0.5 flex items-center gap-1.5 text-xs font-bold text-slate-900">
                                     <Calendar size={12} className="text-slate-400" aria-hidden="true" />
                                     {formatDate(expense.expenseDate)}
@@ -180,7 +180,7 @@ export default function ExpenseDetailPage({ params }: { params: { id: string } }
                         </dl>
                         {expense.description && (
                             <div className="mt-4 border-t border-slate-100 pt-4">
-                                <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">Description</p>
+                                <p className="text-[11.5px] font-medium text-slate-400">Description</p>
                                 <p className="mt-1 whitespace-pre-wrap text-xs font-medium text-slate-600">{expense.description}</p>
                             </div>
                         )}
@@ -190,7 +190,7 @@ export default function ExpenseDetailPage({ params }: { params: { id: string } }
                                     href={expense.receiptUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="text-[10px] font-black uppercase tracking-widest text-primary-600 hover:text-primary-700"
+                                    className="text-[11.5px] font-medium text-primary-600 hover:text-primary-700"
                                 >
                                     View receipt ↗
                                 </a>
@@ -200,7 +200,7 @@ export default function ExpenseDetailPage({ params }: { params: { id: string } }
                 </div>
 
                 <div className="ent-card p-5">
-                    <h2 className="mb-4 text-xs font-black uppercase tracking-widest text-slate-900">Approval workflow</h2>
+                    <h2 className="mb-4 text-[12.5px] font-semibold text-slate-900">Approval workflow</h2>
                     <ExpenseApprovalTimeline
                         approvals={expense.approvals}
                         currentLevel={expense.currentLevel}

@@ -28,6 +28,7 @@ import {
     UserRound,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Pagination } from '@/components/ui/Pagination';
 import { useToast } from '@/hooks/useToast';
@@ -287,21 +288,21 @@ export function ApiAccessMatrix({
 
     const memberIcon = (kind: AccessMatrixMember['kind']) => {
         if (kind === 'team') return <Users className="h-3.5 w-3.5 text-amber-600 shrink-0" aria-hidden="true" />;
-        if (kind === 'staff') return <Building2 className="h-3.5 w-3.5 text-primary-600 shrink-0" aria-hidden="true" />;
+        if (kind === 'staff') return <Building2 className="h-3.5 w-3.5 text-[#111827] shrink-0" aria-hidden="true" />;
         return <UserRound className="h-3.5 w-3.5 text-violet-600 shrink-0" aria-hidden="true" />;
     };
 
     return (
         <div className="space-y-5">
             {/* Sub-navigation: Pre-creation defaults/capabilities ALWAYS visible first! */}
-            <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
+            <div className="flex flex-wrap items-center gap-2 border-b border-slate-900/[0.06] pb-3">
                 <button
                     type="button"
                     onClick={() => setActiveSubTab('defaults')}
                     className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
                         activeSubTab === 'defaults'
-                            ? 'bg-primary-600 text-white shadow-sm'
-                            : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                            ? 'bg-[#111827] text-white shadow-sm'
+                            : 'border border-slate-900/[0.08] bg-white text-slate-700 hover:bg-slate-50'
                     }`}
                 >
                     <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
@@ -312,8 +313,8 @@ export function ApiAccessMatrix({
                     onClick={() => setActiveSubTab('matrix')}
                     className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
                         activeSubTab === 'matrix'
-                            ? 'bg-primary-600 text-white shadow-sm'
-                            : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                            ? 'bg-[#111827] text-white shadow-sm'
+                            : 'border border-slate-900/[0.08] bg-white text-slate-700 hover:bg-slate-50'
                     }`}
                 >
                     <Users className="h-3.5 w-3.5" aria-hidden="true" />
@@ -351,32 +352,36 @@ export function ApiAccessMatrix({
                                     />
                                 </div>
                                 {!isPortal && (
-                                    <select
+                                    <CustomSelect
+                                        searchable={false}
                                         value={memberType}
-                                        onChange={(e) => {
-                                            setMemberType(e.target.value as any);
+                                        onChange={(val) => {
+                                            setMemberType(val as any);
                                             setPage(1);
                                         }}
-                                        aria-label="Filter member type"
-                                        className="ent-input h-9 text-xs"
-                                    >
-                                        <option value="all">All Types</option>
-                                        <option value="team">Employee Teams</option>
-                                        <option value="staff">Staff Members</option>
-                                        <option value="client">Client Members</option>
-                                    </select>
+                                        ariaLabel="Filter member type"
+                                        className="w-[165px]"
+                                        options={[
+                                            { label: 'All Types', value: 'all' },
+                                            { label: 'Employee Teams', value: 'team' },
+                                            { label: 'Staff Members', value: 'staff' },
+                                            { label: 'Client Members', value: 'client' },
+                                        ]}
+                                    />
                                 )}
-                                <select
+                                <CustomSelect
+                                    searchable={false}
                                     value={scope}
-                                    onChange={(e) => setScope(e.target.value as any)}
-                                    aria-label="Filter item scope"
-                                    className="ent-input h-9 text-xs"
-                                >
-                                    <option value="all">All Items</option>
-                                    <option value="collections">Collections Only</option>
-                                    <option value="folders">Folders Only</option>
-                                    <option value="docs">Docs Only</option>
-                                </select>
+                                    onChange={(val) => setScope(val as any)}
+                                    ariaLabel="Filter item scope"
+                                    className="w-[165px]"
+                                    options={[
+                                        { label: 'All Items', value: 'all' },
+                                        { label: 'Collections Only', value: 'collections' },
+                                        { label: 'Folders Only', value: 'folders' },
+                                        { label: 'Docs Only', value: 'docs' },
+                                    ]}
+                                />
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
                                 <Button type="button" variant="outline" size="sm" onClick={handleExportCsv} disabled={!data}>
@@ -402,38 +407,38 @@ export function ApiAccessMatrix({
 
                         {/* Bulk Action Bar */}
                         {selectedMemberKeys.size > 0 && (
-                            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-primary-200 bg-primary-50/70 px-3 py-2 text-xs">
-                                <span className="font-semibold text-primary-900">
+                            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-900/[0.08] bg-white/80 px-3 py-2 text-xs">
+                                <span className="font-semibold text-slate-900">
                                     {selectedMemberKeys.size} selected
                                 </span>
-                                <span className="text-slate-400">|</span>
-                                <select
+                                <span className="text-slate-300">|</span>
+                                <CustomSelect
+                                    searchable={false}
                                     value={bulkLevel}
-                                    onChange={(e) => setBulkLevel(e.target.value)}
-                                    aria-label="Bulk access level"
-                                    className="ent-input h-8 text-xs py-0"
-                                >
-                                    {LEVEL_OPTIONS.map((o) => (
-                                        <option key={o.value} value={o.value}>{o.label}</option>
-                                    ))}
-                                </select>
+                                    onChange={setBulkLevel}
+                                    ariaLabel="Bulk access level"
+                                    className="w-[140px]"
+                                    options={LEVEL_OPTIONS.map((o) => ({ label: o.label, value: o.value }))}
+                                />
                                 <Button type="button" variant="outline" size="sm" onClick={applyBulkToSelected}>
                                     Apply to visible items
                                 </Button>
-                                <span className="text-slate-400">|</span>
-                                <select
+                                <span className="text-slate-300">|</span>
+                                <CustomSelect
+                                    searchable
                                     value={copySourceKey}
-                                    onChange={(e) => setCopySourceKey(e.target.value)}
-                                    aria-label="Copy permissions from"
-                                    className="ent-input h-8 text-xs py-0 max-w-[180px]"
-                                >
-                                    <option value="">Copy from...</option>
-                                    {members.map((m) => (
-                                        <option key={m.key} value={m.key}>
-                                            {m.label} ({m.kind})
-                                        </option>
-                                    ))}
-                                </select>
+                                    onChange={setCopySourceKey}
+                                    ariaLabel="Copy permissions from"
+                                    placeholder="Copy from..."
+                                    className="w-[200px]"
+                                    options={[
+                                        { label: 'Copy from...', value: '' },
+                                        ...members.map((m) => ({
+                                            label: `${m.label} (${m.kind})`,
+                                            value: m.key,
+                                        })),
+                                    ]}
+                                />
                                 <Button type="button" variant="outline" size="sm" onClick={applyCopyFromMember} disabled={!copySourceKey}>
                                     <Copy className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
                                     Copy
@@ -487,7 +492,7 @@ export function ApiAccessMatrix({
                                                     key={targetKey(t)}
                                                     className="border-r border-slate-100 px-3 py-2.5 text-left min-w-[140px] max-w-[180px]"
                                                 >
-                                                    <span className="block text-[11px] font-medium uppercase tracking-wide text-slate-500">
+                                                    <span className="block text-[11px] font-medium text-slate-400">
                                                         {t.scope === 'collections' ? 'Collection' : t.scope === 'folders' ? 'Folder' : 'Doc'}
                                                     </span>
                                                     <span className="block truncate font-semibold text-slate-800" title={t.label}>
@@ -547,25 +552,16 @@ export function ApiAccessMatrix({
                                                                     isDirty ? 'bg-amber-50' : ''
                                                                 }`}
                                                             >
-                                                                <select
+                                                                <CustomSelect
+                                                                    searchable={false}
+                                                                    portal
                                                                     value={val}
                                                                     disabled={saving}
-                                                                    aria-label={`${m.label} access on ${t.label}`}
-                                                                    onChange={(e) => setCell(m.key, tKey, e.target.value)}
-                                                                    className={`w-full rounded-md border px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-primary-500 ${
-                                                                        isDirty
-                                                                            ? 'border-amber-400 bg-amber-50 font-semibold text-amber-900'
-                                                                            : val
-                                                                            ? 'border-primary-200 bg-primary-50/40 font-medium text-primary-900'
-                                                                            : 'border-slate-200 bg-white text-slate-600'
-                                                                    }`}
-                                                                >
-                                                                    {opts.map((o) => (
-                                                                        <option key={o.value} value={o.value}>
-                                                                            {o.label}
-                                                                        </option>
-                                                                    ))}
-                                                                </select>
+                                                                    ariaLabel={`${m.label} access on ${t.label}`}
+                                                                    onChange={(nextVal) => setCell(m.key, tKey, nextVal)}
+                                                                    className="min-w-[116px]"
+                                                                    options={opts.map((o) => ({ label: o.label, value: o.value }))}
+                                                                />
                                                             </td>
                                                         );
                                                     })}

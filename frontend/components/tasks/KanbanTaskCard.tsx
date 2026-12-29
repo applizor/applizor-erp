@@ -73,15 +73,15 @@ export function formatTaskDueDate(value?: string | null): string {
 export function priorityBadgeClass(priority: string): string {
     switch ((priority || '').toLowerCase()) {
         case 'urgent':
-            return 'bg-rose-50 text-rose-600 border-rose-100';
+            return 'bg-[#fdecec] text-[#be123c] border-transparent';
         case 'high':
-            return 'bg-orange-50 text-orange-600 border-orange-100';
+            return 'bg-[#fff2e5] text-[#c2410c] border-transparent';
         case 'medium':
-            return 'bg-amber-50 text-amber-700 border-amber-100';
+            return 'bg-[#fef7e6] text-[#a16207] border-transparent';
         case 'low':
-            return 'bg-sky-50 text-sky-600 border-sky-100';
+            return 'bg-[#e8f2ff] text-[#1d4ed8] border-transparent';
         default:
-            return 'bg-slate-50 text-slate-500 border-slate-100';
+            return 'bg-[#eef2f6] text-[#475569] border-transparent';
     }
 }
 
@@ -93,10 +93,10 @@ function taskCardShellClass(
 ): string {
     const lifting = snapshot.isDragging || snapshot.isDropAnimating || isClone;
     return [
-        'kanban-card bg-white p-3.5 rounded-lg border shadow-sm group select-none',
+        'kanban-card bg-white/[0.90] p-3.5 rounded-xl border shadow-[0_1px_0_rgba(255,255,255,0.95)_inset,0_6px_18px_-10px_rgba(15,23,42,0.12),0_1px_2px_rgba(15,23,42,0.04)] group select-none',
         task.hasUnansweredComment
-            ? 'border-amber-400 ring-2 ring-amber-400/20 animate-pulse-subtle'
-            : 'border-slate-200',
+            ? 'border-amber-300 ring-2 ring-amber-400/20'
+            : 'border-white',
         isClone ? 'kanban-card-clone' : '',
         snapshot.isDragging ? 'is-dragging' : '',
         snapshot.isDropAnimating ? 'is-drop-animating' : '',
@@ -138,12 +138,12 @@ export function KanbanTaskCardBody({
     return (
         <>
             {showProjectTag && task.project && (
-                <div className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1.5 truncate">
+                <div className="text-[11px] font-medium text-[#667085] mb-1.5 truncate">
                     {task.project.name}
                 </div>
             )}
 
-            <div className="flex justify-between items-start mb-2.5">
+            <div className="flex justify-between items-start mb-2">
                 <div className="flex gap-1.5 flex-wrap items-center">
                     {!isClone && (
                         <input
@@ -155,22 +155,22 @@ export function KanbanTaskCardBody({
                                 onSelect?.(task.id);
                             }}
                             onClick={(e) => e.stopPropagation()}
-                            className="mr-1.5 cursor-pointer"
+                            className="mr-1 rounded border-slate-300 text-primary-600 focus:ring-primary-600 cursor-pointer"
                         />
                     )}
                     <span
-                        className={`text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded border ${priorityBadgeClass(task.priority)}`}
+                        className={`text-[11px] font-medium px-2 py-0.5 rounded-md border capitalize ${priorityBadgeClass(task.priority)}`}
                     >
                         {task.priority}
                     </span>
                     {task.visibility === 'client' && (
-                        <span className="text-[11px] font-medium px-1.5 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200">
+                        <span className="ent-badge ent-badge-success">
                             Client
                         </span>
                     )}
                     {task.hasUnansweredComment && (
-                        <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded border bg-amber-500 text-white border-amber-600 animate-pulse">
-                            Client Message
+                        <span className="ent-badge ent-badge-warning">
+                            Client reply needed
                         </span>
                     )}
                 </div>
@@ -193,7 +193,7 @@ export function KanbanTaskCardBody({
                 )}
             </div>
 
-            <h4 className="text-xs font-bold text-slate-800 mb-2 leading-relaxed line-clamp-2">
+            <h4 className="text-[13px] font-medium text-[#101828] mb-2 leading-snug line-clamp-2">
                 {task.title}
             </h4>
 
@@ -223,13 +223,13 @@ export function KanbanTaskCardBody({
                         )}
                     </div>
                     {task.storyPoints ? (
-                        <span className="w-5 h-5 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center text-[9px] font-black shrink-0">
+                        <span className="w-5 h-5 rounded-full bg-[#f2f4f7] text-[#475467] flex items-center justify-center text-[10.5px] font-medium tabular-nums shrink-0">
                             {task.storyPoints}
                         </span>
                     ) : null}
                     {task.updatedAt && (
                         <div
-                            className="flex items-center gap-1 text-[9px] font-semibold text-slate-400 truncate"
+                            className="flex items-center gap-1 text-[11px] font-normal text-[#667085] truncate tabular-nums"
                             title={`Updated ${formatTaskDateFull(task.updatedAt)}`}
                         >
                             <Clock size={11} className="shrink-0" />
@@ -238,10 +238,10 @@ export function KanbanTaskCardBody({
                     )}
                 </div>
 
-                <div className="flex items-center gap-2.5 shrink-0">
+                <div className="flex items-center gap-2 shrink-0">
                     {task.dueDate && (
                         <div
-                            className="flex items-center gap-1 text-[9px] font-semibold text-slate-400"
+                            className="flex items-center gap-1 text-[11px] font-normal text-[#667085] tabular-nums"
                             title={`Due ${formatTaskDateFull(task.dueDate)}`}
                         >
                             <Calendar size={11} />
@@ -249,12 +249,12 @@ export function KanbanTaskCardBody({
                         </div>
                     )}
                     {(task._count?.subtasks || 0) > 0 && (
-                        <div className="flex items-center gap-1 text-[10px] text-slate-400" title="Subtasks">
+                        <div className="flex items-center gap-1 text-[11px] text-[#667085] tabular-nums" title="Subtasks">
                             <ListTree size={12} /> {task._count?.subtasks}
                         </div>
                     )}
                     {(task._count?.comments || 0) > 0 && (
-                        <div className="flex items-center gap-1 text-[10px] text-slate-400">
+                        <div className="flex items-center gap-1 text-[11px] text-[#667085] tabular-nums">
                             <MessageSquare size={12} /> {task._count?.comments}
                         </div>
                     )}
@@ -263,7 +263,7 @@ export function KanbanTaskCardBody({
                         {task.assignee && (
                             <div
                                 title={`${task.assignee.firstName} ${task.assignee.lastName}`}
-                                className="w-6 h-6 rounded-md bg-indigo-600 text-white flex items-center justify-center text-[9px] font-black border-2 border-white uppercase shadow-sm"
+                                className="w-6 h-6 rounded-full bg-[#111827] text-white flex items-center justify-center text-[10px] font-medium border-2 border-white uppercase"
                             >
                                 {task.assignee.firstName[0]}
                             </div>
@@ -274,14 +274,14 @@ export function KanbanTaskCardBody({
                                 <div
                                     key={ca.clientTeamMemberId}
                                     title={`Client: ${name}`}
-                                    className="w-6 h-6 rounded-md bg-teal-600 text-white flex items-center justify-center text-[9px] font-black border-2 border-white uppercase shadow-sm"
+                                    className="w-6 h-6 rounded-full bg-[#1d4ed8] text-white flex items-center justify-center text-[10px] font-medium border-2 border-white uppercase"
                                 >
                                     {clientInitials(name)}
                                 </div>
                             );
                         })}
                         {!task.assignee && (task.clientAssignees?.length || 0) === 0 && (
-                            <div className="w-6 h-6 rounded-md bg-slate-100 text-slate-300 flex items-center justify-center border-2 border-white shadow-sm">
+                            <div className="w-6 h-6 rounded-full bg-[#f2f4f7] text-[#98a2b3] flex items-center justify-center border-2 border-white">
                                 <Users size={12} />
                             </div>
                         )}
@@ -432,7 +432,7 @@ export function KanbanColumnEmpty({ isDraggingOver }: { isDraggingOver: boolean 
 
 export function KanbanCountBadge({ count }: { count: number }) {
     return (
-        <span className="kanban-count is-live bg-slate-100 text-slate-500 text-[10px] px-1.5 py-0.5 rounded font-black">
+        <span className="kanban-count is-live bg-white/90 text-[#334155] text-[11px] px-2 py-0.5 rounded-md font-semibold tabular-nums shadow-[0_2px_6px_-2px_rgba(15,23,42,0.08)]">
             {count}
         </span>
     );

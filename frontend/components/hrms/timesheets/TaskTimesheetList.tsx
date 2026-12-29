@@ -65,56 +65,56 @@ export default function TaskTimesheetList({ taskId, projectId, taskTitle }: Task
 
     return (
         <div className="space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-3">
                 <div>
-                    <h3 className="text-xs font-black uppercase tracking-widest text-slate-500">Work Log</h3>
-                    <p className="text-[10px] text-slate-400 font-bold mt-0.5">Total: {totalHours.toFixed(2)} hours</p>
+                    <h3 className="text-[13px] font-semibold text-[#0f172a]">Work log</h3>
+                    <p className="text-[12px] text-[#64748b] mt-0.5 tabular-nums">Total: {totalHours.toFixed(2)} hours</p>
                 </div>
                 <Button
-                    variant="outline"
-                    className="h-7 text-[10px] uppercase font-bold"
+                    variant="secondary"
+                    size="sm"
                     onClick={() => setIsLogModalOpen(true)}
                 >
-                    <Plus size={12} className="mr-1" /> Log Time
+                    <Plus size={13} className="mr-1" aria-hidden="true" /> Log time
                 </Button>
             </div>
 
             {loading ? (
                 <div className="py-4 text-center"><LoadingSpinner size="sm" /></div>
             ) : timesheets.length === 0 ? (
-                <div className="text-center py-6 bg-slate-50/50 rounded-lg border border-dashed border-slate-200">
-                    <Clock size={20} className="mx-auto text-slate-300 mb-2" />
-                    <p className="text-xs text-slate-400">No time logged for this task yet.</p>
+                <div className="text-center py-7 rounded-xl border border-dashed border-slate-900/[0.12] bg-white/50">
+                    <Clock size={20} className="mx-auto text-[#94a3b8] mb-2" aria-hidden="true" />
+                    <p className="text-[12.5px] text-[#64748b]">No time logged for this task yet.</p>
                 </div>
             ) : (
-                <div className="space-y-2 max-h-[320px] overflow-y-auto pr-1">
+                <div className="space-y-2.5 max-h-[320px] overflow-y-auto pr-1 custom-scrollbar">
                     {timesheets.map((entry) => (
                         <div
                             key={entry.id}
-                            className="group flex items-start justify-between p-3 bg-white border border-slate-100 rounded-lg hover:border-primary-200 transition-all shadow-sm"
+                            className="ent-card group flex items-start justify-between p-3.5"
                         >
                             <div className="flex gap-3 min-w-0">
-                                <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-[10px] font-bold text-slate-500 shrink-0">
+                                <div className="w-8 h-8 rounded-full bg-[#111827] flex items-center justify-center text-[11px] font-semibold text-white shrink-0">
                                     {entry.employee?.firstName?.[0]}
                                 </div>
                                 <div className="min-w-0">
                                     <div className="flex flex-wrap items-center gap-2 mb-1">
-                                        <span className="text-xs font-bold text-slate-700">
+                                        <span className="text-[13px] font-medium text-[#0f172a]">
                                             {format(new Date(entry.date), 'MMM d, yyyy')}
                                         </span>
-                                        <span className="text-[10px] font-bold px-1.5 py-0.5 bg-primary-50 text-primary-700 rounded">
+                                        <span className="ent-badge ent-badge-info tabular-nums">
                                             {Number(entry.hours).toFixed(2)}h
                                         </span>
                                         {entry.status && entry.status !== 'draft' && (
-                                            <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                                            <span className="ent-badge ent-badge-neutral capitalize">
                                                 {entry.status}
                                             </span>
                                         )}
                                     </div>
-                                    <p className="text-xs text-slate-500 leading-snug break-words">
-                                        {entry.description || <span className="italic opacity-50">No description</span>}
+                                    <p className="text-[12.5px] text-[#475569] leading-snug break-words">
+                                        {entry.description || <span className="italic text-[#94a3b8]">No description</span>}
                                     </p>
-                                    <p className="text-[10px] text-slate-400 mt-1">
+                                    <p className="text-[11.5px] text-[#64748b] mt-1">
                                         by {entry.employee?.firstName} {entry.employee?.lastName}
                                         {entry.createdAt && (
                                             <> · {format(new Date(entry.createdAt), 'h:mm a')}</>
@@ -124,11 +124,13 @@ export default function TaskTimesheetList({ taskId, projectId, taskTitle }: Task
                             </div>
                             {(entry.status === 'draft' || entry.status === 'rejected') && (
                                 <button
+                                    type="button"
                                     onClick={() => handleDelete(entry.id)}
-                                    className="opacity-0 group-hover:opacity-100 p-1.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded transition-all shrink-0"
+                                    className="sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 p-1.5 text-[#64748b] hover:text-[#be123c] hover:bg-[#fdecec] rounded-lg transition-all shrink-0"
                                     title="Delete entry"
+                                    aria-label="Delete time entry"
                                 >
-                                    <Trash2 size={12} />
+                                    <Trash2 size={13} />
                                 </button>
                             )}
                         </div>

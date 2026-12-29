@@ -460,7 +460,7 @@ export function ApiTreePanel({
                     />
                 </div>
                 <div className="flex items-center justify-between gap-1 text-[11px]">
-                    <span className="font-semibold uppercase tracking-wide text-slate-500">
+                    <span className="text-xs font-semibold text-slate-600">
                         Collections ({visibleCollections.length})
                     </span>
                     <div className="flex items-center gap-1">
@@ -568,7 +568,7 @@ export function ApiTreePanel({
                 {/* Standalone Docs (no artificial max-h-40 cap!) */}
                 <div className="border-t border-slate-100 pt-3 space-y-1">
                     <div className="flex items-center justify-between px-2 pb-1">
-                        <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                        <span className="text-xs font-semibold text-slate-600">
                             Docs ({flatDocs.length})
                         </span>
                         {canCreateDoc && onNewDoc && (

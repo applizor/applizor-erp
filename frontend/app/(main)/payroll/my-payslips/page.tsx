@@ -204,10 +204,10 @@ function PayslipsTab() {
 
     if (loading) {
         return (
-            <div className="flex flex-col items-center justify-center min-h-[50vh]">
-                <LoadingSpinner size="lg" className="text-primary-600 mb-4" />
-                <p className="text-xs font-black text-slate-400 uppercase tracking-widest animate-pulse">
-                    Retrieving Financial Records...
+            <div className="ent-card py-16 flex flex-col items-center justify-center">
+                <LoadingSpinner size="lg" className="mb-3" />
+                <p className="text-[12.5px] font-medium text-[#64748b]">
+                    Loading payslips…
                 </p>
             </div>
         );
@@ -217,55 +217,53 @@ function PayslipsTab() {
         <>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {payrolls.map((payroll) => (
-                    <div key={payroll.id} className="ent-card group hover:shadow-lg transition-all duration-300">
-                        <div className="p-5">
-                            <div className="flex justify-between items-start mb-4">
-                                <div className="p-2 bg-emerald-50 text-emerald-600 rounded-md">
-                                    <Activity size={20} />
-                                </div>
-                                <span
-                                    className={`ent-badge ${
-                                        payroll.status === 'paid'
-                                            ? 'ent-badge-success'
-                                            : payroll.status === 'processed'
-                                              ? 'ent-badge-warning'
-                                              : 'ent-badge-neutral'
-                                    }`}
-                                >
-                                    {payroll.status.toUpperCase()}
-                                </span>
+                    <div key={payroll.id} className="ent-card ent-card-interactive p-5">
+                        <div className="flex justify-between items-start mb-4">
+                            <div className="w-9 h-9 rounded-full bg-[#e6f7ee] text-[#15803d] flex items-center justify-center shrink-0" aria-hidden="true">
+                                <Activity size={16} />
+                            </div>
+                            <span
+                                className={`ent-badge capitalize ${
+                                    payroll.status === 'paid'
+                                        ? 'ent-badge-success'
+                                        : payroll.status === 'processed'
+                                          ? 'ent-badge-warning'
+                                          : 'ent-badge-neutral'
+                                }`}
+                            >
+                                {payroll.status}
+                            </span>
+                        </div>
+
+                        <div className="space-y-4">
+                            <div>
+                                <p className="text-[11.5px] font-medium text-[#64748b] mb-1">
+                                    Pay period
+                                </p>
+                                <h3 className="text-[16px] font-semibold text-[#0f172a] flex items-center gap-2">
+                                    <Calendar size={15} className="text-[#1d4ed8]" aria-hidden="true" />
+                                    {formatDate(new Date(0, payroll.month - 1), { month: 'long' })}{' '}
+                                    {payroll.year}
+                                </h3>
                             </div>
 
-                            <div className="space-y-4">
+                            <div className="pt-4 border-t border-slate-900/[0.06] flex justify-between items-end gap-3">
                                 <div>
-                                    <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">
-                                        Pay Period
+                                    <p className="text-[11.5px] font-medium text-[#64748b] mb-0.5">
+                                        Net pay
                                     </p>
-                                    <h3 className="text-lg font-black text-slate-900 flex items-center gap-2">
-                                        <Calendar size={16} className="text-primary-500" />
-                                        {formatDate(new Date(0, payroll.month - 1), { month: 'long' }).toUpperCase()}{' '}
-                                        {payroll.year}
-                                    </h3>
+                                    <p className="text-[20px] font-semibold text-[#15803d] tracking-[-0.02em] font-mono tabular-nums">
+                                        {formatCurrency(payroll.netSalary)}
+                                    </p>
                                 </div>
-
-                                <div className="pt-4 border-t border-slate-100 flex justify-between items-end">
-                                    <div>
-                                        <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">
-                                            Net Pay
-                                        </p>
-                                        <p className="text-xl font-black text-emerald-600 tracking-tight font-mono tabular-nums">
-                                            {formatCurrency(payroll.netSalary)}
-                                        </p>
-                                    </div>
-                                    <button
-                                        type="button"
-                                        onClick={() => handleDownload(payroll.id, `${payroll.month}_${payroll.year}`)}
-                                        aria-label={`Download payslip for ${payroll.month}/${payroll.year}`}
-                                        className="btn-primary py-1.5 px-3 text-[9px]"
-                                    >
-                                        <Download size={12} className="mr-1.5" aria-hidden="true" /> PDF
-                                    </button>
-                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => handleDownload(payroll.id, `${payroll.month}_${payroll.year}`)}
+                                    aria-label={`Download payslip for ${payroll.month}/${payroll.year}`}
+                                    className="btn-primary h-8 px-3.5 text-[12px] gap-1.5 whitespace-nowrap"
+                                >
+                                    <Download size={13} aria-hidden="true" /> PDF
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -273,17 +271,11 @@ function PayslipsTab() {
             </div>
 
             {payrolls.length === 0 && (
-                <div className="ent-card p-12 flex flex-col items-center justify-center text-center">
-                    <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mb-4">
-                        <FileText size={24} className="text-slate-300" />
-                    </div>
-                    <h3 className="text-sm font-black text-slate-900 uppercase tracking-widest mb-1">
-                        No Records Found
-                    </h3>
-                    <p className="text-xs text-slate-500 max-w-xs">
-                        Your remuneration history is currently empty or pending processing.
-                    </p>
-                </div>
+                <EmptyState
+                    icon={FileText}
+                    title="No payslips found"
+                    description="Your payslip history is currently empty or pending processing."
+                />
             )}
         </>
     );
@@ -308,12 +300,12 @@ function LoanCard({ loan }: { loan: EmployeeLoan }) {
             <div className="p-5 space-y-4">
                 <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                        <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">
+                        <p className="text-[11.5px] font-medium text-[#64748b]">
                             {loan.type === 'advance' ? 'Advance' : 'Loan'} ·{' '}
                             {rate > 0 ? `${rate}% p.a.` : 'Interest-free'}
                         </p>
-                        <h3 className="truncate text-sm font-black text-slate-900 font-mono">{loan.loanNumber}</h3>
-                        <p className="text-[10px] font-bold text-slate-500">
+                        <h3 className="truncate text-[14.5px] font-semibold text-[#0f172a] font-mono mt-0.5">{loan.loanNumber}</h3>
+                        <p className="text-[12px] text-[#64748b]">
                             Disbursed {formatDate(loan.disbursedOn)}
                         </p>
                     </div>
@@ -322,26 +314,26 @@ function LoanCard({ loan }: { loan: EmployeeLoan }) {
 
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
                     <div className="min-w-0">
-                        <dt className="text-[9px] font-black uppercase tracking-widest text-slate-400">Outstanding</dt>
-                        <dd className="truncate font-mono text-base font-black tabular-nums text-slate-900">
+                        <dt className="text-[11.5px] font-medium text-[#64748b]">Outstanding</dt>
+                        <dd className="truncate font-mono text-[15.5px] font-semibold tabular-nums text-[#0f172a]">
                             {formatCurrency(loan.outstandingPrincipal)}
                         </dd>
                     </div>
                     <div className="min-w-0">
-                        <dt className="text-[9px] font-black uppercase tracking-widest text-slate-400">Monthly EMI</dt>
-                        <dd className="truncate font-mono text-base font-black tabular-nums text-slate-900">
+                        <dt className="text-[11.5px] font-medium text-[#64748b]">Monthly EMI</dt>
+                        <dd className="truncate font-mono text-[15.5px] font-semibold tabular-nums text-[#0f172a]">
                             {formatCurrency(loan.emiAmount)}
                         </dd>
                     </div>
                     <div className="min-w-0">
-                        <dt className="text-[9px] font-black uppercase tracking-widest text-slate-400">Principal</dt>
-                        <dd className="truncate font-mono text-[11px] font-bold tabular-nums text-slate-700">
+                        <dt className="text-[11.5px] font-medium text-[#64748b]">Principal</dt>
+                        <dd className="truncate font-mono text-[12.5px] font-medium tabular-nums text-[#334155]">
                             {formatCurrency(loan.principal)}
                         </dd>
                     </div>
                     <div className="min-w-0">
-                        <dt className="text-[9px] font-black uppercase tracking-widest text-slate-400">Tenure</dt>
-                        <dd className="truncate text-[11px] font-bold text-slate-700">
+                        <dt className="text-[11.5px] font-medium text-[#64748b]">Tenure</dt>
+                        <dd className="truncate text-[12.5px] font-medium text-[#334155]">
                             {loan.tenureMonths} months · {settledCount}/{installments.length} paid
                         </dd>
                     </div>
@@ -354,17 +346,17 @@ function LoanCard({ loan }: { loan: EmployeeLoan }) {
                         aria-valuemin={0}
                         aria-valuemax={installments.length}
                         aria-valuenow={settledCount}
-                        className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100"
+                        className="h-1.5 w-full overflow-hidden rounded-full bg-[#eef2f6]"
                     >
                         <div
-                            className="h-full rounded-full bg-primary-600 motion-safe:transition-[width] motion-safe:duration-300"
+                            className="h-full rounded-full bg-[#111827] motion-safe:transition-[width] motion-safe:duration-300"
                             style={{ width: `${progress}%` }}
                         />
                     </div>
                 )}
 
                 {loan.reason && (
-                    <p className="line-clamp-2 text-[11px] font-medium text-slate-500" title={loan.reason}>
+                    <p className="line-clamp-2 text-[12px] text-[#64748b]" title={loan.reason}>
                         {loan.reason}
                     </p>
                 )}
@@ -374,7 +366,7 @@ function LoanCard({ loan }: { loan: EmployeeLoan }) {
                     aria-expanded={open}
                     aria-controls={scheduleId}
                     onClick={() => setOpen((value) => !value)}
-                    className="inline-flex w-full items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-[10px] font-black uppercase tracking-widest text-slate-600 transition-colors hover:border-slate-300 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
+                    className="inline-flex w-full items-center justify-between gap-2 rounded-lg border border-slate-900/[0.08] bg-[#f8fafc] px-4 py-2 text-[12.5px] font-medium text-[#334155] transition-colors hover:bg-white hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20"
                 >
                     <span>Repayment schedule ({installments.length})</span>
                     <ChevronDown
@@ -386,11 +378,11 @@ function LoanCard({ loan }: { loan: EmployeeLoan }) {
 
                 <div id={scheduleId} hidden={!open}>
                     {installments.length === 0 ? (
-                        <p className="px-1 py-3 text-[11px] font-bold text-slate-400">
-                            No installments yet - the schedule is generated on approval.
+                        <p className="px-1 py-3 text-[12px] text-[#64748b]">
+                            No installments yet — the schedule is generated on approval.
                         </p>
                     ) : (
-                        <>
+                        <div className="ent-card overflow-hidden">
                             <div className="ent-table-container hidden md:block">
                                 <table className="ent-table">
                                     <caption className="sr-only">Repayment schedule for {loan.loanNumber}</caption>
@@ -420,13 +412,13 @@ function LoanCard({ loan }: { loan: EmployeeLoan }) {
                                                     <td className="text-right font-mono tabular-nums">
                                                         {formatCurrency(installment.interestDue)}
                                                     </td>
-                                                    <td className="text-right font-mono font-black tabular-nums">
+                                                    <td className="text-right font-mono font-semibold tabular-nums">
                                                         {formatCurrency(installment.totalDue)}
                                                     </td>
                                                     <td>
                                                         <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
                                                     </td>
-                                                    <td className="font-mono text-[10px] uppercase text-slate-500">
+                                                    <td className="font-mono text-[11.5px] uppercase text-[#64748b]">
                                                         {installment.payrollId ? installment.payrollId.slice(0, 8) : '—'}
                                                     </td>
                                                 </tr>
@@ -474,7 +466,7 @@ function LoanCard({ loan }: { loan: EmployeeLoan }) {
                                     );
                                 })}
                             </MobileCardList>
-                        </>
+                        </div>
                     )}
                 </div>
             </div>
@@ -569,7 +561,7 @@ function DownloadAction({
                 type="button"
                 disabled
                 title={`Form-16 for ${statement.financialYear} can be downloaded once it is issued`}
-                className="inline-flex min-h-[24px] items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest text-slate-400"
+                className="btn-secondary h-8 px-3 text-[12px] gap-1.5 opacity-60 whitespace-nowrap"
             >
                 <Download size={12} aria-hidden="true" /> Awaiting issue
             </button>
@@ -582,7 +574,7 @@ function DownloadAction({
             onClick={onDownload}
             disabled={downloading}
             aria-label={`Download Form-16 for ${statement.financialYear}`}
-            className="inline-flex min-h-[24px] items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest text-slate-700 transition-colors hover:border-primary-200 hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1 disabled:cursor-wait disabled:opacity-60"
+            className="btn-secondary h-8 px-3 text-[12px] gap-1.5 whitespace-nowrap"
         >
             {downloading ? <LoadingSpinner size="sm" /> : <Download size={12} aria-hidden="true" />}
             {downloading ? 'Preparing' : 'PDF'}
@@ -688,7 +680,7 @@ function TaxDocumentsTab() {
                             const badge = badgeFor(FORM16_STATUS, statement.status);
                             return (
                                 <tr key={statement.id}>
-                                    <td className="whitespace-nowrap font-mono font-black tabular-nums">
+                                    <td className="whitespace-nowrap font-mono font-semibold tabular-nums">
                                         {statement.financialYear}
                                     </td>
                                     <td className="text-right font-mono tabular-nums">
@@ -703,7 +695,7 @@ function TaxDocumentsTab() {
                                     <td>
                                         <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>
                                     </td>
-                                    <td className="font-mono text-[10px] uppercase text-slate-500">
+                                    <td className="font-mono text-[11.5px] uppercase text-[#64748b]">
                                         {statement.certificateNo || '—'}
                                     </td>
                                     <td className="text-right">
@@ -773,7 +765,7 @@ function TaxDocumentsTab() {
 const TABS = [
     { key: 'payslips', label: 'Payslips', icon: FileText },
     { key: 'loans', label: 'Loans', icon: Wallet },
-    { key: 'tax', label: 'Tax Documents', icon: Receipt },
+    { key: 'tax', label: 'Tax documents', icon: Receipt },
 ] as const;
 
 type TabKey = (typeof TABS)[number]['key'];
@@ -823,43 +815,45 @@ export default function MyPayslipsPage() {
     };
 
     return (
-        <div className="space-y-6">
-            <PageHeader title="My Payslips" subtitle="Payslips, loans and tax documents" icon={FileText} />
-
-            <div
-                role="tablist"
-                aria-label="My payroll sections"
-                className="flex flex-wrap gap-1 border-b border-slate-200"
-            >
-                {TABS.map((tab, index) => {
-                    const Icon = tab.icon;
-                    const selected = activeTab === tab.key;
-                    return (
-                        <button
-                            key={tab.key}
-                            ref={(element) => {
-                                tabRefs.current[tab.key] = element;
-                            }}
-                            type="button"
-                            role="tab"
-                            id={`my-payroll-tab-${tab.key}`}
-                            aria-selected={selected}
-                            aria-controls={`my-payroll-panel-${tab.key}`}
-                            tabIndex={selected ? 0 : -1}
-                            onClick={() => selectTab(tab.key)}
-                            onKeyDown={(event) => handleTabKeyDown(event, index)}
-                            className={`-mb-px inline-flex min-h-[32px] items-center gap-1.5 border-b-2 px-3 py-2.5 text-[10px] font-black uppercase tracking-widest transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1 sm:px-4 ${
-                                selected
-                                    ? 'border-primary-600 text-primary-700'
-                                    : 'border-transparent text-slate-400 hover:text-slate-600'
-                            }`}
-                        >
-                            <Icon size={13} aria-hidden="true" />
-                            {tab.label}
-                        </button>
-                    );
-                })}
-            </div>
+        <div className="space-y-5">
+            <PageHeader
+                title="My payslips"
+                subtitle="Payslips, loans, and tax documents"
+                icon={FileText}
+                actions={
+                    <div
+                        role="tablist"
+                        aria-label="My payroll sections"
+                        className="ent-seg-tabs"
+                    >
+                        {TABS.map((tab, index) => {
+                            const Icon = tab.icon;
+                            const selected = activeTab === tab.key;
+                            return (
+                                <button
+                                    key={tab.key}
+                                    ref={(element) => {
+                                        tabRefs.current[tab.key] = element;
+                                    }}
+                                    type="button"
+                                    role="tab"
+                                    id={`my-payroll-tab-${tab.key}`}
+                                    aria-selected={selected}
+                                    aria-controls={`my-payroll-panel-${tab.key}`}
+                                    data-active={selected ? 'true' : 'false'}
+                                    tabIndex={selected ? 0 : -1}
+                                    onClick={() => selectTab(tab.key)}
+                                    onKeyDown={(event) => handleTabKeyDown(event, index)}
+                                    className="ent-seg-tab inline-flex items-center gap-1.5"
+                                >
+                                    <Icon size={13} aria-hidden="true" />
+                                    {tab.label}
+                                </button>
+                            );
+                        })}
+                    </div>
+                }
+            />
 
             <div
                 id="my-payroll-panel-payslips"

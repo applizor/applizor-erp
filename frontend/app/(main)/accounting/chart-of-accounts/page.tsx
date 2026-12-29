@@ -2,10 +2,15 @@
 
 import { useState, useEffect } from 'react';
 import { accountingApi, LedgerAccount, downloadCsv } from '@/lib/api/accounting';
-import { BookOpen, Plus, Search, Layers, Activity, TrendingUp, Landmark, ShieldCheck, Pencil, Trash2, Download } from 'lucide-react';
+import { BookOpen, Plus, Search, Layers, Activity, TrendingUp, Landmark, ShieldCheck, Pencil, Trash2, Download, RefreshCw } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
+import { useConfirm } from '@/hooks/useConfirm';
 import { useCurrency } from '@/context/CurrencyContext';
 import { Dialog } from '@/components/ui/Dialog';
+import PageHeader from '@/components/ui/PageHeader';
+import { CustomSelect } from '@/components/ui/CustomSelect';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { TableRowSkeleton } from '@/components/ui/Skeleton';
 
 type AccountForm = {
     code: string;
@@ -16,12 +21,30 @@ type AccountForm = {
 
 const emptyForm: AccountForm = { code: '', name: '', type: 'asset', isActive: true };
 
+const ACCOUNT_TYPE_BADGES: Record<string, string> = {
+    asset: 'ent-badge-success',
+    liability: 'ent-badge-warning',
+    equity: 'ent-badge-info',
+    income: 'ent-badge-lavender',
+    expense: 'ent-badge-danger',
+};
+
+const ACCOUNT_TYPE_OPTIONS = [
+    { label: 'Asset', value: 'asset' },
+    { label: 'Liability', value: 'liability' },
+    { label: 'Equity', value: 'equity' },
+    { label: 'Income', value: 'income' },
+    { label: 'Expense', value: 'expense' },
+];
+
 export default function ChartOfAccountsPage() {
     const { formatCurrency } = useCurrency();
     const toast = useToast();
+    const { confirm } = useConfirm();
     const [accounts, setAccounts] = useState<LedgerAccount[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
+    const [typeFilter, setTypeFilter] = useState('');
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingId, setEditingId] = useState<string | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -87,9 +110,13 @@ export default function ChartOfAccountsPage() {
     };
 
     const handleDelete = async (account: LedgerAccount) => {
-        if (!confirm(`Delete account ${account.code} – ${account.name}?\n\nThis is only allowed if the account has no journal lines, salary links, or balance.`)) {
-            return;
-        }
+        const ok = await confirm({
+            title: 'Delete account',
+            message: `Delete account ${account.code} – ${account.name}? This is only allowed if the account has no journal lines, salary links, or balance.`,
+            type: 'danger',
+            confirmText: 'Delete',
+        });
+        if (!ok) return;
         try {
             await accountingApi.deleteAccount(account.id);
             toast.success('Account deleted');
@@ -106,284 +133,277 @@ export default function ChartOfAccountsPage() {
                 ['Code', 'Name', 'Type', 'Balance', 'Active'],
                 accounts.map(a => [a.code, a.name, a.type, Number(a.balance), a.isActive ? 'Yes' : 'No'])
             );
-            toast.success('Chart of Accounts exported');
+            toast.success('Chart of accounts exported');
         } catch {
             toast.error('Export failed');
         }
     };
 
-    const filteredAccounts = accounts.filter(acc =>
-        acc.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        acc.code.includes(searchQuery)
-    );
+    const filteredAccounts = accounts.filter(acc => {
+        const matchesSearch =
+            acc.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            acc.code.toLowerCase().includes(searchQuery.toLowerCase());
+        const matchesType = !typeFilter || acc.type === typeFilter;
+        return matchesSearch && matchesType;
+    });
+
+    const stats = [
+        { title: 'Total accounts', value: accounts.length, icon: Layers, pillClass: 'bg-slate-100 text-[#334155]' },
+        { title: 'Active', value: accounts.filter(a => a.isActive).length, icon: Activity, pillClass: 'bg-[#e6f7ee] text-[#15803d]' },
+        { title: 'Assets', value: accounts.filter(a => a.type === 'asset').length, icon: Landmark, pillClass: 'bg-[#e8f2ff] text-[#1d4ed8]' },
+        { title: 'Liabilities', value: accounts.filter(a => a.type === 'liability').length, icon: ShieldCheck, pillClass: 'bg-[#fdecec] text-[#be123c]' },
+        { title: 'Income & expenses', value: accounts.filter(a => ['income', 'expense'].includes(a.type)).length, icon: TrendingUp, pillClass: 'bg-[#fff2e5] text-[#c2410c]' },
+    ];
 
     return (
-        <div className="p-6">
-            <div className="bg-white p-5 rounded-md border border-gray-200 shadow-sm flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 mb-6">
-                <div className="flex items-center gap-4">
-                    <div className="p-2.5 bg-primary-900 rounded-md shadow-lg">
-                        <BookOpen className="w-5 h-5 text-white" />
+        <div className="space-y-4 pb-8">
+            <PageHeader
+                title="Chart of accounts"
+                subtitle="Configure ledger accounts, categories, and opening balances"
+                icon={BookOpen}
+                actions={
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={async () => {
+                                try {
+                                    toast.info('Syncing ledger balances…');
+                                    await accountingApi.reconcileLedger();
+                                    toast.success('Ledgers synced successfully');
+                                    fetchAccounts();
+                                } catch (error) {
+                                    toast.error('Sync failed');
+                                }
+                            }}
+                            className="btn-secondary gap-2 whitespace-nowrap"
+                            title="Recalculate account balances from posted journal lines"
+                        >
+                            <RefreshCw size={14} aria-hidden="true" />
+                            Sync ledgers
+                        </button>
+                        <button type="button" onClick={handleExport} className="btn-secondary gap-2 whitespace-nowrap">
+                            <Download size={14} aria-hidden="true" />
+                            Export CSV
+                        </button>
+                        <button type="button" onClick={openCreate} className="btn-primary gap-2 whitespace-nowrap">
+                            <Plus size={14} aria-hidden="true" />
+                            Add account
+                        </button>
                     </div>
-                    <div>
-                        <h1 className="text-lg font-black text-gray-900 tracking-tight leading-none uppercase">
-                            Chart of Accounts
-                        </h1>
-                        <p className="text-[10px] text-gray-500 font-bold mt-1 uppercase tracking-widest leading-none">
-                            General Ledger Configuration
-                        </p>
-                    </div>
-                </div>
-                <div className="flex items-center gap-3 w-full lg:w-auto flex-wrap">
-                    <div className="relative group">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 group-hover:text-primary-600 transition-colors" />
-                        <input
-                            type="text"
-                            placeholder="Search..."
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            className="ent-input pl-9 w-full md:w-64"
-                        />
-                    </div>
-                    <button
-                        onClick={async () => {
-                            try {
-                                toast.info('Reconciling ledger balances...');
-                                await accountingApi.reconcileLedger();
-                                toast.success('Ledger reconciled successfully');
-                                fetchAccounts();
-                            } catch (error) {
-                                toast.error('Reconciliation failed');
-                            }
-                        }}
-                        className="ent-button-secondary flex items-center gap-2"
-                        title="Fix balance discrepancies"
-                    >
-                        <BookOpen size={14} />
-                        Sync Ledgers
-                    </button>
-                    <button onClick={handleExport} className="btn-secondary flex items-center gap-2">
-                        <Download size={14} />
-                        Export CSV
-                    </button>
-                    <button onClick={openCreate} className="btn-primary flex items-center gap-2">
-                        <Plus size={14} />
-                        Add Account
-                    </button>
-                </div>
-            </div>
+                }
+            />
 
-            <div className="grid grid-cols-1 md:grid-cols-5 gap-4 mb-6">
-                {[
-                    { title: 'Total Ledger', value: accounts.length, icon: Layers, color: 'primary' },
-                    { title: 'Active Units', value: accounts.filter(a => a.isActive).length, icon: Activity, color: 'emerald' },
-                    { title: 'Asset Base', value: accounts.filter(a => a.type === 'asset').length, icon: Landmark, color: 'sky' },
-                    { title: 'Liabilities', value: accounts.filter(a => a.type === 'liability').length, icon: ShieldCheck, color: 'rose' },
-                    { title: 'Revenue/Exp', value: accounts.filter(a => ['income', 'expense'].includes(a.type)).length, icon: TrendingUp, color: 'amber' },
-                ].map((stat, i) => (
-                    <div key={i} className="ent-card p-4 flex items-center gap-3 group relative overflow-hidden">
-                        <div className={`absolute top-0 right-0 w-8 h-8 bg-${stat.color === 'primary' ? 'primary' : stat.color}-500/5 rounded-full -translate-y-1/2 translate-x-1/2 group-hover:scale-150 transition-transform duration-500`} />
-                        <div className={`p-2 rounded bg-${stat.color === 'primary' ? 'primary' : stat.color}-50 text-${stat.color === 'primary' ? 'primary-600' : stat.color}-600`}>
-                            <stat.icon size={14} />
+            <div className="ent-kpi-strip grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-slate-900/[0.06]">
+                {stats.map((stat) => (
+                    <div key={stat.title} className="ent-kpi-cell flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                            <p className="text-[12px] font-medium text-[#64748b] truncate">{stat.title}</p>
+                            <p className="text-[22px] font-semibold text-[#0f172a] tracking-[-0.025em] tabular-nums mt-0.5">{stat.value}</p>
                         </div>
-                        <div>
-                            <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest">{stat.title}</p>
-                            <h3 className="text-sm font-black text-gray-900">{stat.value}</h3>
-                        </div>
+                        <span className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${stat.pillClass}`}>
+                            <stat.icon size={16} aria-hidden="true" />
+                        </span>
                     </div>
                 ))}
             </div>
 
-            <div className="ent-card overflow-hidden border-none shadow-xl">
-                <div className="bg-gray-50/50 px-6 py-4 border-b border-gray-100 flex justify-between items-center">
-                    <h3 className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Operational Accounts</h3>
-                    <span className="text-[9px] font-bold text-gray-400 uppercase tracking-widest bg-white px-2 py-1 rounded border border-gray-100 italic">Enterprise Ledger</span>
+            <div className="ent-card p-3 flex flex-col sm:flex-row items-center gap-3">
+                <div className="relative flex-1 w-full">
+                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#64748b]" aria-hidden="true" />
+                    <input
+                        type="text"
+                        placeholder="Search accounts by name or code…"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        className="ent-input pl-9 h-9"
+                    />
                 </div>
-                <div className="ent-table-container">
-                    <table className="ent-table w-full">
-                        <thead>
-                            <tr className="bg-white/50">
-                                <th className="text-left py-4 px-6 text-[9px] font-black uppercase tracking-[0.15em] text-slate-400">Code</th>
-                                <th className="text-left py-4 px-6 text-[9px] font-black uppercase tracking-[0.15em] text-slate-400">Account Name</th>
-                                <th className="text-left py-4 px-6 text-[9px] font-black uppercase tracking-[0.15em] text-slate-400">Categorization</th>
-                                <th className="text-right py-4 px-6 text-[9px] font-black uppercase tracking-[0.15em] text-slate-400">Current Balance</th>
-                                <th className="text-center py-4 px-6 text-[9px] font-black uppercase tracking-[0.15em] text-slate-400">System Status</th>
-                                <th className="text-center py-4 px-6 text-[9px] font-black uppercase tracking-[0.15em] text-slate-400">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-50">
-                            {isLoading ? (
-                                <tr>
-                                    <td colSpan={6} className="text-center py-8 text-gray-500 text-xs">
-                                        Loading accounts...
-                                    </td>
-                                </tr>
-                            ) : filteredAccounts.length === 0 ? (
-                                <tr>
-                                    <td colSpan={6} className="text-center py-8 text-gray-500 text-xs">
-                                        No accounts found.
-                                    </td>
-                                </tr>
-                            ) : (
-                                filteredAccounts.map((account) => (
-                                    <tr key={account.id} className="hover:bg-primary-50/30 transition-all group border-l-2 border-transparent hover:border-primary-600">
-                                        <td className="py-4 px-6 font-mono text-slate-500 font-black text-[11px] tracking-tight">
-                                            #{account.code}
-                                        </td>
-                                        <td className="py-4 px-6">
-                                            <div className="flex flex-col">
-                                                <span className="text-slate-900 font-bold text-xs group-hover:text-primary-700 transition-colors uppercase tracking-tight">
-                                                    {account.name}
-                                                </span>
-                                                <span className="text-[9px] text-slate-400 font-medium uppercase tracking-wider">Reference Ledger Item</span>
-                                            </div>
-                                        </td>
-                                        <td className="py-4 px-6">
-                                            <div className="flex items-center gap-2">
-                                                <div className={`w-1 h-3 rounded-full 
-                                                        ${account.type === 'asset' ? 'bg-emerald-400' : ''}
-                                                        ${account.type === 'liability' ? 'bg-amber-400' : ''}
-                                                        ${account.type === 'equity' ? 'bg-blue-400' : ''}
-                                                        ${account.type === 'income' ? 'bg-indigo-400' : ''}
-                                                        ${account.type === 'expense' ? 'bg-rose-400' : ''}
-                                                    `} />
-                                                <span className={`
-                                                        uppercase text-[8px] font-black tracking-[0.2em] px-2 py-0.5 rounded-sm border
-                                                        ${account.type === 'asset' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : ''}
-                                                        ${account.type === 'liability' ? 'bg-amber-50 text-amber-700 border-amber-100' : ''}
-                                                        ${account.type === 'equity' ? 'bg-blue-50 text-blue-700 border-blue-100' : ''}
-                                                        ${account.type === 'income' ? 'bg-indigo-50 text-indigo-700 border-indigo-100' : ''}
-                                                        ${account.type === 'expense' ? 'bg-rose-50 text-rose-700 border-rose-100' : ''}
-                                                    `}>
-                                                    {account.type}
-                                                </span>
-                                            </div>
-                                        </td>
-                                        <td className="py-4 px-6 text-right font-mono font-black text-slate-900 text-xs tracking-tighter">
-                                            {formatCurrency(account.balance)}
-                                        </td>
-                                        <td className="py-4 px-6 text-center">
-                                            <div className="flex items-center justify-center gap-2">
-                                                <div className={`w-1.5 h-1.5 rounded-full ${account.isActive ? 'bg-emerald-500 shadow-pulse-emerald' : 'bg-slate-300'}`} />
-                                                <span className={`text-[8px] font-black uppercase tracking-widest ${account.isActive ? 'text-emerald-600' : 'text-slate-400'}`}>
-                                                    {account.isActive ? 'Verified' : 'Inactive'}
-                                                </span>
-                                            </div>
-                                        </td>
-                                        <td className="py-4 px-6">
-                                            <div className="flex items-center justify-center gap-1">
-                                                <button
-                                                    onClick={() => openEdit(account)}
-                                                    className="p-1.5 text-slate-400 hover:text-primary-600 transition-colors rounded-sm hover:bg-primary-50"
-                                                    title="Edit Account"
-                                                >
-                                                    <Pencil size={13} />
-                                                </button>
-                                                <button
-                                                    onClick={() => handleDelete(account)}
-                                                    className="p-1.5 text-rose-400 hover:text-rose-600 transition-colors rounded-sm hover:bg-rose-50"
-                                                    title="Delete Account"
-                                                >
-                                                    <Trash2 size={13} />
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))
-                            )}
-                        </tbody>
-                    </table>
+                <div className="w-full sm:w-48">
+                    <CustomSelect
+                        options={[{ label: 'All types', value: '' }, ...ACCOUNT_TYPE_OPTIONS]}
+                        value={typeFilter}
+                        onChange={setTypeFilter}
+                        searchable={false}
+                        ariaLabel="Filter by account type"
+                    />
                 </div>
             </div>
+
+            {!isLoading && filteredAccounts.length === 0 ? (
+                <EmptyState
+                    icon={BookOpen}
+                    title="No accounts found"
+                    description={searchQuery || typeFilter ? 'Try adjusting your search or type filter.' : 'Create your first ledger account to start recording entries.'}
+                    action={!searchQuery && !typeFilter ? (
+                        <button type="button" onClick={openCreate} className="btn-primary gap-2 whitespace-nowrap">
+                            <Plus size={14} aria-hidden="true" />
+                            Add account
+                        </button>
+                    ) : undefined}
+                />
+            ) : (
+                <div className="ent-card overflow-hidden">
+                    <div className="px-5 py-3.5 border-b border-slate-900/[0.06] flex justify-between items-center gap-3">
+                        <h2 className="text-[13.5px] font-semibold text-[#0f172a]">Accounts</h2>
+                        <span className="ent-badge ent-badge-neutral tabular-nums">{filteredAccounts.length} accounts</span>
+                    </div>
+                    <div className="ent-table-container">
+                        <table className="ent-table">
+                            <thead>
+                                <tr>
+                                    <th className="text-left">Code</th>
+                                    <th className="text-left">Account name</th>
+                                    <th className="text-left">Type</th>
+                                    <th className="text-right">Balance</th>
+                                    <th className="text-center">Status</th>
+                                    <th className="text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {isLoading ? (
+                                    <TableRowSkeleton rows={6} columns={6} />
+                                ) : (
+                                    filteredAccounts.map((account) => (
+                                        <tr key={account.id} className="group">
+                                            <td className="font-mono text-[12px] font-medium text-[#64748b] tabular-nums">
+                                                {account.code}
+                                            </td>
+                                            <td>
+                                                <a
+                                                    href={`/accounting/reports/ledger/${account.id}`}
+                                                    className="font-medium text-[#0f172a] hover:text-[#1d4ed8] transition-colors"
+                                                >
+                                                    {account.name}
+                                                </a>
+                                            </td>
+                                            <td>
+                                                <span className={`ent-badge capitalize ${ACCOUNT_TYPE_BADGES[account.type] || 'ent-badge-neutral'}`}>
+                                                    {account.type}
+                                                </span>
+                                            </td>
+                                            <td className="text-right font-mono font-semibold text-[#0f172a] tabular-nums">
+                                                {formatCurrency(account.balance)}
+                                            </td>
+                                            <td className="text-center">
+                                                <span className={`ent-badge ${account.isActive ? 'ent-badge-success' : 'ent-badge-neutral'}`}>
+                                                    <span className={`w-1.5 h-1.5 rounded-full ${account.isActive ? 'bg-[#16a34a]' : 'bg-[#64748b]'}`} aria-hidden="true" />
+                                                    {account.isActive ? 'Active' : 'Inactive'}
+                                                </span>
+                                            </td>
+                                            <td className="text-right">
+                                                <div className="flex items-center justify-end gap-1">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openEdit(account)}
+                                                        className="w-8 h-8 rounded-lg hover:bg-slate-100 text-[#64748b] hover:text-[#0f172a] inline-flex items-center justify-center transition-colors"
+                                                        title="Edit account"
+                                                        aria-label={`Edit ${account.name}`}
+                                                    >
+                                                        <Pencil size={14} aria-hidden="true" />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleDelete(account)}
+                                                        className="w-8 h-8 rounded-lg hover:bg-[#fdecec] text-[#64748b] hover:text-[#be123c] inline-flex items-center justify-center transition-colors"
+                                                        title="Delete account"
+                                                        aria-label={`Delete ${account.name}`}
+                                                    >
+                                                        <Trash2 size={14} aria-hidden="true" />
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            )}
 
             <Dialog
                 isOpen={isModalOpen}
                 onClose={() => setIsModalOpen(false)}
-                title={editingId ? 'Edit Account' : 'Add New Account'}
+                title={editingId ? 'Edit account' : 'Add account'}
+                subtitle={editingId ? 'Update ledger account details' : 'Create a new general ledger account'}
+                icon={<BookOpen size={16} />}
                 maxWidth="md"
             >
-                        <form onSubmit={handleSubmit} className="space-y-4">
-                            <div>
-                                <label htmlFor="coa-account-type" className="block text-[9px] font-black uppercase text-gray-500 mb-1.5">
-                                    Account Type
-                                </label>
-                                <select
-                                    id="coa-account-type"
-                                    className="ent-input w-full"
-                                    value={form.type}
-                                    onChange={(e) => setForm({ ...form, type: e.target.value })}
-                                >
-                                    <option value="asset">Asset</option>
-                                    <option value="liability">Liability</option>
-                                    <option value="equity">Equity</option>
-                                    <option value="income">Income</option>
-                                    <option value="expense">Expense</option>
-                                </select>
-                                {editingId && (
-                                    <p className="mt-1 text-[10px] text-amber-600 font-medium">
-                                        Type cannot change if the account already has journal lines.
-                                    </p>
-                                )}
-                            </div>
+                <form onSubmit={handleSubmit} className="space-y-4">
+                    <div className="ent-form-group">
+                        <CustomSelect
+                            label="Account type"
+                            options={ACCOUNT_TYPE_OPTIONS}
+                            value={form.type}
+                            onChange={(val) => setForm({ ...form, type: val })}
+                            searchable={false}
+                            ariaLabel="Account type"
+                        />
+                        {editingId && (
+                            <p className="mt-1 text-[11.5px] text-[#c2410c]">
+                                Type cannot be changed if the account already has journal lines.
+                            </p>
+                        )}
+                    </div>
 
-                            <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-[9px] font-black uppercase text-gray-500 mb-1.5">
-                                        Account Code
-                                    </label>
-                                    <input
-                                        type="text"
-                                        required
-                                        className="ent-input w-full"
-                                        placeholder="e.g. 1005"
-                                        value={form.code}
-                                        onChange={(e) => setForm({ ...form, code: e.target.value })}
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-[9px] font-black uppercase text-gray-500 mb-1.5">
-                                        Account Name
-                                    </label>
-                                    <input
-                                        type="text"
-                                        required
-                                        className="ent-input w-full"
-                                        placeholder="e.g. Petty Cash"
-                                        value={form.name}
-                                        onChange={(e) => setForm({ ...form, name: e.target.value })}
-                                    />
-                                </div>
-                            </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="ent-form-group">
+                            <label htmlFor="coa-account-code" className="ent-label">Account code</label>
+                            <input
+                                id="coa-account-code"
+                                type="text"
+                                required
+                                className="ent-input font-mono"
+                                placeholder="e.g. 1005"
+                                value={form.code}
+                                onChange={(e) => setForm({ ...form, code: e.target.value })}
+                            />
+                        </div>
+                        <div className="ent-form-group">
+                            <label htmlFor="coa-account-name" className="ent-label">Account name</label>
+                            <input
+                                id="coa-account-name"
+                                type="text"
+                                required
+                                className="ent-input"
+                                placeholder="e.g. Petty Cash"
+                                value={form.name}
+                                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                            />
+                        </div>
+                    </div>
 
-                            {editingId && (
-                                <label className="flex items-center gap-2 text-xs font-bold text-gray-700">
-                                    <input
-                                        type="checkbox"
-                                        checked={form.isActive}
-                                        onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
-                                    />
-                                    Active
-                                </label>
-                            )}
+                    {editingId && (
+                        <label className="inline-flex items-center gap-2 text-[13px] font-medium text-[#334155] cursor-pointer">
+                            <input
+                                type="checkbox"
+                                checked={form.isActive}
+                                onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
+                                className="w-4 h-4 rounded border-slate-300 text-[#111827] focus:ring-slate-900/20"
+                            />
+                            Active account
+                        </label>
+                    )}
 
-                            <div className="pt-4 flex justify-end gap-3">
-                                <button
-                                    type="button"
-                                    onClick={() => setIsModalOpen(false)}
-                                    className="px-4 py-2 text-xs font-bold text-gray-600 hover:text-gray-900"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={isSubmitting}
-                                    className="btn-primary"
-                                >
-                                    {isSubmitting
-                                        ? (editingId ? 'Saving...' : 'Creating...')
-                                        : (editingId ? 'Save Changes' : 'Create Account')}
-                                </button>
-                            </div>
-                        </form>
+                    <div className="pt-4 border-t border-slate-900/[0.06] flex justify-end gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setIsModalOpen(false)}
+                            className="btn-secondary whitespace-nowrap"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="submit"
+                            disabled={isSubmitting}
+                            className="btn-primary whitespace-nowrap"
+                        >
+                            {isSubmitting
+                                ? (editingId ? 'Saving…' : 'Creating…')
+                                : (editingId ? 'Save changes' : 'Create account')}
+                        </button>
+                    </div>
+                </form>
             </Dialog>
         </div>
     );

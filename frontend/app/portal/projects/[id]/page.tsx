@@ -5,6 +5,7 @@ import Link from 'next/link';
 import api from '@/lib/api';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Dialog } from '@/components/ui/Dialog';
 import {
     Briefcase, Calendar, CheckCircle2, Plus, ArrowLeft, TrendingUp,
@@ -213,7 +214,7 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
                     </Link>
                     <h1 className="text-xl sm:text-2xl font-semibold text-slate-900 tracking-tight flex flex-wrap items-center gap-2">
                         <span className="break-words">{project.name}</span>
-                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium capitalize border ${
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium capitalize border ${
                             project.status === 'active'
                                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                 : 'bg-slate-100 text-slate-600 border-slate-200'
@@ -295,7 +296,7 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
             </div>
 
             {/* Tabs */}
-            <div className="flex items-center gap-1 border-b border-slate-200 overflow-x-auto whitespace-nowrap scrollbar-hide -mx-4 px-4 sm:mx-0 sm:px-0">
+            <div className="ent-seg-tabs overflow-x-auto max-w-full">
                 {[
                     { id: 'board', label: 'Project Board' },
                     { id: 'review', label: 'Ready for Review', badge: reviewCount },
@@ -307,16 +308,13 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
                     <button
                         key={tab.id}
                         type="button"
+                        data-active={activeTab === tab.id}
                         onClick={() => setActiveTab(tab.id as any)}
-                        className={`px-3.5 py-2.5 text-xs font-semibold border-b-2 transition-colors inline-flex items-center gap-2 shrink-0 ${
-                            activeTab === tab.id
-                                ? 'border-primary-600 text-primary-700'
-                                : 'border-transparent text-slate-500 hover:text-slate-800'
-                        }`}
+                        className="ent-seg-tab inline-flex items-center gap-2 shrink-0"
                     >
                         {tab.label}
                         {tab.badge ? (
-                            <span className="bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded-full text-[11px] font-semibold">
+                            <span className="bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded-md text-[11px] font-semibold">
                                 {tab.badge}
                             </span>
                         ) : null}
@@ -324,7 +322,7 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
                 ))}
                 <Link
                     href={`/portal/projects/${params.id}/api`}
-                    className="px-3.5 py-2.5 text-xs font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition-colors inline-flex items-center gap-1.5 shrink-0"
+                    className="ent-seg-tab inline-flex items-center gap-1.5 shrink-0"
                 >
                     <TerminalSquare size={14} /> API Workspace
                 </Link>
@@ -377,11 +375,11 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
                                                         <p className="text-xs text-slate-500 truncate">{cm.clientTeamMember.email}</p>
                                                     )}
                                                     <div className="flex flex-wrap gap-1.5 mt-1.5">
-                                                        <span className="text-[11px] font-medium capitalize bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full">
+                                                        <span className="text-[11px] font-medium capitalize bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md">
                                                             {cm.role}
                                                         </span>
                                                         {cm.clientTeamMember?.status === 'invited' && (
-                                                            <span className="text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-full">
+                                                            <span className="text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-md">
                                                                 Invited
                                                             </span>
                                                         )}
@@ -491,7 +489,7 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
                                                         {money(Number(inv.total))}
                                                     </td>
                                                     <td className="px-5 py-3.5 text-center">
-                                                        <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium capitalize border ${
+                                                        <span className={`px-2 py-0.5 rounded-md text-xs font-medium capitalize border ${
                                                             inv.status === 'paid'
                                                                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                                                 : inv.status === 'overdue'
@@ -544,18 +542,18 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
             {/* Inline Add / Invite Client Member Modal */}
             <Dialog isOpen={isAddMemberOpen} onClose={() => setIsAddMemberOpen(false)} title="Add Client Member to Project" maxWidth="md">
                 <form onSubmit={handleSubmitProjectMember} className="space-y-4">
-                    <div className="flex rounded-lg border border-slate-200 p-1 bg-slate-50 gap-1">
+                    <div className="flex rounded-[10px] border border-slate-900/[0.08] p-1 bg-slate-100/80 gap-1">
                         <button
                             type="button"
                             onClick={() => setAddMode('existing')}
-                            className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-colors ${addMode === 'existing' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                            className={`flex-1 py-1.5 text-xs font-medium rounded-lg transition-colors ${addMode === 'existing' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
                         >
                             Existing Member
                         </button>
                         <button
                             type="button"
                             onClick={() => setAddMode('invite')}
-                            className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-colors ${addMode === 'invite' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                            className={`flex-1 py-1.5 text-xs font-medium rounded-lg transition-colors ${addMode === 'invite' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
                         >
                             Invite New Member
                         </button>
@@ -563,21 +561,21 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
 
                     {addMode === 'existing' ? (
                         <div>
-                            <label htmlFor="proj-existing-member" className="ent-label">Team Member</label>
-                            <select
-                                id="proj-existing-member"
+                            <label className="ent-label">Team Member</label>
+                            <CustomSelect
+                                searchable
+                                ariaLabel="Select team member"
                                 value={selectedMemberId}
-                                onChange={(e) => setSelectedMemberId(e.target.value)}
-                                className="ent-select w-full"
-                                required
-                            >
-                                <option value="">Select a team member...</option>
-                                {availableToAssign.map(m => (
-                                    <option key={m.id} value={m.id}>
-                                        {m.name} ({m.email}){m.status === 'invited' ? ' — Invited' : ''}
-                                    </option>
-                                ))}
-                            </select>
+                                onChange={setSelectedMemberId}
+                                placeholder="Select a team member..."
+                                options={[
+                                    { label: 'Select a team member...', value: '' },
+                                    ...availableToAssign.map(m => ({
+                                        label: `${m.name} (${m.email})${m.status === 'invited' ? ' — Invited' : ''}`,
+                                        value: m.id,
+                                    })),
+                                ]}
+                            />
                             {availableToAssign.length === 0 && (
                                 <p className="text-xs text-slate-500 mt-1.5">
                                     No unassigned members found. Switch to &ldquo;Invite New Member&rdquo; above to invite someone right away.
@@ -615,17 +613,18 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
                     )}
 
                     <div>
-                        <label htmlFor="proj-member-role" className="ent-label">Project Role</label>
-                        <select
-                            id="proj-member-role"
+                        <label className="ent-label">Project Role</label>
+                        <CustomSelect
+                            searchable={false}
+                            ariaLabel="Project Role"
                             value={memberRole}
-                            onChange={(e) => setMemberRole(e.target.value as ProjectClientMemberRole)}
-                            className="ent-select w-full"
-                        >
-                            <option value="viewer">Viewer</option>
-                            <option value="member">Member</option>
-                            <option value="manager">Manager</option>
-                        </select>
+                            onChange={(val) => setMemberRole(val as ProjectClientMemberRole)}
+                            options={[
+                                { label: 'Viewer', value: 'viewer' },
+                                { label: 'Member', value: 'member' },
+                                { label: 'Manager', value: 'manager' },
+                            ]}
+                        />
                     </div>
 
                     <div className="space-y-2 pt-1">

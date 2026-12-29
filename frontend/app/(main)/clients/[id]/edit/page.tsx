@@ -2,20 +2,18 @@
 
 import { useEffect, useState, useRef } from 'react';
 import { useRouter, useParams } from 'next/navigation';
-import Link from 'next/link';
-import { ArrowLeft, Save, X, Building2, Mail, Phone, MapPin, Globe, FileText, CreditCard, Tag, Activity, Lock, Plus } from 'lucide-react';
+import { ArrowLeft, Plus, Users } from 'lucide-react';
 import { z } from 'zod';
-import api from '@/lib/api';
 import { getBaseUrl } from '@/lib/utils/url';
 import { clientsApi } from '@/lib/api/clients';
 import { useToast } from '@/hooks/useToast';
 import { usePermission } from '@/hooks/usePermission';
 import AccessDenied from '@/components/AccessDenied';
+import PageHeader from '@/components/ui/PageHeader';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { QuickAddModal } from '@/components/ui/QuickAddModal';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 
-// Used getBaseUrl() directly instead of static API_URL
 const SERVER_URL = getBaseUrl();
 
 const clientSchema = z.object({
@@ -24,9 +22,9 @@ const clientSchema = z.object({
     email: z.string().email("Invalid email address").optional().or(z.literal('')),
     phone: z.string().min(10, "Phone number must be at least 10 digits").optional().or(z.literal('')),
     mobile: z.string().optional(),
-    password: z.string().optional(), // Optional for edit
+    password: z.string().optional(),
     country: z.string().default('India'),
-    currency: z.string().default('INR'), // Added Currency
+    currency: z.string().default('INR'),
     gender: z.enum(['male', 'female', 'other']).optional(),
     language: z.string().default('English'),
     categoryId: z.string().optional(),
@@ -34,7 +32,6 @@ const clientSchema = z.object({
     receiveNotifications: z.boolean().default(true),
     portalAccess: z.boolean().default(false),
 
-    // Company Details
     companyName: z.string().optional(),
     website: z.string().optional(),
     taxName: z.string().optional(),
@@ -51,8 +48,6 @@ const clientSchema = z.object({
     status: z.enum(['active', 'inactive']).default('active'),
     profilePicture: z.string().optional(),
     companyLogo: z.string().optional(),
-}).refine(data => {
-    return true;
 });
 
 type ClientFormData = z.infer<typeof clientSchema>;
@@ -60,7 +55,6 @@ type ClientFormData = z.infer<typeof clientSchema>;
 export default function EditClientPage() {
     const { can, user } = usePermission();
 
-    // Page Level Security (guard wrapper: inner component keeps hooks unconditional)
     if (user && !can('Client', 'update')) {
         return <AccessDenied />;
     }
@@ -77,7 +71,6 @@ function EditClientForm() {
     const [errors, setErrors] = useState<Partial<Record<keyof ClientFormData, string>>>({});
     const [categories, setCategories] = useState<any[]>([]);
     const [subCategories, setSubCategories] = useState<any[]>([]);
-    const [loadingCats, setLoadingCats] = useState(false);
     const [catModal, setCatModal] = useState(false);
     const [subCatModal, setSubCatModal] = useState(false);
 
@@ -92,14 +85,11 @@ function EditClientForm() {
     }, []);
 
     const loadCategories = async () => {
-        setLoadingCats(true);
         try {
             const response = await clientsApi.getCategories();
             setCategories(response.data?.categories || []);
         } catch (error) {
             console.error('Failed to load categories', error);
-        } finally {
-            setLoadingCats(false);
         }
     };
 
@@ -119,7 +109,7 @@ function EditClientForm() {
     const handleAddCategory = async (name: string) => {
         try {
             await clientsApi.createCategory({ name });
-            toast.success('Category successfully registered');
+            toast.success('Category added');
             loadCategories();
         } catch (error: any) {
             toast.error(error.response?.data?.error || 'Failed to create category');
@@ -134,13 +124,14 @@ function EditClientForm() {
         }
         try {
             await clientsApi.createSubCategory({ categoryId: formData.categoryId, name });
-            toast.success('Sub-Category successfully registered');
+            toast.success('Sub-category added');
             loadSubCategories(formData.categoryId);
         } catch (error: any) {
             toast.error(error.response?.data?.error || 'Failed to create sub-category');
             throw error;
         }
     };
+
     const [formData, setFormData] = useState<ClientFormData>({
         salutation: '',
         name: '',
@@ -149,7 +140,7 @@ function EditClientForm() {
         mobile: '',
         password: '',
         country: 'India',
-        currency: 'INR', // Default
+        currency: 'INR',
         gender: 'male',
         language: 'English',
         categoryId: '',
@@ -244,22 +235,22 @@ function EditClientForm() {
         const file = e.target.files?.[0];
         if (!file) return;
 
-        const formData = new FormData();
-        formData.append('image', file);
+        const uploadBody = new FormData();
+        uploadBody.append('image', file);
 
         if (type === 'profile') setUploadingProfile(true);
         else setUploadingLogo(true);
 
         try {
             const res = type === 'profile'
-                ? await clientsApi.uploadProfile(formData)
-                : await clientsApi.uploadLogo(formData);
+                ? await clientsApi.uploadProfile(uploadBody)
+                : await clientsApi.uploadLogo(uploadBody);
 
             setFormData(prev => ({
                 ...prev,
                 [type === 'profile' ? 'profilePicture' : 'companyLogo']: res.data.filePath
             }));
-            toast.success(`${type === 'profile' ? 'Profile picture' : 'Company logo'} uploaded`);
+            toast.success(`${type === 'profile' ? 'Profile photo' : 'Company logo'} uploaded`);
         } catch (error: any) {
             toast.error('Upload failed: ' + (error.response?.data?.error || 'Unknown error'));
         } finally {
@@ -311,48 +302,45 @@ function EditClientForm() {
 
     if (loading) {
         return (
-            <div className="flex items-center justify-center min-h-screen">
+            <div className="flex items-center justify-center min-h-[360px]">
                 <LoadingSpinner size="lg" />
             </div>
         );
     }
 
     return (
-        <div className="max-w-6xl mx-auto px-4 py-8 pb-40">
-            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-8 gap-4 px-2">
-                <div className="space-y-0.5">
-                    <button
-                        onClick={() => router.back()}
-                        className="flex items-center gap-2 text-xs font-bold text-slate-400 hover:text-primary-600 transition-colors mb-2 uppercase tracking-wide"
-                    >
-                        <ArrowLeft size={14} />
-                        Abort Edit
-                    </button>
-                    <h1 className="text-2xl font-black text-slate-900 tracking-tight leading-tight uppercase">
-                        Edit Client Registry
-                    </h1>
-                </div>
-                <div className="flex items-center gap-3">
-                    <button onClick={() => router.back()} className="btn-secondary">Cancel</button>
-                    <button onClick={handleSubmit} disabled={saving} className="btn-primary">
-                        {saving && <LoadingSpinner size="sm" className="mr-2" />}
-                        {saving ? 'Synchronizing...' : 'Save Configuration'}
-                    </button>
-                </div>
-            </div>
+        <div className="max-w-6xl mx-auto pb-24 space-y-5">
+            <PageHeader
+                title="Edit client"
+                subtitle="Update contact details, portal access, and billing information"
+                icon={Users}
+                actions={
+                    <>
+                        <button type="button" onClick={() => router.back()} className="btn-secondary gap-1.5 whitespace-nowrap">
+                            <ArrowLeft size={14} aria-hidden="true" />
+                            Back
+                        </button>
+                        <button type="button" onClick={handleSubmit} disabled={saving} className="btn-primary whitespace-nowrap">
+                            {saving && <LoadingSpinner size="sm" className="mr-2" />}
+                            {saving ? 'Saving...' : 'Save changes'}
+                        </button>
+                    </>
+                }
+            />
 
-            <form onSubmit={handleSubmit} className="space-y-10">
+            <form onSubmit={handleSubmit} className="space-y-6">
                 {/* Account Details Section */}
-                <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-                    <div className="px-6 py-4 bg-slate-50 border-b border-slate-200">
-                        <h2 className="text-sm font-black text-slate-800 uppercase tracking-widest">Account Details</h2>
+                <div className="ent-card overflow-hidden">
+                    <div className="px-6 py-4 bg-white/40 border-b border-slate-900/[0.06]">
+                        <h2 className="text-[14.5px] font-semibold text-[#0f172a]">Account details</h2>
                     </div>
-                    <div className="p-8 grid grid-cols-1 md:grid-cols-4 gap-x-6 gap-y-8">
+                    <div className="p-6 md:p-8 grid grid-cols-1 md:grid-cols-4 gap-x-5 gap-y-6">
                         <div className="ent-form-group">
-                            <label className="ent-label">Salutation</label>
                             <CustomSelect
+                                label="Salutation"
+                                searchable={false}
                                 options={[
-                                    { label: '--', value: '' },
+                                    { label: 'None', value: '' },
                                     { label: 'Mr.', value: 'Mr.' },
                                     { label: 'Mrs.', value: 'Mrs.' },
                                     { label: 'Ms.', value: 'Ms.' },
@@ -364,9 +352,9 @@ function EditClientForm() {
                             />
                         </div>
                         <div className="md:col-span-2 ent-form-group">
-                            <label className="ent-label">Client Name <span className="text-rose-500">*</span></label>
+                            <label className="ent-label">Client name <span className="text-rose-500">*</span></label>
                             <input type="text" value={formData.name} onChange={e => handleChange('name', e.target.value)} className="ent-input" placeholder="e.g. John Doe" />
-                            {errors.name && <p className="ent-error">{errors.name}</p>}
+                            {errors.name && <p className="text-[11.5px] font-medium text-[#be123c] mt-1">{errors.name}</p>}
                         </div>
                         <div className="ent-form-group">
                             <label className="ent-label">Email</label>
@@ -374,16 +362,14 @@ function EditClientForm() {
                         </div>
 
                         <div className="ent-form-group">
-                            <label className="ent-label">Update Password</label>
-                            <div className="relative">
-                                <input type="password" value={formData.password} onChange={e => handleChange('password', e.target.value)} className="ent-input pr-20" placeholder="••••••••" />
-                            </div>
-                            <p className="text-[10px] text-slate-400 mt-1">Leave blank to keep existing protocol</p>
+                            <label className="ent-label">Update password</label>
+                            <input type="password" value={formData.password} onChange={e => handleChange('password', e.target.value)} className="ent-input" placeholder="••••••••" />
+                            <p className="text-[11px] text-[#64748b] mt-1">Leave blank to keep existing password</p>
                         </div>
 
                         <div className="ent-form-group">
-                            <label className="ent-label">Country</label>
                             <CustomSelect
+                                label="Country"
                                 options={[
                                     { label: 'India', value: 'India' },
                                     { label: 'United States', value: 'United States' },
@@ -402,8 +388,9 @@ function EditClientForm() {
                         </div>
 
                         <div className="ent-form-group">
-                            <label className="ent-label">Currency Base</label>
                             <CustomSelect
+                                label="Currency"
+                                searchable={false}
                                 options={[
                                     { label: 'INR - Indian Rupee', value: 'INR' },
                                     { label: 'USD - US Dollar', value: 'USD' },
@@ -423,14 +410,14 @@ function EditClientForm() {
                         <div className="ent-form-group">
                             <label className="ent-label">Mobile</label>
                             <div className="flex gap-2">
-                                <div className="w-20"><input type="text" value="+91" readOnly className="ent-input text-center" /></div>
-                                <input type="text" value={formData.mobile} onChange={e => handleChange('mobile', e.target.value)} className="ent-input flex-1" placeholder="e.g. 1234567890" />
+                                <div className="w-16"><input type="text" value="+91" readOnly className="ent-input text-center" /></div>
+                                <input type="text" value={formData.mobile} onChange={e => handleChange('mobile', e.target.value)} className="ent-input flex-1" placeholder="e.g. 9876543210" />
                             </div>
                         </div>
 
                         <div
                             onClick={() => profileInputRef.current?.click()}
-                            className="row-span-2 border-2 border-dashed border-slate-200 rounded-xl flex flex-col items-center justify-center p-4 bg-slate-50/50 hover:bg-slate-50 transition-colors cursor-pointer group relative overflow-hidden"
+                            className="row-span-2 border border-dashed border-slate-900/[0.14] rounded-xl flex flex-col items-center justify-center p-4 bg-white/60 hover:bg-white transition-colors cursor-pointer group relative overflow-hidden min-h-[130px]"
                         >
                             {formData.profilePicture ? (
                                 <img src={`${SERVER_URL}${formData.profilePicture}`} className="absolute inset-0 w-full h-full object-cover" alt="Profile" />
@@ -438,18 +425,19 @@ function EditClientForm() {
                                 <LoadingSpinner />
                             ) : (
                                 <>
-                                    <div className="w-12 h-12 rounded-full bg-white shadow-sm flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
-                                        <Plus size={24} className="text-slate-400" />
+                                    <div className="w-11 h-11 rounded-full bg-white shadow-sm flex items-center justify-center mb-2 group-hover:scale-105 transition-transform">
+                                        <Plus size={20} className="text-[#475569]" aria-hidden="true" />
                                     </div>
-                                    <p className="text-[10px] font-black uppercase text-slate-500 tracking-widest">Profile Picture</p>
+                                    <p className="text-[12px] font-medium text-[#475569]">Profile photo</p>
                                 </>
                             )}
                             <input type="file" ref={profileInputRef} className="hidden" accept="image/*" onChange={(e) => handleFileUpload(e, 'profile')} />
                         </div>
 
                         <div className="ent-form-group">
-                            <label className="ent-label">Gender</label>
                             <CustomSelect
+                                label="Gender"
+                                searchable={false}
                                 options={[
                                     { label: 'Male', value: 'male' },
                                     { label: 'Female', value: 'female' },
@@ -462,8 +450,9 @@ function EditClientForm() {
                         </div>
 
                         <div className="ent-form-group">
-                            <label className="ent-label">Change Language</label>
                             <CustomSelect
+                                label="Language"
+                                searchable={false}
                                 options={[
                                     { label: 'English', value: 'English' },
                                     { label: 'Hindi', value: 'Hindi' }
@@ -473,48 +462,49 @@ function EditClientForm() {
                                 className="w-full"
                             />
                         </div>
+
                         <div className="ent-form-group">
-                            <label className="ent-label">Client Category</label>
+                            <label className="ent-label">Client category</label>
                             <div className="flex gap-2">
                                 <CustomSelect
                                     options={[
-                                        { label: '-- Choose Category --', value: '' },
+                                        { label: 'Select category', value: '' },
                                         ...categories.map(cat => ({ label: cat.name, value: cat.id }))
                                     ]}
                                     value={formData.categoryId || ''}
                                     onChange={val => handleChange('categoryId', val)}
                                     className="flex-1"
                                 />
-                                <button type="button" onClick={() => setCatModal(true)} className="px-3 py-2 bg-slate-100 hover:bg-slate-200 rounded text-[10px] font-black uppercase transition-colors">Add</button>
+                                <button type="button" onClick={() => setCatModal(true)} className="btn-secondary h-9 px-3 text-[12px]">Add</button>
                             </div>
                         </div>
 
                         <div className="ent-form-group">
-                            <label className="ent-label">Client Sub Category</label>
+                            <label className="ent-label">Client sub-category</label>
                             <div className="flex gap-2">
                                 <CustomSelect
                                     options={[
-                                        { label: '-- Choose Sub Category --', value: '' },
+                                        { label: 'Select sub-category', value: '' },
                                         ...subCategories.map(sub => ({ label: sub.name, value: sub.id }))
                                     ]}
                                     value={formData.subCategoryId || ''}
                                     onChange={val => handleChange('subCategoryId', val)}
                                     className="flex-1"
                                 />
-                                <button type="button" onClick={() => setSubCatModal(true)} className="px-3 py-2 bg-slate-100 hover:bg-slate-200 rounded text-[10px] font-black uppercase transition-colors">Add</button>
+                                <button type="button" onClick={() => setSubCatModal(true)} className="btn-secondary h-9 px-3 text-[12px]">Add</button>
                             </div>
                         </div>
 
                         <div className="md:col-span-2 ent-form-group">
-                            <label className="ent-label">Login Allowed?</label>
+                            <label className="ent-label">Portal login allowed?</label>
                             <div className="flex gap-6 mt-2">
                                 <label className="flex items-center gap-2 cursor-pointer">
-                                    <input type="radio" checked={formData.portalAccess === true} onChange={() => handleChange('portalAccess', true)} className="w-4 h-4 text-primary-600" />
-                                    <span className="text-sm font-bold text-slate-700">Yes</span>
+                                    <input type="radio" checked={formData.portalAccess === true} onChange={() => handleChange('portalAccess', true)} className="w-4 h-4 text-[#111827]" />
+                                    <span className="text-[13px] font-medium text-[#334155]">Yes</span>
                                 </label>
                                 <label className="flex items-center gap-2 cursor-pointer">
-                                    <input type="radio" checked={formData.portalAccess === false} onChange={() => handleChange('portalAccess', false)} className="w-4 h-4 text-primary-600" />
-                                    <span className="text-sm font-bold text-slate-700">No</span>
+                                    <input type="radio" checked={formData.portalAccess === false} onChange={() => handleChange('portalAccess', false)} className="w-4 h-4 text-[#111827]" />
+                                    <span className="text-[13px] font-medium text-[#334155]">No</span>
                                 </label>
                             </div>
                         </div>
@@ -523,12 +513,12 @@ function EditClientForm() {
                             <label className="ent-label">Receive email notifications?</label>
                             <div className="flex gap-6 mt-2">
                                 <label className="flex items-center gap-2 cursor-pointer">
-                                    <input type="radio" checked={formData.receiveNotifications === true} onChange={() => handleChange('receiveNotifications', true)} className="w-4 h-4 text-primary-600" />
-                                    <span className="text-sm font-bold text-slate-700">Yes</span>
+                                    <input type="radio" checked={formData.receiveNotifications === true} onChange={() => handleChange('receiveNotifications', true)} className="w-4 h-4 text-[#111827]" />
+                                    <span className="text-[13px] font-medium text-[#334155]">Yes</span>
                                 </label>
                                 <label className="flex items-center gap-2 cursor-pointer">
-                                    <input type="radio" checked={formData.receiveNotifications === false} onChange={() => handleChange('receiveNotifications', false)} className="w-4 h-4 text-primary-600" />
-                                    <span className="text-sm font-bold text-slate-700">No</span>
+                                    <input type="radio" checked={formData.receiveNotifications === false} onChange={() => handleChange('receiveNotifications', false)} className="w-4 h-4 text-[#111827]" />
+                                    <span className="text-[13px] font-medium text-[#334155]">No</span>
                                 </label>
                             </div>
                         </div>
@@ -536,37 +526,37 @@ function EditClientForm() {
                 </div>
 
                 {/* Company Details Section */}
-                <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-                    <div className="px-6 py-4 bg-slate-50 border-b border-slate-200">
-                        <h2 className="text-sm font-black text-slate-800 uppercase tracking-widest">Company Details</h2>
+                <div className="ent-card overflow-hidden">
+                    <div className="px-6 py-4 bg-white/40 border-b border-slate-900/[0.06]">
+                        <h2 className="text-[14.5px] font-semibold text-[#0f172a]">Company &amp; billing details</h2>
                     </div>
-                    <div className="p-8 grid grid-cols-1 md:grid-cols-4 gap-x-6 gap-y-8">
+                    <div className="p-6 md:p-8 grid grid-cols-1 md:grid-cols-4 gap-x-5 gap-y-6">
                         <div className="ent-form-group">
-                            <label className="ent-label">Company Name</label>
+                            <label className="ent-label">Company name</label>
                             <input type="text" value={formData.companyName} onChange={e => handleChange('companyName', e.target.value)} className="ent-input" placeholder="e.g. Acme Corporation" />
                         </div>
                         <div className="ent-form-group">
-                            <label className="ent-label">Official Website</label>
+                            <label className="ent-label">Website</label>
                             <input type="text" value={formData.website} onChange={e => handleChange('website', e.target.value)} className="ent-input" placeholder="https://www.example.com" />
                         </div>
                         <div className="ent-form-group">
-                            <label className="ent-label">Tax Name</label>
+                            <label className="ent-label">Tax name</label>
                             <input type="text" value={formData.taxName} onChange={e => handleChange('taxName', e.target.value)} className="ent-input" placeholder="GST/VAT" />
                         </div>
                         <div className="ent-form-group">
-                            <label className="ent-label">GST/VAT Number</label>
+                            <label className="ent-label">GST / VAT number</label>
                             <input type="text" value={formData.gstin} onChange={e => handleChange('gstin', e.target.value.toUpperCase())} className="ent-input font-mono" placeholder="18AABCU960XXXXX" />
-                            {errors.gstin && <p className="ent-error">{errors.gstin}</p>}
+                            {errors.gstin && <p className="text-[11.5px] font-medium text-[#be123c] mt-1">{errors.gstin}</p>}
                         </div>
                         <div className="ent-form-group">
-                            <label className="ent-label">PAN Number</label>
+                            <label className="ent-label">PAN number</label>
                             <input type="text" value={formData.pan} onChange={e => handleChange('pan', e.target.value.toUpperCase())} className="ent-input font-mono" placeholder="ABCDE1234F" maxLength={10} />
-                            {errors.pan && <p className="ent-error">{errors.pan}</p>}
+                            {errors.pan && <p className="text-[11.5px] font-medium text-[#be123c] mt-1">{errors.pan}</p>}
                         </div>
                         <div className="ent-form-group">
-                            <label className="ent-label">TAN Number</label>
+                            <label className="ent-label">TAN number</label>
                             <input type="text" value={formData.tan} onChange={e => handleChange('tan', e.target.value.toUpperCase())} className="ent-input font-mono" placeholder="ABCD12345E" maxLength={10} />
-                            {errors.tan && <p className="ent-error">{errors.tan}</p>}
+                            {errors.tan && <p className="text-[11.5px] font-medium text-[#be123c] mt-1">{errors.tan}</p>}
                         </div>
                         <div className="ent-form-group">
                             <label className="ent-label">Postal code</label>
@@ -583,24 +573,22 @@ function EditClientForm() {
                         </div>
 
                         <div className="md:col-span-2 ent-form-group">
-                            <label className="ent-label">Current Address</label>
-                            <textarea rows={3} value={formData.address} onChange={e => handleChange('address', e.target.value)} className="ent-input resize-none" />
+                            <label className="ent-label">Billing address</label>
+                            <textarea rows={3} value={formData.address} onChange={e => handleChange('address', e.target.value)} className="ent-textarea resize-none" />
                         </div>
                         <div className="md:col-span-2 ent-form-group">
-                            <label className="ent-label">Shipping Protocol Address</label>
-                            <textarea rows={3} value={formData.shippingAddress} onChange={e => handleChange('shippingAddress', e.target.value)} className="ent-input resize-none" />
+                            <label className="ent-label">Shipping address</label>
+                            <textarea rows={3} value={formData.shippingAddress} onChange={e => handleChange('shippingAddress', e.target.value)} className="ent-textarea resize-none" />
                         </div>
 
-                        <div className="md:col-span-4 ent-form-group">
-                            <label className="ent-label">Internal Documentation Note</label>
-                            <div className="border border-slate-200 rounded-lg p-2 min-h-[100px]">
-                                <textarea value={formData.notes} onChange={e => handleChange('notes', e.target.value)} className="w-full h-full border-0 focus:ring-0 resize-none text-sm" />
-                            </div>
+                        <div className="md:col-span-3 ent-form-group">
+                            <label className="ent-label">Notes</label>
+                            <textarea rows={4} value={formData.notes} onChange={e => handleChange('notes', e.target.value)} className="ent-textarea resize-none" />
                         </div>
 
                         <div
                             onClick={() => logoInputRef.current?.click()}
-                            className="md:col-span-1 border-2 border-dashed border-slate-200 rounded-xl flex flex-col items-center justify-center p-8 bg-slate-50/50 hover:bg-slate-50 transition-colors cursor-pointer group relative overflow-hidden"
+                            className="md:col-span-1 border border-dashed border-slate-900/[0.14] rounded-xl flex flex-col items-center justify-center p-6 bg-white/60 hover:bg-white transition-colors cursor-pointer group relative overflow-hidden min-h-[120px]"
                         >
                             {formData.companyLogo ? (
                                 <img src={`${SERVER_URL}${formData.companyLogo}`} className="absolute inset-0 w-full h-full object-contain p-2" alt="Logo" />
@@ -608,10 +596,10 @@ function EditClientForm() {
                                 <LoadingSpinner />
                             ) : (
                                 <>
-                                    <div className="p-4 bg-white shadow-sm flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
-                                        <Plus size={24} className="text-slate-400" />
+                                    <div className="w-11 h-11 rounded-full bg-white shadow-sm flex items-center justify-center mb-2 group-hover:scale-105 transition-transform">
+                                        <Plus size={20} className="text-[#475569]" aria-hidden="true" />
                                     </div>
-                                    <p className="text-[10px] font-black uppercase text-slate-500 tracking-widest text-center">Company Logo</p>
+                                    <p className="text-[12px] font-medium text-[#475569] text-center">Company logo</p>
                                 </>
                             )}
                             <input type="file" ref={logoInputRef} className="hidden" accept="image/*" onChange={(e) => handleFileUpload(e, 'logo')} />
@@ -624,17 +612,17 @@ function EditClientForm() {
                 isOpen={catModal}
                 onClose={() => setCatModal(false)}
                 onAdd={handleAddCategory}
-                title="Update Category Protocols"
-                label="Category Name"
-                placeholder="e.g. Strategic Partner, Direct Vendor..."
+                title="Add client category"
+                label="Category name"
+                placeholder="e.g. Strategic Partner, Vendor..."
             />
 
             <QuickAddModal
                 isOpen={subCatModal}
                 onClose={() => setSubCatModal(false)}
                 onAdd={handleAddSubCategory}
-                title="Update Sub-Category Protocols"
-                label="Sub-Category Name"
+                title="Add client sub-category"
+                label="Sub-category name"
                 placeholder="e.g. Infrastructure, Consultancy..."
             />
         </div>

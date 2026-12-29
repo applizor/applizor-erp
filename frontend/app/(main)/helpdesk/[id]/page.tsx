@@ -18,6 +18,7 @@ import {
 import PageHeader from '@/components/ui/PageHeader';
 import AccessDenied from '@/components/AccessDenied';
 import { Button } from '@/components/ui/Button';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Textarea } from '@/components/ui/Textarea';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -138,7 +139,7 @@ function StatusBadge({ status }: { status?: string | null }) {
     if (!status) return null;
     return (
         <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ${
+            className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11.5px] font-medium ${
                 STATUS_STYLES[status] ?? STATUS_STYLES.closed
             }`}
         >
@@ -168,7 +169,7 @@ function PriorityBadge({ priority }: { priority?: string | null }) {
     if (!priority) return null;
     return (
         <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ${
+            className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11.5px] font-medium ${
                 PRIORITY_STYLES[priority] ?? PRIORITY_STYLES.medium
             }`}
         >
@@ -185,7 +186,7 @@ function PriorityBadge({ priority }: { priority?: string | null }) {
 function SourceBadge({ source }: { source?: string | null }) {
     if (source !== 'portal') return null;
     return (
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-violet-700">
+        <span className="inline-flex items-center gap-1.5 rounded-md border border-violet-200 bg-violet-50 px-2 py-0.5 text-[11.5px] font-medium text-violet-700">
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" aria-hidden="true" />
             Portal
         </span>
@@ -243,7 +244,7 @@ function MessageBubble({ message, ticketId, creatorId, canDelete, onAttachmentDe
         return (
             <article aria-label="Internal note" className="rounded-md border border-dashed border-amber-300 bg-amber-50/70 p-3">
                 <div className="mb-1.5 flex flex-wrap items-baseline gap-2">
-                    <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-amber-800">
+                    <span className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-100 px-2 py-0.5 text-[11.5px] font-medium text-amber-800">
                         <Lock size={10} aria-hidden="true" /> Internal note
                     </span>
                     <span className="text-xs font-bold text-amber-900">{sender}</span>
@@ -663,50 +664,39 @@ export default function TicketDetailPage() {
                         </Link>
                         {canUpdate && (
                             <>
-                                <div className="w-28 min-w-0">
-                                    <label htmlFor="ticket-priority-control" className="sr-only">
-                                        Priority
-                                    </label>
-                                    <select
-                                        id="ticket-priority-control"
-                                        className="ent-select h-9 text-[11px]"
+                                <div className="w-32 min-w-0">
+                                    <CustomSelect
+                                        searchable={false}
+                                        ariaLabel="Priority"
                                         value={ticket.priority ?? 'medium'}
-                                        onChange={(event) => handlePriorityChange(event.target.value)}
+                                        onChange={handlePriorityChange}
                                         disabled={updatingPriority}
-                                        title="Change priority (SLA deadlines recompute)"
-                                    >
-                                        {PRIORITIES.map((priority) => (
-                                            <option key={priority} value={priority}>
-                                                {PRIORITY_LABELS[priority]}
-                                            </option>
-                                        ))}
-                                    </select>
+                                        options={PRIORITIES.map((priority) => ({
+                                            label: PRIORITY_LABELS[priority],
+                                            value: priority,
+                                        }))}
+                                    />
                                 </div>
-                                <div className="w-44 min-w-0">
-                                    <label htmlFor="ticket-assignee-control" className="sr-only">
-                                        Assignee
-                                    </label>
-                                    <select
-                                        id="ticket-assignee-control"
-                                        className="ent-select h-9 text-[11px]"
+                                <div className="w-48 min-w-0">
+                                    <CustomSelect
+                                        searchable
+                                        ariaLabel="Assignee"
                                         value={ticket.assignedToId ?? ''}
-                                        onChange={(event) => handleAssigneeChange(event.target.value)}
+                                        onChange={handleAssigneeChange}
                                         disabled={updatingAssignee || assigneesLoading || Boolean(assigneesError)}
-                                        title={assigneesError || assigneeName || 'Assign this ticket'}
-                                    >
-                                        <option value="">Unassigned</option>
-                                        {ticket.assignee &&
-                                            !assignees.some((option) => option.id === ticket.assignee?.id) && (
-                                                <option value={ticket.assignee.id}>
-                                                    {personName(ticket.assignee)}
-                                                </option>
-                                            )}
-                                        {assignees.map((option) => (
-                                            <option key={option.id} value={option.id}>
-                                                {option.name}
-                                            </option>
-                                        ))}
-                                    </select>
+                                        placeholder="Unassigned"
+                                        options={[
+                                            { label: 'Unassigned', value: '' },
+                                            ...(ticket.assignee &&
+                                                !assignees.some((option) => option.id === ticket.assignee?.id)
+                                                ? [{ label: personName(ticket.assignee), value: ticket.assignee.id }]
+                                                : []),
+                                            ...assignees.map((option) => ({
+                                                label: option.name,
+                                                value: option.id,
+                                            })),
+                                        ]}
+                                    />
                                     {assigneesError && (
                                         <p role="status" className="mt-1 text-[9px] font-bold text-rose-600">
                                             {assigneesError}
@@ -797,7 +787,7 @@ export default function TicketDetailPage() {
                         ))}
 
                         {messages.length === 0 && (
-                            <p className="text-center text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                            <p className="text-center text-[10px] font-medium text-slate-400">
                                 No replies yet - start the conversation below.
                             </p>
                         )}
@@ -837,7 +827,7 @@ export default function TicketDetailPage() {
                                 {canUpdate && (
                                     <label
                                         htmlFor="ticket-internal"
-                                        className="inline-flex min-h-[24px] cursor-pointer select-none items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-slate-600"
+                                        className="inline-flex min-h-[24px] cursor-pointer select-none items-center gap-1.5 text-[11.5px] font-medium text-slate-600"
                                     >
                                         <input
                                             id="ticket-internal"
@@ -886,18 +876,18 @@ export default function TicketDetailPage() {
                 {/* Sidebar */}
                 <aside className="min-w-0 space-y-4" aria-label="Ticket metadata">
                     <div className="ent-card p-5">
-                        <h3 className="mb-4 text-xs font-black uppercase tracking-wider text-slate-400">
+                        <h3 className="mb-4 text-xs font-semibold text-slate-400">
                             Ticket Info
                         </h3>
                         <dl className="space-y-4">
                             <div>
-                                <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                                <dt className="text-[10px] font-medium text-slate-400">
                                     Category
                                 </dt>
                                 <dd className="text-sm font-bold text-slate-900">{ticket.category || 'General'}</dd>
                             </div>
                             <div>
-                                <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                                <dt className="text-[10px] font-medium text-slate-400">
                                     Priority
                                 </dt>
                                 <dd className="mt-1">
@@ -905,7 +895,7 @@ export default function TicketDetailPage() {
                                 </dd>
                             </div>
                             <div>
-                                <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                                <dt className="text-[10px] font-medium text-slate-400">
                                     Requester
                                 </dt>
                                 <dd className="truncate text-sm font-bold text-slate-900" title={requesterName}>
@@ -913,7 +903,7 @@ export default function TicketDetailPage() {
                                 </dd>
                             </div>
                             <div>
-                                <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                                <dt className="text-[10px] font-medium text-slate-400">
                                     Assigned To
                                 </dt>
                                 <dd className="mt-1 flex items-center gap-2">
@@ -934,12 +924,12 @@ export default function TicketDetailPage() {
                     {/* Client card (§9.2): portal tickets - creator null ho tab bhi client/member dikhta hai. */}
                     {hasClientBlock && (
                         <div className="ent-card p-5">
-                            <h3 className="mb-3 flex flex-wrap items-center gap-1.5 text-xs font-black uppercase tracking-wider text-slate-400">
+                            <h3 className="mb-3 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-slate-400">
                                 <Building2 size={12} aria-hidden="true" /> Client
                             </h3>
                             <dl className="space-y-4">
                                 <div>
-                                    <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                                    <dt className="text-[10px] font-medium text-slate-400">
                                         Contact
                                     </dt>
                                     <dd className="truncate text-sm font-bold text-slate-900" title={clientName}>
@@ -948,7 +938,7 @@ export default function TicketDetailPage() {
                                 </div>
                                 {clientEmail && (
                                     <div>
-                                        <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                                        <dt className="text-[10px] font-medium text-slate-400">
                                             Email
                                         </dt>
                                         <dd className="truncate text-sm font-medium text-slate-700" title={clientEmail}>
@@ -962,7 +952,7 @@ export default function TicketDetailPage() {
 
                     {/* SLA card (§9.2): policy, due times, state, breach times */}
                     <div className="ent-card p-5">
-                        <h3 className="mb-3 flex flex-wrap items-center gap-1.5 text-xs font-black uppercase tracking-wider text-slate-400">
+                        <h3 className="mb-3 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-slate-400">
                             <Timer size={12} aria-hidden="true" /> SLA
                             <span className="ml-auto">
                                 <SlaBadge state={slaState} />
@@ -971,7 +961,7 @@ export default function TicketDetailPage() {
                         <dl className="space-y-4">
                             {slaFirstResponseDueAt && (
                                 <div>
-                                    <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                                    <dt className="text-[10px] font-medium text-slate-400">
                                         First response
                                     </dt>
                                     <dd className="font-mono text-xs font-bold tabular-nums text-slate-800">
@@ -990,7 +980,7 @@ export default function TicketDetailPage() {
                             )}
                             {slaResolutionDueAt && (
                                 <div>
-                                    <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                                    <dt className="text-[10px] font-medium text-slate-400">
                                         Resolution
                                     </dt>
                                     <dd className="font-mono text-xs font-bold tabular-nums text-slate-800">
@@ -1012,7 +1002,7 @@ export default function TicketDetailPage() {
                             )}
                             {(slaFirstResponseBreachedAt || slaResolutionBreachedAt) && (
                                 <div className="border-t border-slate-100 pt-3">
-                                    <dt className="text-[10px] font-bold uppercase tracking-widest text-rose-500">
+                                    <dt className="text-[10px] font-medium text-rose-500">
                                         Breached
                                     </dt>
                                     {slaFirstResponseBreachedAt && (
@@ -1031,7 +1021,7 @@ export default function TicketDetailPage() {
                     </div>
 
                     <div className="ent-card p-5">
-                        <h3 className="mb-3 flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-slate-400">
+                        <h3 className="mb-3 flex items-center gap-1.5 text-xs font-semibold text-slate-400">
                             <Paperclip size={12} aria-hidden="true" /> Attachments
                             <span className="ml-auto font-mono text-[10px] tabular-nums">
                                 {(ticket.attachments ?? []).length}

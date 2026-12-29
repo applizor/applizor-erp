@@ -4,7 +4,8 @@ import { useState, useEffect } from 'react';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { Plus, Edit2, Trash2 } from 'lucide-react';
+import PageHeader from '@/components/ui/PageHeader';
+import { Plus, Edit2, Trash2, Wrench } from 'lucide-react';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Dialog } from '@/components/ui/Dialog';
 
@@ -107,67 +108,69 @@ export default function ServicesPage() {
     };
 
     return (
-        <div className="space-y-6">
-            <div className="flex justify-between items-center bg-white p-5 rounded-md border border-gray-200 shadow-sm">
-                <div>
-                    <h1 className="text-lg font-black text-gray-900 uppercase">Product & Service Catalog</h1>
-                    <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest mt-1">Manage company services and price categories</p>
-                </div>
-                <button
-                    onClick={() => { resetForm(); setIsModalOpen(true); }}
-                    className="btn-primary flex items-center gap-2"
-                >
-                    <Plus size={14} /> Add Service
-                </button>
-            </div>
+        <div className="space-y-5 pb-6">
+            <PageHeader
+                title="Product & service catalog"
+                subtitle="Manage company services and categories"
+                icon={Wrench}
+                actions={
+                    <button
+                        onClick={() => { resetForm(); setIsModalOpen(true); }}
+                        className="btn-primary gap-2 whitespace-nowrap"
+                    >
+                        <Plus size={14} /> Add service
+                    </button>
+                }
+            />
 
             {loading ? (
                 <div className="flex justify-center p-12">
                     <LoadingSpinner />
                 </div>
             ) : (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     {services.map((service) => (
-                        <div key={service.id} className="group ent-card border-t-4 border-t-primary-600 flex flex-col justify-between min-h-[180px] p-6 animate-fade-in">
+                        <div key={service.id} className="group ent-card ent-card-interactive flex flex-col justify-between min-h-[172px] p-5 animate-fade-in">
                             <div>
-                                <div className="flex justify-between items-start mb-2">
-                                    <div>
-                                        <h3 className="text-sm font-black uppercase text-gray-900 tracking-tight">{service.name}</h3>
-                                        <p className="text-[9px] text-slate-400 font-black uppercase tracking-widest mt-0.5">{service.code}</p>
+                                <div className="flex justify-between items-start gap-2 mb-2.5">
+                                    <div className="min-w-0">
+                                        <h3 className="text-[14.5px] font-semibold text-[#0f172a] truncate">{service.name}</h3>
+                                        <p className="text-[11.5px] font-mono text-[#64748b] mt-0.5 truncate">{service.code}</p>
                                     </div>
-                                    <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                        <button onClick={() => handleEdit(service)} className="p-1.5 text-slate-400 hover:text-primary-600 transition-colors">
+                                    <div className="flex gap-1 opacity-80 group-hover:opacity-100 transition-opacity shrink-0">
+                                        <button type="button" onClick={() => handleEdit(service)} className="w-8 h-8 rounded-lg hover:bg-slate-100 text-[#64748b] hover:text-[#0f172a] flex items-center justify-center transition-colors" aria-label={`Edit ${service.name}`}>
                                             <Edit2 size={14} />
                                         </button>
-                                        <button onClick={() => handleDelete(service.id)} className="p-1.5 text-slate-400 hover:text-rose-600 transition-colors">
+                                        <button type="button" onClick={() => handleDelete(service.id)} className="w-8 h-8 rounded-lg hover:bg-[#fdecec] text-[#64748b] hover:text-[#be123c] flex items-center justify-center transition-colors" aria-label={`Delete ${service.name}`}>
                                             <Trash2 size={14} />
                                         </button>
                                     </div>
                                 </div>
 
-                                <div className="mb-4">
-                                    <span className="text-[9px] bg-slate-100 border border-slate-200 text-slate-700 font-extrabold uppercase px-2 py-0.5 rounded">
+                                <div className="mb-3">
+                                    <span className="ent-badge ent-badge-neutral">
                                         {service.category}
                                     </span>
                                 </div>
 
                                 {service.description && (
-                                    <p className="text-[11px] text-slate-500 line-clamp-3 font-semibold mt-1 leading-relaxed">
+                                    <p className="text-[12.5px] text-[#475569] line-clamp-3 leading-relaxed">
                                         {service.description}
                                     </p>
                                 )}
                             </div>
 
-                            <div className="mt-4 pt-2 border-t border-slate-50 flex items-center justify-between">
-                                <span className={`text-[9px] font-black uppercase px-2.5 py-0.5 rounded-full ${service.isActive ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}`}>
+                            <div className="mt-4 pt-3 border-t border-slate-900/[0.06] flex items-center justify-between">
+                                <span className={`ent-badge ${service.isActive ? 'ent-badge-success' : 'ent-badge-danger'}`}>
+                                    <span className={`w-1.5 h-1.5 rounded-full ${service.isActive ? 'bg-[#16a34a]' : 'bg-[#e11d48]'}`} />
                                     {service.isActive ? 'Active' : 'Inactive'}
                                 </span>
                             </div>
                         </div>
                     ))}
                     {services.length === 0 && (
-                        <div className="col-span-full text-center p-12 bg-white rounded-md border border-slate-100 text-slate-400 font-bold text-xs">
-                            No services defined in the catalog yet. Click "Add Service" to create one.
+                        <div className="col-span-full ent-card text-center p-12 text-[#64748b] text-[13px]">
+                            No services defined in the catalog yet. Click &ldquo;Add service&rdquo; to create one.
                         </div>
                     )}
                 </div>
@@ -176,22 +179,22 @@ export default function ServicesPage() {
             <Dialog
                 isOpen={isModalOpen}
                 onClose={() => setIsModalOpen(false)}
-                title={editingService ? 'Edit Service' : 'New Product/Service'}
+                title={editingService ? 'Edit service' : 'New product or service'}
                 maxWidth="md"
             >
                         <form onSubmit={handleSubmit} className="space-y-4">
                             <div className="ent-form-group">
-                                <label className="ent-label">Service Name</label>
+                                <label className="ent-label">Service name</label>
                                 <input type="text" className="ent-input" value={name} onChange={e => setName(e.target.value)} required placeholder="e.g. Retail ERP Software" />
                             </div>
                             <div className="ent-form-group">
-                                <label className="ent-label">Internal Code (for AI matching)</label>
-                                <input type="text" className="ent-input" value={code} onChange={e => setCode(e.target.value)} required placeholder="e.g. retail_erp" />
+                                <label className="ent-label">Internal code (for AI matching)</label>
+                                <input type="text" className="ent-input font-mono" value={code} onChange={e => setCode(e.target.value)} required placeholder="e.g. retail_erp" />
                             </div>
 
                             <div className="ent-form-group">
                                 <CustomSelect
-                                    label="Service Category"
+                                    label="Service category"
                                     value={category}
                                     onChange={setCategory}
                                     options={[
@@ -199,25 +202,28 @@ export default function ServicesPage() {
                                         { label: 'Marketing & SEO', value: 'Marketing' },
                                         { label: 'Custom Development', value: 'Custom Development' },
                                         { label: 'Consulting', value: 'Consulting' },
-                                        { label: '+ Add Custom Category...', value: 'custom' }
+                                        { label: '+ Add custom category…', value: 'custom' }
                                     ]}
                                 />
                             </div>
 
                             {category === 'custom' && (
                                 <div className="ent-form-group animate-fade-in">
-                                    <label className="ent-label">Custom Category Name</label>
+                                    <label className="ent-label">Custom category name</label>
                                     <input type="text" className="ent-input" value={customCategory} onChange={e => setCustomCategory(e.target.value)} required placeholder="e.g. Hardware Maintenance" />
                                 </div>
                             )}
 
                             <div className="ent-form-group">
                                 <label className="ent-label">Description</label>
-                                <textarea className="ent-input min-h-[80px]" value={description} onChange={e => setDescription(e.target.value)} placeholder="Service package overview and details..." />
+                                <textarea className="ent-textarea min-h-[84px]" value={description} onChange={e => setDescription(e.target.value)} placeholder="Service package overview and details…" />
                             </div>
-                            <div className="pt-4">
-                                <button type="submit" className="btn-primary w-full py-3">
-                                    {editingService ? 'Update Service' : 'Create Service'}
+                            <div className="pt-2 flex justify-end gap-2">
+                                <button type="button" onClick={() => setIsModalOpen(false)} className="btn-secondary whitespace-nowrap">
+                                    Cancel
+                                </button>
+                                <button type="submit" className="btn-primary whitespace-nowrap">
+                                    {editingService ? 'Update service' : 'Create service'}
                                 </button>
                             </div>
                         </form>

@@ -103,50 +103,50 @@ export default function SlabBracketEditor({ value, onChange, ruleType, valueType
     if (ruleType !== 'slab') return null;
 
     return (
-        <div className={`rounded-xl border p-4 space-y-4 animate-in fade-in-50 duration-200 ${isGlass ? 'glass-panel' : 'bg-slate-50/50 border-slate-200/60'}`}>
-            <div className="flex items-center justify-between">
+        <div className={`rounded-xl border p-4 space-y-4 ${isGlass ? 'glass-panel' : 'bg-white/60 border-white shadow-[var(--shadow-sm)]'}`}>
+            <div className="flex items-center justify-between gap-3">
                 <div>
-                    <h4 className="text-[10px] font-black text-slate-900 uppercase tracking-widest">Slab Bracket Editor</h4>
-                    <p className="text-[9px] text-slate-400 font-bold uppercase tracking-wider mt-0.5">Define continuous ranges and matching rates/amounts</p>
+                    <h4 className="text-[13.5px] font-semibold text-[#0f172a]">Slab bracket editor</h4>
+                    <p className="text-[11.5px] text-[#64748b] mt-0.5">Define continuous ranges and matching rates or amounts</p>
                 </div>
                 <button
                     type="button"
                     onClick={handleAddRow}
-                    className="flex items-center gap-1 px-3 py-1.5 bg-primary-900 text-white rounded-md text-[9px] font-black uppercase tracking-widest hover:bg-primary-800 transition-colors shadow-sm"
+                    className="btn-primary h-8 px-3 text-[12px] gap-1.5"
                 >
-                    <Plus size={12} /> Add Bracket
+                    <Plus size={12} /> Add bracket
                 </button>
             </div>
 
-            <div className={`overflow-x-auto rounded-lg border ${isGlass ? 'glass-table border-[color:var(--glass-border-soft)]' : 'border-slate-100 bg-white'}`}>
+            <div className={`overflow-x-auto rounded-xl border ${isGlass ? 'glass-table border-[color:var(--glass-border-soft)]' : 'border-white bg-white/80'}`}>
                 <table className="ent-table w-full text-left">
                     <thead>
-                        <tr className="bg-slate-50 border-b border-slate-100">
-                            <th className="w-[30%] px-4 py-2.5 text-[9px] font-black uppercase tracking-widest text-slate-500">Salary From</th>
-                            <th className="w-[30%] px-4 py-2.5 text-[9px] font-black uppercase tracking-widest text-slate-500">Salary To</th>
-                            <th className="w-[25%] px-4 py-2.5 text-[9px] font-black uppercase tracking-widest text-slate-500">
-                                {valueType === 'rate' ? 'Rate (%)' : 'Deduction Amount'}
+                        <tr>
+                            <th className="w-[30%]">Salary from</th>
+                            <th className="w-[30%]">Salary to</th>
+                            <th className="w-[25%]">
+                                {valueType === 'rate' ? 'Rate (%)' : 'Deduction amount'}
                             </th>
-                            <th className="w-[15%] text-center px-4 py-2.5 text-[9px] font-black uppercase tracking-widest text-slate-500">Actions</th>
+                            <th className="w-[15%] text-center">Actions</th>
                         </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody>
                         {slabs.length === 0 ? (
                             <tr>
-                                <td colSpan={4} className="text-center py-8 text-[10px] text-slate-400 font-bold uppercase italic">
-                                    No brackets defined. Click Add Bracket to start.
+                                <td colSpan={4} className="text-center py-8 text-[12.5px] text-[#64748b]">
+                                    No brackets defined yet. Click Add bracket to start.
                                 </td>
                             </tr>
                         ) : (
                             slabs.map((row, index) => (
-                                <tr key={index} className="hover:bg-slate-50/30 transition-colors">
+                                <tr key={index}>
                                     <td className="px-3 py-2">
                                         <div className="relative">
                                             <input
                                                 type="number"
                                                 required
                                                 min={0}
-                                                className="ent-input w-full"
+                                                className="ent-input w-full h-9"
                                                 value={row.min}
                                                 onChange={(e) => handleFieldChange(index, 'min', e.target.value)}
                                                 placeholder="0"
@@ -158,8 +158,8 @@ export default function SlabBracketEditor({ value, onChange, ruleType, valueType
                                             <input
                                                 type={row.max === 'Infinity' ? 'text' : 'number'}
                                                 required
-                                                className="ent-input w-full"
-                                                value={row.max === 'Infinity' ? 'Above Limit / Infinity' : row.max}
+                                                className="ent-input w-full h-9"
+                                                value={row.max === 'Infinity' ? 'Above limit / Infinity' : row.max}
                                                 disabled={row.max === 'Infinity'}
                                                 onChange={(e) => handleFieldChange(index, 'max', e.target.value)}
                                                 placeholder="Infinity"
@@ -168,17 +168,17 @@ export default function SlabBracketEditor({ value, onChange, ruleType, valueType
                                                 <button
                                                     type="button"
                                                     onClick={() => handleFieldChange(index, 'max', 'Infinity')}
-                                                    className="px-2 py-1 text-[8px] font-black text-slate-400 hover:text-slate-600 bg-slate-100 rounded uppercase tracking-wider whitespace-nowrap"
+                                                    className="px-2.5 py-1 text-[10.5px] font-medium text-[#475569] hover:text-[#0f172a] bg-[#eef2f6] rounded-lg whitespace-nowrap"
                                                 >
-                                                    Set Infinity
+                                                    Infinity
                                                 </button>
                                             ) : (
                                                 <button
                                                     type="button"
                                                     onClick={() => handleFieldChange(index, 'max', row.min + 10000)}
-                                                    className="px-2 py-1 text-[8px] font-black text-primary-600 hover:text-primary-800 bg-primary-50 rounded uppercase tracking-wider whitespace-nowrap"
+                                                    className="px-2.5 py-1 text-[10.5px] font-medium text-[#1d4ed8] hover:opacity-80 bg-[#e8f2ff] rounded-lg whitespace-nowrap"
                                                 >
-                                                    Set Numeric
+                                                    Numeric
                                                 </button>
                                             )}
                                         </div>
@@ -191,7 +191,7 @@ export default function SlabBracketEditor({ value, onChange, ruleType, valueType
                                                 required
                                                 min={0}
                                                 max={100}
-                                                className="ent-input w-full"
+                                                className="ent-input w-full h-9"
                                                 value={row.rate ?? 0}
                                                 onChange={(e) => handleFieldChange(index, 'rate', e.target.value)}
                                                 placeholder="e.g. 5"
@@ -201,7 +201,7 @@ export default function SlabBracketEditor({ value, onChange, ruleType, valueType
                                                 type="number"
                                                 required
                                                 min={0}
-                                                className="ent-input w-full"
+                                                className="ent-input w-full h-9"
                                                 value={row.amount ?? 0}
                                                 onChange={(e) => handleFieldChange(index, 'amount', e.target.value)}
                                                 placeholder="e.g. 200"
@@ -212,7 +212,7 @@ export default function SlabBracketEditor({ value, onChange, ruleType, valueType
                                         <button
                                             type="button"
                                             onClick={() => handleRemoveRow(index)}
-                                            className="p-1.5 text-slate-300 hover:text-rose-600 transition-colors rounded hover:bg-rose-50"
+                                            className="p-1.5 text-[#64748b] hover:text-[#be123c] transition-colors rounded-full hover:bg-[#fdecec]"
                                             title="Delete row"
                                         >
                                             <Trash2 size={13} />
@@ -225,10 +225,10 @@ export default function SlabBracketEditor({ value, onChange, ruleType, valueType
                 </table>
             </div>
 
-            <div className={`flex items-start gap-2 p-3 rounded-lg border ${isGlass ? 'bg-[color:var(--glass-input-bg)] border-[color:var(--glass-border-soft)]' : 'bg-blue-50/50 border-blue-100/50'}`}>
-                <AlertCircle size={14} className={`mt-0.5 flex-shrink-0 ${isGlass ? 'text-[color:var(--glass-accent)]' : 'text-blue-600'}`} />
-                <p className={`text-[9px] leading-normal font-bold uppercase tracking-wider ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-blue-900'}`}>
-                    Be sure that range bounds do not overlap. The final range should end at "Infinity" to catch all exceeding values.
+            <div className={`flex items-start gap-2.5 p-3 rounded-xl border ${isGlass ? 'bg-[color:var(--glass-input-bg)] border-[color:var(--glass-border-soft)]' : 'bg-[#e8f2ff]/70 border-white'}`}>
+                <AlertCircle size={14} className={`mt-0.5 flex-shrink-0 ${isGlass ? 'text-[color:var(--glass-accent)]' : 'text-[#1d4ed8]'}`} />
+                <p className={`text-[11.5px] leading-relaxed ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-[#1e3a8a]'}`}>
+                    Ensure range bounds do not overlap. The final range should end at Infinity to catch all higher values.
                 </p>
             </div>
         </div>

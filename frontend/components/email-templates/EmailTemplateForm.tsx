@@ -367,7 +367,7 @@ export function EmailTemplateForm({ mode, templateId }: EmailTemplateFormProps) 
                     <p className="text-center">
                         <Link
                             href={LIST_PATH}
-                            className="text-[10px] font-black uppercase tracking-widest text-slate-500 transition-colors hover:text-primary-600"
+                            className="text-[11.5px] font-medium text-slate-500 transition-colors hover:text-primary-600"
                         >
                             Back to templates
                         </Link>

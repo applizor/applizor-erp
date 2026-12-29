@@ -96,20 +96,20 @@ export default function PortalProfilePage() {
         <section className="ent-card p-5 md:p-6" aria-labelledby="profile-account-heading">
           <h2
             id="profile-account-heading"
-            className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4"
+            className="text-[11.5px] font-medium text-slate-400 mb-4"
           >
             Account
           </h2>
 
           <div className="flex items-center gap-4">
             <div
-              className="w-12 h-12 rounded-md bg-gradient-to-br from-primary-500 to-indigo-600 flex items-center justify-center text-white font-bold text-lg shadow-inner flex-shrink-0"
+              className="w-12 h-12 rounded-full bg-[#111827] flex items-center justify-center text-white font-semibold text-[16px] shrink-0"
               aria-hidden="true"
             >
               {actor?.name?.charAt(0)?.toUpperCase() || 'C'}
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-bold text-gray-900 truncate">
+              <p className="text-[14px] font-semibold text-[#0f172a] truncate">
                 {actor?.name || 'Portal user'}
               </p>
               <p className="text-[11px] text-slate-500 truncate flex items-center gap-1">
@@ -121,7 +121,7 @@ export default function PortalProfilePage() {
 
           <dl className="mt-5 space-y-3 text-sm">
             <div className="flex items-center justify-between gap-3 py-2 border-t border-slate-100">
-              <dt className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+              <dt className="text-[11.5px] font-medium text-slate-400">
                 Account type
               </dt>
               <dd>
@@ -136,7 +136,7 @@ export default function PortalProfilePage() {
               </dd>
             </div>
             <div className="flex items-center justify-between gap-3 py-2 border-t border-slate-100">
-              <dt className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+              <dt className="text-[11.5px] font-medium text-slate-400">
                 Portal
               </dt>
               <dd className="text-xs font-bold text-slate-600 inline-flex items-center gap-1">
@@ -151,7 +151,7 @@ export default function PortalProfilePage() {
         <section className="ent-card p-5 md:p-6" aria-labelledby="profile-password-heading">
           <h2
             id="profile-password-heading"
-            className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4"
+            className="text-[11.5px] font-medium text-slate-400 mb-4"
           >
             Change password
           </h2>

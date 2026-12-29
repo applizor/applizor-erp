@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { RotateCcw, Search } from 'lucide-react';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import type { CompanyUserOption } from '@/lib/api/helpdesk';
 
 export interface HelpdeskFilters {
@@ -69,69 +70,71 @@ export function HelpdeskFilterBar({
         <div className="ent-card p-3">
             <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end">
                 <div className="min-w-0 md:w-40">
-                    <label htmlFor="helpdesk-status" className="ent-label">
+                    <span className="ent-label block">
                         Status
-                    </label>
-                    <select
-                        id="helpdesk-status"
-                        className="ent-select"
+                    </span>
+                    <CustomSelect
+                        searchable={false}
+                        ariaLabel="Status filter"
                         value={filters.status}
-                        onChange={(e) => onChange({ status: e.target.value })}
-                    >
-                        <option value="open">Open</option>
-                        <option value="in-progress">In progress</option>
-                        <option value="resolved">Resolved</option>
-                        <option value="closed">Closed</option>
-                        <option value="">All statuses</option>
-                    </select>
+                        onChange={(val) => onChange({ status: val })}
+                        options={[
+                            { label: 'Open', value: 'open' },
+                            { label: 'In progress', value: 'in-progress' },
+                            { label: 'Resolved', value: 'resolved' },
+                            { label: 'Closed', value: 'closed' },
+                            { label: 'All statuses', value: '' },
+                        ]}
+                    />
                 </div>
 
                 <div className="min-w-0 md:w-40">
-                    <label htmlFor="helpdesk-priority" className="ent-label">
+                    <span className="ent-label block">
                         Priority
-                    </label>
-                    <select
-                        id="helpdesk-priority"
-                        className="ent-select"
+                    </span>
+                    <CustomSelect
+                        searchable={false}
+                        ariaLabel="Priority filter"
                         value={filters.priority}
-                        onChange={(e) => onChange({ priority: e.target.value })}
-                    >
-                        <option value="">Any priority</option>
-                        <option value="low">Low</option>
-                        <option value="medium">Medium</option>
-                        <option value="high">High</option>
-                        <option value="urgent">Urgent</option>
-                    </select>
+                        onChange={(val) => onChange({ priority: val })}
+                        options={[
+                            { label: 'Any priority', value: '' },
+                            { label: 'Low', value: 'low' },
+                            { label: 'Medium', value: 'medium' },
+                            { label: 'High', value: 'high' },
+                            { label: 'Urgent', value: 'urgent' },
+                        ]}
+                    />
                 </div>
 
-                <div className="min-w-0 md:w-48">
-                    <label htmlFor="helpdesk-assignee" className="ent-label">
+                <div className="min-w-0 md:w-52">
+                    <span className="ent-label block">
                         Assignee
-                    </label>
-                    <select
-                        id="helpdesk-assignee"
-                        className="ent-select"
+                    </span>
+                    <CustomSelect
+                        searchable
+                        ariaLabel="Assignee filter"
                         value={filters.assignedToId}
-                        onChange={(e) => onChange({ assignedToId: e.target.value })}
-                    >
-                        <option value="">All assignees</option>
-                        {assignees.map((user) => (
-                            <option key={user.id} value={user.id}>
-                                {user.name}
-                            </option>
-                        ))}
-                    </select>
+                        onChange={(val) => onChange({ assignedToId: val })}
+                        options={[
+                            { label: 'All assignees', value: '' },
+                            ...assignees.map((user) => ({
+                                label: user.name,
+                                value: user.id,
+                            })),
+                        ]}
+                    />
                     {assigneesError && (
-                        <p role="status" className="mt-1 text-[9px] font-bold text-rose-600">
+                        <p role="status" className="mt-1 text-[11px] font-medium text-rose-600">
                             {assigneesError}
                         </p>
                     )}
                 </div>
 
-                <div className="flex min-w-0 items-center md:h-[34px]">
+                <div className="flex min-w-0 items-center md:h-[36px]">
                     <label
                         htmlFor="helpdesk-breached"
-                        className="inline-flex h-full min-h-[34px] cursor-pointer select-none items-center gap-2 rounded-md border border-slate-200 bg-white px-3 text-[10px] font-black uppercase tracking-widest text-slate-600 transition-colors hover:border-slate-300 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary-500 has-[:focus-visible]:ring-offset-1"
+                        className="inline-flex h-full min-h-[36px] cursor-pointer select-none items-center gap-2 rounded-lg border border-slate-900/[0.08] bg-white px-3 text-[12px] font-medium text-slate-600 transition-colors hover:border-slate-300 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-slate-900/20"
                     >
                         <input
                             id="helpdesk-breached"

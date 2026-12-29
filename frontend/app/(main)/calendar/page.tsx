@@ -57,22 +57,22 @@ export default function CalendarPage() {
     };
 
     return (
-        <div className="space-y-6 h-[calc(100vh-100px)] flex flex-col">
-            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center bg-white p-5 rounded-md border border-gray-200 shadow-sm gap-4 shrink-0">
-                <div className="flex items-center gap-4">
-                    <div className="p-2.5 bg-primary-900 rounded-md shadow-lg">
-                        <CalendarDays className="w-5 h-5 text-white" />
+        <div className="space-y-4 h-[calc(100vh-100px)] flex flex-col">
+            <div className="ent-page-header-container !mb-0 shrink-0">
+                <div className="flex items-center gap-3.5">
+                    <div className="ent-icon-box">
+                        <CalendarDays className="w-5 h-5" />
                     </div>
                     <div>
-                        <h2 className="text-lg font-black text-gray-900 tracking-tight leading-none uppercase">Unified Schedule</h2>
-                        <p className="text-[10px] text-gray-500 font-bold mt-1.5 uppercase tracking-widest">
-                            Corporate Events & Deliverable Timeline
+                        <h2 className="ent-page-title">Calendar</h2>
+                        <p className="ent-page-subtitle">
+                            Corporate events, holidays &amp; deliverable timeline
                         </p>
                     </div>
                 </div>
             </div>
 
-            <div className="ent-card flex-1 p-6 bg-white overflow-hidden flex flex-col">
+            <div className="ent-card flex-1 p-5 overflow-hidden flex flex-col">
                 {loading ? (
                     <div className="flex items-center justify-center flex-1">
                         <LoadingSpinner size="lg" />
@@ -84,10 +84,14 @@ export default function CalendarPage() {
 
             <style jsx global>{`
                 .rbc-calendar { font-family: inherit; }
-                .rbc-header { padding: 10px 0; font-weight: 900; text-transform: uppercase; font-size: 10px; color: #64748b; }
-                .rbc-month-view { border-radius: 8px; border: 1px solid #e2e8f0; }
-                .rbc-today { background-color: #f8fafc; }
-                .rbc-off-range-bg { background-color: #f1f5f9; }
+                .rbc-header { padding: 10px 0; font-weight: 600; font-size: 11.5px; color: #64748b; border-color: rgba(15, 23, 42, 0.06) !important; }
+                .rbc-month-view { border-radius: 16px; border: 1px solid rgba(15, 23, 42, 0.08); overflow: hidden; background: rgba(255,255,255,0.65); }
+                .rbc-month-row, .rbc-day-bg { border-color: rgba(15, 23, 42, 0.06) !important; }
+                .rbc-today { background-color: rgba(232, 242, 255, 0.55); }
+                .rbc-off-range-bg { background-color: rgba(241, 245, 249, 0.55); }
+                .rbc-event { border-radius: 9999px !important; padding: 2px 10px !important; font-size: 11.5px !important; font-weight: 500 !important; border: none !important; }
+                .rbc-toolbar button { border-radius: 9999px !important; border-color: rgba(15, 23, 42, 0.09) !important; font-size: 12px !important; font-weight: 500 !important; color: #334155 !important; padding: 5px 12px !important; }
+                .rbc-toolbar button.rbc-active { background: #111827 !important; color: #ffffff !important; border-color: #111827 !important; }
             `}</style>
         </div>
     );

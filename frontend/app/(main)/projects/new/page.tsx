@@ -99,60 +99,72 @@ export default function NewProjectPage() {
 
     if (user && !can('Project', 'create')) {
         return (
-            <div className="flex h-96 items-center justify-center">
-                <div className="text-center">
-                    <h3 className="text-lg font-black text-gray-900 uppercase">Access Denied</h3>
-                    <p className="text-sm text-gray-500 mt-2">You do not have permission to create projects.</p>
+            <div className="min-h-[60vh] flex items-center justify-center px-4">
+                <div className="ent-card px-8 py-10 max-w-md w-full text-center">
+                    <h3 className="text-base font-semibold text-slate-900">Access denied</h3>
+                    <p className="text-xs text-slate-500 mt-1.5">You do not have permission to create projects.</p>
                 </div>
             </div>
         );
     }
 
     return (
-        <div className="max-w-4xl mx-auto pb-20">
-            <div className="flex items-center gap-4 mb-8">
-                <Link href="/projects" className="p-2 hover:bg-gray-100 rounded-full text-gray-400 hover:text-gray-900 transition-colors">
-                    <ChevronLeft size={20} />
-                </Link>
-                <div>
-                    <h1 className="text-xl font-black text-gray-900 tracking-tight uppercase leading-none">Initiate Project</h1>
-                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">Create New Portfolio Entry</p>
+        <div className="max-w-4xl mx-auto pb-16 space-y-5">
+            <div className="ent-page-header-container">
+                <div className="flex items-center gap-3.5 min-w-0">
+                    <Link
+                        href="/projects"
+                        aria-label="Back to projects"
+                        className="w-9 h-9 rounded-lg bg-slate-100/80 hover:bg-slate-200/70 text-slate-600 hover:text-slate-900 flex items-center justify-center transition-colors shrink-0"
+                    >
+                        <ChevronLeft size={18} aria-hidden="true" />
+                    </Link>
+                    <div className="min-w-0">
+                        <h1 className="ent-page-title">New project</h1>
+                        <p className="ent-page-subtitle">Create a new project workspace and delivery timeline</p>
+                    </div>
                 </div>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-6">
-                <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-6 space-y-6">
-                    <h3 className="text-xs font-black text-gray-900 uppercase tracking-widest border-b border-gray-50 pb-2">Core Details</h3>
+            <form onSubmit={handleSubmit} className="space-y-5">
+                <div className="ent-card p-5 sm:p-6 space-y-5">
+                    <div className="pb-3 border-b border-slate-900/[0.06]">
+                        <h3 className="text-sm font-semibold text-slate-900">Core details</h3>
+                        <p className="text-xs text-slate-500 mt-0.5">Define the project name, client, and budget</p>
+                    </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                         <div className="ent-form-group md:col-span-2">
                             <CustomSelect
-                                label="Project Type"
+                                label="Project type"
                                 value={projectType}
                                 onChange={setProjectType}
                                 options={[
-                                    { label: 'Standard Project', value: 'standard' },
-                                    { label: 'News CMS Portal', value: 'news_cms', icon: <Globe size={14} className="text-primary-600" /> }
+                                    { label: 'Standard project', value: 'standard' },
+                                    { label: 'News CMS portal', value: 'news_cms', icon: <Globe size={14} className="text-sky-600" /> }
                                 ]}
-                                placeholder="Select Type"
+                                placeholder="Select type"
                             />
                         </div>
 
                         {projectType === 'news_cms' && (
-                            <div className="col-span-2 border border-blue-100 bg-blue-50/50 rounded-lg p-5 space-y-4">
-                                <h4 className="text-xs font-black text-blue-900 uppercase tracking-widest flex items-center gap-2">
-                                    <Globe size={14} /> Portal Configuration
+                            <div className="md:col-span-2 bg-sky-50/60 border border-sky-200/60 rounded-xl p-5 space-y-4">
+                                <h4 className="text-xs font-semibold text-sky-900 flex items-center gap-2">
+                                    <span className="w-6 h-6 rounded-full bg-sky-100 text-sky-700 inline-flex items-center justify-center">
+                                        <Globe size={12} aria-hidden="true" />
+                                    </span>
+                                    Portal configuration
                                 </h4>
 
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     <div className="ent-form-group">
-                                        <label className="ent-label">Portal Name</label>
+                                        <label className="ent-label">Portal name</label>
                                         <input
                                             type="text"
                                             className="ent-input"
                                             value={portalName}
                                             onChange={e => setPortalName(e.target.value)}
-                                            placeholder={name || "My News Portal"}
+                                            placeholder={name || 'My News Portal'}
                                         />
                                     </div>
                                     <div className="ent-form-group">
@@ -165,14 +177,14 @@ export default function NewProjectPage() {
                                                 onChange={e => setPortalSubdomain(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
                                                 placeholder="news-portal"
                                             />
-                                            <div className="bg-gray-100 border border-gray-200 border-l-0 rounded-r-md px-3 flex items-center text-xs text-gray-500 font-medium">
+                                            <div className="bg-slate-100/80 border border-slate-900/[0.09] border-l-0 rounded-r-xl px-3 flex items-center text-xs text-slate-500 font-medium">
                                                 .news-app.com
                                             </div>
                                         </div>
                                     </div>
                                     <div className="ent-form-group md:col-span-2">
                                         <CustomSelect
-                                            label="Subscription Plan"
+                                            label="Subscription plan"
                                             value={portalPlan}
                                             onChange={setPortalPlan}
                                             options={plans.map(p => ({
@@ -187,10 +199,10 @@ export default function NewProjectPage() {
                         )}
 
                         <div className="ent-form-group md:col-span-2">
-                            <label className="ent-label">Project Title <span className="text-red-500">*</span></label>
+                            <label className="ent-label">Project title <span className="text-rose-500">*</span></label>
                             <input
                                 type="text"
-                                className="ent-input text-lg font-bold"
+                                className="ent-input text-sm font-medium"
                                 placeholder="e.g. Q4 Marketing Campaign"
                                 value={name}
                                 onChange={e => {
@@ -205,8 +217,8 @@ export default function NewProjectPage() {
                         <div className="ent-form-group md:col-span-2">
                             <label className="ent-label">Description</label>
                             <textarea
-                                className="ent-input min-h-[100px] resize-y"
-                                placeholder="Strategic goals and overview..."
+                                className="ent-textarea min-h-[100px] resize-y"
+                                placeholder="Project goals and overview..."
                                 value={description}
                                 onChange={e => setDescription(e.target.value)}
                             />
@@ -218,40 +230,43 @@ export default function NewProjectPage() {
                                 value={clientId}
                                 onChange={setClientId}
                                 options={[
-                                    { label: 'Internal Project', value: '', icon: <Globe size={14} className="text-slate-400" /> },
+                                    { label: 'Internal project', value: '', icon: <Globe size={14} className="text-slate-400" /> },
                                     ...clients.map(c => ({
                                         label: c.name,
                                         value: c.id,
                                         description: c.companyName
                                     }))
                                 ]}
-                                placeholder="Select Client"
+                                placeholder="Select client"
                             />
                         </div>
 
                         <div className="ent-form-group">
-                            <label className="ent-label">Total Budget</label>
+                            <label className="ent-label">Total budget</label>
                             <div className="relative">
-                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs font-bold">$</span>
+                                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-medium">$</span>
                                 <input
                                     type="number"
-                                    className="ent-input pl-7"
+                                    className="ent-input pl-7 tabular-nums"
                                     placeholder="0.00"
                                     value={budget}
                                     onChange={e => setBudget(e.target.value)}
-                                    disabled={projectType === 'news_cms'} // Budget is handled by subscription
+                                    disabled={projectType === 'news_cms'}
                                 />
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-6 space-y-6">
-                    <h3 className="text-xs font-black text-gray-900 uppercase tracking-widest border-b border-gray-50 pb-2">Timeline & Status</h3>
+                <div className="ent-card p-5 sm:p-6 space-y-5">
+                    <div className="pb-3 border-b border-slate-900/[0.06]">
+                        <h3 className="text-sm font-semibold text-slate-900">Timeline and status</h3>
+                        <p className="text-xs text-slate-500 mt-0.5">Set target dates, priority, and initial state</p>
+                    </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                         <div className="ent-form-group">
-                            <label className="ent-label">Start Date</label>
+                            <label className="ent-label">Start date</label>
                             <input
                                 type="date"
                                 className="ent-input"
@@ -260,7 +275,7 @@ export default function NewProjectPage() {
                             />
                         </div>
                         <div className="ent-form-group">
-                            <label className="ent-label">End Date (Deadline)</label>
+                            <label className="ent-label">End date</label>
                             <input
                                 type="date"
                                 className="ent-input"
@@ -280,34 +295,35 @@ export default function NewProjectPage() {
                                     { label: 'High', value: 'high' },
                                     { label: 'Urgent', value: 'urgent' }
                                 ]}
-                                className="uppercase"
                             />
                         </div>
 
                         <div className="ent-form-group">
                             <CustomSelect
-                                label="Initial Status"
+                                label="Initial status"
                                 value={status}
                                 onChange={setStatus}
                                 options={[
                                     { label: 'Planning', value: 'planning' },
                                     { label: 'Active', value: 'active' },
-                                    { label: 'On Hold', value: 'on-hold' }
+                                    { label: 'On hold', value: 'on-hold' }
                                 ]}
-                                className="uppercase"
                             />
                         </div>
                     </div>
                 </div>
 
-                <div className="flex justify-end pt-4">
+                <div className="flex justify-end gap-3 pt-2">
+                    <Link href="/projects" className="btn-secondary whitespace-nowrap no-underline">
+                        Cancel
+                    </Link>
                     <button
                         type="submit"
                         disabled={loading}
-                        className="btn-primary w-full md:w-auto flex items-center justify-center gap-2 py-3 px-8"
+                        className="btn-primary gap-2 whitespace-nowrap"
                     >
-                        {loading ? <LoadingSpinner size="sm" /> : <Save size={16} />}
-                        Create Project
+                        {loading ? <LoadingSpinner size="sm" /> : <Save size={15} aria-hidden="true" />}
+                        Create project
                     </button>
                 </div>
             </form>

@@ -8,13 +8,13 @@ interface SliceDatum {
 }
 
 const TOOLTIP_STYLE = {
-    backgroundColor: '#ffffff',
-    border: '1px solid #e2e8f0',
-    borderRadius: '8px',
-    boxShadow: '0 8px 20px -4px rgb(15 23 42 / 0.1)',
+    backgroundColor: '#111827',
+    border: '1px solid rgba(255, 255, 255, 0.08)',
+    borderRadius: '12px',
+    boxShadow: '0 10px 24px -6px rgb(17 24 39 / 0.28)',
     fontSize: '12px',
-    color: '#0f172a',
-    padding: '6px 10px',
+    color: '#ffffff',
+    padding: '8px 12px',
 };
 
 export function StatusPie({ data, colors }: { data: SliceDatum[]; colors: Record<string, string> }) {
@@ -24,8 +24,9 @@ export function StatusPie({ data, colors }: { data: SliceDatum[]; colors: Record
                 <Pie
                     data={data}
                     innerRadius={48}
-                    outerRadius={64}
+                    outerRadius={66}
                     paddingAngle={3}
+                    cornerRadius={5}
                     strokeWidth={0}
                     dataKey="value"
                 >
@@ -33,7 +34,11 @@ export function StatusPie({ data, colors }: { data: SliceDatum[]; colors: Record
                         <Cell key={`cell-${index}`} fill={colors[entry.name] || '#cbd5e1'} />
                     ))}
                 </Pie>
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
+                <Tooltip
+                    contentStyle={TOOLTIP_STYLE}
+                    itemStyle={{ color: '#ffffff', fontWeight: 600 }}
+                    labelStyle={{ color: '#cbd5e1', fontSize: '11px' }}
+                />
             </PieChart>
         </ResponsiveContainer>
     );
@@ -45,9 +50,10 @@ export function PriorityPie({ data, colors }: { data: SliceDatum[]; colors: Reco
             <PieChart>
                 <Pie
                     data={data}
-                    innerRadius={36}
-                    outerRadius={64}
-                    paddingAngle={2}
+                    innerRadius={38}
+                    outerRadius={66}
+                    paddingAngle={2.5}
+                    cornerRadius={4}
                     strokeWidth={0}
                     dataKey="value"
                 >
@@ -55,13 +61,18 @@ export function PriorityPie({ data, colors }: { data: SliceDatum[]; colors: Reco
                         <Cell key={`cell-${index}`} fill={colors[entry.name] || '#cbd5e1'} />
                     ))}
                 </Pie>
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
+                <Tooltip
+                    contentStyle={TOOLTIP_STYLE}
+                    itemStyle={{ color: '#ffffff', fontWeight: 600 }}
+                    labelStyle={{ color: '#cbd5e1', fontSize: '11px' }}
+                />
             </PieChart>
         </ResponsiveContainer>
     );
 }
 
 export function TeamLoadBar({ data }: { data: { name: string; count: number }[] }) {
+    const maxCount = Math.max(...data.map((d) => d.count), 0);
     return (
         <ResponsiveContainer width="100%" height="100%">
             <BarChart data={data} layout="vertical" margin={{ left: 0, right: 12, top: 4, bottom: 4 }}>
@@ -72,10 +83,22 @@ export function TeamLoadBar({ data }: { data: { name: string; count: number }[] 
                     axisLine={false}
                     tickLine={false}
                     tick={{ fontSize: 11, fontWeight: 500, fill: '#475569' }}
-                    width={92}
+                    width={96}
                 />
-                <Tooltip contentStyle={TOOLTIP_STYLE} cursor={{ fill: 'rgb(15 23 42 / 0.04)' }} />
-                <Bar dataKey="count" fill="#0b4d6e" radius={[0, 6, 6, 0]} barSize={12} />
+                <Tooltip
+                    contentStyle={TOOLTIP_STYLE}
+                    itemStyle={{ color: '#f8fafc', fontWeight: 600 }}
+                    labelStyle={{ color: '#cbd5e1', fontSize: '11px', marginBottom: '2px' }}
+                    cursor={{ fill: 'rgba(17, 24, 39, 0.04)' }}
+                />
+                <Bar dataKey="count" radius={[0, 8, 8, 0]} barSize={10}>
+                    {data.map((entry, idx) => (
+                        <Cell
+                            key={`cell-${entry.name}-${idx}`}
+                            fill={entry.count === maxCount && maxCount > 0 ? '#111827' : '#cbd5e1'}
+                        />
+                    ))}
+                </Bar>
             </BarChart>
         </ResponsiveContainer>
     );

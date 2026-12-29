@@ -31,6 +31,7 @@ import {
     X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Dialog } from '@/components/ui/Dialog';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { useToast } from '@/hooks/useToast';
@@ -681,24 +682,26 @@ export default function ProjectApiWorkspacePage() {
     return (
         <div className="space-y-4">
             {/* Unified Single-Row API Workspace Command Bar */}
-            <div className="ent-card px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1">
+            <div className="ent-card px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+                <div className="ent-seg-tabs flex-wrap" role="tablist" aria-label="API workspace sections">
                     {([
                         { key: 'workbench', label: 'Workbench', icon: Code2 },
                         { key: 'environments', label: `Environments (${environments.length})`, icon: Variable },
                         { key: 'history', label: 'History', icon: History },
-                        { key: 'access', label: 'Access & Permissions', icon: KeyRound },
+                        { key: 'access', label: 'Access & permissions', icon: KeyRound },
                     ] as const).map((t) => {
                         const Icon = t.icon;
+                        const active = activeTab === t.key;
                         return (
                             <button
                                 key={t.key}
                                 type="button"
+                                role="tab"
+                                aria-selected={active}
+                                data-active={active}
                                 onClick={() => setActiveTab(t.key)}
-                                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
-                                    activeTab === t.key
-                                        ? 'bg-primary-600 text-white shadow-sm'
-                                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                                className={`ent-seg-tab inline-flex items-center gap-1.5 ${
+                                    active ? '!bg-[#111827] !text-white' : ''
                                 }`}
                             >
                                 <Icon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -710,28 +713,28 @@ export default function ProjectApiWorkspacePage() {
 
                 <div className="flex flex-wrap items-center gap-2">
                     {/* Environment selector + Quick-Look */}
-                    <div className="relative flex items-center gap-1">
-                        <select
+                    <div className="relative flex items-center gap-1.5">
+                        <CustomSelect
+                            searchable={false}
                             value={selectedEnvId}
-                            onChange={(e) => setSelectedEnvId(e.target.value)}
-                            aria-label="Active environment"
-                            className="ent-input h-8 text-xs max-w-[175px] py-0"
-                        >
-                            <option value="">No environment</option>
-                            {environments.map((env) => (
-                                <option key={env.id} value={env.id}>
-                                    {env.scope === 'personal' ? `Personal: ${env.name}` : env.name}
-                                    {env.isActive ? ' (active)' : ''}
-                                </option>
-                            ))}
-                        </select>
+                            onChange={setSelectedEnvId}
+                            ariaLabel="Active environment"
+                            className="w-[195px]"
+                            options={[
+                                { label: 'No environment', value: '' },
+                                ...environments.map((env) => ({
+                                    label: `${env.scope === 'personal' ? `Personal: ${env.name}` : env.name}${env.isActive ? ' (active)' : ''}`,
+                                    value: env.id,
+                                })),
+                            ]}
+                        />
                         {selectedEnv && (
                             <button
                                 type="button"
                                 onClick={() => setEnvQuickLookOpen((v) => !v)}
                                 title="Quick-look environment variables"
                                 aria-label="Quick-look environment variables"
-                                className="h-8 w-8 inline-flex items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                                className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-white bg-white/88 text-slate-600 hover:bg-white hover:text-slate-900 shadow-sm transition-colors"
                             >
                                 <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
@@ -739,14 +742,14 @@ export default function ProjectApiWorkspacePage() {
                         {envQuickLookOpen && selectedEnv && (
                             <>
                                 <div className="fixed inset-0 z-30" onClick={() => setEnvQuickLookOpen(false)} />
-                                <div className="absolute right-0 top-10 z-40 w-72 rounded-xl border border-slate-200 bg-white p-3 shadow-xl text-xs space-y-2">
+                                <div className="absolute right-0 top-10 z-40 w-72 rounded-xl border border-white bg-white/[0.97] p-3.5 shadow-[var(--shadow-modal)] text-xs space-y-2">
                                     <div className="flex items-center justify-between">
                                         <span className="font-semibold text-slate-900 truncate">{selectedEnv.name}</span>
-                                        <button type="button" onClick={() => setEnvQuickLookOpen(false)} className="text-slate-400 hover:text-slate-700">
+                                        <button type="button" onClick={() => setEnvQuickLookOpen(false)} aria-label="Close" className="w-6 h-6 rounded-lg inline-flex items-center justify-center text-slate-400 hover:bg-slate-100 hover:text-slate-700">
                                             <X className="h-3.5 w-3.5" />
                                         </button>
                                     </div>
-                                    <div className="max-h-48 overflow-y-auto divide-y divide-slate-100">
+                                    <div className="max-h-48 overflow-y-auto divide-y divide-slate-900/[0.06]">
                                         {environmentVariables(selectedEnv).map((v) => (
                                             <div key={v.key} className="py-1.5 flex items-center justify-between gap-2 font-mono text-[11px]">
                                                 <span className="font-semibold text-slate-800 truncate">{v.key}</span>
@@ -770,7 +773,7 @@ export default function ProjectApiWorkspacePage() {
                             />
                             <Button
                                 type="button"
-                                variant="outline"
+                                variant="secondary"
                                 size="sm"
                                 disabled={importing}
                                 onClick={() => importInputRef.current?.click()}
@@ -780,12 +783,12 @@ export default function ProjectApiWorkspacePage() {
                             </Button>
                             <Button type="button" size="sm" onClick={() => setNewColOpen(true)}>
                                 <Plus className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
-                                New Collection
+                                New collection
                             </Button>
                         </>
                     )}
 
-                    <Button type="button" variant="outline" size="sm" onClick={() => loadAll()} aria-label="Refresh workspace">
+                    <Button type="button" variant="secondary" size="icon" className="!h-8 !w-8" onClick={() => loadAll()} aria-label="Refresh workspace">
                         <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                     </Button>
                 </div>
@@ -836,16 +839,16 @@ export default function ProjectApiWorkspacePage() {
                     <div className="space-y-4 min-w-0">
                         {/* Multi-request tab strip */}
                         {openRequestTabs.length > 0 && (
-                            <div className="flex items-center gap-1 overflow-x-auto pb-1">
+                            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
                                 {openRequestTabs.map((t) => {
                                     const active = selection?.kind === 'request' && selection.id === t.id;
                                     return (
                                         <div
                                             key={t.id}
-                                            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs shrink-0 ${
+                                            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs shrink-0 transition-colors ${
                                                 active
-                                                    ? 'border-primary-300 bg-primary-50 text-primary-900 font-semibold'
-                                                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                                    ? 'border-[#111827] bg-[#111827] text-white font-medium shadow-sm'
+                                                    : 'border-white bg-white/80 text-slate-600 hover:bg-white'
                                             }`}
                                         >
                                             <button
@@ -853,7 +856,7 @@ export default function ProjectApiWorkspacePage() {
                                                 onClick={() => guardUnsavedAndSelect({ kind: 'request', id: t.id })}
                                                 className="inline-flex items-center gap-1.5"
                                             >
-                                                <span className="font-mono text-[10px] font-bold">{t.method}</span>
+                                                <span className="font-mono text-[10px] font-semibold">{t.method}</span>
                                                 <span className="max-w-[130px] truncate">{t.name}</span>
                                             </button>
                                             <button
@@ -863,7 +866,7 @@ export default function ProjectApiWorkspacePage() {
                                                     if (active) setSelection(null);
                                                 }}
                                                 aria-label={`Close tab ${t.name}`}
-                                                className="text-slate-400 hover:text-slate-700"
+                                                className={active ? 'text-slate-300 hover:text-white' : 'text-slate-400 hover:text-slate-700'}
                                             >
                                                 <X className="h-3 w-3" />
                                             </button>
@@ -875,23 +878,25 @@ export default function ProjectApiWorkspacePage() {
 
                         {!selection && (
                             <div className="ent-card p-10 text-center space-y-3">
-                                <Code2 className="h-10 w-10 text-slate-300 mx-auto" aria-hidden="true" />
-                                <h3 className="text-sm font-semibold text-slate-800">
-                                    {collections.length === 0 ? 'Get started with API Workspace' : 'Select a request, folder, or doc'}
+                                <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center mx-auto">
+                                    <Code2 className="h-5 w-5" aria-hidden="true" />
+                                </div>
+                                <h3 className="text-sm font-semibold text-slate-900">
+                                    {collections.length === 0 ? 'Get started with API workspace' : 'Select a request, folder, or doc'}
                                 </h3>
-                                <p className="text-xs text-slate-500 max-w-md mx-auto">
+                                <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
                                     {collections.length === 0
-                                        ? 'Create your first collection, import Postman v2.1 JSON, or configure Pre-Creation Permissions so your team can create collections & environments.'
+                                        ? 'Create your first collection, import Postman v2.1 JSON, or configure pre-creation permissions so your team can create collections and environments.'
                                         : 'Pick any item on the left to inspect docs, edit requests, or execute APIs via Server Proxy or Browser Direct (Localhost).'}
                                 </p>
                                 <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
                                     {canCreateCollections && (
                                         <Button type="button" size="sm" onClick={() => setNewColOpen(true)}>
-                                            <Plus className="h-3.5 w-3.5 mr-1.5" /> New Collection
+                                            <Plus className="h-3.5 w-3.5 mr-1.5" /> New collection
                                         </Button>
                                     )}
-                                    <Button type="button" variant="outline" size="sm" onClick={() => setActiveTab('access')}>
-                                        <KeyRound className="h-3.5 w-3.5 mr-1.5" /> Pre-Creation Permissions
+                                    <Button type="button" variant="secondary" size="sm" onClick={() => setActiveTab('access')}>
+                                        <KeyRound className="h-3.5 w-3.5 mr-1.5" /> Pre-creation permissions
                                     </Button>
                                 </div>
                             </div>
@@ -1118,78 +1123,81 @@ export default function ProjectApiWorkspacePage() {
             )}
 
             {/* Dialogs */}
-            <Dialog isOpen={newColOpen} onClose={() => setNewColOpen(false)} title="New API Collection" maxWidth="sm">
+            <Dialog isOpen={newColOpen} onClose={() => setNewColOpen(false)} title="New API collection" maxWidth="sm">
                 <div className="space-y-3">
                     <label className="block space-y-1">
-                        <span className="text-xs font-medium text-slate-700">Name</span>
+                        <span className="ent-label">Name</span>
                         <input value={newColName} onChange={(e) => setNewColName(e.target.value)} className="ent-input w-full text-xs" placeholder="e.g. Auth Service" />
                     </label>
                     <label className="block space-y-1">
-                        <span className="text-xs font-medium text-slate-700">Description</span>
+                        <span className="ent-label">Description</span>
                         <input value={newColDesc} onChange={(e) => setNewColDesc(e.target.value)} className="ent-input w-full text-xs" placeholder="Optional description" />
                     </label>
                     <div className="flex justify-end gap-2 pt-2">
-                        <Button type="button" variant="outline" onClick={() => setNewColOpen(false)}>Cancel</Button>
+                        <Button type="button" variant="secondary" onClick={() => setNewColOpen(false)}>Cancel</Button>
                         <Button type="button" onClick={handleCreateCollection}>Create</Button>
                     </div>
                 </div>
             </Dialog>
 
-            <Dialog isOpen={Boolean(newFolderTarget)} onClose={() => setNewFolderTarget(null)} title="New Folder" maxWidth="sm">
+            <Dialog isOpen={Boolean(newFolderTarget)} onClose={() => setNewFolderTarget(null)} title="New folder" maxWidth="sm">
                 <div className="space-y-3">
                     <label className="block space-y-1">
-                        <span className="text-xs font-medium text-slate-700">Folder name</span>
+                        <span className="ent-label">Folder name</span>
                         <input value={newFolderName} onChange={(e) => setNewFolderName(e.target.value)} className="ent-input w-full text-xs" placeholder="e.g. Users" />
                     </label>
                     <div className="flex justify-end gap-2 pt-2">
-                        <Button type="button" variant="outline" onClick={() => setNewFolderTarget(null)}>Cancel</Button>
+                        <Button type="button" variant="secondary" onClick={() => setNewFolderTarget(null)}>Cancel</Button>
                         <Button type="button" onClick={handleCreateFolder}>Create</Button>
                     </div>
                 </div>
             </Dialog>
 
-            <Dialog isOpen={Boolean(newReqTarget)} onClose={() => setNewReqTarget(null)} title="New Request" maxWidth="sm">
+            <Dialog isOpen={Boolean(newReqTarget)} onClose={() => setNewReqTarget(null)} title="New request" maxWidth="sm">
                 <div className="space-y-3">
                     <label className="block space-y-1">
-                        <span className="text-xs font-medium text-slate-700">Name</span>
+                        <span className="ent-label">Name</span>
                         <input value={newReqName} onChange={(e) => setNewReqName(e.target.value)} className="ent-input w-full text-xs" placeholder="e.g. List Users" />
                     </label>
-                    <div className="grid grid-cols-[110px_1fr] gap-2">
-                        <select value={newReqMethod} onChange={(e) => setNewReqMethod(e.target.value)} className="ent-input text-xs font-mono font-bold">
-                            {['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].map((m) => (
-                                <option key={m} value={m}>{m}</option>
-                            ))}
-                        </select>
+                    <div className="grid grid-cols-[120px_1fr] gap-2">
+                        <CustomSelect
+                            searchable={false}
+                            ariaLabel="HTTP method"
+                            value={newReqMethod}
+                            onChange={setNewReqMethod}
+                            className="font-mono"
+                            options={['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].map((m) => ({ label: m, value: m }))}
+                        />
                         <input value={newReqUrl} onChange={(e) => setNewReqUrl(e.target.value)} className="ent-input text-xs font-mono" placeholder="{{baseUrl}}/users" />
                     </div>
                     <div className="flex justify-end gap-2 pt-2">
-                        <Button type="button" variant="outline" onClick={() => setNewReqTarget(null)}>Cancel</Button>
+                        <Button type="button" variant="secondary" onClick={() => setNewReqTarget(null)}>Cancel</Button>
                         <Button type="button" onClick={handleCreateRequest}>Create</Button>
                     </div>
                 </div>
             </Dialog>
 
-            <Dialog isOpen={newDocOpen} onClose={() => setNewDocOpen(false)} title="New Documentation Page" maxWidth="sm">
+            <Dialog isOpen={newDocOpen} onClose={() => setNewDocOpen(false)} title="New documentation page" maxWidth="sm">
                 <div className="space-y-3">
                     <label className="block space-y-1">
-                        <span className="text-xs font-medium text-slate-700">Title</span>
+                        <span className="ent-label">Title</span>
                         <input value={newDocTitle} onChange={(e) => setNewDocTitle(e.target.value)} className="ent-input w-full text-xs" placeholder="e.g. Authentication Guide" />
                     </label>
                     <div className="flex justify-end gap-2 pt-2">
-                        <Button type="button" variant="outline" onClick={() => setNewDocOpen(false)}>Cancel</Button>
+                        <Button type="button" variant="secondary" onClick={() => setNewDocOpen(false)}>Cancel</Button>
                         <Button type="button" onClick={handleCreateDoc}>Create</Button>
                     </div>
                 </div>
             </Dialog>
 
-            <Dialog isOpen={Boolean(curlTarget)} onClose={() => setCurlTarget(null)} title="Import cURL Command" maxWidth="lg">
+            <Dialog isOpen={Boolean(curlTarget)} onClose={() => setCurlTarget(null)} title="Import cURL command" maxWidth="lg">
                 <div className="space-y-3">
                     <label className="block space-y-1">
-                        <span className="text-xs font-medium text-slate-700">Request Name (optional)</span>
+                        <span className="ent-label">Request name (optional)</span>
                         <input value={curlName} onChange={(e) => setCurlName(e.target.value)} className="ent-input w-full text-xs" placeholder="Auto-generated from URL if blank" />
                     </label>
                     <label className="block space-y-1">
-                        <span className="text-xs font-medium text-slate-700">Paste cURL</span>
+                        <span className="ent-label">Paste cURL</span>
                         <textarea
                             value={curlText}
                             onChange={(e) => setCurlText(e.target.value)}
@@ -1198,8 +1206,8 @@ export default function ProjectApiWorkspacePage() {
                         />
                     </label>
                     <div className="flex justify-end gap-2 pt-2">
-                        <Button type="button" variant="outline" onClick={() => setCurlTarget(null)}>Cancel</Button>
-                        <Button type="button" onClick={handleImportCurl}>Import Request</Button>
+                        <Button type="button" variant="secondary" onClick={() => setCurlTarget(null)}>Cancel</Button>
+                        <Button type="button" onClick={handleImportCurl}>Import request</Button>
                     </div>
                 </div>
             </Dialog>

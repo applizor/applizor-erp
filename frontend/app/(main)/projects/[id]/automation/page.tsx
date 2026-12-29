@@ -82,18 +82,18 @@ export default function ProjectAutomationPage({ params }: { params: { id: string
 
     const getActionIcon = (type: string) => {
         switch (type) {
-            case 'SEND_EMAIL': return <Mail size={10} />;
-            case 'IN_APP_NOTIFICATION': return <Bell size={10} />;
-            case 'TEAMS_NOTIFICATION': return <span className="text-[8px] font-black">TM</span>;
-            case 'SLACK_NOTIFICATION': return <span className="text-[8px] font-black">SL</span>;
-            default: return <Mail size={10} />;
+            case 'SEND_EMAIL': return <Mail size={11} aria-hidden="true" />;
+            case 'IN_APP_NOTIFICATION': return <Bell size={11} aria-hidden="true" />;
+            case 'TEAMS_NOTIFICATION': return <span className="text-[10px] font-semibold">TM</span>;
+            case 'SLACK_NOTIFICATION': return <span className="text-[10px] font-semibold">SL</span>;
+            default: return <Mail size={11} aria-hidden="true" />;
         }
     };
 
     const getActionLabel = (type: string) => {
         switch (type) {
             case 'SEND_EMAIL': return 'Email';
-            case 'IN_APP_NOTIFICATION': return 'In-App';
+            case 'IN_APP_NOTIFICATION': return 'In-app';
             case 'TEAMS_NOTIFICATION': return 'Teams';
             case 'SLACK_NOTIFICATION': return 'Slack';
             default: return type.replace('_NOTIFICATION', '');
@@ -107,78 +107,82 @@ export default function ProjectAutomationPage({ params }: { params: { id: string
     }
 
     return (
-        <div className="max-w-5xl mx-auto px-4 md:px-0">
-            <div className="flex justify-between items-center mb-8">
-                <div>
-                    <h2 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-3">
-                        <span className="p-2 bg-violet-100 text-violet-600 rounded-lg">
-                            <Zap size={24} />
-                        </span>
-                        Automation Rules
-                    </h2>
-                    <p className="text-sm text-slate-500 mt-1 max-w-xl">
-                        Centralized notifications and smart workflows. Rules run automatically across Email, Teams, and In-App channels.
-                    </p>
+        <div className="max-w-5xl mx-auto space-y-5 pb-12">
+            <div className="flex flex-wrap justify-between items-center gap-4">
+                <div className="flex items-start sm:items-center gap-3">
+                    <span className="w-9 h-9 rounded-full bg-violet-50 text-violet-700 inline-flex items-center justify-center shrink-0">
+                        <Zap size={17} aria-hidden="true" />
+                    </span>
+                    <div>
+                        <h2 className="text-lg font-semibold text-slate-900 tracking-tight">
+                            Automation rules
+                        </h2>
+                        <p className="text-xs text-slate-500 mt-0.5 max-w-xl">
+                            Automated notifications and workflows across email, Teams, Slack, and in-app channels.
+                        </p>
+                    </div>
                 </div>
                 <button
+                    type="button"
                     onClick={() => {
                         setSelectedRule(null);
                         setIsModalOpen(true);
                     }}
-                    className="bg-violet-600 text-white px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider hover:bg-violet-700 transition-all shadow-lg shadow-violet-200 flex items-center gap-2"
+                    className="btn-primary gap-1.5 whitespace-nowrap"
                 >
-                    <Plus size={16} /> New Rule
+                    <Plus size={15} aria-hidden="true" /> New rule
                 </button>
             </div>
 
             {rules.length === 0 ? (
-                <div className="text-center py-20 bg-slate-50 border-2 border-dashed border-slate-200 rounded-2xl">
-                    <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-4 text-slate-300">
-                        <Zap size={32} />
+                <div className="ent-card border-dashed py-14 px-6 text-center">
+                    <div className="w-12 h-12 rounded-full bg-violet-50 text-violet-700 flex items-center justify-center mx-auto mb-3.5">
+                        <Zap size={22} aria-hidden="true" />
                     </div>
-                    <h3 className="text-lg font-bold text-slate-700 mb-2">No rules yet</h3>
-                    <p className="text-slate-500 text-sm max-w-xs mx-auto mb-6">
-                        Create your first automation rule to save time and reduce manual work.
+                    <h3 className="text-sm font-semibold text-slate-900 mb-1">No automation rules yet</h3>
+                    <p className="text-slate-500 text-xs max-w-xs mx-auto mb-5">
+                        Create your first rule to automate alerts and reduce manual updates.
                     </p>
                     <button
+                        type="button"
                         onClick={() => {
                             setSelectedRule(null);
                             setIsModalOpen(true);
                         }}
-                        className="text-violet-600 font-bold hover:underline font-black uppercase tracking-widest text-xs"
+                        className="btn-primary whitespace-nowrap"
                     >
                         Create your first rule
                     </button>
                 </div>
             ) : (
-                <div className="grid grid-cols-1 gap-4">
+                <div className="grid grid-cols-1 gap-3.5">
                     {rules.map(rule => (
-                        <div key={rule.id} className="bg-white p-6 rounded-xl border border-slate-100 shadow-sm hover:shadow-md transition-all flex flex-col md:flex-row items-start md:items-center justify-between gap-6 group">
-                            <div className="flex items-start gap-4">
-                                <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${rule.isActive ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100 text-slate-400'}`}>
-                                    <Zap size={20} />
+                        <div key={rule.id} className="ent-card ent-card-interactive p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-5 group">
+                            <div className="flex items-start gap-3.5 min-w-0">
+                                <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${rule.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
+                                    <Zap size={18} aria-hidden="true" />
                                 </div>
-                                <div>
-                                    <h4 className="font-bold text-slate-800 text-lg mb-1">{rule.name}</h4>
-                                    <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-                                        <span className="bg-slate-100 px-2 py-1 rounded uppercase tracking-wider text-[10px] font-black">
+                                <div className="min-w-0">
+                                    <h4 className="font-semibold text-slate-900 text-sm mb-1.5 truncate">{rule.name}</h4>
+                                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                                        <span className="ent-badge ent-badge-neutral">
                                             {getTriggerLabel(rule.triggerType)}
                                         </span>
-                                        <ArrowRight size={12} className="text-slate-300" />
-                                        <span className="flex items-center gap-1 bg-violet-50 text-violet-700 px-2 py-1 rounded uppercase tracking-wider text-[10px] font-black">
+                                        <ArrowRight size={12} className="text-slate-400" aria-hidden="true" />
+                                        <span className="ent-badge ent-badge-lavender">
                                             {getActionIcon(rule.actionType)}
                                             {getActionLabel(rule.actionType)}
                                         </span>
                                     </div>
 
                                     {/* Description */}
-                                    <div className="mt-3 text-[11px] text-slate-500 font-bold uppercase tracking-wide flex items-center gap-2">
+                                    <div className="mt-2.5 text-xs text-slate-500 flex flex-wrap items-center gap-2">
                                         {rule.triggerType === 'TASK_STATUS_CHANGE' ? (
-                                            <>
-                                                Status: {rule.triggerConfig?.from === '*' ? 'ANY' : rule.triggerConfig?.from}
-                                                <ArrowRight size={10} />
-                                                {rule.triggerConfig?.to === '*' ? 'ANY' : rule.triggerConfig?.to}
-                                            </>
+                                            <span className="inline-flex items-center gap-1.5">
+                                                Status: <span className="font-medium text-slate-700">{rule.triggerConfig?.from === '*' ? 'Any' : rule.triggerConfig?.from}</span>
+                                                <ArrowRight size={11} aria-hidden="true" />
+                                                <span className="font-medium text-slate-700">{rule.triggerConfig?.to === '*' ? 'Any' : rule.triggerConfig?.to}</span>
+                                            </span>
                                         ) : rule.triggerType === 'MENTION_FOUND' ? (
                                             <span>Triggers on @mention in comments</span>
                                         ) : rule.triggerType === 'TASK_ASSIGNED' ? (
@@ -188,15 +192,15 @@ export default function ProjectAutomationPage({ params }: { params: { id: string
                                         ) : (
                                             <span>Triggers on task creation</span>
                                         )}
-                                        
+
                                         {/* Optional Priority & Type Indicators */}
                                         {rule.triggerConfig?.priority && rule.triggerConfig.priority !== '*' && (
-                                            <span className="text-[9px] bg-slate-150 text-slate-600 px-1.5 py-0.5 rounded font-black">
+                                            <span className="ent-badge ent-badge-neutral">
                                                 Priority: {rule.triggerConfig.priority}
                                             </span>
                                         )}
                                         {rule.triggerConfig?.type && rule.triggerConfig.type !== '*' && (
-                                            <span className="text-[9px] bg-slate-150 text-slate-600 px-1.5 py-0.5 rounded font-black">
+                                            <span className="ent-badge ent-badge-neutral">
                                                 Type: {rule.triggerConfig.type}
                                             </span>
                                         )}
@@ -204,37 +208,43 @@ export default function ProjectAutomationPage({ params }: { params: { id: string
                                 </div>
                             </div>
 
-                            <div className="flex items-center gap-4 self-end md:self-center">
-                                <div className={`text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-md ${rule.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
+                            <div className="flex items-center gap-3 self-end md:self-center shrink-0">
+                                <span className={`ent-badge ${rule.isActive ? 'ent-badge-success' : 'ent-badge-neutral'}`}>
                                     {rule.isActive ? 'Active' : 'Inactive'}
-                                </div>
-                                <div className="flex items-center gap-1 md:opacity-0 group-hover:opacity-100 transition-all">
+                                </span>
+                                <div className="flex items-center gap-1">
                                     <button
+                                        type="button"
                                         onClick={() => {
                                             setSelectedRuleForLogs(rule);
                                             fetchLogs(rule.id);
                                         }}
-                                        className="p-2 text-slate-400 hover:text-violet-600 hover:bg-violet-50 rounded-lg transition-all"
-                                        title="Execution History"
+                                        className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-violet-700 hover:bg-violet-50 transition-colors"
+                                        title="Execution history"
+                                        aria-label={`Execution history for ${rule.name}`}
                                     >
-                                        <History size={16} />
+                                        <History size={15} aria-hidden="true" />
                                     </button>
                                     <button
+                                        type="button"
                                         onClick={() => {
                                             setSelectedRule(rule);
                                             setIsModalOpen(true);
                                         }}
-                                        className="p-2 text-slate-400 hover:text-primary-600 hover:bg-primary-50 rounded-lg transition-all"
-                                        title="Edit Rule"
+                                        className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+                                        title="Edit rule"
+                                        aria-label={`Edit ${rule.name}`}
                                     >
-                                        <Edit2 size={16} />
+                                        <Edit2 size={15} aria-hidden="true" />
                                     </button>
                                     <button
+                                        type="button"
                                         onClick={() => handleDelete(rule.id)}
-                                        className="p-2 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-all"
-                                        title="Delete Rule"
+                                        className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                                        title="Delete rule"
+                                        aria-label={`Delete ${rule.name}`}
                                     >
-                                        <Trash2 size={16} />
+                                        <Trash2 size={15} aria-hidden="true" />
                                     </button>
                                 </div>
                             </div>
@@ -260,30 +270,30 @@ export default function ProjectAutomationPage({ params }: { params: { id: string
                 <Dialog
                     isOpen={true}
                     onClose={() => setSelectedRuleForLogs(null)}
-                    title="Execution History"
+                    title="Execution history"
+                    subtitle={`Rule: ${selectedRuleForLogs.name}`}
                     maxWidth="lg"
                 >
-                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider -mt-3 mb-4">Rule: {selectedRuleForLogs.name}</p>
-                    <div className="max-h-[50vh] overflow-y-auto custom-scrollbar space-y-3">
+                    <div className="max-h-[50vh] overflow-y-auto custom-scrollbar space-y-2.5">
                         {loadingLogs ? (
                             <div className="py-8 text-center"><LoadingSpinner /></div>
                         ) : logs.length === 0 ? (
-                            <div className="text-center py-8 text-slate-400 uppercase text-[10px] font-black tracking-widest">No executions recorded yet</div>
+                            <div className="text-center py-8 text-slate-500 text-xs">No executions recorded yet.</div>
                         ) : (
                             <div className="space-y-2.5">
                                 {logs.map((log) => (
-                                    <div key={log.id} className="bg-white p-4 rounded-lg border border-slate-200/80 shadow-sm">
-                                        <div className="flex justify-between items-center mb-2">
-                                            <span className={`text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded ${log.status === 'success' ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' : 'bg-rose-50 text-rose-700 border border-rose-100'}`}>
+                                    <div key={log.id} className="bg-white/75 p-4 rounded-xl border border-slate-900/[0.08]">
+                                        <div className="flex justify-between items-center mb-2 gap-2">
+                                            <span className={`ent-badge capitalize ${log.status === 'success' ? 'ent-badge-success' : 'ent-badge-danger'}`}>
                                                 {log.status}
                                             </span>
-                                            <span className="text-[10px] text-slate-400 font-bold">
+                                            <span className="text-[11px] text-slate-500 tabular-nums">
                                                 {formatDateTime(log.executedAt)}
                                             </span>
                                         </div>
-                                        <p className="text-xs text-slate-700 font-semibold mb-1">{log.message}</p>
+                                        <p className="text-xs text-slate-700 font-medium mb-1">{log.message}</p>
                                         {log.details && (
-                                            <pre className="text-[9px] bg-slate-50 p-2.5 rounded border border-slate-150 overflow-x-auto text-slate-500 font-mono mt-2 select-all max-h-32">
+                                            <pre className="text-[11px] bg-white p-3 rounded-xl border border-slate-200/60 overflow-x-auto text-slate-600 font-mono mt-2 select-all max-h-32">
                                                 {JSON.stringify(log.details, null, 2)}
                                             </pre>
                                         )}
@@ -292,10 +302,11 @@ export default function ProjectAutomationPage({ params }: { params: { id: string
                             </div>
                         )}
                     </div>
-                    <div className="pt-4 mt-4 border-t border-slate-100 flex justify-end">
+                    <div className="pt-4 mt-4 border-t border-slate-900/[0.06] flex justify-end">
                         <button
+                            type="button"
                             onClick={() => setSelectedRuleForLogs(null)}
-                            className="btn-secondary text-[10px]"
+                            className="btn-secondary"
                         >
                             Close
                         </button>

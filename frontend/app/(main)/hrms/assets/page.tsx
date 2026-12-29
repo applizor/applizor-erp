@@ -1,10 +1,10 @@
 'use client';
 
-import { Plus, Briefcase } from 'lucide-react';
+import { Plus, Briefcase, Edit2, Trash2 } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useConfirm } from '@/context/ConfirmationContext';
 import PageHeader from '@/components/ui/PageHeader';
+import { MicroBentoCard } from '@/components/ui/DetailBentoPrimitives';
 
 import { useEffect, useState } from 'react';
 import api from '@/lib/api';
@@ -34,6 +34,20 @@ interface Asset {
     assignedDate?: string;
 }
 
+function statusBadge(status: string): string {
+    switch (status) {
+        case 'Available':
+            return 'ent-badge-success';
+        case 'Assigned':
+            return 'ent-badge-info';
+        case 'Retired':
+        case 'Lost':
+            return 'ent-badge-danger';
+        default:
+            return 'ent-badge-warning';
+    }
+}
+
 export default function AssetsPage() {
     const toast = useToast();
     const [assets, setAssets] = useState<Asset[]>([]);
@@ -42,7 +56,6 @@ export default function AssetsPage() {
     const [showModal, setShowModal] = useState(false);
     const [isEditing, setIsEditing] = useState(false);
 
-    // Form State
     const [currentAsset, setCurrentAsset] = useState<Partial<Asset>>({
         name: '',
         type: 'Laptop',
@@ -63,7 +76,7 @@ export default function AssetsPage() {
             setLoading(true);
             const [assetsRes, empRes] = await Promise.all([
                 api.get('/assets'),
-                api.get('/employees') // Assuming this endpoint exists and returns basic details
+                api.get('/employees')
             ]);
             setAssets(assetsRes.data);
             setEmployees(empRes.data);
@@ -93,7 +106,7 @@ export default function AssetsPage() {
     const { confirm } = useConfirm();
 
     const handleDelete = async (id: string) => {
-        if (!await confirm({ message: 'Are you sure? This cannot be undone.', type: 'danger' })) return;
+        if (!await confirm({ message: 'Are you sure you want to delete this asset? This cannot be undone.', type: 'danger' })) return;
         try {
             await api.delete(`/assets/${id}`);
             loadData();
@@ -125,83 +138,131 @@ export default function AssetsPage() {
         setShowModal(true);
     };
 
+    const assignedCount = assets.filter((a) => a.status === 'Assigned' || Boolean(a.employeeId)).length;
+    const availableCount = assets.filter((a) => a.status === 'Available').length;
+    const retiredOrMaint = assets.filter((a) => a.status !== 'Assigned' && a.status !== 'Available').length;
+    const assignedPct = assets.length > 0 ? Math.round((assignedCount / assets.length) * 100) : 0;
+
     return (
-        <div className="flex flex-col gap-6">
-            {/* Standardized Header */}
-            {/* Standardized Header */}
+        <div className="space-y-5 animate-fade-in pb-6">
             <PageHeader
-                title="Asset Management"
-                subtitle="Global Resource & Inventory Ledger"
+                title="Assets"
+                subtitle="Track company equipment, licenses, and employee assignments"
                 icon={Briefcase}
                 actions={
                     <button
                         onClick={() => { resetForm(); setShowModal(true); }}
-                        className="btn-primary flex items-center gap-2"
+                        className="btn-primary h-9 gap-1.5"
                     >
-                        <Plus size={14} /> Add New Asset
+                        <Plus size={14} /> Add asset
                     </button>
                 }
             />
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <MicroBentoCard
+                    label="Total assets"
+                    value={assets.length}
+                    sublabel={`${employees.length} team members tracked`}
+                    visual="bars"
+                />
+                <MicroBentoCard
+                    label="Assigned"
+                    value={assignedCount}
+                    sublabel={`${assignedPct}% allocated to staff`}
+                    visual="ring"
+                    progress={assignedPct}
+                    highlight
+                />
+                <MicroBentoCard
+                    label="Available"
+                    value={availableCount}
+                    sublabel="Ready for issuance"
+                    visual="progress"
+                    progress={assets.length > 0 ? Math.round((availableCount / assets.length) * 100) : 0}
+                />
+                <MicroBentoCard
+                    label="Maintenance / retired"
+                    value={retiredOrMaint}
+                    sublabel="Out of active circulation"
+                />
+            </div>
+
             {loading ? (
-                <div className="text-center py-8">Loading...</div>
+                <div className="ent-card py-14 text-center text-[13px] text-[#64748b]">Loading assets…</div>
             ) : (
-                <div className="bg-white shadow overflow-hidden sm:rounded-lg">
+                <div className="ent-card overflow-hidden">
                     <div className="ent-table-container">
-                        <table className="min-w-full divide-y divide-gray-200">
-                            <thead className="bg-gray-50">
+                        <table className="ent-table">
+                            <thead>
                                 <tr>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Asset Name</th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Type</th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Serial No.</th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Assigned To</th>
-                                    <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                                    <th className="text-left">Asset</th>
+                                    <th className="text-left">Type</th>
+                                    <th className="text-left">Serial no.</th>
+                                    <th className="text-left">Status</th>
+                                    <th className="text-left">Assigned to</th>
+                                    <th className="text-right">Actions</th>
                                 </tr>
                             </thead>
-                            <tbody className="bg-white divide-y divide-gray-200">
+                            <tbody>
                                 {assets.map((asset) => (
-                                    <tr key={asset.id} className="hover:bg-gray-50">
-                                        <td className="px-6 py-4 whitespace-nowrap">
-                                            <div className="text-sm font-medium text-gray-900">{asset.name}</div>
-                                            {asset.price && <div className="text-xs text-gray-500">{asset.currency || 'INR'} {asset.price}</div>}
+                                    <tr key={asset.id}>
+                                        <td>
+                                            <div className="text-[13px] font-medium text-[#0f172a]">{asset.name}</div>
+                                            {asset.price ? (
+                                                <div className="text-[11.5px] text-[#64748b] tabular-nums">{asset.currency || 'INR'} {asset.price}</div>
+                                            ) : null}
                                         </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                        <td className="text-[12.5px] text-[#475569]">
                                             {asset.type}
                                         </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm font-mono text-gray-500">
-                                            {asset.serialNumber || '-'}
+                                        <td className="text-[12.5px] font-mono text-[#475569]">
+                                            {asset.serialNumber || '—'}
                                         </td>
-                                        <td className="px-6 py-4 whitespace-nowrap">
-                                            <span className={`px-2 py-1 text-xs rounded-full ${asset.status === 'Available' ? 'bg-green-100 text-green-800' :
-                                                asset.status === 'Assigned' ? 'bg-blue-100 text-blue-800' :
-                                                    asset.status === 'Retired' ? 'bg-red-100 text-red-800' :
-                                                        'bg-yellow-100 text-yellow-800'
-                                                }`}>
+                                        <td>
+                                            <span className={`ent-badge ${statusBadge(asset.status)}`}>
                                                 {asset.status}
                                             </span>
                                         </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                        <td>
                                             {asset.employee ? (
                                                 <div className="flex flex-col">
-                                                    <span className="font-medium text-gray-900">
+                                                    <span className="text-[13px] font-medium text-[#0f172a]">
                                                         {asset.employee.firstName} {asset.employee.lastName}
                                                     </span>
-                                                    <span className="text-xs text-gray-400">Since {asset.assignedDate ? formatDate(asset.assignedDate) : '-'}</span>
+                                                    <span className="text-[11px] text-[#64748b]">
+                                                        Since {asset.assignedDate ? formatDate(asset.assignedDate) : '—'}
+                                                    </span>
                                                 </div>
                                             ) : (
-                                                <span className="text-gray-400 italic">Unassigned</span>
+                                                <span className="text-[12px] text-[#94a3b8]">Unassigned</span>
                                             )}
                                         </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                                            <button onClick={() => handleEdit(asset)} className="text-primary-600 hover:text-primary-900 mr-4">Edit</button>
-                                            <button onClick={() => handleDelete(asset.id)} className="text-red-600 hover:text-red-900">Delete</button>
+                                        <td className="text-right">
+                                            <div className="inline-flex items-center gap-1">
+                                                <button
+                                                    onClick={() => handleEdit(asset)}
+                                                    className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[#64748b] hover:text-[#0f172a] hover:bg-white transition-colors"
+                                                    title="Edit asset"
+                                                    aria-label={`Edit ${asset.name}`}
+                                                >
+                                                    <Edit2 size={14} />
+                                                </button>
+                                                <button
+                                                    onClick={() => handleDelete(asset.id)}
+                                                    className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[#94a3b8] hover:text-[#be123c] hover:bg-[#fdecec] transition-colors"
+                                                    title="Delete asset"
+                                                    aria-label={`Delete ${asset.name}`}
+                                                >
+                                                    <Trash2 size={14} />
+                                                </button>
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}
                                 {assets.length === 0 && (
                                     <tr>
-                                        <td colSpan={6} className="px-6 py-8 text-center text-gray-500">
+                                        <td colSpan={6} className="px-6 py-12 text-center text-[12.5px] text-[#64748b]">
                                             No assets found. Add items to track your inventory.
                                         </td>
                                     </tr>
@@ -215,127 +276,127 @@ export default function AssetsPage() {
             <Dialog
                 isOpen={showModal}
                 onClose={() => setShowModal(false)}
-                title={isEditing ? 'Edit Asset' : 'Add New Asset'}
+                title={isEditing ? 'Edit asset' : 'Add asset'}
                 maxWidth="md"
             >
-                            <form onSubmit={handleSubmit} className="space-y-4">
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700">Asset Name *</label>
-                                    <input
-                                        type="text"
-                                        required
-                                        placeholder="e.g. MacBook Pro M1 2021"
-                                        value={currentAsset.name}
-                                        onChange={(e) => setCurrentAsset({ ...currentAsset, name: e.target.value })}
-                                        className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500"
-                                    />
-                                </div>
+                <form onSubmit={handleSubmit} className="space-y-4">
+                    <div className="ent-form-group">
+                        <label className="ent-label">Asset name <span className="text-[#e11d48]">*</span></label>
+                        <input
+                            type="text"
+                            required
+                            placeholder="e.g. MacBook Pro M1 2021"
+                            value={currentAsset.name}
+                            onChange={(e) => setCurrentAsset({ ...currentAsset, name: e.target.value })}
+                            className="ent-input h-10"
+                        />
+                    </div>
 
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div>
-                                        <label className="block text-sm font-medium text-gray-700">Type *</label>
-                                        <CustomSelect
-                                            value={currentAsset.type}
-                                            onChange={(val) => setCurrentAsset({ ...currentAsset, type: val })}
-                                            options={[
-                                                { label: 'Laptop', value: 'Laptop' },
-                                                { label: 'Desktop', value: 'Desktop' },
-                                                { label: 'Peripherals', value: 'Peripherals' },
-                                                { label: 'Phone', value: 'Phone' },
-                                                { label: 'Software License', value: 'License' },
-                                                { label: 'Furniture', value: 'Furniture' },
-                                                { label: 'Others', value: 'Others' }
-                                            ]}
-                                            className="w-full"
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-sm font-medium text-gray-700">Serial Number</label>
-                                        <input
-                                            type="text"
-                                            value={currentAsset.serialNumber || ''}
-                                            onChange={(e) => setCurrentAsset({ ...currentAsset, serialNumber: e.target.value })}
-                                            className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500"
-                                        />
-                                    </div>
-                                </div>
+                    <div className="grid grid-cols-2 gap-3.5">
+                        <div className="ent-form-group">
+                            <label className="ent-label">Type <span className="text-[#e11d48]">*</span></label>
+                            <CustomSelect
+                                value={currentAsset.type}
+                                onChange={(val) => setCurrentAsset({ ...currentAsset, type: val })}
+                                options={[
+                                    { label: 'Laptop', value: 'Laptop' },
+                                    { label: 'Desktop', value: 'Desktop' },
+                                    { label: 'Peripherals', value: 'Peripherals' },
+                                    { label: 'Phone', value: 'Phone' },
+                                    { label: 'Software license', value: 'License' },
+                                    { label: 'Furniture', value: 'Furniture' },
+                                    { label: 'Others', value: 'Others' }
+                                ]}
+                                className="w-full"
+                            />
+                        </div>
+                        <div className="ent-form-group">
+                            <label className="ent-label">Serial number</label>
+                            <input
+                                type="text"
+                                value={currentAsset.serialNumber || ''}
+                                onChange={(e) => setCurrentAsset({ ...currentAsset, serialNumber: e.target.value })}
+                                className="ent-input h-10"
+                            />
+                        </div>
+                    </div>
 
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div>
-                                        <label className="block text-sm font-medium text-gray-700">Purchase Date</label>
-                                        <input
-                                            type="date"
-                                            value={currentAsset.purchaseDate}
-                                            onChange={(e) => setCurrentAsset({ ...currentAsset, purchaseDate: e.target.value })}
-                                            className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500"
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-sm font-medium text-gray-700">Price</label>
-                                        <div className="flex gap-2">
-                                            <CurrencySelect
-                                                value={currentAsset.currency || 'INR'}
-                                                onChange={(val) => setCurrentAsset({ ...currentAsset, currency: val })}
-                                                className="w-24 mt-1"
-                                            />
-                                            <input
-                                                type="number"
-                                                min="0"
-                                                value={currentAsset.price}
-                                                onChange={(e) => setCurrentAsset({ ...currentAsset, price: parseFloat(e.target.value) })}
-                                                className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500"
-                                            />
-                                        </div>
-                                    </div>
-                                </div>
+                    <div className="grid grid-cols-2 gap-3.5">
+                        <div className="ent-form-group">
+                            <label className="ent-label">Purchase date</label>
+                            <input
+                                type="date"
+                                value={currentAsset.purchaseDate}
+                                onChange={(e) => setCurrentAsset({ ...currentAsset, purchaseDate: e.target.value })}
+                                className="ent-input h-10"
+                            />
+                        </div>
+                        <div className="ent-form-group">
+                            <label className="ent-label">Price</label>
+                            <div className="flex gap-2">
+                                <CurrencySelect
+                                    value={currentAsset.currency || 'INR'}
+                                    onChange={(val) => setCurrentAsset({ ...currentAsset, currency: val })}
+                                    className="w-24"
+                                />
+                                <input
+                                    type="number"
+                                    min="0"
+                                    value={currentAsset.price}
+                                    onChange={(e) => setCurrentAsset({ ...currentAsset, price: parseFloat(e.target.value) })}
+                                    className="ent-input h-10 flex-1"
+                                />
+                            </div>
+                        </div>
+                    </div>
 
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700">Status</label>
-                                    <CustomSelect
-                                        value={currentAsset.status}
-                                        onChange={(val) => setCurrentAsset({ ...currentAsset, status: val })}
-                                        options={[
-                                            { label: 'Available', value: 'Available' },
-                                            { label: 'Assigned', value: 'Assigned' },
-                                            { label: 'Maintenance', value: 'Maintenance' },
-                                            { label: 'Retired', value: 'Retired' },
-                                            { label: 'Lost', value: 'Lost' }
-                                        ]}
-                                        className="w-full"
-                                    />
-                                </div>
+                    <div className="ent-form-group">
+                        <label className="ent-label">Status</label>
+                        <CustomSelect
+                            value={currentAsset.status}
+                            onChange={(val) => setCurrentAsset({ ...currentAsset, status: val })}
+                            options={[
+                                { label: 'Available', value: 'Available' },
+                                { label: 'Assigned', value: 'Assigned' },
+                                { label: 'Maintenance', value: 'Maintenance' },
+                                { label: 'Retired', value: 'Retired' },
+                                { label: 'Lost', value: 'Lost' }
+                            ]}
+                            className="w-full"
+                        />
+                    </div>
 
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700">Assign to Employee</label>
-                                    <CustomSelect
-                                        value={currentAsset.employeeId || ''}
-                                        onChange={(val) => setCurrentAsset({ ...currentAsset, employeeId: val })}
-                                        options={[
-                                            { label: '-- Unassigned --', value: '' },
-                                            ...employees.map(emp => ({ label: `${emp.firstName} ${emp.lastName} (${emp.employeeId})`, value: emp.id }))
-                                        ]}
-                                        placeholder="-- Unassigned --"
-                                        className="w-full"
-                                    />
-                                    <p className="mt-1 text-xs text-gray-500">Choosing an employee will automatically set status to 'Assigned'</p>
-                                </div>
+                    <div className="ent-form-group">
+                        <label className="ent-label">Assign to employee</label>
+                        <CustomSelect
+                            value={currentAsset.employeeId || ''}
+                            onChange={(val) => setCurrentAsset({ ...currentAsset, employeeId: val })}
+                            options={[
+                                { label: 'Unassigned', value: '' },
+                                ...employees.map(emp => ({ label: `${emp.firstName} ${emp.lastName} (${emp.employeeId})`, value: emp.id }))
+                            ]}
+                            placeholder="Unassigned"
+                            className="w-full"
+                        />
+                        <p className="text-[11px] text-[#64748b]">Selecting an employee updates status to Assigned.</p>
+                    </div>
 
-                                <div className="flex justify-end space-x-3 mt-6">
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowModal(false)}
-                                        className="bg-white py-2 px-4 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 hover:bg-gray-50"
-                                    >
-                                        Cancel
-                                    </button>
-                                    <button
-                                        type="submit"
-                                        className="bg-primary-600 py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white hover:bg-primary-700"
-                                    >
-                                        {isEditing ? 'Save Changes' : 'Add Asset'}
-                                    </button>
-                                </div>
-                            </form>
+                    <div className="flex justify-end gap-2 pt-4 border-t border-slate-900/[0.06]">
+                        <button
+                            type="button"
+                            onClick={() => setShowModal(false)}
+                            className="btn-secondary"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="submit"
+                            className="btn-primary"
+                        >
+                            {isEditing ? 'Save changes' : 'Add asset'}
+                        </button>
+                    </div>
+                </form>
             </Dialog>
         </div>
     );

@@ -64,24 +64,21 @@ export default function ProjectAutomationRuleModal({ projectId, rule, onClose, o
         <Dialog
             isOpen
             onClose={onClose}
-            title={isEditing ? 'Edit Rule' : 'Automation Rule'}
+            title={isEditing ? 'Edit rule' : 'Automation rule'}
+            subtitle={isEditing ? 'Modify your project workflow trigger and action' : 'Automate notifications and follow-ups when project events happen'}
             maxWidth="lg"
         >
-                    <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest -mt-3 mb-4">
-                        {isEditing ? 'Modify your smart workflow' : 'Configure Smart Integration Workflows'}
-                    </p>
-
-                    <div className="space-y-6 max-h-[70vh] overflow-y-auto custom-scrollbar">
+                    <div className="space-y-5 max-h-[70vh] overflow-y-auto custom-scrollbar pr-1">
                         {/* Name & Status */}
                         <div className="flex gap-4 items-end">
                             <div className="flex-1">
-                                <label className="ent-label">Rule Name</label>
+                                <label className="ent-label">Rule name</label>
                                 <input
                                     type="text"
                                     value={name}
                                     onChange={e => setName(e.target.value)}
-                                    placeholder="E.g. ALERT LEAD ON STATUS CHANGE"
-                                    className="ent-input font-bold"
+                                    placeholder="e.g. Alert lead on status change"
+                                    className="ent-input font-medium"
                                     autoFocus
                                 />
                             </div>
@@ -90,21 +87,21 @@ export default function ProjectAutomationRuleModal({ projectId, rule, onClose, o
                                     <label className="flex items-center gap-2 cursor-pointer group">
                                         <div
                                             onClick={() => setIsActive(!isActive)}
-                                            className={`relative w-10 h-5 rounded-full transition-colors ${isActive ? 'bg-emerald-500' : 'bg-slate-300'}`}
+                                            className={`relative w-10 h-5 rounded-full transition-colors ${isActive ? 'bg-[#111827]' : 'bg-slate-300'}`}
                                         >
                                             <div className={`absolute top-1 w-3 h-3 rounded-full bg-white transition-all ${isActive ? 'left-6' : 'left-1'}`} />
                                         </div>
-                                        <span className="text-[9px] font-black uppercase text-slate-400 group-hover:text-slate-600 transition-colors">Active</span>
+                                        <span className="text-xs font-medium text-slate-600">Active</span>
                                     </label>
                                 </div>
                             )}
                         </div>
 
                         {/* Trigger Section */}
-                        <div className="ent-card p-5 space-y-4">
-                            <div className="flex items-center gap-2">
-                                <span className="w-5 h-5 rounded bg-primary-100 text-primary-700 flex items-center justify-center text-[10px] font-black">1</span>
-                                <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Trigger Event</span>
+                        <div className="rounded-xl bg-white/70 border border-slate-900/[0.08] p-4 sm:p-5 space-y-4">
+                            <div className="flex items-center gap-2.5">
+                                <span className="w-6 h-6 rounded-full bg-[#111827] text-white flex items-center justify-center text-[11px] font-semibold">1</span>
+                                <span className="text-xs font-semibold text-slate-800">When this happens (trigger)</span>
                             </div>
 
                             <CustomSelect
@@ -132,13 +129,13 @@ export default function ProjectAutomationRuleModal({ projectId, rule, onClose, o
                                     { label: 'Task Assigned', value: 'TASK_ASSIGNED' },
                                     { label: 'New Comment Added', value: 'COMMENT_ADDED' },
                                     { label: 'User Mentioned (@user)', value: 'MENTION_FOUND' },
-                                    { label: '⏰ Task Reminder (Scheduled)', value: 'TASK_REMINDER' }
+                                    { label: 'Task Reminder (Scheduled)', value: 'TASK_REMINDER' }
                                 ]}
                                 className="w-full"
                             />
 
                             {triggerType === 'TASK_STATUS_CHANGE' && (
-                                <div className="flex items-center gap-3 animate-fade-in bg-slate-50 p-3 rounded-md border border-slate-100">
+                                <div className="flex items-center gap-3 animate-fade-in bg-white/80 p-3 rounded-lg border border-slate-900/[0.06]">
                                     <div className="flex-1">
                                         <label className="ent-label mb-1">From Status</label>
                                         <CustomSelect
@@ -175,28 +172,28 @@ export default function ProjectAutomationRuleModal({ projectId, rule, onClose, o
                             )}
 
                             {triggerType === 'TASK_REMINDER' && (
-                                <div className="animate-fade-in bg-slate-50 p-4 rounded-md border border-slate-100 space-y-3">
-                                    <label className="ent-label">Days Before Due Date</label>
+                                <div className="animate-fade-in bg-white/80 p-4 rounded-xl border border-slate-200/70 space-y-3">
+                                    <label className="ent-label">Days before due date</label>
                                     <div className="flex items-center gap-3">
                                         <input
                                             type="number"
                                             min="1"
                                             max="30"
-                                            className="ent-input w-24 font-bold"
+                                            className="ent-input w-24 font-semibold"
                                             value={triggerConfig.daysBefore || 1}
                                             onChange={(e) => setTriggerConfig({ ...triggerConfig, daysBefore: parseInt(e.target.value) })}
                                         />
-                                        <span className="text-xs font-bold text-slate-500 uppercase tracking-widest">Days remaining</span>
+                                        <span className="text-xs font-medium text-slate-600">days remaining</span>
                                     </div>
-                                    <p className="text-[10px] text-slate-400 font-bold uppercase leading-relaxed">
-                                        System will scan daily and notify recipients when task due date is exactly X days away.
+                                    <p className="text-xs text-slate-500 leading-relaxed">
+                                        The system scans daily and notifies recipients when a task due date is this many days away.
                                     </p>
                                 </div>
                             )}
 
                             {/* Advanced Conditional Filters (Priority & Task Type) */}
                             {triggerType !== 'TASK_REMINDER' && (
-                                <div className="grid grid-cols-2 gap-3 animate-fade-in bg-slate-50 p-3 rounded-md border border-slate-100">
+                                <div className="grid grid-cols-2 gap-3 animate-fade-in bg-white/80 p-3.5 rounded-xl border border-slate-200/70">
                                     <div>
                                         <label className="ent-label mb-1">Priority Condition</label>
                                         <CustomSelect
@@ -231,10 +228,10 @@ export default function ProjectAutomationRuleModal({ projectId, rule, onClose, o
                         </div>
 
                         {/* Action Section */}
-                        <div className="ent-card p-5 space-y-4">
-                            <div className="flex items-center gap-2">
-                                <span className="w-5 h-5 rounded bg-primary-100 text-primary-700 flex items-center justify-center text-[10px] font-black">2</span>
-                                <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Action & Channel</span>
+                        <div className="rounded-xl bg-white/70 border border-slate-900/[0.08] p-4 sm:p-5 space-y-4">
+                            <div className="flex items-center gap-2.5">
+                                <span className="w-6 h-6 rounded-full bg-[#111827] text-white flex items-center justify-center text-[11px] font-semibold">2</span>
+                                <span className="text-xs font-semibold text-slate-800">Then do this (action &amp; channel)</span>
                             </div>
 
                             <CustomSelect
@@ -260,10 +257,11 @@ export default function ProjectAutomationRuleModal({ projectId, rule, onClose, o
                                         <div className="flex justify-between items-center">
                                             <label className="ent-label">Webhook URL</label>
                                             <button
+                                                type="button"
                                                 onClick={() => setShowGuide(true)}
-                                                className="text-[9px] font-black text-primary-600 hover:text-primary-700 uppercase tracking-widest flex items-center gap-1 bg-primary-50 px-2 py-1 rounded border border-primary-100 hover:bg-primary-100 transition-all"
+                                                className="text-[11px] font-medium text-slate-700 hover:text-slate-900 inline-flex items-center gap-1 bg-white px-2.5 py-1 rounded-lg border border-slate-200 hover:border-slate-300 transition-colors"
                                             >
-                                                <Info size={10} /> guide: Setup {actionType === 'SLACK_NOTIFICATION' ? 'Slack' : 'Teams'} Webhook
+                                                <Info size={12} /> Setup guide: {actionType === 'SLACK_NOTIFICATION' ? 'Slack' : 'Teams'} webhook
                                             </button>
                                         </div>
                                         <input
@@ -273,8 +271,8 @@ export default function ProjectAutomationRuleModal({ projectId, rule, onClose, o
                                             value={actionConfig.customEmail || ''}
                                             onChange={e => setActionConfig({ ...actionConfig, customEmail: e.target.value, recipient: 'custom' })}
                                         />
-                                        <p className="text-[9px] text-slate-400 font-bold uppercase tracking-wide">
-                                            Incoming webhook URL from {actionType === 'SLACK_NOTIFICATION' ? 'Slack' : 'Teams'} channel settings
+                                        <p className="text-xs text-slate-500">
+                                            Incoming webhook URL from your {actionType === 'SLACK_NOTIFICATION' ? 'Slack' : 'Teams'} channel settings.
                                         </p>
                                     </div>
                                 ) : (
@@ -333,28 +331,28 @@ export default function ProjectAutomationRuleModal({ projectId, rule, onClose, o
                                     <div className="space-y-4 animate-fade-in">
                                         <div>
                                             <label className="ent-label">Subject</label>
-                                            <input
-                                                type="text"
-                                                className="ent-input"
-                                                value={actionConfig.subject || ''}
-                                                onChange={e => setActionConfig({ ...actionConfig, subject: e.target.value })}
-                                                placeholder="NOTIFICATION SUBJECT"
-                                            />
+                                                <input
+                                                    type="text"
+                                                    className="ent-input"
+                                                    value={actionConfig.subject || ''}
+                                                    onChange={e => setActionConfig({ ...actionConfig, subject: e.target.value })}
+                                                    placeholder="Notification subject"
+                                                />
                                         </div>
                                         <div>
                                             <div className="flex justify-between items-center mb-1">
-                                                <label className="ent-label m-0">Message Body</label>
-                                                <span className="text-[9px] font-bold text-violet-600 bg-violet-50 px-1.5 py-0.5 rounded border border-violet-100 uppercase tracking-wider">Supports Placeholders</span>
+                                                <label className="ent-label m-0">Message body</label>
+                                                <span className="ent-badge ent-badge-lavender">Supports placeholders</span>
                                             </div>
                                             <textarea
-                                                className="ent-input h-24 resize-none py-2"
+                                                className="ent-textarea h-24 resize-none"
                                                 value={actionConfig.body || ''}
                                                 onChange={e => setActionConfig({ ...actionConfig, body: e.target.value })}
                                                 placeholder="Enter your message content here..."
                                             />
                                         </div>
-                                        <div className="bg-slate-50 p-3 rounded-lg border border-slate-200/60">
-                                            <span className="text-[9px] font-black uppercase text-slate-400 tracking-wider block mb-2">Available Variables (Click to copy)</span>
+                                        <div className="bg-white/80 p-3.5 rounded-xl border border-slate-200/70">
+                                            <span className="text-[11px] font-semibold text-slate-500 block mb-2">Available variables (click to copy)</span>
                                             <div className="flex flex-wrap gap-1.5">
                                                 {[
                                                     { var: '{{taskTitle}}', label: 'Task Title' },
@@ -374,8 +372,8 @@ export default function ProjectAutomationRuleModal({ projectId, rule, onClose, o
                                                             navigator.clipboard.writeText(v.var);
                                                             toast.success(`Copied ${v.var}`);
                                                         }}
-                                                        className="text-[9px] font-bold bg-white text-slate-700 hover:text-violet-700 hover:bg-violet-50 border border-slate-200 hover:border-violet-200 px-2 py-1 rounded transition-all select-none"
-                                                        title={`Click to copy placeholder`}
+                                                        className="text-[11px] font-medium bg-slate-100/80 text-slate-700 hover:text-violet-700 hover:bg-violet-50 border border-slate-200/70 hover:border-violet-200 px-2.5 py-1 rounded-full transition-colors select-none"
+                                                        title="Click to copy placeholder"
                                                     >
                                                         {v.var} ({v.label})
                                                     </button>
@@ -389,20 +387,22 @@ export default function ProjectAutomationRuleModal({ projectId, rule, onClose, o
 
                     </div>
 
-                    <div className="mt-6 pt-4 border-t border-slate-100 flex justify-end gap-3">
+                    <div className="mt-6 pt-4 border-t border-slate-100 flex justify-end gap-2.5">
                         <button
+                            type="button"
                             onClick={onClose}
-                            className="btn-secondary text-[10px]"
+                            className="btn-secondary whitespace-nowrap"
                         >
                             Cancel
                         </button>
                         <button
+                            type="button"
                             onClick={handleSubmit}
                             disabled={loading}
-                            className="btn-primary text-[10px] flex items-center gap-2"
+                            className="btn-primary flex items-center gap-2 whitespace-nowrap"
                         >
                             {loading && <div className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
-                            {isEditing ? 'Update Rule' : 'Create Rule'}
+                            {isEditing ? 'Update rule' : 'Create rule'}
                         </button>
                     </div>
 

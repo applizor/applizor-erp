@@ -279,134 +279,132 @@ export default function InvoiceDetailPage({ params }: { params: { id: string } }
     })();
 
     return (
-        <div className="space-y-6">
-            {/* Header: Navigation & Dynamic Actions */}
-            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center bg-white p-4 rounded-lg border border-gray-200 shadow-sm gap-4">
-                <div className="flex items-center gap-4">
+        <div className="space-y-4 pb-6">
+            {/* Header: Navigation & Actions */}
+            <div className="ent-page-header-container !mb-0 !p-4">
+                <div className="flex items-center gap-3 min-w-0">
                     <Link
                         href="/invoices"
-                        className="p-2 hover:bg-gray-100 rounded-full transition-colors text-gray-400 hover:text-gray-900"
-                        title="Return to Ledger"
+                        className="w-9 h-9 rounded-full bg-white/90 border border-white shadow-[var(--shadow-pill)] hover:bg-white flex items-center justify-center transition-colors text-[#475569] hover:text-[#0f172a] shrink-0"
+                        title="Back to invoices"
+                        aria-label="Back to invoices"
                     >
-                        <ArrowLeft size={18} />
+                        <ArrowLeft size={16} />
                     </Link>
-                    <div>
-                        <div className="flex items-center gap-2">
-                            <h2 className="text-lg font-black text-gray-900 tracking-tight leading-none uppercase">{invoice.invoiceNumber}</h2>
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-widest border ${isPaid ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-amber-50 text-amber-700 border-amber-100'}`}>
+                    <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <h2 className="text-[19px] font-semibold text-[#0f172a] tracking-[-0.025em] leading-none tabular-nums">{invoice.invoiceNumber}</h2>
+                            <span className={`ent-badge capitalize ${isPaid ? 'ent-badge-success' : invoice.status === 'cancelled' || invoice.status === 'overdue' ? 'ent-badge-danger' : 'ent-badge-warning'}`}>
                                 {invoice.status}
                             </span>
                         </div>
-                        <p className="text-[10px] text-gray-500 font-bold mt-1 uppercase tracking-widest leading-none">
-                            {invoice.type === 'quotation' ? 'Commercial Quotation' : 'Standard Tax Invoice'}
+                        <p className="text-[12px] text-[#64748b] mt-1">
+                            {invoice.type === 'quotation' ? 'Commercial quotation' : 'Tax invoice'}
                         </p>
                     </div>
                 </div>
 
-                <div className="flex items-center gap-2 w-full lg:w-auto">
-                    <div className="flex items-center gap-2 bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-200">
+                <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+                    <label htmlFor="useLetterhead" className="inline-flex items-center gap-2 bg-white/90 px-3 h-9 rounded-lg border border-slate-900/[0.08] shadow-sm cursor-pointer select-none hover:bg-white transition-colors">
                         <input
                             type="checkbox"
                             id="useLetterhead"
                             checked={useLetterhead}
                             onChange={(e) => setUseLetterhead(e.target.checked)}
-                            className="w-3.5 h-3.5 rounded border-slate-300 text-slate-900 focus:ring-slate-900 cursor-pointer"
+                            className="w-3.5 h-3.5 rounded border-slate-300 text-[#111827] focus:ring-slate-900/20 cursor-pointer"
                         />
-                        <label htmlFor="useLetterhead" className="text-[10px] font-black uppercase tracking-widest text-slate-600 cursor-pointer select-none">Letterhead</label>
-                    </div>
+                        <span className="text-[12px] font-medium text-[#334155]">Letterhead</span>
+                    </label>
 
                     {!invoice.isPublicEnabled ? (
                         <button
                             onClick={handleGenerateLink}
                             disabled={generatingLink}
-                            className="flex-1 lg:flex-none px-3 py-1.5 bg-primary-600 text-white border border-primary-700 rounded text-[10px] font-black uppercase tracking-widest hover:bg-primary-700 flex items-center justify-center gap-2 transition-all shadow-sm"
+                            className="btn-primary h-9 px-3.5 text-[12px] gap-1.5"
                         >
-                            <Globe size={14} /> {generatingLink ? 'Linking...' : 'Public Link'}
+                            <Globe size={14} /> {generatingLink ? 'Creating…' : 'Share link'}
                         </button>
                     ) : (
-                        <button onClick={handleCopyLink} className="flex-1 lg:flex-none px-3 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded text-[10px] font-black uppercase tracking-widest hover:bg-emerald-100 flex items-center justify-center gap-2 transition-all shadow-sm">
-                            <LinkIcon size={14} /> Link Active
+                        <button onClick={handleCopyLink} className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-lg bg-[#e6f7ee] text-[#15803d] text-[12px] font-medium hover:bg-[#d5f0e2] transition-colors">
+                            <LinkIcon size={14} /> Copy link
                         </button>
                     )}
 
-                    <button onClick={handleDownloadPDF} className="flex-1 lg:flex-none px-3 py-1.5 bg-white border border-gray-200 rounded text-[10px] font-black uppercase tracking-widest hover:bg-gray-50 flex items-center justify-center gap-2 transition-all">
-                        <Download size={14} /> Export
+                    <button onClick={handleDownloadPDF} className="btn-secondary h-9 px-3 text-[12px] gap-1.5">
+                        <Download size={14} /> PDF
                     </button>
-                    <button onClick={handleSendEmail} disabled={actionLoading} className="flex-1 lg:flex-none px-3 py-1.5 bg-white border border-gray-200 rounded text-[10px] font-black uppercase tracking-widest hover:bg-gray-50 flex items-center justify-center gap-2 transition-all">
-                        <Mail size={14} /> {actionLoading ? 'Sending...' : 'Transmit'}
+                    <button onClick={handleSendEmail} disabled={actionLoading} className="btn-secondary h-9 px-3 text-[12px] gap-1.5">
+                        <Mail size={14} /> {actionLoading ? 'Sending…' : 'Email'}
                     </button>
                     {!isPaid && !isQuotation && (
-                        <button onClick={handleSendReminder} disabled={actionLoading} className="flex-1 lg:flex-none px-3 py-1.5 bg-amber-50 text-amber-700 border border-amber-200 rounded text-[10px] font-black uppercase tracking-widest hover:bg-amber-100 flex items-center justify-center gap-2 transition-all shadow-sm">
-                            <Clock size={14} /> {actionLoading ? 'Reminding...' : 'Send Reminder'}
+                        <button onClick={handleSendReminder} disabled={actionLoading} className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-lg bg-[#fff2e5] text-[#c2410c] text-[12px] font-medium hover:bg-[#ffe5cc] transition-colors">
+                            <Clock size={14} /> {actionLoading ? 'Sending…' : 'Remind'}
                         </button>
                     )}
-                    <button onClick={handleDuplicate} disabled={actionLoading} className="flex-1 lg:flex-none px-3 py-1.5 bg-white border border-gray-200 rounded text-[10px] font-black uppercase tracking-widest hover:bg-gray-50 flex items-center justify-center gap-2 transition-all">
+                    <button onClick={handleDuplicate} disabled={actionLoading} className="btn-secondary h-9 px-3 text-[12px] gap-1.5">
                         <Copy size={14} /> Duplicate
                     </button>
                     {!isPaid && invoice.status !== 'cancelled' && (
                         <Link
                             href={`/invoices/${params.id}/edit`}
-                            className="flex-1 lg:flex-none px-3 py-1.5 bg-white border border-gray-200 rounded text-[10px] font-black uppercase tracking-widest hover:bg-gray-50 flex items-center justify-center gap-2 transition-all"
+                            className="btn-secondary h-9 px-3 text-[12px] gap-1.5"
                         >
                             <Edit size={14} /> Edit
                         </Link>
                     )}
                     {isQuotation && invoice.status !== 'accepted' && (
-                        <button onClick={handleConvertToInvoice} disabled={actionLoading} className="flex-1 lg:flex-none px-4 py-1.5 bg-primary-600 text-white rounded text-[10px] font-black uppercase tracking-widest hover:bg-primary-700 flex items-center justify-center gap-2 transition-all shadow-lg shadow-primary-500/10">
-                            <Receipt size={14} /> {actionLoading ? 'Processing...' : 'Generate Invoice'}
+                        <button onClick={handleConvertToInvoice} disabled={actionLoading} className="btn-primary h-9 px-3.5 text-[12px] gap-1.5">
+                            <Receipt size={14} /> {actionLoading ? 'Converting…' : 'Convert to invoice'}
                         </button>
                     )}
                     {!isPaid && !isQuotation && (
-                        <button onClick={() => setShowPaymentModal(true)} className="flex-1 lg:flex-none px-4 py-1.5 bg-emerald-600 text-white rounded text-[10px] font-black uppercase tracking-widest hover:bg-emerald-700 flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-500/10">
-                            <DollarSign size={14} /> Settle Balance
+                        <button onClick={() => setShowPaymentModal(true)} className="inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-lg bg-[#15803d] text-white text-[12px] font-medium shadow-[0_6px_14px_-4px_rgba(21,128,61,0.42)] hover:bg-[#166534] transition-colors">
+                            <DollarSign size={14} /> Record payment
                         </button>
                     )}
                 </div>
             </div>
 
-            {/* Tabs */}
-            <div className="flex space-x-1 bg-gray-100/50 p-1 rounded-lg border border-gray-200 w-fit">
+            {/* Segmented Pill Tabs */}
+            <div className="ent-seg-tabs">
                 <button
+                    type="button"
+                    data-active={activeTab === 'details'}
                     onClick={() => setActiveTab('details')}
-                    className={`px-4 py-1.5 rounded-md text-[10px] font-black uppercase tracking-wider transition-all ${activeTab === 'details'
-                        ? 'bg-white text-primary-900 shadow-sm'
-                        : 'text-gray-500 hover:text-gray-700'
-                        }`}
+                    className="ent-seg-tab px-4"
                 >
                     Details
                 </button>
                 <button
+                    type="button"
+                    data-active={activeTab === 'activity'}
                     onClick={() => setActiveTab('activity')}
-                    className={`px-4 py-1.5 rounded-md text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-2 ${activeTab === 'activity'
-                        ? 'bg-white text-primary-900 shadow-sm'
-                        : 'text-gray-500 hover:text-gray-700'
-                        }`}
+                    className="ent-seg-tab px-4 inline-flex items-center gap-1.5"
                 >
-                    <Activity size={12} />
-                    Activity Log
+                    <Activity size={13} />
+                    Activity log
                 </button>
             </div>
 
             {activeTab === 'activity' ? (
-                <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+                <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
                     <div className="lg:col-span-3">
                         <InvoiceActivityLog invoiceId={params.id} />
                     </div>
-                    <div className="space-y-6">
-                        {/* Analytics Summary */}
-                        <div className="ent-card p-6">
-                            <h3 className="text-[10px] font-black text-gray-900 mb-6 uppercase tracking-[0.2em] flex items-center gap-2 border-b border-gray-50 pb-2">
-                                <Activity size={14} className="text-primary-600" /> Engagement Stats
+                    <div className="space-y-4">
+                        <div className="ent-card p-5 space-y-4">
+                            <h3 className="text-[13.5px] font-semibold text-[#0f172a] flex items-center gap-2">
+                                <Activity size={14} className="text-[#111827]" /> Engagement
                             </h3>
-                            <div className="space-y-4">
+                            <div className="space-y-3">
                                 <div>
-                                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Total Views</p>
-                                    <p className="text-2xl font-black text-gray-900">{invoice.viewCount || 0}</p>
+                                    <p className="text-[12px] text-[#64748b]">Total views</p>
+                                    <p className="text-2xl font-semibold text-[#0f172a] tabular-nums">{invoice.viewCount || 0}</p>
                                 </div>
                                 {invoice.lastViewedAt && (
                                     <div>
-                                        <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Last Viewed</p>
-                                        <p className="text-xs font-bold text-gray-900">{formatDateTime(invoice.lastViewedAt)}</p>
+                                        <p className="text-[12px] text-[#64748b]">Last viewed</p>
+                                        <p className="text-[13px] font-medium text-[#0f172a] tabular-nums">{formatDateTime(invoice.lastViewedAt)}</p>
                                     </div>
                                 )}
                             </div>
@@ -415,65 +413,65 @@ export default function InvoiceDetailPage({ params }: { params: { id: string } }
                 </div>
             ) : (
 
-                <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-                    {/* Main Content Area */}
-                    <div className="lg:col-span-3 space-y-6">
-                        <div className="ent-card p-0 overflow-hidden bg-white">
-                            <div className="p-8">
-                                {/* Branding & Entity Context */}
-                                <div className="flex flex-col md:flex-row justify-between items-start gap-8 border-b border-gray-100 pb-8 mb-8">
-                                    <div className="flex items-center gap-6">
-                                        <div className="w-14 h-14 bg-primary-900 rounded-lg flex items-center justify-center shadow-lg">
-                                            <FileText size={28} className="text-white" />
+                <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
+                    {/* Slide 12 Paper Invoice Document */}
+                    <div className="lg:col-span-3 space-y-4">
+                        <div className="ent-card p-6 md:p-8 bg-white/[0.92]">
+                                {/* Branding & Dates */}
+                                <div className="flex flex-col md:flex-row justify-between items-start gap-6 border-b border-slate-900/[0.06] pb-6 mb-6">
+                                    <div className="flex items-center gap-3.5">
+                                        <div className="w-11 h-11 bg-[#111827] rounded-xl flex items-center justify-center shadow-[0_6px_14px_-4px_rgba(17,24,39,0.42)]">
+                                            <FileText size={20} className="text-white" />
                                         </div>
                                         <div>
-                                            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Digital Identifier</p>
-                                            <h2 className="text-xl font-black text-gray-900 mt-1 uppercase tracking-tighter">{invoice.invoiceNumber}</h2>
+                                            <p className="text-[11.5px] font-medium text-[#64748b]">Invoice number</p>
+                                            <h2 className="text-[22px] font-semibold tracking-[-0.025em] text-[#0f172a] mt-0.5 tabular-nums">{invoice.invoiceNumber}</h2>
                                         </div>
                                     </div>
-                                    <div className="flex gap-8">
-                                        <div className="space-y-1">
-                                            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Origination</p>
-                                            <p className="text-xs font-bold text-gray-900">{formatDate(invoice.invoiceDate, { dateStyle: 'medium' })}</p>
+                                    <div className="flex flex-wrap gap-6 bg-[#f8fafc] border border-slate-900/[0.06] rounded-xl px-4 py-3">
+                                        <div className="space-y-0.5">
+                                            <p className="text-[11px] font-medium text-[#64748b]">Issue date</p>
+                                            <p className="text-[13px] font-semibold text-[#0f172a] tabular-nums">{formatDate(invoice.invoiceDate, { dateStyle: 'medium' })}</p>
                                         </div>
-                                        <div className="space-y-1">
-                                            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Maturity</p>
-                                            <p className={`text-xs font-bold ${new Date(invoice.dueDate) < new Date() && !isPaid ? 'text-rose-600' : 'text-gray-900'}`}>
+                                        <div className="w-px bg-slate-900/[0.08]" aria-hidden="true" />
+                                        <div className="space-y-0.5">
+                                            <p className="text-[11px] font-medium text-[#64748b]">Due date</p>
+                                            <p className={`text-[13px] font-semibold tabular-nums ${new Date(invoice.dueDate) < new Date() && !isPaid ? 'text-[#be123c]' : 'text-[#0f172a]'}`}>
                                                 {formatDate(invoice.dueDate, { dateStyle: 'medium' })}
                                             </p>
                                         </div>
                                     </div>
                                 </div>
 
-                                {/* Consignee & Valuation Matrix */}
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-10 mb-10">
-                                    <div>
-                                        <h3 className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-4 border-b border-gray-50 pb-2">Consignee Intelligence</h3>
-                                        <div className="space-y-4">
+                                {/* Slide 12 Tinted Parties & Payment Summary Bar */}
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-7">
+                                    <div className="rounded-xl bg-[#f8fafc] border border-slate-900/[0.05] p-5">
+                                        <h3 className="text-[11.5px] font-medium text-[#64748b] mb-2.5">Bill to</h3>
+                                        <div className="space-y-2.5">
                                             <div>
-                                                <p className="text-lg font-black text-gray-900 leading-tight">{invoice.client.name}</p>
-                                                <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest mt-1">Reg No: {invoice.client.registrationNumber || 'System-Generated'}</p>
+                                                <p className="text-[15.5px] font-semibold text-[#0f172a] leading-snug">{invoice.client.name}</p>
+                                                <p className="text-[11.5px] text-[#64748b] mt-0.5">Reg no: {invoice.client.registrationNumber || 'N/A'}</p>
                                             </div>
-                                            <div className="space-y-2 pt-1">
-                                                <p className="text-[11px] font-bold text-gray-600 flex items-center gap-2"><Mail size={14} className="text-gray-300" /> {invoice.client.email}</p>
-                                                <p className="text-[11px] font-bold text-gray-600 flex items-center gap-2"><Printer size={14} className="text-gray-300" /> {invoice.client.phone || '--'}</p>
+                                            <div className="space-y-1 pt-1">
+                                                <p className="text-[12.5px] text-[#334155] flex items-center gap-2"><Mail size={13.5} className="text-[#64748b]" /> {invoice.client.email}</p>
+                                                <p className="text-[12.5px] text-[#334155] flex items-center gap-2"><Printer size={13.5} className="text-[#64748b]" /> {invoice.client.phone || '—'}</p>
                                             </div>
                                         </div>
                                     </div>
-                                    <div className="bg-gray-50/50 rounded-lg p-6 border border-gray-100 flex flex-col justify-between">
-                                        <h3 className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-4 text-right">Payment Summary</h3>
-                                        <div className="space-y-3">
-                                            <div className="flex justify-between items-center">
-                                                <span className="text-[10px] font-bold text-gray-500 uppercase">Total Invoice Value</span>
-                                                <span className="text-xs font-black text-gray-900">{formatCurrency(invoice.total)}</span>
+                                    <div className="rounded-xl ent-hero-tint p-5 border border-white shadow-[var(--shadow-sm)] flex flex-col justify-between">
+                                        <h3 className="text-[11.5px] font-medium text-[#64748b] mb-2.5">Payment summary</h3>
+                                        <div className="space-y-2 tabular-nums">
+                                            <div className="flex justify-between items-center text-[13px]">
+                                                <span className="text-[#475569]">Invoice total</span>
+                                                <span className="font-semibold text-[#0f172a]">{formatCurrency(invoice.total)}</span>
                                             </div>
-                                            <div className="flex justify-between items-center">
-                                                <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Paid Amount</span>
-                                                <span className="text-xs font-black text-emerald-600">{formatCurrency(invoice.paidAmount)}</span>
+                                            <div className="flex justify-between items-center text-[13px]">
+                                                <span className="text-[#475569]">Paid amount</span>
+                                                <span className="font-semibold text-[#15803d]">{formatCurrency(invoice.paidAmount)}</span>
                                             </div>
-                                            <div className="pt-3 border-t border-gray-200/50 flex justify-between items-end">
-                                                <span className="text-[10px] font-black text-gray-900 uppercase tracking-widest mb-1">Balance Due</span>
-                                                <span className={`text-2xl font-black tracking-tight ${Number(invoice.total) - Number(invoice.paidAmount) > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                                            <div className="pt-2.5 border-t border-slate-900/[0.08] flex justify-between items-baseline">
+                                                <span className="text-[12.5px] font-medium text-[#0f172a]">Balance due</span>
+                                                <span className={`text-[22px] font-semibold tracking-[-0.025em] ${Number(invoice.total) - Number(invoice.paidAmount) > 0 ? 'text-[#be123c]' : 'text-[#15803d]'}`}>
                                                     {formatCurrency(Number(invoice.total) - Number(invoice.paidAmount))}
                                                 </span>
                                             </div>
@@ -481,88 +479,88 @@ export default function InvoiceDetailPage({ params }: { params: { id: string } }
                                     </div>
                                 </div>
 
-                                {/* Itemized Specification */}
-                                <div className="mb-10">
-                                    <h3 className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-4 border-b border-gray-50 pb-2 text-right">Resource Ledger</h3>
-                                    <div className="ent-table-container hidden md:block">
+                                {/* Line Items */}
+                                <div className="mb-7">
+                                    <h3 className="text-[13.5px] font-semibold text-[#0f172a] mb-3">Line items</h3>
+                                    <div className="ent-table-container hidden md:block rounded-xl border border-slate-900/[0.06] overflow-hidden">
                                         <table className="ent-table">
                                             <thead>
                                                 <tr>
-                                                    <th className="text-[10px] uppercase tracking-widest">Specification</th>
-                                                    <th className="text-[10px] uppercase tracking-widest">HSN/SAC</th>
-                                                    <th className="text-center text-[10px] uppercase tracking-widest">Qty</th>
-                                                    <th className="text-center text-[10px] uppercase tracking-widest">UoM</th>
-                                                    <th className="text-right text-[10px] uppercase tracking-widest">
-                                                        Unit Rate {invoice.isTaxInclusive && <span className="text-[9px] text-emerald-600 font-bold lowercase tracking-normal">(incl. tax)</span>}
+                                                    <th className="text-left">Description</th>
+                                                    <th className="text-left">HSN/SAC</th>
+                                                    <th className="text-center">Qty</th>
+                                                    <th className="text-center">UoM</th>
+                                                    <th className="text-right">
+                                                        Unit rate {invoice.isTaxInclusive && <span className="text-[10.5px] text-[#15803d] font-medium">(incl. tax)</span>}
                                                     </th>
-                                                    <th className="text-right text-[10px] uppercase tracking-widest">Disc %</th>
-                                                    <th className="text-right text-[10px] uppercase tracking-widest">Net Value</th>
+                                                    <th className="text-right">Disc %</th>
+                                                    <th className="text-right">Amount</th>
                                                 </tr>
                                             </thead>
-                                            <tbody className="divide-y divide-gray-50 border-b border-gray-50">
+                                            <tbody>
                                                 {invoice.items.map((item: any) => (
-                                                    <tr key={item.id} className="hover:bg-gray-50/50 transition-colors">
-                                                        <td className="py-4 font-bold text-gray-900 text-xs text-left">{item.description}</td>
-                                                        <td className="py-4 text-xs font-mono text-gray-500">{item.hsnSacCode || '--'}</td>
-                                                        <td className="py-4 text-center font-black text-gray-600 text-xs">{Number(item.quantity)}</td>
-                                                        <td className="py-4 text-center font-bold text-gray-500 text-xs">{item.unit || '--'}</td>
-                                                        <td className="py-4 text-right font-bold text-gray-600 text-xs">{formatCurrency(item.rate)}</td>
-                                                        <td className="py-4 text-right font-bold text-rose-500 text-xs">{Number(item.discount) > 0 ? `${Number(item.discount)}%` : '--'}</td>
-                                                        <td className="py-4 text-right font-black text-gray-900 text-xs">{formatCurrency(item.amount)}</td>
+                                                    <tr key={item.id}>
+                                                        <td className="font-medium text-[#0f172a] text-left">{item.description}</td>
+                                                        <td className="font-mono text-[12px] text-[#64748b]">{item.hsnSacCode || '—'}</td>
+                                                        <td className="text-center font-medium text-[#334155] tabular-nums">{Number(item.quantity)}</td>
+                                                        <td className="text-center text-[#64748b]">{item.unit || '—'}</td>
+                                                        <td className="text-right font-medium text-[#334155] tabular-nums">{formatCurrency(item.rate)}</td>
+                                                        <td className="text-right font-medium text-[#be123c] tabular-nums">{Number(item.discount) > 0 ? `${Number(item.discount)}%` : '—'}</td>
+                                                        <td className="text-right font-semibold text-[#0f172a] tabular-nums">{formatCurrency(item.amount)}</td>
                                                     </tr>
                                                 ))}
                                             </tbody>
                                             <tfoot>
-                                                <tr className="bg-gray-50/30">
-                                                    <td colSpan={6} className="py-4 text-right text-[10px] font-black text-gray-400 uppercase tracking-widest">Aggregated Valuation Total</td>
-                                                    <td className="py-4 text-right font-black text-lg text-primary-600">{formatCurrency(invoice.total)}</td>
+                                                <tr className="bg-[#f8fafc] border-t border-slate-900/[0.07]">
+                                                    <td colSpan={6} className="py-3.5 px-4 text-right text-[12.5px] font-medium text-[#475569]">Total amount</td>
+                                                    <td className="py-3.5 px-4 text-right font-semibold text-[17px] text-[#0f172a] tabular-nums">{formatCurrency(invoice.total)}</td>
                                                 </tr>
                                             </tfoot>
                                         </table>
                                     </div>
 
                                     {/* Mobile card layout (< md): same line items and total as the table */}
-                                    <ul className="md:hidden divide-y divide-gray-100" aria-label="Invoice line items">
+                                    <ul className="md:hidden divide-y divide-[#e8edf3] rounded-xl border border-[#dce3ec] px-3" aria-label="Invoice line items">
                                         {invoice.items.map((item: any) => (
                                             <li key={item.id} className="py-3 space-y-1.5">
                                                 <div className="flex items-start justify-between gap-3">
-                                                    <p className="font-bold text-gray-900 text-xs min-w-0">{item.description}</p>
-                                                    <p className="font-black text-gray-900 text-xs tabular-nums shrink-0">{formatCurrency(item.amount)}</p>
+                                                    <p className="font-semibold text-[#0f172a] text-[13px] min-w-0">{item.description}</p>
+                                                    <p className="font-bold text-[#0f172a] text-[13px] tabular-nums shrink-0">{formatCurrency(item.amount)}</p>
                                                 </div>
-                                                <p className="text-[9px] font-mono text-gray-500">HSN/SAC: {item.hsnSacCode || '--'}</p>
-                                                <dl className="grid grid-cols-4 gap-x-2 text-[10px]">
+                                                <p className="text-[11px] font-mono text-[#64748b]">HSN/SAC: {item.hsnSacCode || '—'}</p>
+                                                <dl className="grid grid-cols-4 gap-x-2 text-[11.5px]">
                                                     <div>
-                                                        <dt className="text-[9px] font-black uppercase tracking-widest text-gray-500">Qty</dt>
-                                                        <dd className="font-black text-gray-700 tabular-nums">{Number(item.quantity)}</dd>
+                                                        <dt className="text-[#64748b]">Qty</dt>
+                                                        <dd className="font-semibold text-[#334155] tabular-nums">{Number(item.quantity)}</dd>
                                                     </div>
                                                     <div>
-                                                        <dt className="text-[9px] font-black uppercase tracking-widest text-gray-500">UoM</dt>
-                                                        <dd className="font-bold text-gray-600">{item.unit || '--'}</dd>
+                                                        <dt className="text-[#64748b]">UoM</dt>
+                                                        <dd className="font-medium text-[#334155]">{item.unit || '—'}</dd>
                                                     </div>
                                                     <div>
-                                                        <dt className="text-[9px] font-black uppercase tracking-widest text-gray-500">Rate</dt>
-                                                        <dd className="font-bold text-gray-700 tabular-nums">{formatCurrency(item.rate)}</dd>
+                                                        <dt className="text-[#64748b]">Rate</dt>
+                                                        <dd className="font-medium text-[#334155] tabular-nums">{formatCurrency(item.rate)}</dd>
                                                     </div>
                                                     <div>
-                                                        <dt className="text-[9px] font-black uppercase tracking-widest text-gray-500">Disc</dt>
-                                                        <dd className="font-bold text-rose-600 tabular-nums">{Number(item.discount) > 0 ? `${Number(item.discount)}%` : '--'}</dd>
+                                                        <dt className="text-[#64748b]">Disc</dt>
+                                                        <dd className="font-medium text-rose-600 tabular-nums">{Number(item.discount) > 0 ? `${Number(item.discount)}%` : '—'}</dd>
                                                     </div>
                                                 </dl>
                                             </li>
                                         ))}
-                                        <li className="py-3 flex items-center justify-between gap-3 bg-gray-50/40">
-                                            <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Aggregated valuation total</span>
-                                            <span className="font-black text-lg text-primary-600 tabular-nums">{formatCurrency(invoice.total)}</span>
+                                        <li className="py-3 flex items-center justify-between gap-3 bg-[#f8fafc] -mx-3 px-3 rounded-b-xl">
+                                            <span className="text-[12.5px] font-medium text-[#334155]">Total amount</span>
+                                            <span className="font-semibold text-[17px] text-[#0f172a] tabular-nums">{formatCurrency(invoice.total)}</span>
                                         </li>
                                     </ul>
                                 </div>
 
                                 {/* Detailed Financial Summary */}
-                                <div className="flex justify-end mb-10 pt-6 border-t border-gray-100">
-                                    <div className="w-full md:w-1/2 lg:w-1/3 space-y-3">
-                                        <div className="flex justify-between text-sm text-gray-600">
-                                            <span className="font-medium text-xs uppercase tracking-wider text-gray-500">{invoice.isTaxInclusive ? 'Subtotal (Taxable):' : 'Subtotal:'}</span>
-                                            <span className="font-bold text-gray-900">{formatCurrency(subtotal)}</span>
+                                <div className="flex justify-end mb-8 pt-5 border-t border-slate-900/[0.06]">
+                                    <div className="w-full md:w-1/2 lg:w-1/3 space-y-2.5">
+                                        <div className="flex justify-between text-[13px] text-[#475569]">
+                                            <span className="font-medium text-[#64748b]">{invoice.isTaxInclusive ? 'Subtotal (taxable)' : 'Subtotal'}</span>
+                                            <span className="font-semibold text-[#0f172a] tabular-nums">{formatCurrency(subtotal)}</span>
                                         </div>
 
                                         {(() => {
@@ -581,13 +579,13 @@ export default function InvoiceDetailPage({ params }: { params: { id: string } }
                                             if (itemDiscounts > 0) {
                                                 return (
                                                     <>
-                                                        <div className="flex justify-between text-sm text-gray-600">
-                                                            <span className="font-medium text-rose-600 text-xs uppercase tracking-wider">Item Discounts:</span>
-                                                            <span className="font-bold text-rose-600">-{formatCurrency(itemDiscounts)}</span>
+                                                        <div className="flex justify-between text-[13px]">
+                                                            <span className="font-medium text-[#be123c]">Item discounts</span>
+                                                            <span className="font-semibold text-[#be123c] tabular-nums">-{formatCurrency(itemDiscounts)}</span>
                                                         </div>
-                                                        <div className="flex justify-between text-sm text-gray-900 border-t border-dashed border-gray-300 pt-1 mt-1">
-                                                            <span className="font-black text-xs uppercase tracking-wider">Taxable Amount:</span>
-                                                            <span className="font-black">{formatCurrency(subtotal - itemDiscounts)}</span>
+                                                        <div className="flex justify-between text-[13px] text-[#0f172a] border-t border-dashed border-slate-900/[0.14] pt-1.5 mt-1">
+                                                            <span className="font-semibold">Taxable amount</span>
+                                                            <span className="font-semibold tabular-nums">{formatCurrency(subtotal - itemDiscounts)}</span>
                                                         </div>
                                                     </>
                                                 );
@@ -601,14 +599,14 @@ export default function InvoiceDetailPage({ params }: { params: { id: string } }
 
                                             return (
                                                 <>
-                                                    <div className="flex justify-between text-sm text-gray-600">
-                                                        <span className="font-medium text-xs uppercase tracking-wider text-gray-500">Total Tax:</span>
-                                                        <span className="font-bold text-emerald-600">{formatCurrency(totalTax)}</span>
+                                                    <div className="flex justify-between text-[13px]">
+                                                        <span className="font-medium text-[#64748b]">Total tax</span>
+                                                        <span className="font-semibold text-[#15803d] tabular-nums">{formatCurrency(totalTax)}</span>
                                                     </div>
-                                                    <div className="pl-4 border-l-2 border-emerald-100 space-y-1 py-1 bg-emerald-50/30 rounded-r ml-1">
+                                                    <div className="px-3 py-2 bg-[#e6f7ee]/60 rounded-xl space-y-1">
                                                         {Object.entries(taxBreakdown).map(([key, amount]) => (
-                                                            <div key={key} className="flex justify-between text-[10px] font-bold text-emerald-700">
-                                                                <span className="italic">{key}:</span>
+                                                            <div key={key} className="flex justify-between text-[11.5px] font-medium text-[#15803d] tabular-nums">
+                                                                <span>{key}</span>
                                                                 <span>{formatCurrency(amount as number)}</span>
                                                             </div>
                                                         ))}
@@ -618,51 +616,53 @@ export default function InvoiceDetailPage({ params }: { params: { id: string } }
                                         })()}
 
                                         {Number(invoice.discount) > 0 && (
-                                            <div className="flex justify-between text-sm text-gray-600">
-                                                <span className="font-medium text-xs uppercase tracking-wider text-gray-500">Additional Discount:</span>
-                                                <span className="font-bold text-rose-600">-{formatCurrency(invoice.discount)}</span>
+                                            <div className="flex justify-between text-[13px]">
+                                                <span className="font-medium text-[#64748b]">Additional discount</span>
+                                                <span className="font-semibold text-[#be123c] tabular-nums">-{formatCurrency(invoice.discount)}</span>
                                             </div>
                                         )}
 
-                                        <div className="pt-3 border-t-2 border-gray-200 flex justify-between items-center text-gray-900 mt-2">
-                                            <span className="text-sm font-black uppercase tracking-widest">Total Valuation:</span>
-                                            <span className="text-xl font-black">{formatCurrency(invoice.total)}</span>
+                                        <div className="pt-3 border-t border-slate-900/[0.12] flex justify-between items-center text-[#0f172a] mt-2">
+                                            <span className="text-[13.5px] font-semibold">Total</span>
+                                            <span className="text-[20px] font-semibold tracking-[-0.02em] tabular-nums">{formatCurrency(invoice.total)}</span>
                                         </div>
                                     </div>
                                 </div>
 
                                 {/* Payment History */}
                                 {invoice.payments && invoice.payments.length > 0 && (
-                                    <div className="mb-10">
-                                        <h3 className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-4 border-b border-gray-50 pb-2">Payment Records</h3>
-                                        <div className="ent-table-container">
+                                    <div className="mb-7">
+                                        <h3 className="text-[13px] font-semibold text-[#0f172a] mb-3">Payment history</h3>
+                                        <div className="ent-table-container rounded-xl border border-[#dce3ec] overflow-hidden">
                                             <table className="ent-table">
                                                 <thead>
                                                     <tr>
-                                                        <th className="text-[10px] uppercase tracking-widest">Date</th>
-                                                        <th className="text-[10px] uppercase tracking-widest">Method</th>
-                                                        <th className="text-[10px] uppercase tracking-widest">Transaction ID</th>
-                                                        <th className="text-right text-[10px] uppercase tracking-widest">Amount</th>
+                                                        <th className="text-left">Date</th>
+                                                        <th className="text-left">Method</th>
+                                                        <th className="text-left">Transaction ID</th>
+                                                        <th className="text-right">Amount</th>
                                                         <th className="w-10"></th>
                                                     </tr>
                                                 </thead>
-                                                <tbody className="divide-y divide-gray-50 border-b border-gray-50">
+                                                <tbody>
                                                     {invoice.payments.map((payment: any) => (
-                                                        <tr key={payment.id} className="hover:bg-gray-50/50 transition-colors group">
-                                                            <td className="py-4 font-bold text-gray-900 text-xs">
+                                                        <tr key={payment.id} className="group">
+                                                            <td className="font-medium text-[#0f172a] tabular-nums">
                                                                 {formatDate(payment.paymentDate || payment.createdAt)}
                                                             </td>
-                                                            <td className="py-4 text-xs font-bold text-gray-600 uppercase">{payment.paymentMethod?.replace('-', ' ')}</td>
-                                                            <td className="py-4 text-xs font-mono text-gray-500">{payment.transactionId || '--'}</td>
-                                                            <td className="py-4 text-right font-black text-emerald-600 text-xs">{formatCurrency(payment.amount)}</td>
-                                                            <td className="py-4 text-center">
+                                                            <td className="text-[#334155] capitalize">{payment.paymentMethod?.replace('-', ' ')}</td>
+                                                            <td className="font-mono text-[12px] text-[#64748b]">{payment.transactionId || '—'}</td>
+                                                            <td className="text-right font-semibold text-emerald-700 tabular-nums">{formatCurrency(payment.amount)}</td>
+                                                            <td className="text-center">
                                                                 <button
+                                                                    type="button"
                                                                     onClick={() => handleDeletePayment(payment.id)}
                                                                     disabled={actionLoading}
-                                                                    className="text-gray-300 hover:text-rose-500 opacity-0 group-hover:opacity-100 transition-all p-1"
-                                                                    title="Delete Payment Record"
+                                                                    className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-[#64748b] hover:text-[#be123c] hover:bg-[#fdecec] opacity-75 group-hover:opacity-100 transition-colors"
+                                                                    title="Delete payment record"
+                                                                    aria-label="Delete payment record"
                                                                 >
-                                                                    <Trash2 size={12} />
+                                                                    <Trash2 size={13} aria-hidden="true" />
                                                                 </button>
                                                             </td>
                                                         </tr>
@@ -673,21 +673,21 @@ export default function InvoiceDetailPage({ params }: { params: { id: string } }
                                     </div>
                                 )}
 
-                                 {/* Supplemental Memoranda */}
+                                 {/* Notes & Terms */}
                                  {(invoice.notes || invoice.terms || invoice.customPaymentUrl) && (
-                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-10 pt-8 border-t border-gray-100">
+                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-6 border-t border-slate-900/[0.06]">
                                          {invoice.customPaymentUrl && (
-                                             <div className="space-y-3 md:col-span-2">
-                                                 <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2">
-                                                     <CreditCard size={12} className="text-primary-500" />
-                                                     Custom Payment URL
+                                             <div className="space-y-1.5 md:col-span-2">
+                                                 <h4 className="text-[12px] font-medium text-[#64748b] flex items-center gap-1.5">
+                                                     <CreditCard size={13.5} className="text-[#111827]" />
+                                                     Payment URL
                                                  </h4>
-                                                 <div className="bg-slate-50 border border-slate-200 rounded p-3 text-xs flex justify-between items-center gap-4">
+                                                 <div className="bg-[#f8fafc] border border-slate-900/[0.06] rounded-xl p-3 text-xs flex justify-between items-center gap-4">
                                                      <a
                                                          href={invoice.customPaymentUrl}
                                                          target="_blank"
                                                          rel="noopener noreferrer"
-                                                         className="font-mono text-[11px] text-primary-600 hover:text-primary-800 break-all select-all font-bold"
+                                                         className="font-mono text-[12px] text-[#0f172a] hover:underline break-all select-all font-medium"
                                                      >
                                                          {invoice.customPaymentUrl}
                                                      </a>
@@ -695,89 +695,84 @@ export default function InvoiceDetailPage({ params }: { params: { id: string } }
                                              </div>
                                          )}
                                          {invoice.notes && (
-                                             <div className="space-y-3">
-                                                 <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2">
-                                                     <Info size={12} className="text-primary-500" />
-                                                     Directives
+                                             <div className="space-y-1.5">
+                                                 <h4 className="text-[12px] font-medium text-[#64748b] flex items-center gap-1.5">
+                                                     <Info size={13.5} className="text-[#111827]" />
+                                                     Notes
                                                  </h4>
-                                                 <p className="text-[11px] font-medium text-gray-600 bg-gray-50 p-3 rounded leading-relaxed border-l-2 border-primary-500 italic">
+                                                 <p className="text-[12.5px] text-[#334155] bg-[#f8fafc] p-3.5 rounded-xl leading-relaxed border border-slate-900/[0.05]">
                                                      {invoice.notes}
                                                  </p>
                                              </div>
                                          )}
                                          {invoice.terms && (
-                                             <div className="space-y-3">
-                                                 <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2">
-                                                     <ShieldCheck size={12} className="text-gray-400" />
-                                                     Commercial Terms
+                                             <div className="space-y-1.5">
+                                                 <h4 className="text-[12px] font-medium text-[#64748b] flex items-center gap-1.5">
+                                                     <ShieldCheck size={13.5} className="text-[#64748b]" />
+                                                     Terms &amp; conditions
                                                  </h4>
-                                                 <p className="text-[11px] font-bold text-gray-400 leading-relaxed uppercase tracking-tight">
+                                                 <p className="text-[12.5px] text-[#475569] bg-[#f8fafc] p-3.5 rounded-xl leading-relaxed border border-slate-900/[0.05]">
                                                      {invoice.terms}
                                                  </p>
                                              </div>
                                          )}
                                      </div>
                                  )}
-                            </div>
                         </div>
                     </div>
 
-                    {/* Vertical Sidebar Context */}
-                    <div className="space-y-6">
-                        {/* Immutable Audit Log */}
-                        <div className="ent-card p-6 border-gray-100">
-                            <h3 className="text-[10px] font-black text-gray-900 mb-6 uppercase tracking-[0.2em] flex items-center gap-2 border-b border-gray-50 pb-2">
-                                <Clock size={14} className="text-primary-600" /> Persistent Audit Trail
+                    {/* Right Sidebar Context */}
+                    <div className="space-y-4">
+                        <div className="ent-card p-5 space-y-4">
+                            <h3 className="text-[13.5px] font-semibold text-[#0f172a] flex items-center gap-2">
+                                <Clock size={14} className="text-[#111827]" /> Audit trail
                             </h3>
-                            <div className="space-y-6 relative ml-2 before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[1px] before:bg-gray-100">
-                                <div className="relative pl-6">
-                                    <div className="absolute left-[-4px] top-1.5 w-2 h-2 rounded-full bg-primary-600 ring-4 ring-primary-50" />
+                            <div className="space-y-5 relative ml-2 before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[1.5px] before:bg-slate-900/[0.1]">
+                                <div className="relative pl-5">
+                                    <div className="absolute left-[-4px] top-1 w-2.5 h-2.5 rounded-full bg-[#111827] ring-4 ring-white" />
                                     <div>
-                                        <p className="text-[10px] font-black text-gray-900 uppercase tracking-widest">Last Update</p>
-                                        <p className="text-[9px] text-gray-400 font-bold mt-1 uppercase tracking-tighter">{formatDateTime(invoice.updatedAt)}</p>
+                                        <p className="text-[12.5px] font-medium text-[#0f172a]">Last updated</p>
+                                        <p className="text-[11.5px] text-[#64748b] tabular-nums mt-0.5">{formatDateTime(invoice.updatedAt)}</p>
                                     </div>
                                 </div>
-                                <div className="relative pl-6">
-                                    <div className="absolute left-[-4px] top-1.5 w-2 h-2 rounded-full bg-gray-200 ring-4 ring-white" />
+                                <div className="relative pl-5">
+                                    <div className="absolute left-[-4px] top-1 w-2.5 h-2.5 rounded-full bg-slate-300 ring-4 ring-white" />
                                     <div>
-                                        <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Initial Commitment</p>
-                                        <p className="text-[9px] text-gray-400 font-bold mt-1 uppercase tracking-tighter">{formatDateTime(invoice.createdAt)}</p>
+                                        <p className="text-[12.5px] font-medium text-[#475569]">Created</p>
+                                        <p className="text-[11.5px] text-[#64748b] tabular-nums mt-0.5">{formatDateTime(invoice.createdAt)}</p>
                                     </div>
                                 </div>
                             </div>
                         </div>
 
-                        {/* Digital Portal Intelligence */}
-
-                        {/* Administrative Protocol Override */}
-                        <div className="pt-2">
+                        <div className="ent-card p-4 space-y-2">
                             {invoice.isPublicEnabled && (
                                 <button
                                     onClick={handleRevokeLink}
-                                    className="w-full flex items-center justify-center gap-2 text-[10px] font-black text-rose-400 hover:text-rose-600 uppercase tracking-widest transition-colors py-2 border border-rose-100 rounded mb-4"
+                                    className="w-full flex items-center justify-center gap-2 text-[12.5px] font-medium text-[#be123c] bg-[#fdecec] hover:bg-[#fbdada] transition-colors py-2 rounded-lg"
                                 >
-                                    <XCircle size={12} /> Revoke Public Access
+                                    <XCircle size={14} /> Revoke public link
                                 </button>
                             )}
                             {invoice.status === 'draft' ? (
                                 <button
                                     onClick={() => setShowDeleteConfirm(true)}
-                                    className="w-full flex items-center justify-center gap-2 text-[10px] font-black text-gray-300 hover:text-rose-500 uppercase tracking-widest transition-colors py-2 group"
+                                    className="w-full flex items-center justify-center gap-2 text-[12.5px] font-medium text-[#be123c] bg-white hover:bg-[#fdecec] border border-slate-900/[0.08] rounded-lg transition-colors py-2"
                                 >
-                                    <Trash2 size={12} className="group-hover:rotate-12 transition-transform" /> Delete Document
+                                    <Trash2 size={14} /> Delete draft
                                 </button>
                             ) : invoice.status !== 'cancelled' ? (
                                 <button
                                     onClick={() => setShowCancelConfirm(true)}
-                                    className="w-full flex items-center justify-center gap-2 text-[10px] font-black text-amber-400 hover:text-amber-600 uppercase tracking-widest transition-colors py-2 group"
+                                    className="w-full flex items-center justify-center gap-2 text-[12.5px] font-medium text-[#c2410c] bg-[#fff2e5] hover:bg-[#ffe5cc] rounded-lg transition-colors py-2"
                                 >
-                                    <Ban size={12} /> Cancel for GST
+                                    <Ban size={14} /> Cancel invoice (GST)
                                 </button>
                             ) : (
                                 <div className="text-center py-2">
-                                    <span className="text-[10px] font-black text-red-400 uppercase tracking-widest">Cancelled</span>
+                                    <span className="ent-badge ent-badge-danger">Cancelled</span>
                                     {invoice.cancelledReason && (
-                                        <p className="text-[9px] text-gray-400 mt-1">{invoice.cancelledReason}</p>
+                                        <p className="text-[11.5px] text-[#64748b] mt-1.5">{invoice.cancelledReason}</p>
                                     )}
                                 </div>
                             )}
@@ -786,43 +781,50 @@ export default function InvoiceDetailPage({ params }: { params: { id: string } }
                 </div>
             )}
 
-            {/* Financial Settlement Interface */}
+            {/* Record Payment Modal */}
             <Dialog
                 isOpen={showPaymentModal}
                 onClose={() => setShowPaymentModal(false)}
-                title="Registry Settlement"
+                title="Record payment"
+                subtitle={`Apply payment to ${invoice.invoiceNumber}`}
+                icon={<DollarSign size={16} />}
                 maxWidth="md"
             >
-                        <div className="space-y-6">
+                        <div className="space-y-4">
                             <div className="ent-form-group">
-                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-2">Liquidated Valuation</label>
+                                <label className="ent-label">Amount</label>
                                 <div className="relative">
-                                    <div className="absolute left-3 top-1/2 -translate-y-1/2 font-black text-gray-400 text-xs">{invoice.currency}</div>
+                                    <div className="absolute left-3 top-1/2 -translate-y-1/2 font-semibold text-[#64748b] text-[12.5px]">{invoice.currency}</div>
                                     <input
                                         type="number"
                                         value={paymentData.amount}
                                         onChange={e => setPaymentData({ ...paymentData, amount: Number(e.target.value) })}
-                                        className="ent-input w-full pl-10 font-black text-lg p-3"
+                                        className="ent-input w-full pl-12 font-semibold text-[16px] tabular-nums h-11"
                                     />
                                 </div>
                             </div>
                             <div className="ent-form-group">
-                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-2">Origination Date</label>
+                                <label className="ent-label">Payment date</label>
                                 <input
                                     type="date"
                                     value={paymentData.paymentDate}
                                     onChange={e => setPaymentData({ ...paymentData, paymentDate: e.target.value })}
-                                    className="ent-input w-full p-3 font-bold text-xs"
+                                    className="ent-input w-full h-10"
                                 />
                             </div>
                             <div className="ent-form-group">
-                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-2">Settlement Mechanism</label>
+                                <label className="ent-label">Payment method</label>
                                 <div className="grid grid-cols-2 gap-2">
                                     {['bank-transfer', 'cash', 'upi', 'cheque'].map((method) => (
                                         <button
                                             key={method}
+                                            type="button"
                                             onClick={() => setPaymentData({ ...paymentData, method })}
-                                            className={`py-2 px-3 rounded border text-[10px] font-black uppercase tracking-widest transition-all ${paymentData.method === method ? 'border-primary-600 bg-primary-50 text-primary-700' : 'border-gray-100 bg-white text-gray-400 hover:border-gray-300'}`}
+                                            className={`py-2 px-3 rounded-lg border text-[12.5px] font-medium capitalize transition-colors ${
+                                                paymentData.method === method
+                                                    ? 'border-[#111827] bg-[#111827] text-white shadow-[0_6px_14px_-4px_rgba(17,24,39,0.4)]'
+                                                    : 'border-slate-900/[0.1] bg-white text-[#475569] hover:bg-[#f8fafc]'
+                                            }`}
                                         >
                                             {method.replace('-', ' ')}
                                         </button>
@@ -830,19 +832,19 @@ export default function InvoiceDetailPage({ params }: { params: { id: string } }
                                 </div>
                             </div>
                         </div>
-                        <div className="flex gap-2 justify-end pt-4 border-t border-gray-100 mt-6">
+                        <div className="flex gap-2 justify-end pt-4 border-t border-[#e8edf3] mt-5">
                             <button
                                 onClick={() => setShowPaymentModal(false)}
-                                className="px-4 py-2 text-[10px] font-black text-gray-500 uppercase tracking-widest hover:text-gray-700"
+                                className="btn-secondary"
                             >
-                                Revert
+                                Cancel
                             </button>
                             <button
                                 onClick={handleRecordPayment}
                                 disabled={actionLoading}
-                                className="px-6 py-2 bg-primary-600 text-white rounded text-[10px] font-black uppercase tracking-widest hover:bg-primary-700 shadow-lg shadow-primary-900/10"
+                                className="btn-primary"
                             >
-                                {actionLoading ? 'Committing...' : 'Finalize Settlement'}
+                                {actionLoading ? 'Saving…' : 'Save payment'}
                             </button>
                         </div>
             </Dialog>
@@ -851,10 +853,10 @@ export default function InvoiceDetailPage({ params }: { params: { id: string } }
                 isOpen={showDeleteConfirm}
                 onClose={() => setShowDeleteConfirm(false)}
                 onConfirm={handleDelete}
-                title="Confirm Document Purge"
-                message="This action will permanently remove this commercial record from the enterprise registry. This process is irreversible."
+                title="Delete draft invoice"
+                message="This will permanently remove this draft invoice. This action cannot be undone."
                 type="danger"
-                confirmText="Confirm Delete"
+                confirmText="Delete invoice"
             />
 
             <ConfirmDialog

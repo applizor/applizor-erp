@@ -291,7 +291,7 @@ export default function EmailTemplatesPage() {
                     <button
                         type="button"
                         onClick={clearFilters}
-                        className="inline-flex items-center gap-1 self-start rounded px-2 py-1 text-[10px] font-black uppercase tracking-widest text-slate-500 transition-colors hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1 lg:self-auto"
+                        className="inline-flex items-center gap-1 self-start rounded px-2 py-1 text-[11.5px] font-medium text-slate-500 transition-colors hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1 lg:self-auto"
                     >
                         <X size={12} aria-hidden="true" />
                         Clear
@@ -373,7 +373,7 @@ export default function EmailTemplatesPage() {
                                                     {template.name}
                                                 </Link>
                                                 <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
-                                                    <span className="truncate text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                                                    <span className="truncate text-[9px] font-medium text-slate-400">
                                                         {meta?.label ?? template.type}
                                                     </span>
                                                     {template.duplicateType && <DuplicateTypeBadge />}
@@ -463,7 +463,7 @@ export default function EmailTemplatesPage() {
                                     <MobileCardActions>
                                         <Link
                                             href={`${LIST_PATH}/${template.id}`}
-                                            className="rounded-md border border-amber-200 px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest text-amber-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
+                                            className="rounded-md border border-amber-200 px-2.5 py-1.5 text-[11.5px] font-medium text-amber-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
                                             aria-label={`Edit ${template.name}`}
                                         >
                                             Edit
@@ -473,7 +473,7 @@ export default function EmailTemplatesPage() {
                                                 type="button"
                                                 onClick={() => handleDelete(template)}
                                                 disabled={deletingId === template.id}
-                                                className="rounded-md border border-rose-200 px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest text-rose-600 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
+                                                className="rounded-md border border-rose-200 px-2.5 py-1.5 text-[11.5px] font-medium text-rose-600 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
                                                 aria-label={`Delete ${template.name}`}
                                             >
                                                 Delete

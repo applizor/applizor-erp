@@ -105,7 +105,7 @@ export default function AttendanceConfigPage() {
         return (
             <div className="p-6 max-w-4xl mx-auto flex flex-col items-center justify-center py-24" role="status">
                 <LoadingSpinner size="lg" />
-                <p className="mt-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Loading attendance settings…</p>
+                <p className="mt-4 text-[12px] font-medium text-[#64748b]">Loading attendance settings…</p>
             </div>
         );
     }
@@ -123,29 +123,34 @@ export default function AttendanceConfigPage() {
     }
 
     return (
-        <div className="p-6 max-w-4xl mx-auto">
-            <h2 className="text-2xl font-bold text-gray-800 mb-6">Attendance Settings</h2>
+        <div className="space-y-6 max-w-4xl mx-auto">
+            <div>
+                <h1 className="ent-page-title">Attendance settings</h1>
+                <p className="ent-page-subtitle">Configure office IP allowlists and geofencing coordinates</p>
+            </div>
 
             <div className="ent-card p-6">
                 <form onSubmit={handleSave} className="space-y-8" noValidate>
 
                     {/* IP Restrictions */}
-                    <div className="border-b border-slate-100 pb-6">
-                        <div className="flex items-center mb-4">
-                            <Globe className="text-primary-600 mr-2" size={24} aria-hidden="true" />
-                            <h3 className="text-lg font-medium text-gray-900">IP Restrictions</h3>
+                    <div className="border-b border-slate-900/[0.06] pb-6">
+                        <div className="flex items-center gap-2.5 mb-2">
+                            <span className="w-8 h-8 rounded-lg bg-[#e8f2ff] text-[#1d4ed8] inline-flex items-center justify-center">
+                                <Globe size={16} aria-hidden="true" />
+                            </span>
+                            <h2 className="text-[15px] font-semibold text-[#0f172a]">IP restrictions</h2>
                         </div>
-                        <p className="text-sm text-gray-500 mb-4">
-                            Restrict check-in/out to specific IP addresses (e.g., Office WiFi). Leave blank to allow all.
+                        <p className="text-[12.5px] text-[#64748b] mb-4">
+                            Restrict check-in and check-out to specific IP addresses (e.g. office WiFi). Leave blank to allow all.
                         </p>
-                        <div>
-                            <label htmlFor="allowed-ips" className="block text-sm font-medium text-gray-700">Allowed IPs (Comma separated)</label>
+                        <div className="ent-form-group">
+                            <label htmlFor="allowed-ips" className="ent-label">Allowed IPs (comma separated)</label>
                             <input
                                 id="allowed-ips"
                                 type="text"
                                 value={formData.allowedIPs}
                                 onChange={(e) => setFormData({ ...formData, allowedIPs: e.target.value })}
-                                className="ent-input mt-1 w-full"
+                                className="ent-input w-full"
                                 placeholder="192.168.1.1, 203.0.113.5"
                             />
                         </div>
@@ -153,17 +158,19 @@ export default function AttendanceConfigPage() {
 
                     {/* Geofencing */}
                     <div>
-                        <div className="flex items-center mb-4">
-                            <MapPin className="text-primary-600 mr-2" size={24} aria-hidden="true" />
-                            <h3 className="text-lg font-medium text-gray-900">Geofencing</h3>
+                        <div className="flex items-center gap-2.5 mb-2">
+                            <span className="w-8 h-8 rounded-lg bg-[#e6f7ee] text-[#15803d] inline-flex items-center justify-center">
+                                <MapPin size={16} aria-hidden="true" />
+                            </span>
+                            <h2 className="text-[15px] font-semibold text-[#0f172a]">Geofencing</h2>
                         </div>
-                        <p className="text-sm text-gray-500 mb-4">
-                            Restrict check-in/out to a specific geographic location. Clear the coordinates and save to disable.
+                        <p className="text-[12.5px] text-[#64748b] mb-4">
+                            Restrict attendance check-in/out to a geographic radius. Clear the coordinates and save to disable.
                         </p>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                            <div>
-                                <label htmlFor="office-latitude" className="block text-sm font-medium text-gray-700">Latitude</label>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                            <div className="ent-form-group">
+                                <label htmlFor="office-latitude" className="ent-label">Latitude</label>
                                 <input
                                     id="office-latitude"
                                     type="number"
@@ -172,12 +179,12 @@ export default function AttendanceConfigPage() {
                                     step="any"
                                     value={formData.latitude}
                                     onChange={(e) => setFormData({ ...formData, latitude: e.target.value })}
-                                    className="ent-input mt-1 w-full"
+                                    className="ent-input w-full tabular-nums"
                                     placeholder="e.g. 28.6139"
                                 />
                             </div>
-                            <div>
-                                <label htmlFor="office-longitude" className="block text-sm font-medium text-gray-700">Longitude</label>
+                            <div className="ent-form-group">
+                                <label htmlFor="office-longitude" className="ent-label">Longitude</label>
                                 <input
                                     id="office-longitude"
                                     type="number"
@@ -186,24 +193,24 @@ export default function AttendanceConfigPage() {
                                     step="any"
                                     value={formData.longitude}
                                     onChange={(e) => setFormData({ ...formData, longitude: e.target.value })}
-                                    className="ent-input mt-1 w-full"
+                                    className="ent-input w-full tabular-nums"
                                     placeholder="e.g. 77.2090"
                                 />
                             </div>
                         </div>
 
-                        <div className="mt-2">
+                        <div className="mt-3">
                             <button
                                 type="button"
                                 onClick={getCurrentLocation}
-                                className="text-sm text-primary-600 hover:text-primary-800 font-medium flex items-center gap-1.5"
+                                className="btn-secondary !py-1.5 !px-3 text-xs inline-flex items-center gap-1.5"
                             >
-                                <Crosshair size={14} aria-hidden="true" /> Use Current Location
+                                <Crosshair size={13.5} aria-hidden="true" /> Use current location
                             </button>
                         </div>
 
-                        <div className="mt-4">
-                            <label htmlFor="allowed-radius" className="block text-sm font-medium text-gray-700">Allowed Radius (metres)</label>
+                        <div className="mt-4 ent-form-group">
+                            <label htmlFor="allowed-radius" className="ent-label">Allowed radius (metres)</label>
                             <input
                                 id="allowed-radius"
                                 type="number"
@@ -212,10 +219,10 @@ export default function AttendanceConfigPage() {
                                 step={1}
                                 value={formData.radius}
                                 onChange={(e) => setFormData({ ...formData, radius: e.target.value })}
-                                className="ent-input mt-1 w-40"
+                                className="ent-input w-44 tabular-nums"
                                 placeholder="100"
                             />
-                            <span className="text-[10px] text-gray-400 font-bold block mt-1">Empty resets to the default of 100 m.</span>
+                            <span className="text-[11.5px] text-[#64748b] block mt-1">Empty resets to the default of 100 m.</span>
                         </div>
                     </div>
 

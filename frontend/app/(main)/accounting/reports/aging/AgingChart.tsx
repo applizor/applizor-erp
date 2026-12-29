@@ -14,10 +14,13 @@ export default function AgingChart({ data, currency }: AgingChartProps) {
         <ResponsiveContainer width="100%" height="100%">
             <BarChart data={data}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                <XAxis dataKey="bucket" tick={{ fontSize: 10, fontWeight: 700, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 10, fontWeight: 700, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={48} />
-                <Tooltip formatter={(v: any) => [formatCurrency(Number(v) || 0, currency), 'Amount']} />
-                <Bar dataKey="amount" fill="#d97706" radius={[4, 4, 0, 0]} maxBarSize={48} />
+                <XAxis dataKey="bucket" tick={{ fontSize: 11, fontWeight: 500, fill: '#64748b' }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 11, fontWeight: 500, fill: '#64748b' }} axisLine={false} tickLine={false} width={52} />
+                <Tooltip
+                    contentStyle={{ borderRadius: '14px', border: '1px solid rgba(15,23,42,0.08)', boxShadow: '0 14px 32px -12px rgba(15,23,42,0.18)' }}
+                    formatter={(v: any) => [formatCurrency(Number(v) || 0, currency), 'Amount']}
+                />
+                <Bar dataKey="amount" fill="#111827" radius={[6, 6, 0, 0]} maxBarSize={48} />
             </BarChart>
         </ResponsiveContainer>
     );

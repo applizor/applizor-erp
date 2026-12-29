@@ -12,6 +12,7 @@
 import React, { useState } from 'react';
 import { ChevronDown, ChevronRight, Play, RefreshCw, Search, Trash2, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Pagination } from '@/components/ui/Pagination';
 import {
     MobileCard,
@@ -147,40 +148,47 @@ export function HistoryPanel({
                                 className="ent-input pl-8 h-8 text-xs w-full"
                             />
                         </div>
-                        <select
+                        <CustomSelect
+                            searchable={false}
                             value={filter.method ?? ''}
-                            onChange={(e) => updateFilter({ method: e.target.value || undefined })}
-                            aria-label="Filter by method"
-                            className="ent-input h-8 text-xs py-0"
-                        >
-                            <option value="">All methods</option>
-                            {['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].map((m) => (
-                                <option key={m} value={m}>{m}</option>
-                            ))}
-                        </select>
-                        <select
+                            onChange={(val) => updateFilter({ method: val || undefined })}
+                            ariaLabel="Filter by method"
+                            className="w-[140px]"
+                            options={[
+                                { label: 'All methods', value: '' },
+                                ...['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].map((m) => ({
+                                    label: m,
+                                    value: m,
+                                })),
+                            ]}
+                        />
+                        <CustomSelect
+                            searchable={false}
                             value={filter.status ?? ''}
-                            onChange={(e) => updateFilter({ status: e.target.value || undefined })}
-                            aria-label="Filter by status"
-                            className="ent-input h-8 text-xs py-0"
-                        >
-                            <option value="">All statuses</option>
-                            <option value="2xx">2xx Success</option>
-                            <option value="3xx">3xx Redirect</option>
-                            <option value="4xx">4xx Client Error</option>
-                            <option value="5xx">5xx Server Error</option>
-                            <option value="error">Network/Blocked Error</option>
-                        </select>
+                            onChange={(val) => updateFilter({ status: val || undefined })}
+                            ariaLabel="Filter by status"
+                            className="w-[175px]"
+                            options={[
+                                { label: 'All statuses', value: '' },
+                                { label: '2xx Success', value: '2xx' },
+                                { label: '3xx Redirect', value: '3xx' },
+                                { label: '4xx Client Error', value: '4xx' },
+                                { label: '5xx Server Error', value: '5xx' },
+                                { label: 'Network/Blocked Error', value: 'error' },
+                            ]}
+                        />
                         {canViewAll && (
-                            <select
+                            <CustomSelect
+                                searchable={false}
                                 value={filter.scope ?? 'mine'}
-                                onChange={(e) => updateFilter({ scope: e.target.value as 'mine' | 'all' })}
-                                aria-label="History scope"
-                                className="ent-input h-8 text-xs py-0"
-                            >
-                                <option value="mine">My runs</option>
-                                <option value="all">All project runs</option>
-                            </select>
+                                onChange={(val) => updateFilter({ scope: val as 'mine' | 'all' })}
+                                ariaLabel="History scope"
+                                className="w-[155px]"
+                                options={[
+                                    { label: 'My runs', value: 'mine' },
+                                    { label: 'All project runs', value: 'all' },
+                                ]}
+                            />
                         )}
                     </div>
                 )}

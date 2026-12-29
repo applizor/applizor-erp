@@ -1,8 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { Plus, Edit, Trash2, Users, Activity, LayoutGrid, Search, UserPlus, Shield, UserMinus } from 'lucide-react';
+import { Plus, Edit, Trash2, Users, Search, UserPlus, UserMinus } from 'lucide-react';
 import { teamsApi } from '@/lib/api/teams';
 import { employeesApi, Employee } from '@/lib/api/hrms';
 import { useToast } from '@/hooks/useToast';
@@ -12,6 +11,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import PageHeader from '@/components/ui/PageHeader';
 import { Dialog } from '@/components/ui/Dialog';
+import { MicroBentoCard } from '@/components/ui/DetailBentoPrimitives';
 
 interface TeamMember {
     id: string;
@@ -44,25 +44,22 @@ interface Team {
 
 export default function TeamsPage() {
     const toast = useToast();
-    const router = useRouter();
     const { can, user } = usePermission();
 
     const [teams, setTeams] = useState<Team[]>([]);
     const [employees, setEmployees] = useState<Employee[]>([]);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
-    
-    // Team CRUD Modals
+
     const [showModal, setShowModal] = useState(false);
     const [isEditing, setIsEditing] = useState(false);
     const [currentTeam, setCurrentTeam] = useState<Partial<Team>>({
         name: '',
         description: '',
-        isActive: true
+        isActive: true,
     });
     const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(null);
 
-    // Member Management Modal
     const [showMembersModal, setShowMembersModal] = useState(false);
     const [selectedTeam, setSelectedTeam] = useState<Team | null>(null);
     const [loadingMembers, setLoadingMembers] = useState(false);
@@ -83,7 +80,7 @@ export default function TeamsPage() {
             setTeams(data);
         } catch (error: any) {
             console.error('Failed to load teams:', error);
-            toast.error('Sync failed: ' + (error.response?.data?.error || 'Unknown error'));
+            toast.error('Failed to load teams: ' + (error.response?.data?.error || 'Unknown error'));
         } finally {
             setLoading(false);
         }
@@ -108,10 +105,10 @@ export default function TeamsPage() {
         if (!showDeleteConfirm) return;
         try {
             await teamsApi.delete(showDeleteConfirm);
-            toast.success('Team pruned');
+            toast.success('Team deleted');
             loadTeams();
         } catch (error: any) {
-            toast.error(error.response?.data?.error || 'Purge failed');
+            toast.error(error.response?.data?.error || 'Failed to delete team');
         } finally {
             setShowDeleteConfirm(null);
         }
@@ -127,15 +124,15 @@ export default function TeamsPage() {
             } else {
                 await teamsApi.create({
                     name: currentTeam.name!,
-                    description: currentTeam.description
+                    description: currentTeam.description,
                 });
-                toast.success('Team initialized');
+                toast.success('Team created');
             }
             setShowModal(false);
             resetForm();
             loadTeams();
         } catch (error: any) {
-            toast.error(error.response?.data?.error || 'Commit failed');
+            toast.error(error.response?.data?.error || 'Save failed');
         } finally {
             setSaving(false);
         }
@@ -146,7 +143,6 @@ export default function TeamsPage() {
         setIsEditing(false);
     };
 
-    // Member Management Flow
     const handleManageMembers = async (team: Team) => {
         setSelectedTeam(team);
         setShowMembersModal(true);
@@ -155,7 +151,7 @@ export default function TeamsPage() {
         try {
             const detailedTeam = await teamsApi.getById(team.id);
             setSelectedTeam(detailedTeam);
-        } catch (error: any) {
+        } catch {
             toast.error('Failed to load team members');
         } finally {
             setLoadingMembers(false);
@@ -169,11 +165,9 @@ export default function TeamsPage() {
             await teamsApi.addMember(selectedTeam.id, selectedEmployeeId);
             toast.success('Member added to team');
             setSelectedEmployeeId('');
-            
-            // Reload detailed team
             const detailedTeam = await teamsApi.getById(selectedTeam.id);
             setSelectedTeam(detailedTeam);
-            loadTeams(); // Refresh counters on page
+            loadTeams();
         } catch (error: any) {
             toast.error(error.response?.data?.error || 'Failed to add member');
         } finally {
@@ -186,12 +180,10 @@ export default function TeamsPage() {
         try {
             setLoadingMembers(true);
             await teamsApi.removeMember(selectedTeam.id, memberId);
-            toast.success('Member removed from team');
-            
-            // Reload detailed team
+            toast.success('Member removed');
             const detailedTeam = await teamsApi.getById(selectedTeam.id);
             setSelectedTeam(detailedTeam);
-            loadTeams(); // Refresh counters on page
+            loadTeams();
         } catch (error: any) {
             toast.error(error.response?.data?.error || 'Failed to remove member');
         } finally {
@@ -199,309 +191,303 @@ export default function TeamsPage() {
         }
     };
 
-    // Filtering Teams
     const filteredTeams = teams.filter((team) => {
         const query = searchQuery.toLowerCase();
-        const name = (team.name || '').toLowerCase();
-        const desc = (team.description || '').toLowerCase();
-        return name.includes(query) || desc.includes(query);
+        return (team.name || '').toLowerCase().includes(query) ||
+            (team.description || '').toLowerCase().includes(query);
     });
 
-    // Determine available employees for dropdown (those not already in the team)
     const availableEmployees = employees.filter((emp) => {
         if (!selectedTeam?.members) return true;
         return !selectedTeam.members.some((m) => m.employeeId === emp.id);
     });
 
     const selectOptions = availableEmployees.map((emp) => ({
-        label: `${emp.firstName} ${emp.lastName} (${emp.position?.title || 'No Title'})`,
+        label: `${emp.firstName} ${emp.lastName} (${emp.position?.title || 'No position'})`,
         value: emp.id,
-        description: emp.email
+        description: emp.email,
     }));
 
+    const activeCount = teams.filter((t) => t.isActive).length;
+    const totalMembers = teams.reduce((sum, t) => sum + (t._count?.members || 0), 0);
+    const activeRate = teams.length > 0 ? Math.round((activeCount / teams.length) * 100) : 0;
+
     return (
-        <div className="flex flex-col gap-6">
-            {/* Header Component */}
+        <div className="space-y-5 animate-fade-in pb-6">
             <PageHeader
-                title="Team Registry"
-                subtitle="OPERATIONAL COLLABORATION UNIT MATRIX"
+                title="Teams"
+                subtitle={`${activeCount} active ${activeCount === 1 ? 'team' : 'teams'} · cross-functional groups and member assignments`}
                 icon={Users}
                 actions={
-                    <div className="flex items-center gap-3 w-full lg:w-auto">
+                    <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
                         <div className="flex-1 lg:w-64 relative">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
+                            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#64748b] pointer-events-none" />
                             <input
                                 type="text"
-                                placeholder="QUERY TEAMS..."
+                                placeholder="Search teams…"
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
-                                className="ent-input w-full pl-9 py-1.5 text-[10px] font-black tracking-widest"
+                                className="ent-input pl-9 h-9 text-[12.5px]"
                             />
                         </div>
                         {can('EmployeeTeam', 'create') && (
                             <button
                                 onClick={() => { resetForm(); setShowModal(true); }}
-                                className="px-4 py-2 bg-primary-600 text-white rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-primary-700 shadow-lg shadow-primary-900/10 flex items-center gap-2 transition-all shrink-0"
+                                className="btn-primary h-9 gap-1.5 shrink-0 whitespace-nowrap"
                             >
-                                <Plus size={14} /> Register Team
+                                <Plus size={14} /> New team
                             </button>
                         )}
                     </div>
                 }
             />
 
-            {/* Quick Metrics */}
-            <div className="flex items-center gap-3 bg-gray-50/50 p-2 rounded-md border border-gray-100">
-                <div className="flex items-center gap-2 px-2 text-gray-400">
-                    <LayoutGrid size={12} />
-                    <span className="text-[9px] font-black uppercase tracking-widest">Active Units:</span>
-                    <span className="text-[10px] font-black text-primary-600">{teams.filter(t => t.isActive).length}</span>
-                </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <MicroBentoCard
+                    label="Total teams"
+                    value={teams.length}
+                    sublabel={`${filteredTeams.length} matching search`}
+                    visual="bars"
+                />
+                <MicroBentoCard
+                    label="Active teams"
+                    value={activeCount}
+                    sublabel={`${activeRate}% active`}
+                    visual="ring"
+                    progress={activeRate}
+                    highlight
+                />
+                <MicroBentoCard
+                    label="Assigned members"
+                    value={totalMembers}
+                    sublabel="Cross-functional seats filled"
+                />
+                <MicroBentoCard
+                    label="Available staff"
+                    value={employees.length}
+                    sublabel="Active employees eligible"
+                />
             </div>
 
-            {/* Teams Matrix Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {loading ? (
                     Array(6).fill(0).map((_, i) => (
-                        <div key={i} className="h-36 rounded-md bg-gray-50 animate-pulse border border-gray-100" />
+                        <div key={i} className="ent-card p-5 h-40 shimmer" />
                     ))
                 ) : filteredTeams.length === 0 ? (
-                    <div className="col-span-full py-24 bg-gray-50/30 rounded-md border border-dashed border-gray-200 flex flex-col items-center">
-                        <Users className="w-10 h-10 text-gray-200 mb-3" />
-                        <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Zero Active Collaboration Teams Detected</p>
+                    <div className="col-span-full ent-card py-16 flex flex-col items-center text-center">
+                        <div className="w-11 h-11 rounded-full bg-[#f1f5f9] flex items-center justify-center mb-3">
+                            <Users className="w-5 h-5 text-[#64748b]" />
+                        </div>
+                        <p className="text-[14px] font-semibold text-[#0f172a]">No teams found</p>
+                        <p className="text-[12.5px] text-[#64748b] mt-1">Create a team to group collaborators across projects.</p>
                     </div>
                 ) : (
-                    filteredTeams.map((team) => (
-                        <div key={team.id} className="ent-card group relative p-4 bg-white hover:border-primary-200 transition-all flex flex-col justify-between min-h-[160px]">
-                            {/* Operational Status */}
-                            <div className="absolute top-3 right-3 opacity-60 group-hover:opacity-100 transition-opacity">
-                                <span className={`px-2 py-0.5 rounded-md text-[8px] font-black uppercase tracking-widest border ${team.isActive ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-gray-50 text-gray-500 border-gray-200'}`}>
-                                    {team.isActive ? 'OPERATIONAL' : 'DECOMMISSIONED'}
-                                </span>
-                            </div>
+                    filteredTeams.map((team) => {
+                        const memberCount = team._count?.members || 0;
+                        const initials = (team.name || 'TM').slice(0, 2).toUpperCase();
+                        return (
+                            <div
+                                key={team.id}
+                                className="ent-card ent-card-interactive p-5 flex flex-col justify-between gap-4 group"
+                            >
+                                <div className="space-y-3">
+                                    <div className="flex items-start justify-between gap-3">
+                                        <div className="flex items-center gap-3 min-w-0">
+                                            <div className="w-10 h-10 rounded-full bg-[#111827] text-white flex items-center justify-center text-[12px] font-semibold shrink-0">
+                                                {initials}
+                                            </div>
+                                            <div className="min-w-0">
+                                                <h3 className="text-[15px] font-semibold text-[#0f172a] truncate">
+                                                    {team.name}
+                                                </h3>
+                                                <p className="text-[11.5px] text-[#64748b] mt-0.5 tabular-nums">
+                                                    {memberCount} {memberCount === 1 ? 'member' : 'members'}
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <span className={`ent-badge shrink-0 ${team.isActive ? 'ent-badge-success' : 'ent-badge-neutral'}`}>
+                                            {team.isActive ? 'Active' : 'Inactive'}
+                                        </span>
+                                    </div>
 
-                            <div className="mb-4">
-                                <h3 className="text-sm font-black text-gray-900 mb-1 group-hover:text-primary-600 transition-colors uppercase tracking-tight pr-24">
-                                    {team.name}
-                                </h3>
-                                <p className="text-[10px] font-bold text-gray-500 line-clamp-2 min-h-[30px] leading-relaxed italic pr-4">
-                                    {team.description || 'NO OPERATIONAL BRIEF FILED'}
-                                </p>
-                            </div>
-
-                            <div className="mt-auto flex items-center justify-between pt-3 border-t border-gray-100">
-                                <div className="flex flex-col">
-                                    <span className="text-[11px] font-black text-primary-600 leading-none">{team._count?.members || 0}</span>
-                                    <span className="text-[8px] font-black text-gray-400 uppercase tracking-tighter">Members</span>
+                                    <p className="text-[12.5px] text-[#64748b] line-clamp-2 min-h-[36px] leading-relaxed">
+                                        {team.description?.trim() || 'No description added yet.'}
+                                    </p>
                                 </div>
 
-                                <div className="flex gap-2">
+                                <div className="flex items-center justify-between pt-3 border-t border-slate-900/[0.06]">
                                     <button
                                         onClick={() => handleManageMembers(team)}
-                                        className="px-2.5 py-1 text-[9px] font-black uppercase tracking-wider text-primary-600 hover:text-primary-850 hover:bg-primary-50 rounded-md border border-primary-100 transition-all flex items-center gap-1"
-                                        title="Manage Team Members"
+                                        className="btn-secondary h-8 px-3 text-[12px] gap-1.5"
                                     >
-                                        <UserPlus size={12} /> Members
+                                        <UserPlus size={13} /> Manage members
                                     </button>
-                                    {can('EmployeeTeam', 'update') && (
-                                        <button
-                                            onClick={() => handleEdit(team)}
-                                            className="p-1.5 text-gray-400 hover:text-primary-600 hover:bg-primary-50 rounded-md transition-all"
-                                            title="Modify Configuration"
-                                        >
-                                            <Edit size={14} />
-                                        </button>
-                                    )}
-                                    {can('EmployeeTeam', 'delete') && (
-                                        <button
-                                            onClick={() => setShowDeleteConfirm(team.id)}
-                                            className="p-1.5 text-gray-300 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-all"
-                                            title="Purge Team"
-                                        >
-                                            <Trash2 size={14} />
-                                        </button>
-                                    )}
+
+                                    <div className="flex items-center gap-1">
+                                        {can('EmployeeTeam', 'update') && (
+                                            <button
+                                                onClick={() => handleEdit(team)}
+                                                className="w-8 h-8 rounded-lg flex items-center justify-center text-[#64748b] hover:text-[#0f172a] hover:bg-white transition-colors"
+                                                title="Edit team"
+                                                aria-label={`Edit ${team.name}`}
+                                            >
+                                                <Edit size={14} />
+                                            </button>
+                                        )}
+                                        {can('EmployeeTeam', 'delete') && (
+                                            <button
+                                                onClick={() => setShowDeleteConfirm(team.id)}
+                                                className="w-8 h-8 rounded-lg flex items-center justify-center text-[#94a3b8] hover:text-[#be123c] hover:bg-[#fdecec] transition-colors"
+                                                title="Delete team"
+                                                aria-label={`Delete ${team.name}`}
+                                            >
+                                                <Trash2 size={14} />
+                                            </button>
+                                        )}
+                                    </div>
                                 </div>
                             </div>
-                        </div>
-                    ))
+                        );
+                    })
                 )}
             </div>
 
-            {/* Register/Modify Team Modal */}
             <Dialog
                 isOpen={showModal}
                 onClose={() => setShowModal(false)}
-                title={isEditing ? 'Modify Team Node' : 'Initialize Team Node'}
+                title={isEditing ? 'Edit team' : 'Create team'}
                 maxWidth="md"
             >
-                            <form onSubmit={handleSubmit} className="space-y-5">
-                                <div className="ent-form-group">
-                                    <label className="text-[9px] font-black text-gray-500 mb-1 uppercase tracking-widest flex items-center gap-1.5">
-                                        Team Nomenclature <span className="text-rose-500">*</span>
-                                    </label>
-                                    <input
-                                        type="text"
-                                        required
-                                        placeholder="SALES FORCE ALPHA"
-                                        value={currentTeam.name}
-                                        onChange={(e) => setCurrentTeam({ ...currentTeam, name: e.target.value.toUpperCase() })}
-                                        className="ent-input w-full p-2.5 text-[11px] font-black tracking-widest"
-                                    />
-                                </div>
+                <form onSubmit={handleSubmit} className="space-y-4">
+                    <div className="ent-form-group">
+                        <label className="ent-label">
+                            Team name <span className="text-[#e11d48]">*</span>
+                        </label>
+                        <input
+                            type="text"
+                            required
+                            placeholder="e.g. Platform Engineering"
+                            value={currentTeam.name || ''}
+                            onChange={(e) => setCurrentTeam({ ...currentTeam, name: e.target.value })}
+                            className="ent-input h-10"
+                        />
+                    </div>
 
-                                <div className="ent-form-group">
-                                    <label className="text-[9px] font-black text-gray-500 mb-1 uppercase tracking-widest flex items-center gap-1.5">
-                                        Operational Brief
-                                    </label>
-                                    <textarea
-                                        value={currentTeam.description || ''}
-                                        onChange={(e) => setCurrentTeam({ ...currentTeam, description: e.target.value })}
-                                        rows={3}
-                                        placeholder="Detailed functional parameters, goals, and focus areas..."
-                                        className="ent-input w-full p-2.5 text-[11px] font-bold resize-none"
-                                    />
-                                </div>
+                    <div className="ent-form-group">
+                        <label className="ent-label">Description</label>
+                        <textarea
+                            value={currentTeam.description || ''}
+                            onChange={(e) => setCurrentTeam({ ...currentTeam, description: e.target.value })}
+                            rows={3}
+                            placeholder="Team scope, goals, and responsibilities…"
+                            className="ent-textarea resize-none"
+                        />
+                    </div>
 
-                                {isEditing && (
-                                    <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-md border border-gray-100">
-                                        <input
-                                            id="isActive"
-                                            type="checkbox"
-                                            checked={currentTeam.isActive}
-                                            onChange={(e) => setCurrentTeam({ ...currentTeam, isActive: e.target.checked })}
-                                            className="h-4 w-4 text-primary-600 border-gray-300 rounded-md focus:ring-primary-500"
-                                        />
-                                        <label htmlFor="isActive" className="text-[9px] font-black text-gray-700 uppercase tracking-widest cursor-pointer">
-                                            Current Operational Status (ACTIVE)
-                                        </label>
-                                    </div>
-                                )}
+                    {isEditing && (
+                        <label className="flex items-center gap-2.5 pt-2 border-t border-slate-900/[0.06] cursor-pointer">
+                            <input
+                                type="checkbox"
+                                checked={currentTeam.isActive}
+                                onChange={(e) => setCurrentTeam({ ...currentTeam, isActive: e.target.checked })}
+                                className="h-4 w-4 text-[#111827] border-slate-300 rounded"
+                            />
+                            <span className="text-[12.5px] font-medium text-[#334155]">Active team</span>
+                        </label>
+                    )}
 
-                                <div className="flex justify-end gap-3 mt-8 pt-6 border-t border-gray-100">
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowModal(false)}
-                                        className="text-[10px] font-black text-gray-400 hover:text-gray-600 uppercase tracking-widest"
-                                    >
-                                        Abort
-                                    </button>
-                                    <button
-                                        type="submit"
-                                        disabled={saving}
-                                        className="px-6 py-2 bg-primary-600 text-white rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-primary-700 transition-all flex items-center gap-2"
-                                    >
-                                        {saving ? 'SYNCHRONIZING...' : (isEditing ? 'Commit Changes' : 'Execute Creation')}
-                                    </button>
-                                </div>
-                            </form>
+                    <div className="flex justify-end gap-2 pt-4 border-t border-slate-900/[0.06]">
+                        <button type="button" onClick={() => setShowModal(false)} className="btn-secondary">
+                            Cancel
+                        </button>
+                        <button type="submit" disabled={saving} className="btn-primary">
+                            {saving ? 'Saving…' : (isEditing ? 'Save changes' : 'Create team')}
+                        </button>
+                    </div>
+                </form>
             </Dialog>
 
-            {/* Manage Members Drawer/Modal */}
             {showMembersModal && selectedTeam && (
                 <Dialog
                     isOpen={true}
                     onClose={() => setShowMembersModal(false)}
-                    title="Manage Team Nodes"
+                    title={`Members · ${selectedTeam.name}`}
                     maxWidth="lg"
                 >
-                        {/* Modal Header */}
-                    <p className="text-[9px] font-bold text-gray-400 uppercase tracking-widest">{selectedTeam.name}</p>
-
-                        {/* Modal Body */}
-                        <div className="space-y-6">
-                            {/* Add Member Tool */}
-                            {can('EmployeeTeam', 'update') && (
-                                <div className="p-4 bg-gray-50 border border-gray-150 rounded-md space-y-4">
-                                    <h4 className="text-[10px] font-black text-gray-700 uppercase tracking-widest flex items-center gap-1.5">
-                                        <UserPlus size={12} className="text-primary-600" /> Assign New Node to Team
-                                    </h4>
-                                    <div className="flex flex-col sm:flex-row gap-3">
-                                        <div className="flex-1">
-                                            <CustomSelect
-                                                options={selectOptions}
-                                                value={selectedEmployeeId}
-                                                onChange={setSelectedEmployeeId}
-                                                placeholder="SEARCH EMPLOYEE REGISTRY..."
-                                                className="w-full"
-                                            />
-                                        </div>
-                                        <button
-                                            type="button"
-                                            onClick={handleAddMember}
-                                            disabled={loadingMembers || !selectedEmployeeId}
-                                            className="px-5 py-2.5 bg-primary-600 text-white rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all self-stretch sm:self-end flex items-center justify-center gap-1"
-                                        >
-                                            Add Node
-                                        </button>
+                    <div className="space-y-5">
+                        {can('EmployeeTeam', 'update') && (
+                            <div className="pb-4 border-b border-slate-900/[0.06] space-y-3">
+                                <h4 className="text-[12.5px] font-medium text-[#334155] flex items-center gap-1.5">
+                                    <UserPlus size={14} className="text-[#111827]" /> Add member to team
+                                </h4>
+                                <div className="flex flex-col sm:flex-row gap-2.5">
+                                    <div className="flex-1">
+                                        <CustomSelect
+                                            options={selectOptions}
+                                            value={selectedEmployeeId}
+                                            onChange={setSelectedEmployeeId}
+                                            placeholder="Select employee…"
+                                            className="w-full"
+                                        />
                                     </div>
+                                    <button
+                                        type="button"
+                                        onClick={handleAddMember}
+                                        disabled={loadingMembers || !selectedEmployeeId}
+                                        className="btn-primary h-9 px-4 shrink-0"
+                                    >
+                                        Add member
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="space-y-2.5">
+                            <h4 className="text-[12px] font-medium text-[#64748b]">
+                                Current members ({selectedTeam.members?.length || 0})
+                            </h4>
+
+                            {loadingMembers && !selectedTeam.members ? (
+                                <div className="flex justify-center py-6">
+                                    <LoadingSpinner size="sm" />
+                                </div>
+                            ) : !selectedTeam.members || selectedTeam.members.length === 0 ? (
+                                <p className="text-center py-6 text-[12.5px] text-[#64748b]">
+                                    No members in this team yet.
+                                </p>
+                            ) : (
+                                <div className="divide-y divide-slate-900/[0.05] rounded-xl border border-slate-900/[0.06] overflow-hidden">
+                                    {selectedTeam.members.map((m) => (
+                                        <div key={m.id} className="flex items-center justify-between px-4 py-3 bg-white/80">
+                                            <div className="flex items-center gap-3 min-w-0">
+                                                <span className="w-8 h-8 rounded-full bg-[#111827] text-white text-[11px] font-semibold flex items-center justify-center shrink-0">
+                                                    {m.employee.firstName?.[0]}{m.employee.lastName?.[0]}
+                                                </span>
+                                                <div className="min-w-0">
+                                                    <p className="text-[13px] font-medium text-[#0f172a] truncate">
+                                                        {m.employee.firstName} {m.employee.lastName}
+                                                    </p>
+                                                    <p className="text-[11.5px] text-[#64748b] truncate">
+                                                        {m.employee.position?.title || m.employee.email}
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            {can('EmployeeTeam', 'update') && (
+                                                <button
+                                                    onClick={() => handleRemoveMember(m.employeeId)}
+                                                    className="p-1.5 rounded-full text-[#94a3b8] hover:text-[#be123c] hover:bg-[#fdecec] transition-colors"
+                                                    title="Remove member"
+                                                >
+                                                    <UserMinus size={14} />
+                                                </button>
+                                            )}
+                                        </div>
+                                    ))}
                                 </div>
                             )}
-
-                            {/* Current Members List */}
-                            <div className="space-y-3">
-                                <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
-                                    Current Enrolled Members ({selectedTeam.members?.length || 0})
-                                </h4>
-
-                                {loadingMembers && !selectedTeam.members ? (
-                                    <div className="flex justify-center py-6">
-                                        <LoadingSpinner size="sm" />
-                                    </div>
-                                ) : !selectedTeam.members || selectedTeam.members.length === 0 ? (
-                                    <div className="py-8 bg-gray-50/50 rounded border border-dashed border-gray-150 text-center flex flex-col items-center justify-center">
-                                        <Users className="w-8 h-8 text-gray-300 mb-2" />
-                                        <span className="text-[9px] font-black text-gray-400 uppercase tracking-wider">No Employees Enrolled in this Team</span>
-                                    </div>
-                                ) : (
-                                    <div className="divide-y divide-gray-100 max-h-[40vh] overflow-y-auto pr-1">
-                                        {selectedTeam.members.map((member) => (
-                                            <div key={member.id} className="py-2.5 flex items-center justify-between group">
-                                                <div className="overflow-hidden pr-4">
-                                                    <div className="flex items-center gap-2">
-                                                        <span className="text-xs font-black text-gray-900 uppercase">
-                                                            {member.employee.firstName} {member.employee.lastName}
-                                                        </span>
-                                                        {member.employee.position?.title && (
-                                                            <span className="px-1.5 py-0.5 rounded bg-slate-50 border border-slate-100 text-[8px] font-black text-slate-500 uppercase tracking-widest">
-                                                                {member.employee.position.title}
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                    <span className="text-[9px] text-gray-400 font-bold tracking-tight block">
-                                                        {member.employee.email} | {member.employee.department?.name || 'No Division'}
-                                                    </span>
-                                                </div>
-
-                                                {can('EmployeeTeam', 'update') && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleRemoveMember(member.id)}
-                                                        disabled={loadingMembers}
-                                                        className="p-1.5 text-gray-300 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-all flex items-center gap-1 opacity-0 group-hover:opacity-100"
-                                                        title="Revoke Enrollment"
-                                                    >
-                                                        <UserMinus size={13} />
-                                                        <span className="text-[8px] font-black uppercase tracking-wider hidden sm:inline">Revoke</span>
-                                                    </button>
-                                                )}
-                                            </div>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
                         </div>
-
-                        {/* Modal Footer */}
-                        <div className="-mx-6 -mb-6 mt-6 p-4 border-t border-gray-100 bg-gray-50 flex justify-end rounded-b-md">
-                            <button
-                                type="button"
-                                onClick={() => setShowMembersModal(false)}
-                                className="px-5 py-2 border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 rounded-md text-[10px] font-black uppercase tracking-widest transition-all"
-                            >
-                                Close Matrix
-                            </button>
-                        </div>
+                    </div>
                 </Dialog>
             )}
 
@@ -509,10 +495,10 @@ export default function TeamsPage() {
                 isOpen={!!showDeleteConfirm}
                 onClose={() => setShowDeleteConfirm(null)}
                 onConfirm={handleDelete}
-                title="Confirm Team Deletion"
-                message="This will terminate this team registry record. Member assignment mappings will be permanently deleted. This action is irreversible."
+                title="Delete team"
+                message="Are you sure you want to delete this team? Members will remain in the employee directory."
                 type="danger"
-                confirmText="Confirm Delete"
+                confirmText="Delete team"
             />
         </div>
     );

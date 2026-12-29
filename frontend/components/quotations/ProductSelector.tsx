@@ -36,21 +36,21 @@ export default function ProductSelector({ onSelect }: ProductSelectorProps) {
                 <button
                     type="button"
                     onClick={() => setIsOpen(true)}
-                    className="flex items-center text-sm text-primary-600 hover:text-primary-700 font-medium"
+                    className="btn-secondary h-8.5 px-3 text-[12px] gap-1.5"
                 >
-                    <Search className="w-4 h-4 mr-1" />
-                    Select from Product Catalog
+                    <Search className="w-3.5 h-3.5" />
+                    Select from catalog
                 </button>
             ) : (
-                <div className="absolute left-0 top-0 z-50 w-96 bg-white shadow-xl rounded-lg border border-gray-200 mt-1 animate-in fade-in zoom-in-95 duration-150">
-                    <div className="p-3 border-b border-gray-100">
+                <div className="absolute left-0 top-0 z-50 w-96 bg-white/95 shadow-[var(--shadow-card)] rounded-xl border border-slate-900/[0.08] mt-1">
+                    <div className="p-3 border-b border-slate-900/[0.06]">
                         <div className="relative">
-                            <Search className="absolute left-3 top-2.5 text-gray-400 w-4 h-4" />
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#64748b] w-3.5 h-3.5 pointer-events-none" />
                             <input
                                 autoFocus
                                 type="text"
-                                placeholder="Search products..."
-                                className="w-full pl-9 pr-3 py-2 border border-gray-200 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-primary-500"
+                                placeholder="Search products…"
+                                className="ent-input pl-9 h-9 text-[12.5px]"
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
                             />
@@ -59,25 +59,25 @@ export default function ProductSelector({ onSelect }: ProductSelectorProps) {
 
                     <div className="max-h-60 overflow-y-auto">
                         {filteredProducts.length === 0 ? (
-                            <div className="p-4 text-center text-gray-500 text-sm">No products found</div>
+                            <div className="p-4 text-center text-[#64748b] text-[12.5px]">No products found</div>
                         ) : (
-                            <ul>
+                            <ul className="divide-y divide-slate-900/[0.05]">
                                 {filteredProducts.map(product => (
                                     <li key={product.id}>
                                         <button
                                             type="button"
-                                            className="w-full text-left px-4 py-2 hover:bg-gray-50 transition border-b border-gray-50 last:border-0"
+                                            className="w-full text-left px-4 py-2.5 hover:bg-[#f8fafc] transition-colors"
                                             onClick={() => {
                                                 onSelect(product);
                                                 setIsOpen(false);
                                                 setSearchTerm('');
                                             }}
                                         >
-                                            <div className="flex justify-between items-center">
-                                                <span className="font-medium text-gray-900 text-sm">{product.name}</span>
-                                                <span className="text-xs font-bold text-gray-600">{formatCurrency(product.price)}</span>
+                                            <div className="flex justify-between items-center gap-2">
+                                                <span className="font-medium text-[#0f172a] text-[13px]">{product.name}</span>
+                                                <span className="text-[12px] font-semibold text-[#0f172a] tabular-nums shrink-0">{formatCurrency(product.price)}</span>
                                             </div>
-                                            <p className="text-xs text-gray-500 truncate mt-0.5">{product.description}</p>
+                                            <p className="text-[11.5px] text-[#64748b] truncate mt-0.5">{product.description}</p>
                                         </button>
                                     </li>
                                 ))}
@@ -85,11 +85,11 @@ export default function ProductSelector({ onSelect }: ProductSelectorProps) {
                         )}
                     </div>
 
-                    <div className="p-2 bg-gray-50 rounded-b-lg border-t border-gray-100 flex justify-end">
+                    <div className="p-2 border-t border-slate-900/[0.06] flex justify-end">
                         <button
                             type="button"
                             onClick={() => setIsOpen(false)}
-                            className="text-xs text-gray-500 hover:text-gray-800 px-3 py-1"
+                            className="btn-ghost h-7 px-3 text-[12px]"
                         >
                             Close
                         </button>

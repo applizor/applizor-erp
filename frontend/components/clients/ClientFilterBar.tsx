@@ -15,54 +15,51 @@ export function ClientFilterBar({ filters, onFilterChange, onClearFilters }: Cli
     const hasActiveFilters = filters.clientType !== '' || filters.status !== '';
 
     return (
-        <div className="bg-white p-4 rounded-lg shadow-sm border border-gray-200 mb-6">
-            <div className="flex items-center gap-4 flex-wrap">
-                <div className="flex items-center text-sm font-medium text-gray-700">
-                    <Filter size={16} className="mr-2" />
-                    Filters:
-                </div>
-
-                <CustomSelect
-                    value={filters.clientType}
-                    onChange={(val) => onFilterChange('clientType', val)}
-                    options={[
-                        { label: 'All Types', value: '' },
-                        { label: 'Customer', value: 'customer' },
-                        { label: 'Vendor', value: 'vendor' },
-                        { label: 'Partner', value: 'partner' }
-                    ]}
-                    placeholder="All Types"
-                    className="w-[180px]"
-                />
-
-                <CustomSelect
-                    value={filters.status}
-                    onChange={(val) => onFilterChange('status', val)}
-                    options={[
-                        { label: 'All Status', value: '' },
-                        { label: 'Active', value: 'active' },
-                        { label: 'Inactive', value: 'inactive' }
-                    ]}
-                    placeholder="All Status"
-                    className="w-[180px]"
-                />
-
-                {hasActiveFilters && (
-                    <button
-                        onClick={onClearFilters}
-                        className="inline-flex items-center px-3 py-1.5 text-sm text-gray-600 hover:text-gray-900 transition-colors"
-                    >
-                        <X size={14} className="mr-1" />
-                        Clear Filters
-                    </button>
-                )}
-
-                {hasActiveFilters && (
-                    <div className="text-sm text-gray-500">
-                        {Object.values(filters).filter(v => v !== '').length} filter(s) active
-                    </div>
-                )}
+        <div className="ent-card p-3 flex items-center gap-3 flex-wrap">
+            <div className="flex items-center text-[12px] font-medium text-[#64748b] px-1">
+                <Filter size={14} className="mr-1.5 text-[#475569]" aria-hidden="true" />
+                Filters
             </div>
+
+            <CustomSelect
+                value={filters.clientType}
+                onChange={(val) => onFilterChange('clientType', val)}
+                searchable={false}
+                options={[
+                    { label: 'All types', value: '' },
+                    { label: 'Customer', value: 'customer' },
+                    { label: 'Vendor', value: 'vendor' },
+                    { label: 'Partner', value: 'partner' }
+                ]}
+                placeholder="All types"
+                ariaLabel="Filter by client type"
+                className="w-[165px]"
+            />
+
+            <CustomSelect
+                value={filters.status}
+                onChange={(val) => onFilterChange('status', val)}
+                searchable={false}
+                options={[
+                    { label: 'All statuses', value: '' },
+                    { label: 'Active', value: 'active' },
+                    { label: 'Inactive', value: 'inactive' }
+                ]}
+                placeholder="All statuses"
+                ariaLabel="Filter by client status"
+                className="w-[165px]"
+            />
+
+            {hasActiveFilters && (
+                <button
+                    type="button"
+                    onClick={onClearFilters}
+                    className="btn-secondary h-9 px-3 text-[12px] gap-1.5 whitespace-nowrap"
+                >
+                    <X size={13} aria-hidden="true" />
+                    Reset
+                </button>
+            )}
         </div>
     );
 }

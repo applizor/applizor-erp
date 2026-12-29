@@ -193,7 +193,7 @@ export const AttachmentUploader = forwardRef<AttachmentUploaderHandle, Attachmen
                     />
                     <label
                         htmlFor={inputId}
-                        className="inline-flex min-h-[30px] cursor-pointer select-none items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] font-black uppercase tracking-widest text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 peer-focus-visible:ring-offset-1 peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
+                        className="inline-flex min-h-[32px] cursor-pointer select-none items-center gap-1.5 rounded-lg border border-slate-900/[0.08] bg-white px-3 py-1.5 text-[12px] font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 peer-focus-visible:ring-2 peer-focus-visible:ring-slate-900/20 peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
                     >
                         {uploading ? (
                             <Loader2 size={12} className="animate-spin" aria-hidden="true" />
@@ -202,19 +202,19 @@ export const AttachmentUploader = forwardRef<AttachmentUploaderHandle, Attachmen
                         )}
                         {uploading ? `Uploading ${progress ?? 0}%` : label}
                     </label>
-                    <span id={hintId} className="text-[9px] font-medium text-slate-400">
-                        ≤{MAX_ATTACHMENT_FILES} files · 10MB each
+                    <span id={hintId} className="text-[11px] font-medium text-slate-400">
+                        ≤{MAX_ATTACHMENT_FILES} files · 10 MB each
                     </span>
                     {files.length > 0 && !uploading && (
                         <>
-                            <span className="font-mono text-[9px] tabular-nums text-slate-500">
+                            <span className="font-mono text-[11px] tabular-nums text-slate-500">
                                 {files.length} selected
                             </span>
                             <button
                                 type="button"
                                 onClick={handleClear}
                                 aria-label="Clear selected files"
-                                className="inline-flex h-6 w-6 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
+                                className="inline-flex h-6 w-6 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20"
                             >
                                 <X size={11} aria-hidden="true" />
                             </button>
@@ -232,7 +232,7 @@ export const AttachmentUploader = forwardRef<AttachmentUploaderHandle, Attachmen
                         className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100"
                     >
                         <div
-                            className="h-full rounded-full bg-primary-600 transition-[width] duration-150"
+                            className="h-full rounded-full bg-[#111827] transition-[width] duration-150"
                             style={{ width: `${progress}%` }}
                         />
                     </div>

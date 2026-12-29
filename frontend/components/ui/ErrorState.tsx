@@ -30,20 +30,20 @@ export function ErrorState({
                 className
             )}
         >
-            <div className="w-12 h-12 rounded-xl bg-rose-50 border border-rose-100 flex items-center justify-center mb-4">
-                <AlertTriangle size={22} className="text-rose-600" aria-hidden="true" />
+            <div className="w-12 h-12 rounded-full bg-[#fdecec] flex items-center justify-center mb-4">
+                <AlertTriangle size={20} className="text-[#be123c]" aria-hidden="true" />
             </div>
-            <h3 className="text-[15px] font-semibold text-slate-900">{title}</h3>
+            <h3 className="text-[14.5px] font-semibold text-[#0f172a]">{title}</h3>
             {message && (
-                <p className="text-[13px] text-slate-500 font-normal mt-1.5 max-w-md leading-relaxed">{message}</p>
+                <p className="text-[12.5px] text-[#64748b] font-normal mt-1.5 max-w-md leading-relaxed">{message}</p>
             )}
             {onRetry && (
                 <button
                     type="button"
                     onClick={onRetry}
-                    className="mt-5 inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-[13px] font-medium text-slate-700 shadow-[0_1px_2px_rgb(15_23_42/0.04)] transition-colors duration-150 hover:bg-slate-50 hover:border-slate-400/70 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600/30 focus-visible:ring-offset-1"
+                    className="btn-secondary mt-5 gap-2"
                 >
-                    <RefreshCw size={14} aria-hidden="true" />
+                    <RefreshCw size={13.5} aria-hidden="true" />
                     Retry
                 </button>
             )}

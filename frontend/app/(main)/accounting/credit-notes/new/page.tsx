@@ -35,13 +35,13 @@ export default function NewCreditNotePage() {
     };
 
     return (
-        <div className="space-y-4">
+        <div className="space-y-4 pb-8">
             <PageHeader
-                title="New Credit Note"
-                subtitle="Draft a sales return or rate difference"
+                title="New credit note"
+                subtitle="Draft a sales return, rate difference, or invoice adjustment"
                 icon={FileMinus}
                 actions={
-                    <Link href="/accounting/credit-notes" className="ent-button-secondary inline-flex items-center gap-2">
+                    <Link href="/accounting/credit-notes" className="btn-secondary gap-2 whitespace-nowrap">
                         <ArrowLeft size={14} aria-hidden="true" />
                         Back to credit notes
                     </Link>
@@ -49,7 +49,7 @@ export default function NewCreditNotePage() {
             />
 
             {submitError && (
-                <div role="alert" className="rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-bold text-rose-700">
+                <div role="alert" className="rounded-xl border border-[#be123c]/20 bg-[#fdecec] px-4 py-3 text-[12.5px] font-medium text-[#be123c]">
                     {submitError}
                 </div>
             )}

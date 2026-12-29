@@ -5,16 +5,17 @@ import {
     BookOpen,
     CalendarDays,
     Filter,
-    RefreshCw,
     RotateCcw,
     Search,
 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
+import { MicroBentoCard } from '@/components/ui/DetailBentoPrimitives';
 import AccessDenied from '@/components/AccessDenied';
 import { ExportButton } from '@/components/import-export/ExportButton';
 import { Pagination } from '@/components/ui/Pagination';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { TableRowSkeleton } from '@/components/ui/Skeleton';
 import {
     MobileCard,
@@ -39,7 +40,6 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const toDateInput = (date: Date): string =>
     `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
-/** Default range for new accounting report pages: first of the current month → today. */
 const currentMonthToToday = () => {
     const now = new Date();
     return {
@@ -64,7 +64,6 @@ const toUtcMs = (key: string): number => {
     return Date.UTC(year, month - 1, day);
 };
 
-/** Same messages as the API (spec §3.0), so inline errors match a 400 exactly. */
 const validateRange = (startDate: string, endDate: string): string => {
     if (!startDate || !endDate) return 'startDate and endDate are required';
     if (!isValidDateKey(startDate) || !isValidDateKey(endDate)) {
@@ -77,7 +76,6 @@ const validateRange = (startDate: string, endDate: string): string => {
     return '';
 };
 
-/** '@db.Date' keys parse as UTC; render them in local time without a day shift. */
 const parseDateKey = (key: string): Date => {
     const [year, month, day] = key.split('-').map(Number);
     return new Date(year, month - 1, day);
@@ -85,18 +83,16 @@ const parseDateKey = (key: string): Date => {
 
 const round2 = (value: number): number => Math.round((value + Number.EPSILON) * 100) / 100;
 
-const STATUS_STYLES: Record<string, string> = {
-    posted: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-    draft: 'border-amber-200 bg-amber-50 text-amber-700',
+const STATUS_STYLES: Record<string, { badge: string; dot: string }> = {
+    posted: { badge: 'ent-badge-success', dot: 'bg-[#16a34a]' },
+    draft: { badge: 'ent-badge-warning', dot: 'bg-[#ea580c]' },
 };
 
 function StatusBadge({ status }: { status: string }) {
-    const style = STATUS_STYLES[status] ?? 'border-slate-200 bg-slate-100 text-slate-600';
+    const style = STATUS_STYLES[status] ?? { badge: 'ent-badge-neutral', dot: 'bg-[#64748b]' };
     return (
-        <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ${style}`}
-        >
-            <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
+        <span className={`ent-badge capitalize ${style.badge}`}>
+            <span className={`h-1.5 w-1.5 rounded-full ${style.dot}`} aria-hidden="true" />
             {status}
         </span>
     );
@@ -221,10 +217,10 @@ export default function DayBookPage() {
     if (!canRead) return <AccessDenied />;
 
     return (
-        <div className="space-y-4">
+        <div className="space-y-4 pb-8">
             <PageHeader
-                title="Day Book"
-                subtitle="Date-ranged journal entries · grouped by day with debit/credit totals"
+                title="Day book"
+                subtitle="Date-ranged journal entries grouped by day with debit and credit totals"
                 icon={BookOpen}
                 actions={
                     <ExportButton
@@ -237,18 +233,55 @@ export default function DayBookPage() {
                 }
             />
 
+            {!error && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                    <MicroBentoCard
+                        label="Entries in period"
+                        value={isLoading ? '—' : report?.totals.entryCount ?? 0}
+                        sublabel={report ? `${report.totals.lineCount} ledger lines` : 'Loading lines…'}
+                        highlight
+                        visual="bars"
+                    />
+                    <MicroBentoCard
+                        label="Active posting days"
+                        value={isLoading ? '—' : dayGroups.length}
+                        sublabel={
+                            report
+                                ? `Page ${report.pagination.page} of ${Math.max(1, report.pagination.totalPages)}`
+                                : 'Grouped by date'
+                        }
+                        badge={applied.status === 'all' ? 'All' : applied.status}
+                        badgeTone={applied.status === 'draft' ? 'warning' : 'info'}
+                    />
+                    <MicroBentoCard
+                        label="Period debits"
+                        value={isLoading ? '—' : formatCurrency(report?.totals.debit ?? 0)}
+                        sublabel="Total Dr across period"
+                        badge="Debit"
+                        badgeTone="success"
+                    />
+                    <MicroBentoCard
+                        label="Period credits"
+                        value={isLoading ? '—' : formatCurrency(report?.totals.credit ?? 0)}
+                        sublabel="Total Cr across period"
+                        badge="Credit"
+                        badgeTone="neutral"
+                    />
+                </div>
+            )}
+
             <form
                 onSubmit={handleApply}
-                className="ent-card flex flex-col gap-3 p-3 lg:flex-row lg:flex-wrap lg:items-end"
+                className="ent-card flex flex-col gap-3 p-3.5 lg:flex-row lg:flex-wrap lg:items-end"
             >
                 <div>
-                    <label htmlFor="daybook-start" className="ent-label">
+                    <label htmlFor="daybook-start" className="ent-label mb-1">
                         From
                     </label>
                     <input
                         id="daybook-start"
                         type="date"
-                        className={`ent-input ${rangeError ? 'ent-input-error' : ''}`}
+                        className={`ent-input h-9 tabular-nums ${rangeError ? 'ent-input-error' : ''}`}
                         value={filters.startDate}
                         onChange={(e) => setFilters({ ...filters, startDate: e.target.value })}
                         aria-invalid={!!rangeError}
@@ -256,83 +289,77 @@ export default function DayBookPage() {
                     />
                 </div>
                 <div>
-                    <label htmlFor="daybook-end" className="ent-label">
+                    <label htmlFor="daybook-end" className="ent-label mb-1">
                         To
                     </label>
                     <input
                         id="daybook-end"
                         type="date"
-                        className={`ent-input ${rangeError ? 'ent-input-error' : ''}`}
+                        className={`ent-input h-9 tabular-nums ${rangeError ? 'ent-input-error' : ''}`}
                         value={filters.endDate}
                         onChange={(e) => setFilters({ ...filters, endDate: e.target.value })}
                         aria-invalid={!!rangeError}
                         aria-describedby={rangeError ? 'daybook-range-error' : undefined}
                     />
                 </div>
-                <div className="min-w-0">
-                    <label htmlFor="daybook-account" className="ent-label">
-                        Account
-                    </label>
-                    <select
-                        id="daybook-account"
-                        className="ent-select w-full lg:w-56"
+                <div className="min-w-0 lg:w-56">
+                    <CustomSelect
+                        label="Account"
+                        options={[
+                            { label: 'All accounts', value: '' },
+                            ...accounts.map((account) => ({
+                                label: `${account.code} · ${account.name}`,
+                                value: account.id,
+                            })),
+                        ]}
                         value={filters.accountId}
-                        onChange={(e) => setFilters({ ...filters, accountId: e.target.value })}
-                    >
-                        <option value="">All accounts</option>
-                        {accounts.map((account) => (
-                            <option key={account.id} value={account.id}>
-                                {account.code} · {account.name}
-                            </option>
-                        ))}
-                    </select>
+                        onChange={(val) => setFilters({ ...filters, accountId: val })}
+                        ariaLabel="Account"
+                    />
                     {accountsError && (
-                        <p className="mt-1 text-[10px] font-bold text-rose-600">{accountsError}</p>
+                        <p className="mt-1 text-[11.5px] font-medium text-[#be123c]">{accountsError}</p>
                     )}
                 </div>
-                <div className="min-w-0">
-                    <label htmlFor="daybook-search" className="ent-label">
+                <div className="min-w-0 flex-1 lg:max-w-xs">
+                    <label htmlFor="daybook-search" className="ent-label mb-1">
                         Search
                     </label>
                     <div className="relative">
                         <Search
-                            size={13}
+                            size={14}
                             aria-hidden="true"
-                            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#64748b]"
                         />
                         <input
                             id="daybook-search"
                             type="search"
                             maxLength={100}
                             placeholder="Reference or description"
-                            className="ent-input w-full pl-8 lg:w-60"
+                            className="ent-input h-9 w-full pl-9"
                             value={filters.search}
                             onChange={(e) => setFilters({ ...filters, search: e.target.value })}
                         />
                     </div>
                 </div>
-                <div>
-                    <label htmlFor="daybook-status" className="ent-label">
-                        Status
-                    </label>
-                    <select
-                        id="daybook-status"
-                        className="ent-select"
+                <div className="lg:w-36">
+                    <CustomSelect
+                        label="Status"
+                        options={[
+                            { label: 'Posted', value: 'posted' },
+                            { label: 'Draft', value: 'draft' },
+                            { label: 'All', value: 'all' },
+                        ]}
                         value={filters.status}
-                        onChange={(e) =>
-                            setFilters({ ...filters, status: e.target.value as DayBookStatus })
-                        }
-                    >
-                        <option value="posted">Posted</option>
-                        <option value="draft">Draft</option>
-                        <option value="all">All</option>
-                    </select>
+                        onChange={(val) => setFilters({ ...filters, status: val as DayBookStatus })}
+                        searchable={false}
+                        ariaLabel="Status"
+                    />
                 </div>
                 <div className="flex items-center gap-2">
                     <button
                         type="submit"
                         disabled={!!rangeError}
-                        className="ent-button-primary inline-flex items-center gap-2"
+                        className="btn-primary h-9 gap-2 whitespace-nowrap"
                     >
                         <Filter size={14} aria-hidden="true" />
                         Apply
@@ -340,7 +367,7 @@ export default function DayBookPage() {
                     <button
                         type="button"
                         onClick={handleReset}
-                        className="ent-button-secondary inline-flex items-center gap-2"
+                        className="btn-secondary h-9 gap-2 whitespace-nowrap"
                         title="Reset to the current month"
                     >
                         <RotateCcw size={14} aria-hidden="true" />
@@ -350,7 +377,7 @@ export default function DayBookPage() {
             </form>
 
             {rangeError && (
-                <p id="daybook-range-error" role="alert" className="text-[11px] font-bold text-rose-600">
+                <p id="daybook-range-error" role="alert" className="text-[12px] font-medium text-[#be123c]">
                     {rangeError}
                 </p>
             )}
@@ -361,31 +388,31 @@ export default function DayBookPage() {
                 <EmptyState
                     icon={BookOpen}
                     title="No entries"
-                    description="No journal entries match this period, account, status and search."
+                    description="No journal entries match this period, account, status, and search."
                 />
             ) : (
                 <div className="ent-card overflow-hidden">
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/50 px-4 py-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-900/[0.06] px-5 py-3.5">
                         <div>
-                            <h2 className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">
+                            <h2 className="text-[14px] font-semibold text-[#0f172a]">
                                 Transactions
                             </h2>
-                            <p className="mt-0.5 text-[10px] font-bold uppercase tracking-widest text-slate-500">
+                            <p className="mt-0.5 text-[11.5px] text-[#64748b] tabular-nums">
                                 {report
                                     ? `${report.totals.entryCount} entries · ${report.totals.lineCount} lines · ${report.period.startDate} → ${report.period.endDate}`
                                     : 'Loading period…'}
                             </p>
                         </div>
-                        <div className="flex items-center gap-4 font-mono text-[11px] tabular-nums">
-                            <span className="text-slate-500">
+                        <div className="flex items-center gap-4 font-mono text-[12.5px] tabular-nums">
+                            <span className="text-[#64748b]">
                                 Dr{' '}
-                                <span className="font-black text-slate-900">
+                                <span className="font-semibold text-[#0f172a]">
                                     {isLoading ? '…' : formatCurrency(report?.totals.debit ?? 0)}
                                 </span>
                             </span>
-                            <span className="text-slate-500">
+                            <span className="text-[#64748b]">
                                 Cr{' '}
-                                <span className="font-black text-slate-900">
+                                <span className="font-semibold text-[#0f172a]">
                                     {isLoading ? '…' : formatCurrency(report?.totals.credit ?? 0)}
                                 </span>
                             </span>
@@ -397,7 +424,7 @@ export default function DayBookPage() {
                             <caption className="sr-only">Day book entries grouped by day</caption>
                             <thead>
                                 <tr>
-                                    <th className="text-left">Entry / Reference</th>
+                                    <th className="text-left">Entry / reference</th>
                                     <th className="text-left">Description</th>
                                     <th className="text-left">Status</th>
                                     <th className="text-left">Account</th>
@@ -411,10 +438,10 @@ export default function DayBookPage() {
                                 ) : (
                                     dayGroups.map((group) => (
                                         <Fragment key={group.date}>
-                                            <tr className="bg-slate-100/80">
-                                                <td colSpan={4} className="py-2">
-                                                    <span className="inline-flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-600">
-                                                        <CalendarDays size={12} aria-hidden="true" />
+                                            <tr className="bg-slate-50/85">
+                                                <td colSpan={4} className="py-2.5">
+                                                    <span className="inline-flex items-center gap-2 text-[12px] font-semibold text-[#334155]">
+                                                        <CalendarDays size={13} aria-hidden="true" />
                                                         {formatDate(parseDateKey(group.date), {
                                                             weekday: 'short',
                                                             year: 'numeric',
@@ -423,10 +450,10 @@ export default function DayBookPage() {
                                                         })}
                                                     </span>
                                                 </td>
-                                                <td className="py-2 text-right font-mono text-[10px] font-black tabular-nums text-slate-700">
+                                                <td className="py-2.5 text-right font-mono text-[12px] font-semibold tabular-nums text-[#0f172a]">
                                                     {formatCurrency(group.debit)}
                                                 </td>
-                                                <td className="py-2 text-right font-mono text-[10px] font-black tabular-nums text-slate-700">
+                                                <td className="py-2.5 text-right font-mono text-[12px] font-semibold tabular-nums text-[#0f172a]">
                                                     {formatCurrency(group.credit)}
                                                 </td>
                                             </tr>
@@ -435,7 +462,7 @@ export default function DayBookPage() {
                                                     <tr key={line.id}>
                                                         <td className="whitespace-nowrap">
                                                             {index === 0 ? (
-                                                                <span className="text-[11px] font-bold text-primary-700">
+                                                                <span className="font-medium text-[#0f172a]">
                                                                     {entry.reference || 'Journal entry'}
                                                                 </span>
                                                             ) : (
@@ -443,7 +470,7 @@ export default function DayBookPage() {
                                                             )}
                                                         </td>
                                                         <td
-                                                            className="max-w-[280px] truncate text-[11px] text-slate-600"
+                                                            className="max-w-[280px] truncate text-[#475569]"
                                                             title={
                                                                 index === 0
                                                                     ? entry.description || ''
@@ -460,21 +487,21 @@ export default function DayBookPage() {
                                                             ) : null}
                                                         </td>
                                                         <td className="min-w-0">
-                                                            <span className="font-mono text-[10px] font-black text-slate-400">
+                                                            <span className="font-mono text-[12px] text-[#64748b]">
                                                                 {line.code}
                                                             </span>{' '}
-                                                            <span className="text-[11px] font-bold text-slate-800">
+                                                            <span className="font-medium text-[#0f172a]">
                                                                 {line.name}
                                                             </span>
                                                         </td>
-                                                        <td className="text-right font-mono text-[11px] tabular-nums">
+                                                        <td className="text-right font-mono tabular-nums">
                                                             {line.debit ? (
                                                                 formatCurrency(line.debit)
                                                             ) : (
                                                                 <span className="text-slate-300">—</span>
                                                             )}
                                                         </td>
-                                                        <td className="text-right font-mono text-[11px] tabular-nums">
+                                                        <td className="text-right font-mono tabular-nums">
                                                             {line.credit ? (
                                                                 formatCurrency(line.credit)
                                                             ) : (
@@ -490,17 +517,17 @@ export default function DayBookPage() {
                             </tbody>
                             {report && !isLoading && (
                                 <tfoot>
-                                    <tr className="bg-slate-900 text-white">
+                                    <tr className="bg-[#f8fafc] border-t border-slate-900/[0.08] font-semibold text-[#0f172a]">
                                         <td
                                             colSpan={4}
-                                            className="py-3 text-right text-[9px] font-black uppercase tracking-[0.25em] text-white/60"
+                                            className="px-4 py-3 text-right text-[12.5px] text-[#475569]"
                                         >
                                             Period totals
                                         </td>
-                                        <td className="py-3 text-right font-mono text-[11px] font-black tabular-nums">
+                                        <td className="px-4 py-3 text-right font-mono text-[13.5px] tabular-nums">
                                             {formatCurrency(report.totals.debit)}
                                         </td>
-                                        <td className="py-3 text-right font-mono text-[11px] font-black tabular-nums">
+                                        <td className="px-4 py-3 text-right font-mono text-[13.5px] tabular-nums">
                                             {formatCurrency(report.totals.credit)}
                                         </td>
                                     </tr>
@@ -514,15 +541,15 @@ export default function DayBookPage() {
                             <MobileCardList label="Day book entries">
                                 {dayGroups.map((group) => (
                                     <Fragment key={group.date}>
-                                        <li className="flex items-center justify-between gap-3 bg-slate-100/80 px-4 py-2">
-                                            <span className="inline-flex items-center gap-1.5 text-[9px] font-black uppercase tracking-widest text-slate-600">
-                                                <CalendarDays size={11} aria-hidden="true" />
+                                        <li className="flex items-center justify-between gap-3 bg-slate-50/85 px-4 py-2.5">
+                                            <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#334155]">
+                                                <CalendarDays size={12} aria-hidden="true" />
                                                 {formatDate(parseDateKey(group.date), {
                                                     day: '2-digit',
                                                     month: 'short',
                                                 })}
                                             </span>
-                                            <span className="font-mono text-[9px] font-black tabular-nums text-slate-600">
+                                            <span className="font-mono text-[11.5px] font-semibold tabular-nums text-[#475569]">
                                                 Dr {formatCurrency(group.debit)} · Cr {formatCurrency(group.credit)}
                                             </span>
                                         </li>
@@ -532,27 +559,27 @@ export default function DayBookPage() {
                                                     primary={entry.reference || 'Journal entry'}
                                                     secondary={`${entry.status} · ${entry.lines.length} ${entry.lines.length === 1 ? 'line' : 'lines'}`}
                                                     right={
-                                                        <span className="font-mono text-[11px] font-black tabular-nums text-slate-900">
+                                                        <span className="font-mono text-[13px] font-semibold tabular-nums text-[#0f172a]">
                                                             {formatCurrency(entry.totalDebit)}
                                                         </span>
                                                     }
                                                 />
                                                 {entry.description && (
-                                                    <p className="line-clamp-2 text-[10px] italic text-slate-500">
+                                                    <p className="line-clamp-2 text-[12px] text-[#475569]">
                                                         {entry.description}
                                                     </p>
                                                 )}
-                                                <dl className="border-t border-slate-100 pt-2 font-mono text-[10px]">
+                                                <dl className="border-t border-slate-100/80 pt-2 font-mono text-[11.5px]">
                                                     {entry.lines.map((line) => (
                                                         <div
                                                             key={line.id}
                                                             className="flex items-center justify-between gap-3 py-0.5"
                                                         >
-                                                            <dt className="min-w-0 truncate font-sans text-[10px] text-slate-600">
-                                                                <span className="font-mono text-slate-400">{line.code}</span>{' '}
+                                                            <dt className="min-w-0 truncate font-sans text-[12px] text-[#475569]">
+                                                                <span className="font-mono text-[#64748b]">{line.code}</span>{' '}
                                                                 {line.name}
                                                             </dt>
-                                                            <dd className="shrink-0 tabular-nums text-slate-900">
+                                                            <dd className="shrink-0 tabular-nums text-[#0f172a]">
                                                                 {line.debit
                                                                     ? `Dr ${formatCurrency(line.debit)}`
                                                                     : `Cr ${formatCurrency(line.credit)}`}

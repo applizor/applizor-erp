@@ -121,11 +121,10 @@ const STATUS_TONES: Record<string, string> = {
     cancelled: 'ent-badge-danger',
 };
 
-const ACTION_BUTTON =
-    'inline-flex min-h-[28px] items-center gap-1 rounded-md border bg-white px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1';
-const ACTION_NEUTRAL = `${ACTION_BUTTON} border-slate-200 text-slate-600 hover:bg-slate-50`;
-const ACTION_POSITIVE = `${ACTION_BUTTON} border-emerald-200 text-emerald-700 hover:bg-emerald-50`;
-const ACTION_DANGER = `${ACTION_BUTTON} border-rose-200 text-rose-600 hover:bg-rose-50`;
+const ACTION_NEUTRAL = 'btn-secondary h-7 px-3 text-[11.5px] gap-1 whitespace-nowrap';
+const ACTION_POSITIVE =
+    'inline-flex min-h-[28px] items-center gap-1 rounded-lg bg-[#e6f7ee] px-2.5 py-1 text-[11.5px] font-medium text-[#15803d] transition-colors hover:bg-[#d1f2e0] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20';
+const ACTION_DANGER = 'ent-button-danger h-7 px-3 text-[11.5px] gap-1 whitespace-nowrap';
 
 interface LoanFormState {
     employeeId: string;
@@ -173,9 +172,9 @@ const validateLoanForm = (form: LoanFormState): string[] => {
 function StatusBadge({ status }: { status: string }) {
     return (
         <span
-            className={`ent-badge inline-flex items-center gap-1 ${STATUS_TONES[status] ?? 'ent-badge-neutral'}`}
+            className={`ent-badge capitalize ${STATUS_TONES[status] ?? 'ent-badge-neutral'}`}
         >
-            <span aria-hidden="true" className="h-1 w-1 rounded-full bg-current" />
+            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
             {status}
         </span>
     );
@@ -187,7 +186,7 @@ function FormError({ id, message }: { id: string; message: string }) {
         <div
             id={id}
             role="alert"
-            className="flex items-start gap-2 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-bold text-rose-700"
+            className="flex items-start gap-2 rounded-xl bg-[#fdecec] px-3.5 py-2.5 text-[12px] font-medium text-[#be123c]"
         >
             <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
             <span>{message}</span>
@@ -198,8 +197,8 @@ function FormError({ id, message }: { id: string; message: string }) {
 function SummaryItem({ label, value }: { label: string; value: ReactNode }) {
     return (
         <div className="min-w-0">
-            <dt className="text-[9px] font-black uppercase tracking-widest text-slate-400">{label}</dt>
-            <dd className="truncate text-[11px] font-bold text-slate-800">{value}</dd>
+            <dt className="text-[11.5px] font-medium text-[#64748b]">{label}</dt>
+            <dd className="truncate text-[13px] font-semibold text-[#0f172a]">{value}</dd>
         </div>
     );
 }
@@ -376,22 +375,22 @@ export default function PayrollLoansPage() {
     const installments: LoanInstallment[] = detail?.installments ?? [];
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-5">
             <PageHeader
-                title="Loans & Advances"
-                subtitle="Employee loan registry, EMI schedules and approvals"
+                title="Loans & advances"
+                subtitle="Employee loans, EMI schedules, and approvals"
                 icon={WalletCards}
                 actions={
                     canCreate ? (
-                        <button type="button" className="ent-button-primary" onClick={openCreate}>
-                            <Plus size={14} className="mr-1.5" aria-hidden="true" /> New Loan
+                        <button type="button" className="btn-primary gap-1.5 whitespace-nowrap" onClick={openCreate}>
+                            <Plus size={14} aria-hidden="true" /> New loan
                         </button>
                     ) : undefined
                 }
             />
 
             {/* Filters */}
-            <div className="ent-card p-4">
+            <div className="ent-card p-3.5">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     <CustomSelect
                         options={STATUS_FILTER_OPTIONS}
@@ -411,7 +410,7 @@ export default function PayrollLoansPage() {
                     />
                     <div className="relative sm:col-span-2">
                         <Search
-                            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748b]"
                             size={14}
                             aria-hidden="true"
                         />
@@ -419,9 +418,9 @@ export default function PayrollLoansPage() {
                             type="search"
                             value={search}
                             onChange={(event) => setSearch(event.target.value)}
-                            placeholder="Search employee, employee ID or loan #"
+                            placeholder="Search employee, employee ID, or loan #"
                             aria-label="Search loans"
-                            className="ent-input pl-9"
+                            className="ent-input pl-9 h-9"
                         />
                     </div>
                 </div>
@@ -434,7 +433,7 @@ export default function PayrollLoansPage() {
                                 setTypeFilter('');
                                 setSearch('');
                             }}
-                            className="text-[9px] font-black uppercase tracking-widest text-slate-500 hover:text-slate-800"
+                            className="btn-secondary h-8 px-3 text-[12px] whitespace-nowrap"
                         >
                             Clear filters
                         </button>
@@ -488,7 +487,7 @@ export default function PayrollLoansPage() {
                         hasFilters || page > 1 ? (
                             <button
                                 type="button"
-                                className="ent-button-secondary"
+                                className="btn-secondary whitespace-nowrap"
                                 onClick={() => {
                                     setStatusFilter('');
                                     setTypeFilter('');
@@ -499,8 +498,8 @@ export default function PayrollLoansPage() {
                                 Clear filters
                             </button>
                         ) : canCreate ? (
-                            <button type="button" className="ent-button-primary" onClick={openCreate}>
-                                New Loan
+                            <button type="button" className="btn-primary whitespace-nowrap" onClick={openCreate}>
+                                New loan
                             </button>
                         ) : undefined
                     }
@@ -530,24 +529,24 @@ export default function PayrollLoansPage() {
                                             <button
                                                 type="button"
                                                 onClick={() => setDetailId(loan.id)}
-                                                className="rounded font-mono text-[11px] font-black text-primary-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
+                                                className="rounded font-mono text-[12.5px] font-semibold text-[#1d4ed8] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20"
                                             >
                                                 {loan.loanNumber}
                                             </button>
-                                            <div className="mt-0.5 text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                                            <div className="mt-0.5 text-[11.5px] text-[#64748b]">
                                                 {formatDate(loan.disbursedOn)}
                                             </div>
                                         </td>
                                         <td>
-                                            <div className="text-[11px] font-black uppercase text-slate-900">
+                                            <div className="text-[13px] font-medium text-[#0f172a]">
                                                 {employeeName(loan.employee)}
                                             </div>
-                                            <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                                            <div className="text-[11.5px] text-[#64748b] font-mono">
                                                 {loan.employee?.employeeId ?? '—'}
                                             </div>
                                         </td>
                                         <td>
-                                            <span className="ent-badge ent-badge-info">{loan.type}</span>
+                                            <span className="ent-badge ent-badge-info capitalize">{loan.type}</span>
                                         </td>
                                         <td className="text-right font-mono tabular-nums">
                                             {formatCurrency(num(loan.principal))}
@@ -562,7 +561,7 @@ export default function PayrollLoansPage() {
                                             <StatusBadge status={loan.status} />
                                         </td>
                                         <td className="text-right">
-                                            <div className="flex justify-end gap-2">
+                                            <div className="flex justify-end gap-1.5">
                                                 <button
                                                     type="button"
                                                     onClick={() => setDetailId(loan.id)}
@@ -685,7 +684,7 @@ export default function PayrollLoansPage() {
             )}
 
             {/* Create dialog */}
-            <Dialog isOpen={createOpen} onClose={() => setCreateOpen(false)} title="New Loan" maxWidth="2xl">
+            <Dialog isOpen={createOpen} onClose={() => setCreateOpen(false)} title="New loan" maxWidth="2xl">
                 <form onSubmit={handleCreateSubmit} className="space-y-4" noValidate>
                     <FormError id={LOAN_FORM_ERROR_ID} message={createError} />
 
@@ -699,7 +698,7 @@ export default function PayrollLoansPage() {
                         className="w-full"
                     />
                     {employeesQuery.isError && (
-                        <p className="text-[10px] font-bold text-rose-600">
+                        <p className="text-[11.5px] font-medium text-[#be123c]">
                             Couldn&apos;t load employees.{' '}
                             <button
                                 type="button"
@@ -745,12 +744,12 @@ export default function PayrollLoansPage() {
                                 aria-describedby={
                                     invalidFields.includes('principal') ? LOAN_FORM_ERROR_ID : undefined
                                 }
-                                className={`ent-input ${invalidFields.includes('principal') ? 'ent-input-error' : ''}`}
+                                className={`ent-input tabular-nums ${invalidFields.includes('principal') ? 'ent-input-error' : ''}`}
                             />
                         </div>
 
                         <div className="ent-form-group">
-                            <label htmlFor="loan-rate" className="ent-label">Annual Interest Rate (%)</label>
+                            <label htmlFor="loan-rate" className="ent-label">Annual interest rate (%)</label>
                             <input
                                 id="loan-rate"
                                 type="number"
@@ -761,9 +760,9 @@ export default function PayrollLoansPage() {
                                 onChange={(event) => setForm((prev) => ({ ...prev, annualRate: event.target.value }))}
                                 disabled={form.type === 'advance'}
                                 aria-describedby="loan-rate-help"
-                                className="ent-input disabled:cursor-not-allowed disabled:bg-slate-50"
+                                className="ent-input tabular-nums"
                             />
-                            <p id="loan-rate-help" className="text-[10px] font-medium text-slate-500">
+                            <p id="loan-rate-help" className="text-[11.5px] text-[#64748b]">
                                 {form.type === 'advance'
                                     ? 'Advances cannot carry interest.'
                                     : 'Between 0 and 36%.'}
@@ -785,12 +784,12 @@ export default function PayrollLoansPage() {
                                 aria-describedby={
                                     invalidFields.includes('tenureMonths') ? LOAN_FORM_ERROR_ID : undefined
                                 }
-                                className={`ent-input ${invalidFields.includes('tenureMonths') ? 'ent-input-error' : ''}`}
+                                className={`ent-input tabular-nums ${invalidFields.includes('tenureMonths') ? 'ent-input-error' : ''}`}
                             />
                         </div>
 
                         <div className="ent-form-group">
-                            <label htmlFor="loan-disbursed-on" className="ent-label">Disbursement Date *</label>
+                            <label htmlFor="loan-disbursed-on" className="ent-label">Disbursement date *</label>
                             <input
                                 id="loan-disbursed-on"
                                 type="date"
@@ -808,7 +807,7 @@ export default function PayrollLoansPage() {
                         <div className="grid grid-cols-2 gap-3">
                             <div>
                                 <CustomSelect
-                                    label="First EMI Month *"
+                                    label="First EMI month *"
                                     options={MONTH_OPTIONS}
                                     value={form.firstEmiMonth}
                                     onChange={(value) => setForm((prev) => ({ ...prev, firstEmiMonth: value }))}
@@ -818,7 +817,7 @@ export default function PayrollLoansPage() {
                                 />
                             </div>
                             <div className="ent-form-group">
-                                <label htmlFor="loan-first-emi-year" className="ent-label">First EMI Year *</label>
+                                <label htmlFor="loan-first-emi-year" className="ent-label">First EMI year *</label>
                                 <input
                                     id="loan-first-emi-year"
                                     type="number"
@@ -834,7 +833,7 @@ export default function PayrollLoansPage() {
                                     aria-describedby={
                                         invalidFields.includes('firstEmiYear') ? LOAN_FORM_ERROR_ID : undefined
                                     }
-                                    className={`ent-input ${invalidFields.includes('firstEmiYear') ? 'ent-input-error' : ''}`}
+                                    className={`ent-input tabular-nums ${invalidFields.includes('firstEmiYear') ? 'ent-input-error' : ''}`}
                                 />
                             </div>
                         </div>
@@ -850,30 +849,30 @@ export default function PayrollLoansPage() {
                                 placeholder="Purpose of the loan or advance…"
                                 className="ent-textarea"
                             />
-                            <p className="text-[10px] font-medium text-slate-500">{form.reason.length}/500</p>
+                            <p className="text-[11.5px] text-[#64748b]">{form.reason.length}/500</p>
                         </div>
                     </div>
 
-                    <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
+                    <div className="flex justify-end gap-2.5 border-t border-slate-900/[0.06] pt-4">
                         <button
                             type="button"
-                            className="ent-button-secondary"
+                            className="btn-secondary whitespace-nowrap"
                             onClick={() => setCreateOpen(false)}
                         >
                             Cancel
                         </button>
                         <button
                             type="submit"
-                            className="ent-button-primary"
+                            className="btn-primary gap-1.5 whitespace-nowrap"
                             disabled={createMutation.isPending}
                             aria-busy={createMutation.isPending || undefined}
                         >
                             {createMutation.isPending ? (
-                                <Loader2 size={14} className="mr-1.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                                <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
                             ) : (
-                                <Plus size={14} className="mr-1.5" aria-hidden="true" />
+                                <Plus size={14} aria-hidden="true" />
                             )}
-                            {createMutation.isPending ? 'Creating…' : 'Create Loan'}
+                            {createMutation.isPending ? 'Creating…' : 'Create loan'}
                         </button>
                     </div>
                 </form>
@@ -889,7 +888,7 @@ export default function PayrollLoansPage() {
                 {detailQuery.isPending ? (
                     <div
                         role="status"
-                        className="flex items-center justify-center gap-2 py-12 text-[10px] font-black uppercase tracking-widest text-slate-400"
+                        className="flex items-center justify-center gap-2 py-12 text-[12.5px] font-medium text-[#64748b]"
                     >
                         <Loader2 size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
                         Loading loan…
@@ -902,16 +901,16 @@ export default function PayrollLoansPage() {
                     />
                 ) : detail ? (
                     <div className="space-y-5">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="ent-hero-tint rounded-xl p-4 flex flex-wrap items-start justify-between gap-3">
                             <div className="min-w-0">
-                                <p className="truncate text-[12px] font-black uppercase text-slate-900">
+                                <p className="truncate text-[14.5px] font-semibold text-[#0f172a]">
                                     {employeeName(detail.employee)}
                                 </p>
-                                <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                                <p className="text-[12px] text-[#64748b] capitalize">
                                     {detail.employee?.employeeId ?? '—'} · {detail.type}
                                 </p>
                             </div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                                 <StatusBadge status={detail.status} />
                                 {canUpdate && detail.status === 'pending' && (
                                     <>
@@ -936,7 +935,7 @@ export default function PayrollLoansPage() {
                             </div>
                         </div>
 
-                        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                        <dl className="grid grid-cols-2 gap-3.5 sm:grid-cols-4 rounded-xl bg-[#f8fafc] p-4">
                             <SummaryItem label="Principal" value={formatCurrency(num(detail.principal))} />
                             <SummaryItem
                                 label="Outstanding"
@@ -957,35 +956,35 @@ export default function PayrollLoansPage() {
                         </dl>
 
                         {detail.reason && (
-                            <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-medium text-slate-600">
-                                <span className="font-black uppercase tracking-widest text-slate-400">Reason: </span>
+                            <p className="rounded-xl bg-[#f8fafc] px-4 py-3 text-[12.5px] text-[#334155]">
+                                <span className="font-medium text-[#64748b]">Reason: </span>
                                 {detail.reason}
                             </p>
                         )}
 
                         {detail.approvedAt && (
-                            <p className="text-[10px] font-bold text-slate-500">
+                            <p className="text-[12px] text-[#64748b]">
                                 Disbursement journal reference:{' '}
-                                <span className="font-mono text-slate-800">LOAN-DISBURSE-{detail.id}</span>
+                                <span className="font-mono font-medium text-[#0f172a]">LOAN-DISBURSE-{detail.id}</span>
                             </p>
                         )}
 
-                        <section aria-labelledby="loan-schedule-heading" className="space-y-2">
+                        <section aria-labelledby="loan-schedule-heading" className="space-y-2.5">
                             <h4
                                 id="loan-schedule-heading"
-                                className="text-[10px] font-black uppercase tracking-widest text-slate-500"
+                                className="text-[13px] font-semibold text-[#0f172a]"
                             >
-                                EMI Schedule
+                                EMI schedule
                             </h4>
 
                             {installments.length === 0 ? (
-                                <p className="rounded-md border border-dashed border-slate-200 px-4 py-6 text-center text-[10px] font-black uppercase tracking-widest text-slate-400">
+                                <p className="rounded-xl border border-dashed border-slate-900/[0.12] px-4 py-6 text-center text-[12.5px] text-[#64748b]">
                                     {detail.status === 'pending'
                                         ? 'The EMI schedule is generated when the loan is approved.'
                                         : 'No installments recorded.'}
                                 </p>
                             ) : (
-                                <>
+                                <div className="ent-card overflow-hidden">
                                     <div className="ent-table-container hidden max-h-[40vh] overflow-y-auto md:block">
                                         <table className="ent-table">
                                             <caption className="sr-only">
@@ -1013,13 +1012,13 @@ export default function PayrollLoansPage() {
                                                         <td className="text-right font-mono tabular-nums">
                                                             {formatCurrency(num(row.interestDue))}
                                                         </td>
-                                                        <td className="text-right font-mono tabular-nums">
+                                                        <td className="text-right font-mono font-semibold tabular-nums">
                                                             {formatCurrency(num(row.totalDue))}
                                                         </td>
                                                         <td>
                                                             <StatusBadge status={row.status} />
                                                         </td>
-                                                        <td className="font-mono text-[10px] text-slate-500">
+                                                        <td className="font-mono text-[11.5px] text-[#64748b]">
                                                             {row.payrollId ? (
                                                                 <span title={row.payrollId}>{shortId(row.payrollId)}</span>
                                                             ) : (
@@ -1073,7 +1072,7 @@ export default function PayrollLoansPage() {
                                             </MobileCard>
                                         ))}
                                     </MobileCardList>
-                                </>
+                                </div>
                             )}
                         </section>
                     </div>

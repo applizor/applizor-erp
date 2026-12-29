@@ -5,10 +5,11 @@ import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { CustomSelect } from '@/components/ui/CustomSelect';
-import { Plus, Edit2, Trash2, Globe, ShieldCheck, Scale, Info, ArrowUpRight, RotateCcw } from 'lucide-react';
+import { Plus, Edit2, Trash2, Scale, Info, ArrowUpRight, RotateCcw } from 'lucide-react';
 import SlabBracketEditor from '@/components/ui/SlabBracketEditor';
-import Portal from '@/components/ui/Portal';
 import { Dialog } from '@/components/ui/Dialog';
+import PageHeader from '@/components/ui/PageHeader';
+import Link from 'next/link';
 import { formatDate } from '@/lib/format';
 import { useCurrency } from '@/context/CurrencyContext';
 
@@ -226,450 +227,449 @@ export default function CompanyRulesPage() {
   const visibleRules = rules.filter(rule => !(rule.companyId === null && overriddenCodes.has(rule.code)));
 
   return (
-    <div className="animate-fade-in pb-20">
-      <div className="max-w-7xl mx-auto px-4 lg:px-8 py-8">
-        <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-8 gap-4 px-2">
-          <div className="space-y-0.5">
-            <h1 className="text-2xl font-black text-slate-900 tracking-tight leading-tight flex items-center gap-3">
-              Company Statutory Rules
-              <span className="text-[9px] px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-100 uppercase font-black tracking-widest">
-                Compliance Overrides
-              </span>
-            </h1>
-            <p className="text-slate-500 font-medium text-sm">
-              Manage custom statutory rates, overrides, and salary deduction slabs specific to your payroll.
-            </p>
-          </div>
-          <div className="flex items-center gap-3 w-full lg:w-auto">
+    <div className="space-y-5 pb-12">
+      <PageHeader
+        title="Statutory rules"
+        subtitle="Manage custom statutory rates, overrides, and salary deduction slabs"
+        icon={Scale}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
             <CustomSelect
               options={countries.map(c => ({ label: `${c.name} (${c.code})`, value: c.code }))}
               value={selectedCountryCode}
               onChange={setSelectedCountryCode}
-              className="w-full lg:w-48 bg-white"
+              className="w-full sm:w-48"
+              ariaLabel="Filter by country"
             />
             <button
+              type="button"
               onClick={handleResetDefaults}
-              className="flex items-center gap-1.5 px-3 py-2 border border-slate-200 hover:border-slate-300 text-slate-700 bg-slate-50 hover:bg-slate-100 rounded-md text-[10px] font-black uppercase tracking-widest transition-colors shadow-sm whitespace-nowrap"
+              className="btn-secondary gap-1.5 whitespace-nowrap"
             >
-              <RotateCcw size={13} /> Reset to Defaults
+              <RotateCcw size={13} aria-hidden="true" /> Reset to defaults
             </button>
             <button
+              type="button"
               onClick={handleCreateNew}
-              className="flex items-center gap-1.5 px-4 py-2 bg-primary-900 text-white rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-primary-800 transition-colors shadow-sm whitespace-nowrap"
+              className="btn-primary gap-1.5 whitespace-nowrap"
             >
-              <Plus size={14} /> Add Custom Rule
+              <Plus size={14} aria-hidden="true" /> Add custom rule
             </button>
           </div>
-        </div>
+        }
+      />
 
-        {/* Info Banner for Statutory Config */}
-        <div className="mb-6 bg-blue-50/60 border border-blue-100 rounded-lg p-4 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="p-2 bg-blue-100/60 text-blue-700 rounded-md">
-              <Info size={16} />
-            </div>
-            <div>
-              <p className="text-xs font-black text-slate-800 uppercase tracking-tight">Statutory Deduction Toggles</p>
-              <p className="text-[10px] font-bold text-slate-500 mt-0.5">
-                Enable or disable PF, ESI, Professional Tax, and TDS for your company under <a href="/payroll/config" className="text-blue-600 underline font-black">Statutory Config</a>. Rules disabled in Statutory Config will be bypassed during payroll calculation.
-              </p>
-            </div>
+      {/* Info Banner for Statutory Config */}
+      <div className="ent-tip-card p-4 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+          <div className="w-9 h-9 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center shrink-0" aria-hidden="true">
+            <Info size={16} />
           </div>
-          <a
-            href="/payroll/config"
-            className="px-3 py-1.5 bg-blue-600 text-white rounded-md text-[9px] font-black uppercase tracking-widest hover:bg-blue-700 transition-colors whitespace-nowrap shadow-sm"
-          >
-            Manage Config
-          </a>
+          <div className="min-w-0">
+            <p className="text-[13px] font-semibold text-[#0f172a]">Statutory deduction toggles</p>
+            <p className="text-[12px] text-[#475569] mt-0.5 leading-relaxed">
+              Enable or disable PF, ESI, Professional Tax, and TDS under{' '}
+              <Link href="/payroll/config" className="text-[#1d4ed8] font-medium hover:underline">
+                Statutory config
+              </Link>
+              . Disabled rules are skipped during payroll runs.
+            </p>
+          </div>
+        </div>
+        <Link
+          href="/payroll/config"
+          className="btn-secondary h-8 px-3.5 text-[12px] whitespace-nowrap"
+        >
+          Manage config
+        </Link>
+      </div>
+
+      {/* Rules Table */}
+      <div className="ent-card overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-slate-900/[0.06] flex flex-wrap justify-between items-center gap-3">
+          <h3 className="text-[13.5px] font-semibold text-[#0f172a] flex items-center gap-2">
+            <Scale size={15} className="text-[#64748b]" aria-hidden="true" />
+            Active rules
+          </h3>
+          <div className="flex items-center gap-2 text-[11.5px] text-[#64748b]">
+            <span className="ent-badge ent-badge-info">Company override</span>
+            <span className="ent-badge ent-badge-neutral">Global default</span>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-6">
-          {/* Rules Table */}
-          <div className="ent-card overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-100 bg-slate-50/40 flex justify-between items-center">
-              <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] flex items-center gap-2">
-                <Scale size={14} className="text-slate-400" />
-                Active Rules list
-              </h3>
-              <div className="flex items-center gap-2 text-[9px] font-bold text-slate-400 uppercase">
-                <span className="h-2 w-2 rounded-full bg-blue-600"></span> Company Custom / Override
-                <span className="h-2 w-2 rounded-full bg-slate-300 ml-3"></span> Global Default
-              </div>
+        <div className="ent-table-container hidden md:block">
+          {loading ? (
+            <div className="py-20 flex justify-center"><LoadingSpinner /></div>
+          ) : rules.length === 0 ? (
+            <div className="py-16 text-center text-[#64748b] text-[12.5px]">
+              No statutory rules defined for this country.
             </div>
-
-            <div className="ent-table-container hidden md:block">
-              {loading ? (
-                <div className="py-20 flex justify-center"><LoadingSpinner /></div>
-              ) : rules.length === 0 ? (
-                <div className="py-20 text-center text-slate-400 font-medium uppercase text-xs tracking-wider">
-                  No statutory rules defined for this country.
-                </div>
-              ) : (
-                <table className="ent-table w-full text-left">
-                  <thead>
-                    <tr className="bg-slate-50">
-                      <th className="rounded-l-xl">Code</th>
-                      <th>Rule Name</th>
-                      <th>Category</th>
-                      <th>Calculation Type</th>
-                      <th>Employee / Employer Rates</th>
-                      <th>Wage Ceiling</th>
-                      <th>Status</th>
-                      <th className="text-right rounded-r-xl">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(() => {
-                      return visibleRules
-                        .map((rule) => {
-                          const isCustom = !!rule.companyId;
-                          return (
-                        <tr key={rule.id} className={`group hover:bg-slate-50/50 transition-colors ${isCustom ? 'bg-blue-50/10' : ''}`}>
-                          <td className="px-4 py-3.5 whitespace-nowrap">
-                            <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-widest ${
-                              isCustom ? 'bg-blue-50 text-blue-700 border border-blue-200' : 'bg-slate-100 text-slate-600'
-                            }`}>
-                              {rule.code}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3.5">
-                            <div className="text-xs font-black text-slate-900 tracking-tight flex items-center gap-2">
-                              {rule.name}
-                              {isCustom && (
-                                <span className="text-[8px] bg-blue-600 text-white font-black px-1.5 py-0.5 rounded uppercase tracking-wider">
-                                  Override
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mt-0.5">
-                              Effective: {formatDate(rule.effectiveFrom)}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3.5 whitespace-nowrap">
-                            <span className="text-[9px] font-black text-slate-500 uppercase tracking-widest">
-                              {rule.category}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3.5 whitespace-nowrap">
-                            <span className="text-[10px] font-bold text-slate-700 uppercase tracking-tight">
-                              {rule.ruleType === 'percentage' ? 'Percentage %' : rule.ruleType === 'slab' ? 'Slab Ranges' : 'Fixed Amount'}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3.5">
-                            {rule.ruleType === 'slab' ? (
-                              <span className="text-[10px] font-bold text-slate-400 italic">
-                                Slabs Dynamic ({(rule.slabData || []).length} ranges)
-                              </span>
-                            ) : (
-                              <div className="text-[10px] font-bold text-slate-900">
-                                ee: <span className="text-primary-600">{rule.employeeRate !== null ? `${rule.employeeRate}%` : '—'}</span>
-                                <span className="mx-2 text-slate-300">|</span>
-                                er: <span className="text-emerald-600">{rule.employerRate !== null ? `${rule.employerRate}%` : '—'}</span>
-                              </div>
-                            )}
-                          </td>
-                          <td className="px-4 py-3.5 whitespace-nowrap font-mono text-[10px] font-bold text-slate-600">
-                            {rule.wageCeiling !== null ? formatCurrency(rule.wageCeiling) : 'No Ceiling'}
-                          </td>
-                          <td className="px-4 py-3.5 whitespace-nowrap">
-                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest border ${
-                              rule.isActive 
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-100' 
-                                : 'bg-slate-100 text-slate-400 border-slate-200'
-                            }`}>
-                              {rule.isActive ? 'Active' : 'Disabled (Config OFF)'}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                            {isCustom ? (
-                              <div className="flex items-center justify-end gap-2">
-                                <button
-                                  onClick={() => handleEdit(rule)}
-                                  className="p-1 text-slate-400 hover:text-primary-600 transition-colors"
-                                  title="Edit override rules"
-                                >
-                                  <Edit2 size={13} />
-                                </button>
-                                <button
-                                  onClick={() => handleDelete(rule.id)}
-                                  className="p-1 text-slate-300 hover:text-rose-600 transition-colors"
-                                  title="Remove custom rule"
-                                >
-                                  <Trash2 size={13} />
-                                </button>
-                              </div>
-                            ) : (
-                              <button
-                                onClick={() => handleOverride(rule)}
-                                className="inline-flex items-center gap-1 px-2 py-1 text-[9px] font-black text-primary-600 hover:text-primary-800 bg-primary-50 rounded uppercase tracking-wider hover:bg-primary-100/80 transition-all border border-primary-100/50"
-                              >
-                                <ArrowUpRight size={11} /> Override Rule
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })
-                  })()}
-                  </tbody>
-                </table>
-              )}
-            </div>
-
-            {/* Mobile card layout (< md): same data and actions as the table */}
-            <ul className="md:hidden divide-y divide-slate-100 bg-white border border-slate-200 rounded-md overflow-hidden" aria-label="Statutory rules">
-              {loading ? (
-                <li className="py-20 flex justify-center"><LoadingSpinner /></li>
-              ) : rules.length === 0 ? (
-                <li className="py-20 text-center text-slate-500 font-medium uppercase text-xs tracking-wider">
-                  No statutory rules defined for this country.
-                </li>
-              ) : visibleRules.map((rule) => {
-                const isCustom = !!rule.companyId;
-                return (
-                  <li key={rule.id} className={`p-4 space-y-2 ${isCustom ? 'bg-blue-50/10' : ''}`}>
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-widest ${isCustom ? 'bg-blue-50 text-blue-700 border border-blue-200' : 'bg-slate-100 text-slate-600'}`}>
-                            {rule.code}
-                          </span>
+          ) : (
+            <table className="ent-table w-full text-left">
+              <thead>
+                <tr>
+                  <th>Code</th>
+                  <th>Rule name</th>
+                  <th>Category</th>
+                  <th>Calculation</th>
+                  <th>Employee / employer rates</th>
+                  <th>Wage ceiling</th>
+                  <th>Status</th>
+                  <th className="text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleRules.map((rule) => {
+                  const isCustom = !!rule.companyId;
+                  return (
+                    <tr key={rule.id} className={isCustom ? 'bg-[#e8f2ff]/25' : ''}>
+                      <td className="whitespace-nowrap">
+                        <span className={`ent-badge font-mono ${isCustom ? 'ent-badge-info' : 'ent-badge-neutral'}`}>
+                          {rule.code}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="text-[13px] font-medium text-[#0f172a] flex items-center gap-2">
+                          {rule.name}
                           {isCustom && (
-                            <span className="text-[8px] bg-blue-600 text-white font-black px-1.5 py-0.5 rounded uppercase tracking-wider">Override</span>
+                            <span className="ent-badge ent-badge-info">
+                              Override
+                            </span>
                           )}
                         </div>
-                        <p className="text-xs font-black text-slate-900 tracking-tight mt-1 truncate">{rule.name}</p>
-                        <p className="text-[9px] font-bold text-slate-500 uppercase tracking-wider">Effective: {formatDate(rule.effectiveFrom)}</p>
-                      </div>
-                      <span className={`shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest border ${
-                        rule.isActive ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-slate-100 text-slate-500 border-slate-200'
-                      }`}>
-                        {rule.isActive ? 'Active' : 'Disabled'}
+                        <div className="text-[11.5px] text-[#64748b] mt-0.5">
+                          Effective {formatDate(rule.effectiveFrom)}
+                        </div>
+                      </td>
+                      <td className="whitespace-nowrap">
+                        <span className="text-[12.5px] text-[#475569] capitalize">
+                          {rule.category}
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap">
+                        <span className="text-[12.5px] text-[#334155]">
+                          {rule.ruleType === 'percentage' ? 'Percentage %' : rule.ruleType === 'slab' ? 'Slab ranges' : 'Fixed amount'}
+                        </span>
+                      </td>
+                      <td>
+                        {rule.ruleType === 'slab' ? (
+                          <span className="text-[12px] text-[#64748b]">
+                            Dynamic slabs ({(rule.slabData || []).length} ranges)
+                          </span>
+                        ) : (
+                          <div className="text-[12.5px] text-[#0f172a] tabular-nums">
+                            EE: <span className="font-semibold text-[#1d4ed8]">{rule.employeeRate !== null ? `${rule.employeeRate}%` : '—'}</span>
+                            <span className="mx-2 text-[#cbd5e1]">·</span>
+                            ER: <span className="font-semibold text-[#15803d]">{rule.employerRate !== null ? `${rule.employerRate}%` : '—'}</span>
+                          </div>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap font-mono text-[12.5px] font-medium text-[#334155] tabular-nums">
+                        {rule.wageCeiling !== null ? formatCurrency(rule.wageCeiling) : 'No ceiling'}
+                      </td>
+                      <td className="whitespace-nowrap">
+                        <span className={`ent-badge ${rule.isActive ? 'ent-badge-success' : 'ent-badge-neutral'}`}>
+                          {rule.isActive ? 'Active' : 'Disabled'}
+                        </span>
+                      </td>
+                      <td className="text-right whitespace-nowrap">
+                        {isCustom ? (
+                          <div className="flex items-center justify-end gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleEdit(rule)}
+                              className="w-8 h-8 rounded-lg hover:bg-slate-100 text-[#64748b] hover:text-[#0f172a] inline-flex items-center justify-center transition-colors"
+                              title="Edit rule"
+                              aria-label={`Edit ${rule.name}`}
+                            >
+                              <Edit2 size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(rule.id)}
+                              className="w-8 h-8 rounded-lg hover:bg-[#fdecec] text-[#64748b] hover:text-[#be123c] inline-flex items-center justify-center transition-colors"
+                              title="Remove custom rule"
+                              aria-label={`Delete ${rule.name}`}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleOverride(rule)}
+                            className="btn-secondary h-8 px-3 text-[12px] gap-1 whitespace-nowrap"
+                          >
+                            <ArrowUpRight size={12} aria-hidden="true" /> Override
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+
+        {/* Mobile card layout (< md): same data and actions as the table */}
+        <ul className="md:hidden divide-y divide-slate-900/[0.06]" aria-label="Statutory rules">
+          {loading ? (
+            <li className="py-16 flex justify-center"><LoadingSpinner /></li>
+          ) : rules.length === 0 ? (
+            <li className="py-16 text-center text-[#64748b] text-[12.5px]">
+              No statutory rules defined for this country.
+            </li>
+          ) : visibleRules.map((rule) => {
+            const isCustom = !!rule.companyId;
+            return (
+              <li key={rule.id} className={`p-4 space-y-2.5 ${isCustom ? 'bg-[#e8f2ff]/25' : ''}`}>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className={`ent-badge font-mono ${isCustom ? 'ent-badge-info' : 'ent-badge-neutral'}`}>
+                        {rule.code}
                       </span>
-                    </div>
-                    <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5">
-                      <div>
-                        <dt className="text-[9px] font-black uppercase tracking-widest text-slate-500">Category</dt>
-                        <dd className="text-[9px] font-black text-slate-600 uppercase tracking-widest">{rule.category}</dd>
-                      </div>
-                      <div>
-                        <dt className="text-[9px] font-black uppercase tracking-widest text-slate-500">Calculation</dt>
-                        <dd className="text-[10px] font-bold text-slate-700 uppercase tracking-tight">
-                          {rule.ruleType === 'percentage' ? 'Percentage %' : rule.ruleType === 'slab' ? 'Slab Ranges' : 'Fixed Amount'}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-[9px] font-black uppercase tracking-widest text-slate-500">Rates</dt>
-                        <dd className="text-[10px] font-bold text-slate-900">
-                          {rule.ruleType === 'slab' ? (
-                            <span className="text-slate-500 italic">Slabs Dynamic ({(rule.slabData || []).length} ranges)</span>
-                          ) : (
-                            <>
-                              ee: <span className="text-primary-600">{rule.employeeRate !== null ? `${rule.employeeRate}%` : '—'}</span>
-                              <span className="mx-1.5 text-slate-300">|</span>
-                              er: <span className="text-emerald-600">{rule.employerRate !== null ? `${rule.employerRate}%` : '—'}</span>
-                            </>
-                          )}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-[9px] font-black uppercase tracking-widest text-slate-500">Wage ceiling</dt>
-                        <dd className="font-mono text-[10px] font-bold text-slate-600">{rule.wageCeiling !== null ? formatCurrency(rule.wageCeiling) : 'No Ceiling'}</dd>
-                      </div>
-                    </dl>
-                    <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-                      {isCustom ? (
-                        <>
-                          <button
-                            onClick={() => handleEdit(rule)}
-                            className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest border border-slate-200 text-slate-600 rounded-md"
-                          >
-                            Edit
-                          </button>
-                          <button
-                            onClick={() => handleDelete(rule.id)}
-                            className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest border border-rose-100 text-rose-600 rounded-md"
-                          >
-                            Remove
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          onClick={() => handleOverride(rule)}
-                          className="inline-flex items-center gap-1 px-2 py-1 text-[9px] font-black text-primary-700 bg-primary-50 rounded uppercase tracking-wider border border-primary-100/50"
-                        >
-                          <ArrowUpRight size={11} aria-hidden="true" /> Override Rule
-                        </button>
+                      {isCustom && (
+                        <span className="ent-badge ent-badge-info">Override</span>
                       )}
                     </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        </div>
+                    <p className="text-[13.5px] font-semibold text-[#0f172a] mt-1.5 truncate">{rule.name}</p>
+                    <p className="text-[11.5px] text-[#64748b]">Effective {formatDate(rule.effectiveFrom)}</p>
+                  </div>
+                  <span className={`ent-badge shrink-0 ${rule.isActive ? 'ent-badge-success' : 'ent-badge-neutral'}`}>
+                    {rule.isActive ? 'Active' : 'Disabled'}
+                  </span>
+                </div>
+                <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
+                  <div>
+                    <dt className="text-[11px] font-medium text-[#64748b]">Category</dt>
+                    <dd className="text-[12.5px] text-[#334155] capitalize">{rule.category}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] font-medium text-[#64748b]">Calculation</dt>
+                    <dd className="text-[12.5px] text-[#334155]">
+                      {rule.ruleType === 'percentage' ? 'Percentage %' : rule.ruleType === 'slab' ? 'Slab ranges' : 'Fixed amount'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] font-medium text-[#64748b]">Rates</dt>
+                    <dd className="text-[12.5px] font-medium text-[#0f172a] tabular-nums">
+                      {rule.ruleType === 'slab' ? (
+                        <span className="text-[#64748b]">Slabs ({(rule.slabData || []).length} ranges)</span>
+                      ) : (
+                        <>
+                          EE: <span className="text-[#1d4ed8]">{rule.employeeRate !== null ? `${rule.employeeRate}%` : '—'}</span>
+                          <span className="mx-1.5 text-[#cbd5e1]">·</span>
+                          ER: <span className="text-[#15803d]">{rule.employerRate !== null ? `${rule.employerRate}%` : '—'}</span>
+                        </>
+                      )}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] font-medium text-[#64748b]">Wage ceiling</dt>
+                    <dd className="font-mono text-[12.5px] font-medium text-[#334155] tabular-nums">{rule.wageCeiling !== null ? formatCurrency(rule.wageCeiling) : 'No ceiling'}</dd>
+                  </div>
+                </dl>
+                <div className="flex justify-end gap-2 pt-2.5 border-t border-slate-900/[0.06]">
+                  {isCustom ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleEdit(rule)}
+                        className="btn-secondary h-8 px-3 text-[12px] whitespace-nowrap"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(rule.id)}
+                        className="ent-button-danger h-8 px-3 text-[12px] whitespace-nowrap"
+                      >
+                        Remove
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleOverride(rule)}
+                      className="btn-secondary h-8 px-3 text-[12px] gap-1 whitespace-nowrap"
+                    >
+                      <ArrowUpRight size={12} aria-hidden="true" /> Override
+                    </button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       </div>
 
       {/* Create/Edit Modal */}
-      <Portal>
-        <Dialog
-          isOpen={isModalOpen}
-          onClose={() => setIsModalOpen(false)}
-          title={editingRule ? 'Edit Custom Statutory Rule' : 'Create Custom Compliance Rule'}
-          maxWidth="2xl"
-        >
-          <p className="text-[9px] text-slate-500 font-bold uppercase tracking-wider mb-4">
-            Setup tenant-specific statutory tax & deduction calculations
-          </p>
+      <Dialog
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        title={editingRule ? 'Edit custom statutory rule' : 'Create custom statutory rule'}
+        subtitle="Configure company-specific statutory tax and deduction rules"
+        maxWidth="2xl"
+      >
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="ent-form-group">
+              <label className="ent-label">Rule code (unique per country) *</label>
+              <input
+                type="text"
+                required
+                className="ent-input font-mono"
+                placeholder="e.g. PF, ESI, TDS"
+                value={code}
+                disabled={!!editingRule}
+                onChange={e => setCode(e.target.value)}
+              />
+            </div>
+            <div className="ent-form-group">
+              <label className="ent-label">Rule name *</label>
+              <input
+                type="text"
+                required
+                className="ent-input"
+                placeholder="e.g. Employee Provident Fund"
+                value={name}
+                onChange={e => setName(e.target.value)}
+              />
+            </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="ent-form-group">
-                  <label className="ent-label">Rule Code (Unique per country) *</label>
-                  <input
-                    type="text"
-                    required
-                    className="ent-input uppercase font-mono"
-                    placeholder="e.g. PF, ESI, TDS"
-                    value={code}
-                    disabled={!!editingRule}
-                    onChange={e => setCode(e.target.value)}
-                  />
-                </div>
-                <div className="ent-form-group">
-                  <label className="ent-label">Rule Name *</label>
-                  <input
-                    type="text"
-                    required
-                    className="ent-input"
-                    placeholder="e.g. Employee Provident Fund"
-                    value={name}
-                    onChange={e => setName(e.target.value)}
-                  />
-                </div>
+            <div className="ent-form-group">
+              <CustomSelect
+                label="Category *"
+                options={[
+                  { label: 'Retirement fund (PF, Superannuation)', value: 'retirement' },
+                  { label: 'Health insurance (ESI, Medical)', value: 'health' },
+                  { label: 'Tax deductions (TDS, Professional Tax)', value: 'tax' },
+                  { label: 'Social & general compliance', value: 'social' }
+                ]}
+                value={category}
+                onChange={setCategory}
+                searchable={false}
+              />
+            </div>
 
-                <div className="ent-form-group">
-                  <label className="ent-label">Category *</label>
-                  <CustomSelect
-                    options={[
-                      { label: 'Retirement Fund (PF, Superannuation)', value: 'retirement' },
-                      { label: 'Health Insurance (ESI, Medical)', value: 'health' },
-                      { label: 'Tax Deductions (TDS, Professional Tax)', value: 'tax' },
-                      { label: 'Social & General Compliance', value: 'social' }
-                    ]}
-                    value={category}
-                    onChange={setCategory}
-                  />
-                </div>
+            <div className="ent-form-group">
+              <CustomSelect
+                label="Calculation type *"
+                options={[
+                  { label: 'Percentage (%) of wages', value: 'percentage' },
+                  { label: 'Dynamic slab ranges', value: 'slab' },
+                  { label: 'Fixed flat amount', value: 'fixed' }
+                ]}
+                value={ruleType}
+                onChange={setRuleType}
+                searchable={false}
+              />
+            </div>
 
+            {ruleType !== 'slab' && (
+              <>
                 <div className="ent-form-group">
-                  <label className="ent-label">Calculation Type *</label>
-                  <CustomSelect
-                    options={[
-                      { label: 'Percentage % of Wages', value: 'percentage' },
-                      { label: 'Dynamic Slabs Table', value: 'slab' },
-                      { label: 'Fixed Flat Amount', value: 'fixed' }
-                    ]}
-                    value={ruleType}
-                    onChange={setRuleType}
-                  />
-                </div>
-
-                {ruleType !== 'slab' && (
-                  <>
-                    <div className="ent-form-group">
-                      <label className="ent-label">Employee Deduction Rate (%) / Flat Amount ($)</label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        className="ent-input"
-                        placeholder="e.g. 12"
-                        value={employeeRate}
-                        onChange={e => setEmployeeRate(e.target.value)}
-                      />
-                    </div>
-                    <div className="ent-form-group">
-                      <label className="ent-label">Employer Contribution Rate (%) / Flat Amount ($)</label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        className="ent-input"
-                        placeholder="e.g. 12"
-                        value={employerRate}
-                        onChange={e => setEmployerRate(e.target.value)}
-                      />
-                    </div>
-                  </>
-                )}
-
-                <div className="ent-form-group">
-                  <label className="ent-label">Wage Ceiling (Limit on basic salary for calculation)</label>
+                  <label className="ent-label">Employee rate (%) or flat amount</label>
                   <input
                     type="number"
-                    className="ent-input"
-                    placeholder="e.g. 15000 (Optional)"
-                    value={wageCeiling}
-                    onChange={e => setWageCeiling(e.target.value)}
-                  />
-                </div>
-
-                <div className="ent-form-group">
-                  <label className="ent-label">Effective From Date *</label>
-                  <input
-                    type="date"
-                    required
-                    className="ent-input"
-                    value={effectiveFrom}
-                    onChange={e => setEffectiveFrom(e.target.value)}
+                    step="0.01"
+                    className="ent-input tabular-nums"
+                    placeholder="e.g. 12"
+                    value={employeeRate}
+                    onChange={e => setEmployeeRate(e.target.value)}
                   />
                 </div>
                 <div className="ent-form-group">
-                  <label className="ent-label">Effective To Date (Optional)</label>
+                  <label className="ent-label">Employer rate (%) or flat amount</label>
                   <input
-                    type="date"
-                    className="ent-input"
-                    value={effectiveTo}
-                    onChange={e => setEffectiveTo(e.target.value)}
+                    type="number"
+                    step="0.01"
+                    className="ent-input tabular-nums"
+                    placeholder="e.g. 12"
+                    value={employerRate}
+                    onChange={e => setEmployerRate(e.target.value)}
                   />
                 </div>
-              </div>
+              </>
+            )}
 
-              {ruleType === 'slab' && (
-                <div className="space-y-4">
-                  <div className="ent-form-group">
-                    <label className="ent-label">Slab Value Type</label>
-                    <CustomSelect
-                      options={[
-                        { label: 'Fixed Deduction Amount (Flat)', value: 'amount' },
-                        { label: 'Deduction Percentage Rate (%)', value: 'rate' }
-                      ]}
-                      value={slabValueType}
-                      onChange={(val) => {
-                        setSlabValueType(val as 'amount' | 'rate');
-                        setSlabData(prev => prev.map(s => {
-                          const { amount, rate, ...rest } = s;
-                          return val === 'rate' ? { ...rest, rate: 0 } : { ...rest, amount: 0 };
-                        }));
-                      }}
-                    />
-                  </div>
-                  <SlabBracketEditor
-                    value={slabData}
-                    onChange={setSlabData}
-                    ruleType={ruleType}
-                    valueType={slabValueType}
-                  />
-                </div>
-              )}
+            <div className="ent-form-group">
+              <label className="ent-label">Wage ceiling (optional)</label>
+              <input
+                type="number"
+                className="ent-input tabular-nums"
+                placeholder="e.g. 15000"
+                value={wageCeiling}
+                onChange={e => setWageCeiling(e.target.value)}
+              />
+            </div>
 
-              <div className="pt-4 flex-shrink-0">
-                <button type="submit" className="btn-primary w-full py-3">
-                  {editingRule ? 'Save Statutory Rules Configuration' : 'Create & Apply Compliance Override'}
-                </button>
+            <div className="ent-form-group">
+              <label className="ent-label">Effective from *</label>
+              <input
+                type="date"
+                required
+                className="ent-input"
+                value={effectiveFrom}
+                onChange={e => setEffectiveFrom(e.target.value)}
+              />
+            </div>
+            <div className="ent-form-group">
+              <label className="ent-label">Effective to (optional)</label>
+              <input
+                type="date"
+                className="ent-input"
+                value={effectiveTo}
+                onChange={e => setEffectiveTo(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {ruleType === 'slab' && (
+            <div className="space-y-4">
+              <div className="ent-form-group">
+                <CustomSelect
+                  label="Slab value type"
+                  options={[
+                    { label: 'Fixed deduction amount (flat)', value: 'amount' },
+                    { label: 'Deduction percentage rate (%)', value: 'rate' }
+                  ]}
+                  value={slabValueType}
+                  onChange={(val) => {
+                    setSlabValueType(val as 'amount' | 'rate');
+                    setSlabData(prev => prev.map(s => {
+                      const { amount, rate, ...rest } = s;
+                      return val === 'rate' ? { ...rest, rate: 0 } : { ...rest, amount: 0 };
+                    }));
+                  }}
+                  searchable={false}
+                />
               </div>
-          </form>
-        </Dialog>
-      </Portal>
+              <SlabBracketEditor
+                value={slabData}
+                onChange={setSlabData}
+                ruleType={ruleType}
+                valueType={slabValueType}
+              />
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2.5 pt-4 border-t border-slate-900/[0.06]">
+            <button
+              type="button"
+              onClick={() => setIsModalOpen(false)}
+              className="btn-secondary whitespace-nowrap"
+            >
+              Cancel
+            </button>
+            <button type="submit" className="btn-primary whitespace-nowrap">
+              {editingRule ? 'Save rule changes' : 'Create & apply override'}
+            </button>
+          </div>
+        </form>
+      </Dialog>
     </div>
   );
 }

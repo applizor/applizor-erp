@@ -77,14 +77,14 @@ export default function InvoiceDisplaySettings({ settings, onChange }: InvoiceDi
             <div 
                 key={key}
                 onClick={() => handleToggle(key)}
-                className="flex items-center justify-between p-3.5 bg-gray-50/70 hover:bg-gray-100/70 border border-gray-200/80 rounded-md transition-all cursor-pointer select-none group"
+                className="flex items-center justify-between py-3 px-2.5 rounded-xl hover:bg-slate-50/80 transition-colors cursor-pointer select-none group"
             >
                 <div className="pr-4 space-y-0.5">
-                    <span className="text-xs font-bold text-gray-900 group-hover:text-primary-700 transition-colors flex items-center gap-1.5">
+                    <span className="text-[13px] font-medium text-[#0f172a] flex items-center gap-1.5">
                         {label}
-                        {isChecked && <Check className="w-3 h-3 text-emerald-600 inline" />}
+                        {isChecked && <Check className="w-3.5 h-3.5 text-[#15803d] inline" />}
                     </span>
-                    <p className="text-[10px] text-gray-500 leading-tight">
+                    <p className="text-[12px] text-[#64748b] leading-snug">
                         {description}
                     </p>
                 </div>
@@ -92,7 +92,7 @@ export default function InvoiceDisplaySettings({ settings, onChange }: InvoiceDi
                 {/* Switch button */}
                 <div 
                     className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors duration-200 ease-in-out ${
-                        isChecked ? 'bg-primary-600' : 'bg-gray-300'
+                        isChecked ? 'bg-[#111827]' : 'bg-slate-300'
                     }`}
                 >
                     <span 
@@ -106,137 +106,141 @@ export default function InvoiceDisplaySettings({ settings, onChange }: InvoiceDi
     };
 
     return (
-        <div className="space-y-6 animate-fade-in">
+        <div className="space-y-5 animate-fade-in">
             {/* Top Toolbar / Reset */}
-            <div className="flex items-center justify-between bg-white p-4 rounded-md border border-gray-200 shadow-sm">
-                <div>
-                    <h3 className="text-xs font-black uppercase tracking-wider text-gray-900 flex items-center gap-2">
-                        <FileText className="w-4 h-4 text-primary-600" />
-                        Invoice & Document Display Rules
-                    </h3>
-                    <p className="text-[10px] text-gray-500 uppercase tracking-widest mt-0.5">
-                        Configure which elements appear when generating PDF invoices and quotations
-                    </p>
+            <div className="ent-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                    <span className="w-9 h-9 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center shrink-0">
+                        <FileText className="w-4 h-4" />
+                    </span>
+                    <div>
+                        <h3 className="text-[14.5px] font-semibold text-[#0f172a]">
+                            Invoice &amp; document display rules
+                        </h3>
+                        <p className="text-[12px] text-[#64748b] mt-0.5">
+                            Configure which elements appear when generating PDF invoices and quotations
+                        </p>
+                    </div>
                 </div>
                 <button
                     type="button"
                     onClick={handleResetDefaults}
-                    className="px-3 py-1.5 border border-gray-300 text-gray-700 hover:bg-gray-100 rounded-md text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-1.5"
+                    className="btn-secondary gap-1.5 whitespace-nowrap"
                 >
-                    <RotateCcw className="w-3.5 h-3.5 text-gray-500" />
-                    Reset Defaults
+                    <RotateCcw className="w-3.5 h-3.5 text-[#64748b]" />
+                    Reset defaults
                 </button>
             </div>
 
             {/* Grid of Setting Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 {/* 1. Header & Company Branding */}
-                <div className="ent-card p-5 space-y-4">
-                    <div className="flex items-center gap-2 border-b border-gray-100 pb-3">
-                        <div className="p-1.5 bg-primary-50 rounded-md text-primary-700">
+                <div className="ent-card p-5 space-y-3">
+                    <div className="flex items-center gap-3 border-b border-slate-900/[0.06] pb-3">
+                        <div className="w-9 h-9 rounded-full bg-[#eef2f6] text-[#111827] flex items-center justify-center shrink-0">
                             <Building2 className="w-4 h-4" />
                         </div>
                         <div>
-                            <h4 className="text-xs font-black uppercase tracking-wider text-gray-900">
-                                Company Header & Identity
+                            <h4 className="text-[14px] font-semibold text-[#0f172a]">
+                                Company header &amp; identity
                             </h4>
-                            <p className="text-[9px] font-bold uppercase tracking-widest text-gray-400">
-                                Top header section on Page 1
+                            <p className="text-[12px] text-[#64748b]">
+                                Top header section on page 1
                             </p>
                         </div>
                     </div>
-                    <div className="space-y-2">
-                        {renderToggle('showLogo', 'Company Brand Logo', 'Show your company brand logo on the top header')}
-                        {renderToggle('showHeader', 'Company Address & Details', 'Show company address, phone, email in the header')}
+                    <div className="divide-y divide-slate-100/80">
+                        {renderToggle('showLogo', 'Company brand logo', 'Show your company brand logo on the top header')}
+                        {renderToggle('showHeader', 'Company address & details', 'Show company address, phone, email in the header')}
                         {renderToggle('showGstin', 'Company GSTIN', 'Show your company GST identification number')}
                         {renderToggle('showPan', 'Company PAN / TAN', 'Show your company Permanent Account Number')}
                     </div>
                 </div>
 
                 {/* 2. Client / Recipient Details */}
-                <div className="ent-card p-5 space-y-4">
-                    <div className="flex items-center gap-2 border-b border-gray-100 pb-3">
-                        <div className="p-1.5 bg-primary-50 rounded-md text-primary-700">
+                <div className="ent-card p-5 space-y-3">
+                    <div className="flex items-center gap-3 border-b border-slate-900/[0.06] pb-3">
+                        <div className="w-9 h-9 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center shrink-0">
                             <Users className="w-4 h-4" />
                         </div>
                         <div>
-                            <h4 className="text-xs font-black uppercase tracking-wider text-gray-900">
-                                Client (Billed-To) Details
+                            <h4 className="text-[14px] font-semibold text-[#0f172a]">
+                                Client (billed-to) details
                             </h4>
-                            <p className="text-[9px] font-bold uppercase tracking-widest text-gray-400">
+                            <p className="text-[12px] text-[#64748b]">
                                 Recipient tax and contact block
                             </p>
                         </div>
                     </div>
-                    <div className="space-y-2">
+                    <div className="divide-y divide-slate-100/80">
                         {renderToggle('showClientGstin', 'Client GSTIN', 'Show client GST identification number under Billed To')}
                         {renderToggle('showClientPan', 'Client PAN / TAN', 'Show client PAN / TAN details under Billed To')}
-                        {renderToggle('showClientContact', 'Client Email & Phone', 'Show client direct contact email and phone numbers')}
+                        {renderToggle('showClientContact', 'Client email & phone', 'Show client direct contact email and phone numbers')}
                     </div>
                 </div>
 
                 {/* 3. Items Table Columns */}
-                <div className="ent-card p-5 space-y-4">
-                    <div className="flex items-center gap-2 border-b border-gray-100 pb-3">
-                        <div className="p-1.5 bg-primary-50 rounded-md text-primary-700">
+                <div className="ent-card p-5 space-y-3">
+                    <div className="flex items-center gap-3 border-b border-slate-900/[0.06] pb-3">
+                        <div className="w-9 h-9 rounded-full bg-[#fff2e5] text-[#c2410c] flex items-center justify-center shrink-0">
                             <Table className="w-4 h-4" />
                         </div>
                         <div>
-                            <h4 className="text-xs font-black uppercase tracking-wider text-gray-900">
-                                Line Items Table Columns
+                            <h4 className="text-[14px] font-semibold text-[#0f172a]">
+                                Line items table columns
                             </h4>
-                            <p className="text-[9px] font-bold uppercase tracking-widest text-gray-400">
-                                Columns visible in the products/services table
+                            <p className="text-[12px] text-[#64748b]">
+                                Columns visible in the products and services table
                             </p>
                         </div>
                     </div>
-                    <div className="space-y-2">
-                        {renderToggle('showHsnSac', 'HSN / SAC Code Column', 'Include the HSN/SAC code column for products and services')}
-                        {renderToggle('showUnit', 'Unit of Measurement (UoM)', 'Display the UoM column (e.g. Nos, Pcs, Hours, Kg)')}
-                        {renderToggle('showDiscount', 'Discount % Column', 'Display item-level discount percentage column and total')}
+                    <div className="divide-y divide-slate-100/80">
+                        {renderToggle('showHsnSac', 'HSN / SAC code column', 'Include the HSN/SAC code column for products and services')}
+                        {renderToggle('showUnit', 'Unit of measurement (UoM)', 'Display the UoM column (e.g. Nos, Pcs, Hours, Kg)')}
+                        {renderToggle('showDiscount', 'Discount % column', 'Display item-level discount percentage column and total')}
                     </div>
                 </div>
 
                 {/* 4. Payment & Bank Information */}
-                <div className="ent-card p-5 space-y-4">
-                    <div className="flex items-center gap-2 border-b border-gray-100 pb-3">
-                        <div className="p-1.5 bg-primary-50 rounded-md text-primary-700">
+                <div className="ent-card p-5 space-y-3">
+                    <div className="flex items-center gap-3 border-b border-slate-900/[0.06] pb-3">
+                        <div className="w-9 h-9 rounded-full bg-[#e6f7ee] text-[#15803d] flex items-center justify-center shrink-0">
                             <CreditCard className="w-4 h-4" />
                         </div>
                         <div>
-                            <h4 className="text-xs font-black uppercase tracking-wider text-gray-900">
-                                Totals & Bank Details
+                            <h4 className="text-[14px] font-semibold text-[#0f172a]">
+                                Totals &amp; bank details
                             </h4>
-                            <p className="text-[9px] font-bold uppercase tracking-widest text-gray-400">
+                            <p className="text-[12px] text-[#64748b]">
                                 Settlement and tax calculation blocks
                             </p>
                         </div>
                     </div>
-                    <div className="space-y-2">
-                        {renderToggle('showTaxBreakdown', 'Detailed Tax Breakdown', 'Show individual tax percentage breakdown (CGST, SGST, IGST)')}
-                        {renderToggle('showBankDetails', 'Bank Account for Wire Transfer', 'Print bank account number, IFSC code, and branch details')}
+                    <div className="divide-y divide-slate-100/80">
+                        {renderToggle('showTaxBreakdown', 'Detailed tax breakdown', 'Show individual tax percentage breakdown (CGST, SGST, IGST)')}
+                        {renderToggle('showBankDetails', 'Bank account for wire transfer', 'Print bank account number, IFSC code, and branch details')}
                     </div>
                 </div>
 
                 {/* 5. Notes, Terms & Signatures */}
-                <div className="ent-card p-5 space-y-4 md:col-span-2">
-                    <div className="flex items-center gap-2 border-b border-gray-100 pb-3">
-                        <div className="p-1.5 bg-primary-50 rounded-md text-primary-700">
+                <div className="ent-card p-5 space-y-3 md:col-span-2">
+                    <div className="flex items-center gap-3 border-b border-slate-900/[0.06] pb-3">
+                        <div className="w-9 h-9 rounded-full bg-[#f1ebff] text-[#6d28d9] flex items-center justify-center shrink-0">
                             <PenTool className="w-4 h-4" />
                         </div>
                         <div>
-                            <h4 className="text-xs font-black uppercase tracking-wider text-gray-900">
-                                Remarks, Terms & Legal Signatures
+                            <h4 className="text-[14px] font-semibold text-[#0f172a]">
+                                Remarks, terms &amp; legal signatures
                             </h4>
-                            <p className="text-[9px] font-bold uppercase tracking-widest text-gray-400">
+                            <p className="text-[12px] text-[#64748b]">
                                 Footer and authorized signatory stamp
                             </p>
                         </div>
                     </div>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                        {renderToggle('showNotes', 'Remarks / Notes', 'Show custom remarks and notes on document')}
-                        {renderToggle('showTerms', 'Terms & Conditions', 'Show payment terms, delivery terms, and contract clauses')}
-                        {renderToggle('showSignature', 'Authorized Signatory', 'Display authorized signature image and signatory block')}
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-x-6 divide-y md:divide-y-0 divide-slate-100/80">
+                        {renderToggle('showNotes', 'Remarks / notes', 'Show custom remarks and notes on document')}
+                        {renderToggle('showTerms', 'Terms & conditions', 'Show payment terms, delivery terms, and contract clauses')}
+                        {renderToggle('showSignature', 'Authorized signatory', 'Display authorized signature image and signatory block')}
                     </div>
                 </div>
             </div>

@@ -9,10 +9,11 @@ import { startOfMonth } from 'date-fns/startOfMonth';
 import { endOfMonth } from 'date-fns/endOfMonth';
 import { format } from 'date-fns/format';
 import dynamic from 'next/dynamic';
+import PageHeader from '@/components/ui/PageHeader';
 
 const ProfitLossChart = dynamic(() => import('./ProfitLossChart'), {
     ssr: false,
-    loading: () => <div className="h-full w-full animate-pulse rounded-md bg-slate-100/70" aria-hidden="true" />,
+    loading: () => <div className="h-full w-full animate-pulse rounded-xl bg-slate-100/70" aria-hidden="true" />,
 });
 
 export default function ProfitLossPage() {
@@ -45,7 +46,7 @@ export default function ProfitLossPage() {
             const results = await accountingApi.getProfitAndLoss(dateRange.startDate, dateRange.endDate);
             setData(results);
         } catch (error) {
-            toast.error('Failed to fetch Profit & Loss');
+            toast.error('Failed to fetch profit & loss');
         } finally {
             setIsLoading(false);
         }
@@ -53,20 +54,20 @@ export default function ProfitLossPage() {
 
     const handleSync = async () => {
         try {
-            toast.info('Reconciling ledger balances...');
+            toast.info('Syncing ledger balances…');
             setIsLoading(true);
             await accountingApi.reconcileLedger();
-            toast.success('Ledger reconciled successfully');
+            toast.success('Ledgers synced successfully');
             fetchData();
         } catch (error) {
-            toast.error('Reconciliation failed');
+            toast.error('Sync failed');
             setIsLoading(false);
         }
     };
 
     const handleExportPdf = async () => {
         try {
-            toast.info('Generating PDF...');
+            toast.info('Generating PDF…');
             await accountingApi.downloadExport(
                 'PROFIT_LOSS',
                 `Profit_Loss_${dateRange.startDate}_${dateRange.endDate}.pdf`,
@@ -107,218 +108,153 @@ export default function ProfitLossPage() {
     const totalOtherIncome = data.otherIncome.reduce((sum, a) => sum + Number(a.balance), 0);
     const totalOperatingExpenses = data.operatingExpenses.reduce((sum, a) => sum + Number(a.balance), 0);
     const netIncome = (grossProfit + totalOtherIncome) - totalOperatingExpenses;
+    const netMarginPct = totalIncome > 0 ? (netIncome / totalIncome) * 100 : 0;
+
+    const kpis = [
+        { title: 'Total revenue', value: formatCurrency(totalIncome), icon: TrendingUp, pillClass: 'bg-[#e6f7ee] text-[#15803d]' },
+        { title: 'Total expenses', value: formatCurrency(totalOperatingExpenses + totalCOGS), icon: TrendingDown, pillClass: 'bg-[#fdecec] text-[#be123c]' },
+        { title: 'Gross profit', value: formatCurrency(grossProfit), icon: BarChartIcon, pillClass: 'bg-[#fff2e5] text-[#c2410c]' },
+        { title: 'Net margin', value: `${netMarginPct.toFixed(1)}%`, icon: PieChartIcon, pillClass: 'bg-[#f1ebff] text-[#6d28d9]' },
+    ];
+
+    const renderSection = (title: string, items: LedgerAccount[], dotClass: string, emptyText: string) => (
+        <div>
+            <div className="flex items-center gap-2 border-b border-slate-900/[0.06] pb-2.5 mb-2.5">
+                <span className={`w-2 h-2 rounded-full ${dotClass}`} aria-hidden="true" />
+                <h3 className="text-[13px] font-semibold text-[#0f172a]">{title}</h3>
+            </div>
+            {items.length === 0 ? (
+                <p className="text-[12px] text-[#64748b] py-1">{emptyText}</p>
+            ) : (
+                <div className="divide-y divide-slate-100/80">
+                    {items.map(acc => (
+                        <div key={acc.id} className="flex justify-between items-center text-[13px] py-2 hover:bg-slate-50/75 px-2 rounded-xl transition-colors">
+                            <a
+                                href={`/accounting/reports/ledger/${acc.id}`}
+                                className="font-medium text-[#334155] hover:text-[#1d4ed8] transition-colors"
+                            >
+                                {acc.name}
+                            </a>
+                            <span className="font-mono font-semibold text-[#0f172a] tabular-nums">
+                                {formatCurrency(Number(acc.balance))}
+                            </span>
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
 
     return (
-        <div className="p-6">
-            {/* Standard Page Header */}
-            <div className="bg-white p-5 rounded-md border border-gray-200 shadow-sm flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 mb-6">
-                <div className="flex items-center gap-4">
-                    <div className="p-2.5 bg-primary-900 rounded-md shadow-lg">
-                        <LineChart className="w-5 h-5 text-white" />
+        <div className="space-y-4 pb-8">
+            <PageHeader
+                title="Profit & loss"
+                subtitle="Income statement for the selected period"
+                icon={LineChart}
+                actions={
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={handleSync}
+                            className="btn-secondary gap-2 whitespace-nowrap"
+                            title="Recalculate account balances from posted journal lines"
+                        >
+                            <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} aria-hidden="true" />
+                            Sync ledgers
+                        </button>
+                        <button type="button" onClick={handleExportCsv} className="btn-secondary gap-2 whitespace-nowrap">
+                            <FileSpreadsheet size={14} aria-hidden="true" />
+                            Export CSV
+                        </button>
+                        <button type="button" onClick={handleExportPdf} className="btn-secondary gap-2 whitespace-nowrap">
+                            <Download size={14} aria-hidden="true" />
+                            Export PDF
+                        </button>
                     </div>
-                    <div>
-                        <h1 className="text-lg font-black text-gray-900 tracking-tight leading-none uppercase">
-                            Profit & Loss
-                        </h1>
-                        <p className="text-[10px] text-gray-500 font-bold mt-1 uppercase tracking-widest leading-none">
-                            Income Statement
-                        </p>
-                    </div>
-                </div>
-                <div className="flex items-center gap-3">
-                    <div className="flex items-center gap-2 bg-gray-50 p-1 rounded-md border border-gray-200">
-                        <Calendar size={14} className="ml-2 text-gray-400" />
+                }
+            />
+
+            <div className="ent-card p-3.5 flex flex-wrap items-end gap-3">
+                <div>
+                    <label htmlFor="pl-start" className="ent-label mb-1">From</label>
+                    <div className="relative">
+                        <Calendar size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#64748b]" aria-hidden="true" />
                         <input
+                            id="pl-start"
                             type="date"
-                            className="bg-transparent border-none text-xs font-bold text-gray-700 focus:ring-0 p-1"
+                            className="ent-input h-9 pl-9 tabular-nums"
                             value={dateRange.startDate}
                             onChange={e => setDateRange({ ...dateRange, startDate: e.target.value })}
                         />
-                        <span className="text-gray-400">-</span>
+                    </div>
+                </div>
+                <div>
+                    <label htmlFor="pl-end" className="ent-label mb-1">To</label>
+                    <div className="relative">
+                        <Calendar size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#64748b]" aria-hidden="true" />
                         <input
+                            id="pl-end"
                             type="date"
-                            className="bg-transparent border-none text-xs font-bold text-gray-700 focus:ring-0 p-1"
+                            className="ent-input h-9 pl-9 tabular-nums"
                             value={dateRange.endDate}
                             onChange={e => setDateRange({ ...dateRange, endDate: e.target.value })}
                         />
                     </div>
-                    <button
-                        onClick={handleSync}
-                        className="ent-button-secondary flex items-center gap-2"
-                        title="Fix balance discrepancies"
-                    >
-                        <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
-                        Sync Ledgers
-                    </button>
-                    <button
-                        onClick={handleExportCsv}
-                        className="btn-secondary flex items-center gap-2"
-                    >
-                        <FileSpreadsheet size={14} />
-                        Export CSV
-                    </button>
-                    <button
-                        onClick={handleExportPdf}
-                        className="btn-secondary flex items-center gap-2"
-                    >
-                        <Download size={14} />
-                        Export PDF
-                    </button>
                 </div>
             </div>
 
-            {/* Premium Visual Summary */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
-                {[
-                    { title: 'Total Revenue', value: totalIncome, icon: TrendingUp, color: 'emerald' },
-                    { title: 'Total Expenses', value: totalOperatingExpenses + totalCOGS, icon: TrendingDown, color: 'rose' },
-                    { title: 'Gross Profit', value: grossProfit, icon: BarChartIcon, color: 'amber' },
-                    { title: 'Net Margin', value: totalIncome > 0 ? ((netIncome / totalIncome) * 100).toFixed(1) + '%' : '0%', icon: PieChartIcon, color: 'primary' },
-                ].map((stat, i) => (
-                    <div key={i} className="ent-card p-4 relative overflow-hidden group">
-                        <div className={`absolute top-0 right-0 w-12 h-12 bg-${stat.color === 'primary' ? 'primary-600' : stat.color + '-500'}/10 rounded-full -translate-y-1/2 translate-x-1/2 group-hover:scale-150 transition-transform duration-700`} />
-                        <div className="flex items-center gap-3">
-                            <div className={`p-2 rounded bg-${stat.color === 'primary' ? 'primary' : stat.color}-50 text-${stat.color === 'primary' ? 'primary-600' : stat.color}-600`}>
-                                <stat.icon size={16} />
-                            </div>
-                            <div>
-                                <p className="text-[8px] font-black text-gray-400 uppercase tracking-widest">{stat.title}</p>
-                                <h3 className="text-sm font-black text-gray-900">
-                                    {typeof stat.value === 'number'
-                                        ? formatCurrency(stat.value)
-                                        : stat.value
-                                    }
-                                </h3>
-                            </div>
+            <div className="ent-kpi-strip grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-900/[0.06]">
+                {kpis.map((stat) => (
+                    <div key={stat.title} className="ent-kpi-cell flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                            <p className="text-[12px] font-medium text-[#64748b] truncate">{stat.title}</p>
+                            <p className="text-[20px] font-semibold text-[#0f172a] tracking-[-0.025em] tabular-nums mt-0.5 truncate">
+                                {stat.value}
+                            </p>
                         </div>
+                        <span className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${stat.pillClass}`}>
+                            <stat.icon size={16} aria-hidden="true" />
+                        </span>
                     </div>
                 ))}
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                {/* Reports Section */}
-                <div className="lg:col-span-8 ent-card p-6 space-y-8">
-                    {/* Revenue Section */}
-                    <div>
-                        <h3 className="text-[10px] font-black uppercase text-emerald-700 border-b border-emerald-100 pb-2 mb-4 bg-emerald-50/20 px-3 py-2 rounded-t-md tracking-wider">
-                            Revenue / Direct Income
-                        </h3>
-                        <div className="space-y-2 px-3">
-                            {data.revenue.length === 0 && <span className="text-[10px] text-gray-400 italic">No revenue recorded.</span>}
-                            {data.revenue.map(acc => (
-                                <div key={acc.id} className="flex justify-between text-xs group py-1.5 rounded transition-colors px-1 hover:bg-emerald-50/30">
-                                    <a
-                                        href={`/accounting/reports/ledger/${acc.id}`}
-                                        className="font-bold text-gray-600 hover:text-emerald-700 hover:underline transition-colors"
-                                    >
-                                        {acc.name}
-                                    </a>
-                                    <span className="font-mono font-black text-gray-900">
-                                        {formatCurrency(Number(acc.balance))}
-                                    </span>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                <div className="lg:col-span-8 ent-card p-6 space-y-6">
+                    {renderSection('Revenue', data.revenue, 'bg-[#16a34a]', 'No revenue recorded for this period.')}
+                    {renderSection('Cost of goods sold', data.costOfGoodsSold, 'bg-[#ea580c]', 'No direct costs recorded for this period.')}
 
-                    {/* COGS Section */}
-                    <div>
-                        <h3 className="text-[10px] font-black uppercase text-amber-700 border-b border-amber-100 pb-2 mb-4 bg-amber-50/20 px-3 py-2 rounded-t-md tracking-wider">
-                            Cost of Goods Sold / Direct Expenses
-                        </h3>
-                        <div className="space-y-2 px-3">
-                            {data.costOfGoodsSold.length === 0 && <span className="text-[10px] text-gray-400 italic">No direct expenses recorded.</span>}
-                            {data.costOfGoodsSold.map(acc => (
-                                <div key={acc.id} className="flex justify-between text-xs group py-1.5 rounded transition-colors px-1 hover:bg-amber-50/30">
-                                    <a
-                                        href={`/accounting/reports/ledger/${acc.id}`}
-                                        className="font-bold text-gray-600 hover:text-amber-700 hover:underline transition-colors"
-                                    >
-                                        {acc.name}
-                                    </a>
-                                    <span className="font-mono font-black text-gray-900">
-                                        {formatCurrency(Number(acc.balance))}
-                                    </span>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-
-                    {/* Gross Profit Bar */}
-                    <div className="bg-gray-900 text-white p-4 rounded-md flex justify-between items-center mx-3 border shadow-lg">
-                        <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">Gross Profit</span>
-                        <span className="text-sm font-black font-mono">
+                    <div className="rounded-xl bg-white/80 border border-slate-900/[0.08] px-4 py-3.5 flex justify-between items-center">
+                        <span className="text-[13px] font-semibold text-[#0f172a]">Gross profit</span>
+                        <span className="text-[15px] font-semibold font-mono text-[#0f172a] tabular-nums">
                             {formatCurrency(grossProfit)}
                         </span>
                     </div>
 
-                    {/* Other Income */}
-                    <div>
-                        <h3 className="text-[10px] font-black uppercase text-sky-700 border-b border-sky-100 pb-2 mb-4 bg-sky-50/20 px-3 py-2 rounded-t-md tracking-wider">
-                            Indirect / Other Income
-                        </h3>
-                        <div className="space-y-2 px-3">
-                            {data.otherIncome.length === 0 && <span className="text-[10px] text-gray-400 italic">No other income recorded.</span>}
-                            {data.otherIncome.map(acc => (
-                                <div key={acc.id} className="flex justify-between text-xs group py-1.5 rounded transition-colors px-1 hover:bg-sky-50/30">
-                                    <a
-                                        href={`/accounting/reports/ledger/${acc.id}`}
-                                        className="font-bold text-gray-600 hover:text-sky-700 hover:underline transition-colors"
-                                    >
-                                        {acc.name}
-                                    </a>
-                                    <span className="font-mono font-black text-gray-900">
-                                        {formatCurrency(Number(acc.balance))}
-                                    </span>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
+                    {renderSection('Other income', data.otherIncome, 'bg-[#2563eb]', 'No other income recorded.')}
+                    {renderSection('Operating expenses', data.operatingExpenses, 'bg-[#e11d48]', 'No operating expenses recorded.')}
 
-                    {/* Operating Expenses */}
-                    <div>
-                        <h3 className="text-[10px] font-black uppercase text-rose-700 border-b border-rose-100 pb-2 mb-4 bg-rose-50/20 px-3 py-2 rounded-t-md tracking-wider">
-                            Indirect / Operating Expenses
-                        </h3>
-                        <div className="space-y-2 px-3">
-                            {data.operatingExpenses.length === 0 && <span className="text-[10px] text-gray-400 italic">No operating expenses recorded.</span>}
-                            {data.operatingExpenses.map(acc => (
-                                <div key={acc.id} className="flex justify-between text-xs group py-1.5 rounded transition-colors px-1 hover:bg-rose-50/30">
-                                    <a
-                                        href={`/accounting/reports/ledger/${acc.id}`}
-                                        className="font-bold text-gray-600 hover:text-rose-700 hover:underline transition-colors"
-                                    >
-                                        {acc.name}
-                                    </a>
-                                    <span className="font-mono font-black text-gray-900">
-                                        {formatCurrency(Number(acc.balance))}
-                                    </span>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-
-                    {/* Net Income */}
-                    <div className={`
-                        mt-8 pt-6 border-t-2 flex justify-between items-center px-4 py-4 rounded-md
-                        ${netIncome >= 0 ? 'bg-emerald-50 border-emerald-500' : 'bg-rose-50 border-rose-500'}
-                    `}>
+                    <div className="rounded-xl ent-hero-tint border border-white p-5 flex flex-wrap justify-between items-center gap-3">
                         <div>
-                            <h2 className="text-sm font-black uppercase tracking-widest text-gray-900">Net Income</h2>
-                            <p className="text-[10px] text-gray-500 font-medium mt-1">
-                                {format(new Date(dateRange.startDate), 'MMM dd')} - {format(new Date(dateRange.endDate), 'MMM dd, yyyy')}
+                            <div className="flex items-center gap-2">
+                                <h2 className="text-[15px] font-semibold text-[#0f172a]">Net income</h2>
+                                <span className={`ent-badge ${netIncome >= 0 ? 'ent-badge-success' : 'ent-badge-danger'}`}>
+                                    {netIncome >= 0 ? 'Profit' : 'Loss'}
+                                </span>
+                            </div>
+                            <p className="text-[12px] text-[#64748b] mt-0.5 tabular-nums">
+                                {format(new Date(dateRange.startDate), 'MMM dd')} – {format(new Date(dateRange.endDate), 'MMM dd, yyyy')}
                             </p>
                         </div>
-                        <span className={`text-xl font-black font-mono ${netIncome >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                        <span className={`text-[24px] font-semibold font-mono tracking-[-0.025em] tabular-nums ${netIncome >= 0 ? 'text-[#15803d]' : 'text-[#be123c]'}`}>
                             {formatCurrency(netIncome)}
                         </span>
                     </div>
                 </div>
 
-                {/* Charts Sidebar */}
-                <div className="lg:col-span-4 space-y-6">
+                <div className="lg:col-span-4 space-y-4">
                     <div className="ent-card p-5">
-                        <h3 className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-6">Analytics Overview</h3>
+                        <h3 className="text-[13.5px] font-semibold text-[#0f172a] mb-4">Revenue vs. expenses</h3>
                         <div className="h-64">
                             <ProfitLossChart
                                 data={[
@@ -331,33 +267,32 @@ export default function ProfitLossPage() {
                         </div>
                     </div>
 
-                    <div className="ent-card p-5 bg-primary-900 border-none shadow-xl text-white">
-                        <div className="flex justify-between items-center mb-6">
-                            <h3 className="text-[10px] font-black uppercase tracking-[0.2em] opacity-60">Status Indicator</h3>
-                            <div className={`w-2 h-2 rounded-full ${netIncome >= 0 ? 'bg-emerald-400' : 'bg-rose-400'}`} />
+                    <div className="ent-card ent-hero-tint p-5 space-y-4">
+                        <div className="flex justify-between items-center">
+                            <h3 className="text-[13.5px] font-semibold text-[#0f172a]">Profitability</h3>
+                            <span className={`ent-badge ${netIncome >= 0 ? 'ent-badge-success' : 'ent-badge-danger'}`}>
+                                {netIncome >= 0 ? 'Profitable' : 'Deficit'}
+                            </span>
                         </div>
-                        <div className="space-y-4">
-                            <div>
-                                <p className="text-[9px] font-bold opacity-50 uppercase mb-1">Profitability Ratio</p>
-                                <div className="flex items-end gap-2">
-                                    <span className="text-3xl font-black font-mono">
-                                        {totalIncome > 0 ? ((netIncome / totalIncome) * 100).toFixed(1) : '0'}%
-                                    </span>
-                                    <span className="text-[10px] font-bold opacity-50 mb-1">NET MARGIN</span>
-                                </div>
+                        <div>
+                            <p className="text-[12px] text-[#64748b]">Net margin</p>
+                            <div className="flex items-baseline gap-2 mt-0.5">
+                                <span className="text-[28px] font-semibold font-mono text-[#0f172a] tracking-[-0.025em] tabular-nums">
+                                    {netMarginPct.toFixed(1)}%
+                                </span>
                             </div>
-                            <div className="h-1 bg-white/10 rounded-full overflow-hidden">
-                                <div
-                                    className={`h-full ${netIncome >= 0 ? 'bg-emerald-400' : 'bg-rose-400'}`}
-                                    style={{ width: `${Math.min(100, Math.max(0, totalIncome > 0 ? (netIncome / totalIncome) * 100 : 0))}%` }}
-                                />
-                            </div>
-                            <p className="text-[9px] font-medium opacity-50 leading-relaxed italic">
-                                {netIncome >= 0
-                                    ? "Enterprise operating within target profit margins. Financial health is stable."
-                                    : "Attention required: Operating expenses currently exceed revenue generated in this period."}
-                            </p>
                         </div>
+                        <div className="h-2 bg-slate-900/[0.08] rounded-full overflow-hidden">
+                            <div
+                                className={`h-full rounded-full ${netIncome >= 0 ? 'bg-[#16a34a]' : 'bg-[#e11d48]'}`}
+                                style={{ width: `${Math.min(100, Math.max(0, netMarginPct))}%` }}
+                            />
+                        </div>
+                        <p className="text-[12px] text-[#475569] leading-relaxed">
+                            {netIncome >= 0
+                                ? 'Operating within positive profit margins for the selected period.'
+                                : 'Expenses exceed revenue for the selected period.'}
+                        </p>
                     </div>
                 </div>
             </div>

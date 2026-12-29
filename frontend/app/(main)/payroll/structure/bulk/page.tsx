@@ -5,9 +5,10 @@ import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import api from '@/lib/api';
 import { departmentsApi, employeesApi } from '@/lib/api/hrms';
-import { Search, Filter, CheckSquare, Square, Save, Users, Layers, AlertCircle } from 'lucide-react';
+import { Search, CheckSquare, Square, Save, Users, Layers } from 'lucide-react';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Dialog } from '@/components/ui/Dialog';
+import PageHeader from '@/components/ui/PageHeader';
 
 export default function BulkAssignPage() {
     const toast = useToast();
@@ -107,42 +108,43 @@ export default function BulkAssignPage() {
     if (loading) return <LoadingSpinner />;
 
     return (
-        <div className="animate-fade-in pb-20 max-w-7xl mx-auto px-4 lg:px-8 py-8">
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4 px-2">
-                <div>
-                    <h1 className="text-2xl font-black text-slate-900 tracking-tight leading-tight uppercase">Bulk Structure Assignment</h1>
-                    <p className="text-xs font-bold text-slate-500 mt-1 uppercase tracking-widest">Apply Salary Templates to Multiple Employees</p>
-                </div>
-                <div className="flex gap-2">
+        <div className="space-y-5 pb-12">
+            <PageHeader
+                title="Bulk structure assignment"
+                subtitle="Apply salary templates to multiple employees at once"
+                icon={Layers}
+                actions={
                     <button
+                        type="button"
                         onClick={() => setShowModal(true)}
                         disabled={selectedEmpIds.size === 0}
-                        className="btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="btn-primary gap-1.5 whitespace-nowrap"
                     >
-                        <Layers size={14} className="mr-2" />
-                        Assign Template ({selectedEmpIds.size})
+                        <Layers size={14} aria-hidden="true" />
+                        Assign template ({selectedEmpIds.size})
                     </button>
-                </div>
-            </div>
+                }
+            />
 
             {/* Filters */}
-            <div className="ent-card p-4 mb-6 flex flex-col md:flex-row gap-4 items-center">
-                <div className="relative flex-1">
-                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <div className="ent-card p-3 flex flex-col md:flex-row gap-3 items-center">
+                <div className="relative flex-1 w-full">
+                    <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748b]" aria-hidden="true" />
                     <input
                         type="text"
-                        placeholder="Search by ID or Name..."
+                        placeholder="Search by employee ID or name…"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        className="ent-input w-full pl-9"
+                        className="ent-input w-full pl-9 h-9"
                     />
                 </div>
                 <div className="w-full md:w-64">
                     <CustomSelect
-                        options={[{ label: 'All Departments', value: '' }, ...departments.map(d => ({ label: d.name, value: d.id }))]}
+                        options={[{ label: 'All departments', value: '' }, ...departments.map(d => ({ label: d.name, value: d.id }))]}
                         value={deptFilter}
                         onChange={setDeptFilter}
-                        placeholder="Filter by Department"
+                        placeholder="Filter by department"
+                        ariaLabel="Filter by department"
                     />
                 </div>
             </div>
@@ -153,44 +155,49 @@ export default function BulkAssignPage() {
                     <table className="ent-table w-full text-left">
                         <thead>
                             <tr>
-                                <th className="w-10 p-4">
-                                    <button onClick={toggleAll} className="text-slate-400 hover:text-primary-600">
+                                <th className="w-10">
+                                    <button type="button" onClick={toggleAll} aria-label="Select all employees" className="text-[#64748b] hover:text-[#0f172a]">
                                         {selectedEmpIds.size > 0 && selectedEmpIds.size === filteredEmployees.length ? <CheckSquare size={16} /> : <Square size={16} />}
                                     </button>
                                 </th>
-                                <th className="p-4">Employee</th>
-                                <th className="p-4">Department</th>
-                                <th className="p-4">Designation</th>
-                                <th className="p-4">Status</th>
+                                <th>Employee</th>
+                                <th>Department</th>
+                                <th>Designation</th>
+                                <th>Status</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100">
+                        <tbody>
                             {filteredEmployees.length === 0 ? (
                                 <tr>
-                                    <td colSpan={5} className="p-8 text-center text-xs text-slate-400 font-bold uppercase tracking-widest">No employees found</td>
+                                    <td colSpan={5} className="py-12 text-center text-[12.5px] text-[#64748b]">No employees found</td>
                                 </tr>
                             ) : (
                                 filteredEmployees.map(emp => (
-                                    <tr key={emp.id} className={`hover:bg-slate-50/50 transition-colors ${selectedEmpIds.has(emp.id) ? 'bg-blue-50/30' : ''}`}>
-                                        <td className="p-4">
-                                            <button onClick={() => toggleSelection(emp.id)} className={`text-slate-300 hover:text-primary-600 ${selectedEmpIds.has(emp.id) ? 'text-primary-600' : ''}`}>
+                                    <tr key={emp.id} className={selectedEmpIds.has(emp.id) ? 'bg-[#e8f2ff]/40' : ''}>
+                                        <td>
+                                            <button
+                                                type="button"
+                                                onClick={() => toggleSelection(emp.id)}
+                                                aria-label={`Select ${emp.firstName} ${emp.lastName}`}
+                                                className={selectedEmpIds.has(emp.id) ? 'text-[#1d4ed8]' : 'text-[#94a3b8] hover:text-[#0f172a]'}
+                                            >
                                                 {selectedEmpIds.has(emp.id) ? <CheckSquare size={16} /> : <Square size={16} />}
                                             </button>
                                         </td>
-                                        <td className="p-4">
+                                        <td>
                                             <div>
-                                                <p className="text-xs font-black text-slate-900">{emp.firstName} {emp.lastName}</p>
-                                                <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">{emp.employeeId}</p>
+                                                <p className="text-[13px] font-medium text-[#0f172a]">{emp.firstName} {emp.lastName}</p>
+                                                <p className="text-[11.5px] text-[#64748b] font-mono">{emp.employeeId}</p>
                                             </div>
                                         </td>
-                                        <td className="p-4">
-                                            <span className="text-xs font-bold text-slate-600">{emp.department?.name || '-'}</span>
+                                        <td>
+                                            <span className="text-[12.5px] text-[#334155]">{emp.department?.name || '—'}</span>
                                         </td>
-                                        <td className="p-4">
-                                            <span className="text-xs font-bold text-slate-600">{emp.position?.title || '-'}</span>
+                                        <td>
+                                            <span className="text-[12.5px] text-[#475569]">{emp.position?.title || '—'}</span>
                                         </td>
-                                        <td className="p-4">
-                                            <span className={`inline-flex px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-widest border ${emp.status === 'active' ? 'bg-emerald-50 text-emerald-600 border-emerald-100' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
+                                        <td>
+                                            <span className={`ent-badge capitalize ${emp.status === 'active' ? 'ent-badge-success' : 'ent-badge-neutral'}`}>
                                                 {emp.status}
                                             </span>
                                         </td>
@@ -206,33 +213,35 @@ export default function BulkAssignPage() {
             <Dialog
                 isOpen={showModal}
                 onClose={() => setShowModal(false)}
-                title="Assign Salary Structure"
+                title="Assign salary template"
                 maxWidth="md"
             >
                 <div className="space-y-4">
-                    <div className="p-3 bg-blue-50 border border-blue-100 rounded flex items-start gap-3">
-                        <Users size={16} className="text-blue-600 mt-0.5" />
+                    <div className="ent-hero-tint rounded-xl p-4 flex items-start gap-3">
+                        <div className="w-8 h-8 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center shrink-0" aria-hidden="true">
+                            <Users size={15} />
+                        </div>
                         <div>
-                            <p className="text-xs font-bold text-blue-900">Selected Employees: {selectedEmpIds.size}</p>
-                            <p className="text-[10px] text-blue-700 mt-0.5">Existing structures will be overwritten.</p>
+                            <p className="text-[13px] font-semibold text-[#0f172a]">Selected employees: {selectedEmpIds.size}</p>
+                            <p className="text-[12px] text-[#64748b] mt-0.5">Existing salary structures for these employees will be replaced.</p>
                         </div>
                     </div>
 
                     <div className="ent-form-group">
-                        <label className="ent-label">Select Salary Template</label>
                         <CustomSelect
-                            options={[{ label: 'Select Template', value: '' }, ...templates.map(t => ({ label: t.name, value: t.id }))]}
+                            label="Salary template"
+                            options={[{ label: 'Select template', value: '' }, ...templates.map(t => ({ label: t.name, value: t.id }))]}
                             value={selectedTemplate}
                             onChange={setSelectedTemplate}
                             className="w-full"
                         />
                     </div>
                 </div>
-                <div className="-mx-6 -mb-6 mt-6 px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2 rounded-b-md">
-                    <button onClick={() => setShowModal(false)} className="btn-secondary">Cancel</button>
-                    <button onClick={handleAssign} disabled={assigning} className="btn-primary">
-                        {assigning ? <LoadingSpinner size="sm" className="mr-2" /> : <Save size={14} className="mr-2" />}
-                        Assign Structure
+                <div className="mt-6 pt-4 border-t border-slate-900/[0.06] flex justify-end gap-2.5">
+                    <button type="button" onClick={() => setShowModal(false)} className="btn-secondary whitespace-nowrap">Cancel</button>
+                    <button type="button" onClick={handleAssign} disabled={assigning} className="btn-primary gap-1.5 whitespace-nowrap">
+                        {assigning ? <LoadingSpinner size="sm" /> : <Save size={14} aria-hidden="true" />}
+                        Assign template
                     </button>
                 </div>
             </Dialog>

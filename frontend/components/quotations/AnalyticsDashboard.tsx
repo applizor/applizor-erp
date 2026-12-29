@@ -69,10 +69,10 @@ export function AnalyticsDashboard({ quotationId }: AnalyticsDashboardProps) {
 
     const getActivityIcon = (type: string) => {
         switch (type) {
-            case 'VIEWED': return <Eye className="w-4 h-4 text-blue-500" />;
-            case 'EMAIL_OPENED': return <Mail className="w-4 h-4 text-purple-500" />;
-            case 'DOWNLOADED': return <CheckCircle className="w-4 h-4 text-green-500" />;
-            default: return <Activity className="w-4 h-4 text-gray-500" />;
+            case 'VIEWED': return <Eye className="w-4 h-4 text-[#1d4ed8]" />;
+            case 'EMAIL_OPENED': return <Mail className="w-4 h-4 text-[#6d28d9]" />;
+            case 'DOWNLOADED': return <CheckCircle className="w-4 h-4 text-[#15803d]" />;
+            default: return <Activity className="w-4 h-4 text-[#475569]" />;
         }
     };
 
@@ -89,18 +89,18 @@ export function AnalyticsDashboard({ quotationId }: AnalyticsDashboardProps) {
         <div className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                 {/* Views Card */}
-                <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+                <div className="ent-card p-5">
                     <div className="flex justify-between items-start">
                         <div>
-                            <p className="text-sm font-medium text-gray-500">Total Views</p>
-                            <h3 className="text-2xl font-bold text-gray-900 mt-2">{data.viewCount}</h3>
+                            <p className="text-[12px] font-medium text-[#64748b]">Total Views</p>
+                            <h3 className="text-2xl font-semibold text-[#0f172a] mt-2 tabular-nums">{data.viewCount}</h3>
                         </div>
-                        <div className="p-2 bg-blue-50 rounded-lg">
-                            <Eye className="w-6 h-6 text-blue-600" />
+                        <div className="p-2 bg-[#e8f2ff] rounded-lg">
+                            <Eye className="w-5 h-5 text-[#1d4ed8]" />
                         </div>
                     </div>
                     {data.lastViewedAt && (
-                        <p className="text-xs text-gray-500 mt-4 flex items-center">
+                        <p className="text-[11.5px] text-[#64748b] mt-3.5 flex items-center tabular-nums">
                             <Clock className="w-3 h-3 mr-1" />
                             Last viewed: {formatDateTime(data.lastViewedAt)}
                         </p>
@@ -108,100 +108,100 @@ export function AnalyticsDashboard({ quotationId }: AnalyticsDashboardProps) {
                 </div>
 
                 {/* Status Card */}
-                <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+                <div className="ent-card p-5">
                     <div className="flex justify-between items-start">
                         <div>
-                            <p className="text-sm font-medium text-gray-500">Current Status</p>
-                            <h3 className="text-2xl font-bold text-gray-900 mt-2 capitalize">{data.status}</h3>
+                            <p className="text-[12px] font-medium text-[#64748b]">Current Status</p>
+                            <h3 className="text-2xl font-semibold text-[#0f172a] mt-2 capitalize">{data.status}</h3>
                         </div>
-                        <div className={`p-2 rounded-lg ${data.status === 'accepted' ? 'bg-green-50' :
-                                data.status === 'rejected' ? 'bg-red-50' :
-                                    data.status === 'viewed' ? 'bg-blue-50' : 'bg-gray-50'
+                        <div className={`p-2 rounded-lg ${data.status === 'accepted' ? 'bg-[#e6f7ee]' :
+                                data.status === 'rejected' ? 'bg-[#fdecec]' :
+                                    data.status === 'viewed' ? 'bg-[#e8f2ff]' : 'bg-slate-100'
                             }`}>
-                            {data.status === 'accepted' ? <CheckCircle className="w-6 h-6 text-green-600" /> :
-                                data.status === 'rejected' ? <XCircle className="w-6 h-6 text-red-600" /> :
-                                    <Activity className="w-6 h-6 text-gray-600" />}
+                            {data.status === 'accepted' ? <CheckCircle className="w-5 h-5 text-[#15803d]" /> :
+                                data.status === 'rejected' ? <XCircle className="w-5 h-5 text-[#be123c]" /> :
+                                    <Activity className="w-5 h-5 text-[#475569]" />}
                         </div>
                     </div>
                     {data.clientAcceptedAt && (
-                        <p className="text-xs text-green-600 mt-4 flex items-center">
+                        <p className="text-[11.5px] text-[#15803d] mt-3.5 flex items-center tabular-nums">
                             <Calendar className="w-3 h-3 mr-1" />
                             Accepted on {formatDate(data.clientAcceptedAt)}
                         </p>
                     )}
                 </div>
 
-                {/* Email Opens (Placeholder for now until pixel tracking is fully integrated) */}
-                <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+                {/* Email Opens */}
+                <div className="ent-card p-5">
                     <div className="flex justify-between items-start">
                         <div>
-                            <p className="text-sm font-medium text-gray-500">Email Opens</p>
-                            <h3 className="text-2xl font-bold text-gray-900 mt-2">{data.emailOpens}</h3>
+                            <p className="text-[12px] font-medium text-[#64748b]">Email Opens</p>
+                            <h3 className="text-2xl font-semibold text-[#0f172a] mt-2 tabular-nums">{data.emailOpens}</h3>
                         </div>
-                        <div className="p-2 bg-purple-50 rounded-lg">
-                            <Mail className="w-6 h-6 text-purple-600" />
+                        <div className="p-2 bg-[#f1ebff] rounded-lg">
+                            <Mail className="w-5 h-5 text-[#6d28d9]" />
                         </div>
                     </div>
                     {data.lastEmailOpenedAt ? (
-                        <p className="text-xs text-gray-500 mt-4 flex items-center">
+                        <p className="text-[11.5px] text-[#64748b] mt-3.5 flex items-center tabular-nums">
                             <Clock className="w-3 h-3 mr-1" />
                             Last opened: {formatDateTime(data.lastEmailOpenedAt)}
                         </p>
                     ) : (
-                        <p className="text-xs text-gray-400 mt-4">No email tracking data</p>
+                        <p className="text-[11.5px] text-[#64748b] mt-3.5">No email tracking data</p>
                     )}
                 </div>
 
-                {/* Engagement Score (Derived) */}
-                <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+                {/* Engagement Score */}
+                <div className="ent-card p-5">
                     <div className="flex justify-between items-start">
                         <div>
-                            <p className="text-sm font-medium text-gray-500">Engagement</p>
-                            <h3 className="text-2xl font-bold text-gray-900 mt-2">
+                            <p className="text-[12px] font-medium text-[#64748b]">Engagement</p>
+                            <h3 className="text-2xl font-semibold text-[#0f172a] mt-2">
                                 {data.viewCount > 0 ? 'High' : (data.emailOpens > 0 ? 'Medium' : 'Low')}
                             </h3>
                         </div>
-                        <div className="p-2 bg-orange-50 rounded-lg">
-                            <Activity className="w-6 h-6 text-orange-600" />
+                        <div className="p-2 bg-[#fff2e5] rounded-lg">
+                            <Activity className="w-5 h-5 text-[#c2410c]" />
                         </div>
                     </div>
-                    <p className="text-xs text-gray-500 mt-4">
-                        Based on views & interactions
+                    <p className="text-[11.5px] text-[#64748b] mt-3.5">
+                        Based on views &amp; interactions
                     </p>
                 </div>
             </div>
 
             {/* Activity Log */}
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200">
-                <div className="px-6 py-4 border-b border-gray-200">
-                    <h3 className="text-lg font-medium text-gray-900">Activity Log</h3>
+            <div className="ent-card overflow-hidden">
+                <div className="px-5 py-4 border-b border-slate-900/[0.06]">
+                    <h3 className="text-[14px] font-semibold text-[#0f172a]">Activity Log</h3>
                 </div>
-                <div className="divide-y divide-gray-200 max-h-96 overflow-y-auto">
+                <div className="divide-y divide-slate-900/[0.06] max-h-96 overflow-y-auto">
                     {data.activities.length === 0 ? (
-                        <div className="p-8 text-center text-gray-500">
+                        <div className="p-8 text-center text-sm text-[#64748b]">
                             No activity recorded yet.
                         </div>
                     ) : (
                         data.activities.map((activity) => (
-                            <div key={activity.id} className="p-4 hover:bg-gray-50 transition-colors">
-                                <div className="flex items-center justify-between">
-                                    <div className="flex items-center space-x-3">
-                                        <div className="p-2 bg-gray-100 rounded-full">
+                            <div key={activity.id} className="p-4 hover:bg-white/70 transition-colors">
+                                <div className="flex items-center justify-between gap-3">
+                                    <div className="flex items-center gap-3 min-w-0">
+                                        <div className="p-2 bg-white border border-slate-900/[0.08] rounded-lg shrink-0">
                                             {getActivityIcon(activity.type)}
                                         </div>
-                                        <div>
-                                            <p className="text-sm font-medium text-gray-900">
+                                        <div className="min-w-0">
+                                            <p className="text-[13px] font-semibold text-[#0f172a]">
                                                 {getActivityTypeLabel(activity.type)}
                                             </p>
-                                            <div className="flex items-center space-x-2 mt-1">
+                                            <div className="flex flex-wrap items-center gap-3 mt-1">
                                                 {activity.deviceType && (
-                                                    <span className="inline-flex items-center text-xs text-gray-500">
+                                                    <span className="inline-flex items-center text-[11.5px] text-[#64748b]">
                                                         {activity.deviceType === 'Mobile' ? <Smartphone className="w-3 h-3 mr-1" /> : <Monitor className="w-3 h-3 mr-1" />}
                                                         {activity.deviceType}
                                                     </span>
                                                 )}
                                                 {activity.ipAddress && (
-                                                    <span className="inline-flex items-center text-xs text-gray-500">
+                                                    <span className="inline-flex items-center text-[11.5px] text-[#64748b] font-mono">
                                                         <Globe className="w-3 h-3 mr-1" />
                                                         {activity.ipAddress === '::1' ? 'Localhost' : activity.ipAddress}
                                                     </span>
@@ -209,7 +209,7 @@ export function AnalyticsDashboard({ quotationId }: AnalyticsDashboardProps) {
                                             </div>
                                         </div>
                                     </div>
-                                    <div className="text-sm text-gray-500">
+                                    <div className="text-[12px] text-[#64748b] tabular-nums shrink-0">
                                         {formatDateTime(activity.createdAt)}
                                     </div>
                                 </div>

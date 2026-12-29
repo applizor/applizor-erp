@@ -60,56 +60,58 @@ export const ReviewDocumentModal: React.FC<ReviewDocumentModalProps> = ({
     }, [isOpen]);
 
     return (
-        <Dialog isOpen={isOpen} onClose={onClose} title="Review Document" maxWidth="md">
-            <div className="space-y-6">
-                <div className="bg-slate-50 p-4 rounded-md border border-slate-100">
-                    <p className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Document</p>
-                    <p className="text-sm font-semibold text-slate-900">{documentName}</p>
+        <Dialog isOpen={isOpen} onClose={onClose} title="Review document" maxWidth="md">
+            <div className="space-y-5">
+                <div className="pb-4 border-b border-slate-900/[0.06]">
+                    <p className="text-[11.5px] font-medium text-[#64748b] mb-1">Document</p>
+                    <p className="text-[14px] font-semibold text-[#0f172a]">{documentName}</p>
                 </div>
 
                 {actionType === 'initial' ? (
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         <button
+                            type="button"
                             onClick={handleApprove}
                             disabled={isLoading}
-                            className="flex flex-col items-center justify-center gap-3 p-6 rounded-lg border-2 border-emerald-100 bg-emerald-50 hover:bg-emerald-100 hover:border-emerald-200 transition-all group"
+                            className="flex flex-col items-center justify-center gap-3 p-6 rounded-xl bg-[#e6f7ee]/75 hover:bg-[#e6f7ee] transition-colors group"
                         >
-                            <div className="p-3 bg-white rounded-full text-emerald-600 shadow-sm group-hover:scale-110 transition-transform">
-                                <CheckCircle size={28} />
+                            <div className="w-12 h-12 bg-white rounded-full flex items-center justify-center text-[#15803d] shadow-[var(--shadow-pill)]">
+                                <CheckCircle size={24} />
                             </div>
-                            <span className="font-bold text-emerald-700">Approve Document</span>
+                            <span className="text-[13px] font-semibold text-[#15803d]">Approve document</span>
                         </button>
 
                         <button
+                            type="button"
                             onClick={() => setActionType('rejecting')}
                             disabled={isLoading}
-                            className="flex flex-col items-center justify-center gap-3 p-6 rounded-lg border-2 border-rose-100 bg-rose-50 hover:bg-rose-100 hover:border-rose-200 transition-all group"
+                            className="flex flex-col items-center justify-center gap-3 p-6 rounded-xl bg-[#fdecec]/75 hover:bg-[#fdecec] transition-colors group"
                         >
-                            <div className="p-3 bg-white rounded-full text-rose-600 shadow-sm group-hover:scale-110 transition-transform">
-                                <XCircle size={28} />
+                            <div className="w-12 h-12 bg-white rounded-full flex items-center justify-center text-[#be123c] shadow-[var(--shadow-pill)]">
+                                <XCircle size={24} />
                             </div>
-                            <span className="font-bold text-rose-700">Reject Document</span>
+                            <span className="text-[13px] font-semibold text-[#be123c]">Reject document</span>
                         </button>
                     </div>
                 ) : (
                     <div className="space-y-4 animate-in fade-in zoom-in-95 duration-200">
-                        <div className="flex items-start gap-3 p-3 bg-rose-50 text-rose-800 rounded-md border border-rose-100 text-sm">
-                            <AlertCircle size={18} className="shrink-0 mt-0.5" />
+                        <div className="flex items-start gap-3 p-3.5 bg-[#fdecec] text-[#be123c] rounded-xl text-[12.5px]">
+                            <AlertCircle size={17} className="shrink-0 mt-0.5" />
                             <p>You are about to reject this document. Please provide a reason for the employee.</p>
                         </div>
 
-                        <div className="space-y-2">
-                            <label className="text-xs font-bold text-slate-500 uppercase">Rejection Reason <span className="text-rose-500">*</span></label>
+                        <div className="ent-form-group">
+                            <label className="ent-label">Rejection reason <span className="text-[#be123c]">*</span></label>
                             <Textarea
                                 value={remarks}
                                 onChange={(e) => setRemarks(e.target.value)}
-                                placeholder="e.g., Signature missing on page 2, incorrect details..."
+                                placeholder="e.g. Signature missing on page 2, incorrect details..."
                                 className="min-h-[100px]"
                                 autoFocus
                             />
                         </div>
 
-                        <div className="flex items-center justify-end gap-3 pt-2">
+                        <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-900/[0.06]">
                             <Button variant="secondary" onClick={() => setActionType('initial')} disabled={isLoading}>
                                 Back
                             </Button>
@@ -119,7 +121,7 @@ export const ReviewDocumentModal: React.FC<ReviewDocumentModalProps> = ({
                                 disabled={!remarks.trim() || isLoading}
                                 isLoading={isLoading}
                             >
-                                Confirm Rejection
+                                Confirm rejection
                             </Button>
                         </div>
                     </div>

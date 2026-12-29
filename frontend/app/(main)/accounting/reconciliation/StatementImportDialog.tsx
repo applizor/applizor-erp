@@ -3,10 +3,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, CheckCircle2, FileUp, Upload } from 'lucide-react';
 import { Dialog } from '@/components/ui/Dialog';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { accountingApi, BankStatementDetail, LedgerAccount } from '@/lib/api/accounting';
 import { useToast } from '@/hooks/useToast';
 
-// --- Minimal CSV parser (quoted fields, CRLF) so the preview needs no new deps ---
 function parseCsv(text: string): string[][] {
     const rows: string[][] = [];
     let row: string[] = [];
@@ -181,25 +181,28 @@ export function StatementImportDialog({ isOpen, onClose, accounts, defaultAccoun
     };
 
     return (
-        <Dialog isOpen={isOpen} onClose={onClose} title="Import bank statement" maxWidth="4xl">
+        <Dialog
+            isOpen={isOpen}
+            onClose={onClose}
+            title="Import bank statement"
+            subtitle="Upload or paste a CSV bank statement to match transactions"
+            icon={<FileUp size={16} />}
+            maxWidth="4xl"
+        >
             <div className="space-y-4">
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                     <div className="ent-form-group">
-                        <label htmlFor="statement-account" className="ent-label">
-                            Ledger account <span className="text-rose-500" aria-hidden="true">*</span>
-                        </label>
-                        <select
-                            id="statement-account"
-                            className="ent-input"
+                        <CustomSelect
+                            label="Ledger account *"
+                            options={accounts.map(account => ({
+                                label: `${account.code} · ${account.name}`,
+                                value: account.id,
+                            }))}
                             value={accountId}
-                            onChange={e => setAccountId(e.target.value)}
-                            aria-required="true"
-                        >
-                            <option value="">Select bank account…</option>
-                            {accounts.map(account => (
-                                <option key={account.id} value={account.id}>{account.code} · {account.name}</option>
-                            ))}
-                        </select>
+                            onChange={setAccountId}
+                            placeholder="Select bank account…"
+                            ariaLabel="Ledger account"
+                        />
                     </div>
                     <div className="ent-form-group">
                         <label htmlFor="statement-file-name" className="ent-label">File name</label>
@@ -246,26 +249,28 @@ export function StatementImportDialog({ isOpen, onClose, accounts, defaultAccoun
                         const file = e.dataTransfer.files?.[0];
                         if (file) readFile(file);
                     }}
-                    className={`flex flex-col items-center justify-center rounded-md border-2 border-dashed px-4 py-6 text-center transition-colors ${isDragging ? 'border-primary-400 bg-primary-50/50' : 'border-slate-200 bg-slate-50/50'}`}
+                    className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-6 text-center transition-colors ${isDragging ? 'border-[#111827] bg-slate-100/75' : 'border-slate-200/80 bg-slate-50/75'}`}
                 >
-                    <FileUp size={20} className="text-slate-400" aria-hidden="true" />
-                    <p className="mt-2 text-[10px] font-black uppercase tracking-widest text-slate-500">
-                        Drop a CSV here, or
+                    <span className="w-10 h-10 rounded-full bg-white border border-slate-900/[0.06] flex items-center justify-center mb-2">
+                        <FileUp size={18} className="text-[#111827]" aria-hidden="true" />
+                    </span>
+                    <p className="text-[12.5px] font-medium text-[#475569]">
+                        Drop a CSV file here, or{' '}
+                        <label className="cursor-pointer font-semibold text-[#111827] hover:underline">
+                            browse your computer
+                            <input
+                                type="file"
+                                accept=".csv,text/csv,text/plain"
+                                className="sr-only"
+                                onChange={e => {
+                                    const file = e.target.files?.[0];
+                                    if (file) readFile(file);
+                                    e.target.value = '';
+                                }}
+                            />
+                        </label>
                     </p>
-                    <label className="mt-1 cursor-pointer text-[10px] font-black uppercase tracking-widest text-primary-600 hover:text-primary-700">
-                        browse a file
-                        <input
-                            type="file"
-                            accept=".csv,text/csv,text/plain"
-                            className="sr-only"
-                            onChange={e => {
-                                const file = e.target.files?.[0];
-                                if (file) readFile(file);
-                                e.target.value = '';
-                            }}
-                        />
-                    </label>
-                    <p className="mt-1 text-[10px] font-medium text-slate-400">
+                    <p className="mt-1 text-[11.5px] text-[#64748b]">
                         Columns: date, description, reference, debit, credit (or signed amount).
                     </p>
                 </div>
@@ -274,35 +279,35 @@ export function StatementImportDialog({ isOpen, onClose, accounts, defaultAccoun
                     <label htmlFor="statement-csv" className="ent-label">Or paste CSV</label>
                     <textarea
                         id="statement-csv"
-                        className="ent-input min-h-[120px] font-mono text-[11px]"
+                        className="ent-textarea min-h-[120px] font-mono text-[12px]"
                         placeholder={'date,description,debit,credit\n2026-06-01,Deposit,,500'}
                         value={csv}
                         onChange={e => { setCsv(e.target.value); setTouched(true); }}
                         onBlur={() => setTouched(true)}
                         aria-describedby="statement-csv-help"
                     />
-                    <p id="statement-csv-help" className="text-[10px] font-medium text-slate-400">
-                        Bank convention: debit = money out, credit = money in. Max 5000 lines.
+                    <p id="statement-csv-help" className="text-[11.5px] text-[#64748b]">
+                        Bank convention: debit = money out, credit = money in. Max 5,000 lines.
                     </p>
                 </div>
 
                 {headerError && (
-                    <p role="alert" className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700">{headerError}</p>
+                    <p role="alert" className="rounded-xl border border-[#be123c]/20 bg-[#fdecec] px-4 py-2.5 text-[12.5px] font-medium text-[#be123c]">{headerError}</p>
                 )}
 
                 {rows.length > 0 && (
-                    <div className="overflow-hidden rounded-md border border-slate-200">
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/60 px-3 py-2">
-                            <p className="text-[10px] font-black uppercase tracking-widest text-slate-500">
+                    <div className="overflow-hidden rounded-xl border border-slate-900/[0.08] bg-white">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-900/[0.06] bg-slate-50/75 px-4 py-2.5">
+                            <p className="text-[12px] font-medium text-[#475569]">
                                 Preview · {rows.length} row{rows.length === 1 ? '' : 's'}
                             </p>
                             {invalidRows.length > 0 ? (
-                                <p className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-widest text-rose-600" role="alert">
-                                    <AlertCircle size={12} aria-hidden="true" /> {invalidRows.length} row{invalidRows.length === 1 ? '' : 's'} with errors
+                                <p className="inline-flex items-center gap-1 text-[12px] font-medium text-[#be123c]" role="alert">
+                                    <AlertCircle size={13} aria-hidden="true" /> {invalidRows.length} row{invalidRows.length === 1 ? '' : 's'} with errors
                                 </p>
                             ) : (
-                                <p className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-widest text-emerald-600">
-                                    <CheckCircle2 size={12} aria-hidden="true" /> All rows valid
+                                <p className="inline-flex items-center gap-1 text-[12px] font-medium text-[#15803d]">
+                                    <CheckCircle2 size={13} aria-hidden="true" /> All rows valid
                                 </p>
                             )}
                         </div>
@@ -322,18 +327,18 @@ export function StatementImportDialog({ isOpen, onClose, accounts, defaultAccoun
                                 </thead>
                                 <tbody>
                                     {rows.map(row => (
-                                        <tr key={row.lineNo} className={row.errors.length > 0 ? 'bg-rose-50/40' : ''}>
-                                            <td className="text-slate-400">{row.lineNo}</td>
-                                            <td className="text-slate-500">{row.date || '—'}</td>
-                                            <td className="max-w-[180px] truncate text-slate-700" title={row.description}>{row.description || '—'}</td>
-                                            <td className="text-slate-500">{row.reference || '—'}</td>
+                                        <tr key={row.lineNo} className={row.errors.length > 0 ? 'bg-[#fdecec]/40' : ''}>
+                                            <td className="text-[#64748b] tabular-nums">{row.lineNo}</td>
+                                            <td className="text-[#64748b] tabular-nums">{row.date || '—'}</td>
+                                            <td className="max-w-[180px] truncate text-[#334155]" title={row.description}>{row.description || '—'}</td>
+                                            <td className="text-[#64748b]">{row.reference || '—'}</td>
                                             <td className="text-right font-mono tabular-nums">{row.debit ? row.debit.toFixed(2) : '—'}</td>
                                             <td className="text-right font-mono tabular-nums">{row.credit ? row.credit.toFixed(2) : '—'}</td>
                                             <td>
                                                 {row.errors.length > 0 ? (
-                                                    <span className="text-[10px] font-bold text-rose-600">{row.errors.join(', ')}</span>
+                                                    <span className="text-[11.5px] font-medium text-[#be123c]">{row.errors.join(', ')}</span>
                                                 ) : (
-                                                    <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-600">OK</span>
+                                                    <span className="text-[11.5px] font-medium text-[#15803d]">Valid</span>
                                                 )}
                                             </td>
                                         </tr>
@@ -345,18 +350,18 @@ export function StatementImportDialog({ isOpen, onClose, accounts, defaultAccoun
                 )}
 
                 {touched && csv.trim() === '' && (
-                    <p className="text-[10px] font-bold text-slate-400">Paste CSV or pick a file to preview the rows.</p>
+                    <p className="text-[12px] text-[#64748b]">Paste CSV data or select a file to preview rows.</p>
                 )}
 
                 {submitError && (
-                    <div role="alert" className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700">
+                    <div role="alert" className="rounded-xl border border-[#be123c]/20 bg-[#fdecec] px-4 py-2.5 text-[12.5px] font-medium text-[#be123c]">
                         {submitError}
                     </div>
                 )}
 
-                <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
-                    <button type="button" onClick={onClose} className="ent-button-secondary" disabled={isSubmitting}>Cancel</button>
-                    <button type="button" onClick={handleImport} disabled={!canImport || isSubmitting} className="ent-button-primary inline-flex items-center gap-2">
+                <div className="flex flex-wrap justify-end gap-2 border-t border-slate-900/[0.06] pt-4">
+                    <button type="button" onClick={onClose} className="btn-secondary whitespace-nowrap" disabled={isSubmitting}>Cancel</button>
+                    <button type="button" onClick={handleImport} disabled={!canImport || isSubmitting} className="btn-primary gap-2 whitespace-nowrap">
                         <Upload size={14} aria-hidden="true" />
                         {isSubmitting ? 'Importing…' : 'Import statement'}
                     </button>

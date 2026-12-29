@@ -681,21 +681,21 @@ export default function PortalTeamPage() {
                           </div>
                         </td>
                         <td>
-                          <select
+                          <CustomSelect
+                            searchable={false}
+                            portal
                             value={role.role}
-                            onChange={(e) =>
-                              handleRoleChange(role, e.target.value as ProjectClientMemberRole)
+                            onChange={(val) =>
+                              handleRoleChange(role, val as ProjectClientMemberRole)
                             }
                             disabled={busyRoleId === role.id}
-                            className="ent-select py-1 px-2 text-[12px] w-auto min-w-[100px]"
-                            aria-label={`Role for ${role.clientTeamMember?.name || 'member'}`}
-                          >
-                            {ROLE_OPTIONS.map((option) => (
-                              <option key={option.value} value={option.value}>
-                                {option.label}
-                              </option>
-                            ))}
-                          </select>
+                            className="min-w-[115px]"
+                            ariaLabel={`Role for ${role.clientTeamMember?.name || 'member'}`}
+                            options={ROLE_OPTIONS.map((option) => ({
+                              label: option.label,
+                              value: option.value,
+                            }))}
+                          />
                         </td>
                         {FLAG_FIELDS.map((field) => (
                           <td key={field.key} className="text-center">
@@ -738,21 +738,21 @@ export default function PortalTeamPage() {
                         role.clientTeamMember?.status === 'invited' ? ' · Invited' : ''
                       }`}
                       right={
-                        <select
+                        <CustomSelect
+                          searchable={false}
+                          portal
                           value={role.role}
-                          onChange={(e) =>
-                            handleRoleChange(role, e.target.value as ProjectClientMemberRole)
+                          onChange={(val) =>
+                            handleRoleChange(role, val as ProjectClientMemberRole)
                           }
                           disabled={busyRoleId === role.id}
-                          className="ent-select py-1 px-2 text-[12px] w-auto"
-                          aria-label={`Role for ${role.clientTeamMember?.name || 'member'}`}
-                        >
-                          {ROLE_OPTIONS.map((option) => (
-                            <option key={option.value} value={option.value}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
+                          className="min-w-[115px]"
+                          ariaLabel={`Role for ${role.clientTeamMember?.name || 'member'}`}
+                          options={ROLE_OPTIONS.map((option) => ({
+                            label: option.label,
+                            value: option.value,
+                          }))}
+                        />
                       }
                     />
                     <MobileCardFields>

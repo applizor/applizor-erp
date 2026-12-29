@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Search, UserPlus, Trash2, Shield, User } from 'lucide-react';
+import { Search, Trash2 } from 'lucide-react';
 import { employeesApi } from '@/lib/api/employees';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
@@ -80,20 +80,19 @@ export function MemberManagementModal({ isOpen, onClose, projectId, currentMembe
         <Dialog
             isOpen={isOpen}
             onClose={onClose}
-            title="Manage Project Team"
+            title="Manage project team"
+            subtitle="Assign member roles and project access"
             maxWidth="lg"
         >
-            <p className="text-[10px] text-gray-500 font-bold uppercase tracking-wide -mt-3 mb-4">Assign roles & access</p>
-
-                <div className="space-y-6">
+                <div className="space-y-5">
                     {/* Search Section */}
                     <div className="space-y-2">
-                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Add New Member</label>
+                        <label className="ent-label">Add member</label>
                         <div className="relative">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
+                            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
                             <input
                                 type="text"
-                                placeholder="SEARCH EMPLOYEES BY NAME..."
+                                placeholder="Search employees by name..."
                                 className="ent-input pl-9"
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
@@ -102,37 +101,40 @@ export function MemberManagementModal({ isOpen, onClose, projectId, currentMembe
 
                         {/* Search Results */}
                         {(loading || employees.length > 0) && (
-                            <div className="border border-gray-100 rounded-lg overflow-hidden max-h-48 overflow-y-auto bg-white shadow-lg relative z-10">
+                            <div className="border border-slate-200/70 rounded-xl overflow-hidden max-h-48 overflow-y-auto bg-white shadow-md divide-y divide-slate-100">
                                 {loading && <div className="p-4 flex justify-center"><LoadingSpinner size="sm" /></div>}
                                 {!loading && employees.map(emp => (
-                                    <div key={emp.id} className="flex items-center justify-between p-3 hover:bg-gray-50 transition-colors border-b border-gray-50 last:border-0">
-                                        <div className="flex items-center gap-3">
-                                            <div className="w-8 h-8 rounded bg-primary-50 text-primary-600 flex items-center justify-center text-xs font-black">
-                                                {emp.firstName[0]}{emp.lastName[0]}
+                                    <div key={emp.id} className="flex items-center justify-between p-3 hover:bg-slate-50/80 transition-colors gap-3">
+                                        <div className="flex items-center gap-3 min-w-0">
+                                            <div className="w-8 h-8 rounded-full bg-[#111827] text-white flex items-center justify-center text-xs font-semibold shrink-0">
+                                                {emp.firstName?.[0]}{emp.lastName?.[0]}
                                             </div>
-                                            <div>
-                                                <p className="text-xs font-bold text-gray-900">{emp.firstName} {emp.lastName}</p>
-                                                <p className="text-[9px] text-gray-400 uppercase tracking-wider">{emp.position?.title || 'No Position'}</p>
+                                            <div className="min-w-0">
+                                                <p className="text-xs font-semibold text-slate-900 truncate">{emp.firstName} {emp.lastName}</p>
+                                                <p className="text-[11px] text-slate-500 truncate">{emp.position?.title || 'No position'}</p>
                                             </div>
                                         </div>
-                                        <div className="flex items-center gap-1.5">
+                                        <div className="flex items-center gap-1.5 shrink-0">
                                             <button
+                                                type="button"
                                                 onClick={() => handleAddMember(emp.id, 'member')}
-                                                className="p-1.5 bg-gray-100 text-gray-700 rounded hover:bg-gray-200 transition-colors text-[9px] font-black uppercase"
+                                                className="px-2.5 py-1 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition-colors text-[11px] font-medium whitespace-nowrap"
                                                 title="Add as Member"
                                             >
                                                 Member
                                             </button>
                                             <button
+                                                type="button"
                                                 onClick={() => handleAddMember(emp.id, 'lead')}
-                                                className="p-1.5 bg-amber-50 text-amber-700 rounded hover:bg-amber-100 transition-colors text-[9px] font-black uppercase"
+                                                className="px-2.5 py-1 bg-[#fff2e5] text-[#c2410c] rounded-lg hover:bg-amber-100 transition-colors text-[11px] font-medium whitespace-nowrap"
                                                 title="Add as Team Lead"
                                             >
                                                 Lead
                                             </button>
                                             <button
+                                                type="button"
                                                 onClick={() => handleAddMember(emp.id, 'manager')}
-                                                className="p-1.5 bg-primary-600 text-white rounded hover:bg-primary-700 transition-colors text-[9px] font-black uppercase"
+                                                className="px-2.5 py-1 bg-[#111827] text-white rounded-lg hover:bg-slate-800 transition-colors text-[11px] font-medium whitespace-nowrap"
                                                 title="Add as Project Manager"
                                             >
                                                 Manager
@@ -146,31 +148,35 @@ export function MemberManagementModal({ isOpen, onClose, projectId, currentMembe
 
                     {/* Current Members List */}
                     <div className="space-y-2">
-                        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Current Team ({currentMembers.length})</label>
+                        <label className="ent-label">Current team ({currentMembers.length})</label>
                         <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
                             {currentMembers.length === 0 && (
-                                <p className="text-xs text-gray-400 italic text-center py-4 border border-dashed rounded-lg">No members assigned yet.</p>
+                                <p className="text-xs text-slate-400 text-center py-6 bg-white/50 border border-dashed border-slate-900/[0.12] rounded-xl">
+                                    No members assigned yet.
+                                </p>
                             )}
                             {currentMembers.map(member => (
-                                <div key={member.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-100">
-                                    <div className="flex items-center gap-3">
-                                        <div className="w-8 h-8 rounded bg-white border border-gray-200 text-gray-700 flex items-center justify-center text-xs font-black">
-                                            {member.employee.firstName[0]}{member.employee.lastName[0]}
+                                <div key={member.id} className="flex items-center justify-between p-3 bg-white/70 rounded-xl border border-slate-900/[0.08]">
+                                    <div className="flex items-center gap-3 min-w-0">
+                                        <div className="w-8 h-8 rounded-full bg-[#111827] text-white flex items-center justify-center text-xs font-semibold shrink-0">
+                                            {member.employee.firstName?.[0]}{member.employee.lastName?.[0]}
                                         </div>
-                                        <div>
-                                            <p className="text-xs font-bold text-gray-900">{member.employee.firstName} {member.employee.lastName}</p>
-                                            <div className="flex items-center gap-2">
-                                                <span className="text-[9px] text-gray-500 uppercase tracking-wider">{member.employee.position?.title}</span>
-                                                <span className="w-1 h-1 rounded-full bg-gray-300"></span>
-                                                <span className="text-[9px] font-black text-primary-600 uppercase tracking-widest">{member.role}</span>
+                                        <div className="min-w-0">
+                                            <p className="text-xs font-semibold text-slate-900 truncate">{member.employee.firstName} {member.employee.lastName}</p>
+                                            <div className="flex items-center gap-2 mt-0.5">
+                                                {member.employee.position?.title && (
+                                                    <span className="text-[11px] text-slate-500 truncate">{member.employee.position.title}</span>
+                                                )}
+                                                <span className="ent-badge ent-badge-neutral capitalize">{member.role}</span>
                                             </div>
                                         </div>
                                     </div>
 
                                     <button
+                                        type="button"
                                         onClick={() => handleRemoveMember(member.id)}
-                                        className="text-gray-400 hover:text-rose-500 p-2 transition-colors"
-                                        title="Remove Member"
+                                        className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors shrink-0"
+                                        title="Remove member"
                                     >
                                         <Trash2 size={14} />
                                     </button>

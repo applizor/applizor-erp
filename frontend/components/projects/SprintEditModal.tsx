@@ -101,19 +101,19 @@ export default function SprintEditModal({ isOpen, onClose, sprint, onUpdate }: S
                             </div>
                         </div>
 
-                        <div className="pt-4 flex justify-end gap-3">
+                        <div className="pt-4 flex justify-end gap-2.5 border-t border-slate-100">
                             <button
                                 type="button"
                                 onClick={onClose}
-                                className="px-4 py-2 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-100 uppercase tracking-wide transition-colors"
+                                className="btn-secondary whitespace-nowrap"
                             >
                                 Cancel
                             </button>
                             <button
                                 type="submit"
-                                className="btn-primary"
+                                className="btn-primary whitespace-nowrap"
                             >
-                                Save Changes
+                                Save changes
                             </button>
                         </div>
                     </form>

@@ -50,15 +50,17 @@ function MetricCard({
     return (
         <div className="ent-card p-4">
             <div className="flex items-center justify-between gap-2">
-                <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">
+                <p className="text-[12px] font-medium text-[#64748b]">
                     {label}
                 </p>
-                <Icon size={14} aria-hidden="true" className="shrink-0 text-slate-300" />
+                <span className="w-7 h-7 rounded-full bg-white border border-slate-900/[0.06] flex items-center justify-center shrink-0">
+                    <Icon size={13.5} aria-hidden="true" className="text-[#111827]" />
+                </span>
             </div>
-            <p className="mt-1.5 truncate font-mono text-lg font-black tabular-nums tracking-tight text-slate-900">
+            <p className="mt-1.5 truncate text-[22px] font-semibold tabular-nums tracking-[-0.025em] text-[#0f172a]">
                 {value}
             </p>
-            <p className="mt-0.5 truncate text-[9px] font-bold uppercase tracking-widest text-slate-400">
+            <p className="mt-1 truncate text-[11.5px] font-normal text-[#64748b]">
                 {hint}
             </p>
         </div>

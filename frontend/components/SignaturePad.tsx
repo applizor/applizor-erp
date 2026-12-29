@@ -31,7 +31,7 @@ export default function SignaturePad({ onSave, disabled = false }: SignaturePadP
 
     return (
         <div className="space-y-3">
-            <div className={`border-2 rounded-lg overflow-hidden ${isGlass ? 'border-[color:var(--glass-border-soft)] bg-[color:var(--glass-bg-strong)]' : 'border-gray-300 bg-white'}`}>
+            <div className={`border rounded-xl overflow-hidden ${isGlass ? 'border-[color:var(--glass-border-soft)] bg-[color:var(--glass-bg-strong)]' : 'border-slate-900/[0.12] bg-white shadow-[var(--shadow-sm)]'}`}>
                 <SignatureCanvas
                     ref={sigCanvas}
                     onEnd={handleEnd}
@@ -43,12 +43,12 @@ export default function SignaturePad({ onSave, disabled = false }: SignaturePadP
                 />
             </div>
             <div className="flex justify-between items-center">
-                <p className={`text-xs ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-gray-500'}`}>Sign above using your mouse or touch screen</p>
+                <p className={`text-xs ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-[#64748b]'}`}>Sign above using your mouse or touch screen</p>
                 <button
                     type="button"
                     onClick={clear}
                     disabled={disabled}
-                    className={`text-sm underline disabled:opacity-50 ${isGlass ? 'text-[color:var(--glass-text-muted)] hover:text-[color:var(--glass-accent)]' : 'text-gray-600 hover:text-gray-900'}`}
+                    className={`text-sm underline disabled:opacity-50 ${isGlass ? 'text-[color:var(--glass-text-muted)] hover:text-[color:var(--glass-accent)]' : 'text-[#475569] hover:text-[#0f172a]'}`}
                 >
                     Clear
                 </button>

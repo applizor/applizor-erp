@@ -117,29 +117,35 @@ export default function ProjectWiki({ params }: { params: { id: string } }) {
     if (loading) return <div className="p-12"><LoadingSpinner /></div>;
 
     return (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 max-w-6xl mx-auto h-[600px]">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-5 max-w-6xl mx-auto min-h-[580px] pb-12">
             {/* Sidebar List */}
-            <div className="ent-card p-0 flex flex-col border-r border-gray-100 h-full">
-                <div className="p-4 border-b border-gray-100 flex justify-between items-center bg-gray-50">
-                    <h3 className="text-xs font-black text-gray-900 uppercase tracking-widest">Pages</h3>
-                    <button onClick={handleNewNote} className="p-1 hover:bg-gray-200 rounded text-gray-600">
-                        <Plus size={14} />
+            <div className="ent-card p-0 flex flex-col h-full overflow-hidden">
+                <div className="px-4 py-3.5 border-b border-slate-900/[0.06] flex justify-between items-center bg-slate-50/70">
+                    <h3 className="text-sm font-semibold text-slate-900">Pages</h3>
+                    <button
+                        type="button"
+                        onClick={handleNewNote}
+                        aria-label="New wiki page"
+                        title="New wiki page"
+                        className="w-7 h-7 rounded-lg inline-flex items-center justify-center hover:bg-slate-200/70 text-slate-600 hover:text-slate-900 transition-colors"
+                    >
+                        <Plus size={15} aria-hidden="true" />
                     </button>
                 </div>
-                <div className="flex-1 overflow-y-auto">
+                <div className="flex-1 overflow-y-auto divide-y divide-slate-900/[0.05]">
                     {notes.length === 0 && (
-                        <p className="p-4 text-[10px] text-gray-400 italic">No pages yet.</p>
+                        <p className="p-5 text-xs text-slate-400 text-center">No pages yet.</p>
                     )}
                     {notes.map(note => (
                         <div
                             key={note.id}
                             onClick={() => handleSelectNote(note)}
-                            className={`p-3 border-b border-gray-50 cursor-pointer hover:bg-gray-50 transition-colors ${activeNote?.id === note.id ? 'bg-primary-50 border-l-2 border-l-primary-600' : ''}`}
+                            className={`p-3.5 cursor-pointer hover:bg-white/70 transition-colors ${activeNote?.id === note.id ? 'bg-slate-900/[0.04] border-l-2 border-l-[#111827]' : ''}`}
                         >
-                            <h4 className={`text-xs font-bold ${activeNote?.id === note.id ? 'text-primary-700' : 'text-gray-900'} truncate`}>{note.title}</h4>
+                            <h4 className={`text-xs font-semibold ${activeNote?.id === note.id ? 'text-slate-900' : 'text-slate-700'} truncate`}>{note.title}</h4>
                             <div className="flex items-center gap-2 mt-1">
-                                <span className="text-[9px] text-gray-400">{formatDate(note.updatedAt)}</span>
-                                {note.isPinned && <Pin size={10} className="text-amber-500" />}
+                                <span className="text-[11px] text-slate-400 tabular-nums">{formatDate(note.updatedAt)}</span>
+                                {note.isPinned && <Pin size={10} className="text-amber-500" aria-hidden="true" />}
                             </div>
                         </div>
                     ))}
@@ -148,48 +154,50 @@ export default function ProjectWiki({ params }: { params: { id: string } }) {
 
             {/* Editor Area */}
             <div className="md:col-span-3 h-full flex flex-col">
-                <div className="flex justify-between items-center mb-4">
+                <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
                     <div>
                         {activeNote ? (
-                            <div className="flex items-center gap-2 text-[10px] font-bold text-gray-400 uppercase tracking-widest">
-                                <Clock size={12} /> Last edited {formatDateTime(activeNote.updatedAt)} by {activeNote.creator?.firstName}
+                            <div className="flex items-center gap-2 text-xs text-slate-500">
+                                <Clock size={13} aria-hidden="true" /> Last edited {formatDateTime(activeNote.updatedAt)} by {activeNote.creator?.firstName}
                             </div>
                         ) : (
-                            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Drafting New Page...</span>
+                            <span className="text-xs text-slate-500">Drafting new page…</span>
                         )}
                     </div>
 
-                    <div className="flex gap-3">
+                    <div className="flex items-center gap-2.5">
                         {activeNote && (
                             <button
+                                type="button"
                                 onClick={() => setIsDeleteDialogOpen(true)}
-                                className="ent-button-danger flex items-center gap-2"
+                                className="ent-button-danger gap-1.5 whitespace-nowrap"
                             >
-                                <Trash2 size={14} /> Delete
+                                <Trash2 size={14} aria-hidden="true" /> Delete
                             </button>
                         )}
                         <button
+                            type="button"
                             onClick={handleSave}
                             disabled={saving}
-                            className="btn-primary flex items-center gap-2"
+                            className="btn-primary gap-1.5 whitespace-nowrap"
                         >
-                            {saving ? <LoadingSpinner size="sm" /> : <Save size={14} />}
-                            Save Changes
+                            {saving ? <LoadingSpinner size="sm" /> : <Save size={14} aria-hidden="true" />}
+                            Save changes
                         </button>
                     </div>
                 </div>
 
                 <div className="ent-card p-0 flex-1 flex flex-col overflow-hidden">
                     {/* Toolbar */}
-                    <div className="bg-gray-50 border-b border-gray-100 p-2 flex gap-2">
-                        <button className="p-2 hover:bg-gray-200 rounded text-gray-600"><strong className="font-serif">B</strong></button>
-                        <button className="p-2 hover:bg-gray-200 rounded text-gray-600"><em className="font-serif">I</em></button>
-                        <button className="p-2 hover:bg-gray-200 rounded text-gray-600"><span className="underline">U</span></button>
-                        <div className="w-px h-6 bg-gray-300 mx-2"></div>
+                    <div className="bg-white/60 border-b border-slate-900/[0.06] px-3 py-2 flex items-center gap-1.5">
+                        <button type="button" className="w-7 h-7 rounded-lg inline-flex items-center justify-center hover:bg-slate-200/70 text-slate-600"><strong className="font-serif text-xs">B</strong></button>
+                        <button type="button" className="w-7 h-7 rounded-lg inline-flex items-center justify-center hover:bg-slate-200/70 text-slate-600"><em className="font-serif text-xs">I</em></button>
+                        <button type="button" className="w-7 h-7 rounded-lg inline-flex items-center justify-center hover:bg-slate-200/70 text-slate-600"><span className="underline text-xs">U</span></button>
+                        <div className="w-px h-5 bg-slate-200 mx-1.5" aria-hidden="true" />
                         <input
                             type="text"
-                            className="bg-transparent text-sm font-black text-gray-900 placeholder-gray-300 focus:outline-none flex-1"
-                            placeholder="PAGE TITLE"
+                            className="bg-transparent text-sm font-semibold text-slate-900 placeholder-slate-400 focus:outline-none flex-1 min-w-0"
+                            placeholder="Page title"
                             value={title}
                             onChange={(e) => setTitle(e.target.value)}
                         />
@@ -208,27 +216,29 @@ export default function ProjectWiki({ params }: { params: { id: string } }) {
             <Dialog
                 isOpen={isDeleteDialogOpen}
                 onClose={() => setIsDeleteDialogOpen(false)}
-                title="Delete Wiki Page?"
+                title="Delete wiki page?"
                 maxWidth="md"
             >
-                <div className="w-12 h-12 rounded-full bg-red-100 flex items-center justify-center mb-4">
-                    <AlertTriangle className="text-red-600" size={24} />
+                <div className="w-11 h-11 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center mb-4">
+                    <AlertTriangle size={20} aria-hidden="true" />
                 </div>
-                <p className="text-slate-500 text-sm mb-6">
-                    Are you sure you want to delete <strong className="text-slate-700">{activeNote?.title}</strong>? This action cannot be undone.
+                <p className="text-slate-600 text-xs leading-relaxed mb-6">
+                    Are you sure you want to delete <strong className="text-slate-900">{activeNote?.title}</strong>? This action cannot be undone.
                 </p>
-                <div className="flex gap-3 justify-end">
+                <div className="flex gap-2.5 justify-end">
                     <button
+                        type="button"
                         onClick={() => setIsDeleteDialogOpen(false)}
-                        className="px-4 py-2 font-bold text-sm text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                        className="btn-secondary"
                     >
                         Cancel
                     </button>
                     <button
+                        type="button"
                         onClick={handleDelete}
-                        className="px-4 py-2 font-bold text-sm text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors flex items-center gap-2"
+                        className="ent-button-danger gap-1.5 whitespace-nowrap"
                     >
-                        <Trash2 size={16} /> Yes, Delete Page
+                        <Trash2 size={14} aria-hidden="true" /> Delete page
                     </button>
                 </div>
             </Dialog>

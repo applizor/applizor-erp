@@ -316,14 +316,14 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                             {/* Header */}
                             <div className="mb-6">
                                 <div className="flex flex-wrap items-center gap-2 mb-3">
-                                    <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium capitalize border ${task?.status === 'done' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
+                                    <span className={`px-2 py-0.5 rounded-md text-xs font-medium capitalize border ${task?.status === 'done' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
                                         task?.status === 'in-progress' ? 'bg-blue-50 text-blue-700 border-blue-200' :
                                             task?.status === 'review' ? 'bg-amber-50 text-amber-700 border-amber-200' :
                                                 'bg-slate-50 text-slate-600 border-slate-200'
                                         }`}>
                                         {task?.status?.replace('-', ' ') || 'To Do'}
                                     </span>
-                                    <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium capitalize border ${task?.priority === 'urgent' ? 'bg-rose-50 text-rose-700 border-rose-200' :
+                                    <span className={`px-2 py-0.5 rounded-md text-xs font-medium capitalize border ${task?.priority === 'urgent' ? 'bg-rose-50 text-rose-700 border-rose-200' :
                                         task?.priority === 'high' ? 'bg-orange-50 text-orange-700 border-orange-200' :
                                             'bg-slate-50 text-slate-600 border-slate-200'
                                         }`}>
@@ -340,10 +340,10 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                                             onChange={(e) => setEditedTitle(e.target.value)}
                                             className="ent-input text-base font-semibold flex-1"
                                         />
-                                        <button type="button" onClick={handleUpdateTask} className="p-2 bg-emerald-50 text-emerald-600 rounded-md hover:bg-emerald-100" aria-label="Save title">
+                                        <button type="button" onClick={handleUpdateTask} className="p-2 bg-[#e6f7ee] text-[#15803d] rounded-lg hover:bg-emerald-100 transition-colors" aria-label="Save title">
                                             <Check size={18} />
                                         </button>
-                                        <button type="button" onClick={() => setIsEditingTitle(false)} className="p-2 bg-slate-50 text-slate-400 rounded-md hover:bg-slate-100" aria-label="Cancel editing title">
+                                        <button type="button" onClick={() => setIsEditingTitle(false)} className="p-2 bg-white border border-slate-900/[0.08] text-slate-500 rounded-lg hover:bg-slate-100 transition-colors" aria-label="Cancel editing title">
                                             <X size={18} />
                                         </button>
                                     </div>
@@ -361,7 +361,7 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                                                     setIsEditingTitle(true);
                                                 }}
                                                 aria-label="Edit title"
-                                                className="p-1.5 text-slate-400 hover:text-primary-600 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-all shrink-0"
+                                                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-all shrink-0"
                                             >
                                                 <Edit2 size={15} />
                                             </button>
@@ -374,7 +374,7 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                                         Created {formatDate(task?.createdAt)}
                                     </span>
                                     {task?.assignee?.firstName && (
-                                        <div className="flex items-center gap-1.5 bg-slate-50 px-2 py-0.5 rounded-full border border-slate-200">
+                                        <div className="flex items-center gap-1.5 bg-white/80 px-2 py-0.5 rounded-[6px] border border-slate-900/[0.08]">
                                             <User size={12} className="text-slate-400" />
                                             <span className="font-medium text-slate-700">Assigned to {task.assignee.firstName}</span>
                                         </div>
@@ -477,9 +477,9 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                                                         toast.error('Failed to download file');
                                                     }
                                                 }}
-                                                className="flex items-center gap-2.5 px-3 py-2 bg-white border border-slate-200 rounded-lg hover:border-primary-400 transition-all min-w-[180px] max-w-full text-left"
+                                                className="flex items-center gap-2.5 px-3 py-2 bg-white/75 border border-slate-900/[0.08] rounded-xl hover:border-slate-300 transition-all min-w-[180px] max-w-full text-left"
                                             >
-                                                <div className="w-8 h-8 rounded bg-slate-50 border border-slate-100 flex items-center justify-center text-slate-400 shrink-0">
+                                                <div className="w-8 h-8 rounded-lg bg-white border border-slate-900/[0.08] flex items-center justify-center text-slate-500 shrink-0">
                                                     <Paperclip size={14} />
                                                 </div>
                                                 <div className="overflow-hidden min-w-0">
@@ -495,7 +495,7 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                                                         handleDeleteAttachment(doc.id);
                                                     }}
                                                     aria-label={`Delete ${doc.name}`}
-                                                    className="absolute -top-2 -right-2 w-6 h-6 bg-rose-50 text-rose-600 border border-rose-200 rounded-full flex items-center justify-center opacity-100 sm:opacity-0 sm:group-hover/doc:opacity-100 hover:bg-rose-100 transition-all shadow-sm z-10"
+                                                    className="absolute -top-2 -right-2 w-6 h-6 bg-[#fdecec] text-[#be123c] border border-white rounded-md flex items-center justify-center opacity-100 sm:opacity-0 sm:group-hover/doc:opacity-100 hover:bg-rose-100 transition-all shadow-sm z-10"
                                                 >
                                                     <Trash2 size={12} />
                                                 </button>
@@ -504,7 +504,7 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                                     ))}
 
                                     {isTodoEditable && canUpload && (
-                                        <div className="relative flex items-center gap-2 px-3 py-2 bg-slate-50 border border-dashed border-slate-300 rounded-lg hover:border-primary-400 cursor-pointer overflow-hidden group">
+                                        <div className="relative flex items-center gap-2 px-3 py-2 bg-white/60 border border-dashed border-slate-900/[0.14] rounded-xl hover:border-slate-400 hover:bg-white cursor-pointer overflow-hidden group transition-colors">
                                             <input
                                                 type="file"
                                                 multiple
@@ -513,11 +513,11 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                                                 aria-label="Upload task attachments"
                                                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed"
                                             />
-                                            <div className="w-6 h-6 rounded bg-white border border-slate-200 flex items-center justify-center text-slate-500">
+                                            <div className="w-6 h-6 rounded-lg bg-white border border-slate-900/[0.08] flex items-center justify-center text-slate-500">
                                                 {isUploadingDoc ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />}
                                             </div>
                                             <span className="text-xs font-medium text-slate-600">
-                                                {isUploadingDoc ? 'Uploading...' : 'Add Files'}
+                                                {isUploadingDoc ? 'Uploading...' : 'Add files'}
                                             </span>
                                         </div>
                                     )}
@@ -525,7 +525,7 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                             </div>
 
                             {/* COMMENTS SECTION */}
-                            <div className="mt-8 border-t border-slate-100 pt-6">
+                            <div className="mt-8 border-t border-slate-900/[0.06] pt-6">
                                 <h4 className="text-xs font-semibold text-slate-800 mb-5 flex items-center gap-2">
                                     <MessageSquare size={14} className="text-slate-400" />
                                     Activity & Discussion
@@ -533,7 +533,7 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
 
                                 <div className="space-y-5 mb-6">
                                     {comments.length === 0 && (
-                                        <div className="text-center py-6 bg-slate-50 rounded-lg border border-slate-200 border-dashed">
+                                        <div className="text-center py-6 bg-white/50 rounded-xl border border-slate-900/[0.12] border-dashed">
                                             <p className="text-xs font-medium text-slate-500">No comments yet — start the conversation below.</p>
                                         </div>
                                     )}
@@ -550,17 +550,17 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                                 </div>
 
                                 {canComment && (
-                                    <div id="portal-comment-editor" className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm focus-within:ring-2 focus-within:ring-primary-500/20 focus-within:border-primary-500/50">
+                                    <div id="portal-comment-editor" className="bg-white border border-slate-900/[0.08] rounded-xl overflow-hidden shadow-sm focus-within:ring-2 focus-within:ring-slate-900/10 focus-within:border-slate-400">
                                         {replyTo && (
-                                            <div className="bg-primary-50 px-4 py-2 border-b border-primary-100 flex items-center justify-between">
-                                                <span className="text-xs font-medium text-primary-700 flex items-center gap-1.5">
+                                            <div className="bg-slate-50 px-4 py-2 border-b border-slate-200/70 flex items-center justify-between">
+                                                <span className="text-xs font-medium text-slate-700 flex items-center gap-1.5">
                                                     <Send size={11} className="rotate-180" /> Replying to {replyTo.user ? `${replyTo.user.firstName}` : replyTo.clientMember?.name || replyTo.client?.name || 'comment'}
                                                 </span>
                                                 <button
                                                     type="button"
                                                     onClick={() => setReplyTo(null)}
                                                     aria-label="Cancel reply"
-                                                    className="text-primary-500 hover:text-primary-700"
+                                                    className="text-slate-400 hover:text-slate-700"
                                                 >
                                                     <X size={13} />
                                                 </button>
@@ -575,15 +575,15 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                                             placeholder={replyTo ? 'Write your reply...' : 'Write a comment...'}
                                             className="border-none shadow-none rounded-none"
                                         />
-                                        <div className="bg-slate-50 px-3.5 py-2 flex flex-wrap justify-between items-center gap-2 border-t border-slate-100">
-                                            <span className="text-[11px] text-slate-400">Visible to your project team · Ctrl+Enter to send</span>
+                                        <div className="bg-white/70 px-3.5 py-2 flex flex-wrap justify-between items-center gap-2 border-t border-slate-900/[0.06]">
+                                            <span className="text-[11px] text-[#64748b]">Visible to your project team · Ctrl+Enter to send</span>
                                             <button
                                                 type="button"
                                                 onClick={postComment}
                                                 disabled={isPortalCommentEmpty(newComment)}
-                                                className="btn-primary px-3.5 py-1.5 text-xs disabled:opacity-40 flex items-center gap-1.5"
+                                                className="btn-primary !py-1.5 !px-3.5 text-xs disabled:opacity-40 flex items-center gap-1.5 whitespace-nowrap"
                                             >
-                                                <Send size={12} /> {replyTo ? 'Post Reply' : 'Comment'}
+                                                <Send size={12} /> {replyTo ? 'Post reply' : 'Comment'}
                                             </button>
                                         </div>
                                     </div>
@@ -594,7 +594,7 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
 
                         {/* Review Action Bar */}
                         {task?.status === 'review' && canManageTasks && (
-                            <div className="p-4 bg-amber-50 border-t border-amber-200 z-20">
+                            <div className="p-4 bg-[#fff9eb] border-t border-[#f59e0b]/25 z-20">
                                 <div className="flex flex-col gap-3">
                                     {!isRejecting ? (
                                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -606,14 +606,14 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                                                 <button
                                                     type="button"
                                                     onClick={() => handleReviewAction('reject')}
-                                                    className="w-full sm:w-auto px-4 py-2 bg-white text-rose-700 border border-rose-200 rounded-lg text-xs font-medium hover:bg-rose-50 transition-colors"
+                                                    className="w-full sm:w-auto px-4 py-2 bg-white text-[#be123c] border border-[#be123c]/20 rounded-lg text-xs font-medium hover:bg-[#fdecec] transition-colors"
                                                 >
                                                     Request Changes
                                                 </button>
                                                 <button
                                                     type="button"
                                                     onClick={() => handleReviewAction('approve')}
-                                                    className="w-full sm:w-auto px-4 py-2 bg-emerald-600 text-white rounded-lg text-xs font-medium hover:bg-emerald-700 transition-colors flex items-center justify-center gap-1.5"
+                                                    className="w-full sm:w-auto px-4 py-2 bg-[#16a34a] text-white rounded-lg text-xs font-medium hover:bg-[#15803d] transition-colors flex items-center justify-center gap-1.5"
                                                 >
                                                     <CheckCircle2 size={14} /> Approve
                                                 </button>
@@ -622,8 +622,8 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                                     ) : (
                                         <div className="space-y-3">
                                             <div className="flex justify-between items-center">
-                                                <h4 className="text-xs font-semibold text-rose-700">Request Changes</h4>
-                                                <button type="button" onClick={() => setIsRejecting(false)} className="text-xs font-medium text-slate-500 hover:text-slate-700">Cancel</button>
+                                                <h4 className="text-xs font-semibold text-[#be123c]">Request Changes</h4>
+                                                <button type="button" onClick={() => setIsRejecting(false)} className="text-xs font-medium text-[#64748b] hover:text-[#0f172a]">Cancel</button>
                                             </div>
                                             <textarea
                                                 value={rejectionReason}
@@ -636,7 +636,7 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                                                 <button
                                                     type="button"
                                                     onClick={() => handleReviewAction('reject')}
-                                                    className="px-4 py-2 bg-rose-600 text-white rounded-lg text-xs font-medium hover:bg-rose-700 transition-colors"
+                                                    className="px-4 py-2 bg-[#be123c] text-white rounded-lg text-xs font-medium hover:bg-[#9f1239] transition-colors"
                                                 >
                                                     Submit Request
                                                 </button>
@@ -649,8 +649,8 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                     </div>
 
                     {/* Right: History (no duplicate close X button — Dialog provides it) */}
-                    <div className="w-full md:w-72 bg-slate-50 border-t md:border-t-0 md:border-l border-slate-200 flex flex-col md:h-full shrink-0">
-                        <div className="h-12 border-b border-slate-200 flex items-center px-4 bg-white">
+                    <div className="w-full md:w-72 bg-white/65 border-t md:border-t-0 md:border-l border-slate-900/[0.08] flex flex-col md:h-full shrink-0">
+                        <div className="h-12 border-b border-slate-900/[0.06] flex items-center px-4 bg-white/80">
                             <span className="text-xs font-semibold text-slate-700">Activity History</span>
                         </div>
 

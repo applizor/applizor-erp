@@ -1,8 +1,5 @@
 'use client';
 
-// Employee "My Workspace" dashboard. Extracted from app/(main)/dashboard/page.tsx
-// so the dashboard route can lazy-load each role view (and Recharts) on demand.
-
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -16,29 +13,27 @@ import {
   Briefcase,
 } from 'lucide-react';
 import api from '@/lib/api';
-import { useTheme } from '@/context/ThemeContext';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import dynamic from 'next/dynamic';
-
-// Recharts is heavy — chart islands load client-side on demand.
-const chartLoading = () => <div className="h-full w-full animate-pulse rounded-md bg-slate-100/70" aria-hidden="true" />;
-const ProjectDistributionChart = dynamic(() => import('./EmployeeCharts').then((m) => m.ProjectDistributionChart), { ssr: false, loading: chartLoading });
-const TaskStatusPie = dynamic(() => import('./EmployeeCharts').then((m) => m.TaskStatusPie), { ssr: false, loading: chartLoading });
 import { usePermission } from '@/hooks/usePermission';
 import { useToast } from '@/hooks/useToast';
-import { useConfirm } from '@/hooks/useConfirm';
 import { formatDate, formatTime } from '@/lib/format';
 
-// ----------------------------------------------------------------------
-// EMPLOYEE DASHBOARD (New "My Workspace" View)
-// ----------------------------------------------------------------------
+const chartLoading = () => (
+  <div className="h-full w-full animate-pulse rounded-xl bg-slate-900/[0.04]" aria-hidden="true" />
+);
+const ProjectDistributionChart = dynamic(
+  () => import('./EmployeeCharts').then((m) => m.ProjectDistributionChart),
+  { ssr: false, loading: chartLoading },
+);
+const TaskStatusPie = dynamic(
+  () => import('./EmployeeCharts').then((m) => m.TaskStatusPie),
+  { ssr: false, loading: chartLoading },
+);
 
 export default function EmployeeDashboard() {
   const { user } = usePermission();
-  const { theme } = useTheme();
-  const isGlass = theme !== 'default';
   const toast = useToast();
-  const { confirm: _confirm } = useConfirm();
   const [attendance, setAttendance] = useState<any>(null);
   const [leaves, setLeaves] = useState<any[]>([]);
   const [taskAnalysis, setTaskAnalysis] = useState<any>(null);
@@ -54,7 +49,7 @@ export default function EmployeeDashboard() {
       const [attRes, leaveRes, taskRes] = await Promise.all([
         api.get('/attendance-leave/today-status').catch(() => ({ data: {} })),
         api.get('/attendance-leave/my-balances').catch(() => ({ data: [] })),
-        api.get('/tasks/analysis/me').catch(() => ({ data: null }))
+        api.get('/tasks/analysis/me').catch(() => ({ data: null })),
       ]);
 
       setAttendance(attRes.data);
@@ -90,226 +85,260 @@ export default function EmployeeDashboard() {
 
   if (loading) return <LoadingSpinner />;
 
+  const statusTone =
+    attendance?.checkedIn && !attendance?.checkedOut
+      ? 'ent-badge-success'
+      : attendance?.checkedOut
+        ? 'ent-badge-info'
+        : 'ent-badge-neutral';
+
+  const statusText =
+    attendance?.checkedIn && !attendance?.checkedOut
+      ? 'Checked in'
+      : attendance?.checkedOut
+        ? 'Completed'
+        : 'Not started';
+
   return (
-    <div>
-      <div className="mb-8">
-        <h1 className="text-2xl font-black text-slate-900 tracking-tight leading-tight">My Workspace</h1>
-        <p className="mt-1 text-slate-500 font-medium text-sm flex items-center gap-2">
+    <div className="space-y-5 animate-fade-in pb-6">
+      <div className="pt-1">
+        <h1 className="text-[24px] font-semibold tracking-[-0.03em] text-[#0f172a] leading-tight">
+          My workspace
+        </h1>
+        <p className="mt-0.5 text-[13px] text-[#64748b]">
           Welcome back, {user?.firstName}. Here is your daily briefing.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-
-        {/* 1. Attendance Widget */}
-        <div className="ent-card p-6 border-t-4 border-t-primary-600 bg-white shadow-md relative overflow-hidden">
-          <div className="flex justify-between items-start mb-4">
-            <h3 className="text-lg font-black text-slate-900 uppercase">Attendance</h3>
-            <Clock className="text-primary-600" size={20} />
-          </div>
-
-          <div className="text-center py-4">
-            <div className={`text-3xl font-black mb-2 ${attendance?.checkedIn && !attendance?.checkedOut ? 'text-emerald-600' : 'text-slate-700'}`}>
-              {attendance?.checkedIn && !attendance?.checkedOut ? 'Checked In' :
-                attendance?.checkedOut ? 'Completed' : 'Not Started'}
-            </div>
-            <p className="text-xs text-slate-400 font-bold uppercase tracking-widest">
-              Status
-            </p>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4 mt-6 border-t border-slate-100 pt-4">
+      {/* Top Row: Attendance + Leaves + Quick Actions */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {/* 1. Attendance Hero */}
+        <section className="ent-card ent-hero-tint p-5 flex flex-col justify-between gap-4">
+          <div className="flex items-start justify-between gap-2">
             <div>
-              <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Check In</p>
-              <p className="text-sm font-bold text-slate-900">
-                {attendance?.checkInTime ? formatTime(attendance.checkInTime, { hour: '2-digit', minute: '2-digit' }) : '--:--'}
+              <h2 className="text-[14.5px] font-semibold text-[#0f172a]">Attendance</h2>
+              <p className="text-[12px] text-[#64748b] mt-0.5">Today&apos;s shift log</p>
+            </div>
+            <span className={`ent-badge ${statusTone}`}>{statusText}</span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 py-3 border-y border-slate-900/[0.06]">
+            <div>
+              <p className="text-[11px] font-medium text-[#64748b]">Check in</p>
+              <p className="text-[17px] font-semibold text-[#0f172a] tabular-nums mt-0.5">
+                {attendance?.checkInTime
+                  ? formatTime(attendance.checkInTime, { hour: '2-digit', minute: '2-digit' })
+                  : '--:--'}
               </p>
             </div>
             <div>
-              <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Check Out</p>
-              <p className="text-sm font-bold text-slate-900">
-                {attendance?.checkOutTime ? formatTime(attendance.checkOutTime, { hour: '2-digit', minute: '2-digit' }) : '--:--'}
+              <p className="text-[11px] font-medium text-[#64748b]">Check out</p>
+              <p className="text-[17px] font-semibold text-[#0f172a] tabular-nums mt-0.5">
+                {attendance?.checkOutTime
+                  ? formatTime(attendance.checkOutTime, { hour: '2-digit', minute: '2-digit' })
+                  : '--:--'}
               </p>
             </div>
           </div>
 
-          <div className="mt-6">
+          <div>
             {!attendance?.hasRecord && (
-              <button onClick={checkIn} className="w-full btn-primary py-3 rounded-md shadow-lg">Check In Now</button>
+              <button onClick={checkIn} className="w-full btn-primary h-9">
+                Check in now
+              </button>
             )}
-            {attendance?.checkedIn && (
-              <button onClick={checkOut} className="w-full bg-amber-500 hover:bg-amber-600 text-white font-black py-3 rounded-md uppercase tracking-widest text-[10px] shadow-lg transition-all">Check Out</button>
+            {attendance?.checkedIn && !attendance?.checkedOut && (
+              <button
+                onClick={checkOut}
+                className="w-full h-9 rounded-full bg-[#fff2e5] text-[#c2410c] font-medium text-[12.5px] hover:bg-[#ffe5cc] transition-colors"
+              >
+                Check out
+              </button>
             )}
             {attendance?.checkedOut && (
-              <div className="w-full bg-slate-100 text-slate-400 font-black py-3 rounded-md uppercase tracking-widest text-center text-[10px]">Shift Completed</div>
+              <div className="w-full h-9 rounded-full bg-white/70 text-[#64748b] font-medium text-[12.5px] flex items-center justify-center">
+                Shift completed
+              </div>
             )}
           </div>
-        </div>
+        </section>
 
-        {/* 2. Leave Balances Widget */}
-        <div className="ent-card p-6 border-t-4 border-t-emerald-500 bg-white shadow-md">
-          <div className="flex justify-between items-start mb-4">
-            <h3 className="text-lg font-black text-slate-900 uppercase">Leave Balance</h3>
-            <Calendar className="text-emerald-600" size={20} />
+        {/* 2. Leave Balances */}
+        <section className="ent-card p-5 flex flex-col justify-between gap-4">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-[14.5px] font-semibold text-[#0f172a]">Leave balance</h2>
+              <p className="text-[12px] text-[#64748b] mt-0.5">Available days</p>
+            </div>
+            <span className="w-8 h-8 rounded-full bg-[#e6f7ee] text-[#15803d] flex items-center justify-center shrink-0">
+              <Calendar size={15} />
+            </span>
           </div>
 
-          <div className="space-y-4 mt-2">
-            {leaves.length > 0 ? leaves.map((leave: any, i: number) => (
-              <div key={i} className="flex justify-between items-center p-3 bg-slate-50 rounded-md">
-                <div className="flex items-center gap-3">
-                  <div className="w-2 h-8 rounded-full bg-emerald-500"></div>
-                  <span className="text-xs font-bold text-slate-700">{leave.leaveType.name}</span>
+          <div className="space-y-2 flex-1">
+            {leaves.length > 0 ? (
+              leaves.map((leave: any, i: number) => (
+                <div
+                  key={i}
+                  className="flex justify-between items-center px-3 py-2 bg-white/60 border border-white rounded-xl"
+                >
+                  <span className="text-[12.5px] font-medium text-[#334155]">
+                    {leave.leaveType.name}
+                  </span>
+                  <span className="text-[15px] font-semibold text-[#0f172a] tabular-nums">
+                    {leave.balance}
+                  </span>
                 </div>
-                <span className="text-lg font-black text-slate-900">{leave.balance}</span>
-              </div>
-            )) : (
-              <div className="text-center py-8 text-slate-400 text-xs italic">
-                No leave balances found.
-              </div>
+              ))
+            ) : (
+              <p className="text-center py-6 text-[12.5px] text-[#64748b]">No leave balances found.</p>
             )}
           </div>
 
-          <Link href="/hrms/leaves" className="block w-full text-center mt-6 py-3 border-2 border-dashed border-slate-200 text-slate-400 hover:border-emerald-500 hover:text-emerald-600 font-black uppercase text-[10px] tracking-widest rounded-md transition-all">
-            Apply New Leave
+          <Link href="/hrms/leaves" className="btn-secondary w-full h-9">
+            Apply for leave
           </Link>
-        </div>
+        </section>
 
-        {/* 3. Quick Actions / Tasks */}
-        <div className="ent-card p-6 border-t-4 border-t-sky-500 bg-white shadow-md">
-          <div className="flex justify-between items-start mb-4">
-            <h3 className="text-lg font-black text-slate-900 uppercase">Quick Actions</h3>
-            <Briefcase className="text-sky-600" size={20} />
+        {/* 3. Quick Links */}
+        <section className="ent-card p-5 flex flex-col gap-3">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-[14.5px] font-semibold text-[#0f172a]">Quick actions</h2>
+              <p className="text-[12px] text-[#64748b] mt-0.5">Jump to daily tools</p>
+            </div>
+            <span className="w-8 h-8 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center shrink-0">
+              <Briefcase size={15} />
+            </span>
           </div>
 
-          <div className="grid grid-cols-1 gap-3">
-            <Link href="/hrms/leaves" className="flex items-center gap-3 p-3 hover:bg-sky-50 rounded-md transition-colors group">
-              <div className="p-2 bg-sky-100 text-sky-600 rounded-md group-hover:bg-sky-200"><Calendar size={16} /></div>
-              <div>
-                <h4 className="text-xs font-bold text-slate-900">My Leaves</h4>
-                <p className="text-[10px] text-slate-400">View history & status</p>
-              </div>
-              <ChevronRight size={14} className="ml-auto text-slate-300" />
-            </Link>
-
-            <Link href="/hrms/my-attendance" className="flex items-center gap-3 p-3 hover:bg-emerald-50 rounded-md transition-colors group">
-              <div className="p-2 bg-emerald-100 text-emerald-600 rounded-md group-hover:bg-emerald-200"><Clock size={16} /></div>
-              <div>
-                <h4 className="text-xs font-bold text-slate-900">Attendance Log</h4>
-                <p className="text-[10px] text-slate-400">Review your timesheets</p>
-              </div>
-              <ChevronRight size={14} className="ml-auto text-slate-300" />
-            </Link>
-
-            <Link href="/hrms/employees" className="flex items-center gap-3 p-3 hover:bg-violet-50 rounded-md transition-colors group">
-              <div className="p-2 bg-violet-100 text-violet-600 rounded-md group-hover:bg-violet-200"><Users size={16} /></div>
-              <div>
-                <h4 className="text-xs font-bold text-slate-900">Directory</h4>
-                <p className="text-[10px] text-slate-400">Find colleagues</p>
-              </div>
-              <ChevronRight size={14} className="ml-auto text-slate-300" />
-            </Link>
+          <div className="space-y-1.5">
+            {[
+              { href: '/hrms/leaves', title: 'My leaves', desc: 'View history & status', icon: Calendar, tone: 'bg-[#e8f2ff] text-[#1d4ed8]' },
+              { href: '/hrms/my-attendance', title: 'Attendance log', desc: 'Review your timesheets', icon: Clock, tone: 'bg-[#e6f7ee] text-[#15803d]' },
+              { href: '/hrms/employees', title: 'Directory', desc: 'Find colleagues', icon: Users, tone: 'bg-[#f1ebff] text-[#6d28d9]' },
+            ].map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="flex items-center gap-3 p-2.5 rounded-xl bg-white/50 hover:bg-white/90 border border-white/80 transition-colors group"
+              >
+                <span className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${item.tone}`}>
+                  <item.icon size={15} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[12.5px] font-medium text-[#0f172a] truncate">{item.title}</p>
+                  <p className="text-[11px] text-[#64748b] truncate">{item.desc}</p>
+                </div>
+                <ChevronRight size={14} className="text-[#94a3b8] group-hover:text-[#0f172a] transition-colors" />
+              </Link>
+            ))}
           </div>
-        </div>
-
+        </section>
       </div>
 
-      {/* Advanced Task Analysis Section */}
-      <div className="mt-8">
-        <div className="flex items-center gap-3 mb-6">
-          <div className="h-px flex-1 bg-slate-100" />
-          <h2 className="text-[10px] font-black text-slate-400 tracking-[0.2em] uppercase whitespace-nowrap px-4">Performance Intelligence</h2>
-          <div className="h-px flex-1 bg-slate-100" />
-        </div>
+      {/* Task Analysis Bento */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-8 space-y-4">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+            {[
+              { label: 'Total tasks', value: taskAnalysis?.stats?.total || 0, pill: 'ent-badge-neutral' },
+              { label: 'Completed', value: taskAnalysis?.stats?.completed || 0, pill: 'ent-badge-success' },
+              { label: 'In progress', value: taskAnalysis?.stats?.inProgress || 0, pill: 'ent-badge-warning' },
+              { label: 'Overdue', value: taskAnalysis?.stats?.overdue || 0, pill: 'ent-badge-danger' },
+            ].map((k) => (
+              <div key={k.label} className="ent-card p-4">
+                <p className="text-[11.5px] font-medium text-[#64748b]">{k.label}</p>
+                <div className="flex items-baseline justify-between gap-2 mt-1.5">
+                  <span className="text-[22px] font-semibold text-[#0f172a] tabular-nums">{k.value}</span>
+                </div>
+              </div>
+            ))}
+          </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Main Stats Card */}
-          <div className="lg:col-span-8 grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div className="ent-card p-4 bg-white shadow-sm border-l-4 border-l-primary-600">
-              <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Total Tasks</p>
-              <h4 className="text-2xl font-black text-slate-900">{taskAnalysis?.stats?.total || 0}</h4>
-            </div>
-            <div className="ent-card p-4 bg-white shadow-sm border-l-4 border-l-emerald-500">
-              <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Completed</p>
-              <h4 className="text-2xl font-black text-emerald-600">{taskAnalysis?.stats?.completed || 0}</h4>
-            </div>
-            <div className="ent-card p-4 bg-white shadow-sm border-l-4 border-l-amber-500">
-              <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">In Progress</p>
-              <h4 className="text-2xl font-black text-amber-600">{taskAnalysis?.stats?.inProgress || 0}</h4>
-            </div>
-            <div className="ent-card p-4 bg-white shadow-sm border-l-4 border-l-rose-500">
-              <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Overdue</p>
-              <h4 className="text-2xl font-black text-rose-600">{taskAnalysis?.stats?.overdue || 0}</h4>
-            </div>
-
-            {/* Project Distribution Chart */}
-            <div className="md:col-span-2 ent-card p-6 bg-white shadow-md">
-              <div className="flex justify-between items-center mb-6">
-                <h3 className="text-xs font-black text-slate-900 uppercase tracking-widest">Project Distribution</h3>
-                <Activity size={16} className="text-slate-300" />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <section className="ent-card p-5">
+              <div className="flex justify-between items-center mb-4">
+                <h3 className="text-[14px] font-semibold text-[#0f172a]">Project distribution</h3>
+                <Activity size={15} className="text-[#64748b]" />
               </div>
               <div className="h-48 w-full">
                 {(taskAnalysis?.projectData || []).length === 0 ? (
-                  <div className="h-full flex items-center justify-center text-[10px] font-bold text-slate-400 uppercase">No project data</div>
+                  <div className="h-full flex items-center justify-center text-[12px] text-[#64748b] rounded-xl border border-dashed border-slate-900/[0.1]">
+                    No project data yet
+                  </div>
                 ) : (
                   <ProjectDistributionChart data={taskAnalysis?.projectData || []} />
                 )}
               </div>
-              <div className="mt-4 flex flex-wrap gap-4">
-                {taskAnalysis?.projectData?.map((p: any, i: number) => (
-                  <div key={i} className="flex items-center gap-2">
-                    <div className="w-1.5 h-1.5 rounded-full bg-sky-500" />
-                    <span className="text-[10px] font-bold text-slate-500 uppercase">{p.name} ({p.count})</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="md:col-span-2 ent-card p-6 bg-white shadow-md">
-              <h3 className="text-xs font-black text-slate-900 uppercase tracking-widest mb-4">Task Status Mix</h3>
-              <div className="h-48 w-full">
-                  <TaskStatusPie stats={taskAnalysis?.stats} />
-              </div>
-            </div>
-          </div>
-
-          {/* Recent Activity Side Card */}
-          <div className={`lg:col-span-4 ent-card p-6 ${isGlass ? 'glass-panel' : 'bg-slate-900'} shadow-xl overflow-hidden relative`}>
-            <div className="absolute top-0 right-0 w-32 h-32 bg-primary-500/10 rounded-full blur-2xl -translate-y-1/2 translate-x-1/2" />
-            <h3 className={`text-xs font-black ${isGlass ? 'text-[color:var(--glass-text)]' : 'text-white'} uppercase tracking-widest mb-6 flex items-center gap-2`}>
-              <Zap size={14} className={isGlass ? 'text-[color:var(--glass-accent)]' : 'text-amber-400'} />
-              Recent Trajectory
-            </h3>
-            <div className="space-y-4">
-              {taskAnalysis?.recentTasks?.length > 0 ? taskAnalysis.recentTasks.map((task: any, i: number) => (
-                <div
-                  key={i}
-                  onClick={() => router.push(`/projects/${task.projectId}/tasks?taskId=${task.id}`)}
-                  className={`group relative pl-4 border-l ${isGlass ? 'border-[color:var(--glass-border)]' : 'border-slate-700'} pb-2 cursor-pointer hover:border-primary-500 transition-all`}
-                >
-                  <div className={`absolute -left-[4.5px] top-1 w-2 h-2 rounded-full ${isGlass ? 'bg-[color:var(--glass-border-soft)]' : 'bg-slate-700'} group-hover:bg-primary-500 transition-colors shadow-sm`} />
-                  <p className={`text-[10px] font-bold ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-slate-400'} uppercase tracking-tighter mb-1 group-hover:text-primary-300 transition-colors`}>{task.projectName || 'Internal'}</p>
-                  <h4 className={`text-xs font-bold ${isGlass ? 'text-[color:var(--glass-text)]' : 'text-white'} mb-1 group-hover:text-primary-400 transition-colors truncate`}>{task.title}</h4>
-                  <div className="flex items-center gap-2">
-                    <span className={`text-[8px] font-black px-1.5 py-0.5 rounded uppercase tracking-tighter ${task.status === 'completed' ? 'bg-emerald-500/20 text-emerald-400' :
-                      task.status === 'todo' ? 'bg-slate-500/20 text-slate-400' :
-                        'bg-amber-500/20 text-amber-400'
-                      }`}>
-                      {task.status}
+              {(taskAnalysis?.projectData || []).length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {taskAnalysis.projectData.map((p: any, i: number) => (
+                    <span key={i} className="ent-badge ent-badge-neutral">
+                      {p.name} ({p.count})
                     </span>
-                    <span className={`text-[8px] ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-slate-500'} font-bold uppercase`}>{formatDate(task.updatedAt)}</span>
-                  </div>
-                </div>
-              )) : (
-                <div className="text-center py-10">
-                  <p className={`text-xs ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-slate-500'} italic`}>No recent activity</p>
+                  ))}
                 </div>
               )}
-            </div>
-            <Link href="/projects" className={`block w-full text-center mt-8 py-3 ${isGlass ? 'bg-[color:var(--glass-input-bg)] hover:bg-[color:var(--glass-highlight)] text-[color:var(--glass-text)] border border-[color:var(--glass-border-soft)]' : 'bg-slate-800 hover:bg-slate-700 text-white'} font-black uppercase text-[10px] tracking-widest rounded-md transition-all`}>
-              View Workroom
-            </Link>
+            </section>
+
+            <section className="ent-card p-5">
+              <h3 className="text-[14px] font-semibold text-[#0f172a] mb-4">Task status mix</h3>
+              <div className="h-48 w-full">
+                <TaskStatusPie stats={taskAnalysis?.stats} />
+              </div>
+            </section>
           </div>
         </div>
+
+        {/* Recent Activity (Soft Lavender-Sky Tip Card) */}
+        <section className="lg:col-span-4 ent-tip-card p-5 flex flex-col justify-between gap-4">
+          <div>
+            <h3 className="text-[14.5px] font-semibold text-[#0f172a] flex items-center gap-2 mb-4">
+              <Zap size={14} className="text-[#6d28d9]" />
+              Recent activity
+            </h3>
+            <div className="space-y-2.5">
+              {taskAnalysis?.recentTasks?.length > 0 ? (
+                taskAnalysis.recentTasks.map((task: any, i: number) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => router.push(`/projects/${task.projectId}/tasks?taskId=${task.id}`)}
+                    className="w-full text-left p-3 rounded-xl bg-white/75 hover:bg-white border border-white transition-colors"
+                  >
+                    <p className="text-[11px] font-medium text-[#64748b] truncate">
+                      {task.projectName || 'Internal'}
+                    </p>
+                    <p className="text-[12.5px] font-medium text-[#0f172a] mt-0.5 truncate">
+                      {task.title}
+                    </p>
+                    <div className="flex items-center gap-2 mt-1.5">
+                      <span
+                        className={`ent-badge ${
+                          task.status === 'completed' || task.status === 'done'
+                            ? 'ent-badge-success'
+                            : task.status === 'todo'
+                              ? 'ent-badge-neutral'
+                              : 'ent-badge-warning'
+                        }`}
+                      >
+                        {task.status}
+                      </span>
+                      <span className="text-[11px] text-[#64748b]">{formatDate(task.updatedAt)}</span>
+                    </div>
+                  </button>
+                ))
+              ) : (
+                <p className="text-center py-8 text-[12.5px] text-[#64748b]">No recent activity</p>
+              )}
+            </div>
+          </div>
+
+          <Link href="/projects" className="btn-primary w-full h-9">
+            Open projects
+          </Link>
+        </section>
       </div>
     </div>
   );

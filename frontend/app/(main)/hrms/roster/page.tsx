@@ -29,6 +29,7 @@ import { useConfirm } from '@/context/ConfirmationContext';
 import { PermissionGuard } from '@/components/PermissionGuard';
 import { ImportDialog } from '@/components/import-export/ImportDialog';
 import AccessDenied from '@/components/AccessDenied';
+import { MicroBentoCard } from '@/components/ui/DetailBentoPrimitives';
 import { formatDate } from '@/lib/format';
 
 interface Employee {
@@ -50,10 +51,10 @@ interface Shift {
 
 const getShiftColor = (name: string) => {
     const n = name.toLowerCase();
-    if (n.includes('morning') || n.includes('general')) return 'bg-blue-50 text-blue-700 border-blue-100';
-    if (n.includes('evening') || n.includes('afternoon')) return 'bg-amber-50 text-amber-700 border-amber-100';
-    if (n.includes('night')) return 'bg-primary-50 text-primary-700 border-primary-100';
-    return 'bg-slate-50 text-slate-700 border-slate-200';
+    if (n.includes('morning') || n.includes('general')) return 'bg-[#e8f2ff] text-[#1d4ed8] border-transparent';
+    if (n.includes('evening') || n.includes('afternoon')) return 'bg-[#fff2e5] text-[#c2410c] border-transparent';
+    if (n.includes('night')) return 'bg-[#f1ebff] text-[#6d28d9] border-transparent';
+    return 'bg-[#eef2f6] text-[#475569] border-transparent';
 };
 
 const toLocalDateKey = (date: Date) => {
@@ -271,30 +272,33 @@ export default function RosterPage() {
     if (loading) return <LoadingSpinner />;
 
     return (
-        <div className="flex flex-col gap-4 h-[calc(100vh-100px)]">
-            <div className="flex flex-wrap justify-between items-center bg-white p-3 rounded-lg border border-gray-200 shadow-sm gap-4">
-                <div className="flex items-center gap-4">
-                    <div>
-                        <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2 leading-none">
-                            <CalendarDays className="w-5 h-5 text-primary-600" />
-                            Weekly Shift Roster
-                        </h2>
-                        <p className="text-[10px] text-gray-500 font-bold uppercase tracking-wider mt-1">Workforce Scheduling Ledger</p>
+        <div className="flex flex-col gap-4 h-[calc(100vh-100px)] animate-fade-in">
+            <div className="ent-page-header-container !mb-0 !p-4 flex flex-wrap justify-between items-center gap-3">
+                <div className="flex flex-wrap items-center gap-4">
+                    <div className="flex items-center gap-3">
+                        <div className="ent-icon-box">
+                            <CalendarDays className="w-5 h-5" />
+                        </div>
+                        <div>
+                            <h2 className="ent-page-title">Weekly shift roster</h2>
+                            <p className="ent-page-subtitle">Schedule shifts across team members and holidays</p>
+                        </div>
                     </div>
 
-                    <div className="flex items-center bg-gray-50 rounded border border-gray-200 overflow-hidden shadow-inner">
+                    <div className="inline-flex items-center bg-white/90 rounded-lg border border-slate-900/[0.08] shadow-sm overflow-hidden h-9">
                         <button
                             onClick={() => {
                                 const d = new Date(currentWeek);
                                 d.setDate(d.getDate() - 7);
                                 setCurrentWeek(d);
                             }}
-                            className="p-1 px-2 hover:bg-white transition-colors border-r border-gray-200 text-gray-500"
+                            className="px-2.5 h-full hover:bg-[#f8fafc] transition-colors text-[#475569]"
+                            aria-label="Previous week"
                         >
-                            <ChevronLeft size={16} />
+                            <ChevronLeft size={15} />
                         </button>
-                        <div className="px-3 py-1 text-xs font-black text-slate-700 min-w-[160px] text-center">
-                            {formatDate(weekDays[0], { month: 'short', day: 'numeric' })} - {formatDate(weekDays[6], { month: 'short', day: 'numeric', year: 'numeric' })}
+                        <div className="px-3 text-[12.5px] font-medium text-[#0f172a] min-w-[165px] text-center tabular-nums">
+                            {formatDate(weekDays[0], { month: 'short', day: 'numeric' })} – {formatDate(weekDays[6], { month: 'short', day: 'numeric', year: 'numeric' })}
                         </div>
                         <button
                             onClick={() => {
@@ -302,60 +306,59 @@ export default function RosterPage() {
                                 d.setDate(d.getDate() + 7);
                                 setCurrentWeek(d);
                             }}
-                            className="p-1 px-2 hover:bg-white transition-colors border-l border-gray-200 text-gray-500"
+                            className="px-2.5 h-full hover:bg-[#f8fafc] transition-colors text-[#475569]"
+                            aria-label="Next week"
                         >
-                            <ChevronRight size={16} />
+                            <ChevronRight size={15} />
                         </button>
                     </div>
                 </div>
 
-                <div className="flex items-center gap-2">
-                    <div className="relative group">
-                        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
+                <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative">
+                        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#64748b] pointer-events-none" />
                         <input
                             type="text"
-                            placeholder="Find member..."
+                            placeholder="Find member…"
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
-                            className="pl-8 pr-3 py-1.5 text-xs text-gray-900 border border-gray-200 rounded focus:border-primary-500 focus:ring-1 focus:ring-primary-500 outline-none w-48 shadow-sm transition-all"
+                            className="ent-input pl-9 pr-8 h-9 w-48 text-[12.5px]"
                         />
                         {searchTerm && (
-                            <button onClick={() => setSearchTerm('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
+                            <button onClick={() => setSearchTerm('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#0f172a]">
                                 <X size={12} />
                             </button>
                         )}
                     </div>
 
-                    <div className="h-6 w-px bg-gray-200 mx-1"></div>
-
                     {(can('ShiftRoster', 'create') || can('ShiftRoster', 'update')) && (
                         <>
-                        <button
-                            onClick={handleCopyPreviousWeek}
-                            className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-gray-300 text-gray-700 rounded text-[11px] font-bold hover:bg-gray-50 shadow-sm transition-all active:scale-95"
-                        >
-                            <Copy size={13} />
-                            <span>SYNC PREV</span>
-                        </button>
-                        <button
-                            onClick={handleAutoFillDefault}
-                            className="flex items-center gap-1.5 px-3 py-1.5 bg-purple-50 border border-purple-200 text-purple-700 rounded text-[11px] font-bold hover:bg-purple-100 shadow-sm transition-all active:scale-95"
-                            title="Auto-fill empty slots with default shift"
-                        >
-                            <Calendar size={13} />
-                            <span>FILL DEFAULT</span>
-                        </button>
+                            <button
+                                onClick={handleCopyPreviousWeek}
+                                className="btn-secondary h-9 px-3.5 text-[12px] gap-1.5"
+                            >
+                                <Copy size={13} />
+                                <span>Sync prev</span>
+                            </button>
+                            <button
+                                onClick={handleAutoFillDefault}
+                                className="h-9 px-3.5 rounded-lg bg-[#f1ebff] text-[#6d28d9] text-[12px] font-medium hover:bg-[#e5d9ff] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
+                                title="Auto-fill empty slots with default shift"
+                            >
+                                <Calendar size={13} />
+                                <span>Fill default</span>
+                            </button>
                         </>
                     )}
 
                     {can('ShiftRoster', 'update') && (
                         <button
                             onClick={() => setImportOpen(true)}
-                            className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-gray-300 text-gray-700 rounded text-[11px] font-bold hover:bg-gray-50 shadow-sm transition-all active:scale-95"
+                            className="btn-secondary h-9 px-3.5 text-[12px] gap-1.5"
                             title="Upload a roster CSV (employeeId,date,shiftName)"
                         >
                             <Upload size={13} />
-                            <span>IMPORT CSV</span>
+                            <span>Import CSV</span>
                         </button>
                     )}
 
@@ -363,39 +366,64 @@ export default function RosterPage() {
                         <button
                             onClick={handleSave}
                             disabled={saving}
-                            className="flex items-center gap-1.5 bg-primary-600 text-white px-4 py-1.5 rounded text-[11px] font-bold hover:bg-primary-700 disabled:opacity-50 shadow-md transition-all active:scale-95 ml-1"
+                            className="btn-primary h-9 px-4 text-[12px] gap-1.5"
                         >
                             {saving ? <RefreshCw size={13} className="animate-spin" /> : <Save size={13} />}
-                            <span>{saving ? 'PUBLISHING...' : 'PUBLISH ROSTER'}</span>
+                            <span>{saving ? 'Publishing…' : 'Publish roster'}</span>
                         </button>
                     </PermissionGuard>
                 </div>
             </div>
 
-            <div className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden flex-grow relative">
-                <div className="overflow-auto h-full scrollbar-thin scrollbar-thumb-gray-200">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 shrink-0">
+                <MicroBentoCard
+                    label="Scheduled members"
+                    value={employees.length}
+                    sublabel={`${weekDays.length}-day planning window`}
+                    visual="bars"
+                />
+                <MicroBentoCard
+                    label="Configured shifts"
+                    value={shifts.length}
+                    sublabel={defaultShift ? `Default: ${defaultShift.name}` : 'Custom shift mix'}
+                    highlight
+                />
+                <MicroBentoCard
+                    label="Assigned slots"
+                    value={Object.keys(roster).length}
+                    sublabel="Mapped employee-day entries"
+                />
+                <MicroBentoCard
+                    label="Weekly off days"
+                    value={offDays.length}
+                    sublabel={`${holidays.length} holidays tracked`}
+                />
+            </div>
+
+            <div className="ent-card overflow-hidden flex-grow relative">
+                <div className="overflow-auto h-full scrollbar-thin scrollbar-thumb-slate-200">
                     <table className="w-full border-separate border-spacing-0">
-                        <thead className="sticky top-0 z-30 shadow-sm">
-                            <tr className="bg-gray-50/95 backdrop-blur-sm">
-                                <th className="p-3 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest sticky left-0 bg-gray-50 z-40 border-b border-r border-gray-200 w-64">
-                                    Member Lifecycle
+                        <thead className="sticky top-0 z-30">
+                            <tr className="bg-white/95">
+                                <th className="p-3.5 text-left text-[11.5px] font-medium text-[#64748b] sticky left-0 bg-white/95 z-40 border-b border-r border-slate-900/[0.06] w-64">
+                                    Employee
                                 </th>
                                 {weekDays.map(day => {
                                     const isWeekend = isOffDay(day);
                                     const dateStr = toLocalDateKey(day);
                                     const holiday = holidays.find(h => toLocalDateKey(new Date(h.date)) === dateStr);
                                     return (
-                                        <th key={dateStr} className={`p-2 border-b border-r last:border-r-0 min-w-[120px] ${isWeekend ? 'bg-slate-50' : ''}`}>
+                                        <th key={dateStr} className={`p-2.5 border-b border-r border-slate-900/[0.05] last:border-r-0 min-w-[125px] ${isWeekend ? 'bg-[#f8fafc]' : ''}`}>
                                             <div className="flex flex-col items-center">
-                                                <span className={`text-[10px] font-black uppercase tracking-tighter ${isWeekend ? 'text-rose-600' : 'text-slate-500'}`}>
+                                                <span className={`text-[11px] font-medium ${isWeekend ? 'text-[#be123c]' : 'text-[#64748b]'}`}>
                                                     {formatDate(day, { weekday: 'short' })}
                                                 </span>
-                                                <span className="text-base font-black text-slate-800 leading-none mt-0.5">
+                                                <span className="text-[15px] font-semibold text-[#0f172a] leading-tight mt-0.5 tabular-nums">
                                                     {day.getDate()}
                                                 </span>
                                                 {holiday && (
-                                                    <span className="mt-1 text-[8px] font-black bg-teal-50 text-teal-700 border border-teal-100 px-1.5 py-0.5 rounded-full truncate max-w-[100px]" title={holiday.name}>
-                                                        HOLIDAY
+                                                    <span className="mt-1 ent-badge ent-badge-success truncate max-w-[100px]" title={holiday.name}>
+                                                        Holiday
                                                     </span>
                                                 )}
                                             </div>
@@ -404,21 +432,22 @@ export default function RosterPage() {
                                 })}
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-gray-100">
+                        <tbody className="divide-y divide-slate-900/[0.05]">
                             {filteredEmployees.map(emp => (
-                                <tr key={emp.id} className="hover:bg-primary-50/30 transition-colors group">
-                                    <td className="p-2 whitespace-nowrap sticky left-0 bg-white group-hover:bg-primary-50/30 z-20 border-r border-gray-200 shadow-[4px_0_10px_-4px_rgba(0,0,0,0.1)]">
+                                <tr key={emp.id} className="hover:bg-white/70 transition-colors group">
+                                    <td className="p-2.5 whitespace-nowrap sticky left-0 bg-white/[0.94] group-hover:bg-white z-20 border-r border-slate-900/[0.06]">
                                         <div className="flex items-center gap-2.5">
-                                            <div className="h-8 w-8 rounded bg-slate-800 flex items-center justify-center text-white text-[10px] font-black shadow-sm flex-shrink-0">
-                                                {emp.firstName[0]}{emp.lastName[0]}
+                                            <div className="h-8 w-8 rounded-full bg-[#111827] flex items-center justify-center text-white text-[10.5px] font-semibold shrink-0">
+                                                {emp.firstName?.[0]}{emp.lastName?.[0]}
                                             </div>
                                             <div className="min-w-0">
-                                                <div className="text-xs font-bold text-slate-900 truncate leading-tight uppercase tracking-tight">
+                                                <div className="text-[12.5px] font-medium text-[#0f172a] truncate leading-tight">
                                                     {emp.firstName} {emp.lastName}
                                                 </div>
-                                                <div className="text-[9px] font-bold text-gray-400 flex items-center gap-1.5 mt-0.5">
-                                                    <span className="px-1 bg-gray-50 border border-gray-100 rounded">{emp.employeeId}</span>
-                                                    <span className="truncate max-w-[80px]">{emp.department?.name || 'GEN'}</span>
+                                                <div className="text-[11px] text-[#64748b] flex items-center gap-1.5 mt-0.5">
+                                                    <span className="font-mono">{emp.employeeId}</span>
+                                                    <span>·</span>
+                                                    <span className="truncate max-w-[85px]">{emp.department?.name || 'General'}</span>
                                                 </div>
                                             </div>
                                         </div>
@@ -434,48 +463,48 @@ export default function RosterPage() {
                                         const selectedShift = shifts.find(s => s.id === shiftId);
 
                                         let displayContent = null;
-                                        let cellStyle = 'bg-white border-transparent text-slate-400';
+                                        let cellStyle = 'bg-[#f8fafc] text-[#64748b]';
 
                                         if (isLeave) {
                                             const isHalfDay = entry?.durationType === 'half' || entry?.durationType === 'first_half' || entry?.durationType === 'second_half';
-                                            cellStyle = `border font-bold ${isHalfDay ? 'bg-amber-50 border-amber-100 text-amber-700' : 'bg-rose-50 border-rose-100 text-rose-700'}`;
+                                            cellStyle = `font-medium ${isHalfDay ? 'bg-[#fff2e5] text-[#c2410c]' : 'bg-[#fdecec] text-[#be123c]'}`;
                                             displayContent = isHalfDay ? (
                                                 <div className="flex items-center justify-center gap-1">
-                                                    <div className="w-1 h-1 rounded-full bg-amber-500 animate-pulse"></div>
-                                                    HD
+                                                    <div className="w-1.5 h-1.5 rounded-full bg-[#ea580c]" />
+                                                    Half day
                                                 </div>
                                             ) : (
                                                 <div className="flex items-center justify-center gap-1">
-                                                    <div className="w-1 h-1 rounded-full bg-rose-500 animate-pulse"></div>
+                                                    <div className="w-1.5 h-1.5 rounded-full bg-[#e11d48]" />
                                                     {leaveName.split(' ')[0]}
                                                 </div>
                                             );
                                         } else if (shiftId && selectedShift) {
-                                            cellStyle = `${getShiftColor(selectedShift.name)} font-black`;
-                                            displayContent = selectedShift.name.split(' ')[0].toUpperCase();
+                                            cellStyle = `${getShiftColor(selectedShift.name)} font-medium`;
+                                            displayContent = selectedShift.name.split(' ')[0];
                                         } else if (holiday && !shiftId) {
-                                            cellStyle = 'bg-teal-50 border-teal-100 text-teal-800 font-bold';
-                                            displayContent = 'HOLIDAY';
+                                            cellStyle = 'bg-[#e6f7ee] text-[#15803d] font-medium';
+                                            displayContent = 'Holiday';
                                         }
 
                                         return (
-                                            <td key={dateKey} className="p-1 px-1.5 border-r last:border-r-0 border-gray-50">
+                                            <td key={dateKey} className="p-1.5 border-r last:border-r-0 border-slate-900/[0.04]">
                                                 <div className="relative">
                                                     {(can('ShiftRoster', 'create') || can('ShiftRoster', 'update')) && !isLeave ? (
                                                         <CustomSelect
                                                             value={shiftId}
                                                             onChange={(val) => handleShiftChange(emp.id, day, val)}
                                                             options={[
-                                                                { label: 'REST', value: '' },
+                                                                { label: 'Rest', value: '' },
                                                                 ...shifts.map(s => ({ label: s.isDefault ? `${s.name} (Default)` : s.name, value: s.id }))
                                                             ]}
-                                                            className={`w-full min-w-[100px] ${cellStyle}`}
-                                                            placeholder="REST"
+                                                            className={`w-full min-w-[104px] rounded-lg ${cellStyle}`}
+                                                            placeholder="Rest"
                                                             align="left"
                                                         />
                                                     ) : (
-                                                        <div className={`w-full py-2.5 rounded border text-[10px] text-center select-none uppercase tracking-tighter ${cellStyle}`}>
-                                                            {displayContent || (isOffDay(day) ? 'W/OFF' : 'OFF')}
+                                                        <div className={`w-full py-2 px-2 rounded-lg text-[11.5px] text-center select-none ${cellStyle}`}>
+                                                            {displayContent || (isOffDay(day) ? 'Off' : 'Off')}
                                                         </div>
                                                     )}
                                                 </div>
@@ -489,36 +518,17 @@ export default function RosterPage() {
                 </div>
             </div>
 
-            <div className="bg-white p-3 rounded-lg border border-gray-200 shadow-sm flex flex-wrap items-center gap-6">
-                <div className="flex items-center gap-2">
-                    <Info className="w-3.5 h-3.5 text-gray-400" />
-                    <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest border-r border-gray-200 pr-4">Matrix Legends</span>
+            <div className="ent-card p-3.5 flex flex-wrap items-center gap-4">
+                <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#64748b] pr-3 border-r border-slate-900/[0.08]">
+                    <Info className="w-3.5 h-3.5" />
+                    <span>Legend</span>
                 </div>
-                <div className="flex items-center gap-4 text-[10px] font-bold">
-                    <div className="flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 bg-blue-50 border border-blue-100 rounded-sm"></span>
-                        <span className="text-slate-600">GENERAL/MORNING</span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 bg-amber-50 border border-amber-100 rounded-sm"></span>
-                        <span className="text-slate-600">EVENING/AFTERNOON</span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 bg-primary-50 border border-primary-100 rounded-sm"></span>
-                        <span className="text-slate-600">NIGHT OPERATIONS</span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 bg-rose-50 border border-rose-100 rounded-sm shadow-inner"></span>
-                        <span className="text-rose-700">FULL DAY LEAVE</span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 bg-amber-50 border border-amber-100 rounded-sm"></span>
-                        <span className="text-amber-700">HALF DAY LEAVE</span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 bg-teal-50 border border-teal-100 rounded-sm"></span>
-                        <span className="text-teal-700">PUBLIC HOLIDAYS</span>
-                    </div>
+                <div className="flex flex-wrap items-center gap-2 text-[11.5px] font-medium">
+                    <span className="ent-badge ent-badge-info">General / Morning</span>
+                    <span className="ent-badge ent-badge-warning">Evening / Afternoon</span>
+                    <span className="ent-badge ent-badge-lavender">Night</span>
+                    <span className="ent-badge ent-badge-danger">Full day leave</span>
+                    <span className="ent-badge ent-badge-success">Public holiday</span>
                 </div>
             </div>
 

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import PageHeader from '@/components/ui/PageHeader';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useToast } from '@/hooks/useToast';
 import api from '@/lib/api';
@@ -200,18 +201,18 @@ export default function SetupPage() {
     };
 
     const renderActions = (submitLabel: string) => (
-        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-4 mt-2 border-t border-slate-100">
+        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-4 mt-2 border-t border-slate-900/[0.06]">
             <button
                 type="button"
                 onClick={skipStep}
-                className="ent-button-secondary px-4 py-2.5 rounded-md text-[10px] font-black uppercase tracking-widest"
+                className="btn-secondary"
             >
                 {activeStep === STEPS.length - 1 ? 'Skip' : 'Skip this step'}
             </button>
             <button
                 type="submit"
                 disabled={saving}
-                className="btn-primary px-5 py-2.5 rounded-md text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 disabled:opacity-50"
+                className="btn-primary gap-2"
             >
                 {saving && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}
                 {submitLabel}
@@ -220,17 +221,17 @@ export default function SetupPage() {
     );
 
     return (
-        <div className="max-w-5xl mx-auto pb-20 space-y-6">
+        <div className="max-w-5xl mx-auto pb-20 space-y-5">
             <PageHeader
-                title="Setup Guide"
-                subtitle="Optional · three quick steps"
+                title="Setup guide"
+                subtitle="Optional · three quick steps to get started"
                 icon={Rocket}
                 actions={
                     <button
                         type="button"
                         onClick={() => void finish()}
                         disabled={finishing}
-                        className="ent-button-secondary px-4 py-2.5 rounded-md text-[10px] font-black uppercase tracking-widest flex items-center gap-2 disabled:opacity-50"
+                        className="btn-secondary gap-2"
                     >
                         {finishing && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}
                         Skip setup
@@ -250,31 +251,31 @@ export default function SetupPage() {
                                 onClick={() => goToStep(index)}
                                 aria-current={isActive ? 'step' : undefined}
                                 className={`w-full h-full text-left ent-card p-4 flex items-start gap-3 transition-shadow ${
-                                    isActive ? 'ring-1 ring-primary-300' : ''
+                                    isActive ? 'ring-2 ring-slate-900/[0.15] bg-white/[0.92]' : ''
                                 }`}
                             >
                                 <span
-                                    className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 border ${
+                                    className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
                                         isDone
-                                            ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
+                                            ? 'bg-[#e6f7ee] text-[#15803d]'
                                             : isActive
-                                                ? 'bg-primary-50 border-primary-200 text-primary-700'
-                                                : 'bg-slate-50 border-slate-200 text-slate-400'
+                                                ? 'bg-[#111827] text-white'
+                                                : 'bg-[#eef2f6] text-[#64748b]'
                                     }`}
                                     aria-hidden="true"
                                 >
-                                    {isDone ? <Check size={15} /> : <Icon size={15} />}
+                                    {isDone ? <Check size={14} /> : <Icon size={14} />}
                                 </span>
                                 <span className="min-w-0">
                                     <span
-                                        className={`block text-[9px] font-black uppercase tracking-widest ${
-                                            isActive ? 'text-primary-700' : 'text-slate-400'
+                                        className={`block text-[11px] font-medium ${
+                                            isActive ? 'text-[#0f172a]' : 'text-[#64748b]'
                                         }`}
                                     >
                                         Step {index + 1}
                                     </span>
-                                    <span className="block text-xs font-bold text-slate-900 mt-0.5">{step.title}</span>
-                                    <span className="block text-[10px] text-slate-500 mt-0.5">{step.hint}</span>
+                                    <span className="block text-[13px] font-semibold text-[#0f172a] mt-0.5">{step.title}</span>
+                                    <span className="block text-[11.5px] text-[#64748b] mt-0.5">{step.hint}</span>
                                     {isDone && <span className="sr-only">Completed</span>}
                                 </span>
                             </button>
@@ -284,17 +285,17 @@ export default function SetupPage() {
             </ol>
 
             <section className="ent-card p-6" aria-labelledby="setup-step-title">
-                <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3 mb-5">
+                <div className="flex items-start justify-between gap-3 border-b border-slate-900/[0.06] pb-3.5 mb-5">
                     <div className="min-w-0">
                         <h2
                             id="setup-step-title"
-                            className="text-sm font-black text-slate-900 uppercase tracking-widest"
+                            className="text-[15px] font-semibold text-[#0f172a]"
                         >
                             Step {activeStep + 1}: {STEPS[activeStep].title}
                         </h2>
-                        <p className="text-[11px] text-slate-500 font-medium mt-0.5">{STEPS[activeStep].hint}</p>
+                        <p className="text-[12px] text-[#64748b] mt-0.5">{STEPS[activeStep].hint}</p>
                     </div>
-                    <span className="text-[10px] font-black uppercase tracking-widest text-slate-400 shrink-0">
+                    <span className="ent-badge ent-badge-neutral shrink-0 tabular-nums">
                         {activeStep + 1} / {STEPS.length}
                     </span>
                 </div>
@@ -303,7 +304,7 @@ export default function SetupPage() {
                     <div
                         id="setup-error"
                         role="alert"
-                        className="mb-4 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700"
+                        className="mb-4 rounded-xl bg-[#fdecec] px-4 py-2.5 text-[12.5px] font-medium text-[#be123c]"
                     >
                         {error}
                     </div>
@@ -466,17 +467,18 @@ export default function SetupPage() {
                             </p>
                         </div>
                         <div className="ent-form-group">
-                            <label htmlFor="setup-invite-role" className="ent-label">Role</label>
-                            <select
-                                id="setup-invite-role"
-                                className="ent-input w-full"
+                            <span className="ent-label block">Role</span>
+                            <CustomSelect
+                                searchable={false}
+                                ariaLabel="Invited user role"
                                 value={inviteForm.role}
-                                onChange={(e) => setInviteForm({ ...inviteForm, role: e.target.value })}
-                            >
-                                <option value="admin">Admin</option>
-                                <option value="manager">Manager</option>
-                                <option value="employee">Employee</option>
-                            </select>
+                                onChange={(val) => setInviteForm({ ...inviteForm, role: val })}
+                                options={[
+                                    { label: 'Admin', value: 'admin' },
+                                    { label: 'Manager', value: 'manager' },
+                                    { label: 'Employee', value: 'employee' },
+                                ]}
+                            />
                         </div>
                         {renderActions('Finish')}
                     </form>

@@ -4,9 +4,11 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import api from '@/lib/api';
 import PageHeader from '@/components/ui/PageHeader';
+import { MicroBentoCard } from '@/components/ui/DetailBentoPrimitives';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Pagination } from '@/components/ui/Pagination';
 import { useToast } from '@/hooks/useToast';
 import { useIsMainClient } from '@/lib/portal-access';
@@ -104,12 +106,83 @@ export default function PortalQuotations() {
                     <button
                         type="button"
                         onClick={() => setShowFilters(!showFilters)}
-                        className={`ent-button-secondary ${showFilters ? 'ring-2 ring-primary-500/40' : ''}`}
+                        className={`ent-button-secondary ${showFilters ? 'border-[#111827]/30 bg-slate-900/[0.04]' : ''}`}
                     >
                         <Filter size={14} className="mr-1.5" /> Filters
                     </button>
                 }
             />
+
+            {!loadError && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                    <MicroBentoCard
+                        label="Total quotations"
+                        value={loading ? '—' : stats.total}
+                        sublabel="Shared estimates & proposals"
+                        highlight
+                        visual="bars"
+                    />
+                    <MicroBentoCard
+                        label="Accepted"
+                        value={
+                            loading
+                                ? '—'
+                                : quotations.filter((q) => (q.status || '').toLowerCase() === 'accepted').length
+                        }
+                        sublabel="On current view"
+                        badgeTone="success"
+                        badge={
+                            quotations.length > 0
+                                ? `${Math.round(
+                                      (quotations.filter((q) => (q.status || '').toLowerCase() === 'accepted')
+                                          .length /
+                                          quotations.length) *
+                                          100
+                                  )}%`
+                                : '0%'
+                        }
+                        visual="ring"
+                        progress={
+                            quotations.length > 0
+                                ? (quotations.filter((q) => (q.status || '').toLowerCase() === 'accepted').length /
+                                      quotations.length) *
+                                  100
+                                : 0
+                        }
+                    />
+                    <MicroBentoCard
+                        label="Pending decision"
+                        value={
+                            loading
+                                ? '—'
+                                : quotations.filter((q) =>
+                                      ['sent', 'pending'].includes((q.status || '').toLowerCase())
+                                  ).length
+                        }
+                        sublabel="Awaiting review"
+                        badge="Pending"
+                        badgeTone="warning"
+                    />
+                    <MicroBentoCard
+                        label="Quoted value"
+                        value={
+                            loading
+                                ? '—'
+                                : formatCurrency(
+                                      quotations.reduce((sum, q) => sum + Number(q.total || 0), 0),
+                                      quotations[0]?.currency || 'INR'
+                                  )
+                        }
+                        sublabel={
+                            new Set(quotations.map((q) => q.currency).filter(Boolean)).size > 1
+                                ? 'Mixed currencies'
+                                : 'Current page aggregate'
+                        }
+                        badge="Pipeline"
+                        badgeTone="info"
+                    />
+                </div>
+            )}
 
             {showFilters && (
                 <div className="ent-card p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 animate-fade-in-down">
@@ -126,14 +199,19 @@ export default function PortalQuotations() {
                         />
                     </div>
                     <div>
-                        <label htmlFor="quote-status" className="sr-only">Filter by status</label>
-                        <select id="quote-status" value={status} onChange={(e) => setStatus(e.target.value)} className="ent-select w-full">
-                            <option value="all">All Statuses</option>
-                            <option value="sent">Sent / Pending</option>
-                            <option value="accepted">Accepted</option>
-                            <option value="rejected">Rejected</option>
-                            <option value="expired">Expired</option>
-                        </select>
+                        <CustomSelect
+                            searchable={false}
+                            ariaLabel="Filter by quotation status"
+                            value={status}
+                            onChange={setStatus}
+                            options={[
+                                { label: 'All Statuses', value: 'all' },
+                                { label: 'Sent / Pending', value: 'sent' },
+                                { label: 'Accepted', value: 'accepted' },
+                                { label: 'Rejected', value: 'rejected' },
+                                { label: 'Expired', value: 'expired' },
+                            ]}
+                        />
                     </div>
                 </div>
             )}
@@ -171,7 +249,7 @@ export default function PortalQuotations() {
                                                 </td>
                                                 <td className="text-xs text-slate-600">{formatDate(quote.quotationDate)}</td>
                                                 <td>
-                                                    <span className={`px-2.5 py-0.5 text-[11px] font-medium capitalize rounded-full border ${quoteBadge(quote.status)}`}>
+                                                    <span className={`px-2 py-0.5 text-[11px] font-medium capitalize rounded-md border ${quoteBadge(quote.status)}`}>
                                                         {quote.status}
                                                     </span>
                                                 </td>
@@ -206,7 +284,7 @@ export default function PortalQuotations() {
                                             <Link href={`/portal/quotations/${quote.id}`} className="text-sm font-semibold text-primary-700 font-mono truncate">
                                                 {quote.quotationNumber}
                                             </Link>
-                                            <span className={`px-2 py-0.5 text-[11px] font-medium capitalize rounded-full border shrink-0 ${quoteBadge(quote.status)}`}>
+                                            <span className={`px-2 py-0.5 text-[11px] font-medium capitalize rounded-md border shrink-0 ${quoteBadge(quote.status)}`}>
                                                 {quote.status}
                                             </span>
                                         </div>

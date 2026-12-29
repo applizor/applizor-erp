@@ -248,7 +248,7 @@ export default function PortalTaskBoard({
                     return (
                         <div
                             key={col.id}
-                            className={`flex flex-col min-h-[260px] ${isGlass ? 'kanban-column glass-panel' : 'bg-slate-50/70 border-slate-200/80'} rounded-xl border overflow-hidden`}
+                            className={`flex flex-col min-h-[260px] ${isGlass ? 'kanban-column glass-panel' : 'bg-white/55 border-slate-900/[0.08]'} rounded-xl border overflow-hidden`}
                         >
                             <div className={`px-4 py-3 border-b flex justify-between items-center bg-white ${col.border}${isGlass ? ' glass-card' : ''}`}>
                                 <div className="flex items-center gap-2 min-w-0">
@@ -257,7 +257,7 @@ export default function PortalTaskBoard({
                                         {col.title}
                                     </h3>
                                 </div>
-                                <span className="bg-slate-100 px-2 py-0.5 rounded-full text-[11px] font-semibold text-slate-600 tabular-nums">
+                                <span className="bg-slate-100 px-2 py-0.5 rounded-[6px] text-[11px] font-semibold text-slate-600 tabular-nums">
                                     {colTasks.length}
                                 </span>
                             </div>

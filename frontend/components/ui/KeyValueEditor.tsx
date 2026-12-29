@@ -89,7 +89,7 @@ export function KeyValueEditor({
         <div className="space-y-4">
             {availableSuggestions.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[9px] font-black uppercase tracking-widest text-gray-500">Suggested</span>
+                    <span className="text-[11px] font-medium text-[#64748b]">Suggested</span>
                     {availableSuggestions.map((key) => (
                         <button
                             key={key}
@@ -97,7 +97,7 @@ export function KeyValueEditor({
                             disabled={disabled}
                             onClick={() => addRow(key)}
                             aria-label={`Add ${key}`}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-primary-100 bg-primary-50/60 text-[9px] font-black uppercase tracking-widest text-primary-700 hover:bg-primary-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-900/[0.08] bg-[#f1f5f9] text-[11px] font-medium text-[#334155] hover:bg-[#e2e8f0] hover:text-[#0f172a] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             <Plus size={10} aria-hidden="true" /> {key}
                         </button>
@@ -106,7 +106,7 @@ export function KeyValueEditor({
             )}
 
             {rows.length === 0 ? (
-                <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest py-3">{emptyText}</p>
+                <p className="text-[12.5px] font-normal text-[#64748b] py-2">{emptyText}</p>
             ) : (
                 <div className="space-y-2">
                     {rows.map((row, index) => (
@@ -118,7 +118,7 @@ export function KeyValueEditor({
                                 onChange={(e) => updateRow(index, { key: e.target.value })}
                                 placeholder={keyPlaceholder}
                                 aria-label={`${label} key ${index + 1}`}
-                                className="ent-input w-full sm:w-48 p-2.5 text-[11px] font-bold font-mono"
+                                className="ent-input w-full sm:w-48 h-9 text-[12.5px] font-mono"
                             />
                             <input
                                 type="text"
@@ -127,14 +127,14 @@ export function KeyValueEditor({
                                 onChange={(e) => updateRow(index, { value: e.target.value })}
                                 placeholder={row.placeholder || valuePlaceholder}
                                 aria-label={`${label} value ${row.key || index + 1}`}
-                                className="ent-input w-full flex-1 p-2.5 text-[11px] font-bold font-mono"
+                                className="ent-input w-full flex-1 h-9 text-[12.5px] font-mono"
                             />
                             <button
                                 type="button"
                                 disabled={disabled}
                                 onClick={() => removeRow(index)}
                                 aria-label={`Remove ${row.key || `entry ${index + 1}`}`}
-                                className="self-end sm:self-auto p-2 text-gray-500 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                className="self-end sm:self-auto p-2 text-[#64748b] hover:text-[#be123c] hover:bg-[#fdecec] rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                             >
                                 <Trash2 size={14} aria-hidden="true" />
                             </button>
@@ -148,12 +148,12 @@ export function KeyValueEditor({
                     type="button"
                     disabled={disabled}
                     onClick={() => addRow()}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-gray-200 text-[9px] font-black uppercase tracking-widest text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="btn-secondary h-8 px-3 text-[12px] gap-1.5"
                 >
                     <Plus size={12} aria-hidden="true" /> {addLabel}
                 </button>
                 {helperText && (
-                    <span className="text-[9px] font-bold text-gray-500 uppercase tracking-tight text-right">{helperText}</span>
+                    <span className="text-[11.5px] font-normal text-[#64748b] text-right">{helperText}</span>
                 )}
             </div>
         </div>

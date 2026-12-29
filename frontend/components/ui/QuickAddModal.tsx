@@ -45,9 +45,9 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
 
     return (
         <Dialog isOpen={isOpen} onClose={onClose} title={title} maxWidth="sm">
-            <form onSubmit={handleSubmit} className="space-y-6">
-                <div className="space-y-2">
-                    <label className="text-xs font-black text-slate-500 uppercase tracking-widest leading-none">
+            <form onSubmit={handleSubmit} className="space-y-5">
+                <div className="space-y-1.5">
+                    <label className="ent-label">
                         {label}
                     </label>
                     <input
@@ -56,20 +56,16 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         placeholder={placeholder}
-                        className={`w-full px-4 py-3 rounded-lg text-sm font-bold transition-all outline-none ${isGlass
-                            ? 'glass-input'
-                            : 'bg-slate-50 border border-slate-200 text-slate-900 focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500'
-                            }`}
+                        className={`ent-input h-10 ${isGlass ? 'glass-input' : ''}`}
                     />
                 </div>
 
-                <div className="flex gap-3">
+                <div className="flex justify-end gap-2 pt-2">
                     <Button
                         type="button"
                         variant="secondary"
                         onClick={onClose}
                         disabled={loading}
-                        className="flex-1"
                     >
                         Cancel
                     </Button>
@@ -78,7 +74,6 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                         variant="primary"
                         disabled={loading || !name.trim()}
                         isLoading={loading}
-                        className="flex-1"
                     >
                         Add Entry
                     </Button>

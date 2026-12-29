@@ -47,7 +47,7 @@ export function KanbanMoveSelect({
 
     return (
         <label
-            className={`inline-flex items-center gap-1 text-[9px] font-bold text-slate-400 ${className}`}
+            className={`inline-flex items-center gap-1 text-[10.5px] font-medium text-[#64748b] ${className}`}
             onMouseDown={stop}
             onPointerDown={stop}
             onClick={stop}
@@ -63,7 +63,7 @@ export function KanbanMoveSelect({
                 onPointerDown={stop}
                 onClick={stop}
                 onTouchStart={stop}
-                className="max-w-[110px] cursor-pointer rounded border border-slate-200 bg-white/80 px-1 py-0.5 text-[9px] font-bold uppercase tracking-wide text-slate-500 hover:border-primary-300 hover:text-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-400 disabled:cursor-not-allowed disabled:opacity-50"
+                className="max-w-[118px] cursor-pointer rounded-lg border border-slate-900/[0.08] bg-white/85 px-2 py-0.5 text-[10.5px] font-medium text-[#475569] hover:border-slate-900/[0.18] hover:text-[#0f172a] focus:outline-none focus:ring-2 focus:ring-slate-900/20 disabled:cursor-not-allowed disabled:opacity-50"
             >
                 {options.map((option) => (
                     <option key={option.value} value={option.value}>

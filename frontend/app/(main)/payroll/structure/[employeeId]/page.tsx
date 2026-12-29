@@ -5,10 +5,10 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { payrollApi, SalaryComponent, EmployeeSalaryStructure } from '@/lib/api/payroll';
+import { payrollApi, SalaryComponent } from '@/lib/api/payroll';
 import { employeesApi } from '@/lib/api/hrms';
-import { useTheme } from '@/context/ThemeContext';
-import { DollarSign, Activity, ChevronRight, Briefcase, Calculator, Save, ArrowLeft, Calendar, Sparkles } from 'lucide-react';
+import PageHeader from '@/components/ui/PageHeader';
+import { DollarSign, Calculator, Save, ArrowLeft, Calendar, Sparkles } from 'lucide-react';
 
 import Link from 'next/link';
 import { useCurrency } from '@/context/CurrencyContext';
@@ -18,8 +18,6 @@ export default function SalaryStructurePage({ params }: { params: { employeeId: 
     const toast = useToast();
     const { currency } = useCurrency();
     const router = useRouter();
-    const { theme } = useTheme();
-    const isGlass = theme !== 'default';
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [employee, setEmployee] = useState<any>(null);
@@ -135,92 +133,86 @@ export default function SalaryStructurePage({ params }: { params: { employeeId: 
                 components: componentList
             });
 
-            toast.success('Architecture committed to registry');
+            toast.success('Salary structure saved');
             router.push('/payroll/structure');
         } catch (error) {
-            toast.error('Failed to commit configuration');
+            toast.error('Failed to save configuration');
         } finally {
             setSaving(false);
         }
     };
 
     if (loading) return (
-        <div className="py-20 flex flex-col items-center justify-center">
-            <LoadingSpinner size="lg" className="text-primary-600" />
-            <p className="mt-4 text-[10px] font-black text-slate-400 uppercase tracking-widest animate-pulse">Designing Compensation Architecture...</p>
+        <div className="ent-card py-16 flex flex-col items-center justify-center">
+            <LoadingSpinner size="lg" />
+            <p className="mt-3 text-[12.5px] font-medium text-[#64748b]">Loading salary structure…</p>
         </div>
     );
 
     return (
-        <div className="max-w-4xl mx-auto space-y-6">
-            {/* Page Header (Compact) */}
-            <div className={`flex justify-between items-center bg-slate-50/50 p-4 rounded-md border border-slate-100${isGlass ? ' glass-panel' : ''}`}>
-                <div className="flex items-center gap-3">
-                    <Link href="/payroll/structure" className="p-2 hover:bg-white text-slate-400 rounded-md transition-colors border border-transparent hover:border-slate-200">
-                        <ArrowLeft size={16} />
-                    </Link>
-                    <div className="w-8 h-8 bg-primary-900 rounded-md flex items-center justify-center shadow-md ml-1">
-                        <Calculator size={16} className="text-white" />
+        <div className="max-w-4xl mx-auto space-y-5">
+            <PageHeader
+                title="Salary structure"
+                subtitle={employee ? `Configure pay breakdown for ${employee.firstName} ${employee.lastName}` : 'Configure employee pay breakdown'}
+                icon={Calculator}
+                actions={
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className="ent-badge ent-badge-success">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#16a34a]" aria-hidden="true" />
+                            Active session
+                        </span>
+                        <Link href="/payroll/structure" className="btn-secondary gap-1.5 whitespace-nowrap">
+                            <ArrowLeft size={14} aria-hidden="true" /> Back
+                        </Link>
                     </div>
-                    <div>
-                        <h2 className="text-sm font-black text-gray-900 uppercase tracking-tight">Remuneration Wizard</h2>
-                        <p className="text-[9px] text-gray-400 font-bold uppercase tracking-widest flex items-center gap-1.5">
-                            Target Personnel <ChevronRight size={8} /> <span className="text-primary-600">{employee?.firstName} {employee?.lastName}</span>
-                        </p>
-                    </div>
-                </div>
+                }
+            />
 
-                <div className="flex items-center gap-3">
-                    <div className={`px-3 py-1.5 bg-white border border-slate-200 rounded-md shadow-sm${isGlass ? ' glass-panel' : ''}`}>
-                        <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none">Status: </span>
-                        <span className="text-[9px] font-black text-emerald-600 uppercase tracking-widest leading-none">ACTIVE SESSION</span>
-                    </div>
-                </div>
-            </div>
-
-            <div className={`ent-card p-8 ${isGlass ? 'glass-form' : 'bg-gradient-to-br from-white to-gray-50/30'}`}>
+            <div className="ent-card p-6 md:p-8 space-y-8">
                 {/* Dual Input Section: Monthly Salary & Annual CTC */}
-                <div className={`mb-10 p-6 ${isGlass ? 'glass-panel' : 'bg-slate-50/70 border-slate-200/80 shadow-sm'} border rounded-xl space-y-4`}>
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2 text-[10px] font-black text-primary-900 uppercase tracking-widest">
-                            <Sparkles size={14} className="text-amber-500" />
-                            Valuation Calculator & Auto-Allocation Engine
+                <div className="ent-hero-tint p-6 rounded-xl space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-[13.5px] font-semibold text-[#0f172a]">
+                            <Sparkles size={15} className="text-[#c2410c]" aria-hidden="true" />
+                            Compensation calculator &amp; auto-allocation
                         </div>
-                        <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">
-                          Enter Monthly Gross or Annual CTC
+                        <span className="text-[12px] text-[#64748b]">
+                            Enter monthly gross or annual CTC
                         </span>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
                         {/* Monthly Salary Input */}
-                        <div className="md:col-span-5 space-y-1.5">
-                            <label className="text-[9px] font-black text-slate-600 uppercase tracking-widest flex items-center gap-1.5">
-                                <Calendar size={12} className="text-primary-600" /> Monthly Gross Salary (Per Month)
+                        <div className="md:col-span-5 ent-form-group">
+                            <label htmlFor="monthly-gross-input" className="ent-label flex items-center gap-1.5">
+                                <Calendar size={12} className="text-[#1d4ed8]" aria-hidden="true" /> Monthly gross salary
                             </label>
-                            <div className="relative group">
-                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-black text-[10px] tracking-wider uppercase">{getCurrencySymbol(currency)}/MON</span>
+                            <div className="relative">
+                                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748b] font-medium text-[11.5px]">{getCurrencySymbol(currency)}/mo</span>
                                 <input
+                                    id="monthly-gross-input"
                                     type="number"
                                     value={monthlySalary || ''}
                                     onChange={(e) => handleMonthlyChange(Number(e.target.value))}
-                                    className="ent-input w-full pl-16 h-12 text-xl font-black tracking-tight border border-slate-300 focus:border-primary-600 transition-all rounded-md bg-white shadow-xs"
+                                    className="ent-input w-full pl-14 h-11 text-[16px] font-semibold tabular-nums"
                                     placeholder="e.g. 12000"
                                 />
                             </div>
                         </div>
 
                         {/* Annual CTC Input */}
-                        <div className="md:col-span-4 space-y-1.5">
-                            <label className="text-[9px] font-black text-slate-600 uppercase tracking-widest flex items-center gap-1.5">
-                                <DollarSign size={12} className="text-emerald-600" /> Annual CTC (Yearly)
+                        <div className="md:col-span-4 ent-form-group">
+                            <label htmlFor="annual-ctc-input" className="ent-label flex items-center gap-1.5">
+                                <DollarSign size={12} className="text-[#15803d]" aria-hidden="true" /> Annual CTC
                             </label>
-                            <div className="relative group">
-                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-black text-[10px] tracking-wider uppercase">{getCurrencySymbol(currency)}/YR</span>
+                            <div className="relative">
+                                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748b] font-medium text-[11.5px]">{getCurrencySymbol(currency)}/yr</span>
                                 <input
+                                    id="annual-ctc-input"
                                     type="number"
                                     value={ctc || ''}
                                     onChange={(e) => handleCtcChange(Number(e.target.value))}
-                                    className="ent-input w-full pl-16 h-12 text-xl font-black tracking-tight border border-slate-300 focus:border-primary-600 transition-all rounded-md bg-white shadow-xs"
+                                    className="ent-input w-full pl-14 h-11 text-[16px] font-semibold tabular-nums"
                                     placeholder="e.g. 144000"
                                 />
                             </div>
@@ -231,49 +223,49 @@ export default function SalaryStructurePage({ params }: { params: { employeeId: 
                             <button
                                 type="button"
                                 onClick={handleManualAutoAllocate}
-                                className="w-full h-12 bg-primary-900 hover:bg-primary-800 text-white rounded-md font-black text-[9px] uppercase tracking-widest shadow-sm transition-all flex items-center justify-center gap-2 active:scale-95 whitespace-nowrap"
+                                className="btn-primary w-full h-11 gap-2 whitespace-nowrap"
                             >
-                                <Calculator size={14} /> Auto-Allocate
+                                <Calculator size={14} aria-hidden="true" /> Auto-allocate
                             </button>
                         </div>
                     </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
-                    <div className="space-y-6">
-                        <div className="flex items-center gap-3 pb-3 border-b border-emerald-100/50">
-                            <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-lg shadow-emerald-500/20" />
-                            <h3 className="text-[11px] font-black text-emerald-800 uppercase tracking-[0.2em]">Earning Components</h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-10">
+                    <div className="space-y-4">
+                        <div className="flex items-center gap-2.5 pb-2.5 border-b border-slate-900/[0.06]">
+                            <div className="w-2.5 h-2.5 rounded-full bg-[#16a34a]" aria-hidden="true" />
+                            <h3 className="text-[13.5px] font-semibold text-[#0f172a]">Earning components</h3>
                         </div>
-                        <div className="space-y-5">
+                        <div className="space-y-4">
                             {components.filter(c => c.type === 'earning').map(comp => (
                                 <div key={comp.id} className="ent-form-group">
-                                    <label className="text-[9px] font-black text-gray-500 mb-1.5 uppercase tracking-widest px-1">{comp.name}</label>
+                                    <label className="ent-label">{comp.name}</label>
                                     <input
                                         type="number"
                                         value={breakdown[comp.id] || 0}
                                         onChange={(e) => setBreakdown({ ...breakdown, [comp.id]: Number(e.target.value) })}
-                                        className="ent-input w-full p-2.5 text-[12px] font-black tracking-tight"
+                                        className="ent-input w-full font-mono tabular-nums"
                                     />
                                 </div>
                             ))}
                         </div>
                     </div>
 
-                    <div className="space-y-6">
-                        <div className="flex items-center gap-3 pb-3 border-b border-rose-100/50">
-                            <div className="w-2.5 h-2.5 rounded-full bg-rose-500 shadow-lg shadow-rose-500/20" />
-                            <h3 className="text-[11px] font-black text-rose-800 uppercase tracking-[0.2em]">Deduction Components</h3>
+                    <div className="space-y-4">
+                        <div className="flex items-center gap-2.5 pb-2.5 border-b border-slate-900/[0.06]">
+                            <div className="w-2.5 h-2.5 rounded-full bg-[#e11d48]" aria-hidden="true" />
+                            <h3 className="text-[13.5px] font-semibold text-[#0f172a]">Deduction components</h3>
                         </div>
-                        <div className="space-y-5">
+                        <div className="space-y-4">
                             {components.filter(c => c.type === 'deduction').map(comp => (
                                 <div key={comp.id} className="ent-form-group">
-                                    <label className="text-[9px] font-black text-gray-500 mb-1.5 uppercase tracking-widest px-1">{comp.name}</label>
+                                    <label className="ent-label">{comp.name}</label>
                                     <input
                                         type="number"
                                         value={breakdown[comp.id] || 0}
                                         onChange={(e) => setBreakdown({ ...breakdown, [comp.id]: Number(e.target.value) })}
-                                        className="ent-input w-full p-2.5 text-[12px] font-black tracking-tight"
+                                        className="ent-input w-full font-mono tabular-nums"
                                     />
                                 </div>
                             ))}
@@ -281,20 +273,20 @@ export default function SalaryStructurePage({ params }: { params: { employeeId: 
                     </div>
                 </div>
 
-                <div className={`mt-14 ${isGlass ? 'glass-panel' : 'bg-primary-900 border-black'} rounded-md border p-8 flex flex-col md:flex-row justify-between items-center gap-8 shadow-2xl shadow-primary-900/20`}>
-                    <div className="flex gap-12">
-                        <div className="space-y-1">
-                            <p className={`text-[9px] font-black ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-primary-400'} uppercase tracking-[0.2em]`}>Gross Value (Monthly)</p>
-                            <p className={`text-2xl font-black ${isGlass ? 'text-[color:var(--glass-text)]' : 'text-white'} tracking-tighter`}>
+                <div className="ent-hero-tint rounded-xl p-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+                    <div className="flex flex-wrap gap-8 md:gap-12">
+                        <div>
+                            <p className="text-[12px] font-medium text-[#64748b]">Gross salary (monthly)</p>
+                            <p className="text-[22px] font-semibold text-[#0f172a] tracking-[-0.025em] font-mono tabular-nums mt-0.5">
                                 {new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Object.entries(breakdown).reduce((sum, [id, val]) => {
                                     const c = components.find(x => x.id === id);
                                     return c?.type === 'earning' ? sum + val : sum;
                                 }, 0))}
                             </p>
                         </div>
-                        <div className="space-y-1">
-                            <p className={`text-[9px] font-black ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-emerald-400'} uppercase tracking-[0.2em]`}>Net Liquidity (Take-Home)</p>
-                            <p className={`text-2xl font-black ${isGlass ? 'text-[color:var(--glass-accent)]' : 'text-emerald-400'} tracking-tighter`}>
+                        <div>
+                            <p className="text-[12px] font-medium text-[#64748b]">Net take-home</p>
+                            <p className="text-[22px] font-semibold text-[#15803d] tracking-[-0.025em] font-mono tabular-nums mt-0.5">
                                 {new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Object.entries(breakdown).reduce((sum, [id, val]) => {
                                     const c = components.find(x => x.id === id);
                                     return c?.type === 'earning' ? sum + val : sum - val;
@@ -303,19 +295,20 @@ export default function SalaryStructurePage({ params }: { params: { employeeId: 
                         </div>
                     </div>
                     <button
+                        type="button"
                         onClick={handleSave}
                         disabled={saving}
-                        className={`${isGlass ? 'glass-button text-[color:var(--glass-text)] hover:text-[color:var(--glass-accent)]' : 'bg-white text-primary-900 hover:bg-emerald-400 hover:text-white'} px-12 h-14 rounded-md font-black text-[11px] uppercase tracking-widest transition-all shadow-xl active:scale-95 disabled:opacity-50 flex items-center gap-3`}
+                        className="btn-primary h-11 px-7 gap-2 whitespace-nowrap"
                     >
                         {saving ? (
                             <>
                                 <LoadingSpinner size="sm" />
-                                <span>Commiting Configuration...</span>
+                                <span>Saving…</span>
                             </>
                         ) : (
                             <>
-                                <Save size={18} />
-                                <span>Commit Structure</span>
+                                <Save size={15} aria-hidden="true" />
+                                <span>Save structure</span>
                             </>
                         )}
                     </button>

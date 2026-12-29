@@ -92,13 +92,13 @@ export default function PortalProjects() {
                         <Link
                             href={`/portal/projects/${project.id}`}
                             key={project.id}
-                            className={`ent-card group hover:shadow-md hover:border-primary-200 transition-all duration-200 flex flex-col h-full p-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500${isGlass ? ' glass-card' : ''}`}
+                            className={`ent-card group hover:shadow-md hover:border-slate-900/20 transition-all duration-200 flex flex-col h-full p-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20${isGlass ? ' glass-card' : ''}`}
                         >
                             <div className="flex justify-between items-start gap-3 mb-4">
-                                <div className="p-2.5 bg-primary-50 rounded-lg text-primary-600 group-hover:bg-primary-600 group-hover:text-white transition-colors shrink-0">
+                                <div className="p-2.5 bg-slate-100 rounded-lg text-[#0f172a] group-hover:bg-[#111827] group-hover:text-white transition-colors shrink-0">
                                     <Briefcase size={18} aria-hidden="true" />
                                 </div>
-                                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-semibold border capitalize ${statusBadgeClass(project.status)}`}>
+                                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-[6px] text-[11px] font-semibold border capitalize ${statusBadgeClass(project.status)}`}>
                                     {(project.status === 'active' || project.status === 'completed') && (
                                         <CheckCircle2 size={11} className="mr-1 shrink-0" aria-hidden="true" />
                                     )}
@@ -106,7 +106,7 @@ export default function PortalProjects() {
                                 </span>
                             </div>
 
-                            <h2 className="text-[15px] font-semibold text-slate-900 tracking-tight mb-1.5 group-hover:text-primary-700 transition-colors break-words">
+                            <h2 className="text-[15px] font-semibold text-slate-900 tracking-tight mb-1.5 transition-colors break-words">
                                 {project.name}
                             </h2>
                             <p className="text-[13px] text-slate-500 line-clamp-2 mb-5 flex-1">

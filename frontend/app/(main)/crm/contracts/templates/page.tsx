@@ -4,8 +4,9 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import api from '@/lib/api';
 import PageHeader from '@/components/ui/PageHeader';
+import { MicroBentoCard } from '@/components/ui/DetailBentoPrimitives';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { Plus, Search, FileText, Copy, Edit, Trash, ArrowLeft, LayoutTemplate } from 'lucide-react';
+import { Plus, Search, Copy, Edit, Trash2, ArrowLeft, LayoutTemplate } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
 import { formatDate } from '@/lib/format';
 
@@ -46,112 +47,139 @@ export default function ContractTemplatesList() {
         t.name.toLowerCase().includes(searchTerm.toLowerCase())
     );
 
-    if (loading) return (
-        <div className="flex justify-center items-center h-96">
-            <LoadingSpinner size="lg" />
-        </div>
-    );
+    if (loading) {
+        return (
+            <div className="flex justify-center items-center h-96">
+                <LoadingSpinner size="lg" />
+            </div>
+        );
+    }
 
     return (
-        <div className="space-y-6 animate-fade-in my-6">
+        <div className="space-y-4 animate-fade-in">
             <PageHeader
-                title="Contract Templates"
+                title="Contract templates"
                 subtitle="Manage reusable legal agreement templates"
                 icon={LayoutTemplate}
                 actions={
-                    <div className="flex gap-2">
+                    <>
                         <Link
                             href="/crm/contracts"
-                            className="ent-button-secondary gap-2"
+                            className="btn-secondary gap-1.5 whitespace-nowrap"
                         >
-                            <ArrowLeft className="w-3 h-3" />
-                            Back to Contracts
+                            <ArrowLeft size={14} aria-hidden="true" />
+                            Back to contracts
                         </Link>
                         <Link
                             href="/crm/contracts/templates/create"
-                            className="ent-button-primary gap-2"
+                            className="btn-primary gap-1.5 whitespace-nowrap"
                         >
-                            <Plus size={16} />
-                            Create Template
+                            <Plus size={14} aria-hidden="true" />
+                            Create template
                         </Link>
-                    </div>
+                    </>
                 }
             />
 
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <MicroBentoCard
+                    label="Contract templates"
+                    value={templates.length}
+                    sublabel="Saved legal agreement drafts"
+                    visual="bars"
+                    highlight
+                />
+                <MicroBentoCard
+                    label="With descriptions"
+                    value={templates.filter((t) => Boolean(t.description?.trim())).length}
+                    sublabel="Documented templates"
+                />
+                <MicroBentoCard
+                    label="Showing"
+                    value={filteredTemplates.length}
+                    sublabel={searchTerm ? `Filter: "${searchTerm}"` : 'All templates visible'}
+                />
+            </div>
+
             {/* Filters */}
-            <div className="ent-card p-4">
+            <div className="ent-card p-3">
                 <div className="relative w-full md:w-96">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#64748b]" size={14} aria-hidden="true" />
                     <input
                         type="text"
-                        placeholder="SEARCH TEMPLATES..."
+                        placeholder="Search templates..."
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
-                        className="ent-input pl-9"
+                        className="ent-input pl-9 h-9"
                     />
                 </div>
             </div>
 
-            {/* List */}
-            <div className="ent-table-container">
-                <table className="ent-table">
-                    <thead>
-                        <tr>
-                            <th>Template Name</th>
-                            <th>Description</th>
-                            <th>Last Updated</th>
-                            <th className="text-right">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {filteredTemplates.length === 0 ? (
+            {/* Table */}
+            <div className="ent-card overflow-hidden">
+                <div className="ent-table-container">
+                    <table className="ent-table">
+                        <thead>
                             <tr>
-                                <td colSpan={4} className="px-6 py-12 text-center text-slate-400 text-xs font-bold uppercase tracking-widest">
-                                    No templates found. Create one to get started.
-                                </td>
+                                <th>Template name</th>
+                                <th>Description</th>
+                                <th>Last updated</th>
+                                <th className="text-right">Actions</th>
                             </tr>
-                        ) : (
-                            filteredTemplates.map((template) => (
-                                <tr key={template.id} className="group">
-                                    <td>
-                                        <div className="flex items-center gap-3">
-                                            <div className="w-8 h-8 rounded bg-amber-50 flex items-center justify-center text-amber-600">
-                                                <Copy size={14} />
-                                            </div>
-                                            <p className="font-bold text-slate-900">{template.name}</p>
-                                        </div>
-                                    </td>
-                                    <td>
-                                        <p className="text-[11px] text-slate-500 max-w-md truncate">{template.description || '-'}</p>
-                                    </td>
-                                    <td>
-                                        <div className="text-[11px] font-bold text-slate-500">
-                                            {formatDate(template.updatedAt)}
-                                        </div>
-                                    </td>
-                                    <td className="text-right">
-                                        <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-all">
-                                            <Link
-                                                href={`/crm/contracts/templates/${template.id}/edit`}
-                                                className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded transition-colors"
-                                                title="Edit"
-                                            >
-                                                <Edit size={14} />
-                                            </Link>
-                                            <button
-                                                onClick={() => handleDelete(template.id)}
-                                                className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors"
-                                                title="Delete"
-                                            >
-                                                <Trash size={14} />
-                                            </button>
-                                        </div>
+                        </thead>
+                        <tbody>
+                            {filteredTemplates.length === 0 ? (
+                                <tr>
+                                    <td colSpan={4} className="px-6 py-12 text-center text-[#64748b] text-[13px]">
+                                        No templates found. Create one to get started.
                                     </td>
                                 </tr>
-                            ))
-                        )}
-                    </tbody>
-                </table>
+                            ) : (
+                                filteredTemplates.map((template) => (
+                                    <tr key={template.id} className="group">
+                                        <td>
+                                            <div className="flex items-center gap-3">
+                                                <div className="w-9 h-9 rounded-full bg-[#fff2e5] text-[#c2410c] flex items-center justify-center shrink-0">
+                                                    <Copy size={14} aria-hidden="true" />
+                                                </div>
+                                                <p className="font-medium text-[#0f172a]">{template.name}</p>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <p className="text-[12.5px] text-[#64748b] max-w-md truncate">{template.description || '—'}</p>
+                                        </td>
+                                        <td>
+                                            <div className="text-[12.5px] text-[#475569]">
+                                                {formatDate(template.updatedAt)}
+                                            </div>
+                                        </td>
+                                        <td className="text-right">
+                                            <div className="flex items-center justify-end gap-1">
+                                                <Link
+                                                    href={`/crm/contracts/templates/${template.id}/edit`}
+                                                    className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[#64748b] hover:text-[#c2410c] hover:bg-[#fff2e5] transition-colors"
+                                                    title="Edit template"
+                                                    aria-label={`Edit ${template.name}`}
+                                                >
+                                                    <Edit size={14} aria-hidden="true" />
+                                                </Link>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleDelete(template.id)}
+                                                    className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[#64748b] hover:text-[#be123c] hover:bg-[#fdecec] transition-colors"
+                                                    title="Delete template"
+                                                    aria-label={`Delete ${template.name}`}
+                                                >
+                                                    <Trash2 size={14} aria-hidden="true" />
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))
+                            )}
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
     );

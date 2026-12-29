@@ -39,7 +39,7 @@ export function ProfileSkeleton() {
                             </div>
                             <Skeleton className="h-10 w-full" />
                         </div>
-                        <div className="pt-4 border-t border-gray-100">
+                        <div className="pt-4 border-t border-slate-900/[0.06]">
                             <Skeleton className="h-10 w-32 ml-auto" />
                         </div>
                     </div>

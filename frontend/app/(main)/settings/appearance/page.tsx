@@ -24,23 +24,24 @@ interface ThemeCard {
 const THEME_CARDS: ThemeCard[] = [
     {
         id: 'default',
-        name: 'Live',
-        description: 'The current Applizor ERP look. Solid surfaces, petrol-blue accents.',
+        name: 'Light Glass',
+        description: 'Soft Aurora mesh with frosted-look RGBA cards, jet-black pills, and zero-blur 60fps performance.',
         icon: Sun,
         preview: {
-            background: 'linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%)',
-            surface: '#ffffff',
-            surfaceStrong: '#f8fafc',
-            border: '#e2e8f0',
+            background:
+                'radial-gradient(ellipse 80% 60% at 10% 10%, rgba(196,224,255,0.85), transparent 65%), radial-gradient(ellipse 70% 60% at 88% 20%, rgba(232,214,255,0.75), transparent 65%), radial-gradient(ellipse 70% 60% at 60% 90%, rgba(255,222,202,0.8), transparent 65%), #f3f6fb',
+            surface: 'rgba(255,255,255,0.78)',
+            surfaceStrong: 'rgba(255,255,255,0.92)',
+            border: 'rgba(255,255,255,0.95)',
             text: '#0f172a',
-            muted: '#94a3b8',
-            accent: '#0b4d6e',
+            muted: '#64748b',
+            accent: '#111827',
         },
     },
     {
         id: 'liquid-glass',
-        name: 'Liquid Glass',
-        description: 'Translucent frosted surfaces on a soft daylight gradient.',
+        name: 'Frosted Glass',
+        description: 'Translucent blurred shell surfaces on a soft daylight gradient.',
         icon: Droplets,
         preview: {
             background:
@@ -50,12 +51,12 @@ const THEME_CARDS: ThemeCard[] = [
             border: 'rgba(255,255,255,0.9)',
             text: '#0f172a',
             muted: '#475569',
-            accent: '#0b4d6e',
+            accent: '#111827',
         },
     },
     {
         id: 'liquid-glass-dark',
-        name: 'Liquid Glass Dark',
+        name: 'Dark Glass',
         description: 'Deep slate glass with light text, built for low-light work.',
         icon: MoonStar,
         preview: {
@@ -112,10 +113,10 @@ export default function AppearanceSettingsPage() {
             />
 
             <div>
-                <h3 className="appearance-section-label text-[10px] font-black uppercase tracking-[0.15em] text-slate-500 mb-1">
+                <h3 className="appearance-section-label text-[12px] font-medium text-[#475467] mb-1">
                     Interface theme
                 </h3>
-                <p className="appearance-section-label text-xs text-slate-500 mb-4">
+                <p className="appearance-section-label text-[12.5px] text-[#667085] mb-4">
                     Changes apply instantly and are saved to this browser. Only you see them.
                 </p>
 
@@ -134,32 +135,32 @@ export default function AppearanceSettingsPage() {
                                 role="radio"
                                 aria-checked={selected}
                                 onClick={() => setTheme(option.id)}
-                                className={`ent-card p-5 text-left w-full transition-shadow duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${selected
-                                    ? 'ring-2 ring-primary-600 border-primary-400 shadow-md'
-                                    : 'hover:shadow-md'
+                                className={`ent-card p-5 text-left w-full transition-shadow duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20 ${selected
+                                    ? 'ring-2 ring-[#111827] shadow-[var(--shadow-card-hover)]'
+                                    : 'hover:shadow-[var(--shadow-card-hover)]'
                                 }`}
                             >
                                 <ThemePreview preview={option.preview} />
 
                                 <div className="flex items-start gap-3">
                                     <div
-                                        className={`p-2 rounded-lg flex-shrink-0 ${selected ? 'bg-primary-600 text-white' : 'bg-slate-100 text-slate-500'
+                                        className={`p-2 rounded-xl flex-shrink-0 ${selected ? 'bg-[#111827] text-white' : 'bg-[#eef2f6] text-[#475569]'
                                             }`}
                                     >
                                         <Icon size={16} />
                                     </div>
                                     <div className="min-w-0 flex-1">
                                         <div className="flex items-center gap-2">
-                                            <h4 className="text-xs font-black uppercase tracking-wider text-slate-900">
+                                            <h4 className="text-[13.5px] font-semibold text-[#0f172a]">
                                                 {option.name}
                                             </h4>
                                             {selected && (
-                                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[8px] font-black uppercase tracking-widest text-emerald-700">
-                                                    <Check size={9} /> Active
+                                                <span className="ent-badge ent-badge-success">
+                                                    <Check size={10} /> Active
                                                 </span>
                                             )}
                                         </div>
-                                        <p className="text-[10px] text-slate-500 font-bold leading-relaxed mt-1">
+                                        <p className="text-[12px] text-[#64748b] font-normal leading-relaxed mt-1">
                                             {option.description}
                                         </p>
                                     </div>
@@ -171,9 +172,10 @@ export default function AppearanceSettingsPage() {
             </div>
 
             <div className="ent-card p-4">
-                <p className="text-[10px] text-slate-500 font-bold leading-relaxed">
-                    Liquid Glass themes keep main content solid for smooth scrolling: frosted blur is used only on the
-                    sidebar, header, and overlays. Motion is reduced automatically when your system asks for it.
+                <p className="text-[12px] text-[#64748b] font-normal leading-relaxed">
+                    Light Glass uses translucent RGBA surfaces over the Aurora mesh with zero backdrop blur so scrolling
+                    stays smooth on every device, including older Intel MacBooks. Frosted Glass and Dark Glass add real
+                    backdrop blur on shell surfaces and overlays. Motion reduces automatically when your OS requests it.
                 </p>
             </div>
         </div>

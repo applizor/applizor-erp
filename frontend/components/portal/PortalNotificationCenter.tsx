@@ -182,7 +182,7 @@ export default function PortalNotificationCenter() {
                 aria-expanded={isOpen}
                 aria-controls="portal-notifications-panel"
                 aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
-                className="relative flex items-center justify-center p-2 min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 text-slate-500 hover:bg-slate-50 hover:text-primary-600 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2"
+                className="relative flex items-center justify-center w-8 h-8 min-h-[40px] min-w-[40px] md:min-h-0 md:min-w-0 text-[#475569] bg-white/88 border border-white rounded-lg shadow-[0_4px_12px_-4px_rgba(15,23,42,0.08)] hover:bg-white hover:text-[#0f172a] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600/30"
             >
                 <Bell size={18} aria-hidden="true" />
                 {unreadCount > 0 && (
@@ -201,7 +201,7 @@ export default function PortalNotificationCenter() {
                     role="region"
                     aria-label="Notifications"
                     aria-busy={loadState === 'loading'}
-                    className={`absolute right-0 top-full mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white rounded-lg shadow-xl border border-slate-100 overflow-hidden animate-in fade-in zoom-in-95 duration-100 motion-reduce:animate-none origin-top-right z-50 ${isGlass ? 'glass-overlay' : ''}`}
+                    className={`absolute right-0 top-full mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white/[0.95] rounded-xl shadow-[0_24px_56px_-16px_rgba(15,23,42,0.22)] border border-white overflow-hidden animate-fluent-popover origin-top-right z-50 ${isGlass ? 'glass-overlay' : ''}`}
                 >
                     <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-slate-100 bg-slate-50/60">
                         <h3 className="text-[13px] font-semibold text-slate-800">

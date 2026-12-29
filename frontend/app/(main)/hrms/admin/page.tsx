@@ -228,9 +228,9 @@ export default function AdminAttendancePage() {
     };
 
     const getStatusIcon = (status?: string, date?: Date, onClick?: () => void, record?: any) => {
-        const iconClass = "w-6 h-6 rounded-md flex items-center justify-center text-xs font-bold cursor-pointer hover:scale-110 transition-transform shadow-sm";
+        const iconClass = "w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-semibold cursor-pointer hover:scale-110 transition-transform";
         if (!status && date && isOffDay(date)) {
-            return <div onClick={onClick} className={`${iconClass} bg-gray-50 text-gray-400 text-[10px] font-black`} title="Weekend Off">OFF</div>;
+            return <div onClick={onClick} className={`${iconClass} bg-[#eef2f6] text-[#64748b] text-[10px]`} title="Weekend Off">Off</div>;
         }
 
         let effectiveStatus = status;
@@ -239,20 +239,20 @@ export default function AdminAttendancePage() {
         }
 
         if (record?.onLeaveButPresent) {
-            return <div onClick={onClick} className={`${iconClass} bg-violet-100 text-violet-700 ring-2 ring-violet-300 ring-offset-1`} title={`Present (On Leave: ${record.leaveType || 'Leave'})`}>P</div>;
+            return <div onClick={onClick} className={`${iconClass} bg-[#f1ebff] text-[#6d28d9] ring-2 ring-[#7c3aed]/30`} title={`Present (On Leave: ${record.leaveType || 'Leave'})`}>P</div>;
         }
 
         switch (effectiveStatus) {
-            case 'present': return <div onClick={onClick} className={`${iconClass} bg-green-100 text-green-700`} title="Present">P</div>;
-            case 'absent': return <div onClick={onClick} className={`${iconClass} bg-red-100 text-red-700`} title="Absent">A</div>;
+            case 'present': return <div onClick={onClick} className={`${iconClass} bg-[#e6f7ee] text-[#15803d]`} title="Present">P</div>;
+            case 'absent': return <div onClick={onClick} className={`${iconClass} bg-[#fdecec] text-[#be123c]`} title="Absent">A</div>;
             case 'half-day':
-            case 'half-day-leave': return <div onClick={onClick} className={`${iconClass} bg-yellow-100 text-yellow-700`} title={record?.durationType === 'second_half' ? 'Half Day Leave (Second Half)' : 'Half Day Leave (First Half)'}>HD</div>;
-            case 'late': return <div onClick={onClick} className={`${iconClass} bg-orange-100 text-orange-700`} title="Late">L</div>;
+            case 'half-day-leave': return <div onClick={onClick} className={`${iconClass} bg-[#fff2e5] text-[#c2410c]`} title={record?.durationType === 'second_half' ? 'Half Day Leave (Second Half)' : 'Half Day Leave (First Half)'}>HD</div>;
+            case 'late': return <div onClick={onClick} className={`${iconClass} bg-[#fff2e5] text-[#c2410c]`} title="Late">L</div>;
             case 'on-leave':
-            case 'leave': return <div onClick={onClick} className={`${iconClass} bg-blue-100 text-blue-700`} title="On Leave">OL</div>;
-            case 'holiday': return <div onClick={onClick} className={`${iconClass} bg-purple-100 text-purple-700`} title="Holiday">H</div>;
-            case 'weekend': return <div onClick={onClick} className={`${iconClass} bg-gray-50 text-gray-400 text-[10px] font-black`} title="Weekend Off">OFF</div>;
-            default: return <div onClick={onClick} className="w-6 h-6 rounded-md flex items-center justify-center text-gray-300 text-xs font-bold cursor-pointer hover:bg-gray-50" title="Click to mark">-</div>;
+            case 'leave': return <div onClick={onClick} className={`${iconClass} bg-[#e8f2ff] text-[#1d4ed8]`} title="On Leave">OL</div>;
+            case 'holiday': return <div onClick={onClick} className={`${iconClass} bg-[#f1ebff] text-[#6d28d9]`} title="Holiday">H</div>;
+            case 'weekend': return <div onClick={onClick} className={`${iconClass} bg-[#eef2f6] text-[#64748b] text-[10px]`} title="Weekend Off">Off</div>;
+            default: return <div onClick={onClick} className="w-7 h-7 rounded-full flex items-center justify-center text-[#94a3b8] text-[11px] font-medium cursor-pointer hover:bg-[#f1f5f9]" title="Click to mark">-</div>;
         }
     };
 
@@ -399,126 +399,120 @@ export default function AdminAttendancePage() {
     if (user && !can('Attendance', 'read')) return <AccessDenied />;
 
     return (
-        <div className="p-6 h-[calc(100vh-64px)] overflow-hidden flex flex-col">
+        <div className="space-y-4 animate-fade-in pb-6">
             <PageHeader
-                title="Attendance Register"
-                subtitle="Monthly Muster Roll"
+                title="Attendance register"
+                subtitle="Monthly muster roll and daily presence overview"
                 icon={Users}
                 actions={
-                    <div className="flex items-center gap-4">
-                        <button
-                            onClick={() => setShowMarkModal(true)}
-                            className="btn-primary flex items-center gap-2 px-4 py-2 text-[10px] font-black uppercase tracking-widest"
-                        >
-                            <Calendar size={14} />
-                            Mark Attendance
-                        </button>
-
-                        <div className="flex items-center bg-white rounded-md shadow-sm border border-gray-300">
-                            <button onClick={handlePreviousMonth} className="p-2 hover:bg-gray-50 border-r">
-                                <ChevronLeft size={20} />
+                    <div className="flex flex-wrap items-center gap-2">
+                        <div className="inline-flex items-center bg-white/90 rounded-lg border border-slate-900/[0.08] shadow-sm overflow-hidden h-9">
+                            <button onClick={handlePreviousMonth} className="px-2.5 h-full hover:bg-[#f8fafc] transition-colors text-[#475569]" aria-label="Previous month">
+                                <ChevronLeft size={15} />
                             </button>
-                            <div className="px-4 py-2 font-medium min-w-[150px] text-center text-sm">
+                            <div className="px-3 text-[12.5px] font-medium text-[#0f172a] min-w-[138px] text-center tabular-nums">
                                 {formatDisplayDate(new Date(selectedYear, selectedMonth), { month: 'long', year: 'numeric' })}
                             </div>
-                            <button onClick={handleNextMonth} className="p-2 hover:bg-gray-50 border-l">
-                                <ChevronRight size={20} />
+                            <button onClick={handleNextMonth} className="px-2.5 h-full hover:bg-[#f8fafc] transition-colors text-[#475569]" aria-label="Next month">
+                                <ChevronRight size={15} />
                             </button>
                         </div>
 
-                        <div className="flex gap-2">
-                            <button
-                                onClick={() => setShowFilters((v) => !v)}
-                                className={`flex items-center gap-2 px-3 py-2 border rounded-md text-[10px] font-black uppercase tracking-widest transition-colors ${
-                                    showFilters || activeFilterCount > 0
-                                        ? 'bg-primary-50 border-primary-200 text-primary-700'
-                                        : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'
-                                }`}
-                            >
-                                <Filter size={14} />
-                                <span>Filter</span>
-                                {activeFilterCount > 0 && (
-                                    <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-primary-600 text-white text-[9px] flex items-center justify-center">
-                                        {activeFilterCount}
-                                    </span>
-                                )}
-                            </button>
-                            {can('Attendance', 'read') && (
-                                <ExportButton
-                                    label="Export"
-                                    filename={`attendance-register_${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}.csv`}
-                                    request={() => attendanceApi.downloadRegisterCsv(selectedMonth + 1, selectedYear, filterDepartment || undefined)}
-                                />
+                        <button
+                            onClick={() => setShowFilters((v) => !v)}
+                            className={`btn-secondary h-9 gap-1.5 ${showFilters || activeFilterCount > 0 ? '!border-[#111827]/20' : ''}`}
+                        >
+                            <Filter size={13.5} />
+                            <span>Filters</span>
+                            {activeFilterCount > 0 && (
+                                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#111827] text-white text-[10px] font-semibold flex items-center justify-center">
+                                    {activeFilterCount}
+                                </span>
                             )}
-                        </div>
+                        </button>
+
+                        {can('Attendance', 'read') && (
+                            <ExportButton
+                                label="Export"
+                                filename={`attendance-register_${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}.csv`}
+                                request={() => attendanceApi.downloadRegisterCsv(selectedMonth + 1, selectedYear, filterDepartment || undefined)}
+                            />
+                        )}
+
+                        <button
+                            onClick={() => setShowMarkModal(true)}
+                            className="btn-primary h-9 gap-1.5"
+                        >
+                            <Calendar size={13.5} />
+                            Mark attendance
+                        </button>
                     </div>
                 }
             />
 
             {loadError && (
-                <div className="mb-4">
-                    <ErrorState
-                        title="Failed to load attendance register"
-                        message={loadError}
-                        onRetry={loadData}
-                    />
-                </div>
+                <ErrorState
+                    title="Failed to load attendance register"
+                    message={loadError}
+                    onRetry={loadData}
+                />
             )}
 
             {showFilters && (
-                <div className="mb-4 bg-white border border-slate-200 rounded-md shadow-sm p-3 animate-fade-in">
+                <div className="ent-card p-4 animate-fade-in">
                     <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-6 gap-3">
-                        <div className="md:col-span-2 xl:col-span-2">
-                            <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-1 block">Employee Search</label>
+                        <div className="md:col-span-2 xl:col-span-2 ent-form-group">
+                            <label className="ent-label">Search employee</label>
                             <div className="relative">
-                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
+                                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748b]" size={14} />
                                 <input
                                     type="text"
                                     value={searchQuery}
                                     onChange={(e) => setSearchQuery(e.target.value)}
-                                    placeholder="Search by name or employee ID..."
-                                    className="ent-input w-full pl-9 pr-8 py-2 text-sm"
+                                    placeholder="Search by name or employee ID…"
+                                    className="ent-input h-9 pl-9 pr-8"
                                 />
                                 {searchQuery && (
                                     <button
                                         type="button"
                                         onClick={() => setSearchQuery('')}
-                                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#0f172a]"
+                                        aria-label="Clear search"
                                     >
-                                        <X size={14} />
+                                        <X size={13} />
                                     </button>
                                 )}
                             </div>
                         </div>
-                        <div>
-                            <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-1 block">Department</label>
+                        <div className="ent-form-group">
+                            <label className="ent-label">Department</label>
                             <CustomSelect
                                 options={[
-                                    { value: '', label: 'All Departments' },
+                                    { value: '', label: 'All departments' },
                                     ...departments.map((d) => ({ value: d.id, label: d.name })),
                                 ]}
                                 value={filterDepartment}
                                 onChange={setFilterDepartment}
-                                placeholder="All Departments"
+                                placeholder="All departments"
                             />
                         </div>
-                        <div>
-                            <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-1 block">Position</label>
+                        <div className="ent-form-group">
+                            <label className="ent-label">Role</label>
                             <CustomSelect
                                 options={[
-                                    { value: '', label: 'All Positions' },
+                                    { value: '', label: 'All roles' },
                                     ...positions.map((p) => ({ value: p.id, label: p.title })),
                                 ]}
                                 value={filterPosition}
                                 onChange={setFilterPosition}
-                                placeholder="All Positions"
+                                placeholder="All roles"
                             />
                         </div>
-                        <div>
-                            <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-1 block">Employment Status</label>
+                        <div className="ent-form-group">
+                            <label className="ent-label">Employment status</label>
                             <CustomSelect
                                 options={[
-                                    { value: '', label: 'All Statuses' },
+                                    { value: '', label: 'All statuses' },
                                     { value: 'active', label: 'Active' },
                                     { value: 'inactive', label: 'Inactive' },
                                     { value: 'terminated', label: 'Terminated' },
@@ -526,36 +520,36 @@ export default function AdminAttendancePage() {
                                 ]}
                                 value={filterEmpStatus}
                                 onChange={setFilterEmpStatus}
-                                placeholder="Employment Status"
+                                placeholder="Employment status"
                             />
                         </div>
-                        <div>
-                            <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-1 block">Attendance (Month)</label>
+                        <div className="ent-form-group">
+                            <label className="ent-label">Month status</label>
                             <CustomSelect
                                 options={[
-                                    { value: '', label: 'Any Status' },
-                                    { value: 'present', label: 'Has Present' },
-                                    { value: 'late', label: 'Has Late' },
-                                    { value: 'absent', label: 'Has Absent' },
-                                    { value: 'on-leave', label: 'Has Leave' },
-                                    { value: 'half-day', label: 'Has Half Day' },
-                                    { value: 'present-on-leave', label: 'Present on Leave' },
+                                    { value: '', label: 'Any status' },
+                                    { value: 'present', label: 'Has present' },
+                                    { value: 'late', label: 'Has late' },
+                                    { value: 'absent', label: 'Has absent' },
+                                    { value: 'on-leave', label: 'Has leave' },
+                                    { value: 'half-day', label: 'Has half day' },
+                                    { value: 'present-on-leave', label: 'Present on leave' },
                                 ]}
                                 value={filterAttStatus}
                                 onChange={setFilterAttStatus}
-                                placeholder="Any Status"
+                                placeholder="Any status"
                             />
                         </div>
                     </div>
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                            Showing <span className="text-slate-900">{filteredEmployees.length}</span> of {employees.length} employees
+                    <div className="mt-3 pt-2.5 border-t border-slate-900/[0.06] flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-[12px] text-[#64748b] tabular-nums">
+                            Showing <span className="font-semibold text-[#0f172a]">{filteredEmployees.length}</span> of {employees.length} employees
                         </p>
                         {activeFilterCount > 0 && (
                             <button
                                 type="button"
                                 onClick={clearFilters}
-                                className="text-[10px] font-black uppercase tracking-widest text-primary-600 hover:text-primary-800 flex items-center gap-1"
+                                className="text-[12px] font-medium text-[#475569] hover:text-[#0f172a] flex items-center gap-1"
                             >
                                 <X size={12} />
                                 Clear filters
@@ -565,178 +559,182 @@ export default function AdminAttendancePage() {
                 </div>
             )}
 
-            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 mb-4">
+            <div className="ent-kpi-strip grid-cols-2 md:grid-cols-3 xl:grid-cols-6 divide-y md:divide-y-0 md:divide-x divide-slate-900/[0.06]">
                 {[
-                    { label: 'Headcount', value: String(monthSummary.headcount), tone: 'border-t-primary-600' },
-                    { label: 'Attendance Rate', value: `${monthSummary.attendanceRate.toFixed(1)}%`, tone: 'border-t-emerald-500' },
-                    { label: 'Present Days', value: String(monthSummary.present), tone: 'border-t-green-500' },
-                    { label: 'Late Marks', value: String(monthSummary.late), tone: 'border-t-orange-500' },
-                    { label: 'Absences', value: String(monthSummary.absent), tone: 'border-t-rose-500' },
-                    { label: 'Leave Days', value: String(monthSummary.leave + monthSummary.halfDay * 0.5), tone: 'border-t-sky-500' },
+                    { label: 'Headcount', value: String(monthSummary.headcount), dot: 'bg-[#111827]', hero: true },
+                    { label: 'Attendance rate', value: `${monthSummary.attendanceRate.toFixed(1)}%`, dot: 'bg-[#16a34a]' },
+                    { label: 'Present days', value: String(monthSummary.present), dot: 'bg-[#16a34a]' },
+                    { label: 'Late marks', value: String(monthSummary.late), dot: 'bg-[#ea580c]' },
+                    { label: 'Absences', value: String(monthSummary.absent), dot: 'bg-[#e11d48]' },
+                    { label: 'Leave days', value: String(monthSummary.leave + monthSummary.halfDay * 0.5), dot: 'bg-[#2563eb]' },
                 ].map((kpi) => (
-                    <div key={kpi.label} className={`ent-card p-3 border-t-4 ${kpi.tone}`}>
-                        <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">{kpi.label}</p>
-                        <p className="text-lg font-black text-slate-900 mt-0.5">{kpi.value}</p>
+                    <div key={kpi.label} className={`ent-kpi-cell ${kpi.hero ? 'ent-hero-tint' : ''}`}>
+                        <p className="text-[11.5px] font-medium text-[#64748b] flex items-center gap-1.5">
+                            <span className={`w-1.5 h-1.5 rounded-full ${kpi.dot}`} aria-hidden="true" />
+                            {kpi.label}
+                        </p>
+                        <p className="text-[20px] font-semibold text-[#0f172a] mt-1 tabular-nums">{kpi.value}</p>
                     </div>
                 ))}
             </div>
 
-            <div className="flex flex-wrap gap-4 mb-4 px-1">
-                <div className="flex items-center text-xs text-gray-600"><span className="w-5 h-5 rounded-md bg-green-100 text-green-700 flex items-center justify-center font-bold mr-2">P</span> Present</div>
-                <div className="flex items-center text-xs text-gray-600"><span className="w-5 h-5 rounded-md bg-orange-100 text-orange-700 flex items-center justify-center font-bold mr-2">L</span> Late</div>
-                <div className="flex items-center text-xs text-gray-600"><span className="w-5 h-5 rounded-md bg-red-100 text-red-700 flex items-center justify-center font-bold mr-2">A</span> Absent</div>
-                <div className="flex items-center text-xs text-gray-600"><span className="w-5 h-5 rounded-md bg-blue-100 text-blue-700 flex items-center justify-center font-bold mr-2">OL</span> On Leave</div>
-                <div className="flex items-center text-xs text-gray-600"><span className="w-5 h-5 rounded-md bg-purple-100 text-purple-700 flex items-center justify-center font-bold mr-2">H</span> Holiday</div>
-                <div className="flex items-center text-xs text-gray-600"><span className="w-5 h-5 rounded-md bg-yellow-100 text-yellow-700 flex items-center justify-center font-bold mr-2">HD</span> Half Day / Half Day Leave</div>
-                <div className="flex items-center text-xs text-gray-600"><span className="w-5 h-5 rounded-md bg-violet-100 text-violet-700 flex items-center justify-center font-bold mr-2 ring-2 ring-violet-300">P</span> Present on Leave</div>
-                <div className="flex items-center text-xs text-gray-600"><span className="w-5 h-5 rounded-md bg-gray-50 text-gray-400 flex items-center justify-center font-bold mr-2 text-[8px]">OFF</span> Weekend</div>
+            <div className="ent-card p-3.5 flex flex-wrap items-center gap-3.5">
+                <div className="flex items-center text-[12px] text-[#475569] gap-1.5"><span className="w-6 h-6 rounded-full bg-[#e6f7ee] text-[#15803d] flex items-center justify-center font-semibold text-[11px]">P</span> Present</div>
+                <div className="flex items-center text-[12px] text-[#475569] gap-1.5"><span className="w-6 h-6 rounded-full bg-[#fff2e5] text-[#c2410c] flex items-center justify-center font-semibold text-[11px]">L</span> Late</div>
+                <div className="flex items-center text-[12px] text-[#475569] gap-1.5"><span className="w-6 h-6 rounded-full bg-[#fdecec] text-[#be123c] flex items-center justify-center font-semibold text-[11px]">A</span> Absent</div>
+                <div className="flex items-center text-[12px] text-[#475569] gap-1.5"><span className="w-6 h-6 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center font-semibold text-[11px]">OL</span> On leave</div>
+                <div className="flex items-center text-[12px] text-[#475569] gap-1.5"><span className="w-6 h-6 rounded-full bg-[#f1ebff] text-[#6d28d9] flex items-center justify-center font-semibold text-[11px]">H</span> Holiday</div>
+                <div className="flex items-center text-[12px] text-[#475569] gap-1.5"><span className="w-6 h-6 rounded-full bg-[#fff2e5] text-[#c2410c] flex items-center justify-center font-semibold text-[11px]">HD</span> Half day</div>
+                <div className="flex items-center text-[12px] text-[#475569] gap-1.5"><span className="w-6 h-6 rounded-full bg-[#f1ebff] text-[#6d28d9] flex items-center justify-center font-semibold text-[11px] ring-2 ring-[#7c3aed]/30">P</span> Present on leave</div>
+                <div className="flex items-center text-[12px] text-[#475569] gap-1.5"><span className="w-6 h-6 rounded-full bg-[#eef2f6] text-[#64748b] flex items-center justify-center font-medium text-[9.5px]">Off</span> Weekend</div>
             </div>
 
-            <div className="bg-white shadow rounded-md border flex-grow overflow-auto relative">
-                <table className="min-w-full divide-y divide-gray-200 border-separate border-spacing-0">
-                    <thead className="bg-gray-50 sticky top-0 z-20 shadow-sm">
-                        <tr>
-                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider sticky left-0 bg-gray-50 z-30 border-r w-64 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)]">
-                                Employee
-                            </th>
-                            {days.map(day => (
-                                <th key={day.toISOString()} className="px-1 py-2 text-center text-xs font-semibold text-gray-500 uppercase min-w-[40px] border-b">
-                                    <div className={`flex flex-col items-center ${isOffDay(day) ? 'text-red-500' : ''}`}>
-                                        <span>{day.getDate()}</span>
-                                        <span className="text-[10px] opacity-75">{formatDisplayDate(day, { weekday: 'narrow' })}</span>
-                                    </div>
+            <div className="ent-card overflow-hidden">
+                <div className="overflow-auto max-h-[65vh] relative scrollbar-thin scrollbar-thumb-slate-200">
+                    <table className="w-full border-separate border-spacing-0">
+                        <thead className="sticky top-0 z-20">
+                            <tr className="bg-white/95">
+                                <th className="px-4 py-3 text-left text-[11.5px] font-medium text-[#64748b] sticky left-0 bg-white/95 z-30 border-b border-r border-slate-900/[0.06] w-64">
+                                    Employee
                                 </th>
-                            ))}
-                            <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider sticky right-0 bg-gray-50 z-30 border-l w-24">
-                                Stats
-                            </th>
-                        </tr>
-                    </thead>
-                    <tbody className="bg-white divide-y divide-gray-200">
-                        {loading ? (
-                            Array.from({ length: 10 }).map((_, i) => (
-                                <tr key={i} className="animate-pulse">
-                                    <td className="px-4 py-3 sticky left-0 bg-white border-r"><div className="h-4 bg-gray-200 rounded-md w-32"></div></td>
-                                    {Array.from({ length: 30 }).map((_, j) => (
-                                        <td key={j} className="px-1 py-2"><div className="h-4 w-4 bg-gray-100 rounded-md mx-auto"></div></td>
-                                    ))}
-                                    <td className="px-4 py-3"><div className="h-4 bg-gray-200 rounded-md w-8 mx-auto"></div></td>
-                                </tr>
-                            ))
-                        ) : filteredEmployees.length === 0 ? (
-                            <tr>
-                                <td colSpan={days.length + 2} className="px-6 py-16 text-center">
-                                    <p className="text-sm font-bold text-slate-700">No employees match your filters</p>
-                                    <p className="text-xs text-slate-400 mt-1">Try adjusting search, department, or attendance status.</p>
-                                    {activeFilterCount > 0 && (
-                                        <button
-                                            type="button"
-                                            onClick={clearFilters}
-                                            className="mt-4 text-[10px] font-black uppercase tracking-widest text-primary-600 hover:underline"
-                                        >
-                                            Clear all filters
-                                        </button>
-                                    )}
-                                </td>
-                            </tr>
-                        ) : filteredEmployees.map(emp => {
-                            const empRecord = attendanceMap[emp.id] || {};
-                            const today = new Date();
-                            today.setHours(23, 59, 59, 999);
-
-                            const stats = Object.entries(empRecord).reduce((acc, [dateKey, r]) => {
-                                const date = new Date(dateKey);
-                                if (date > today) return acc; // Don't count future days
-
-                                if (r.status === 'present' || r.status === 'late') acc.present++;
-                                if (r.status === 'absent') acc.absent++;
-                                if (r.status === 'on-leave' || r.status === 'leave') {
-                                    if ((r as any).isPaid) acc.leave++;
-                                    else acc.unpaidLeave++;
-                                }
-                                if (r.status === 'holiday') acc.holiday++;
-                                if (r.status === 'weekend') acc.weekend++;
-                                if (r.status === 'half-day') acc.halfDay++;
-                                return acc;
-                            }, { present: 0, absent: 0, leave: 0, holiday: 0, weekend: 0, halfDay: 0, unpaidLeave: 0 });
-
-                            // Net Paid Days Calculation
-                            const totalPaidDays = stats.present + stats.holiday + stats.weekend + stats.leave + (stats.halfDay * 0.5);
-
-                            return (
-                                <tr key={emp.id} className="hover:bg-gray-50">
-                                    <td className="px-4 py-3 whitespace-nowrap sticky left-0 bg-white z-10 border-r shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)]">
-                                        <div className="flex items-center">
-                                            <div className="flex-shrink-0 h-8 w-8 rounded-md bg-primary-100 flex items-center justify-center text-primary-700 font-bold text-xs">
-                                                {emp.firstName[0]}{emp.lastName[0]}
-                                            </div>
-                                            <div className="ml-3">
-                                                <div className="text-sm font-medium text-gray-900">{emp.firstName} {emp.lastName}</div>
-                                                <div className="text-xs text-gray-500">{emp.employeeId}</div>
-                                            </div>
+                                {days.map(day => (
+                                    <th key={day.toISOString()} className="px-1 py-2.5 text-center text-[11px] font-medium text-[#64748b] min-w-[40px] border-b border-slate-900/[0.06]">
+                                        <div className={`flex flex-col items-center ${isOffDay(day) ? 'text-[#be123c]' : ''}`}>
+                                            <span className="tabular-nums font-semibold text-[#0f172a]">{day.getDate()}</span>
+                                            <span className="text-[10px] opacity-75">{formatDisplayDate(day, { weekday: 'narrow' })}</span>
                                         </div>
-                                    </td>
-                                    {days.map(day => {
-                                        const dateKey = formatDate(day);
-                                        const record = empRecord[dateKey];
-                                        let status = record?.status;
-
-                                        if (!status) {
-                                            const isHoliday = holidays.find((h: any) => formatDate(new Date(h.date)) === dateKey);
-                                            if (isHoliday) status = 'holiday';
-                                        }
-
-                                        return (
-                                            <td key={dateKey} className="px-1 py-2 text-center border-b border-gray-50">
-                                                <div className="flex justify-center">
-                                                    {getStatusIcon(status, day, () => handleCellClick(emp.id, dateKey, status, record), record)}
-                                                </div>
-                                            </td>
-                                        );
-                                    })}
-                                    <td className="px-4 py-3 whitespace-nowrap sticky right-0 bg-white z-10 border-l text-center">
-                                        <span className="text-xs font-bold text-gray-700 bg-gray-100 px-2 py-1 rounded-md">{totalPaidDays} Days</span>
+                                    </th>
+                                ))}
+                                <th className="px-4 py-3 text-center text-[11.5px] font-medium text-[#64748b] sticky right-0 bg-white/95 z-30 border-b border-l border-slate-900/[0.06] w-24">
+                                    Paid days
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-900/[0.05]">
+                            {loading ? (
+                                Array.from({ length: 8 }).map((_, i) => (
+                                    <tr key={i} className="animate-pulse">
+                                        <td className="px-4 py-3 sticky left-0 bg-white border-r border-slate-900/[0.06]"><div className="h-4 bg-slate-200/70 rounded-full w-32" /></td>
+                                        {Array.from({ length: 30 }).map((_, j) => (
+                                            <td key={j} className="px-1 py-2"><div className="h-6 w-6 bg-slate-100 rounded-full mx-auto" /></td>
+                                        ))}
+                                        <td className="px-4 py-3"><div className="h-4 bg-slate-200/70 rounded-full w-10 mx-auto" /></td>
+                                    </tr>
+                                ))
+                            ) : filteredEmployees.length === 0 ? (
+                                <tr>
+                                    <td colSpan={days.length + 2} className="px-6 py-16 text-center">
+                                        <p className="text-[14px] font-semibold text-[#0f172a]">No employees match your filters</p>
+                                        <p className="text-[12.5px] text-[#64748b] mt-1">Try adjusting search, department, or attendance status.</p>
+                                        {activeFilterCount > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={clearFilters}
+                                                className="btn-secondary h-8 px-3 text-[12px] mt-4"
+                                            >
+                                                Clear all filters
+                                            </button>
+                                        )}
                                     </td>
                                 </tr>
-                            );
-                        })}
-                    </tbody>
-                </table>
+                            ) : filteredEmployees.map(emp => {
+                                const empRecord = attendanceMap[emp.id] || {};
+                                const today = new Date();
+                                today.setHours(23, 59, 59, 999);
+
+                                const stats = Object.entries(empRecord).reduce((acc, [dateKey, r]) => {
+                                    const date = new Date(dateKey);
+                                    if (date > today) return acc;
+
+                                    if (r.status === 'present' || r.status === 'late') acc.present++;
+                                    if (r.status === 'absent') acc.absent++;
+                                    if (r.status === 'on-leave' || r.status === 'leave') {
+                                        if ((r as any).isPaid) acc.leave++;
+                                        else acc.unpaidLeave++;
+                                    }
+                                    if (r.status === 'holiday') acc.holiday++;
+                                    if (r.status === 'weekend') acc.weekend++;
+                                    if (r.status === 'half-day') acc.halfDay++;
+                                    return acc;
+                                }, { present: 0, absent: 0, leave: 0, holiday: 0, weekend: 0, halfDay: 0, unpaidLeave: 0 });
+
+                                const totalPaidDays = stats.present + stats.holiday + stats.weekend + stats.leave + (stats.halfDay * 0.5);
+
+                                return (
+                                    <tr key={emp.id} className="hover:bg-white/75 group transition-colors">
+                                        <td className="px-4 py-2.5 whitespace-nowrap sticky left-0 bg-white/[0.94] group-hover:bg-white z-10 border-r border-slate-900/[0.06]">
+                                            <div className="flex items-center gap-2.5">
+                                                <div className="h-8 w-8 rounded-full bg-[#111827] flex items-center justify-center text-white font-semibold text-[11px] shrink-0">
+                                                    {emp.firstName[0]}{emp.lastName[0]}
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <div className="text-[12.5px] font-medium text-[#0f172a] truncate">{emp.firstName} {emp.lastName}</div>
+                                                    <div className="text-[11px] text-[#64748b] font-mono">{emp.employeeId}</div>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        {days.map(day => {
+                                            const dateKey = formatDate(day);
+                                            const record = empRecord[dateKey];
+                                            let status = record?.status;
+
+                                            if (!status) {
+                                                const isHoliday = holidays.find((h: any) => formatDate(new Date(h.date)) === dateKey);
+                                                if (isHoliday) status = 'holiday';
+                                            }
+
+                                            return (
+                                                <td key={dateKey} className="px-1 py-2 text-center border-b border-slate-900/[0.04]">
+                                                    <div className="flex justify-center">
+                                                        {getStatusIcon(status, day, () => handleCellClick(emp.id, dateKey, status, record), record)}
+                                                    </div>
+                                                </td>
+                                            );
+                                        })}
+                                        <td className="px-4 py-2.5 whitespace-nowrap sticky right-0 bg-white/[0.94] group-hover:bg-white z-10 border-l border-slate-900/[0.06] text-center">
+                                            <span className="ent-badge ent-badge-neutral tabular-nums">{totalPaidDays} days</span>
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
             </div>
 
             {/* Manual Mark Modal */}
             <Dialog
                 isOpen={showMarkModal}
                 onClose={() => setShowMarkModal(false)}
-                title="Manage Attendance Entry"
+                title="Manage attendance entry"
                 maxWidth="md"
             >
                 <div className="space-y-4">
                     <div className="ent-form-group">
-                        <label className="ent-label">Select Employee</label>
+                        <label className="ent-label">Select employee</label>
                         <CustomSelect
                             options={employees.map(e => ({ label: `${e.firstName} ${e.lastName} (${e.employeeId})`, value: e.id }))}
                             value={manualData.employeeId}
                             onChange={(val) => setManualData({ ...manualData, employeeId: val })}
-                            placeholder="Choose employee..."
+                            placeholder="Choose employee…"
                         />
                     </div>
 
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-2 gap-3.5">
                         <div className="ent-form-group">
-                            <label className="ent-label">Start Date</label>
+                            <label className="ent-label">Start date</label>
                             <input
                                 type="date"
-                                className="ent-input w-full"
+                                className="ent-input h-10"
                                 value={manualData.dateRange.start}
                                 onChange={(e) => setManualData({ ...manualData, dateRange: { ...manualData.dateRange, start: e.target.value } })}
                             />
                         </div>
                         <div className="ent-form-group">
-                            <label className="ent-label">End Date</label>
+                            <label className="ent-label">End date</label>
                             <input
                                 type="date"
-                                className="ent-input w-full"
+                                className="ent-input h-10"
                                 value={manualData.dateRange.end}
                                 onChange={(e) => setManualData({ ...manualData, dateRange: { ...manualData.dateRange, end: e.target.value } })}
                             />
@@ -749,10 +747,10 @@ export default function AdminAttendancePage() {
                             options={[
                                 { label: 'Present', value: 'present' },
                                 { label: 'Absent', value: 'absent' },
-                                { label: 'Half Day', value: 'half-day' },
+                                { label: 'Half day', value: 'half-day' },
                                 { label: 'Late', value: 'late' },
-                                { label: 'On Leave (Paid)', value: 'leave' },
-                                { label: 'On Leave (Unpaid)', value: 'on-leave' }
+                                { label: 'On leave (paid)', value: 'leave' },
+                                { label: 'On leave (unpaid)', value: 'on-leave' }
                             ]}
                             value={manualData.status}
                             onChange={(val) => setManualData({ ...manualData, status: val })}
@@ -760,35 +758,35 @@ export default function AdminAttendancePage() {
                     </div>
 
                     {manualData.leaveType && (
-                        <div className="bg-blue-50 border border-blue-100 rounded-lg p-3 text-xs">
-                            <span className="font-bold text-blue-700 uppercase tracking-wider">Leave Info:</span>
-                            <span className="text-blue-600 ml-2">{manualData.leaveType}</span>
+                        <div className="bg-[#e8f2ff] text-[#1d4ed8] rounded-xl p-3 text-[12px] flex flex-wrap items-center gap-2">
+                            <span className="font-semibold">Leave info:</span>
+                            <span>{manualData.leaveType}</span>
                             {manualData.durationType === 'half' || manualData.durationType === 'first_half' ? (
-                                <span className="ml-2 text-yellow-600 font-bold">(Half Day - First Half)</span>
+                                <span className="ent-badge ent-badge-warning">Half day (first half)</span>
                             ) : manualData.durationType === 'second_half' ? (
-                                <span className="ml-2 text-yellow-600 font-bold">(Half Day - Second Half)</span>
+                                <span className="ent-badge ent-badge-warning">Half day (second half)</span>
                             ) : null}
                             {manualData.isPaid === false && (
-                                <span className="ml-2 text-red-600 font-bold">(Unpaid)</span>
+                                <span className="ent-badge ent-badge-danger">Unpaid</span>
                             )}
                         </div>
                     )}
 
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-2 gap-3.5">
                         <div className="ent-form-group">
-                            <label className="ent-label">Check-In Time</label>
+                            <label className="ent-label">Check-in time</label>
                             <input
                                 type="time"
-                                className="ent-input w-full"
+                                className="ent-input h-10"
                                 value={manualData.checkInTime}
                                 onChange={(e) => setManualData({ ...manualData, checkInTime: e.target.value })}
                             />
                         </div>
                         <div className="ent-form-group">
-                            <label className="ent-label">Check-Out Time</label>
+                            <label className="ent-label">Check-out time</label>
                             <input
                                 type="time"
-                                className="ent-input w-full"
+                                className="ent-input h-10"
                                 value={manualData.checkOutTime}
                                 onChange={(e) => setManualData({ ...manualData, checkOutTime: e.target.value })}
                             />
@@ -796,30 +794,29 @@ export default function AdminAttendancePage() {
                     </div>
 
                     <div className="ent-form-group">
-                        <label className="ent-label">Notes (Optional)</label>
+                        <label className="ent-label">Notes (optional)</label>
                         <textarea
-                            className="ent-input w-full h-20 resize-none"
-                            placeholder="Reason for manual entry..."
+                            className="ent-textarea h-20 resize-none"
+                            placeholder="Reason for manual entry…"
                             value={manualData.notes}
                             onChange={(e) => setManualData({ ...manualData, notes: e.target.value })}
                         />
                     </div>
 
-                    <div className="flex items-center gap-2 px-1">
+                    <label className="flex items-center gap-2.5 pt-2 border-t border-slate-900/[0.06] cursor-pointer">
                         <input
                             type="checkbox"
                             id="skipOffDaysAdmin"
                             checked={manualData.skipOffDays}
                             onChange={(e) => setManualData({ ...manualData, skipOffDays: e.target.checked })}
-                            className="w-4 h-4 text-primary-600 border-gray-300 rounded focus:ring-primary-500"
+                            className="w-4 h-4 text-[#111827] border-slate-300 rounded"
                         />
-                        <label htmlFor="skipOffDaysAdmin" className="text-xs font-bold text-gray-700 cursor-pointer">
-                            Skip Company Off-Days (Weekends)
-                        </label>
-                    </div>
+                        <span className="text-[12.5px] font-medium text-[#334155]">
+                            Skip company off-days (weekends)
+                        </span>
+                    </label>
 
-                    <div className="flex justify-between mt-6">
-                        {/* Delete Button (Left Aligned) */}
+                    <div className="flex justify-between items-center pt-4 border-t border-slate-900/[0.06]">
                         <button
                             onClick={async () => {
                                 if (!manualData.employeeId) return toast.error('Please select an employee');
@@ -831,7 +828,6 @@ export default function AdminAttendancePage() {
                                     const end = new Date(manualData.dateRange.end);
                                     const promises = [];
 
-                                    // Helper to clone date to avoid loop issues
                                     const current = new Date(start);
                                     while (current <= end) {
                                         const dateStr = formatDate(new Date(current));
@@ -850,27 +846,26 @@ export default function AdminAttendancePage() {
                                 }
                             }}
                             disabled={marking}
-                            className="flex items-center gap-2 px-4 py-2 bg-red-50 text-red-600 rounded-md hover:bg-red-100 text-xs font-bold uppercase tracking-widest transition-colors"
+                            className="ent-button-danger gap-1.5"
                         >
                             <Trash2 size={14} />
-                            {marking ? 'Processing...' : 'Delete'}
+                            {marking ? 'Processing…' : 'Delete'}
                         </button>
 
-                        {/* Save Actions (Right Aligned) */}
-                        <div className="flex gap-3">
+                        <div className="flex gap-2">
                             <button
                                 onClick={() => setShowMarkModal(false)}
-                                className="px-4 py-2 text-xs font-bold text-gray-500 hover:text-gray-700 uppercase tracking-widest"
+                                className="btn-secondary"
                             >
                                 Cancel
                             </button>
                             <button
                                 onClick={handleManualMark}
                                 disabled={marking}
-                                className="btn-primary flex items-center gap-2 px-6 py-2"
+                                className="btn-primary gap-1.5"
                             >
-                                {marking ? <Loader2 size={14} className="animate-spin" /> : null}
-                                {marking ? 'Processing...' : 'Save Entry'}
+                                {marking && <Loader2 size={14} className="animate-spin" />}
+                                {marking ? 'Saving…' : 'Save entry'}
                             </button>
                         </div>
                     </div>

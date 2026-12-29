@@ -1,10 +1,11 @@
 'use client';
 
-import { Award, ArrowLeft, Download, Mail, ShieldAlert, Trash2, Edit2, CheckCircle, Clock, AlertTriangle, FileText } from 'lucide-react';
+import { Award, ArrowLeft, Download, Mail, ShieldAlert, Edit2, CheckCircle, Clock, FileText } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useConfirm } from '@/context/ConfirmationContext';
 import PageHeader from '@/components/ui/PageHeader';
+import { InfoGrid, InfoField } from '@/components/ui/DetailBentoPrimitives';
 import { usePermission } from '@/hooks/usePermission';
 import AccessDenied from '@/components/AccessDenied';
 
@@ -148,26 +149,26 @@ export default function CertificateDetailsPage({ params }: { params: { id: strin
 
     if (!certificate) {
         return (
-            <div className="p-6 text-center text-gray-500">
+            <div className="ent-card p-8 text-center text-[#64748b]">
                 Certificate not found.
             </div>
         );
     }
 
     return (
-        <div className="flex flex-col gap-6">
+        <div className="space-y-5 animate-fade-in pb-6">
             <PageHeader
-                title={`Certificate Details`}
-                subtitle={`Verification Ref: ${certificate.certificateNo}`}
+                title="Certificate details"
+                subtitle={`Reference: ${certificate.certificateNo}`}
                 icon={Award}
                 actions={
-                    <div className="flex items-center gap-3">
-                        <Link href="/hrms/certificates" className="ent-button-secondary flex items-center gap-2">
-                            <ArrowLeft size={14} /> Back to Ledger
+                    <div className="flex items-center gap-2">
+                        <Link href="/hrms/certificates" className="btn-secondary h-9 gap-1.5">
+                            <ArrowLeft size={14} /> Back to certificates
                         </Link>
 
                         {certificate.status === 'draft' && can('Certificate', 'update') && (
-                            <Link href={`/hrms/certificates/${certificate.id}/edit`} className="ent-button-secondary flex items-center gap-2">
+                            <Link href={`/hrms/certificates/${certificate.id}/edit`} className="btn-secondary h-9 gap-1.5">
                                 <Edit2 size={14} /> Edit
                             </Link>
                         )}
@@ -175,17 +176,16 @@ export default function CertificateDetailsPage({ params }: { params: { id: strin
                 }
             />
 
-            {/* Status Alert Banner */}
             {certificate.status === 'revoked' && (
-                <div className="bg-red-50 border border-red-200 text-red-800 rounded-md p-4 flex items-start gap-3">
-                    <ShieldAlert className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
+                <div className="bg-[#fdecec] text-[#be123c] rounded-xl p-4 flex items-start gap-3">
+                    <ShieldAlert className="h-5 w-5 shrink-0 mt-0.5" />
                     <div>
-                        <h4 className="font-bold text-sm uppercase tracking-wider">Warning: Document Revoked</h4>
-                        <p className="text-xs text-red-700 mt-1">
-                            This credential has been officially revoked and is no longer valid.
+                        <h4 className="font-semibold text-[14px]">Document revoked</h4>
+                        <p className="text-[12.5px] mt-1">
+                            This certificate has been officially revoked and is no longer valid.
                         </p>
                         {certificate.remarks && (
-                            <p className="text-xs text-red-700 font-mono mt-1 bg-red-100/50 p-2 rounded border border-red-200/50">
+                            <p className="text-[12px] font-mono mt-2 bg-white/70 px-3 py-2 rounded-xl">
                                 Remarks: {certificate.remarks}
                             </p>
                         )}
@@ -194,27 +194,29 @@ export default function CertificateDetailsPage({ params }: { params: { id: strin
             )}
 
             {certificate.status === 'draft' && (
-                <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-md p-4 flex items-start gap-3">
-                    <Clock className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
-                    <div>
-                        <h4 className="font-bold text-sm uppercase tracking-wider">Draft Mode</h4>
-                        <p className="text-xs text-amber-700 mt-1">
-                            This certificate is in Draft. To generate the PDF and make it shareable, you must issue it.
-                        </p>
-                        <div className="mt-3 flex gap-2">
+                <div className="bg-[#fff2e5] text-[#c2410c] rounded-xl p-4 flex items-start gap-3">
+                    <Clock className="h-5 w-5 shrink-0 mt-0.5" />
+                    <div className="space-y-2.5">
+                        <div>
+                            <h4 className="font-semibold text-[14px]">Draft mode</h4>
+                            <p className="text-[12.5px] mt-0.5">
+                                This certificate is a draft. Issue it to generate the PDF and share it with the recipient.
+                            </p>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
                             <button
                                 onClick={handleIssue}
                                 disabled={actionLoading}
-                                className="bg-amber-600 hover:bg-amber-700 text-white font-bold uppercase tracking-wider text-[10px] py-1.5 px-3 rounded-md shadow-sm"
+                                className="btn-primary h-8.5 px-4 text-[12px]"
                             >
-                                {actionLoading ? 'Processing...' : 'Issue & Activate'}
+                                {actionLoading ? 'Processing…' : 'Issue certificate'}
                             </button>
                             <button
                                 onClick={handleDelete}
                                 disabled={actionLoading}
-                                className="bg-white border border-amber-300 text-amber-800 hover:bg-amber-100 font-bold uppercase tracking-wider text-[10px] py-1.5 px-3 rounded-md"
+                                className="btn-secondary h-8.5 px-4 text-[12px]"
                             >
-                                Delete Draft
+                                Delete draft
                             </button>
                         </div>
                     </div>
@@ -222,52 +224,52 @@ export default function CertificateDetailsPage({ params }: { params: { id: strin
             )}
 
             {certificate.status === 'issued' && (
-                <div className="bg-green-50 border border-green-200 text-green-800 rounded-md p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="bg-[#e6f7ee] text-[#15803d] rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div className="flex items-start gap-3">
-                        <CheckCircle className="h-5 w-5 text-green-600 shrink-0 mt-0.5" />
+                        <CheckCircle className="h-5 w-5 shrink-0 mt-0.5" />
                         <div>
-                            <h4 className="font-bold text-sm uppercase tracking-wider">Active & Issued</h4>
-                            <p className="text-xs text-green-700 mt-1">
-                                This credential has been officially signed and activated.
-                                {certificate.emailSentAt && ` Sent via email on ${formatDateTime(certificate.emailSentAt)}.`}
+                            <h4 className="font-semibold text-[14px]">Issued &amp; active</h4>
+                            <p className="text-[12.5px] mt-0.5">
+                                This certificate is issued and ready to share.
+                                {certificate.emailSentAt && ` Emailed on ${formatDateTime(certificate.emailSentAt)}.`}
                             </p>
                         </div>
                     </div>
                     <div className="flex items-center gap-2 flex-wrap">
                         {actionLoading ? (
-                            <LoadingSpinner />
+                            <LoadingSpinner size="sm" />
                         ) : (
                             <>
                                 <button
                                     onClick={handleGeneratePdf}
-                                    className="ent-button-secondary py-1.5 px-3 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5"
+                                    className="btn-secondary h-8.5 px-3.5 text-[12px] gap-1.5"
                                 >
-                                    <FileText size={12} /> {certificate.pdfPath ? 'Regenerate PDF' : 'Generate PDF'}
+                                    <FileText size={13} /> {certificate.pdfPath ? 'Regenerate PDF' : 'Generate PDF'}
                                 </button>
 
                                 {certificate.pdfPath && (
                                     <>
                                         <button
                                             onClick={handleDownload}
-                                            className="bg-green-600 text-white hover:bg-green-700 py-1.5 px-3 text-[10px] font-bold uppercase tracking-wider rounded-md flex items-center gap-1.5 shadow-sm"
+                                            className="btn-primary h-8.5 px-3.5 text-[12px] gap-1.5"
                                         >
-                                            <Download size={12} /> Download
+                                            <Download size={13} /> Download
                                         </button>
 
                                         <button
                                             onClick={handleSendEmail}
-                                            className="bg-primary-600 text-white hover:bg-primary-700 py-1.5 px-3 text-[10px] font-bold uppercase tracking-wider rounded-md flex items-center gap-1.5 shadow-sm"
+                                            className="btn-secondary h-8.5 px-3.5 text-[12px] gap-1.5"
                                         >
-                                            <Mail size={12} /> Email Recipient
+                                            <Mail size={13} /> Email recipient
                                         </button>
                                     </>
                                 )}
 
                                 <button
                                     onClick={handleRevoke}
-                                    className="bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 py-1.5 px-3 text-[10px] font-bold uppercase tracking-wider rounded-md flex items-center gap-1.5"
+                                    className="ent-button-danger h-8.5 px-3.5 text-[12px] gap-1.5"
                                 >
-                                    <ShieldAlert size={12} /> Revoke
+                                    <ShieldAlert size={13} /> Revoke
                                 </button>
                             </>
                         )}
@@ -275,189 +277,142 @@ export default function CertificateDetailsPage({ params }: { params: { id: strin
                 </div>
             )}
 
-            {/* Layout Grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                {/* Details Card */}
-                <div className="lg:col-span-2 space-y-6">
-                    <div className="bg-white rounded-md border border-gray-200 shadow-sm p-6">
-                        <h3 className="text-sm font-black text-gray-900 uppercase tracking-wider border-b border-gray-100 pb-3 mb-4">
-                            Recipient Details
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                <div className="lg:col-span-2 space-y-5">
+                    <div className="ent-card p-6">
+                        <h3 className="text-[14.5px] font-semibold text-[#0f172a] border-b border-slate-900/[0.06] pb-3 mb-4">
+                            Recipient details
                         </h3>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div>
-                                <label className="ent-label">Full Name</label>
-                                <div className="text-sm font-bold text-gray-900">
-                                    {certificate.employee
+                        <InfoGrid columns={2}>
+                            <InfoField
+                                label="Full name"
+                                value={
+                                    certificate.employee
                                         ? `${certificate.employee.firstName} ${certificate.employee.lastName}`
-                                        : 'Recruitment Candidate'}
-                                </div>
-                            </div>
-                            <div>
-                                <label className="ent-label">Email Address</label>
-                                <div className="text-sm font-bold text-gray-900">
-                                    {certificate.employee?.email || 'N/A'}
-                                </div>
-                            </div>
-                            <div>
-                                <label className="ent-label">Recipient Category</label>
-                                <div className="text-sm font-medium text-gray-700 uppercase text-xs">
-                                    {certificate.recipientType}
-                                </div>
-                            </div>
-                            <div>
-                                <label className="ent-label">Reference Number</label>
-                                <div className="text-sm font-mono font-bold text-primary-900">
-                                    {certificate.certificateNo}
-                                </div>
-                            </div>
-                        </div>
+                                        : 'Recruitment candidate'
+                                }
+                            />
+                            <InfoField
+                                label="Email address"
+                                value={certificate.employee?.email || 'N/A'}
+                            />
+                            <InfoField
+                                label="Recipient type"
+                                value={<span className="capitalize">{certificate.recipientType}</span>}
+                            />
+                            <InfoField
+                                label="Reference number"
+                                value={certificate.certificateNo}
+                                valueClassName="font-mono"
+                            />
+                        </InfoGrid>
                     </div>
 
-                    <div className="bg-white rounded-md border border-gray-200 shadow-sm p-6">
-                        <h3 className="text-sm font-black text-gray-900 uppercase tracking-wider border-b border-gray-100 pb-3 mb-4">
-                            Credential Parameters
+                    <div className="ent-card p-6">
+                        <h3 className="text-[14.5px] font-semibold text-[#0f172a] border-b border-slate-900/[0.06] pb-3 mb-4">
+                            Certificate details
                         </h3>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div>
-                                <label className="ent-label">Certificate Title</label>
-                                <div className="text-sm font-bold text-gray-900">{certificate.title}</div>
-                            </div>
-                            <div>
-                                <label className="ent-label">Issue Date</label>
-                                <div className="text-sm font-medium text-gray-700">
-                                    {formatDate(certificate.issuedDate, { locale: 'en-IN', day: '2-digit', month: 'long', year: 'numeric' })}
-                                </div>
-                            </div>
+                        <InfoGrid columns={2}>
+                            <InfoField label="Title" value={certificate.title} />
+                            <InfoField
+                                label="Issue date"
+                                value={formatDate(certificate.issuedDate, { locale: 'en-IN', day: '2-digit', month: 'long', year: 'numeric' })}
+                            />
 
                             {certificate.type === 'course' && (
                                 <>
-                                    <div>
-                                        <label className="ent-label">Course Name</label>
-                                        <div className="text-sm font-bold text-gray-900">{certificate.courseName}</div>
-                                    </div>
-                                    <div>
-                                        <label className="ent-label">Duration</label>
-                                        <div className="text-sm font-medium text-gray-700">{certificate.duration || '-'}</div>
-                                    </div>
-                                    <div>
-                                        <label className="ent-label">Grade</label>
-                                        <div className="text-sm font-bold text-gray-900">{certificate.grade || '-'}</div>
-                                    </div>
-                                    <div>
-                                        <label className="ent-label">Final Score / Percentage</label>
-                                        <div className="text-sm font-medium text-gray-700">{certificate.score || '-'}</div>
-                                    </div>
+                                    <InfoField label="Course name" value={certificate.courseName || '—'} />
+                                    <InfoField label="Duration" value={certificate.duration || '—'} />
+                                    <InfoField label="Grade" value={certificate.grade || '—'} />
+                                    <InfoField label="Score" value={certificate.score || '—'} />
                                 </>
                             )}
 
                             {certificate.type === 'internship' && (
                                 <>
-                                    <div>
-                                        <label className="ent-label">Internship Role</label>
-                                        <div className="text-sm font-bold text-gray-900">{certificate.internshipRole}</div>
-                                    </div>
-                                    <div>
-                                        <label className="ent-label">Project Name</label>
-                                        <div className="text-sm font-medium text-gray-700">{certificate.projectName || '-'}</div>
-                                    </div>
-                                    <div>
-                                        <label className="ent-label">Mentor/Guide Name</label>
-                                        <div className="text-sm font-bold text-gray-900">{certificate.guideName || '-'}</div>
-                                    </div>
-                                    <div>
-                                        <label className="ent-label">Duration</label>
-                                        <div className="text-sm font-medium text-gray-700">{certificate.duration || '-'}</div>
-                                    </div>
+                                    <InfoField label="Internship role" value={certificate.internshipRole || '—'} />
+                                    <InfoField label="Project name" value={certificate.projectName || '—'} />
+                                    <InfoField label="Mentor / guide name" value={certificate.guideName || '—'} />
+                                    <InfoField label="Duration" value={certificate.duration || '—'} />
                                 </>
                             )}
 
                             {certificate.type === 'experience' && (
                                 <>
-                                    <div>
-                                        <label className="ent-label">Department</label>
-                                        <div className="text-sm font-bold text-gray-900">{certificate.department || '-'}</div>
-                                    </div>
-                                    <div>
-                                        <label className="ent-label">Designation</label>
-                                        <div className="text-sm font-bold text-gray-900">{certificate.designation || '-'}</div>
-                                    </div>
+                                    <InfoField label="Department" value={certificate.department || '—'} />
+                                    <InfoField label="Designation" value={certificate.designation || '—'} />
                                 </>
                             )}
 
                             {certificate.expiryDate && (
-                                <div>
-                                    <label className="ent-label">Expiry Date</label>
-                                    <div className="text-sm font-medium text-red-600">
-                                        {formatDate(certificate.expiryDate, { locale: 'en-IN', day: '2-digit', month: 'long', year: 'numeric' })}
-                                    </div>
-                                </div>
+                                <InfoField
+                                    label="Expiry date"
+                                    value={formatDate(certificate.expiryDate, { locale: 'en-IN', day: '2-digit', month: 'long', year: 'numeric' })}
+                                    valueClassName="text-[#be123c]"
+                                />
                             )}
-                        </div>
+                        </InfoGrid>
 
-                        {/* Custom Fields */}
                         {certificate.customFields && Object.keys(certificate.customFields).length > 0 && (
-                            <div className="mt-6 border-t border-gray-100 pt-4">
-                                <label className="ent-label mb-2 block">Custom Template Variables</label>
-                                <div className="bg-slate-50 p-3 rounded border border-gray-200 grid grid-cols-2 gap-4">
+                            <div className="mt-5 border-t border-slate-900/[0.06] pt-4">
+                                <label className="ent-label mb-3 block">Custom template variables</label>
+                                <InfoGrid columns={2}>
                                     {Object.entries(certificate.customFields).map(([key, val]) => (
-                                        <div key={key}>
-                                            <span className="text-[10px] font-black uppercase text-gray-400 block">{key}</span>
-                                            <span className="text-xs font-bold text-gray-800">{val}</span>
-                                        </div>
+                                        <InfoField key={key} label={key} value={String(val || '—')} />
                                     ))}
-                                </div>
+                                </InfoGrid>
                             </div>
                         )}
                     </div>
                 </div>
 
-                {/* Sidebar Preview Details */}
-                <div className="space-y-6">
-                    <div className="bg-white rounded-md border border-gray-200 shadow-sm p-6">
-                        <h3 className="text-sm font-black text-gray-900 uppercase tracking-wider border-b border-gray-100 pb-3 mb-4">
-                            Branding & File
+                <div className="space-y-5">
+                    <div className="ent-card p-6">
+                        <h3 className="text-[14.5px] font-semibold text-[#0f172a] border-b border-slate-900/[0.06] pb-3 mb-4">
+                            Template &amp; file
                         </h3>
 
-                        <div className="space-y-4">
-                            <div>
-                                <label className="ent-label">Design Template</label>
-                                <div className="text-sm font-bold text-gray-800">
-                                    {certificate.template?.name || 'Default ERP Layout'}
-                                </div>
-                            </div>
+                        <InfoGrid columns={1}>
+                            <InfoField
+                                label="Design template"
+                                value={certificate.template?.name || 'Default layout'}
+                            />
+                            <InfoField
+                                label="Remarks"
+                                value={
+                                    <span className="font-normal text-[#475569]">
+                                        {certificate.remarks || 'No internal remarks.'}
+                                    </span>
+                                }
+                            />
+                        </InfoGrid>
 
-                            <div>
-                                <label className="ent-label">Remarks</label>
-                                <div className="text-xs text-gray-500 italic bg-slate-50 p-2.5 rounded border border-slate-100">
-                                    {certificate.remarks || 'No internal remarks.'}
-                                </div>
-                            </div>
-
+                        <div className="mt-5">
                             {certificate.pdfPath ? (
-                                <div className="border-t border-gray-100 pt-4">
-                                    <div className="bg-green-50/50 border border-green-100 rounded-md p-3 text-center">
-                                        <FileText className="h-8 w-8 text-green-600 mx-auto mb-2" />
-                                        <span className="text-xs font-bold text-green-800 block">PDF Generated</span>
+                                <div className="border-t border-slate-900/[0.06] pt-4">
+                                    <div className="bg-[#e6f7ee] rounded-xl p-4 text-center space-y-2">
+                                        <FileText className="h-7 w-7 text-[#15803d] mx-auto" />
+                                        <span className="text-[13px] font-semibold text-[#15803d] block">PDF ready</span>
                                         <button
                                             onClick={handleDownload}
-                                            className="mt-2.5 inline-flex items-center gap-1 bg-green-600 hover:bg-green-700 text-white font-black uppercase tracking-wider text-[9px] py-1.5 px-3 rounded-md shadow-sm"
+                                            className="btn-primary h-8 px-4 text-[12px] gap-1.5"
                                         >
-                                            <Download size={10} /> Download PDF
+                                            <Download size={12} /> Download PDF
                                         </button>
                                     </div>
                                 </div>
                             ) : (
-                                <div className="border-t border-gray-100 pt-4 text-center text-xs text-gray-400 italic">
-                                    PDF not generated yet.
+                                <div className="border-t border-slate-900/[0.06] pt-4 text-center text-[12.5px] text-[#64748b] space-y-2.5">
+                                    <p>PDF not generated yet.</p>
                                     {certificate.status === 'issued' && (
                                         <button
                                             onClick={handleGeneratePdf}
                                             disabled={actionLoading}
-                                            className="mt-2 block w-full bg-primary-600 hover:bg-primary-700 text-white font-bold uppercase tracking-wider text-[10px] py-2 px-3 rounded-md"
+                                            className="btn-primary w-full"
                                         >
-                                            {actionLoading ? 'Generating...' : 'Generate PDF Now'}
+                                            {actionLoading ? 'Generating…' : 'Generate PDF'}
                                         </button>
                                     )}
                                 </div>

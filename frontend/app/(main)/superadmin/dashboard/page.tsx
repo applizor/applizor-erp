@@ -6,8 +6,10 @@ import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import AccessDenied from '@/components/AccessDenied';
 import { useSuperAdminAccess } from '@/hooks/useSuperAdminAccess';
+import PageHeader from '@/components/ui/PageHeader';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
-import { Building2, Users, CreditCard, Shield, FileText, ArrowRight } from 'lucide-react';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { Building2, Users, Shield, FileText, ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import { formatDate } from '@/lib/format';
 
@@ -69,7 +71,7 @@ export default function SuperAdminDashboard() {
 
   if (loading) {
     return (
-      <div className="flex justify-center items-center min-h-[400px]">
+      <div className="flex justify-center items-center min-h-[360px]">
         <LoadingSpinner />
       </div>
     );
@@ -77,130 +79,123 @@ export default function SuperAdminDashboard() {
 
   if (!stats) {
     return (
-      <div className="text-center p-12 bg-white rounded-md border border-gray-200">
-        <p className="text-sm font-bold text-gray-500 uppercase tracking-wider">No stats available</p>
-      </div>
+      <EmptyState
+        icon={Shield}
+        title="No platform statistics available"
+        description="Statistics will appear once tenant organizations and subscriptions are created."
+      />
     );
   }
 
   return (
-    <div className="space-y-8">
-      {/* Page Header */}
-      <div className="flex items-center gap-4 bg-white p-5 rounded-md border border-gray-200 shadow-sm">
-        <div className="p-3 bg-slate-900 rounded-md shadow-lg">
-          <Shield className="w-6 h-6 text-white" />
-        </div>
-        <div>
-          <h1 className="text-lg font-black text-gray-900 uppercase tracking-tight">Platform Admin Overview</h1>
-          <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest mt-1">
-            Global metrics, tenant distribution, and system performance
-          </p>
-        </div>
-      </div>
+    <div className="space-y-5 pb-12 animate-fade-in">
+      <PageHeader
+        title="Platform admin overview"
+        subtitle="Global metrics, tenant distribution, and system activity"
+        icon={Shield}
+      />
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <Card className="border-t-4 border-t-slate-900">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="ent-card ent-card-interactive ent-hero-tint p-5 flex flex-col justify-between gap-3">
+          <div className="flex items-start justify-between gap-3">
             <div>
-              <CardTitle>Total Tenants</CardTitle>
-              <CardDescription>All registered companies</CardDescription>
+              <p className="text-[12px] font-medium text-[#64748b]">Total tenants</p>
+              <p className="text-[28px] font-semibold text-[#0f172a] tracking-[-0.03em] tabular-nums mt-0.5">
+                {stats.totalCompanies}
+              </p>
             </div>
-            <Building2 className="w-5 h-5 text-slate-400" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-black text-slate-900">{stats.totalCompanies}</div>
-            <div className="flex items-center gap-2 mt-2">
-              <span className="text-[9px] font-black uppercase bg-emerald-50 text-emerald-600 border border-emerald-100 px-1.5 py-0.5 rounded">
-                {stats.activeCompanies} Active
-              </span>
-              <span className="text-[9px] font-black uppercase bg-rose-50 text-rose-600 border border-rose-100 px-1.5 py-0.5 rounded">
-                {stats.suspendedCompanies} Suspended
-              </span>
-            </div>
-          </CardContent>
-        </Card>
+            <span className="w-9 h-9 rounded-full bg-[#eef2f6] text-[#111827] flex items-center justify-center shrink-0">
+              <Building2 size={17} aria-hidden="true" />
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="ent-badge ent-badge-success">
+              {stats.activeCompanies} active
+            </span>
+            <span className="ent-badge ent-badge-danger">
+              {stats.suspendedCompanies} suspended
+            </span>
+          </div>
+        </div>
 
-        <Card className="border-t-4 border-t-indigo-600">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
+        <div className="ent-card ent-card-interactive p-5 flex flex-col justify-between gap-3">
+          <div className="flex items-start justify-between gap-3">
             <div>
-              <CardTitle>Platform Users</CardTitle>
-              <CardDescription>Total login accounts</CardDescription>
+              <p className="text-[12px] font-medium text-[#64748b]">Platform users</p>
+              <p className="text-[28px] font-semibold text-[#0f172a] tracking-[-0.03em] tabular-nums mt-0.5">
+                {stats.totalUsers}
+              </p>
             </div>
-            <Users className="w-5 h-5 text-indigo-400" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-black text-indigo-900">{stats.totalUsers}</div>
-            <div className="text-[9px] text-slate-500 font-bold uppercase tracking-wider mt-1">
-              Admin & Staff accounts
-            </div>
-          </CardContent>
-        </Card>
+            <span className="w-9 h-9 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center shrink-0">
+              <Users size={17} aria-hidden="true" />
+            </span>
+          </div>
+          <p className="text-[12px] text-[#64748b]">Admin &amp; staff login accounts</p>
+        </div>
 
-        <Card className="border-t-4 border-t-emerald-600">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
+        <div className="ent-card ent-card-interactive p-5 flex flex-col justify-between gap-3">
+          <div className="flex items-start justify-between gap-3">
             <div>
-              <CardTitle>Total Employees</CardTitle>
-              <CardDescription>Managed employee profiles</CardDescription>
+              <p className="text-[12px] font-medium text-[#64748b]">Total employees</p>
+              <p className="text-[28px] font-semibold text-[#0f172a] tracking-[-0.03em] tabular-nums mt-0.5">
+                {stats.totalEmployees}
+              </p>
             </div>
-            <Users className="w-5 h-5 text-emerald-400" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-black text-emerald-900">{stats.totalEmployees}</div>
-            <div className="text-[9px] text-slate-500 font-bold uppercase tracking-wider mt-1">
-              SaaS users & payroll profiles
-            </div>
-          </CardContent>
-        </Card>
+            <span className="w-9 h-9 rounded-full bg-[#e6f7ee] text-[#15803d] flex items-center justify-center shrink-0">
+              <Users size={17} aria-hidden="true" />
+            </span>
+          </div>
+          <p className="text-[12px] text-[#64748b]">Managed employee profiles</p>
+        </div>
 
-        <Card className="border-t-4 border-t-amber-600">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
+        <div className="ent-card ent-card-interactive p-5 flex flex-col justify-between gap-3">
+          <div className="flex items-start justify-between gap-3">
             <div>
-              <CardTitle>Invoices Issued</CardTitle>
-              <CardDescription>Tenant invoicing volume</CardDescription>
+              <p className="text-[12px] font-medium text-[#64748b]">Invoices issued</p>
+              <p className="text-[28px] font-semibold text-[#0f172a] tracking-[-0.03em] tabular-nums mt-0.5">
+                {stats.totalInvoices}
+              </p>
             </div>
-            <FileText className="w-5 h-5 text-amber-400" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-black text-amber-900">{stats.totalInvoices}</div>
-            <div className="text-[9px] text-slate-500 font-bold uppercase tracking-wider mt-1">
-              Total transaction documents
-            </div>
-          </CardContent>
-        </Card>
+            <span className="w-9 h-9 rounded-full bg-[#fff2e5] text-[#c2410c] flex items-center justify-center shrink-0">
+              <FileText size={17} aria-hidden="true" />
+            </span>
+          </div>
+          <p className="text-[12px] text-[#64748b]">Total transaction documents</p>
+        </div>
       </div>
 
       {/* Main Grid: Plan Distribution and Recent Companies */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Plan Distribution */}
         <Card className="lg:col-span-1">
           <CardHeader>
-            <CardTitle>Plan Distribution</CardTitle>
+            <CardTitle>Plan distribution</CardTitle>
             <CardDescription>Active tenant subscription counts</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-2.5">
             {stats.planDistribution.map((plan) => (
               <div
                 key={plan.id}
-                className="flex items-center justify-between p-4 bg-slate-50 rounded-md border border-slate-100"
+                className="flex items-center justify-between gap-3 px-4 py-3 bg-white/60 rounded-xl border border-slate-900/[0.06]"
               >
-                <div>
-                  <h4 className="text-xs font-black uppercase text-slate-900">{plan.name}</h4>
-                  <p className="text-[9px] text-slate-400 font-black uppercase tracking-wider mt-0.5">
+                <div className="min-w-0">
+                  <h4 className="text-[13px] font-semibold text-[#0f172a] truncate">{plan.name}</h4>
+                  <p className="text-[11.5px] text-[#64748b] tabular-nums mt-0.5">
                     ${parseFloat(plan.price).toFixed(2)}/mo
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-lg font-black text-slate-900">
+                <div className="flex items-baseline gap-1.5 shrink-0">
+                  <span className="text-[18px] font-semibold text-[#0f172a] tabular-nums">
                     {plan._count.subscriptions}
                   </span>
-                  <span className="text-[9px] text-slate-400 font-bold uppercase">tenants</span>
+                  <span className="text-[11.5px] text-[#64748b]">tenants</span>
                 </div>
               </div>
             ))}
 
             {stats.planDistribution.length === 0 && (
-              <p className="text-[10px] text-slate-400 text-center py-4 font-bold uppercase">
+              <p className="text-[12.5px] text-[#64748b] text-center py-8">
                 No plans created yet
               </p>
             )}
@@ -208,84 +203,74 @@ export default function SuperAdminDashboard() {
         </Card>
 
         {/* Recent Companies */}
-        <Card className="lg:col-span-2">
-          <CardHeader className="flex flex-row items-center justify-between">
+        <Card className="lg:col-span-2 overflow-hidden">
+          <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
             <div>
-              <CardTitle>Recently Onboarded Tenants</CardTitle>
+              <CardTitle>Recently onboarded tenants</CardTitle>
               <CardDescription>Most recent company signups</CardDescription>
             </div>
             <Link
               href="/superadmin/tenants"
-              className="text-[10px] font-black uppercase tracking-widest text-indigo-600 hover:text-indigo-800 flex items-center gap-1"
+              className="btn-secondary h-8 px-3 text-[12px] gap-1.5 whitespace-nowrap"
             >
-              Manage Tenants <ArrowRight size={12} />
+              Manage tenants <ArrowRight size={13} aria-hidden="true" />
             </Link>
           </CardHeader>
-          <CardContent>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-100">
-                    <th className="pb-3 text-[9px] font-black uppercase tracking-widest text-slate-400">
-                      Company Name
-                    </th>
-                    <th className="pb-3 text-[9px] font-black uppercase tracking-widest text-slate-400">
-                      Email/Contact
-                    </th>
-                    <th className="pb-3 text-[9px] font-black uppercase tracking-widest text-slate-400">
-                      Users/Employees
-                    </th>
-                    <th className="pb-3 text-[9px] font-black uppercase tracking-widest text-slate-400">
-                      Joined Date
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {stats.recentCompanies.map((company) => (
-                    <tr key={company.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/50">
-                      <td className="py-3.5">
-                        <div className="font-bold text-slate-900 text-xs">{company.name}</div>
-                        <div className="text-[9px] text-slate-400 font-mono mt-0.5">{company.id}</div>
-                      </td>
-                      <td className="py-3.5">
-                        <div className="text-slate-600 text-xs">{company.email}</div>
-                        {company.phone && (
-                          <div className="text-[9px] text-slate-400 font-bold uppercase mt-0.5">
-                            {company.phone}
-                          </div>
-                        )}
-                      </td>
-                      <td className="py-3.5">
-                        <div className="flex gap-2">
-                          <span className="text-[9px] bg-slate-100 text-slate-600 font-extrabold px-1.5 py-0.5 rounded">
-                            {company._count.users} Users
-                          </span>
-                          <span className="text-[9px] bg-slate-100 text-slate-600 font-extrabold px-1.5 py-0.5 rounded">
-                            {company._count.employees} Employees
-                          </span>
+          <div className="overflow-x-auto">
+            <table className="ent-table">
+              <thead>
+                <tr>
+                  <th className="text-left">Company</th>
+                  <th className="text-left">Contact</th>
+                  <th className="text-left">Users / Employees</th>
+                  <th className="text-left">Joined</th>
+                </tr>
+              </thead>
+              <tbody>
+                {stats.recentCompanies.map((company) => (
+                  <tr key={company.id}>
+                    <td>
+                      <div className="font-medium text-[#0f172a] text-[13px]">{company.name}</div>
+                      <div className="text-[11px] text-[#64748b] font-mono mt-0.5">{company.id}</div>
+                    </td>
+                    <td>
+                      <div className="text-[#334155] text-[13px]">{company.email}</div>
+                      {company.phone && (
+                        <div className="text-[11.5px] text-[#64748b] mt-0.5">
+                          {company.phone}
                         </div>
-                      </td>
-                      <td className="py-3.5 text-xs text-slate-500 font-medium">
-                        {formatDate(company.createdAt, {
-                          year: 'numeric',
-                          month: 'short',
-                          day: 'numeric',
-                        })}
-                      </td>
-                    </tr>
-                  ))}
+                      )}
+                    </td>
+                    <td>
+                      <div className="flex flex-wrap gap-1.5">
+                        <span className="ent-badge ent-badge-neutral tabular-nums">
+                          {company._count.users} users
+                        </span>
+                        <span className="ent-badge ent-badge-neutral tabular-nums">
+                          {company._count.employees} employees
+                        </span>
+                      </div>
+                    </td>
+                    <td className="text-[12.5px] text-[#475569] tabular-nums">
+                      {formatDate(company.createdAt, {
+                        year: 'numeric',
+                        month: 'short',
+                        day: 'numeric',
+                      })}
+                    </td>
+                  </tr>
+                ))}
 
-                  {stats.recentCompanies.length === 0 && (
-                    <tr>
-                      <td colSpan={4} className="text-center py-6 text-slate-400 text-xs font-bold uppercase">
-                        No recent tenants found
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </CardContent>
+                {stats.recentCompanies.length === 0 && (
+                  <tr>
+                    <td colSpan={4} className="text-center py-10 text-[#64748b] text-[12.5px]">
+                      No recent tenants found
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </Card>
       </div>
     </div>

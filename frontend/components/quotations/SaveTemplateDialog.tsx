@@ -23,64 +23,71 @@ export default function SaveTemplateDialog({
     setTemplateCategory
 }: SaveTemplateDialogProps) {
     return (
-        <Dialog isOpen={isOpen} onClose={onClose} title="Save Template Configuration" maxWidth="lg">
-                <div className="sm:flex sm:items-start">
-                    <div className="mx-auto flex-shrink-0 flex items-center justify-center h-12 w-12 rounded-full bg-primary-50 sm:mx-0 sm:h-10 sm:w-10">
-                        <Copy className="h-5 w-5 text-primary-600" aria-hidden="true" />
+        <Dialog
+            isOpen={isOpen}
+            onClose={onClose}
+            title="Save as template"
+            subtitle="Reuse this quotation structure for future proposals"
+            maxWidth="md"
+        >
+            <div className="space-y-4">
+                <div className="flex items-start gap-3.5">
+                    <div className="w-10 h-10 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center shrink-0">
+                        <Copy className="h-4 w-4" aria-hidden="true" />
                     </div>
-                    <div className="mt-3 text-center sm:mt-0 sm:ml-4 sm:text-left w-full">
-                        <div className="space-y-4">
-                            <p className="text-sm text-gray-500">
-                                Persist this proposal structure as a reusable template for future operations.
-                            </p>
-                            <div>
-                                <label htmlFor="template-name" className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
-                                    Template Name <span className="text-red-500">*</span>
-                                </label>
-                                <input
-                                    id="template-name"
-                                    type="text"
-                                    value={templateName}
-                                    onChange={(e) => setTemplateName(e.target.value)}
-                                    className="ent-input w-full"
-                                    placeholder="e.g. Website Development Standard"
-                                    autoFocus
-                                />
-                            </div>
-                            <div>
-                                <label htmlFor="template-category" className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
-                                    Category Tag (Optional)
-                                </label>
-                                <input
-                                    id="template-category"
-                                    type="text"
-                                    value={templateCategory}
-                                    onChange={(e) => setTemplateCategory(e.target.value)}
-                                    className="ent-input w-full"
-                                    placeholder="e.g. Software Services"
-                                />
-                            </div>
-                        </div>
-                    </div>
+                    <p className="text-[12.5px] text-[#64748b] leading-relaxed pt-1">
+                        Save the title, line items, and terms as a reusable template.
+                    </p>
                 </div>
-                <div className="mt-6 pt-4 border-t border-gray-100 flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
-                    <Button
-                        type="button"
-                        variant="secondary"
-                        onClick={onClose}
-                        className="w-full sm:w-auto text-sm"
-                    >
-                        Cancel
-                    </Button>
-                    <Button
-                        type="button"
-                        onClick={onSave}
-                        className="w-full sm:w-auto text-sm"
-                        variant="primary"
-                    >
-                        Confirm Save
-                    </Button>
+
+                <div className="ent-form-group">
+                    <label htmlFor="template-name" className="ent-label">
+                        Template name <span className="text-[#be123c]">*</span>
+                    </label>
+                    <input
+                        id="template-name"
+                        type="text"
+                        value={templateName}
+                        onChange={(e) => setTemplateName(e.target.value)}
+                        className="ent-input w-full"
+                        placeholder="e.g. Website Development Standard"
+                        autoFocus
+                    />
                 </div>
+
+                <div className="ent-form-group">
+                    <label htmlFor="template-category" className="ent-label">
+                        Category (optional)
+                    </label>
+                    <input
+                        id="template-category"
+                        type="text"
+                        value={templateCategory}
+                        onChange={(e) => setTemplateCategory(e.target.value)}
+                        className="ent-input w-full"
+                        placeholder="e.g. Software Services"
+                    />
+                </div>
+            </div>
+
+            <div className="mt-6 pt-4 border-t border-slate-900/[0.06] flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+                <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={onClose}
+                    className="w-full sm:w-auto whitespace-nowrap"
+                >
+                    Cancel
+                </Button>
+                <Button
+                    type="button"
+                    onClick={onSave}
+                    className="w-full sm:w-auto whitespace-nowrap"
+                    variant="primary"
+                >
+                    Save template
+                </Button>
+            </div>
         </Dialog>
     );
 }

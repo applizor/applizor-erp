@@ -1,10 +1,9 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
-import { Label } from '@/components/ui/Label';
+import { CustomSelect } from '@/components/ui/CustomSelect';
+import PageHeader from '@/components/ui/PageHeader';
 import { useToast } from '@/hooks/useToast';
 import { useFiscalYear } from '@/hooks/useFiscalYear';
 import api from '@/lib/api';
@@ -75,133 +74,152 @@ export default function TaxDeclarationPage() {
     };
 
     return (
-        <div className="p-6 space-y-6">
-            <div className="flex justify-between items-center">
-                <div>
-                    <h1 className="text-2xl font-black uppercase text-gray-900">Tax Planning Portal</h1>
-                    <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest mt-1">{fiscalYear.displayLabel} • Investment Declaration</p>
-                </div>
-                <Button onClick={handleSave} className="btn-primary">
-                    <Save size={14} className="mr-2" /> Submit Declaration
-                </Button>
-            </div>
+        <div className="space-y-5">
+            <PageHeader
+                title="Tax planning"
+                subtitle={`${fiscalYear.displayLabel} · Investment declaration`}
+                icon={FileText}
+                actions={
+                    <Button onClick={handleSave} className="whitespace-nowrap">
+                        <Save size={14} className="mr-1.5" aria-hidden="true" /> Submit declaration
+                    </Button>
+                }
+            />
 
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
                 {/* Regime Selection */}
-                <Card className="ent-card">
-                    <CardHeader>
-                        <CardTitle className="text-sm font-black uppercase flex items-center gap-2">
-                            Tax Regime Selection
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                        <div
-                            className={`p-4 rounded-md border-2 cursor-pointer transition-all ${regime === 'new' ? 'border-primary-600 bg-primary-50' : 'border-gray-100'}`}
+                <div className="ent-card p-5 space-y-3.5">
+                    <h2 className="text-[14px] font-semibold text-[#0f172a]">
+                        Tax regime selection
+                    </h2>
+                    <div className="space-y-3">
+                        <button
+                            type="button"
                             onClick={() => setRegime('new')}
+                            className={`w-full text-left p-4 rounded-xl transition-all ${
+                                regime === 'new'
+                                    ? 'ent-hero-tint ring-2 ring-[#111827] shadow-[var(--shadow-sm)]'
+                                    : 'bg-[#f8fafc] hover:bg-white'
+                            }`}
                         >
-                            <div className="flex justify-between items-center">
-                                <span className="text-sm font-bold">New Tax Regime</span>
-                                {regime === 'new' && <CheckCircle className="text-primary-600" size={16} />}
+                            <div className="flex justify-between items-center gap-2">
+                                <span className="text-[13.5px] font-semibold text-[#0f172a]">New tax regime</span>
+                                {regime === 'new' && <CheckCircle className="text-[#111827]" size={16} aria-hidden="true" />}
                             </div>
-                            <p className="text-[10px] text-slate-500 mt-1">Lower tax rates, no deductions allowed except Standard Deduction.</p>
-                        </div>
+                            <p className="text-[12px] text-[#64748b] mt-1 leading-relaxed">
+                                Lower tax rates, with standard deduction and no chapter VI-A exemptions.
+                            </p>
+                        </button>
 
-                        <div
-                            className={`p-4 rounded-md border-2 cursor-pointer transition-all ${regime === 'old' ? 'border-primary-600 bg-primary-50' : 'border-gray-100'}`}
+                        <button
+                            type="button"
                             onClick={() => setRegime('old')}
+                            className={`w-full text-left p-4 rounded-xl transition-all ${
+                                regime === 'old'
+                                    ? 'ent-hero-tint ring-2 ring-[#111827] shadow-[var(--shadow-sm)]'
+                                    : 'bg-[#f8fafc] hover:bg-white'
+                            }`}
                         >
-                            <div className="flex justify-between items-center">
-                                <span className="text-sm font-bold">Old Tax Regime</span>
-                                {regime === 'old' && <CheckCircle className="text-primary-600" size={16} />}
+                            <div className="flex justify-between items-center gap-2">
+                                <span className="text-[13.5px] font-semibold text-[#0f172a]">Old tax regime</span>
+                                {regime === 'old' && <CheckCircle className="text-[#111827]" size={16} aria-hidden="true" />}
                             </div>
-                            <p className="text-[10px] text-slate-500 mt-1">Higher rates, but 80C, 80D, HRA deductions are applicable.</p>
-                        </div>
-                    </CardContent>
-                </Card>
+                            <p className="text-[12px] text-[#64748b] mt-1 leading-relaxed">
+                                Standard slab rates, allowing 80C, 80D, and HRA deductions.
+                            </p>
+                        </button>
+                    </div>
+                </div>
 
                 {/* Investment List */}
-                <div className="lg:col-span-2 space-y-4">
-                    <Card className="ent-card">
-                        <CardHeader className="flex flex-row items-center justify-between">
-                            <CardTitle className="text-sm font-black uppercase">Deduction & Investment Proofs</CardTitle>
-                            <Button variant="outline" size="sm" onClick={addInvestment} className="h-8 text-[10px] uppercase font-bold tracking-widest">
-                                <Plus size={12} className="mr-1" /> Add Component
+                <div className="lg:col-span-2">
+                    <div className="ent-card overflow-hidden">
+                        <div className="px-5 py-4 border-b border-slate-900/[0.06] flex flex-wrap items-center justify-between gap-3">
+                            <h2 className="text-[14px] font-semibold text-[#0f172a]">Deductions &amp; investment proofs</h2>
+                            <Button variant="secondary" size="sm" onClick={addInvestment}>
+                                <Plus size={13} className="mr-1" aria-hidden="true" /> Add item
                             </Button>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="ent-table-container">
-                                <table className="w-full text-left">
-                                    <thead>
-                                        <tr className="border-b border-gray-100">
-                                            <th className="py-3 text-[9px] font-black uppercase tracking-widest text-slate-400">Section</th>
-                                            <th className="py-3 text-[9px] font-black uppercase tracking-widest text-slate-400">Description</th>
-                                            <th className="py-3 text-[9px] font-black uppercase tracking-widest text-slate-400">Amount (Declared)</th>
-                                            <th className="py-3 text-[9px] font-black uppercase tracking-widest text-slate-400 text-center">Action</th>
+                        </div>
+
+                        <div className="ent-table-container">
+                            <table className="ent-table w-full text-left">
+                                <thead>
+                                    <tr>
+                                        <th>Section</th>
+                                        <th>Description</th>
+                                        <th>Declared amount</th>
+                                        <th className="text-center">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {investments.map((inv, index) => (
+                                        <tr key={index}>
+                                            <td className="w-36">
+                                                <CustomSelect
+                                                    options={[
+                                                        { label: '80C', value: '80C' },
+                                                        { label: '80D', value: '80D' },
+                                                        { label: 'HRA', value: 'HRA' },
+                                                        { label: 'Others', value: 'Others' },
+                                                    ]}
+                                                    value={inv.section}
+                                                    onChange={(val) => {
+                                                        const newInv = [...investments];
+                                                        newInv[index].section = val;
+                                                        setInvestments(newInv);
+                                                    }}
+                                                    searchable={false}
+                                                    ariaLabel="Tax section"
+                                                />
+                                            </td>
+                                            <td>
+                                                <input
+                                                    type="text"
+                                                    value={inv.componentName}
+                                                    onChange={(e) => {
+                                                        const newInv = [...investments];
+                                                        newInv[index].componentName = e.target.value;
+                                                        setInvestments(newInv);
+                                                    }}
+                                                    placeholder="e.g. PPF, LIC, House rent"
+                                                    className="ent-input w-full h-9"
+                                                />
+                                            </td>
+                                            <td className="w-40">
+                                                <input
+                                                    type="number"
+                                                    value={inv.declaredAmount}
+                                                    onChange={(e) => {
+                                                        const newInv = [...investments];
+                                                        newInv[index].declaredAmount = Number(e.target.value);
+                                                        setInvestments(newInv);
+                                                    }}
+                                                    className="ent-input w-full h-9 font-mono font-medium tabular-nums"
+                                                />
+                                            </td>
+                                            <td className="text-center">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => removeInvestment(index)}
+                                                    className="w-8 h-8 rounded-lg text-[#64748b] hover:text-[#be123c] hover:bg-[#fdecec] inline-flex items-center justify-center transition-colors"
+                                                    aria-label="Remove investment item"
+                                                >
+                                                    <Trash2 size={14} />
+                                                </button>
+                                            </td>
                                         </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-gray-50">
-                                        {investments.map((inv, index) => (
-                                            <tr key={index}>
-                                                <td className="py-3 pr-4">
-                                                    <select
-                                                        value={inv.section}
-                                                        onChange={(e) => {
-                                                            const newInv = [...investments];
-                                                            newInv[index].section = e.target.value;
-                                                            setInvestments(newInv);
-                                                        }}
-                                                        className="ent-input w-24 h-8 py-0 uppercase"
-                                                    >
-                                                        <option>80C</option>
-                                                        <option>80D</option>
-                                                        <option>HRA</option>
-                                                        <option>Others</option>
-                                                    </select>
-                                                </td>
-                                                <td className="py-3 pr-4">
-                                                    <input
-                                                        type="text"
-                                                        value={inv.componentName}
-                                                        onChange={(e) => {
-                                                            const newInv = [...investments];
-                                                            newInv[index].componentName = e.target.value;
-                                                            setInvestments(newInv);
-                                                        }}
-                                                        placeholder="e.g. PPF, LIC, Rent"
-                                                        className="ent-input w-full h-8 py-0"
-                                                    />
-                                                </td>
-                                                <td className="py-3 pr-4">
-                                                    <input
-                                                        type="number"
-                                                        value={inv.declaredAmount}
-                                                        onChange={(e) => {
-                                                            const newInv = [...investments];
-                                                            newInv[index].declaredAmount = Number(e.target.value);
-                                                            setInvestments(newInv);
-                                                        }}
-                                                        className="ent-input w-32 h-8 py-0 font-bold"
-                                                    />
-                                                </td>
-                                                <td className="py-3 text-center">
-                                                    <button onClick={() => removeInvestment(index)} className="text-rose-500 hover:bg-rose-50 p-1.5 rounded-md transition-all">
-                                                        <Trash2 size={14} />
-                                                    </button>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                                {investments.length === 0 && (
-                                    <div className="py-12 text-center">
-                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                                            {loading ? 'Loading declarations…' : 'No investments declared yet'}
-                                        </p>
-                                    </div>
-                                )}
-                            </div>
-                        </CardContent>
-                    </Card>
+                                    ))}
+                                </tbody>
+                            </table>
+                            {investments.length === 0 && (
+                                <div className="py-12 text-center">
+                                    <p className="text-[12.5px] text-[#64748b]">
+                                        {loading ? 'Loading declarations…' : 'No investments declared yet'}
+                                    </p>
+                                </div>
+                            )}
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>

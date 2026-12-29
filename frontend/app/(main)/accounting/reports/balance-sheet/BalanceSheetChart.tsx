@@ -3,7 +3,7 @@
 import { Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 import { formatCurrency } from '@/lib/format';
 
-const COLORS = ['#001C30', '#0ea5e9', '#f59e0b', '#ef4444', '#10b981'];
+const COLORS = ['#111827', '#2563eb', '#16a34a', '#7c3aed', '#ea580c'];
 
 interface BalanceSheetChartProps {
     data: { name: string; value: number }[];
@@ -19,9 +19,9 @@ export default function BalanceSheetChart({ data, currency }: BalanceSheetChartP
                     data={data}
                     cx="50%"
                     cy="50%"
-                    innerRadius={60}
+                    innerRadius={58}
                     outerRadius={80}
-                    paddingAngle={5}
+                    paddingAngle={4}
                     dataKey="value"
                 >
                     {data.map((entry, index) => (
@@ -29,13 +29,13 @@ export default function BalanceSheetChart({ data, currency }: BalanceSheetChartP
                     ))}
                 </Pie>
                 <Tooltip
-                    contentStyle={{ borderRadius: '8px', border: 'none' }}
+                    contentStyle={{ borderRadius: '14px', border: '1px solid rgba(15,23,42,0.08)', boxShadow: '0 14px 32px -12px rgba(15,23,42,0.18)' }}
                     formatter={(val: any) => formatCurrency(Number(val), currency)}
                 />
                 <Legend
                     verticalAlign="bottom"
                     height={36}
-                    formatter={(val: any) => <span className="text-[10px] font-black uppercase tracking-widest text-gray-500">{val}</span>}
+                    formatter={(val: any) => <span className="text-[12px] font-medium text-[#475569]">{val}</span>}
                 />
             </PieChart>
         </ResponsiveContainer>

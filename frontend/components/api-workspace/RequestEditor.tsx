@@ -28,6 +28,7 @@ import {
     Trash2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { useToast } from '@/hooks/useToast';
 import { useConfirm } from '@/context/ConfirmationContext';
 import {
@@ -507,7 +508,7 @@ export function RequestEditor({
                         className="min-w-0 flex-1 bg-transparent text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-primary-500 rounded px-1 -ml-1 truncate"
                     />
                     {dirty && (
-                        <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                        <span className="shrink-0 rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">
                             Unsaved
                         </span>
                     )}
@@ -552,22 +553,18 @@ export function RequestEditor({
             {/* URL Bar + Execution Mode + Send */}
             <div className="p-4 space-y-2 border-b border-slate-100">
                 <div className="flex flex-col sm:flex-row gap-2">
-                    <select
+                    <CustomSelect
+                        searchable={false}
                         value={method}
                         disabled={!canEdit}
-                        onChange={(e) => {
-                            setMethod(e.target.value);
+                        onChange={(val) => {
+                            setMethod(val);
                             markDirty();
                         }}
-                        aria-label="HTTP method"
-                        className={`h-10 rounded-lg border px-2.5 text-xs font-mono font-bold focus:outline-none focus:ring-2 focus:ring-primary-500 ${
-                            METHOD_COLORS[method] ?? 'text-slate-700 bg-slate-50 border-slate-200'
-                        }`}
-                    >
-                        {HTTP_METHODS.map((m) => (
-                            <option key={m} value={m}>{m}</option>
-                        ))}
-                    </select>
+                        ariaLabel="HTTP method"
+                        className="w-[120px] font-mono shrink-0"
+                        options={HTTP_METHODS.map((m) => ({ label: m, value: m }))}
+                    />
 
                     <input
                         type="text"
@@ -616,12 +613,12 @@ export function RequestEditor({
                     </div>
 
                     {onExecutionModeChange && (
-                        <div className="inline-flex rounded-lg border border-slate-200 overflow-hidden shrink-0" role="group" aria-label="Execution mode">
+                        <div className="inline-flex rounded-lg border border-slate-900/[0.08] overflow-hidden shrink-0" role="group" aria-label="Execution mode">
                             <button
                                 type="button"
                                 onClick={() => onExecutionModeChange('server')}
                                 className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium ${
-                                    executionMode === 'server' ? 'bg-primary-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'
+                                    executionMode === 'server' ? 'bg-[#111827] text-white' : 'bg-white text-slate-600 hover:bg-slate-50'
                                 }`}
                                 title="Route through ERP backend (server secrets decrypted safely, no CORS)"
                             >
@@ -645,27 +642,26 @@ export function RequestEditor({
             </div>
 
             {/* Tabs */}
-            <div role="tablist" aria-label="Request options" className="flex overflow-x-auto border-b border-slate-200 px-3 pt-2 gap-1">
-                {tabs.map((t, idx) => (
-                    <button
-                        key={t.key}
-                        id={`req-tab-${t.key}`}
-                        type="button"
-                        role="tab"
-                        aria-selected={activeTab === t.key}
-                        aria-controls={`req-panel-${t.key}`}
-                        tabIndex={activeTab === t.key ? 0 : -1}
-                        onKeyDown={(e) => onTabKeyDown(e, idx)}
-                        onClick={() => setActiveTab(t.key)}
-                        className={`shrink-0 border-b-2 px-3 py-2 text-xs font-semibold transition-colors ${
-                            activeTab === t.key
-                                ? 'border-primary-600 text-primary-700'
-                                : 'border-transparent text-slate-600 hover:text-slate-900'
-                        }`}
-                    >
-                        {t.label}
-                    </button>
-                ))}
+            <div className="px-3 pt-2 pb-1 border-b border-slate-900/[0.06]">
+                <div role="tablist" aria-label="Request options" className="ent-seg-tabs overflow-x-auto max-w-full">
+                    {tabs.map((t, idx) => (
+                        <button
+                            key={t.key}
+                            id={`req-tab-${t.key}`}
+                            type="button"
+                            role="tab"
+                            aria-selected={activeTab === t.key}
+                            aria-controls={`req-panel-${t.key}`}
+                            data-active={activeTab === t.key}
+                            tabIndex={activeTab === t.key ? 0 : -1}
+                            onKeyDown={(e) => onTabKeyDown(e, idx)}
+                            onClick={() => setActiveTab(t.key)}
+                            className="ent-seg-tab shrink-0"
+                        >
+                            {t.label}
+                        </button>
+                    ))}
+                </div>
             </div>
 
             {/* Tab Panels */}
@@ -743,21 +739,23 @@ export function RequestEditor({
 
                             {bodyState.mode === 'raw' && (
                                 <div className="flex items-center gap-2">
-                                    <select
+                                    <CustomSelect
+                                        searchable={false}
                                         value={bodyState.language}
                                         disabled={!canEdit}
-                                        onChange={(e) => {
-                                            setBodyState((prev) => ({ ...prev, language: e.target.value as any }));
+                                        onChange={(val) => {
+                                            setBodyState((prev) => ({ ...prev, language: val as any }));
                                             markDirty();
                                         }}
-                                        aria-label="Raw body format"
-                                        className="ent-input h-8 text-xs py-0"
-                                    >
-                                        <option value="json">JSON</option>
-                                        <option value="text">Text</option>
-                                        <option value="xml">XML</option>
-                                        <option value="html">HTML</option>
-                                    </select>
+                                        ariaLabel="Raw body format"
+                                        className="w-[100px]"
+                                        options={[
+                                            { label: 'JSON', value: 'json' },
+                                            { label: 'Text', value: 'text' },
+                                            { label: 'XML', value: 'xml' },
+                                            { label: 'HTML', value: 'html' },
+                                        ]}
+                                    />
                                     {bodyState.language === 'json' && canEdit && (
                                         <Button type="button" variant="outline" size="sm" onClick={handleFormatJson}>
                                             Beautify
@@ -843,25 +841,27 @@ export function RequestEditor({
 
                 {activeTab === 'auth' && (
                     <div id="req-panel-auth" role="tabpanel" aria-labelledby="req-tab-auth" className="space-y-4 max-w-xl">
-                        <label className="block space-y-1">
-                            <span className="text-xs font-medium text-slate-700">Auth Type</span>
-                            <select
+                        <div className="space-y-1">
+                            <span className="text-xs font-medium text-slate-700 block">Auth Type</span>
+                            <CustomSelect
+                                searchable={false}
+                                ariaLabel="Auth Type"
                                 value={auth.type || 'inherit'}
                                 disabled={!canEdit}
-                                onChange={(e) => {
-                                    setAuth({ type: e.target.value });
+                                onChange={(val) => {
+                                    setAuth({ type: val });
                                     markDirty();
                                 }}
-                                className="ent-input w-full text-xs"
-                            >
-                                <option value="inherit">Inherit auth from folder / collection</option>
-                                <option value="none">No Auth</option>
-                                <option value="bearer">Bearer Token</option>
-                                <option value="basic">Basic Auth</option>
-                                <option value="api-key">API Key</option>
-                                <option value="oauth2">OAuth 2.0 (Access Token)</option>
-                            </select>
-                        </label>
+                                options={[
+                                    { label: 'Inherit auth from folder / collection', value: 'inherit' },
+                                    { label: 'No Auth', value: 'none' },
+                                    { label: 'Bearer Token', value: 'bearer' },
+                                    { label: 'Basic Auth', value: 'basic' },
+                                    { label: 'API Key', value: 'api-key' },
+                                    { label: 'OAuth 2.0 (Access Token)', value: 'oauth2' },
+                                ]}
+                            />
+                        </div>
 
                         {auth.type === 'bearer' && renderAuthSecretInput('token', 'Token', 'Bearer token or {{authToken}}')}
                         {auth.type === 'oauth2' && renderAuthSecretInput('accessToken', 'Access Token', 'OAuth2 access token or {{accessToken}}')}
@@ -900,21 +900,23 @@ export function RequestEditor({
                                 <div className="sm:col-span-1">
                                     {renderAuthSecretInput('value', 'Value', 'Key value or {{apiKey}}')}
                                 </div>
-                                <label className="block space-y-1">
-                                    <span className="text-xs font-medium text-slate-700">Add to</span>
-                                    <select
+                                <div className="space-y-1">
+                                    <span className="text-xs font-medium text-slate-700 block">Add to</span>
+                                    <CustomSelect
+                                        searchable={false}
+                                        ariaLabel="Add API key to"
                                         value={auth.in === 'query' ? 'query' : 'header'}
                                         disabled={!canEdit}
-                                        onChange={(e) => {
-                                            setAuth((prev) => ({ ...prev, in: e.target.value }));
+                                        onChange={(val) => {
+                                            setAuth((prev) => ({ ...prev, in: val }));
                                             markDirty();
                                         }}
-                                        className="ent-input w-full text-xs"
-                                    >
-                                        <option value="header">Header</option>
-                                        <option value="query">Query Params</option>
-                                    </select>
-                                </label>
+                                        options={[
+                                            { label: 'Header', value: 'header' },
+                                            { label: 'Query Params', value: 'query' },
+                                        ]}
+                                    />
+                                </div>
                             </div>
                         )}
                     </div>
@@ -990,7 +992,7 @@ export function RequestEditor({
                                 type="checkbox"
                                 checked={followRedirects}
                                 onChange={(e) => setFollowRedirects(e.target.checked)}
-                                className="h-4 w-4 rounded border-slate-300 text-primary-600"
+                                className="h-4 w-4 rounded border-slate-300 text-[#111827] focus:ring-slate-900/20"
                             />
                             <span className="text-slate-700">
                                 Follow HTTP redirects (max 5; each redirect URL is re-validated against SSRF rules)

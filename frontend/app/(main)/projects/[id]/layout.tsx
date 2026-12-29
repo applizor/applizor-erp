@@ -75,12 +75,12 @@ export default function ProjectLayout({
         return can(tab.permission as any, tab.action as any);
     });
 
-    const getStatusColor = (status: string) => {
+    const getStatusBadge = (status: string) => {
         switch (status) {
-            case 'active': return 'bg-emerald-50 text-emerald-700 border-emerald-200/80';
-            case 'planning': return 'bg-sky-50 text-sky-700 border-sky-200/80';
-            case 'on-hold': return 'bg-amber-50 text-amber-700 border-amber-200/80';
-            default: return 'bg-slate-50 text-slate-600 border-slate-200';
+            case 'active': return 'ent-badge-success';
+            case 'planning': return 'ent-badge-info';
+            case 'on-hold': return 'ent-badge-warning';
+            default: return 'ent-badge-neutral';
         }
     };
 
@@ -94,25 +94,24 @@ export default function ProjectLayout({
 
     return (
         <div className="space-y-4 pb-12">
-            {/* Compact Enterprise Project Header + Inline Tabs */}
-            <div className="ent-card overflow-hidden">
-                <div className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                    <div className="min-w-0 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            {/* Mo CRM Frosted Project Header & Pill Tabs */}
+            <div className="ent-card p-4 sm:px-5 sm:py-4 space-y-3.5 overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
+                    <div className="min-w-0 flex flex-wrap items-center gap-2.5">
                         <Link
                             href="/projects"
                             aria-label="Back to Projects"
                             title="Back to Projects"
-                            className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-slate-500 hover:text-primary-700 hover:bg-slate-100 transition-colors shrink-0"
+                            className="inline-flex items-center gap-1 rounded-lg bg-slate-100/80 hover:bg-slate-200/70 px-2.5 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 transition-colors shrink-0 whitespace-nowrap"
                         >
                             <ChevronLeft size={14} aria-hidden="true" />
                             <span className="hidden sm:inline">Projects</span>
                         </Link>
-                        <span className="text-slate-300 hidden sm:inline" aria-hidden="true">/</span>
-                        <h1 className="text-base sm:text-lg font-semibold text-slate-900 tracking-tight leading-tight truncate max-w-[320px] sm:max-w-[420px]">
+                        <h1 className="text-lg sm:text-xl font-semibold text-slate-900 tracking-tight leading-tight truncate max-w-[280px] sm:max-w-[420px]">
                             {project.name}
                         </h1>
-                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium capitalize border shrink-0 ${getStatusColor(project.status)}`}>
-                            <span className={`h-1.5 w-1.5 rounded-full ${project.status === 'active' ? 'bg-emerald-500' : project.status === 'planning' ? 'bg-sky-500' : project.status === 'on-hold' ? 'bg-amber-500' : 'bg-slate-400'}`} aria-hidden="true" />
+                        <span className={`ent-badge capitalize shrink-0 ${getStatusBadge(project.status)}`}>
+                            <span className={`h-1.5 w-1.5 rounded-full ${project.status === 'active' ? 'bg-emerald-600' : project.status === 'planning' ? 'bg-sky-600' : project.status === 'on-hold' ? 'bg-amber-600' : 'bg-slate-400'}`} aria-hidden="true" />
                             {project.status}
                         </span>
                         {can('settings', 'edit') && (
@@ -121,19 +120,18 @@ export default function ProjectLayout({
                                 onClick={() => setIsEditModalOpen(true)}
                                 aria-label="Edit project details"
                                 title="Edit project details"
-                                className="p-1 rounded-md text-slate-400 hover:text-primary-700 hover:bg-slate-100 transition-colors shrink-0"
+                                className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors shrink-0"
                             >
                                 <Pencil size={13} aria-hidden="true" />
                             </button>
                         )}
-                        <span className="hidden lg:inline text-slate-300" aria-hidden="true">|</span>
-                        <div className="hidden lg:flex items-center gap-2 text-xs text-slate-500">
-                            <span className="inline-flex items-center gap-1 font-medium text-slate-600">
+                        <div className="hidden lg:flex items-center gap-2 text-xs text-slate-500 pl-2 border-l border-slate-200/80">
+                            <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
                                 <Building2 size={12} className="text-slate-400 shrink-0" aria-hidden="true" />
                                 {project.client?.name || 'Internal'}
                             </span>
                             <span className="text-slate-300" aria-hidden="true">·</span>
-                            <span className="inline-flex items-center gap-1 tabular-nums">
+                            <span className="inline-flex items-center gap-1.5 tabular-nums">
                                 <Calendar size={12} className="text-slate-400 shrink-0" aria-hidden="true" />
                                 {project.startDate ? formatDate(project.startDate) : 'TBD'}
                                 {' – '}
@@ -147,7 +145,7 @@ export default function ProjectLayout({
                             {project.members?.slice(0, 5).map((m: any) => (
                                 <div
                                     key={m.id}
-                                    className="w-7 h-7 rounded-full bg-primary-700 border-2 border-white text-white text-[11px] font-medium flex items-center justify-center shadow-sm"
+                                    className="w-7 h-7 rounded-full bg-[#111827] border-2 border-white text-white text-[11px] font-semibold flex items-center justify-center shadow-sm"
                                     title={`${m.employee.firstName || ''} ${m.employee.lastName || ''}`.trim()}
                                 >
                                     {(m.employee.firstName?.[0] || '').toUpperCase()}
@@ -155,7 +153,7 @@ export default function ProjectLayout({
                                 </div>
                             ))}
                             {project.members?.length > 5 && (
-                                <div className="w-7 h-7 rounded-full bg-slate-100 border-2 border-white text-slate-600 text-[10px] font-medium flex items-center justify-center shadow-sm">
+                                <div className="w-7 h-7 rounded-full bg-slate-100 border-2 border-white text-slate-700 text-[10px] font-semibold flex items-center justify-center shadow-sm">
                                     +{project.members.length - 5}
                                 </div>
                             )}
@@ -163,9 +161,9 @@ export default function ProjectLayout({
                     </div>
                 </div>
 
-                {/* Single-Row Compact Underline Tab Strip (all 13 tabs fit cleanly at 1280px+) */}
-                <div className="relative border-t border-slate-100">
-                    <ScrollArea className="flex items-center gap-0.5 px-2 sm:px-3 overflow-x-auto">
+                {/* Single-Row Mo CRM Pill Tab Strip */}
+                <div className="relative">
+                    <ScrollArea className="flex items-center gap-1 p-1 rounded-[10px] bg-slate-100/75 border border-slate-200/60 overflow-x-auto">
                         {tabs.map((tab) => {
                             const fullPath = `/projects/${id}${tab.id}`;
                             const isActive = pathname === fullPath;
@@ -175,15 +173,15 @@ export default function ProjectLayout({
                                     key={tab.id}
                                     href={fullPath}
                                     draggable={false}
-                                    className={`relative inline-flex items-center gap-1.5 px-2 py-2 text-xs transition-colors whitespace-nowrap shrink-0 border-b-2 -mb-px
+                                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[7px] text-xs transition-all whitespace-nowrap shrink-0
                                         ${isActive
-                                            ? 'border-primary-600 text-primary-700 font-semibold'
-                                            : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-200 font-medium'}
+                                            ? 'bg-[#111827] text-white font-medium shadow-sm'
+                                            : 'text-slate-600 hover:text-slate-900 hover:bg-white/70 font-medium'}
                                     `}
                                 >
                                     <tab.icon
                                         size={13}
-                                        className={isActive ? 'text-primary-600' : 'text-slate-400'}
+                                        className={isActive ? 'text-white' : 'text-slate-400'}
                                         aria-hidden="true"
                                     />
                                     {tab.label}

@@ -4,20 +4,20 @@ import { FileText, Plus } from 'lucide-react';
 
 export function QuotationEmptyState() {
     return (
-        <div className="text-center py-12 bg-white rounded-lg shadow-sm border-2 border-dashed border-gray-300 animate-fade-in">
-            <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary-100 mb-4">
-                <FileText className="w-8 h-8 text-primary-600" />
+        <div className="ent-card border-dashed border-slate-900/[0.14] text-center py-12 px-6">
+            <div className="inline-flex items-center justify-center w-14 h-14 rounded-xl bg-white border border-slate-900/[0.08] text-[#64748b] mb-4 shadow-[var(--shadow-xs)]">
+                <FileText className="w-6 h-6" aria-hidden="true" />
             </div>
-            <h3 className="text-lg font-medium text-gray-900 mb-2">No quotations yet</h3>
-            <p className="text-sm text-gray-500 mb-6 max-w-sm mx-auto">
-                Create your first quotation to send proposals to your leads and clients.
+            <h3 className="text-[15px] font-semibold text-[#0f172a] mb-1.5">No quotations yet</h3>
+            <p className="text-[13px] text-[#64748b] mb-5 max-w-sm mx-auto">
+                Create your first quotation to send proposals to leads and clients.
             </p>
             <Link
                 href="/quotations/create"
-                className="inline-flex items-center px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 transition-colors"
+                className="btn-primary inline-flex items-center gap-2"
             >
-                <Plus size={18} className="mr-2" />
-                Create Your First Quotation
+                <Plus size={15} aria-hidden="true" />
+                Create first quotation
             </Link>
         </div>
     );

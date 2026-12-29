@@ -1,6 +1,7 @@
 'use client';
 
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 
 export interface PaginationProps {
     /** Current page (1-based). */
@@ -46,38 +47,36 @@ export function Pagination({
         : [...pageSizeOptions, safePageSize].sort((a, b) => a - b);
 
     const controlClass =
-        'inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-300/90 bg-white text-slate-600 shadow-[0_1px_2px_rgb(15_23_42/0.04)] transition-colors duration-150 hover:border-slate-400 hover:bg-slate-50 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600/30';
+        'inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white bg-white/88 text-[#475569] shadow-[0_4px_12px_-4px_rgba(15,23,42,0.08)] transition-colors duration-150 hover:bg-white hover:text-[#0f172a] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20';
 
     return (
         <nav
             aria-label="Pagination"
-            className={`flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/80 bg-slate-50/60 px-4 py-3 ${className}`}
+            className={`flex flex-wrap items-center justify-between gap-3 border-t border-slate-900/[0.06] bg-white/40 px-4 py-3 ${className}`}
         >
-            <p aria-live="polite" className="text-[12px] font-normal text-slate-500 tabular-nums">
-                Page <span aria-current="page" className="font-semibold text-slate-900">{currentPage}</span> of{' '}
-                <span className="font-semibold text-slate-900">{totalPages}</span>
+            <p aria-live="polite" className="text-[12px] font-normal text-[#64748b] tabular-nums">
+                Page <span aria-current="page" className="font-semibold text-[#0f172a]">{currentPage}</span> of{' '}
+                <span className="font-semibold text-[#0f172a]">{totalPages}</span>
                 <span aria-hidden="true"> · </span>
                 <span className="sr-only">Total: </span>
-                <span className="font-semibold text-slate-900">{total}</span> {total === 1 ? 'item' : 'items'}
+                <span className="font-semibold text-[#0f172a]">{total}</span> {total === 1 ? 'item' : 'items'}
             </p>
 
             <div className="flex items-center gap-2">
                 {onPageSizeChange && (
-                    <label className="flex items-center gap-2">
-                        <span className="sr-only">Rows per page</span>
-                        <select
-                            value={safePageSize}
-                            onChange={(e) => onPageSizeChange(Number(e.target.value))}
+                    <div className="w-[118px]">
+                        <CustomSelect
+                            searchable={false}
                             disabled={disabled}
-                            className="h-8 rounded-lg border border-slate-300/90 bg-white px-2.5 text-[12px] font-medium text-slate-700 shadow-[0_1px_2px_rgb(15_23_42/0.04)] transition-colors duration-150 hover:border-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600/30 disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                            {sizeOptions.map((option) => (
-                                <option key={option} value={option}>
-                                    {option} / page
-                                </option>
-                            ))}
-                        </select>
-                    </label>
+                            ariaLabel="Rows per page"
+                            value={String(safePageSize)}
+                            onChange={(val) => onPageSizeChange(Number(val))}
+                            options={sizeOptions.map((option) => ({
+                                value: String(option),
+                                label: `${option} / page`,
+                            }))}
+                        />
+                    </div>
                 )}
 
                 <div className="flex items-center gap-2">

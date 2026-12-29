@@ -7,6 +7,7 @@ import PageHeader from '@/components/ui/PageHeader';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Pagination } from '@/components/ui/Pagination';
 import { useToast } from '@/hooks/useToast';
 import { useIsMainClient } from '@/lib/portal-access';
@@ -157,20 +158,20 @@ export default function PortalInvoices() {
                         />
                     </div>
                     <div>
-                        <label htmlFor="inv-status" className="sr-only">Filter by status</label>
-                        <select
-                            id="inv-status"
+                        <CustomSelect
+                            searchable={false}
+                            ariaLabel="Filter by invoice status"
                             value={status}
-                            onChange={(e) => setStatus(e.target.value)}
-                            className="ent-select w-full"
-                        >
-                            <option value="all">All Statuses</option>
-                            <option value="paid">Paid</option>
-                            <option value="sent">Unpaid / Sent</option>
-                            <option value="partial">Partially Paid</option>
-                            <option value="overdue">Overdue</option>
-                            <option value="cancelled">Cancelled</option>
-                        </select>
+                            onChange={setStatus}
+                            options={[
+                                { label: 'All Statuses', value: 'all' },
+                                { label: 'Paid', value: 'paid' },
+                                { label: 'Unpaid / Sent', value: 'sent' },
+                                { label: 'Partially Paid', value: 'partial' },
+                                { label: 'Overdue', value: 'overdue' },
+                                { label: 'Cancelled', value: 'cancelled' },
+                            ]}
+                        />
                     </div>
                     <div>
                         <label htmlFor="inv-start" className="sr-only">Start date</label>
@@ -236,7 +237,7 @@ export default function PortalInvoices() {
                                                 </td>
                                                 <td className="text-xs text-slate-600">{formatDate(inv.invoiceDate)}</td>
                                                 <td>
-                                                    <span className={`px-2.5 py-0.5 inline-flex text-[11px] font-medium capitalize rounded-full border ${invoiceStatusBadge(inv.status)}`}>
+                                                    <span className={`px-2 py-0.5 inline-flex text-[11px] font-medium capitalize rounded-md border ${invoiceStatusBadge(inv.status)}`}>
                                                         {inv.status}
                                                     </span>
                                                 </td>
@@ -273,7 +274,7 @@ export default function PortalInvoices() {
                                             <Link href={`/portal/invoices/${inv.id}`} className="text-sm font-semibold text-primary-700 font-mono hover:underline truncate">
                                                 {inv.invoiceNumber}
                                             </Link>
-                                            <span className={`px-2 py-0.5 text-[11px] font-medium capitalize rounded-full border shrink-0 ${invoiceStatusBadge(inv.status)}`}>
+                                            <span className={`px-2 py-0.5 text-[11px] font-medium capitalize rounded-md border shrink-0 ${invoiceStatusBadge(inv.status)}`}>
                                                 {inv.status}
                                             </span>
                                         </div>

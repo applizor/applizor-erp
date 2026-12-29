@@ -5,8 +5,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useEffect, useState } from 'react';
 import { studentApi, Student } from '@/lib/api/lms';
 import { PermissionGuard } from '@/components/PermissionGuard';
-import { usePermission } from '@/hooks/usePermission';
-import { Plus, Users, Search, Filter, Trash2, Edit2, UserPlus, Phone, Mail, Calendar, CheckCircle, XCircle } from 'lucide-react';
+import { Plus, Users, Search, Filter, Trash2, Edit2 } from 'lucide-react';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Dialog } from '@/components/ui/Dialog';
 import PageHeader from '@/components/ui/PageHeader';
@@ -16,7 +15,6 @@ import { formatDate } from '@/lib/format';
 
 export default function StudentsPage() {
     const toast = useToast();
-    const { can, user } = usePermission();
     const [students, setStudents] = useState<Student[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
@@ -24,7 +22,7 @@ export default function StudentsPage() {
     const [employees, setEmployees] = useState<any[]>([]);
     const [onboardType, setOnboardType] = useState<'new' | 'employee'>('new');
     const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
-    
+
     // Modal states
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingStudent, setEditingStudent] = useState<Student | null>(null);
@@ -39,7 +37,7 @@ export default function StudentsPage() {
         createAccount: false,
         password: ''
     });
-    
+
     const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
 
@@ -64,7 +62,7 @@ export default function StudentsPage() {
             setStudents(res.data || []);
         } catch (error) {
             console.error('Failed to load students:', error);
-            toast.error('Failed to fetch students from system');
+            toast.error('Failed to load students');
         } finally {
             setLoading(false);
         }
@@ -99,7 +97,7 @@ export default function StudentsPage() {
                 dateOfBirth: '',
                 status: 'active',
                 createAccount: true,
-                password: 'password123' // default password for easy setup
+                password: 'password123'
             });
         }
         setIsModalOpen(true);
@@ -139,7 +137,7 @@ export default function StudentsPage() {
                     password: formData.createAccount ? formData.password : undefined,
                     employeeId: onboardType === 'employee' ? selectedEmployeeId : undefined
                 });
-                toast.success('Student onboarded successfully');
+                toast.success('Student added successfully');
             }
             handleCloseModal();
             loadStudents();
@@ -155,7 +153,7 @@ export default function StudentsPage() {
         if (!showDeleteConfirm) return;
         try {
             await studentApi.delete(showDeleteConfirm);
-            toast.success('Student record purged');
+            toast.success('Student deleted');
             loadStudents();
         } catch (error: any) {
             console.error('Delete failed:', error);
@@ -166,136 +164,159 @@ export default function StudentsPage() {
     };
 
     const filteredStudents = students.filter(student => {
-        const matchesSearch = 
+        const matchesSearch =
             student.firstName.toLowerCase().includes(searchTerm.toLowerCase()) ||
             student.lastName.toLowerCase().includes(searchTerm.toLowerCase()) ||
             student.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
             (student.studentId && student.studentId.toLowerCase().includes(searchTerm.toLowerCase()));
-        
+
         const matchesStatus = statusFilter === '' || student.status === statusFilter;
-        
+
         return matchesSearch && matchesStatus;
     });
 
     return (
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-5 pb-12">
             <PageHeader
-                title="Student Registry"
-                subtitle="Onboard and manage academic nodes"
+                title="Students"
+                subtitle="Manage learners, profiles, and learning portal access"
                 icon={Users}
                 actions={
-                    <div className="flex items-center gap-2 w-full lg:w-auto">
+                    <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
                         <div className="flex-1 lg:w-64 relative">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
+                            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#64748b]" aria-hidden="true" />
                             <input
                                 type="text"
-                                placeholder="QUERY STUDENT OR ID..."
+                                placeholder="Search student or ID..."
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
-                                className="ent-input w-full pl-9 py-1.5 text-[10px] font-black tracking-widest"
+                                className="ent-input w-full pl-9 h-9"
                             />
                         </div>
                         <PermissionGuard module="Student" action="create">
                             <button
+                                type="button"
                                 onClick={() => handleOpenModal()}
-                                className="btn-primary flex items-center gap-2"
+                                className="btn-primary gap-1.5 whitespace-nowrap"
                             >
-                                <Plus size={14} /> Onboard Student
+                                <Plus size={14} aria-hidden="true" /> Add student
                             </button>
                         </PermissionGuard>
                     </div>
                 }
             />
 
-            {/* Filtration bar */}
-            <div className="flex items-center gap-3 bg-gray-50/50 p-2 rounded-md border border-gray-100">
-                <div className="flex items-center gap-2 px-2 text-gray-400">
-                    <Filter size={12} />
-                    <span className="text-[9px] font-black uppercase tracking-widest">Filter:</span>
+            {/* Filter Bar */}
+            <div className="ent-card p-3 flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-1.5 px-1 text-[12px] font-medium text-[#64748b]">
+                    <Filter size={13} aria-hidden="true" />
+                    <span>Filters</span>
                 </div>
                 <CustomSelect
                     options={[
-                        { label: 'All Statuses', value: '' },
+                        { label: 'All statuses', value: '' },
                         { label: 'Active', value: 'active' },
                         { label: 'Inactive', value: 'inactive' }
                     ]}
                     value={statusFilter}
                     onChange={(val) => setStatusFilter(val)}
                     className="min-w-[160px]"
+                    searchable={false}
+                    ariaLabel="Filter by status"
                 />
-                
-                <div className="ml-auto flex items-center gap-2 px-3 py-1 bg-white border border-gray-100 rounded-md shadow-sm">
-                    <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Total Onboarded:</span>
-                    <span className="text-[10px] font-black text-primary-600">{filteredStudents.length}</span>
+
+                <div className="ml-auto">
+                    <span className="ent-badge ent-badge-info tabular-nums">
+                        {filteredStudents.length} {filteredStudents.length === 1 ? 'student' : 'students'}
+                    </span>
                 </div>
             </div>
 
             {loading ? (
-                <div className="flex flex-col items-center justify-center p-24 bg-white rounded-md border border-gray-100 shadow-sm min-h-[300px]">
+                <div className="ent-card flex items-center justify-center p-20 min-h-[300px]">
                     <LoadingSpinner />
                 </div>
             ) : filteredStudents.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-24 bg-gray-50/30 rounded-md border border-dashed border-gray-200">
-                    <Users className="w-8 h-8 text-gray-300 mb-3" />
-                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">No students found in directory</p>
+                <div className="ent-card border-dashed flex flex-col items-center justify-center py-20 text-center">
+                    <div className="w-12 h-12 rounded-full bg-[#eef2f6] text-[#64748b] flex items-center justify-center mb-3">
+                        <Users className="w-5 h-5" aria-hidden="true" />
+                    </div>
+                    <p className="text-[14px] font-semibold text-[#0f172a]">No students found</p>
+                    <p className="text-[12.5px] text-[#64748b] mt-1">Add a student or adjust your search criteria.</p>
                 </div>
             ) : (
-                <div className="bg-white rounded-md border border-gray-200 shadow-sm overflow-hidden">
-                    <table className="ent-table w-full">
-                        <thead>
-                            <tr className="bg-gray-50 border-b border-gray-200">
-                                <th className="text-left p-3">Student ID</th>
-                                <th className="text-left p-3">Name</th>
-                                <th className="text-left p-3">Email</th>
-                                <th className="text-left p-3">Phone</th>
-                                <th className="text-left p-3">DOB</th>
-                                <th className="text-center p-3">Status</th>
-                                <th className="text-right p-3">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-100">
-                            {filteredStudents.map((student) => (
-                                <tr key={student.id} className="hover:bg-gray-50/50 transition-colors">
-                                    <td className="p-3 font-mono text-[10px] font-black text-primary-900">{student.studentId}</td>
-                                    <td className="p-3 font-semibold text-gray-900">{student.firstName} {student.lastName}</td>
-                                    <td className="p-3 text-gray-600">{student.email}</td>
-                                    <td className="p-3 text-gray-500 font-mono text-[11px]">{student.phone || '—'}</td>
-                                    <td className="p-3 text-gray-500">{student.dateOfBirth ? formatDate(student.dateOfBirth) : '—'}</td>
-                                    <td className="p-3 text-center">
-                                        <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[8px] font-black uppercase tracking-widest border ${
-                                            student.status === 'active' 
-                                                ? 'bg-emerald-50 text-emerald-700 border-emerald-100' 
-                                                : 'bg-gray-50 text-gray-500 border-gray-200'
-                                        }`}>
-                                            {student.status}
-                                        </span>
-                                    </td>
-                                    <td className="p-3 text-right">
-                                        <div className="flex items-center justify-end gap-2">
-                                            <PermissionGuard module="Student" action="update">
-                                                <button
-                                                    onClick={() => handleOpenModal(student)}
-                                                    className="p-1 text-gray-400 hover:text-primary-600 transition-colors"
-                                                    title="Edit profile"
-                                                >
-                                                    <Edit2 size={13} />
-                                                </button>
-                                            </PermissionGuard>
-                                            <PermissionGuard module="Student" action="delete">
-                                                <button
-                                                    onClick={() => setShowDeleteConfirm(student.id)}
-                                                    className="p-1 text-gray-400 hover:text-rose-600 transition-colors"
-                                                    title="Decommission student"
-                                                >
-                                                    <Trash2 size={13} />
-                                                </button>
-                                            </PermissionGuard>
-                                        </div>
-                                    </td>
+                <div className="ent-card overflow-hidden">
+                    <div className="overflow-x-auto">
+                        <table className="ent-table">
+                            <thead>
+                                <tr>
+                                    <th className="text-left">Student ID</th>
+                                    <th className="text-left">Name</th>
+                                    <th className="text-left">Email</th>
+                                    <th className="text-left">Phone</th>
+                                    <th className="text-left">Date of birth</th>
+                                    <th className="text-center">Status</th>
+                                    <th className="text-right">Actions</th>
                                 </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody>
+                                {filteredStudents.map((student) => {
+                                    const initials = `${student.firstName?.[0] || ''}${student.lastName?.[0] || ''}`.toUpperCase() || '?';
+                                    return (
+                                        <tr key={student.id} className="group">
+                                            <td className="font-mono text-[12px] font-semibold text-[#0f172a]">{student.studentId}</td>
+                                            <td>
+                                                <div className="flex items-center gap-2.5">
+                                                    <div className="w-8 h-8 rounded-full bg-[#111827] text-white flex items-center justify-center text-[11px] font-medium shrink-0">
+                                                        {initials}
+                                                    </div>
+                                                    <span className="font-semibold text-[#0f172a]">
+                                                        {student.firstName} {student.lastName}
+                                                    </span>
+                                                </div>
+                                            </td>
+                                            <td className="text-[#475569]">{student.email}</td>
+                                            <td className="text-[#475569] font-mono text-[12px] tabular-nums">{student.phone || '—'}</td>
+                                            <td className="text-[#475569] tabular-nums">{student.dateOfBirth ? formatDate(student.dateOfBirth) : '—'}</td>
+                                            <td className="text-center">
+                                                <span className={`ent-badge capitalize ${
+                                                    student.status === 'active' ? 'ent-badge-success' : 'ent-badge-neutral'
+                                                }`}>
+                                                    {student.status}
+                                                </span>
+                                            </td>
+                                            <td className="text-right">
+                                                <div className="flex items-center justify-end gap-1.5 opacity-80 group-hover:opacity-100 transition-opacity">
+                                                    <PermissionGuard module="Student" action="update">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleOpenModal(student)}
+                                                            className="w-8 h-8 rounded-full bg-white/90 border border-slate-900/[0.08] text-[#475569] hover:text-[#0f172a] hover:bg-white inline-flex items-center justify-center transition-colors"
+                                                            title="Edit student"
+                                                            aria-label={`Edit ${student.firstName} ${student.lastName}`}
+                                                        >
+                                                            <Edit2 size={13.5} aria-hidden="true" />
+                                                        </button>
+                                                    </PermissionGuard>
+                                                    <PermissionGuard module="Student" action="delete">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setShowDeleteConfirm(student.id)}
+                                                            className="w-8 h-8 rounded-full bg-white/90 border border-slate-900/[0.08] text-[#be123c] hover:bg-[#fdecec] inline-flex items-center justify-center transition-colors"
+                                                            title="Delete student"
+                                                            aria-label={`Delete ${student.firstName} ${student.lastName}`}
+                                                        >
+                                                            <Trash2 size={13.5} aria-hidden="true" />
+                                                        </button>
+                                                    </PermissionGuard>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             )}
 
@@ -303,211 +324,212 @@ export default function StudentsPage() {
             <Dialog
                 isOpen={isModalOpen}
                 onClose={handleCloseModal}
-                title={editingStudent ? 'Edit Student Node' : 'Onboard Student'}
+                title={editingStudent ? 'Edit student' : 'Add student'}
+                subtitle="Configure learner profile and portal credentials"
                 maxWidth="lg"
             >
-                <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400 -mt-3 mb-4">Register academic attribution in directory</p>
-                        
                 <form onSubmit={handleFormSubmit} className="space-y-4">
-                            <div className="grid grid-cols-2 gap-3">
-                                {!editingStudent && (
-                                    <div className="ent-form-group col-span-2">
-                                        <label className="ent-label">Onboarding Path</label>
-                                        <CustomSelect
-                                            options={[
-                                                { label: 'Register New External Learner', value: 'new' },
-                                                { label: 'Link Existing Company Employee', value: 'employee' }
-                                            ]}
-                                            value={onboardType}
-                                            onChange={(val) => {
-                                                setOnboardType(val as 'new' | 'employee');
-                                                setSelectedEmployeeId('');
-                                                if (val === 'employee') {
-                                                    setFormData(prev => ({
-                                                        ...prev,
-                                                        firstName: '',
-                                                        lastName: '',
-                                                        email: '',
-                                                        phone: '',
-                                                        dateOfBirth: '',
-                                                        createAccount: false
-                                                    }));
-                                                } else {
-                                                    setFormData(prev => ({
-                                                        ...prev,
-                                                        createAccount: true,
-                                                        password: 'password123'
-                                                    }));
-                                                }
-                                            }}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        {!editingStudent && (
+                            <div className="ent-form-group sm:col-span-2">
+                                <CustomSelect
+                                    label="Registration type"
+                                    options={[
+                                        { label: 'Register new external learner', value: 'new' },
+                                        { label: 'Link existing company employee', value: 'employee' }
+                                    ]}
+                                    value={onboardType}
+                                    onChange={(val) => {
+                                        setOnboardType(val as 'new' | 'employee');
+                                        setSelectedEmployeeId('');
+                                        if (val === 'employee') {
+                                            setFormData(prev => ({
+                                                ...prev,
+                                                firstName: '',
+                                                lastName: '',
+                                                email: '',
+                                                phone: '',
+                                                dateOfBirth: '',
+                                                createAccount: false
+                                            }));
+                                        } else {
+                                            setFormData(prev => ({
+                                                ...prev,
+                                                createAccount: true,
+                                                password: 'password123'
+                                            }));
+                                        }
+                                    }}
+                                    searchable={false}
+                                />
+                            </div>
+                        )}
+
+                        {!editingStudent && onboardType === 'employee' && (
+                            <div className="ent-form-group sm:col-span-2">
+                                <CustomSelect
+                                    label="Select employee *"
+                                    options={employees.map(emp => ({
+                                        label: `${emp.firstName} ${emp.lastName} (${emp.email})`,
+                                        value: emp.id
+                                    }))}
+                                    value={selectedEmployeeId}
+                                    onChange={(val) => {
+                                        setSelectedEmployeeId(val);
+                                        const emp = employees.find(e => e.id === val);
+                                        if (emp) {
+                                            setFormData(prev => ({
+                                                ...prev,
+                                                firstName: emp.firstName,
+                                                lastName: emp.lastName,
+                                                email: emp.email,
+                                                phone: emp.phone || '',
+                                                dateOfBirth: emp.dateOfBirth ? new Date(emp.dateOfBirth).toISOString().split('T')[0] : '',
+                                            }));
+                                        }
+                                    }}
+                                />
+                            </div>
+                        )}
+
+                        <div className="ent-form-group sm:col-span-2">
+                            <label className="ent-label">Student ID <span className="text-[#be123c]">*</span></label>
+                            <input
+                                type="text"
+                                className="ent-input font-mono"
+                                required
+                                placeholder="e.g. STUD-001"
+                                value={formData.studentId}
+                                onChange={(e) => setFormData({ ...formData, studentId: e.target.value })}
+                            />
+                        </div>
+                        <div className="ent-form-group">
+                            <label className="ent-label">First name <span className="text-[#be123c]">*</span></label>
+                            <input
+                                type="text"
+                                className="ent-input"
+                                required
+                                placeholder="Enter first name"
+                                value={formData.firstName}
+                                disabled={!editingStudent && onboardType === 'employee'}
+                                onChange={(e) => setFormData({ ...formData, firstName: e.target.value })}
+                            />
+                        </div>
+                        <div className="ent-form-group">
+                            <label className="ent-label">Last name <span className="text-[#be123c]">*</span></label>
+                            <input
+                                type="text"
+                                className="ent-input"
+                                required
+                                placeholder="Enter last name"
+                                value={formData.lastName}
+                                disabled={!editingStudent && onboardType === 'employee'}
+                                onChange={(e) => setFormData({ ...formData, lastName: e.target.value })}
+                            />
+                        </div>
+                        <div className="ent-form-group sm:col-span-2">
+                            <label className="ent-label">Email address <span className="text-[#be123c]">*</span></label>
+                            <input
+                                type="email"
+                                className="ent-input"
+                                required
+                                placeholder="Enter email address"
+                                value={formData.email}
+                                disabled={!editingStudent && onboardType === 'employee'}
+                                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                            />
+                        </div>
+                        <div className="ent-form-group">
+                            <label className="ent-label">Phone number</label>
+                            <input
+                                type="text"
+                                className="ent-input"
+                                placeholder="Enter phone number"
+                                value={formData.phone}
+                                disabled={!editingStudent && onboardType === 'employee'}
+                                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                            />
+                        </div>
+                        <div className="ent-form-group">
+                            <label className="ent-label">Date of birth</label>
+                            <input
+                                type="date"
+                                className="ent-input tabular-nums"
+                                value={formData.dateOfBirth}
+                                disabled={!editingStudent && onboardType === 'employee'}
+                                onChange={(e) => setFormData({ ...formData, dateOfBirth: e.target.value })}
+                            />
+                        </div>
+                        <div className="ent-form-group sm:col-span-2">
+                            <CustomSelect
+                                label="Status"
+                                options={[
+                                    { label: 'Active', value: 'active' },
+                                    { label: 'Inactive', value: 'inactive' }
+                                ]}
+                                value={formData.status}
+                                onChange={(val) => setFormData({ ...formData, status: val as any })}
+                                searchable={false}
+                            />
+                        </div>
+
+                        {!editingStudent && onboardType === 'new' && (
+                            <div className="sm:col-span-2 border-t border-slate-900/[0.06] pt-3.5 space-y-3">
+                                <label className="flex items-center gap-2 cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        id="createAccount"
+                                        checked={formData.createAccount}
+                                        onChange={(e) => setFormData({ ...formData, createAccount: e.target.checked })}
+                                        className="rounded border-slate-300 text-[#111827] focus:ring-slate-900/20"
+                                    />
+                                    <span className="text-[12.5px] font-medium text-[#0f172a]">Create portal login account</span>
+                                </label>
+
+                                {formData.createAccount && (
+                                    <div className="ent-form-group">
+                                        <label className="ent-label">Portal password <span className="text-[#be123c]">*</span></label>
+                                        <input
+                                            type="password"
+                                            className="ent-input"
+                                            required={formData.createAccount}
+                                            placeholder="Enter login password"
+                                            value={formData.password}
+                                            onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                                         />
                                     </div>
                                 )}
-
-                                {!editingStudent && onboardType === 'employee' && (
-                                    <div className="ent-form-group col-span-2">
-                                        <label className="ent-label">Select Employee *</label>
-                                        <CustomSelect
-                                            options={employees.map(emp => ({
-                                                label: `${emp.firstName} ${emp.lastName} (${emp.email})`,
-                                                value: emp.id
-                                            }))}
-                                            value={selectedEmployeeId}
-                                            onChange={(val) => {
-                                                setSelectedEmployeeId(val);
-                                                const emp = employees.find(e => e.id === val);
-                                                if (emp) {
-                                                    setFormData(prev => ({
-                                                        ...prev,
-                                                        firstName: emp.firstName,
-                                                        lastName: emp.lastName,
-                                                        email: emp.email,
-                                                        phone: emp.phone || '',
-                                                        dateOfBirth: emp.dateOfBirth ? new Date(emp.dateOfBirth).toISOString().split('T')[0] : '',
-                                                    }));
-                                                }
-                                            }}
-                                        />
-                                    </div>
-                                )}
-
-                                <div className="ent-form-group col-span-2">
-                                    <label className="ent-label">Student ID</label>
-                                    <input
-                                        type="text"
-                                        className="ent-input"
-                                        required
-                                        placeholder="e.g. STUD-001"
-                                        value={formData.studentId}
-                                        onChange={(e) => setFormData({ ...formData, studentId: e.target.value })}
-                                    />
-                                </div>
-                                <div className="ent-form-group">
-                                    <label className="ent-label">First Name</label>
-                                    <input
-                                        type="text"
-                                        className="ent-input"
-                                        required
-                                        placeholder="Enter first name"
-                                        value={formData.firstName}
-                                        disabled={!editingStudent && onboardType === 'employee'}
-                                        onChange={(e) => setFormData({ ...formData, firstName: e.target.value })}
-                                    />
-                                </div>
-                                <div className="ent-form-group">
-                                    <label className="ent-label">Last Name</label>
-                                    <input
-                                        type="text"
-                                        className="ent-input"
-                                        required
-                                        placeholder="Enter last name"
-                                        value={formData.lastName}
-                                        disabled={!editingStudent && onboardType === 'employee'}
-                                        onChange={(e) => setFormData({ ...formData, lastName: e.target.value })}
-                                    />
-                                </div>
-                                <div className="ent-form-group col-span-2">
-                                    <label className="ent-label">Email Address</label>
-                                    <input
-                                        type="email"
-                                        className="ent-input"
-                                        required
-                                        placeholder="Enter email address"
-                                        value={formData.email}
-                                        disabled={!editingStudent && onboardType === 'employee'}
-                                        onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                                    />
-                                </div>
-                                <div className="ent-form-group">
-                                    <label className="ent-label">Phone Number</label>
-                                    <input
-                                        type="text"
-                                        className="ent-input"
-                                        placeholder="Enter phone number"
-                                        value={formData.phone}
-                                        disabled={!editingStudent && onboardType === 'employee'}
-                                        onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                                    />
-                                </div>
-                                <div className="ent-form-group">
-                                    <label className="ent-label">Date of Birth</label>
-                                    <input
-                                        type="date"
-                                        className="ent-input"
-                                        value={formData.dateOfBirth}
-                                        disabled={!editingStudent && onboardType === 'employee'}
-                                        onChange={(e) => setFormData({ ...formData, dateOfBirth: e.target.value })}
-                                    />
-                                </div>
-                                <div className="ent-form-group col-span-2">
-                                    <label className="ent-label">Status</label>
-                                    <CustomSelect
-                                        options={[
-                                            { label: 'Active', value: 'active' },
-                                            { label: 'Inactive', value: 'inactive' }
-                                        ]}
-                                        value={formData.status}
-                                        onChange={(val) => setFormData({ ...formData, status: val as any })}
-                                    />
-                                </div>
-                                
-                                {!editingStudent && onboardType === 'new' && (
-                                    <div className="col-span-2 border-t border-gray-100 pt-3 mt-1">
-                                        <div className="flex items-center gap-2 mb-2">
-                                            <input
-                                                type="checkbox"
-                                                id="createAccount"
-                                                checked={formData.createAccount}
-                                                onChange={(e) => setFormData({ ...formData, createAccount: e.target.checked })}
-                                                className="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
-                                            />
-                                            <label htmlFor="createAccount" className="text-[10px] font-black uppercase text-gray-700 tracking-wider">Create Portal Account</label>
-                                        </div>
-                                        
-                                        {formData.createAccount && (
-                                            <div className="ent-form-group">
-                                                <label className="ent-label">Portal Password</label>
-                                                <input
-                                                    type="password"
-                                                    className="ent-input"
-                                                    required={formData.createAccount}
-                                                    placeholder="Enter login password"
-                                                    value={formData.password}
-                                                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                                                />
-                                            </div>
-                                        )}
-                                    </div>
-                                )}
                             </div>
-                            
-                            <div className="flex justify-end gap-2 pt-4 border-t border-gray-100">
-                                <button
-                                    type="button"
-                                    onClick={handleCloseModal}
-                                    className="ent-button-secondary"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={submitting}
-                                    className="btn-primary"
-                                >
-                                    {submitting ? 'Processing...' : editingStudent ? 'Update Profile' : 'Onboard Student'}
-                                </button>
-                            </div>
-                        </form>
+                        )}
+                    </div>
+
+                    <div className="flex justify-end gap-2 pt-4 border-t border-slate-900/[0.06]">
+                        <button
+                            type="button"
+                            onClick={handleCloseModal}
+                            className="btn-secondary"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="submit"
+                            disabled={submitting}
+                            className="btn-primary"
+                        >
+                            {submitting ? 'Saving…' : editingStudent ? 'Save changes' : 'Add student'}
+                        </button>
+                    </div>
+                </form>
             </Dialog>
 
             <ConfirmDialog
                 isOpen={!!showDeleteConfirm}
                 onClose={() => setShowDeleteConfirm(null)}
                 onConfirm={handleDelete}
-                title="Confirm Student Purge"
-                message="This will completely remove the student and all linked data (enrollments, classes, etc.) from the registry. This action is irreversible."
+                title="Delete student"
+                message="Are you sure you want to delete this student and all linked enrollments? This action cannot be undone."
                 type="danger"
-                confirmText="Purge Record"
+                confirmText="Delete student"
             />
         </div>
     );

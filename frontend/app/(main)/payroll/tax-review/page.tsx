@@ -1,13 +1,12 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { useToast } from '@/hooks/useToast';
 import api from '@/lib/api';
+import PageHeader from '@/components/ui/PageHeader';
+import { MicroBentoCard } from '@/components/ui/DetailBentoPrimitives';
 import { Check, X, Eye, FileText, Search, Loader2 } from 'lucide-react';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table';
 import { useCurrency } from '@/context/CurrencyContext';
 import { useFiscalYear } from '@/hooks/useFiscalYear';
 
@@ -72,106 +71,157 @@ export default function TaxReviewDashboard() {
     );
 
     return (
-        <div className="p-6 space-y-6">
-            <div className="flex justify-between items-center">
-                <div>
-                    <h1 className="text-2xl font-black uppercase text-gray-900">Tax Compliance Review</h1>
-                    <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest mt-1">{fiscalYear.displayLabel} &bull; Investment Verification Audit</p>
-                </div>
-                <div className="flex gap-3">
-                    <div className="relative group">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={14} />
+        <div className="space-y-5">
+            <PageHeader
+                title="Tax compliance review"
+                subtitle={`${fiscalYear.displayLabel} · Investment proof verification`}
+                icon={FileText}
+                actions={
+                    <div className="relative w-full sm:w-64">
+                        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748b]" size={14} aria-hidden="true" />
                         <input
-                            className="ent-input pl-10 h-10 w-64 uppercase text-[10px] font-bold"
-                            placeholder="Search Employee..."
+                            className="ent-input pl-9 h-9 w-full"
+                            placeholder="Search employee…"
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
                         />
                     </div>
-                </div>
-            </div>
+                }
+            />
 
-            <Card className="ent-card">
-                <CardHeader>
-                    <CardTitle className="text-sm font-black uppercase">Pending Verifications</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    {loading ? (
-                        <div className="flex flex-col items-center justify-center py-12">
-                            <Loader2 size={32} className="animate-spin text-primary-600 mb-4" />
-                            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Loading pending reviews...</p>
-                        </div>
-                    ) : loadError ? (
+            {!loadError && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                    <MicroBentoCard
+                        label="Pending proofs"
+                        value={loading ? '—' : allInvestments.length}
+                        sublabel="Investment claims to verify"
+                        highlight
+                        visual="bars"
+                    />
+                    <MicroBentoCard
+                        label="Employees queued"
+                        value={loading ? '—' : declarations.length}
+                        sublabel="Submitted tax declarations"
+                        badge="Compliance"
+                        badgeTone="info"
+                    />
+                    <MicroBentoCard
+                        label="Total declared"
+                        value={
+                            loading
+                                ? '—'
+                                : formatCurrency(
+                                      allInvestments.reduce(
+                                          (sum: number, inv: any) => sum + Number(inv.declaredAmount || 0),
+                                          0
+                                      )
+                                  )
+                        }
+                        sublabel="Pending verification amount"
+                        badge="Fiscal year"
+                        badgeTone="neutral"
+                    />
+                    <MicroBentoCard
+                        label="Matching search"
+                        value={loading ? '—' : filtered.length}
+                        sublabel={search ? 'Filtered verification rows' : 'All pending items'}
+                        badge={search ? 'Filtered' : 'All'}
+                        badgeTone={search ? 'lavender' : 'neutral'}
+                    />
+                </div>
+            )}
+
+            <div className="ent-card overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-slate-900/[0.06] flex items-center justify-between gap-3">
+                    <h2 className="text-[13.5px] font-semibold text-[#0f172a]">Pending verifications</h2>
+                    <span className="ent-badge ent-badge-neutral tabular-nums">{filtered.length} items</span>
+                </div>
+
+                {loading ? (
+                    <div className="flex flex-col items-center justify-center py-16">
+                        <Loader2 size={28} className="animate-spin text-[#111827] mb-3" />
+                        <p className="text-[12.5px] font-medium text-[#64748b]">Loading pending reviews…</p>
+                    </div>
+                ) : loadError ? (
+                    <div className="p-6">
                         <ErrorState
                             title="Couldn't load pending reviews"
                             message={loadError}
                             onRetry={loadPending}
                         />
-                    ) : filtered.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center py-12 opacity-40">
-                            <FileText size={40} className="text-gray-300 mb-4" />
-                            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
-                                {declarations.length === 0 ? 'No pending declarations found' : 'No matching records'}
-                            </p>
+                    </div>
+                ) : filtered.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center py-14 text-center px-4">
+                        <div className="w-12 h-12 rounded-full bg-[#eef2f6] text-[#64748b] flex items-center justify-center mb-3" aria-hidden="true">
+                            <FileText size={20} />
                         </div>
-                    ) : (
-                        <Table className="ent-table">
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>Employee</TableHead>
-                                    <TableHead>Section</TableHead>
-                                    <TableHead>Description</TableHead>
-                                    <TableHead>Declared</TableHead>
-                                    <TableHead>Proof</TableHead>
-                                    <TableHead className="text-right">Action</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
+                        <p className="text-[13px] font-medium text-[#0f172a]">
+                            {declarations.length === 0 ? 'No pending declarations found' : 'No matching records'}
+                        </p>
+                    </div>
+                ) : (
+                    <div className="ent-table-container">
+                        <table className="ent-table">
+                            <thead>
+                                <tr>
+                                    <th className="text-left">Employee</th>
+                                    <th className="text-left">Section</th>
+                                    <th className="text-left">Description</th>
+                                    <th className="text-left">Declared</th>
+                                    <th className="text-left">Proof</th>
+                                    <th className="text-right">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
                                 {filtered.map((inv: any) => (
-                                    <TableRow key={inv.id}>
-                                        <TableCell>
-                                            <div className="font-bold">{inv.employeeName}</div>
-                                            <div className="text-[9px] text-slate-500">{inv.employeeId}</div>
-                                        </TableCell>
-                                        <TableCell>
-                                            <span className="bg-primary-50 text-primary-900 px-2 py-1 rounded text-[9px] font-black uppercase">{inv.section}</span>
-                                        </TableCell>
-                                        <TableCell className="font-bold">{inv.componentName}</TableCell>
-                                        <TableCell className="font-black">{formatCurrency(inv.declaredAmount)}</TableCell>
-                                        <TableCell>
+                                    <tr key={inv.id}>
+                                        <td>
+                                            <div className="font-medium text-[#0f172a]">{inv.employeeName}</div>
+                                            <div className="text-[11.5px] text-[#64748b] font-mono">{inv.employeeId}</div>
+                                        </td>
+                                        <td>
+                                            <span className="ent-badge ent-badge-info">{inv.section}</span>
+                                        </td>
+                                        <td className="font-medium text-[#334155]">{inv.componentName}</td>
+                                        <td className="font-semibold text-[#0f172a] font-mono tabular-nums">{formatCurrency(inv.declaredAmount)}</td>
+                                        <td>
                                             {inv.proofUrl ? (
-                                                <a href={inv.proofUrl} target="_blank" rel="noopener noreferrer">
-                                                    <Button variant="ghost" size="sm" className="h-8 text-primary-600 font-bold text-[10px] gap-2">
-                                                        <Eye size={12} /> View Proof
-                                                    </Button>
+                                                <a href={inv.proofUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary h-8 px-3 text-[12px] gap-1.5 whitespace-nowrap">
+                                                    <Eye size={12} aria-hidden="true" /> View proof
                                                 </a>
                                             ) : (
-                                                <span className="text-[9px] text-gray-400 font-bold uppercase">Not uploaded</span>
+                                                <span className="ent-badge ent-badge-neutral">Not uploaded</span>
                                             )}
-                                        </TableCell>
-                                        <TableCell className="text-right space-x-2">
-                                            <Button
-                                                onClick={() => handleReview(inv.id, inv.declaredAmount, 'approved')}
-                                                disabled={actionLoading === inv.id}
-                                                className="bg-emerald-600 hover:bg-emerald-700 text-white h-8 px-3"
-                                            >
-                                                {actionLoading === inv.id ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
-                                            </Button>
-                                            <Button
-                                                onClick={() => handleReview(inv.id, 0, 'rejected')}
-                                                disabled={actionLoading === inv.id}
-                                                className="bg-rose-600 hover:bg-rose-700 text-white h-8 px-3"
-                                            >
-                                                {actionLoading === inv.id ? <Loader2 size={14} className="animate-spin" /> : <X size={14} />}
-                                            </Button>
-                                        </TableCell>
-                                    </TableRow>
+                                        </td>
+                                        <td className="text-right">
+                                            <div className="flex justify-end gap-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleReview(inv.id, inv.declaredAmount, 'approved')}
+                                                    disabled={actionLoading === inv.id}
+                                                    aria-label={`Approve ${inv.componentName} for ${inv.employeeName}`}
+                                                    className="w-8 h-8 rounded-full bg-[#e6f7ee] text-[#15803d] hover:bg-[#d1f2e0] inline-flex items-center justify-center transition-colors disabled:opacity-50"
+                                                >
+                                                    {actionLoading === inv.id ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleReview(inv.id, 0, 'rejected')}
+                                                    disabled={actionLoading === inv.id}
+                                                    aria-label={`Reject ${inv.componentName} for ${inv.employeeName}`}
+                                                    className="w-8 h-8 rounded-full bg-[#fdecec] text-[#be123c] hover:bg-[#fbdada] inline-flex items-center justify-center transition-colors disabled:opacity-50"
+                                                >
+                                                    {actionLoading === inv.id ? <Loader2 size={14} className="animate-spin" /> : <X size={14} />}
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
                                 ))}
-                            </TableBody>
-                        </Table>
-                    )}
-                </CardContent>
-            </Card>
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </div>
         </div>
     );
 }

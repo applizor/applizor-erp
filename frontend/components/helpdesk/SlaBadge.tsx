@@ -82,7 +82,7 @@ export function SlaBadge({ state, className = '' }: SlaBadgeProps) {
 
     return (
         <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ${SLA_BADGE_STYLES[state]} ${className}`}
+            className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11.5px] font-medium ${SLA_BADGE_STYLES[state]} ${className}`}
         >
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" aria-hidden="true" />
             {SLA_BADGE_LABELS[state]}

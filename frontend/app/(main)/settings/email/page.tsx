@@ -8,6 +8,10 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { MicrosoftLogo } from '@/components/ui/MicrosoftLogo';
 import { PermissionGuard } from '@/components/PermissionGuard';
+import PageHeader from '@/components/ui/PageHeader';
+import { CustomSelect } from '@/components/ui/CustomSelect';
+import { Switch } from '@/components/ui/Switch';
+import { EmptyState } from '@/components/ui/EmptyState';
 import {
   Mail, Send, Loader2, CheckCircle, XCircle, RefreshCw,
   MailCheck, MailX, Clock, Search, Eye, EyeOff, FileText,
@@ -74,26 +78,26 @@ interface EmailLog {
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
-const PROVIDERS: { value: Provider; label: string; icon: any; color: string }[] = [
-  { value: 'smtp', label: 'SMTP', icon: Server, color: 'bg-slate-600' },
-  { value: 'microsoft', label: 'Microsoft Graph', icon: Globe, color: 'bg-blue-600' },
-  { value: 'google', label: 'Google Workspace', icon: Mail, color: 'bg-red-500' },
-  { value: 'ses', label: 'Amazon SES', icon: Zap, color: 'bg-amber-600' },
-  { value: 'sendgrid', label: 'SendGrid', icon: Send, color: 'bg-blue-500' },
-  { value: 'mailgun', label: 'Mailgun', icon: Mail, color: 'bg-rose-600' },
+const PROVIDERS: { value: Provider; label: string; icon: any }[] = [
+  { value: 'smtp', label: 'SMTP', icon: Server },
+  { value: 'microsoft', label: 'Microsoft Graph', icon: Globe },
+  { value: 'google', label: 'Google Workspace', icon: Mail },
+  { value: 'ses', label: 'Amazon SES', icon: Zap },
+  { value: 'sendgrid', label: 'SendGrid', icon: Send },
+  { value: 'mailgun', label: 'Mailgun', icon: Mail },
 ];
 
 const DEPARTMENTS = [
   { key: 'accounts', label: 'Accounts Department', icon: '💼', desc: 'General finance, GST, tax compliance, and bookkeeping' },
-  { key: 'billing', label: 'Billing Desk', icon: '🧾', desc: 'Invoice dispatch, client billing inquiries, and automated payment reminders' },
-  { key: 'connect', label: 'Business Connect', icon: '🤝', desc: 'Business enquiries, partnerships' },
-  { key: 'dl', label: 'DL - Direct Link', icon: '🔗', desc: 'Internal operations, project updates, AI agent reports' },
+  { key: 'billing', label: 'Billing Desk', icon: '🧾', desc: 'Invoice delivery, client billing inquiries, and payment reminders' },
+  { key: 'connect', label: 'Business Connect', icon: '🤝', desc: 'Business enquiries and partnerships' },
+  { key: 'dl', label: 'DL - Direct Link', icon: '🔗', desc: 'Internal operations, project updates, and automated reports' },
   { key: 'info', label: 'Information Desk', icon: '📢', desc: 'General company enquiries' },
   { key: 'careers', label: 'Careers Team', icon: '🎓', desc: 'Job applications & internships' },
-  { key: 'hr', label: 'Human Resources', icon: '👤', desc: 'Recruitment, onboarding, HR' },
-  { key: 'sales', label: 'Sales Team', icon: '🎯', desc: 'Sales, quotations, follow-ups' },
+  { key: 'hr', label: 'Human Resources', icon: '👤', desc: 'Recruitment, onboarding, and HR' },
+  { key: 'sales', label: 'Sales Team', icon: '🎯', desc: 'Sales, quotations, and follow-ups' },
   { key: 'support', label: 'Customer Support', icon: '🎫', desc: 'Technical support & maintenance' },
-  { key: 'marketing', label: 'Marketing Team', icon: '📈', desc: 'Social media, branding, campaigns' },
+  { key: 'marketing', label: 'Marketing Team', icon: '📈', desc: 'Social media, branding, and campaigns' },
   { key: 'projects', label: 'Project Management Office', icon: '📁', desc: 'Client projects & delivery' },
   { key: 'legal', label: 'Legal Department', icon: '⚖️', desc: 'Contracts & compliance' },
 ];
@@ -118,7 +122,7 @@ export default function EmailSettingsPage() {
   const [activeTab, setActiveTab] = useState<TabKey>('config');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [testing, setTesting] = useState<string | null>(null); // which dept or 'default'
+  const [testing, setTesting] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<{ success: boolean; message: string; dept: string } | null>(null);
   const [connectingMicrosoft, setConnectingMicrosoft] = useState(false);
   const [clearingMsToken, setClearingMsToken] = useState(false);
@@ -294,21 +298,20 @@ export default function EmailSettingsPage() {
     const p = config.provider;
     const toggleSecret = (key: string) => setShowSecrets(s => ({ ...s, [key]: !s[key] }));
     const isDept = prefix.startsWith('dept-');
-    // The OAuth connection lives on the default config; departments inherit it.
     const microsoftConnected = Boolean(defaultConfig.microsoftRefreshToken);
 
     return (
       <div className="space-y-4 mt-4">
         {/* Common: from email & name */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="space-y-1.5">
-            <label className="ent-label">From Email</label>
-            <input type="email" className="ent-input w-full" placeholder={isDept ? (defaultConfig.defaultFrom || "noreply@yourcompany.com") : "noreply@yourcompany.com"}
+          <div className="ent-form-group">
+            <label className="ent-label">From email</label>
+            <input type="email" className="ent-input" placeholder={isDept ? (defaultConfig.defaultFrom || "noreply@yourcompany.com") : "noreply@yourcompany.com"}
               value={config.defaultFrom} onChange={e => onChange('defaultFrom', e.target.value)} />
           </div>
-          <div className="space-y-1.5">
-            <label className="ent-label">From Name</label>
-            <input type="text" className="ent-input w-full" placeholder={isDept ? (defaultConfig.fromName || "Applizor ERP") : "Applizor ERP"}
+          <div className="ent-form-group">
+            <label className="ent-label">From name</label>
+            <input type="text" className="ent-input" placeholder={isDept ? (defaultConfig.fromName || "Applizor ERP") : "Applizor ERP"}
               value={config.fromName} onChange={e => onChange('fromName', e.target.value)} />
           </div>
         </div>
@@ -317,30 +320,30 @@ export default function EmailSettingsPage() {
         {p === 'smtp' && (
           <>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="ent-label">SMTP Host</label>
-                <input className="ent-input w-full" placeholder={isDept ? (defaultConfig.smtpHost || "smtp.gmail.com") : "smtp.gmail.com"}
+              <div className="ent-form-group">
+                <label className="ent-label">SMTP host</label>
+                <input className="ent-input" placeholder={isDept ? (defaultConfig.smtpHost || "smtp.gmail.com") : "smtp.gmail.com"}
                   value={config.smtpHost} onChange={e => onChange('smtpHost', e.target.value)} />
               </div>
-              <div className="space-y-1.5">
-                <label className="ent-label">SMTP Port</label>
-                <input className="ent-input w-full" placeholder={isDept ? (defaultConfig.smtpPort || "587") : "587"}
+              <div className="ent-form-group">
+                <label className="ent-label">SMTP port</label>
+                <input className="ent-input" placeholder={isDept ? (defaultConfig.smtpPort || "587") : "587"}
                   value={config.smtpPort} onChange={e => onChange('smtpPort', e.target.value)} />
               </div>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="ent-label">SMTP Username</label>
-                <input className="ent-input w-full" placeholder={isDept ? (defaultConfig.smtpUser || "user@gmail.com") : "user@gmail.com"}
+              <div className="ent-form-group">
+                <label className="ent-label">SMTP username</label>
+                <input className="ent-input" placeholder={isDept ? (defaultConfig.smtpUser || "user@gmail.com") : "user@gmail.com"}
                   value={config.smtpUser} onChange={e => onChange('smtpUser', e.target.value)} />
               </div>
-              <div className="space-y-1.5">
-                <label className="ent-label">SMTP Password</label>
+              <div className="ent-form-group">
+                <label className="ent-label">SMTP password</label>
                 <div className="relative">
-                  <input type={showSecrets[`${prefix}-smtpPass`] ? 'text' : 'password'} className="ent-input w-full pr-10"
+                  <input type={showSecrets[`${prefix}-smtpPass`] ? 'text' : 'password'} className="ent-input pr-10"
                     placeholder={isDept ? (defaultConfig.smtpPass ? "•••••••• (Inherited)" : "App password") : "App password"}
                     value={config.smtpPass} onChange={e => onChange('smtpPass', e.target.value)} />
-                  <button type="button" onClick={() => toggleSecret(`${prefix}-smtpPass`)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                  <button type="button" onClick={() => toggleSecret(`${prefix}-smtpPass`)} aria-label="Toggle SMTP password visibility" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#0f172a]">
                     {showSecrets[`${prefix}-smtpPass`] ? <EyeOff size={14} /> : <Eye size={14} />}
                   </button>
                 </div>
@@ -352,18 +355,17 @@ export default function EmailSettingsPage() {
         {/* Microsoft Graph fields */}
         {p === 'microsoft' && (
           <div className="space-y-4">
-            {/* OAuth connection status (default config only; depts inherit it) */}
             {!isDept && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-900/[0.07] bg-white/60 px-4 py-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <span
-                    className={`h-2 w-2 rounded-full ${microsoftConnected ? 'bg-emerald-500' : 'bg-slate-300'}`}
+                    className={`h-2 w-2 rounded-full ${microsoftConnected ? 'bg-[#16a34a]' : 'bg-slate-300'}`}
                     aria-hidden="true"
                   />
-                  <span className="text-xs font-semibold text-slate-700">
+                  <span className="text-[12.5px] font-semibold text-[#0f172a]">
                     {microsoftConnected ? 'Refresh token saved' : 'Microsoft 365 not connected'}
                   </span>
-                  <span className="text-xs text-slate-500">
+                  <span className="text-[12px] text-[#64748b]">
                     {microsoftConnected ? '(masked — use Test to verify it is still valid)' : 'OAuth consent required to send email'}
                   </span>
                 </div>
@@ -374,17 +376,17 @@ export default function EmailSettingsPage() {
                         type="button"
                         onClick={handleClearMicrosoftToken}
                         disabled={clearingMsToken}
-                        className="ent-button-danger px-3 py-1.5 text-xs flex items-center gap-1.5"
+                        className="ent-button-danger h-8 px-3 text-[12px] gap-1.5"
                       >
                         {clearingMsToken ? <Loader2 size={12} className="animate-spin" /> : <Unplug size={12} />}
-                        Clear Token
+                        Clear token
                       </button>
                     )}
                     <button
                       type="button"
                       onClick={handleConnectMicrosoft}
                       disabled={connectingMicrosoft}
-                      className="btn-secondary px-3 py-1.5 text-xs flex items-center gap-1.5"
+                      className="btn-secondary h-8 px-3 text-[12px] gap-1.5"
                     >
                       {connectingMicrosoft ? <Loader2 size={12} className="animate-spin" /> : <MicrosoftLogo className="w-3.5 h-3.5" />}
                       {microsoftConnected ? 'Reconnect Microsoft 365' : 'Connect Microsoft 365'}
@@ -394,17 +396,17 @@ export default function EmailSettingsPage() {
               </div>
             )}
             {!isDept && (
-              <div className="rounded-lg border border-sky-200 bg-sky-50/70 p-4 space-y-3">
-                <div className="flex items-start gap-2">
-                  <Info size={15} className="text-sky-600 mt-0.5 shrink-0" aria-hidden="true" />
-                  <div className="space-y-1 text-xs text-slate-700">
-                    <p className="font-semibold text-slate-900">Azure Entra ID setup (no inbound webhook needed for sending email)</p>
-                    <p className="text-slate-600">
+              <div className="rounded-xl border border-slate-900/[0.07] bg-[#e8f2ff]/60 p-4 space-y-3">
+                <div className="flex items-start gap-2.5">
+                  <Info size={15} className="text-[#1d4ed8] mt-0.5 shrink-0" aria-hidden="true" />
+                  <div className="space-y-1 text-[12px] text-[#334155]">
+                    <p className="font-semibold text-[#0f172a]">Azure Entra ID setup (no inbound webhook needed for sending email)</p>
+                    <p className="text-[#475569]">
                       Add the Redirect URI below in <strong>Azure Portal → App registrations → Authentication → Web → Redirect URIs</strong>.
-                      Grant delegated permissions <code className="font-mono text-[11px] bg-white px-1 py-0.5 rounded border border-sky-200">Mail.Send</code>,{' '}
-                      <code className="font-mono text-[11px] bg-white px-1 py-0.5 rounded border border-sky-200">User.Read</code>, and{' '}
-                      <code className="font-mono text-[11px] bg-white px-1 py-0.5 rounded border border-sky-200">offline_access</code>.
-                      Save any Tenant / Client ID / Secret changes with <strong>Save All</strong> first, then click <strong>Connect Microsoft 365</strong>.
+                      Grant delegated permissions <code className="font-mono text-[11px] bg-white px-1 py-0.5 rounded border border-slate-900/[0.08]">Mail.Send</code>,{' '}
+                      <code className="font-mono text-[11px] bg-white px-1 py-0.5 rounded border border-slate-900/[0.08]">User.Read</code>, and{' '}
+                      <code className="font-mono text-[11px] bg-white px-1 py-0.5 rounded border border-slate-900/[0.08]">offline_access</code>.
+                      Save any Tenant / Client ID / Secret changes with <strong>Save all</strong> first, then click <strong>Connect Microsoft 365</strong>.
                     </p>
                   </div>
                 </div>
@@ -423,9 +425,9 @@ export default function EmailSettingsPage() {
                   },
                 ].map((item) => (
                   <div key={item.label} className="space-y-1">
-                    <span className="text-[11px] font-medium text-slate-600 block">{item.label}</span>
+                    <span className="text-[11.5px] font-medium text-[#475569] block">{item.label}</span>
                     <div className="flex items-stretch gap-2">
-                      <code className="flex-1 min-w-0 rounded-md border border-sky-200 bg-white px-3 py-1.5 font-mono text-xs text-slate-800 break-all">
+                      <code className="flex-1 min-w-0 rounded-lg border border-slate-900/[0.08] bg-white/90 px-3 py-1.5 font-mono text-[12px] text-[#0f172a] break-all">
                         {item.value || 'Resolving…'}
                       </code>
                       <button
@@ -433,7 +435,7 @@ export default function EmailSettingsPage() {
                         disabled={!item.value}
                         onClick={() => handleCopyUrl(item.label, item.value)}
                         aria-label={`Copy ${item.label}`}
-                        className="btn-secondary px-2.5 py-1.5 flex items-center gap-1.5 disabled:opacity-50"
+                        className="btn-secondary px-2.5 py-1.5 flex items-center gap-1.5"
                       >
                         <Copy size={13} aria-hidden="true" />
                       </button>
@@ -443,41 +445,41 @@ export default function EmailSettingsPage() {
               </div>
             )}
             {isDept && (
-              <p className="text-xs text-slate-500">
+              <p className="text-[12px] text-[#64748b]">
                 Microsoft 365 OAuth is managed from the default provider above; this department inherits it when credentials are blank.
               </p>
             )}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
+              <div className="ent-form-group">
                 <label className="ent-label">Tenant ID</label>
-                <input className="ent-input w-full font-mono" placeholder={isDept ? (defaultConfig.microsoftTenantId || "your-tenant-id or common") : "your-tenant-id or common"}
+                <input className="ent-input font-mono" placeholder={isDept ? (defaultConfig.microsoftTenantId || "your-tenant-id or common") : "your-tenant-id or common"}
                   value={config.microsoftTenantId} onChange={e => onChange('microsoftTenantId', e.target.value)} />
               </div>
-              <div className="space-y-1.5">
+              <div className="ent-form-group">
                 <label className="ent-label">Client ID</label>
-                <input className="ent-input w-full font-mono" placeholder={isDept ? (defaultConfig.microsoftClientId || "Application (client) ID") : "Application (client) ID"}
+                <input className="ent-input font-mono" placeholder={isDept ? (defaultConfig.microsoftClientId || "Application (client) ID") : "Application (client) ID"}
                   value={config.microsoftClientId} onChange={e => onChange('microsoftClientId', e.target.value)} />
               </div>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="ent-label">Client Secret</label>
+              <div className="ent-form-group">
+                <label className="ent-label">Client secret</label>
                 <div className="relative">
-                  <input type={showSecrets[`${prefix}-msSecret`] ? 'text' : 'password'} className="ent-input w-full pr-10 font-mono"
+                  <input type={showSecrets[`${prefix}-msSecret`] ? 'text' : 'password'} className="ent-input pr-10 font-mono"
                     placeholder={isDept ? (defaultConfig.microsoftClientSecret ? "•••••••• (Inherited)" : "Client Secret Value") : "Client Secret Value"}
                     value={config.microsoftClientSecret} onChange={e => onChange('microsoftClientSecret', e.target.value)} />
-                  <button type="button" onClick={() => toggleSecret(`${prefix}-msSecret`)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                  <button type="button" onClick={() => toggleSecret(`${prefix}-msSecret`)} aria-label="Toggle client secret visibility" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#0f172a]">
                     {showSecrets[`${prefix}-msSecret`] ? <EyeOff size={14} /> : <Eye size={14} />}
                   </button>
                 </div>
               </div>
-              <div className="space-y-1.5">
-                <label className="ent-label">Refresh Token</label>
+              <div className="ent-form-group">
+                <label className="ent-label">Refresh token</label>
                 <div className="relative">
-                  <input type={showSecrets[`${prefix}-msRefresh`] ? 'text' : 'password'} className="ent-input w-full pr-10 font-mono"
+                  <input type={showSecrets[`${prefix}-msRefresh`] ? 'text' : 'password'} className="ent-input pr-10 font-mono"
                     placeholder={isDept ? (defaultConfig.microsoftRefreshToken ? "•••••••• (Inherited)" : "OAuth2 Refresh Token") : "Populated via Connect Microsoft 365"}
                     value={config.microsoftRefreshToken} onChange={e => onChange('microsoftRefreshToken', e.target.value)} />
-                  <button type="button" onClick={() => toggleSecret(`${prefix}-msRefresh`)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                  <button type="button" onClick={() => toggleSecret(`${prefix}-msRefresh`)} aria-label="Toggle refresh token visibility" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#0f172a]">
                     {showSecrets[`${prefix}-msRefresh`] ? <EyeOff size={14} /> : <Eye size={14} />}
                   </button>
                 </div>
@@ -490,30 +492,30 @@ export default function EmailSettingsPage() {
         {p === 'google' && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
+              <div className="ent-form-group">
                 <label className="ent-label">Client ID</label>
-                <input className="ent-input w-full font-mono" placeholder={isDept ? (defaultConfig.googleClientId || "Google Client ID") : "Google Client ID"}
+                <input className="ent-input font-mono" placeholder={isDept ? (defaultConfig.googleClientId || "Google Client ID") : "Google Client ID"}
                   value={config.googleClientId} onChange={e => onChange('googleClientId', e.target.value)} />
               </div>
-              <div className="space-y-1.5">
-                <label className="ent-label">Client Secret</label>
+              <div className="ent-form-group">
+                <label className="ent-label">Client secret</label>
                 <div className="relative">
-                  <input type={showSecrets[`${prefix}-gSecret`] ? 'text' : 'password'} className="ent-input w-full pr-10 font-mono"
+                  <input type={showSecrets[`${prefix}-gSecret`] ? 'text' : 'password'} className="ent-input pr-10 font-mono"
                     placeholder={isDept ? (defaultConfig.googleClientSecret ? "•••••••• (Inherited)" : "Google Client Secret") : "Google Client Secret"}
                     value={config.googleClientSecret} onChange={e => onChange('googleClientSecret', e.target.value)} />
-                  <button type="button" onClick={() => toggleSecret(`${prefix}-gSecret`)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                  <button type="button" onClick={() => toggleSecret(`${prefix}-gSecret`)} aria-label="Toggle Google client secret visibility" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#0f172a]">
                     {showSecrets[`${prefix}-gSecret`] ? <EyeOff size={14} /> : <Eye size={14} />}
                   </button>
                 </div>
               </div>
             </div>
-            <div className="space-y-1.5">
-              <label className="ent-label">Refresh Token</label>
+            <div className="ent-form-group">
+              <label className="ent-label">Refresh token</label>
               <div className="relative">
-                <input type={showSecrets[`${prefix}-gRefresh`] ? 'text' : 'password'} className="ent-input w-full pr-10 font-mono"
+                <input type={showSecrets[`${prefix}-gRefresh`] ? 'text' : 'password'} className="ent-input pr-10 font-mono"
                   placeholder={isDept ? (defaultConfig.googleRefreshToken ? "•••••••• (Inherited)" : "Google Refresh Token") : "Google Refresh Token"}
                   value={config.googleRefreshToken} onChange={e => onChange('googleRefreshToken', e.target.value)} />
-                <button type="button" onClick={() => toggleSecret(`${prefix}-gRefresh`)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                <button type="button" onClick={() => toggleSecret(`${prefix}-gRefresh`)} aria-label="Toggle Google refresh token visibility" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#0f172a]">
                   {showSecrets[`${prefix}-gRefresh`] ? <EyeOff size={14} /> : <Eye size={14} />}
                 </button>
               </div>
@@ -525,35 +527,35 @@ export default function EmailSettingsPage() {
         {p === 'ses' && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="space-y-1.5">
-                <label className="ent-label">SES Region</label>
-                <input className="ent-input w-full" placeholder={isDept ? (defaultConfig.sesRegion || "us-east-1") : "us-east-1"}
+              <div className="ent-form-group">
+                <label className="ent-label">SES region</label>
+                <input className="ent-input" placeholder={isDept ? (defaultConfig.sesRegion || "us-east-1") : "us-east-1"}
                   value={config.sesRegion} onChange={e => onChange('sesRegion', e.target.value)} />
               </div>
-              <div className="space-y-1.5">
-                <label className="ent-label">SMTP Host</label>
-                <input className="ent-input w-full" placeholder={isDept ? (defaultConfig.sesSmtpHost || "email-smtp.us-east-1.amazonaws.com") : "email-smtp.us-east-1.amazonaws.com"}
+              <div className="ent-form-group">
+                <label className="ent-label">SMTP host</label>
+                <input className="ent-input" placeholder={isDept ? (defaultConfig.sesSmtpHost || "email-smtp.us-east-1.amazonaws.com") : "email-smtp.us-east-1.amazonaws.com"}
                   value={config.sesSmtpHost} onChange={e => onChange('sesSmtpHost', e.target.value)} />
               </div>
-              <div className="space-y-1.5">
-                <label className="ent-label">SMTP Port</label>
-                <input className="ent-input w-full" placeholder={isDept ? (defaultConfig.sesSmtpPort || "587") : "587"}
+              <div className="ent-form-group">
+                <label className="ent-label">SMTP port</label>
+                <input className="ent-input" placeholder={isDept ? (defaultConfig.sesSmtpPort || "587") : "587"}
                   value={config.sesSmtpPort} onChange={e => onChange('sesSmtpPort', e.target.value)} />
               </div>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="ent-label">SMTP Username</label>
-                <input className="ent-input w-full" placeholder={isDept ? (defaultConfig.sesSmtpUser || "SES SMTP Username") : "SES SMTP Username"}
+              <div className="ent-form-group">
+                <label className="ent-label">SMTP username</label>
+                <input className="ent-input" placeholder={isDept ? (defaultConfig.sesSmtpUser || "SES SMTP Username") : "SES SMTP Username"}
                   value={config.sesSmtpUser} onChange={e => onChange('sesSmtpUser', e.target.value)} />
               </div>
-              <div className="space-y-1.5">
-                <label className="ent-label">SMTP Password</label>
+              <div className="ent-form-group">
+                <label className="ent-label">SMTP password</label>
                 <div className="relative">
-                  <input type={showSecrets[`${prefix}-sesPass`] ? 'text' : 'password'} className="ent-input w-full pr-10"
+                  <input type={showSecrets[`${prefix}-sesPass`] ? 'text' : 'password'} className="ent-input pr-10"
                     placeholder={isDept ? (defaultConfig.sesSmtpPass ? "•••••••• (Inherited)" : "SES SMTP Password") : "SES SMTP Password"}
                     value={config.sesSmtpPass} onChange={e => onChange('sesSmtpPass', e.target.value)} />
-                  <button type="button" onClick={() => toggleSecret(`${prefix}-sesPass`)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                  <button type="button" onClick={() => toggleSecret(`${prefix}-sesPass`)} aria-label="Toggle SES password visibility" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#0f172a]">
                     {showSecrets[`${prefix}-sesPass`] ? <EyeOff size={14} /> : <Eye size={14} />}
                   </button>
                 </div>
@@ -564,13 +566,13 @@ export default function EmailSettingsPage() {
 
         {/* SendGrid fields */}
         {p === 'sendgrid' && (
-          <div className="space-y-1.5">
-            <label className="ent-label">SendGrid API Key</label>
+          <div className="ent-form-group">
+            <label className="ent-label">SendGrid API key</label>
             <div className="relative">
-              <input type={showSecrets[`${prefix}-sgKey`] ? 'text' : 'password'} className="ent-input w-full pr-10 font-mono"
+              <input type={showSecrets[`${prefix}-sgKey`] ? 'text' : 'password'} className="ent-input pr-10 font-mono"
                 placeholder={isDept ? (defaultConfig.sendgridApiKey ? "•••••••• (Inherited)" : "SG.xxxxxxx") : "SG.xxxxxxx"}
                 value={config.sendgridApiKey} onChange={e => onChange('sendgridApiKey', e.target.value)} />
-              <button type="button" onClick={() => toggleSecret(`${prefix}-sgKey`)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+              <button type="button" onClick={() => toggleSecret(`${prefix}-sgKey`)} aria-label="Toggle SendGrid API key visibility" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#0f172a]">
                 {showSecrets[`${prefix}-sgKey`] ? <EyeOff size={14} /> : <Eye size={14} />}
               </button>
             </div>
@@ -581,26 +583,26 @@ export default function EmailSettingsPage() {
         {p === 'mailgun' && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="ent-label">API Key</label>
+              <div className="ent-form-group">
+                <label className="ent-label">API key</label>
                 <div className="relative">
-                  <input type={showSecrets[`${prefix}-mgKey`] ? 'text' : 'password'} className="ent-input w-full pr-10 font-mono"
+                  <input type={showSecrets[`${prefix}-mgKey`] ? 'text' : 'password'} className="ent-input pr-10 font-mono"
                     placeholder={isDept ? (defaultConfig.mailgunApiKey ? "•••••••• (Inherited)" : "key-xxxxxxx") : "key-xxxxxxx"}
                     value={config.mailgunApiKey} onChange={e => onChange('mailgunApiKey', e.target.value)} />
-                  <button type="button" onClick={() => toggleSecret(`${prefix}-mgKey`)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                  <button type="button" onClick={() => toggleSecret(`${prefix}-mgKey`)} aria-label="Toggle Mailgun API key visibility" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#0f172a]">
                     {showSecrets[`${prefix}-mgKey`] ? <EyeOff size={14} /> : <Eye size={14} />}
                   </button>
                 </div>
               </div>
-              <div className="space-y-1.5">
+              <div className="ent-form-group">
                 <label className="ent-label">Domain</label>
-                <input className="ent-input w-full" placeholder={isDept ? (defaultConfig.mailgunDomain || "mg.yourcompany.com") : "mg.yourcompany.com"}
+                <input className="ent-input" placeholder={isDept ? (defaultConfig.mailgunDomain || "mg.yourcompany.com") : "mg.yourcompany.com"}
                   value={config.mailgunDomain} onChange={e => onChange('mailgunDomain', e.target.value)} />
               </div>
             </div>
-            <div className="space-y-1.5">
-              <label className="ent-label">API Host (Optional)</label>
-              <input className="ent-input w-full" placeholder={isDept ? (defaultConfig.mailgunHost || "api.mailgun.net (default)") : "api.mailgun.net (default) or api.eu.mailgun.net"}
+            <div className="ent-form-group">
+              <label className="ent-label">API host (optional)</label>
+              <input className="ent-input" placeholder={isDept ? (defaultConfig.mailgunHost || "api.mailgun.net (default)") : "api.mailgun.net (default) or api.eu.mailgun.net"}
                 value={config.mailgunHost} onChange={e => onChange('mailgunHost', e.target.value)} />
             </div>
           </div>
@@ -614,99 +616,123 @@ export default function EmailSettingsPage() {
   );
 
   return (
-    <div className="space-y-6 pb-12">
-      {/* Header */}
-      <div className="flex flex-wrap justify-between items-center gap-3 bg-white p-5 rounded-md border border-gray-200 shadow-sm">
-        <div className="flex items-center gap-4">
-          <div className="p-3 bg-blue-900 rounded-md shadow-lg"><Mail className="w-6 h-6 text-white" /></div>
-          <div>
-            <h1 className="text-lg font-black text-gray-900 uppercase font-sans">Email Configuration</h1>
-            <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest mt-1">
-              Multi-department routing, multi-provider support & audit logs
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/settings/email-templates"
-            className="btn-secondary py-2.5 px-4 text-xs font-black uppercase tracking-widest flex items-center gap-2"
-          >
-            <FileText size={14} />
-            Manage Templates
-          </Link>
-          {activeTab === 'config' && (
-            <button onClick={handleSave} disabled={saving}
-              className="btn-primary py-2.5 px-6 text-xs font-black uppercase tracking-widest flex items-center gap-2">
-              {saving ? <Loader2 size={14} className="animate-spin" /> : null}
-              Save All
-            </button>
-          )}
-        </div>
-      </div>
+    <div className="space-y-5 pb-12 animate-fade-in">
+      <PageHeader
+        title="Email configuration"
+        subtitle="Multi-department routing, multi-provider support, and audit logs"
+        icon={Mail}
+        actions={
+          <>
+            <Link
+              href="/settings/email-templates"
+              className="btn-secondary gap-1.5 whitespace-nowrap"
+            >
+              <FileText size={14} aria-hidden="true" />
+              Manage templates
+            </Link>
+            {activeTab === 'config' && (
+              <button
+                type="button"
+                onClick={handleSave}
+                disabled={saving}
+                className="btn-primary gap-1.5 whitespace-nowrap"
+              >
+                {saving ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : null}
+                Save all
+              </button>
+            )}
+          </>
+        }
+      />
 
-      {/* Tab Switcher */}
-      <div className="flex gap-1 bg-white border border-slate-200 rounded-md p-1 w-fit">
-        <button onClick={() => setActiveTab('config')}
-          className={`px-5 py-2 text-[10px] font-black uppercase tracking-widest rounded transition-all ${activeTab === 'config' ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-100'}`}>
+      {/* Segmented Tab Switcher */}
+      <div className="ent-seg-tabs" role="tablist" aria-label="Email settings sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'config'}
+          data-active={activeTab === 'config'}
+          onClick={() => setActiveTab('config')}
+          className="ent-seg-tab"
+        >
           Configuration
         </button>
-        <button onClick={() => setActiveTab('logs')}
-          className={`px-5 py-2 text-[10px] font-black uppercase tracking-widest rounded transition-all flex items-center gap-1.5 ${activeTab === 'logs' ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-100'}`}>
-          Audit Logs
-          {logsStats.total > 0 && <span className="text-[8px] bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded-full">{logsStats.total}</span>}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'logs'}
+          data-active={activeTab === 'logs'}
+          onClick={() => setActiveTab('logs')}
+          className="ent-seg-tab inline-flex items-center gap-1.5"
+        >
+          Audit logs
+          {logsStats.total > 0 && (
+            <span className="ent-badge ent-badge-neutral px-1.5 py-0 text-[10.5px] tabular-nums">{logsStats.total}</span>
+          )}
         </button>
       </div>
 
       {/* ─── CONFIG TAB ─── */}
       {activeTab === 'config' && (
-        <div className="space-y-6">
+        <div className="space-y-5">
 
           {/* Default Global Config */}
-          <Card className="bg-white border border-slate-200">
+          <Card>
             <CardHeader>
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <CardTitle>Default Global Email Provider</CardTitle>
+                  <CardTitle>Default global email provider</CardTitle>
                   <CardDescription>Fallback email config used when no department-specific override is set</CardDescription>
                 </div>
-                <div className="flex items-center gap-2">
-                  <button onClick={() => handleTest('default')} disabled={testing !== null}
-                    className="btn-secondary px-3 py-1.5 text-[10px] flex items-center gap-1.5">
-                    {testing === 'default' ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />}
-                    Test
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => handleTest('default')}
+                  disabled={testing !== null}
+                  className="btn-secondary h-8 px-3 text-[12px] gap-1.5 whitespace-nowrap"
+                >
+                  {testing === 'default' ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
+                  Send test
+                </button>
               </div>
             </CardHeader>
             <CardContent>
-              {/* Provider Select */}
-              <div className="space-y-1 mb-4">
-                <label className="text-[10px] font-black text-slate-500 uppercase tracking-wide">Email Provider</label>
+              <div className="space-y-2 mb-4">
+                <label className="ent-label">Email provider</label>
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2">
-                  {PROVIDERS.map(p => (
-                    <button key={p.value} type="button"
-                      onClick={() => setDefaultConfig(c => ({ ...c, provider: p.value }))}
-                      className={`px-3 py-2.5 rounded-md text-[10px] font-black uppercase tracking-wide border transition-all flex items-center gap-1.5 justify-center ${defaultConfig.provider === p.value
-                        ? 'border-slate-900 bg-slate-900 text-white shadow-sm'
-                        : 'border-slate-200 text-slate-600 hover:border-slate-400'
-                        }`}>
-                      <p.icon size={12} /> {p.label}
-                    </button>
-                  ))}
+                  {PROVIDERS.map(p => {
+                    const active = defaultConfig.provider === p.value;
+                    return (
+                      <button
+                        key={p.value}
+                        type="button"
+                        onClick={() => setDefaultConfig(c => ({ ...c, provider: p.value }))}
+                        className={`px-3 py-2.5 rounded-lg text-[12px] font-medium border transition-all flex items-center gap-1.5 justify-center whitespace-nowrap ${
+                          active
+                            ? 'border-[#111827] bg-[#111827] text-white shadow-[0_6px_14px_-4px_rgba(17,24,39,0.35)]'
+                            : 'border-slate-900/[0.08] bg-white/75 text-[#475569] hover:border-slate-900/[0.16] hover:text-[#0f172a]'
+                        }`}
+                      >
+                        <p.icon size={13} aria-hidden="true" /> {p.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
               {renderProviderFields(defaultConfig, (f, v) => setDefaultConfig(c => ({ ...c, [f]: v })), 'default')}
 
-              {/* Test result for default */}
               {testResult && testResult.dept === 'default' && (
-                <div className={`mt-4 p-3 rounded-lg text-xs flex flex-wrap items-center justify-between gap-2 font-medium ${testResult.success ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'}`}>
+                <div className={`mt-4 p-3.5 rounded-xl text-[12.5px] flex flex-wrap items-center justify-between gap-2 font-medium border ${
+                  testResult.success
+                    ? 'bg-[#e6f7ee] text-[#15803d] border-[#bbf7d0]'
+                    : 'bg-[#fdecec] text-[#be123c] border-[#fecdd3]'
+                }`}>
                   <div className="flex items-start gap-2">
-                    {testResult.success ? <CheckCircle size={14} className="mt-0.5 shrink-0" /> : <XCircle size={14} className="mt-0.5 shrink-0" />}
+                    {testResult.success ? <CheckCircle size={15} className="mt-0.5 shrink-0" /> : <XCircle size={15} className="mt-0.5 shrink-0" />}
                     <div>
                       <p>{testResult.message}</p>
                       {!testResult.success && testResult.message.includes('invalid_grant') && (
-                        <p className="text-[11px] text-rose-600 mt-1 font-normal">
-                          The stored refresh token expired or was revoked. Confirm the Redirect URI above is registered in Azure (without double slash), click Save All if credentials changed, then reconnect.
+                        <p className="text-[11.5px] opacity-85 mt-1 font-normal">
+                          The stored refresh token expired or was revoked. Confirm the Redirect URI above is registered in Azure (without double slash), click Save all if credentials changed, then reconnect.
                         </p>
                       )}
                     </div>
@@ -716,7 +742,7 @@ export default function EmailSettingsPage() {
                       type="button"
                       onClick={handleConnectMicrosoft}
                       disabled={connectingMicrosoft}
-                      className="btn-secondary px-3 py-1.5 text-xs flex items-center gap-1.5"
+                      className="btn-secondary h-8 px-3 text-[12px] gap-1.5"
                     >
                       {connectingMicrosoft ? <Loader2 size={12} className="animate-spin" /> : <MicrosoftLogo className="w-3.5 h-3.5" />}
                       Reconnect Microsoft 365
@@ -728,78 +754,98 @@ export default function EmailSettingsPage() {
           </Card>
 
           {/* Department Overrides */}
-          <Card className="bg-white border border-slate-200">
+          <Card>
             <CardHeader>
-              <CardTitle>Department Email Routing</CardTitle>
+              <CardTitle>Department email routing</CardTitle>
               <CardDescription>Override the default config per department. Disabled departments inherit the global default.</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-3">
+            <CardContent className="space-y-2.5">
               {DEPARTMENTS.map(dept => {
                 const deptConfig = departments[dept.key];
                 const isEnabled = deptConfig?.enabled || false;
                 const isExpanded = expandedDept === dept.key;
                 return (
-                  <div key={dept.key} className={`border rounded-lg transition-all ${isEnabled ? 'border-blue-200 bg-blue-50/30' : 'border-slate-200'}`}>
-                    {/* Department Header */}
-                    <div className="flex items-center justify-between p-4 cursor-pointer" onClick={() => isEnabled && setExpandedDept(isExpanded ? null : dept.key)}>
-                      <div className="flex items-center gap-3">
-                        <span className="text-xl">{dept.icon}</span>
-                        <div>
-                          <p className="text-xs font-black text-slate-800 uppercase tracking-wide">{dept.label}</p>
-                          <p className="text-[10px] text-slate-500 font-medium">{dept.desc}</p>
+                  <div
+                    key={dept.key}
+                    className={`rounded-xl border transition-all ${
+                      isEnabled
+                        ? 'border-slate-900/[0.12] bg-white/85 shadow-[var(--shadow-sm)]'
+                        : 'border-slate-900/[0.06] bg-white/50'
+                    }`}
+                  >
+                    <div
+                      className="flex items-center justify-between gap-3 p-4 cursor-pointer"
+                      onClick={() => isEnabled && setExpandedDept(isExpanded ? null : dept.key)}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="w-9 h-9 rounded-full bg-[#eef2f6] flex items-center justify-center text-base shrink-0">
+                          {dept.icon}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-[13.5px] font-semibold text-[#0f172a] truncate">{dept.label}</p>
+                          <p className="text-[12px] text-[#64748b] truncate">{dept.desc}</p>
                         </div>
                       </div>
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-3 shrink-0">
                         {isEnabled && (
-                          <span className="text-[9px] font-black uppercase tracking-widest text-blue-600 bg-blue-100 px-2.5 py-1 rounded-full">
+                          <span className="ent-badge ent-badge-info uppercase">
                             {deptConfig?.provider || 'SMTP'}
                           </span>
                         )}
-                        {/* Toggle */}
-                        <button onClick={(e) => { e.stopPropagation(); toggleDept(dept.key); }}
-                          className={`relative w-10 h-5 rounded-full transition-all ${isEnabled ? 'bg-blue-600' : 'bg-slate-300'}`}>
-                          <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow-sm transition-all ${isEnabled ? 'left-5' : 'left-0.5'}`} />
-                        </button>
+                        <div onClick={(e) => e.stopPropagation()}>
+                          <Switch
+                            checked={isEnabled}
+                            onCheckedChange={() => toggleDept(dept.key)}
+                            ariaLabel={`Enable custom email config for ${dept.label}`}
+                          />
+                        </div>
                       </div>
                     </div>
 
-                     {/* Expanded config */}
                     {isEnabled && isExpanded && deptConfig && (
-                      <div className="px-4 pb-4 border-t border-slate-200/80">
-                        {/* Tip Banner */}
-                        <div className="mt-3 p-3 bg-blue-50/50 border border-blue-100 rounded-md text-[10px] text-blue-700 font-bold uppercase tracking-wider flex items-center gap-2">
-                          <span className="text-sm">💡</span>
-                          <span>Credentials (Tenant ID, Client ID, secrets, tokens, passwords) will inherit the global default config if left blank.</span>
+                      <div className="px-4 pb-4 border-t border-slate-900/[0.06]">
+                        <div className="mt-3 p-3 rounded-lg bg-[#e8f2ff]/70 border border-slate-900/[0.06] text-[12px] text-[#1e3a8a] flex items-center gap-2">
+                          <Info size={14} className="shrink-0 text-[#1d4ed8]" aria-hidden="true" />
+                          <span>Credentials (Tenant ID, Client ID, secrets, tokens, passwords) inherit the global default config if left blank.</span>
                         </div>
 
-                        {/* Provider selector for dept */}
-                        <div className="space-y-1 mt-4">
-                          <label className="text-[10px] font-black text-slate-500 uppercase tracking-wide">Provider for {dept.label}</label>
+                        <div className="space-y-1.5 mt-4">
+                          <label className="ent-label">Provider for {dept.label}</label>
                           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2">
-                            {PROVIDERS.map(p => (
-                              <button key={p.value} type="button"
-                                onClick={() => updateDeptField(dept.key, 'provider', p.value)}
-                                className={`px-2.5 py-2 rounded-md text-[9px] font-black uppercase tracking-wide border transition-all flex items-center gap-1 justify-center ${deptConfig.provider === p.value
-                                  ? 'border-blue-600 bg-blue-600 text-white'
-                                  : 'border-slate-200 text-slate-600 hover:border-blue-300'
-                                  }`}>
-                                <p.icon size={10} /> {p.label}
-                              </button>
-                            ))}
+                            {PROVIDERS.map(p => {
+                              const active = deptConfig.provider === p.value;
+                              return (
+                                <button
+                                  key={p.value}
+                                  type="button"
+                                  onClick={() => updateDeptField(dept.key, 'provider', p.value)}
+                                  className={`px-2.5 py-2 rounded-lg text-[11.5px] font-medium border transition-all flex items-center gap-1.5 justify-center whitespace-nowrap ${
+                                    active
+                                      ? 'border-[#111827] bg-[#111827] text-white'
+                                      : 'border-slate-900/[0.08] bg-white/75 text-[#475569] hover:border-slate-900/[0.16] hover:text-[#0f172a]'
+                                  }`}
+                                >
+                                  <p.icon size={12} aria-hidden="true" /> {p.label}
+                                </button>
+                              );
+                            })}
                           </div>
                         </div>
                         {renderProviderFields(deptConfig, (f, v) => updateDeptField(dept.key, f, v), `dept-${dept.key}`)}
 
-                        {/* Department test */}
-                        <div className="mt-4 flex items-center gap-3">
-                          <button onClick={() => handleTest(dept.key)} disabled={testing !== null}
-                            className="btn-secondary px-3 py-1.5 text-[10px] flex items-center gap-1.5">
+                        <div className="mt-4 flex flex-wrap items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => handleTest(dept.key)}
+                            disabled={testing !== null}
+                            className="btn-secondary h-8 px-3 text-[12px] gap-1.5 whitespace-nowrap"
+                          >
                             {testing === dept.key ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />}
                             Test {dept.label}
                           </button>
                           {testResult && testResult.dept === dept.key && (
-                            <span className={`text-[10px] font-bold flex items-center gap-1 ${testResult.success ? 'text-emerald-600' : 'text-rose-600'}`}>
-                              {testResult.success ? <CheckCircle size={12} /> : <XCircle size={12} />} {testResult.message}
+                            <span className={`text-[12px] font-medium flex items-center gap-1.5 ${testResult.success ? 'text-[#15803d]' : 'text-[#be123c]'}`}>
+                              {testResult.success ? <CheckCircle size={13} /> : <XCircle size={13} />} {testResult.message}
                             </span>
                           )}
                         </div>
@@ -812,28 +858,34 @@ export default function EmailSettingsPage() {
           </Card>
 
           {/* Info panel */}
-          <Card className="bg-white border border-slate-200">
-            <CardHeader><CardTitle>Email Routing Logic</CardTitle></CardHeader>
-            <CardContent className="space-y-3 text-[11px] leading-relaxed text-slate-600 font-medium">
-              <div className="flex gap-2">
-                <Shield size={16} className="text-blue-500 flex-shrink-0 mt-0.5" />
+          <Card>
+            <CardHeader><CardTitle>Email routing logic</CardTitle></CardHeader>
+            <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-4 text-[12.5px] leading-relaxed text-[#475569]">
+              <div className="flex gap-3 items-start">
+                <span className="w-8 h-8 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center shrink-0 mt-0.5">
+                  <Shield size={15} aria-hidden="true" />
+                </span>
                 <div>
-                  <h4 className="font-black text-slate-800 uppercase tracking-wide mb-0.5">Automatic Department Detection</h4>
-                  <p>Invoice emails automatically route to <strong>Accounts</strong>, payslips to <strong>HR</strong>, ticket replies to <strong>Support</strong>, and quotations to <strong>Sales</strong>.</p>
+                  <h4 className="font-semibold text-[#0f172a] mb-0.5">Automatic department detection</h4>
+                  <p>Invoice emails route to <strong>Accounts</strong>, payslips to <strong>HR</strong>, ticket replies to <strong>Support</strong>, and quotations to <strong>Sales</strong>.</p>
                 </div>
               </div>
-              <div className="flex gap-2">
-                <Building2 size={16} className="text-emerald-500 flex-shrink-0 mt-0.5" />
+              <div className="flex gap-3 items-start">
+                <span className="w-8 h-8 rounded-full bg-[#e6f7ee] text-[#15803d] flex items-center justify-center shrink-0 mt-0.5">
+                  <Building2 size={15} aria-hidden="true" />
+                </span>
                 <div>
-                  <h4 className="font-black text-slate-800 uppercase tracking-wide mb-0.5">Inherit or Override</h4>
-                  <p>If a department has no custom config, it inherits the <strong>Default Global</strong> provider settings. Enable a department toggle to set unique credentials.</p>
+                  <h4 className="font-semibold text-[#0f172a] mb-0.5">Inherit or override</h4>
+                  <p>If a department has no custom config, it inherits the <strong>Default global</strong> provider settings. Enable a department toggle to customize credentials.</p>
                 </div>
               </div>
-              <div className="flex gap-2">
-                <Zap size={16} className="text-amber-500 flex-shrink-0 mt-0.5" />
+              <div className="flex gap-3 items-start">
+                <span className="w-8 h-8 rounded-full bg-[#fff2e5] text-[#c2410c] flex items-center justify-center shrink-0 mt-0.5">
+                  <Zap size={15} aria-hidden="true" />
+                </span>
                 <div>
-                  <h4 className="font-black text-slate-800 uppercase tracking-wide mb-0.5">Asynchronous Queue</h4>
-                  <p>All emails go through a background queue with automatic retry (up to 5 attempts). Failed emails can be retried from the Audit Logs tab.</p>
+                  <h4 className="font-semibold text-[#0f172a] mb-0.5">Asynchronous queue</h4>
+                  <p>All emails go through a background queue with automatic retry (up to 5 attempts). Failed emails can be retried from the Audit logs tab.</p>
                 </div>
               </div>
             </CardContent>
@@ -845,129 +897,179 @@ export default function EmailSettingsPage() {
       {activeTab === 'logs' && (
         <div className="space-y-4">
 
-          {/* Stats Row */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div className="bg-white border border-slate-200 rounded-md p-4">
-              <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">Total Emails</p>
-              <p className="text-2xl font-black text-slate-900 mt-1">{logsStats.total}</p>
+          {/* Stats Strip */}
+          <div className="ent-kpi-strip grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-slate-900/[0.06]">
+            <div className="ent-kpi-cell flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[12px] font-medium text-[#64748b]">Total emails</p>
+                <p className="text-[22px] font-semibold text-[#0f172a] tabular-nums mt-0.5">{logsStats.total}</p>
+              </div>
+              <span className="w-9 h-9 rounded-full bg-[#eef2f6] text-[#334155] flex items-center justify-center shrink-0">
+                <Mail size={16} aria-hidden="true" />
+              </span>
             </div>
-            <div className="bg-white border border-emerald-200 rounded-md p-4">
-              <p className="text-[9px] font-black uppercase tracking-widest text-emerald-500 flex items-center gap-1"><MailCheck size={12} /> Sent</p>
-              <p className="text-2xl font-black text-emerald-700 mt-1">{logsStats.totalSent}</p>
+            <div className="ent-kpi-cell flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[12px] font-medium text-[#64748b]">Sent</p>
+                <p className="text-[22px] font-semibold text-[#15803d] tabular-nums mt-0.5">{logsStats.totalSent}</p>
+              </div>
+              <span className="w-9 h-9 rounded-full bg-[#e6f7ee] text-[#15803d] flex items-center justify-center shrink-0">
+                <MailCheck size={16} aria-hidden="true" />
+              </span>
             </div>
-            <div className="bg-white border border-rose-200 rounded-md p-4">
-              <p className="text-[9px] font-black uppercase tracking-widest text-rose-500 flex items-center gap-1"><MailX size={12} /> Failed</p>
-              <p className="text-2xl font-black text-rose-700 mt-1">{logsStats.totalFailed}</p>
+            <div className="ent-kpi-cell flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[12px] font-medium text-[#64748b]">Failed</p>
+                <p className="text-[22px] font-semibold text-[#be123c] tabular-nums mt-0.5">{logsStats.totalFailed}</p>
+              </div>
+              <span className="w-9 h-9 rounded-full bg-[#fdecec] text-[#be123c] flex items-center justify-center shrink-0">
+                <MailX size={16} aria-hidden="true" />
+              </span>
             </div>
-            <div className="bg-white border border-amber-200 rounded-md p-4">
-              <p className="text-[9px] font-black uppercase tracking-widest text-amber-500 flex items-center gap-1"><Clock size={12} /> Pending</p>
-              <p className="text-2xl font-black text-amber-700 mt-1">{logsStats.totalPending}</p>
+            <div className="ent-kpi-cell flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[12px] font-medium text-[#64748b]">Pending</p>
+                <p className="text-[22px] font-semibold text-[#c2410c] tabular-nums mt-0.5">{logsStats.totalPending}</p>
+              </div>
+              <span className="w-9 h-9 rounded-full bg-[#fff2e5] text-[#c2410c] flex items-center justify-center shrink-0">
+                <Clock size={16} aria-hidden="true" />
+              </span>
             </div>
           </div>
 
           {/* Filters */}
-          <div className="flex flex-wrap gap-3 bg-white p-4 rounded-lg border border-slate-200">
+          <div className="ent-card p-3 flex flex-wrap items-center gap-3">
             <div className="relative flex-1 min-w-[200px]">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input className="ent-input w-full pl-9 text-sm" placeholder="Search recipient, subject, sender…"
-                value={logsFilter.search} onChange={e => setLogsFilter(f => ({ ...f, search: e.target.value }))} />
+              <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748b]" aria-hidden="true" />
+              <input
+                className="ent-input pl-9 h-9"
+                placeholder="Search recipient, subject, sender…"
+                value={logsFilter.search}
+                onChange={e => setLogsFilter(f => ({ ...f, search: e.target.value }))}
+              />
             </div>
-            <select className="ent-select text-xs w-auto" value={logsFilter.status}
-              onChange={e => setLogsFilter(f => ({ ...f, status: e.target.value }))}>
-              <option value="all">All Statuses</option>
-              <option value="sent">✅ Sent</option>
-              <option value="failed">❌ Failed</option>
-              <option value="pending">⏳ Pending</option>
-            </select>
-            <select className="ent-select text-xs w-auto" value={logsFilter.department}
-              onChange={e => setLogsFilter(f => ({ ...f, department: e.target.value }))}>
-              <option value="all">All Departments</option>
-              {DEPARTMENTS.map(d => <option key={d.key} value={d.key}>{d.icon} {d.label}</option>)}
-              <option value="default">📧 Default</option>
-            </select>
-            <button onClick={() => loadLogs(logsPagination.page)} className="btn-secondary px-3 py-2 text-[10px] flex items-center gap-1">
-              <RefreshCw size={12} /> Refresh
+            <div className="w-44">
+              <CustomSelect
+                searchable={false}
+                ariaLabel="Filter by email status"
+                value={logsFilter.status}
+                onChange={val => setLogsFilter(f => ({ ...f, status: val }))}
+                options={[
+                  { label: 'All statuses', value: 'all' },
+                  { label: 'Sent', value: 'sent' },
+                  { label: 'Failed', value: 'failed' },
+                  { label: 'Pending', value: 'pending' },
+                ]}
+              />
+            </div>
+            <div className="w-56">
+              <CustomSelect
+                ariaLabel="Filter by department"
+                value={logsFilter.department}
+                onChange={val => setLogsFilter(f => ({ ...f, department: val }))}
+                options={[
+                  { label: 'All departments', value: 'all' },
+                  ...DEPARTMENTS.map(d => ({ label: d.label, value: d.key })),
+                  { label: 'Default', value: 'default' },
+                ]}
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => loadLogs(logsPagination.page)}
+              className="btn-secondary h-9 px-3.5 text-[12px] gap-1.5 whitespace-nowrap"
+            >
+              <RefreshCw size={13} aria-hidden="true" /> Refresh
             </button>
           </div>
 
           {/* Logs Table */}
-          <Card className="bg-white border border-slate-200 overflow-hidden">
-            <CardContent className="p-0">
-              {logsLoading ? (
-                <div className="flex justify-center items-center py-16"><LoadingSpinner /></div>
-              ) : logs.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-16 text-slate-400">
-                  <Mail size={40} className="mb-3 opacity-30" />
-                  <p className="text-xs font-black uppercase tracking-widest">No email logs found</p>
-                  <p className="text-[10px] font-medium mt-1">Emails will appear here as they are sent</p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200">
-                        {['Recipient', 'Subject', 'Department', 'Status', 'Sent At', 'Actions'].map(h => (
-                          <th key={h} className="px-4 py-3 text-[9px] font-black uppercase tracking-widest text-slate-500">{h}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {logs.map(log => (
-                        <tr key={log.id} className="border-b border-slate-100 hover:bg-slate-50/50 transition-colors">
-                          <td className="px-4 py-3">
-                            <p className="text-xs font-bold text-slate-800 truncate max-w-[180px]">{log.recipient}</p>
-                            <p className="text-[10px] text-slate-400 font-medium truncate max-w-[180px]">{log.sender}</p>
-                          </td>
-                          <td className="px-4 py-3">
-                            <p className="text-xs font-medium text-slate-700 truncate max-w-[250px]">{log.subject}</p>
-                          </td>
-                          <td className="px-4 py-3">
-                            <span className="text-[9px] font-black uppercase tracking-widest text-blue-600 bg-blue-50 px-2 py-1 rounded-full">
-                              {log.department}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3">
-                            <span className={`text-[9px] font-black uppercase tracking-widest px-2 py-1 rounded-full ${log.status === 'sent' ? 'text-emerald-700 bg-emerald-50'
-                              : log.status === 'failed' ? 'text-rose-700 bg-rose-50'
-                                : 'text-amber-700 bg-amber-50'
-                              }`}>
-                              {log.status}
-                            </span>
-                            {log.errorMessage && (
-                              <p className="text-[10px] text-rose-500 font-medium mt-1 truncate max-w-[150px]" title={log.errorMessage}>
-                                {log.errorMessage}
-                              </p>
-                            )}
-                          </td>
-                          <td className="px-4 py-3">
-                            <p className="text-[10px] font-medium text-slate-500">{formatDateTime(log.sentAt, { locale: 'en-IN', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</p>
-                            {log.attempts > 1 && <p className="text-[9px] text-slate-400">{log.attempts} attempts</p>}
-                          </td>
-                          <td className="px-4 py-3">
-                            {(log.status === 'failed' || log.status === 'pending') && (
-                              <button onClick={() => handleRetry(log.id)}
-                                className="text-[10px] font-black uppercase tracking-widest text-blue-600 hover:text-blue-800 flex items-center gap-1">
-                                <RefreshCw size={11} /> Retry
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Pagination */}
-          {logsPagination.totalPages > 1 && (
-            <Pagination
-              page={logsPagination.page}
-              pageSize={logsPagination.limit}
-              total={logsPagination.total}
-              onPageChange={loadLogs}
+          {logsLoading ? (
+            <div className="ent-card flex justify-center items-center py-16"><LoadingSpinner /></div>
+          ) : logs.length === 0 ? (
+            <EmptyState
+              icon={Mail}
+              title="No email logs found"
+              description="Emails will appear here as they are queued and sent."
             />
+          ) : (
+            <div className="ent-card overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="ent-table">
+                  <thead>
+                    <tr>
+                      <th className="text-left">Recipient</th>
+                      <th className="text-left">Subject</th>
+                      <th className="text-left">Department</th>
+                      <th className="text-left">Status</th>
+                      <th className="text-left">Sent at</th>
+                      <th className="text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {logs.map(log => (
+                      <tr key={log.id}>
+                        <td>
+                          <p className="text-[13px] font-medium text-[#0f172a] truncate max-w-[200px]">{log.recipient}</p>
+                          <p className="text-[11.5px] text-[#64748b] truncate max-w-[200px]">{log.sender}</p>
+                        </td>
+                        <td>
+                          <p className="text-[13px] text-[#334155] truncate max-w-[260px]">{log.subject}</p>
+                        </td>
+                        <td>
+                          <span className="ent-badge ent-badge-info capitalize">
+                            {log.department}
+                          </span>
+                        </td>
+                        <td>
+                          <span className={`ent-badge capitalize ${
+                            log.status === 'sent' ? 'ent-badge-success'
+                              : log.status === 'failed' ? 'ent-badge-danger'
+                                : 'ent-badge-warning'
+                          }`}>
+                            <span className={`w-1.5 h-1.5 rounded-full ${
+                              log.status === 'sent' ? 'bg-[#16a34a]'
+                                : log.status === 'failed' ? 'bg-[#e11d48]'
+                                  : 'bg-[#ea580c]'
+                            }`} aria-hidden="true" />
+                            {log.status}
+                          </span>
+                          {log.errorMessage && (
+                            <p className="text-[11px] text-[#be123c] mt-1 truncate max-w-[180px]" title={log.errorMessage}>
+                              {log.errorMessage}
+                            </p>
+                          )}
+                        </td>
+                        <td>
+                          <p className="text-[12px] text-[#475569] tabular-nums">{formatDateTime(log.sentAt, { locale: 'en-IN', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</p>
+                          {log.attempts > 1 && <p className="text-[11px] text-[#64748b]">{log.attempts} attempts</p>}
+                        </td>
+                        <td className="text-right">
+                          {(log.status === 'failed' || log.status === 'pending') && (
+                            <button
+                              type="button"
+                              onClick={() => handleRetry(log.id)}
+                              className="btn-secondary h-7 px-2.5 text-[11.5px] gap-1 whitespace-nowrap"
+                            >
+                              <RefreshCw size={11} aria-hidden="true" /> Retry
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {logsPagination.totalPages > 1 && (
+                <Pagination
+                  page={logsPagination.page}
+                  pageSize={logsPagination.limit}
+                  total={logsPagination.total}
+                  onPageChange={loadLogs}
+                />
+              )}
+            </div>
           )}
         </div>
       )}

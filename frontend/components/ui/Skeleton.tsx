@@ -11,7 +11,7 @@ export function Skeleton({ className }: SkeletonProps) {
     const { theme } = useTheme();
     const isGlass = theme !== 'default';
     return (
-        <div className={`shimmer rounded-md ${isGlass ? 'glass-skeleton' : ''} ${className || ''}`} />
+        <div className={`shimmer rounded-lg ${isGlass ? 'glass-skeleton' : ''} ${className || ''}`} />
     );
 }
 

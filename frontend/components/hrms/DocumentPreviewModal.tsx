@@ -15,7 +15,7 @@ import dynamic from 'next/dynamic';
 // Heavy component — lazy-loaded client-side (bundle + first paint).
 const PagedRichTextEditor = dynamic(() => import('@/components/ui/PagedRichTextEditor'), {
   ssr: false,
-  loading: () => <div className="h-64 w-full animate-pulse rounded-md bg-slate-100" />,
+  loading: () => <div className="h-64 w-full animate-pulse rounded-xl bg-slate-100" />,
 });
 
 interface DocumentPreviewModalProps {
@@ -116,37 +116,41 @@ export default function DocumentPreviewModal({ templateId, employeeId, onClose, 
     const continuationBg = getImageUrl(companyData?.continuationSheet);
 
     return (
-        <Dialog isOpen={true} onClose={onClose} title="Document Preview" maxWidth="7xl">
-            <div className="-m-6 flex flex-col h-[80vh]">
+        <Dialog isOpen={true} onClose={onClose} title="Document preview" maxWidth="7xl">
+            <div className="-mx-6 -mb-5 -mt-5 flex flex-col h-[80vh]">
 
                     {/* Toolbar */}
-                    <div className="px-6 py-3 border-b border-slate-200 flex items-center justify-between gap-6 bg-slate-50/80 flex-shrink-0">
-                        <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest truncate">Review Content & Layout</p>
-                        <div className="flex items-center gap-6 flex-shrink-0">
+                    <div className="px-6 py-3 border-b border-slate-900/[0.06] flex items-center justify-between gap-6 bg-white/60 flex-shrink-0">
+                        <p className="text-[12px] text-[#64748b] font-medium truncate">Review content and layout</p>
+                        <div className="flex items-center gap-4 flex-shrink-0">
                             {/* Zoom Controls */}
-                            <div className="hidden md:flex items-center bg-white border border-slate-200 rounded-lg p-1 shadow-sm">
+                            <div className="hidden md:flex items-center bg-white/90 border border-white rounded-lg p-1 shadow-[var(--shadow-pill)]">
                                 <button
+                                    type="button"
                                     onClick={() => setZoom(Math.max(0.5, zoom - 0.1))}
-                                    className="p-1.5 text-slate-400 hover:text-primary-600 hover:bg-primary-50 rounded transition-colors"
-                                    title="Zoom Out"
+                                    className="p-1.5 text-[#64748b] hover:text-[#0f172a] hover:bg-slate-100 rounded-lg transition-colors"
+                                    title="Zoom out"
+                                    aria-label="Zoom out"
                                 >
-                                    <ZoomOut size={16} />
+                                    <ZoomOut size={15} />
                                 </button>
-                                <span className="text-[10px] font-bold text-slate-500 w-12 text-center select-none">
+                                <span className="text-[11.5px] font-medium text-[#334155] w-12 text-center select-none tabular-nums">
                                     {Math.round(zoom * 100)}%
                                 </span>
                                 <button
+                                    type="button"
                                     onClick={() => setZoom(Math.min(1.5, zoom + 0.1))}
-                                    className="p-1.5 text-slate-400 hover:text-primary-600 hover:bg-primary-50 rounded transition-colors"
-                                    title="Zoom In"
+                                    className="p-1.5 text-[#64748b] hover:text-[#0f172a] hover:bg-slate-100 rounded-lg transition-colors"
+                                    title="Zoom in"
+                                    aria-label="Zoom in"
                                 >
-                                    <ZoomIn size={16} />
+                                    <ZoomIn size={15} />
                                 </button>
                             </div>
 
                             {/* Letterhead Toggle */}
-                            <div className="flex items-center gap-3 bg-white pl-4 pr-3 py-1.5 rounded-full border border-slate-200 shadow-sm">
-                                <span className={`text-[10px] font-black uppercase tracking-wider ${useLetterhead ? 'text-slate-800' : 'text-slate-400'}`}>
+                            <div className="flex items-center gap-3 bg-white/90 border border-white pl-3.5 pr-2.5 py-1.5 rounded-lg shadow-[var(--shadow-pill)]">
+                                <span className={`text-[12px] font-medium ${useLetterhead ? 'text-[#0f172a]' : 'text-[#64748b]'}`}>
                                     Letterhead
                                 </span>
                                 <Switch
@@ -160,15 +164,15 @@ export default function DocumentPreviewModal({ templateId, employeeId, onClose, 
                     </div>
 
                     {/* Content Area */}
-                    <div className="flex-1 overflow-auto bg-slate-100/50 relative flex justify-center p-8 no-scrollbar">
+                    <div className="flex-1 overflow-auto bg-[#f3f6fb] relative flex justify-center p-8 no-scrollbar">
                         {loading ? (
-                            <div className="absolute inset-0 flex flex-col items-center justify-center bg-white/50 backdrop-blur-sm z-10">
-                                <LoadingSpinner size="lg" className="mb-4 text-primary-600" />
-                                <p className="text-xs font-black text-slate-400 uppercase tracking-widest animate-pulse">Generating Preview...</p>
+                            <div className="absolute inset-0 flex flex-col items-center justify-center bg-white/90 z-10">
+                                <LoadingSpinner size="lg" className="mb-3" />
+                                <p className="text-[12.5px] font-medium text-[#64748b]">Generating preview…</p>
                             </div>
                         ) : (
                             <div
-                                className="transition-transform duration-200 ease-out origin-top shadow-2xl shadow-slate-300/50"
+                                className="transition-transform duration-200 ease-out origin-top shadow-[var(--shadow-lg)]"
                                 style={{ transform: `scale(${zoom})` }}
                             >
                                 <PagedRichTextEditor
@@ -192,29 +196,31 @@ export default function DocumentPreviewModal({ templateId, employeeId, onClose, 
                     </div>
 
                     {/* Footer */}
-                    <div className="px-6 py-4 border-t border-slate-200 bg-white flex justify-between items-center z-50">
-                        <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
-                            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                            Ready to Publish
-                        </div>
-                        <div className="flex gap-4">
-                            <button onClick={onClose} className="btn-secondary text-xs uppercase tracking-wide">
+                    <div className="ent-modal-footer px-6 py-4 flex flex-wrap justify-between items-center gap-3 z-50">
+                        <span className="ent-badge ent-badge-success">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#16a34a]" aria-hidden="true" />
+                            Ready to publish
+                        </span>
+                        <div className="flex flex-wrap items-center gap-2.5">
+                            <button type="button" onClick={onClose} className="btn-secondary whitespace-nowrap">
                                 Cancel
                             </button>
                             <button
+                                type="button"
                                 onClick={() => handlePublish(true)}
                                 disabled={publishing || loading}
-                                className="px-6 py-2 bg-slate-50 text-slate-600 font-bold uppercase text-[10px] rounded-md border border-slate-200 hover:bg-slate-100 hover:text-slate-800 transition-colors tracking-wide flex items-center gap-2"
+                                className="btn-secondary gap-1.5 whitespace-nowrap"
                             >
-                                <FileText size={14} /> Save as Draft
+                                <FileText size={14} aria-hidden="true" /> Save as draft
                             </button>
                             <button
+                                type="button"
                                 onClick={() => handlePublish(false)}
                                 disabled={publishing || loading}
-                                className="btn-primary flex items-center gap-2 px-6 shadow-xl shadow-primary-900/20"
+                                className="btn-primary gap-1.5 px-6 whitespace-nowrap"
                             >
-                                {publishing ? <LoadingSpinner size="sm" className="text-white" /> : <CheckCircle size={16} />}
-                                {publishing ? 'Publishing...' : 'Publish'}
+                                {publishing ? <LoadingSpinner size="sm" className="text-white" /> : <CheckCircle size={15} aria-hidden="true" />}
+                                {publishing ? 'Publishing…' : 'Publish'}
                             </button>
                         </div>
                     </div>

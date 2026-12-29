@@ -1,12 +1,12 @@
 'use client';
 
 import { useToast } from '@/hooks/useToast';
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import PageHeader from '@/components/ui/PageHeader';
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { attendanceApi, holidaysApi, Holiday } from '@/lib/api/attendance';
-import { Clock, LogIn, LogOut, MapPin, AlertTriangle, CheckCircle, Calendar, History, ArrowRight, Info } from 'lucide-react';
+import { LogIn, LogOut, MapPin, AlertTriangle, CheckCircle, Calendar, History, ArrowRight, Info } from 'lucide-react';
 import { formatDate, formatTime } from '@/lib/format';
 
 interface Attendance {
@@ -17,6 +17,22 @@ interface Attendance {
     status: string;
     ipAddress?: string;
     location?: string;
+}
+
+function statusBadgeClass(status?: string): string {
+    switch (status) {
+        case 'present':
+            return 'ent-badge-success';
+        case 'absent':
+            return 'ent-badge-danger';
+        default:
+            return 'ent-badge-warning';
+    }
+}
+
+function formatStatusLabel(status?: string): string {
+    if (!status) return 'Unknown';
+    return status.charAt(0).toUpperCase() + status.slice(1).toLowerCase();
 }
 
 export default function MyAttendancePage() {
@@ -36,7 +52,7 @@ export default function MyAttendancePage() {
                 (pos) => {
                     setLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
                 },
-                (err) => {
+                () => {
                     setLocError('Location access denied. Geo-fencing may fail.');
                 }
             );
@@ -98,173 +114,176 @@ export default function MyAttendancePage() {
     };
 
     return (
-        <div className="space-y-6">
-            {/* Standardized Header */}
-            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center bg-white p-5 rounded-md border border-gray-200 shadow-sm gap-4">
-                <div className="flex items-center gap-4">
-                    <div className="p-2.5 bg-primary-900 rounded-md shadow-lg">
-                        <MapPin className="w-5 h-5 text-white" />
-                    </div>
-                    <div>
-                        <h2 className="text-lg font-black text-gray-900 tracking-tight leading-none uppercase">Presence Tracking</h2>
-                        <p className="text-[10px] text-gray-500 font-bold mt-1 uppercase tracking-widest leading-none">Manage your daily check-in and check-out logs</p>
-                    </div>
-                </div>
-                <Link href="/hrms/leaves" className="flex items-center gap-1 text-[10px] font-black uppercase tracking-widest text-primary-600 hover:text-primary-700 bg-primary-50 px-3 py-1.5 rounded-md transition-colors group">
-                    Leave Management <ArrowRight size={12} className="group-hover:translate-x-1 transition-transform" />
-                </Link>
-            </div>
+        <div className="space-y-5 animate-fade-in pb-6">
+            <PageHeader
+                title="My attendance"
+                subtitle="Manage your daily check-in and check-out logs"
+                icon={MapPin}
+                actions={
+                    <Link href="/hrms/leaves" className="btn-secondary h-9 gap-1.5 group">
+                        Leave requests <ArrowRight size={13} className="group-hover:translate-x-0.5 transition-transform" />
+                    </Link>
+                }
+            />
 
             {todayHoliday && (
-                <div className="bg-emerald-50 border border-emerald-100 p-3 rounded-md flex items-center gap-3 animate-pulse">
-                    <div className="w-8 h-8 rounded-md bg-emerald-100 flex items-center justify-center">
-                        <Calendar size={16} className="text-emerald-600" />
+                <div className="ent-card bg-[#e6f7ee] border-[#e6f7ee] px-4 py-3 flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-full bg-white/80 flex items-center justify-center shrink-0">
+                        <Calendar size={16} className="text-[#15803d]" />
                     </div>
                     <div>
-                        <p className="text-[10px] font-black text-emerald-800 uppercase tracking-widest leading-none">Today is a Holiday</p>
-                        <p className="text-xs font-bold text-emerald-600 italic mt-0.5">{todayHoliday.name}</p>
+                        <p className="text-[12.5px] font-semibold text-[#15803d] leading-none">Today is a holiday</p>
+                        <p className="text-[12px] text-[#15803d]/90 mt-1">{todayHoliday.name}</p>
                     </div>
                 </div>
             )}
 
             {locError && (
-                <div className="p-2.5 bg-rose-50 rounded-md border border-rose-100 flex items-center gap-2 text-rose-600">
-                    <AlertTriangle size={14} />
-                    <span className="text-[10px] font-bold uppercase tracking-wide">{locError}</span>
+                <div className="rounded-xl bg-[#fdecec] px-4 py-3 flex items-center gap-2.5 text-[#be123c]">
+                    <AlertTriangle size={15} className="shrink-0" />
+                    <span className="text-[12.5px] font-medium">{locError}</span>
                 </div>
             )}
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                <div className="lg:col-span-2 ent-card p-5 relative overflow-hidden flex flex-col justify-between min-h-[220px]">
-                    <div className="absolute top-0 right-0 w-48 h-48 bg-primary-500/5 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2" />
-
-                    <div className="relative z-10 flex justify-between items-start">
+                <div className="lg:col-span-2 ent-card ent-hero-tint p-6 flex flex-col justify-between min-h-[220px]">
+                    <div className="flex justify-between items-start gap-3">
                         <div>
-                            <h3 className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1.5">Today's Presence</h3>
-                            <div className="text-lg font-bold text-gray-900">
+                            <p className="text-[12px] font-medium text-[#64748b] mb-1">Today&apos;s presence</p>
+                            <h2 className="text-[20px] font-semibold text-[#0f172a] tracking-[-0.02em]">
                                 {formatDate(new Date(), { weekday: 'long', month: 'long', day: 'numeric' })}
-                            </div>
+                            </h2>
                         </div>
                         {location && (
-                            <div className="flex items-center gap-1 text-emerald-600 bg-emerald-50 px-2 py-1 rounded-md border border-emerald-100">
-                                <CheckCircle size={10} />
-                                <span className="text-[8px] font-black uppercase tracking-widest">Geo-Verified</span>
-                            </div>
+                            <span className="ent-badge ent-badge-success">
+                                <CheckCircle size={11} />
+                                Geo-verified
+                            </span>
                         )}
                     </div>
 
-                    <div className="relative z-10 grid grid-cols-2 gap-4 mt-8">
-                        <div className="bg-gray-50 p-3 rounded-md border border-gray-100">
-                            <div className="text-[9px] font-black text-gray-400 uppercase tracking-tighter mb-1">Check-In</div>
-                            <div className="text-xl font-black text-gray-900 tracking-tighter">
+                    <div className="grid grid-cols-2 gap-3.5 mt-6">
+                        <div className="bg-white/80 rounded-xl border border-white p-4">
+                            <div className="text-[11.5px] font-medium text-[#64748b] mb-1">Check-in</div>
+                            <div className="text-[22px] font-semibold text-[#0f172a] tabular-nums tracking-tight">
                                 {todayStatus?.checkInTime ? formatTime(todayStatus.checkInTime, { hour: '2-digit', minute: '2-digit', hour12: true }) : '--:--'}
                             </div>
                         </div>
-                        <div className="bg-gray-50 p-3 rounded-md border border-gray-100">
-                            <div className="text-[9px] font-black text-gray-400 uppercase tracking-tighter mb-1">Check-Out</div>
-                            <div className="text-xl font-black text-gray-900 tracking-tighter">
+                        <div className="bg-white/80 rounded-xl border border-white p-4">
+                            <div className="text-[11.5px] font-medium text-[#64748b] mb-1">Check-out</div>
+                            <div className="text-[22px] font-semibold text-[#0f172a] tabular-nums tracking-tight">
                                 {todayStatus?.checkOutTime ? formatTime(todayStatus.checkOutTime, { hour: '2-digit', minute: '2-digit', hour12: true }) : '--:--'}
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <div className="ent-card flex flex-col items-center justify-center p-8 bg-gray-50/50 border-dashed">
+                <div className="ent-card flex flex-col items-center justify-center p-6 text-center">
                     {todayStatus?.checkOutTime ? (
-                        <div className="flex flex-col items-center justify-center p-6 bg-emerald-50 rounded-md border border-emerald-100 animate-in fade-in zoom-in duration-500">
-                            <div className="w-16 h-16 rounded-full bg-emerald-100 flex items-center justify-center mb-4 text-emerald-600">
-                                <CheckCircle size={32} />
+                        <div className="flex flex-col items-center justify-center p-5 bg-[#e6f7ee] rounded-xl w-full">
+                            <div className="w-12 h-12 rounded-full bg-white flex items-center justify-center mb-3 text-[#15803d]">
+                                <CheckCircle size={24} />
                             </div>
-                            <h3 className="text-sm font-black text-emerald-800 uppercase tracking-widest mb-1">Shift Complete</h3>
-                            <p className="text-[10px] font-bold text-emerald-600 uppercase tracking-wide">
-                                {formatTime(todayStatus.checkInTime, { hour: '2-digit', minute: '2-digit', hour12: true })} - {formatTime(todayStatus.checkOutTime, { hour: '2-digit', minute: '2-digit', hour12: true })}
+                            <h3 className="text-[14px] font-semibold text-[#15803d] mb-1">Shift complete</h3>
+                            <p className="text-[12px] text-[#15803d]/90 tabular-nums">
+                                {formatTime(todayStatus.checkInTime, { hour: '2-digit', minute: '2-digit', hour12: true })} – {formatTime(todayStatus.checkOutTime, { hour: '2-digit', minute: '2-digit', hour12: true })}
                             </p>
                         </div>
                     ) : !todayStatus?.checkInTime ? (
-                        <button
-                            onClick={handleCheckIn}
-                            disabled={actionLoading}
-                            className="w-36 h-36 rounded-md bg-white border-4 border-gray-100 shadow-xl flex flex-col items-center justify-center group active:scale-95 transition-all duration-300 disabled:opacity-50"
-                        >
-                            <div className="w-16 h-16 rounded-md bg-primary-600 text-white flex items-center justify-center group-hover:scale-110 transition-transform shadow-lg shadow-primary-200">
-                                <LogIn size={24} />
+                        <div className="space-y-4 flex flex-col items-center">
+                            <div className="w-14 h-14 rounded-full bg-[#111827] text-white flex items-center justify-center shadow-[var(--shadow-jet)]">
+                                <LogIn size={22} />
                             </div>
-                            <span className="mt-3 text-[10px] font-black text-gray-900 uppercase tracking-widest">
-                                {actionLoading ? '...' : 'Check-In'}
-                            </span>
-                        </button>
+                            <div className="space-y-1">
+                                <p className="text-[13.5px] font-semibold text-[#0f172a]">Ready to start?</p>
+                                <p className="text-[12px] text-[#64748b]">Record your check-in time for today.</p>
+                            </div>
+                            <button
+                                onClick={handleCheckIn}
+                                disabled={actionLoading}
+                                className="btn-primary h-10 px-6 gap-2"
+                            >
+                                <LogIn size={15} />
+                                {actionLoading ? 'Checking in…' : 'Check in'}
+                            </button>
+                        </div>
                     ) : (
-                        <button
-                            onClick={handleCheckOut}
-                            disabled={actionLoading}
-                            className="w-36 h-36 rounded-md bg-white border-4 border-gray-100 shadow-xl flex flex-col items-center justify-center group active:scale-95 transition-all duration-300 disabled:opacity-50"
-                        >
-                            <div className="w-16 h-16 rounded-md bg-rose-600 text-white flex items-center justify-center group-hover:scale-110 transition-transform shadow-lg shadow-rose-200">
-                                <LogOut size={24} />
+                        <div className="space-y-4 flex flex-col items-center">
+                            <div className="w-14 h-14 rounded-full bg-[#fdecec] text-[#be123c] flex items-center justify-center">
+                                <LogOut size={22} />
                             </div>
-                            <span className="mt-3 text-[10px] font-black text-gray-900 uppercase tracking-widest">
-                                {actionLoading ? '...' : 'Check-Out'}
-                            </span>
-                        </button>
+                            <div className="space-y-1">
+                                <p className="text-[13.5px] font-semibold text-[#0f172a]">Shift in progress</p>
+                                <p className="text-[12px] text-[#64748b]">Check out when you finish for the day.</p>
+                            </div>
+                            <button
+                                onClick={handleCheckOut}
+                                disabled={actionLoading}
+                                className="h-10 px-6 rounded-lg bg-[#be123c] hover:bg-[#9f1239] text-white text-[12.5px] font-medium inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+                            >
+                                <LogOut size={15} />
+                                {actionLoading ? 'Checking out…' : 'Check out'}
+                            </button>
+                        </div>
                     )}
                 </div>
             </div>
 
             <div className="ent-card overflow-hidden">
-                <div className="px-5 py-3 border-b border-gray-100 bg-gray-50/50 flex justify-between items-center">
-                    <h3 className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Attendance History</h3>
-                    <History size={14} className="text-gray-400" />
+                <div className="px-5 py-3.5 border-b border-slate-900/[0.06] flex justify-between items-center">
+                    <h3 className="text-[13.5px] font-semibold text-[#0f172a]">Attendance history</h3>
+                    <History size={15} className="text-[#64748b]" />
                 </div>
                 <div className="ent-table-container">
                     <table className="ent-table">
                         <thead>
                             <tr>
-                                <th className="text-[10px] uppercase tracking-widest">Date</th>
-                                <th className="text-[10px] uppercase tracking-widest">In</th>
-                                <th className="text-[10px] uppercase tracking-widest">Out</th>
-                                <th className="text-[10px] uppercase tracking-widest">Status</th>
-                                <th className="text-[10px] uppercase tracking-widest text-right">Details</th>
+                                <th className="text-left">Date</th>
+                                <th className="text-left">In</th>
+                                <th className="text-left">Out</th>
+                                <th className="text-left">Status</th>
+                                <th className="text-right">Verification</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-gray-50">
-                            {attendance.length === 0 ? (
+                        <tbody>
+                            {loading ? (
                                 <tr>
-                                    <td colSpan={5} className="px-6 py-12 text-center text-gray-400">
-                                        <Info className="w-8 h-8 mx-auto mb-2 opacity-20" />
-                                        <p className="text-xs font-bold uppercase tracking-widest">No history discovered</p>
+                                    <td colSpan={5} className="py-12 text-center text-[12.5px] text-[#64748b]">
+                                        Loading attendance history…
+                                    </td>
+                                </tr>
+                            ) : attendance.length === 0 ? (
+                                <tr>
+                                    <td colSpan={5} className="px-6 py-12 text-center text-[#64748b]">
+                                        <Info className="w-7 h-7 mx-auto mb-2 text-[#cbd5e1]" />
+                                        <p className="text-[12.5px] font-medium">No attendance history yet</p>
                                     </td>
                                 </tr>
                             ) : (
                                 attendance.map((record) => (
-                                    <tr key={record.id} className="group hover:bg-primary-50/30 transition-colors">
-                                        <td className="px-4 py-3">
-                                            <div className="text-xs font-bold text-gray-900 uppercase whitespace-nowrap">
-                                                {formatDate(record.date, { month: 'short', day: 'numeric', year: 'numeric' })}
-                                            </div>
+                                    <tr key={record.id}>
+                                        <td className="font-medium text-[#0f172a] whitespace-nowrap">
+                                            {formatDate(record.date, { month: 'short', day: 'numeric', year: 'numeric' })}
                                         </td>
-                                        <td className="px-4 py-3">
-                                            <div className="text-xs font-black text-gray-900 tracking-tighter">
-                                                {record.checkIn ? formatTime(record.checkIn, { hour: '2-digit', minute: '2-digit', hour12: true }) : '--:--'}
-                                            </div>
+                                        <td className="text-[#334155] tabular-nums">
+                                            {record.checkIn ? formatTime(record.checkIn, { hour: '2-digit', minute: '2-digit', hour12: true }) : '—'}
                                         </td>
-                                        <td className="px-4 py-3">
-                                            <div className="text-xs font-black text-gray-900 tracking-tighter">
-                                                {record.checkOut ? formatTime(record.checkOut, { hour: '2-digit', minute: '2-digit', hour12: true }) : '--:--'}
-                                            </div>
+                                        <td className="text-[#334155] tabular-nums">
+                                            {record.checkOut ? formatTime(record.checkOut, { hour: '2-digit', minute: '2-digit', hour12: true }) : '—'}
                                         </td>
-                                        <td className="px-4 py-3">
-                                            <span className={`ent-badge font-bold uppercase ${record.status === 'present' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : record.status === 'absent' ? 'bg-rose-50 text-rose-700 border-rose-100' : 'bg-amber-50 text-amber-700 border-amber-100'}`}>
-                                                {record.status}
+                                        <td>
+                                            <span className={`ent-badge ${statusBadgeClass(record.status)}`}>
+                                                {formatStatusLabel(record.status)}
                                             </span>
                                         </td>
-                                        <td className="px-4 py-3 text-right">
+                                        <td className="text-right">
                                             {(record.ipAddress || record.location) ? (
-                                                <div className="flex items-center justify-end gap-2 group-hover:translate-x-[-4px] transition-transform" title={`IP: ${record.ipAddress || 'N/A'}`}>
-                                                    <span className="text-[9px] font-black text-gray-400 uppercase tracking-tighter">Verified</span>
-                                                    <div className={`w-1.5 h-1.5 rounded-full ${record.location ? 'bg-emerald-500' : 'bg-primary-500'}`} />
-                                                </div>
+                                                <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#475569]" title={`IP: ${record.ipAddress || 'N/A'}`}>
+                                                    <span className={`w-1.5 h-1.5 rounded-full ${record.location ? 'bg-[#16a34a]' : 'bg-[#2563eb]'}`} />
+                                                    Verified
+                                                </span>
                                             ) : (
-                                                <span className="text-[8px] font-bold text-gray-300 uppercase">System</span>
+                                                <span className="text-[11.5px] text-[#94a3b8]">System</span>
                                             )}
                                         </td>
                                     </tr>
@@ -277,4 +296,3 @@ export default function MyAttendancePage() {
         </div>
     );
 }
-

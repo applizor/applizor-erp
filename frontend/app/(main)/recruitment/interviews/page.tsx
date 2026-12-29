@@ -3,9 +3,10 @@
 import { useEffect, useState } from 'react';
 import api from '@/lib/api';
 import Link from 'next/link';
-import { Users, FileText, Calendar, Clock, RotateCw, XCircle } from 'lucide-react';
+import { Calendar, RotateCw, XCircle, ClipboardCheck } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
 import { useConfirm } from '@/context/ConfirmationContext';
+import { MicroBentoCard } from '@/components/ui/DetailBentoPrimitives';
 import ScheduleInterviewModal from '@/components/recruitment/ScheduleInterviewModal';
 import { formatDateTime } from '@/lib/format';
 
@@ -64,102 +65,170 @@ export default function InterviewsPage() {
     };
 
     return (
-        <div className="space-y-6">
-            {/* Page Header (Compact) */}
-            <div className="flex justify-between items-center bg-slate-50/50 p-4 rounded-md border border-slate-100">
+        <div className="space-y-5">
+            {/* Header Bar */}
+            <div className="ent-card p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                 <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 bg-primary-900 rounded-md flex items-center justify-center shadow-md">
-                        <Users size={16} className="text-white" />
+                    <div className="w-9 h-9 rounded-full bg-[#f1ebff] text-[#6d28d9] flex items-center justify-center shrink-0">
+                        <Calendar size={17} aria-hidden="true" />
                     </div>
                     <div>
-                        <h2 className="text-sm font-black text-gray-900 uppercase tracking-tight">Evaluation Horizon</h2>
-                        <p className="text-[9px] text-gray-400 font-bold uppercase tracking-widest">Active Assessment Sessions</p>
+                        <h2 className="text-[15px] font-semibold text-[#0f172a] leading-snug">Interviews</h2>
+                        <p className="text-[12px] text-[#64748b] mt-0.5">Scheduled candidate evaluations and scorecards</p>
                     </div>
                 </div>
 
-                <div className="flex items-center gap-3">
-                    <div className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 rounded-md">
-                        <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none">{interviews.length} Scheduled</span>
-                    </div>
-                </div>
+                <span className="ent-badge ent-badge-info tabular-nums">
+                    {interviews.length} scheduled
+                </span>
             </div>
 
-            <div className="mx-2">
-                <div className="ent-card overflow-hidden">
-                    <ul className="divide-y divide-slate-100">
-                        {interviews.map((interview) => (
-                            <li key={interview.id} className="px-6 py-4 hover:bg-slate-50/50 transition-colors group">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <MicroBentoCard
+                    label="Total interviews"
+                    value={loading && interviews.length === 0 ? '—' : interviews.length}
+                    sublabel="All candidate evaluations"
+                    highlight
+                    visual="bars"
+                />
+                <MicroBentoCard
+                    label="Scheduled"
+                    value={
+                        loading && interviews.length === 0
+                            ? '—'
+                            : interviews.filter((i) => i.status === 'scheduled').length
+                    }
+                    sublabel="Upcoming interview sessions"
+                    badge="Upcoming"
+                    badgeTone="info"
+                />
+                <MicroBentoCard
+                    label="Completed"
+                    value={
+                        loading && interviews.length === 0
+                            ? '—'
+                            : interviews.filter((i) => i.status === 'completed').length
+                    }
+                    sublabel="Evaluations scored"
+                    badgeTone="success"
+                    badge={
+                        interviews.length > 0
+                            ? `${Math.round(
+                                  (interviews.filter((i) => i.status === 'completed').length / interviews.length) * 100
+                              )}%`
+                            : '0%'
+                    }
+                    visual="ring"
+                    progress={
+                        interviews.length > 0
+                            ? (interviews.filter((i) => i.status === 'completed').length / interviews.length) * 100
+                            : 0
+                    }
+                />
+                <MicroBentoCard
+                    label="Cancelled"
+                    value={
+                        loading && interviews.length === 0
+                            ? '—'
+                            : interviews.filter((i) => i.status === 'cancelled').length
+                    }
+                    sublabel="Cancelled sessions"
+                    badge="Closed"
+                    badgeTone="neutral"
+                />
+            </div>
+
+            <div className="ent-card overflow-hidden">
+                <ul className="divide-y divide-slate-900/[0.06]">
+                    {loading && interviews.length === 0 ? (
+                        <li className="px-6 py-12 text-center text-[12.5px] text-[#64748b]">Loading interviews…</li>
+                    ) : interviews.map((interview) => {
+                        const initials = `${interview.candidate.firstName?.[0] || ''}${interview.candidate.lastName?.[0] || ''}`.toUpperCase() || '?';
+                        return (
+                            <li key={interview.id} className="px-5 py-4 hover:bg-white/70 transition-colors group">
                                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                                    <div className="flex items-center gap-4">
-                                        <div className="h-10 w-10 rounded-md bg-primary-50 flex items-center justify-center text-xs font-black text-primary-600">
-                                            {interview.candidate.firstName[0]}{interview.candidate.lastName[0]}
+                                    <div className="flex items-center gap-3.5 min-w-0">
+                                        <div className="h-10 w-10 rounded-full bg-[#111827] text-white flex items-center justify-center text-[12px] font-medium shrink-0">
+                                            {initials}
                                         </div>
-                                        <div>
-                                            <h3 className="text-sm font-black text-slate-900 tracking-tight mb-0.5">
+                                        <div className="min-w-0">
+                                            <Link
+                                                href={`/recruitment/candidates/${interview.candidateId}`}
+                                                className="text-[14px] font-semibold text-[#0f172a] hover:text-[#334155] truncate block transition-colors"
+                                            >
                                                 {interview.candidate.firstName} {interview.candidate.lastName}
-                                            </h3>
-                                            <div className="flex items-center gap-2 text-[10px] font-bold text-slate-500 uppercase tracking-tighter">
+                                            </Link>
+                                            <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#475569] mt-0.5">
                                                 <span>Round {interview.round}: {interview.type}</span>
-                                                <span className="w-1 h-1 rounded-full bg-slate-200" />
-                                                <span className="text-primary-600">{formatDateTime(interview.scheduledAt, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+                                                <span className="text-[#94a3b8]">·</span>
+                                                <span className="font-medium text-[#1d4ed8] tabular-nums">
+                                                    {formatDateTime(interview.scheduledAt, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                                                </span>
                                             </div>
-                                            <div className="text-[9px] font-black text-slate-400 mt-1 uppercase tracking-widest flex items-center gap-1.5">
-                                                <span className="w-2 h-2 rounded bg-slate-100 border border-slate-200" />
-                                                Assigned Evaluator: {interview.interviewer}
-                                            </div>
+                                            <p className="text-[11.5px] text-[#64748b] mt-0.5">
+                                                Interviewer: {interview.interviewer}
+                                            </p>
                                         </div>
                                     </div>
-                                    <div className="flex items-center gap-4 self-end sm:self-center">
-                                        <span className={`ent-badge ${interview.status === 'completed' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' :
-                                            interview.status === 'cancelled' ? 'bg-rose-50 text-rose-700 border-rose-100' :
-                                                'bg-primary-50 text-primary-700 border-primary-100'
-                                            }`}>
+                                    <div className="flex items-center gap-2.5 self-end sm:self-center shrink-0">
+                                        <span className={`ent-badge capitalize ${
+                                            interview.status === 'completed'
+                                                ? 'ent-badge-success'
+                                                : interview.status === 'cancelled'
+                                                    ? 'ent-badge-danger'
+                                                    : 'ent-badge-info'
+                                        }`}>
                                             {interview.status}
                                         </span>
 
                                         {interview.status === 'scheduled' && (
-                                            <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                            <div className="flex items-center gap-1.5">
                                                 <button
+                                                    type="button"
                                                     onClick={() => setRescheduleModal({ isOpen: true, interview })}
-                                                    className="p-1.5 text-primary-600 hover:bg-primary-50 rounded bg-white border border-slate-200"
+                                                    className="w-8 h-8 rounded-lg bg-white/90 border border-slate-900/[0.08] text-[#475569] hover:text-[#1d4ed8] hover:bg-[#e8f2ff] inline-flex items-center justify-center transition-colors"
                                                     title="Reschedule"
+                                                    aria-label="Reschedule interview"
                                                 >
-                                                    <RotateCw size={14} />
+                                                    <RotateCw size={13.5} aria-hidden="true" />
                                                 </button>
                                                 <button
+                                                    type="button"
                                                     onClick={() => handleCancel(interview.id)}
-                                                    className="p-1.5 text-rose-500 hover:bg-rose-50 rounded bg-white border border-slate-200"
-                                                    title="Cancel"
+                                                    className="w-8 h-8 rounded-lg bg-white/90 border border-slate-900/[0.08] text-[#be123c] hover:bg-[#fdecec] inline-flex items-center justify-center transition-colors"
+                                                    title="Cancel interview"
+                                                    aria-label="Cancel interview"
                                                 >
-                                                    <XCircle size={14} />
+                                                    <XCircle size={13.5} aria-hidden="true" />
                                                 </button>
                                             </div>
                                         )}
 
                                         <Link
                                             href={`/recruitment/interviews/${interview.id}/scorecard`}
-                                            className="text-[10px] font-black text-primary-600 uppercase tracking-widest hover:text-primary-800 transition-colors bg-primary-50/50 px-3 py-1.5 rounded-lg border border-primary-100 opacity-0 group-hover:opacity-100"
+                                            className="btn-secondary py-1.5 px-3 text-[12px] gap-1.5 whitespace-nowrap"
                                         >
-                                            Assess
+                                            <ClipboardCheck size={13} aria-hidden="true" />
+                                            Scorecard
                                         </Link>
                                     </div>
                                 </div>
                             </li>
-                        ))}
-                        {interviews.length === 0 && (
-                            <li className="px-6 py-12 text-center">
-                                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">No evaluation sessions discovered in horizon.</p>
-                            </li>
-                        )}
-                    </ul>
-                </div>
+                        );
+                    })}
+                    {!loading && interviews.length === 0 && (
+                        <li className="px-6 py-12 text-center">
+                            <p className="text-[13px] font-medium text-[#64748b]">No interviews scheduled.</p>
+                        </li>
+                    )}
+                </ul>
             </div>
 
             {rescheduleModal.interview && (
                 <ScheduleInterviewModal
                     isOpen={rescheduleModal.isOpen}
                     onClose={() => setRescheduleModal({ isOpen: false, interview: null })}
-                    candidateId={rescheduleModal.interview.candidateId} // Add this to Interview interface if missing
+                    candidateId={rescheduleModal.interview.candidateId}
                     candidateName={`${rescheduleModal.interview.candidate.firstName} ${rescheduleModal.interview.candidate.lastName}`}
                     onSuccess={() => {
                         setRescheduleModal({ isOpen: false, interview: null });

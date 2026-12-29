@@ -4,8 +4,16 @@ import { useState, useEffect } from 'react';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import PageHeader from '@/components/ui/PageHeader';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import {
+  MobileCardList,
+  MobileCard,
+  MobileCardHeader,
+  MobileCardFields,
+  MobileCardField,
+} from '@/components/ui/MobileCardList';
 import {
   BookOpen,
   FileText,
@@ -121,9 +129,9 @@ export default function PlatformAccountingPage() {
     rows.reduce((s, a) => s + Number(a.balance || 0), 0);
 
   const tabs: { id: Tab; label: string; icon: any }[] = [
-    { id: 'payments', label: 'Subscription Payments', icon: CreditCard },
+    { id: 'payments', label: 'Subscription payments', icon: CreditCard },
     { id: 'accounts', label: 'Platform COA', icon: BookOpen },
-    { id: 'journal', label: 'Platform Journal', icon: FileText },
+    { id: 'journal', label: 'Platform journal', icon: FileText },
     { id: 'pnl', label: 'Platform P&L', icon: LineChart },
   ];
 
@@ -132,268 +140,276 @@ export default function PlatformAccountingPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 bg-white p-5 rounded-md border border-gray-200 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-lg font-black text-gray-900 uppercase tracking-tight">
-            Platform Accounting
-          </h1>
-          <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest mt-1">
-            Applizor SaaS books — subscription revenue (separate from tenant company ledgers)
-          </p>
-          {platformCompany && (
-            <p className="text-xs text-slate-600 mt-2 flex items-center gap-1.5">
-              <Building2 size={12} />
-              Books company: <span className="font-semibold">{platformCompany.name}</span>
-              <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-slate-600">
-                isPlatform
-              </span>
-            </p>
-          )}
-        </div>
-        <Button variant="outline" size="sm" onClick={load} className="gap-2">
-          <RefreshCw size={14} /> Refresh
-        </Button>
-      </div>
+    <div className="space-y-5 pb-12 animate-fade-in">
+      <PageHeader
+        title="Platform accounting"
+        subtitle="Applizor SaaS books — subscription revenue separate from tenant company ledgers"
+        icon={BookOpen}
+        actions={
+          <Button variant="secondary" size="sm" onClick={load} className="gap-1.5 whitespace-nowrap">
+            <RefreshCw size={14} aria-hidden="true" /> Refresh
+          </Button>
+        }
+      />
 
-      <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 flex gap-3">
-        <AlertTriangle size={18} className="shrink-0 mt-0.5" />
-        <div>
-          <p className="font-semibold">This is not tenant accounting</p>
-          <p className="text-amber-800/90 text-xs mt-1">
-            Tenant Chart of Accounts / Journal / P&amp;L live under each company&apos;s{' '}
-            <Link href="/accounting/chart-of-accounts" className="underline font-medium">
+      {platformCompany && (
+        <div className="ent-card px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-[12.5px] text-[#334155]">
+            <span className="w-7 h-7 rounded-full bg-[#eef2f6] text-[#111827] flex items-center justify-center shrink-0">
+              <Building2 size={13.5} aria-hidden="true" />
+            </span>
+            <span>
+              Books company: <strong className="text-[#0f172a] font-semibold">{platformCompany.name}</strong>
+            </span>
+          </div>
+          <span className="ent-badge ent-badge-neutral">Platform ledger</span>
+        </div>
+      )}
+
+      <div className="ent-card p-4 flex items-start gap-3 bg-[#fff2e5]/65 border-[#fed7aa]/60">
+        <span className="w-8 h-8 rounded-full bg-[#fff2e5] text-[#c2410c] flex items-center justify-center shrink-0 mt-0.5">
+          <AlertTriangle size={15} aria-hidden="true" />
+        </span>
+        <div className="text-[12.5px] text-[#7c2d12]">
+          <p className="font-semibold text-[#0f172a]">Separate from tenant accounting</p>
+          <p className="text-[#9a3412] mt-0.5 leading-relaxed">
+            Tenant Chart of Accounts, Journal, and P&amp;L live under each company&apos;s{' '}
+            <Link href="/accounting/chart-of-accounts" className="underline font-medium text-[#0f172a]">
               Accounting
             </Link>{' '}
             module. Country COA templates are managed at{' '}
-            <Link href="/superadmin/coa" className="underline font-medium">
-              COA Templates
+            <Link href="/superadmin/coa" className="underline font-medium text-[#0f172a]">
+              COA templates
             </Link>
             . Subscription payments post revenue here only.
           </p>
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2 border-b border-gray-200 pb-2">
-        {tabs.map((t) => {
-          const Icon = t.icon;
-          const active = tab === t.id;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTab(t.id)}
-              className={`flex items-center gap-2 rounded-md px-3 py-2 text-xs font-bold uppercase tracking-wide transition-colors ${
-                active
-                  ? 'bg-slate-900 text-white'
-                  : 'bg-white text-slate-600 border border-gray-200 hover:bg-slate-50'
-              }`}
-            >
-              <Icon size={14} />
-              {t.label}
-            </button>
-          );
-        })}
+      {/* Segmented Tabs */}
+      <div className="overflow-x-auto pb-1">
+        <div className="ent-seg-tabs" role="tablist" aria-label="Platform accounting sections">
+          {tabs.map((t) => {
+            const Icon = t.icon;
+            const active = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                data-active={active}
+                onClick={() => setTab(t.id)}
+                className="ent-seg-tab inline-flex items-center gap-1.5"
+              >
+                <Icon size={13} aria-hidden="true" />
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {loading ? (
-        <div className="flex justify-center items-center min-h-[280px]">
+        <div className="ent-card flex justify-center items-center min-h-[280px]">
           <LoadingSpinner />
         </div>
       ) : (
         <>
           {tab === 'payments' && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-sm uppercase tracking-wider">
-                  Tenant SaaS subscription payments
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="overflow-x-auto">
-                {payments.length === 0 ? (
-                  <p className="text-sm text-gray-500 py-8 text-center">
-                    No gateway-paid subscriptions yet. When a tenant pays via billing checkout,
-                    revenue posts here with reference SUB-&#123;orderId&#125;.
-                  </p>
-                ) : (
-                  <>
-                  <div className="hidden md:block">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b text-left text-[10px] uppercase tracking-wider text-gray-500">
-                        <th className="pb-2 pr-3">Tenant</th>
-                        <th className="pb-2 pr-3">Plan</th>
-                        <th className="pb-2 pr-3">Amount</th>
-                        <th className="pb-2 pr-3">Gateway</th>
-                        <th className="pb-2 pr-3">Journal</th>
-                        <th className="pb-2">Updated</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {payments.map((p) => (
-                        <tr key={p.subscriptionId} className="border-b border-gray-100">
-                          <td className="py-2.5 pr-3 font-medium">{p.tenantName || p.tenantCompanyId}</td>
-                          <td className="py-2.5 pr-3">{p.planName || p.planCode || '—'}</td>
-                          <td className="py-2.5 pr-3">
-                            {p.amount != null
-                              ? `${p.currency || ''} ${Number(p.amount).toFixed(2)}`
-                              : '—'}
-                          </td>
-                          <td className="py-2.5 pr-3">{p.gateway || '—'}</td>
-                          <td className="py-2.5 pr-3">
-                            {p.journalPosted ? (
-                              <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold uppercase text-emerald-700">
-                                {p.journalReference || 'Posted'}
-                              </span>
-                            ) : (
-                              <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-gray-500">
-                                Not posted
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-2.5 text-gray-500">
-                            {p.updatedAt ? format(new Date(p.updatedAt), 'dd MMM yyyy') : '—'}
-                          </td>
+            <div className="ent-card overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-slate-900/[0.06] flex items-center justify-between gap-3">
+                <h2 className="text-[14px] font-semibold text-[#0f172a]">Tenant SaaS subscription payments</h2>
+                <span className="ent-badge ent-badge-neutral tabular-nums">{payments.length} payments</span>
+              </div>
+              {payments.length === 0 ? (
+                <p className="text-[13px] text-[#64748b] py-10 px-5 text-center">
+                  No gateway-paid subscriptions yet. When a tenant pays via billing checkout,
+                  revenue posts here with reference SUB-&#123;orderId&#125;.
+                </p>
+              ) : (
+                <>
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="ent-table">
+                      <thead>
+                        <tr>
+                          <th className="text-left">Tenant</th>
+                          <th className="text-left">Plan</th>
+                          <th className="text-right">Amount</th>
+                          <th className="text-left">Gateway</th>
+                          <th className="text-left">Journal</th>
+                          <th className="text-left">Updated</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {payments.map((p) => (
+                          <tr key={p.subscriptionId}>
+                            <td className="font-medium text-[#0f172a]">{p.tenantName || p.tenantCompanyId}</td>
+                            <td className="text-[#334155]">{p.planName || p.planCode || '—'}</td>
+                            <td className="text-right font-mono font-semibold text-[#0f172a] tabular-nums">
+                              {p.amount != null
+                                ? `${p.currency || ''} ${Number(p.amount).toFixed(2)}`
+                                : '—'}
+                            </td>
+                            <td className="capitalize text-[#475569]">{p.gateway || '—'}</td>
+                            <td>
+                              {p.journalPosted ? (
+                                <span className="ent-badge ent-badge-success">
+                                  {p.journalReference || 'Posted'}
+                                </span>
+                              ) : (
+                                <span className="ent-badge ent-badge-neutral">
+                                  Not posted
+                                </span>
+                              )}
+                            </td>
+                            <td className="text-[#64748b] tabular-nums">
+                              {p.updatedAt ? format(new Date(p.updatedAt), 'dd MMM yyyy') : '—'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
 
-                  {/* Mobile card layout (< md): same payment data as the table */}
-                  <ul className="md:hidden divide-y divide-gray-100" aria-label="Tenant subscription payments">
+                  {/* Mobile card layout (< md) */}
+                  <MobileCardList label="Tenant subscription payments">
                     {payments.map((p) => (
-                      <li key={p.subscriptionId} className="py-3 space-y-1.5">
-                        <div className="flex items-start justify-between gap-3">
-                          <p className="font-medium text-[11px] text-gray-900 min-w-0 truncate">{p.tenantName || p.tenantCompanyId}</p>
-                          <p className="text-[11px] font-black tabular-nums shrink-0">
-                            {p.amount != null ? `${p.currency || ''} ${Number(p.amount).toFixed(2)}` : '—'}
-                          </p>
-                        </div>
-                        <p className="text-[10px] text-gray-500">{p.planName || p.planCode || '—'} · {p.gateway || '—'}</p>
+                      <MobileCard key={p.subscriptionId}>
+                        <MobileCardHeader
+                          primary={p.tenantName || p.tenantCompanyId}
+                          secondary={`${p.planName || p.planCode || '—'} · ${p.gateway || '—'}`}
+                          right={
+                            <span className="font-mono text-[13px] font-semibold text-[#0f172a] tabular-nums">
+                              {p.amount != null ? `${p.currency || ''} ${Number(p.amount).toFixed(2)}` : '—'}
+                            </span>
+                          }
+                        />
                         <div className="flex items-center justify-between gap-3">
                           {p.journalPosted ? (
-                            <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold uppercase text-emerald-700">
+                            <span className="ent-badge ent-badge-success">
                               {p.journalReference || 'Posted'}
                             </span>
                           ) : (
-                            <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-gray-500">
+                            <span className="ent-badge ent-badge-neutral">
                               Not posted
                             </span>
                           )}
-                          <span className="text-[10px] text-gray-500">
+                          <span className="text-[12px] text-[#64748b] tabular-nums">
                             {p.updatedAt ? format(new Date(p.updatedAt), 'dd MMM yyyy') : '—'}
                           </span>
                         </div>
-                      </li>
+                      </MobileCard>
                     ))}
-                  </ul>
-                  </>
-                )}
-              </CardContent>
-            </Card>
+                  </MobileCardList>
+                </>
+              )}
+            </div>
           )}
 
           {tab === 'accounts' && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-sm uppercase tracking-wider">
-                  Platform chart of accounts
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="overflow-x-auto">
-                <div className="hidden md:block">
-                <table className="w-full text-sm">
+            <div className="ent-card overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-slate-900/[0.06] flex items-center justify-between gap-3">
+                <h2 className="text-[14px] font-semibold text-[#0f172a]">Platform chart of accounts</h2>
+                <span className="ent-badge ent-badge-neutral tabular-nums">{accounts.length} accounts</span>
+              </div>
+              <div className="hidden md:block overflow-x-auto">
+                <table className="ent-table">
                   <thead>
-                    <tr className="border-b text-left text-[10px] uppercase tracking-wider text-gray-500">
-                      <th className="pb-2 pr-3">Code</th>
-                      <th className="pb-2 pr-3">Name</th>
-                      <th className="pb-2 pr-3">Type</th>
-                      <th className="pb-2 text-right">Balance</th>
+                    <tr>
+                      <th className="text-left">Code</th>
+                      <th className="text-left">Name</th>
+                      <th className="text-left">Type</th>
+                      <th className="text-right">Balance</th>
                     </tr>
                   </thead>
                   <tbody>
                     {accounts.map((a) => (
-                      <tr key={a.id} className="border-b border-gray-100">
-                        <td className="py-2 pr-3 font-mono text-xs">{a.code}</td>
-                        <td className="py-2 pr-3">{a.name}</td>
-                        <td className="py-2 pr-3 capitalize text-gray-600">{a.type}</td>
-                        <td className="py-2 text-right font-medium">
+                      <tr key={a.id}>
+                        <td className="font-mono text-[12px] text-[#64748b]">{a.code}</td>
+                        <td className="font-medium text-[#0f172a]">{a.name}</td>
+                        <td>
+                          <span className="ent-badge ent-badge-neutral capitalize">{a.type}</span>
+                        </td>
+                        <td className="text-right font-mono font-semibold text-[#0f172a] tabular-nums">
                           {Number(a.balance || 0).toFixed(2)}
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-                </div>
+              </div>
 
-                {/* Mobile card layout (< md): same account data as the table */}
-                <ul className="md:hidden divide-y divide-gray-100" aria-label="Platform chart of accounts">
-                  {accounts.map((a) => (
-                    <li key={a.id} className="py-2.5 flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="font-mono text-[11px] text-gray-900 truncate">{a.code} · {a.name}</p>
-                        <p className="text-[10px] capitalize text-gray-500">{a.type}</p>
-                      </div>
-                      <p className="text-[11px] font-black tabular-nums shrink-0">{Number(a.balance || 0).toFixed(2)}</p>
-                    </li>
-                  ))}
-                </ul>
-              </CardContent>
-            </Card>
+              {/* Mobile card layout (< md) */}
+              <MobileCardList label="Platform chart of accounts">
+                {accounts.map((a) => (
+                  <MobileCard key={a.id}>
+                    <MobileCardHeader
+                      primary={`${a.code} · ${a.name}`}
+                      secondary={a.type}
+                      right={
+                        <span className="font-mono text-[13px] font-semibold text-[#0f172a] tabular-nums">
+                          {Number(a.balance || 0).toFixed(2)}
+                        </span>
+                      }
+                    />
+                  </MobileCard>
+                ))}
+              </MobileCardList>
+            </div>
           )}
 
           {tab === 'journal' && (
             <Card>
               <CardHeader>
-                <CardTitle className="text-sm uppercase tracking-wider">
-                  Platform journal entries
-                </CardTitle>
+                <CardTitle>Platform journal entries</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 {entries.length === 0 ? (
-                  <p className="text-sm text-gray-500 py-8 text-center">No platform journals yet.</p>
+                  <p className="text-[13px] text-[#64748b] py-8 text-center">No platform journals yet.</p>
                 ) : (
                   entries.map((e) => (
-                    <div key={e.id} className="rounded border border-gray-200 p-3">
-                      <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
-                        <div>
-                          <span className="font-mono text-xs font-bold text-slate-700">
+                    <div key={e.id} className="rounded-xl border border-slate-900/[0.07] bg-white/65 p-4 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <span className="font-mono text-[12.5px] font-semibold text-[#0f172a]">
                             {e.reference || '—'}
                           </span>
-                          <span className="ml-2 text-xs text-gray-500">
+                          <span className="text-[12px] text-[#64748b]">
                             {e.date ? format(new Date(e.date), 'dd MMM yyyy') : ''}
                           </span>
                         </div>
-                        <span className="text-[10px] font-bold uppercase text-emerald-700">
+                        <span className="ent-badge ent-badge-success capitalize">
                           {e.status}
                         </span>
                       </div>
-                      <p className="text-sm text-gray-800 mb-2">{e.description}</p>
-                      <table className="w-full text-xs">
-                        <thead>
-                          <tr className="text-gray-500 text-left">
-                            <th className="pb-1">Account</th>
-                            <th className="pb-1 text-right">Debit</th>
-                            <th className="pb-1 text-right">Credit</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {(e.lines || []).map((l: any) => (
-                            <tr key={l.id}>
-                              <td className="py-0.5">
-                                {l.account?.code} — {l.account?.name}
-                              </td>
-                              <td className="py-0.5 text-right">
-                                {Number(l.debit) > 0 ? Number(l.debit).toFixed(2) : ''}
-                              </td>
-                              <td className="py-0.5 text-right">
-                                {Number(l.credit) > 0 ? Number(l.credit).toFixed(2) : ''}
-                              </td>
+                      <p className="text-[13px] text-[#334155]">{e.description}</p>
+                      <div className="overflow-x-auto rounded-lg border border-slate-900/[0.06] bg-white/80">
+                        <table className="ent-table">
+                          <thead>
+                            <tr>
+                              <th className="text-left">Account</th>
+                              <th className="text-right">Debit</th>
+                              <th className="text-right">Credit</th>
                             </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                          </thead>
+                          <tbody>
+                            {(e.lines || []).map((l: any) => (
+                              <tr key={l.id}>
+                                <td>
+                                  {l.account?.code} — {l.account?.name}
+                                </td>
+                                <td className="text-right font-mono tabular-nums">
+                                  {Number(l.debit) > 0 ? Number(l.debit).toFixed(2) : ''}
+                                </td>
+                                <td className="text-right font-mono tabular-nums">
+                                  {Number(l.credit) > 0 ? Number(l.credit).toFixed(2) : ''}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
                     </div>
                   ))
                 )}
@@ -403,47 +419,49 @@ export default function PlatformAccountingPage() {
 
           {tab === 'pnl' && pnl && (
             <div className="space-y-4">
-              <div className="flex flex-wrap gap-3 items-end">
-                <label className="text-xs font-bold uppercase text-gray-500">
-                  From
+              <div className="ent-card p-3.5 flex flex-wrap gap-4 items-end">
+                <div className="ent-form-group w-44">
+                  <label htmlFor="platform-pnl-from" className="ent-label">From</label>
                   <input
+                    id="platform-pnl-from"
                     type="date"
-                    className="mt-1 block rounded border border-gray-200 px-2 py-1.5 text-sm"
+                    className="ent-input h-9"
                     value={dateRange.startDate}
                     onChange={(ev) =>
                       setDateRange((d) => ({ ...d, startDate: ev.target.value }))
                     }
                   />
-                </label>
-                <label className="text-xs font-bold uppercase text-gray-500">
-                  To
+                </div>
+                <div className="ent-form-group w-44">
+                  <label htmlFor="platform-pnl-to" className="ent-label">To</label>
                   <input
+                    id="platform-pnl-to"
                     type="date"
-                    className="mt-1 block rounded border border-gray-200 px-2 py-1.5 text-sm"
+                    className="ent-input h-9"
                     value={dateRange.endDate}
                     onChange={(ev) =>
                       setDateRange((d) => ({ ...d, endDate: ev.target.value }))
                     }
                   />
-                </label>
+                </div>
               </div>
               <div className="grid gap-4 md:grid-cols-2">
                 <Card>
                   <CardHeader>
-                    <CardTitle className="text-sm uppercase">Revenue</CardTitle>
+                    <CardTitle>Revenue</CardTitle>
                   </CardHeader>
                   <CardContent>
                     {(pnl.revenue || []).concat(pnl.otherIncome || []).map((a) => (
-                      <div key={a.id} className="flex justify-between text-sm py-1 border-b border-gray-50">
-                        <span>
+                      <div key={a.id} className="flex justify-between text-[13px] py-2 border-b border-slate-900/[0.05]">
+                        <span className="text-[#334155]">
                           {a.code} {a.name}
                         </span>
-                        <span className="font-medium">{Number(a.balance || 0).toFixed(2)}</span>
+                        <span className="font-mono font-medium text-[#0f172a] tabular-nums">{Number(a.balance || 0).toFixed(2)}</span>
                       </div>
                     ))}
-                    <div className="flex justify-between text-sm font-bold pt-3">
+                    <div className="flex justify-between text-[13.5px] font-semibold text-[#0f172a] pt-3">
                       <span>Total income</span>
-                      <span>
+                      <span className="font-mono tabular-nums">
                         {(
                           sumBalances(pnl.revenue || []) + sumBalances(pnl.otherIncome || [])
                         ).toFixed(2)}
@@ -453,20 +471,20 @@ export default function PlatformAccountingPage() {
                 </Card>
                 <Card>
                   <CardHeader>
-                    <CardTitle className="text-sm uppercase">Expenses</CardTitle>
+                    <CardTitle>Expenses</CardTitle>
                   </CardHeader>
                   <CardContent>
                     {(pnl.costOfGoodsSold || []).concat(pnl.operatingExpenses || []).map((a) => (
-                      <div key={a.id} className="flex justify-between text-sm py-1 border-b border-gray-50">
-                        <span>
+                      <div key={a.id} className="flex justify-between text-[13px] py-2 border-b border-slate-900/[0.05]">
+                        <span className="text-[#334155]">
                           {a.code} {a.name}
                         </span>
-                        <span className="font-medium">{Number(a.balance || 0).toFixed(2)}</span>
+                        <span className="font-mono font-medium text-[#0f172a] tabular-nums">{Number(a.balance || 0).toFixed(2)}</span>
                       </div>
                     ))}
-                    <div className="flex justify-between text-sm font-bold pt-3">
+                    <div className="flex justify-between text-[13.5px] font-semibold text-[#0f172a] pt-3">
                       <span>Total expenses</span>
-                      <span>
+                      <span className="font-mono tabular-nums">
                         {(
                           sumBalances(pnl.costOfGoodsSold || []) +
                           sumBalances(pnl.operatingExpenses || [])
@@ -476,19 +494,17 @@ export default function PlatformAccountingPage() {
                   </CardContent>
                 </Card>
               </div>
-              <Card>
-                <CardContent className="py-4 flex justify-between items-center">
-                  <span className="text-sm font-bold uppercase tracking-wider">Net (period)</span>
-                  <span className="text-lg font-black">
-                    {(
-                      sumBalances(pnl.revenue || []) +
-                      sumBalances(pnl.otherIncome || []) -
-                      sumBalances(pnl.costOfGoodsSold || []) -
-                      sumBalances(pnl.operatingExpenses || [])
-                    ).toFixed(2)}
-                  </span>
-                </CardContent>
-              </Card>
+              <div className="ent-card ent-hero-tint p-5 flex justify-between items-center">
+                <span className="text-[14px] font-semibold text-[#0f172a]">Net income (period)</span>
+                <span className="text-[22px] font-semibold text-[#0f172a] font-mono tabular-nums tracking-[-0.02em]">
+                  {(
+                    sumBalances(pnl.revenue || []) +
+                    sumBalances(pnl.otherIncome || []) -
+                    sumBalances(pnl.costOfGoodsSold || []) -
+                    sumBalances(pnl.operatingExpenses || [])
+                  ).toFixed(2)}
+                </span>
+              </div>
             </div>
           )}
         </>

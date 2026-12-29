@@ -160,10 +160,10 @@ function CategoryPill({
             type="button"
             aria-pressed={active}
             onClick={onClick}
-            className={`inline-flex min-h-[32px] items-center rounded-full border px-3 py-1 text-[9px] font-black uppercase tracking-widest transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1 ${
+            className={`inline-flex min-h-[32px] items-center rounded-lg border px-3 py-1 text-[11.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20 ${
                 active
-                    ? 'border-primary-600 bg-primary-600 text-white'
-                    : 'border-slate-200 bg-white text-slate-600 hover:border-primary-200 hover:text-primary-700'
+                    ? 'border-[#111827] bg-[#111827] text-white'
+                    : 'border-slate-900/[0.08] bg-white text-slate-600 hover:border-slate-900/20 hover:text-slate-900'
             }`}
         >
             {children}
@@ -182,7 +182,7 @@ function CategoryBadge({ name }: { name: string }) {
 
 function ArticleMeta({ article }: { article: PublicKbArticleSummary | PublicKbArticleDetail }) {
     return (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[9px] font-bold uppercase tracking-widest text-slate-400">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[9px] font-medium text-slate-400">
             <span className="inline-flex items-center gap-1">
                 <Eye size={10} aria-hidden="true" />
                 {article.views} {article.views === 1 ? 'view' : 'views'}
@@ -428,7 +428,7 @@ export function HelpCenterBrowser({ companyId, articleBasePath }: HelpCenterBrow
                     <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-2.5">
                         <p
                             aria-live="polite"
-                            className="text-[10px] font-black uppercase tracking-widest text-slate-500"
+                            className="text-[11.5px] font-medium text-slate-500"
                         >
                             {articlesLoading ? (
                                 'Loading articles…'
@@ -444,7 +444,7 @@ export function HelpCenterBrowser({ companyId, articleBasePath }: HelpCenterBrow
                             <button
                                 type="button"
                                 onClick={clearFilters}
-                                className="rounded text-[9px] font-black uppercase tracking-widest text-slate-400 underline underline-offset-2 transition-colors hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                                className="rounded text-[11.5px] font-medium text-slate-500 underline underline-offset-2 transition-colors hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20"
                             >
                                 Clear
                             </button>
@@ -474,7 +474,7 @@ export function HelpCenterBrowser({ companyId, articleBasePath }: HelpCenterBrow
                                             className="group flex items-start justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500"
                                         >
                                             <div className="min-w-0">
-                                                <h3 className="truncate text-[12px] font-black text-slate-900 transition-colors group-hover:text-primary-600">
+                                                <h3 className="truncate text-[13px] font-semibold text-slate-900 transition-colors group-hover:text-slate-700">
                                                     {article.title}
                                                 </h3>
                                                 {article.excerpt && (
@@ -482,7 +482,7 @@ export function HelpCenterBrowser({ companyId, articleBasePath }: HelpCenterBrow
                                                         {article.excerpt}
                                                     </p>
                                                 )}
-                                                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                                                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[9px] font-medium text-slate-400">
                                                     {categoryName && (
                                                         <span className="inline-flex items-center gap-1">
                                                             <FolderOpen size={10} aria-hidden="true" />
@@ -583,7 +583,7 @@ export function HelpCenterArticleView({
     const backLink = (
         <Link
             href={backHref}
-            className="inline-flex items-center gap-1.5 rounded text-[10px] font-black uppercase tracking-widest text-slate-500 transition-colors hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
+            className="inline-flex items-center gap-1.5 rounded text-[11.5px] font-medium text-slate-500 transition-colors hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20"
         >
             <ArrowLeft size={12} aria-hidden="true" />
             {backLabel}
@@ -650,7 +650,7 @@ export function HelpCenterArticleView({
             <div className="ent-card p-5 md:p-8">
                 <header className="border-b border-slate-100 pb-4">
                     {article.category && <CategoryBadge name={article.category.name} />}
-                    <h1 className="mt-2 text-lg font-black leading-tight tracking-tight text-slate-900 md:text-2xl">
+                    <h1 className="mt-2 text-lg font-semibold leading-tight tracking-tight text-slate-900 md:text-2xl">
                         {article.title}
                     </h1>
                     {article.excerpt && (
@@ -675,18 +675,18 @@ export function HelpCenterArticleView({
 
 export function PublicHelpCenterShell({ children }: { children: ReactNode }) {
     return (
-        <div className="min-h-screen bg-slate-50">
-            <header className="sticky top-0 z-40 border-b border-slate-200 bg-white">
-                <div className="mx-auto flex h-16 max-w-4xl items-center justify-between gap-3 px-4">
-                    <div className="flex min-w-0 items-center gap-3">
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary-600 text-white">
-                            <BookOpen size={16} aria-hidden="true" />
+        <div className="min-h-screen">
+            <header className="app-header">
+                <div className="mx-auto flex h-14 w-full max-w-4xl items-center justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#111827] text-white">
+                            <BookOpen size={15} aria-hidden="true" />
                         </div>
-                        <span className="truncate text-sm font-black uppercase tracking-tight text-slate-900">
+                        <span className="truncate text-sm font-semibold tracking-tight text-slate-900">
                             Help Center
                         </span>
                     </div>
-                    <span className="hidden shrink-0 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400 sm:inline">
+                    <span className="hidden shrink-0 text-xs font-medium text-slate-500 sm:inline">
                         Self-service support
                     </span>
                 </div>
@@ -694,8 +694,8 @@ export function PublicHelpCenterShell({ children }: { children: ReactNode }) {
 
             <main className="mx-auto max-w-4xl px-4 py-8">{children}</main>
 
-            <footer className="mx-auto mt-16 max-w-4xl border-t border-slate-200 px-4 py-6">
-                <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400">
+            <footer className="mx-auto mt-16 max-w-4xl border-t border-slate-900/[0.06] px-4 py-6">
+                <p className="text-xs font-normal text-slate-400">
                     Powered by Applizor ERP
                 </p>
             </footer>

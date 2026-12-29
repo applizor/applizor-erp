@@ -257,7 +257,7 @@ export default function PortalDashboard() {
                                                     </span>
                                                 )}
                                             </div>
-                                            <div className="mt-2 text-[12px] text-slate-600 bg-slate-50 border border-slate-100 px-3 py-2 rounded-lg break-words">
+                                            <div className="mt-2 text-[12px] text-slate-600 bg-white/75 border border-slate-900/[0.08] px-3 py-2 rounded-lg break-words">
                                                 {preview}
                                             </div>
                                         </div>
@@ -268,7 +268,7 @@ export default function PortalDashboard() {
                                     <Link
                                         key={activity.id}
                                         href={`/portal/projects/${activity.projectId}`}
-                                        className={`ent-card p-4 block hover:shadow-md hover:border-primary-200 transition-all group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500${isGlass ? ' glass-card' : ''}`}
+                                        className={`ent-card p-4 block hover:shadow-md hover:border-slate-900/15 transition-all group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20${isGlass ? ' glass-card' : ''}`}
                                     >
                                         {cardInner}
                                     </Link>
@@ -298,20 +298,20 @@ export default function PortalDashboard() {
                         <div className="space-y-2">
                             <Link
                                 href="/portal/documents"
-                                className="flex items-center justify-between gap-2 text-[13px] font-medium px-3 py-2.5 rounded-lg border border-slate-200/70 bg-slate-50/70 text-slate-700 hover:border-primary-300 hover:text-primary-700 transition-colors min-h-[40px]"
+                                className="flex items-center justify-between gap-2 text-[13px] font-medium px-3 py-2.5 rounded-lg border border-slate-900/[0.08] bg-white/75 text-slate-700 hover:bg-white hover:border-slate-900/20 hover:text-slate-900 transition-colors min-h-[40px]"
                             >
                                 <span className="flex items-center gap-2 min-w-0">
-                                    <FolderOpen size={15} className="text-primary-600 shrink-0" aria-hidden="true" />
+                                    <FolderOpen size={15} className="text-[#111827] shrink-0" aria-hidden="true" />
                                     <span className="truncate">Shared Documents</span>
                                 </span>
                                 <ArrowRight size={14} className="text-slate-400 shrink-0" aria-hidden="true" />
                             </Link>
                             <Link
                                 href="/portal/tickets"
-                                className="flex items-center justify-between gap-2 text-[13px] font-medium px-3 py-2.5 rounded-lg border border-slate-200/70 bg-slate-50/70 text-slate-700 hover:border-primary-300 hover:text-primary-700 transition-colors min-h-[40px]"
+                                className="flex items-center justify-between gap-2 text-[13px] font-medium px-3 py-2.5 rounded-lg border border-slate-900/[0.08] bg-white/75 text-slate-700 hover:bg-white hover:border-slate-900/20 hover:text-slate-900 transition-colors min-h-[40px]"
                             >
                                 <span className="flex items-center gap-2 min-w-0">
-                                    <LifeBuoy size={15} className="text-primary-600 shrink-0" aria-hidden="true" />
+                                    <LifeBuoy size={15} className="text-[#111827] shrink-0" aria-hidden="true" />
                                     <span className="truncate">Support Tickets</span>
                                 </span>
                                 <ArrowRight size={14} className="text-slate-400 shrink-0" aria-hidden="true" />
@@ -319,10 +319,10 @@ export default function PortalDashboard() {
                             {isMain && (
                                 <Link
                                     href="/portal/invoices"
-                                    className="flex items-center justify-between gap-2 text-[13px] font-medium px-3 py-2.5 rounded-lg border border-slate-200/70 bg-slate-50/70 text-slate-700 hover:border-primary-300 hover:text-primary-700 transition-colors min-h-[40px]"
+                                    className="flex items-center justify-between gap-2 text-[13px] font-medium px-3 py-2.5 rounded-lg border border-slate-900/[0.08] bg-white/75 text-slate-700 hover:bg-white hover:border-slate-900/20 hover:text-slate-900 transition-colors min-h-[40px]"
                                 >
                                     <span className="flex items-center gap-2 min-w-0">
-                                        <CreditCard size={15} className="text-primary-600 shrink-0" aria-hidden="true" />
+                                        <CreditCard size={15} className="text-[#111827] shrink-0" aria-hidden="true" />
                                         <span className="truncate">Invoices</span>
                                     </span>
                                     <span className="text-[11px] font-semibold text-slate-500 tabular-nums shrink-0">

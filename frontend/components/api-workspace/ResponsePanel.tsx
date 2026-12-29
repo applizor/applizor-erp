@@ -180,7 +180,7 @@ export function ResponsePanel({
     if (executing) {
         return (
             <section className="ent-card p-6 flex items-center justify-center gap-3 text-xs text-slate-600" role="status">
-                <span className="h-4 w-4 animate-spin rounded-full border-2 border-primary-600 border-t-transparent" aria-hidden="true" />
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#111827] border-t-transparent" aria-hidden="true" />
                 Sending request…
             </section>
         );
@@ -190,7 +190,7 @@ export function ResponsePanel({
         return (
             <section className="ent-card p-8 text-center text-xs text-slate-500">
                 <Globe className="h-7 w-7 text-slate-300 mx-auto mb-2" aria-hidden="true" />
-                Hit <strong>Send</strong> (<kbd className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px]">Ctrl/Cmd + Enter</kbd>) to inspect the live response here.
+                Hit <strong>Send</strong> (<kbd className="rounded border border-slate-900/[0.08] bg-white px-1.5 py-0.5 font-mono text-[11px]">Ctrl/Cmd + Enter</kbd>) to inspect the live response here.
             </section>
         );
     }
@@ -198,12 +198,12 @@ export function ResponsePanel({
     return (
         <section className="ent-card overflow-hidden" aria-label="Response">
             {/* Status Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-900/[0.06] px-4 py-3">
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                     {result && (
                         <>
                             <span
-                                className={`inline-flex items-center rounded-md border px-2 py-0.5 font-mono font-semibold ${statusBadgeClass(
+                                className={`inline-flex items-center rounded-[6px] border px-2 py-0.5 font-mono font-semibold ${statusBadgeClass(
                                     result.status
                                 )}`}
                             >
@@ -213,13 +213,13 @@ export function ResponsePanel({
                             <span className="text-slate-300">·</span>
                             <span className="font-mono text-slate-600">{formatBytes(result.size)}</span>
                             <span
-                                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600"
+                                className="inline-flex items-center gap-1 rounded-[6px] border border-slate-900/[0.08] bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600"
                                 title="Execution mode used"
                             >
                                 {result.executionMode === 'browser' ? (
                                     <><Laptop className="h-3 w-3 text-emerald-600" aria-hidden="true" /> Browser Direct</>
                                 ) : (
-                                    <><Server className="h-3 w-3 text-primary-600" aria-hidden="true" /> Server Proxy</>
+                                    <><Server className="h-3 w-3 text-[#111827]" aria-hidden="true" /> Server Proxy</>
                                 )}
                             </span>
                         </>
@@ -301,9 +301,9 @@ export function ResponsePanel({
                                     tabIndex={tab === key ? 0 : -1}
                                     onKeyDown={(e) => onTabKeyDown(e, idx)}
                                     onClick={() => setTab(key)}
-                                    className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                                         tab === key
-                                            ? 'bg-primary-600 text-white'
+                                            ? 'bg-[#111827] text-white'
                                             : 'text-slate-600 hover:bg-slate-100'
                                     }`}
                                 >
@@ -325,14 +325,14 @@ export function ResponsePanel({
                                         className="ent-input h-8 pl-7 text-xs w-36"
                                     />
                                 </div>
-                                <div className="inline-flex rounded-md border border-slate-200 overflow-hidden text-xs">
+                                <div className="inline-flex rounded-lg border border-slate-900/[0.08] bg-slate-100/80 p-0.5 text-xs">
                                     {(['pretty', 'raw', ...(isHtml ? ['preview'] : [])] as Array<'pretty' | 'raw' | 'preview'>).map((m) => (
                                         <button
                                             key={m}
                                             type="button"
                                             onClick={() => setBodyMode(m)}
-                                            className={`px-2.5 py-1 capitalize ${
-                                                bodyMode === m ? 'bg-slate-900 text-white font-semibold' : 'bg-white text-slate-600 hover:bg-slate-50'
+                                            className={`px-2.5 py-1 rounded-md capitalize transition-colors ${
+                                                bodyMode === m ? 'bg-[#111827] text-white font-medium shadow-sm' : 'text-slate-600 hover:text-slate-900'
                                             }`}
                                         >
                                             {m}

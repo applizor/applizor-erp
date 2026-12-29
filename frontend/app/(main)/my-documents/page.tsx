@@ -7,6 +7,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { employeeDocumentsApi, EmployeeDocument } from '@/lib/api/employee-documents';
 import { Upload, FileText, Trash2, CheckCircle, XCircle, Clock, Eye, Download } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Dialog } from '@/components/ui/Dialog';
 import { Label } from '@/components/ui/Label';
 import { Input } from '@/components/ui/Input';
@@ -93,62 +94,63 @@ export default function MyDocumentsPage() {
     if (loading) return <LoadingSpinner />;
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-5">
             {/* Header */}
-            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center bg-white p-5 rounded-md border border-gray-200 shadow-sm gap-4">
-                <div className="flex items-center gap-4">
-                    <div className="p-2.5 bg-primary-900 rounded-md shadow-lg">
-                        <FileText className="w-5 h-5 text-white" />
+            <div className="ent-page-header-container">
+                <div className="flex items-center gap-3.5">
+                    <div className="ent-icon-box">
+                        <FileText className="w-5 h-5" />
                     </div>
                     <div>
-                        <h2 className="text-lg font-black text-gray-900 tracking-tight leading-none uppercase">My Documents</h2>
-                        <p className="text-[10px] text-gray-500 font-bold mt-1.5 uppercase tracking-widest">
-                            Manage your personal files & records
+                        <h2 className="ent-page-title">My documents</h2>
+                        <p className="ent-page-subtitle">
+                            Manage your personal files and verified records
                         </p>
                     </div>
                 </div>
 
-                <Button onClick={() => setIsUploadOpen(true)} className="bg-primary-900 text-white uppercase font-black text-[10px] tracking-widest">
-                    <Upload size={14} className="mr-2" /> Upload Document
+                <Button onClick={() => setIsUploadOpen(true)} variant="primary">
+                    <Upload size={14} className="mr-2" /> Upload document
                 </Button>
             </div>
 
             {/* Documents List */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {documents.length === 0 && (
-                    <div className="col-span-full text-center py-10 bg-gray-50 rounded-md border-2 border-dashed border-gray-200">
-                        <p className="text-gray-400 font-bold uppercase text-xs">No documents found</p>
+                    <div className="col-span-full ent-card text-center py-12 border-dashed border-slate-200/80">
+                        <p className="text-slate-500 font-medium text-sm">No documents found</p>
                     </div>
                 )}
 
                 {documents.map((doc) => (
-                    <div key={doc.id} className="ent-card group hover:border-primary-200 transition-all">
+                    <div key={doc.id} className="ent-card ent-card-interactive group">
                         <div className="p-5">
                             <div className="flex justify-between items-start mb-4">
-                                <div className="p-2 bg-blue-50 text-blue-600 rounded">
-                                    <FileText size={20} />
+                                <div className="w-9 h-9 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center shrink-0">
+                                    <FileText size={17} />
                                 </div>
                                 {getStatusBadge(doc.status)}
                             </div>
 
-                            <h3 className="text-sm font-black text-gray-900 uppercase tracking-tight mb-2 truncate" title={doc.name}>
+                            <h3 className="text-[14.5px] font-semibold text-slate-900 mb-1.5 truncate" title={doc.name}>
                                 {doc.name}
                             </h3>
-                            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-4">
-                                {doc.type.replace('_', ' ')} • {(doc.fileSize / 1024).toFixed(0)} KB
+                            <p className="text-xs font-normal text-slate-500 capitalize mb-4">
+                                {doc.type.replace('_', ' ')} · {(doc.fileSize / 1024).toFixed(0)} KB
                             </p>
 
-                            <div className="flex items-center justify-between pt-3 border-t border-gray-50">
-                                <span className="text-[9px] font-bold text-gray-400 uppercase tracking-widest">
+                            <div className="flex items-center justify-between pt-3 border-t border-slate-900/[0.06]">
+                                <span className="text-xs text-slate-400 tabular-nums">
                                     {formatDate(doc.createdAt)}
                                 </span>
                                 <div className="flex gap-2">
-                                    {/* Download/View would go here */}
                                     {doc.status !== 'approved' && (
                                         <button
+                                            type="button"
                                             onClick={() => handleDelete(doc.id)}
-                                            className="text-gray-400 hover:text-rose-600 transition-colors"
+                                            className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
                                             title="Delete"
+                                            aria-label={`Delete ${doc.name}`}
                                         >
                                             <Trash2 size={14} />
                                         </button>
@@ -161,34 +163,36 @@ export default function MyDocumentsPage() {
             </div>
 
             {/* Upload Modal */}
-            <Dialog isOpen={isUploadOpen} onClose={() => setIsUploadOpen(false)} title="Upload Document">
+            <Dialog isOpen={isUploadOpen} onClose={() => setIsUploadOpen(false)} title="Upload document">
                 <form onSubmit={handleUpload} className="space-y-5">
                     <div className="space-y-1.5">
-                        <Label>Document Type</Label>
-                        <select
-                            className="ent-input w-full"
+                        <Label>Document type</Label>
+                        <CustomSelect
+                            searchable={false}
+                            ariaLabel="Document type"
                             value={uploadType}
-                            onChange={(e) => setUploadType(e.target.value)}
-                        >
-                            <option value="id_proof">ID Proof (Passport/DL/Aadhaar)</option>
-                            <option value="address_proof">Address Proof</option>
-                            <option value="education">Education Certificate</option>
-                            <option value="experience">Experience Letter</option>
-                            <option value="other">Other</option>
-                        </select>
+                            onChange={setUploadType}
+                            options={[
+                                { label: 'ID Proof (Passport/DL/Aadhaar)', value: 'id_proof' },
+                                { label: 'Address Proof', value: 'address_proof' },
+                                { label: 'Education Certificate', value: 'education' },
+                                { label: 'Experience Letter', value: 'experience' },
+                                { label: 'Other', value: 'other' },
+                            ]}
+                        />
                     </div>
 
                     <div className="space-y-1.5">
-                        <Label>Select File</Label>
-                        <div className="border-2 border-dashed border-gray-200 rounded-md p-6 flex flex-col items-center justify-center text-center hover:border-primary-200 transition-colors cursor-pointer bg-gray-50/50 relative">
+                        <Label>Select file</Label>
+                        <div className="border-2 border-dashed border-slate-900/[0.14] rounded-xl p-6 flex flex-col items-center justify-center text-center hover:border-slate-900/25 hover:bg-white transition-colors cursor-pointer bg-white/60 relative">
                             <input
                                 type="file"
                                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                                 accept=".pdf,.jpg,.jpeg,.png,.docx"
                             />
-                            <Upload className="w-6 h-6 text-gray-400 mb-2" />
-                            <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Click to browse or drag file</p>
-                            <p className="text-[9px] text-gray-400 mt-1">PDF, IMG, DOCX (Max 5MB)</p>
+                            <Upload className="w-6 h-6 text-[#64748b] mb-2" aria-hidden="true" />
+                            <p className="text-[12.5px] font-medium text-[#334155]">Click to browse or drag file</p>
+                            <p className="text-[11px] text-[#64748b] mt-1">PDF, IMG, DOCX (max 5 MB)</p>
                         </div>
                     </div>
 

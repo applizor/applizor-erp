@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import AccessDenied from '@/components/AccessDenied';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Pagination } from '@/components/ui/Pagination';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -211,7 +212,7 @@ const iconButtonClass =
     'inline-flex rounded-md p-1.5 text-slate-400 transition-colors disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1';
 
 const mobileActionClass =
-    'rounded-md border px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1';
+    'rounded-md border px-2.5 py-1.5 text-[11.5px] font-medium disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1';
 
 // ---------------------------------------------------------------------------
 // Page
@@ -512,7 +513,7 @@ export default function KnowledgeBasePage() {
             <div
                 role="tablist"
                 aria-label="Knowledge base sections"
-                className="flex flex-wrap gap-1 border-b border-slate-200"
+                className="ent-seg-tabs flex-wrap"
             >
                 {TABS.map((tab) => {
                     const Icon = tab.icon;
@@ -525,12 +526,9 @@ export default function KnowledgeBasePage() {
                             id={`kb-tab-${tab.key}`}
                             aria-selected={selected}
                             aria-controls={`kb-panel-${tab.key}`}
+                            data-active={selected}
                             onClick={() => setActiveTab(tab.key)}
-                            className={`-mb-px inline-flex items-center gap-1.5 border-b-2 px-4 py-2.5 text-[10px] font-black uppercase tracking-widest transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1 ${
-                                selected
-                                    ? 'border-primary-600 text-primary-700'
-                                    : 'border-transparent text-slate-400 hover:text-slate-600'
-                            }`}
+                            className="ent-seg-tab inline-flex items-center gap-1.5"
                         >
                             <Icon size={13} aria-hidden="true" />
                             {tab.label}
@@ -727,39 +725,40 @@ export default function KnowledgeBasePage() {
             >
                 <div className="ent-card p-3">
                     <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end">
-                        <div className="min-w-0 md:w-40">
-                            <label htmlFor="kb-article-status-filter" className="ent-label">
+                        <div className="min-w-0 md:w-44">
+                            <span className="ent-label block">
                                 Status
-                            </label>
-                            <select
-                                id="kb-article-status-filter"
-                                className="ent-select"
+                            </span>
+                            <CustomSelect
+                                searchable={false}
+                                ariaLabel="Article status filter"
                                 value={articleFilters.status}
-                                onChange={(e) => handleFilterChange({ status: e.target.value })}
-                            >
-                                <option value="">All statuses</option>
-                                <option value="published">Published</option>
-                                <option value="draft">Draft</option>
-                            </select>
+                                onChange={(val) => handleFilterChange({ status: val })}
+                                options={[
+                                    { label: 'All statuses', value: '' },
+                                    { label: 'Published', value: 'published' },
+                                    { label: 'Draft', value: 'draft' },
+                                ]}
+                            />
                         </div>
 
-                        <div className="min-w-0 md:w-48">
-                            <label htmlFor="kb-article-category-filter" className="ent-label">
+                        <div className="min-w-0 md:w-52">
+                            <span className="ent-label block">
                                 Category
-                            </label>
-                            <select
-                                id="kb-article-category-filter"
-                                className="ent-select"
+                            </span>
+                            <CustomSelect
+                                searchable
+                                ariaLabel="Article category filter"
                                 value={articleFilters.categoryId}
-                                onChange={(e) => handleFilterChange({ categoryId: e.target.value })}
-                            >
-                                <option value="">All categories</option>
-                                {categories.map((category) => (
-                                    <option key={category.id} value={category.id}>
-                                        {category.name}
-                                    </option>
-                                ))}
-                            </select>
+                                onChange={(val) => handleFilterChange({ categoryId: val })}
+                                options={[
+                                    { label: 'All categories', value: '' },
+                                    ...categories.map((category) => ({
+                                        label: category.name,
+                                        value: category.id,
+                                    })),
+                                ]}
+                            />
                         </div>
 
                         <div className="min-w-0 md:min-w-[200px] md:flex-1">

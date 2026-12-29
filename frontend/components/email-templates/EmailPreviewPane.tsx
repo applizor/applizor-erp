@@ -32,12 +32,12 @@ export function EmailPreviewPane({ state, meta, type, registryReady, onRetry }: 
     return (
         <section className="ent-card space-y-3 p-4 md:p-6" aria-label="Email preview">
             <div className="flex items-center justify-between gap-2">
-                <h2 className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">
-                    <Mail size={12} aria-hidden="true" />
+                <h2 className="flex items-center gap-2 text-xs font-semibold text-slate-500">
+                    <Mail size={13} aria-hidden="true" />
                     Preview
                 </h2>
                 {state.status === 'loading' && (
-                    <span className="text-[9px] font-black uppercase tracking-widest text-slate-400" role="status">
+                    <span className="text-[11.5px] font-medium text-slate-400" role="status">
                         Rendering…
                     </span>
                 )}
@@ -68,7 +68,7 @@ export function EmailPreviewPane({ state, meta, type, registryReady, onRetry }: 
                     <button
                         type="button"
                         onClick={onRetry}
-                        className="mt-2 rounded-md border border-rose-200 bg-white px-3 py-1.5 text-[9px] font-black uppercase tracking-widest text-rose-600 transition-colors hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
+                        className="mt-2 rounded-md border border-rose-200 bg-white px-3 py-1.5 text-[11.5px] font-medium text-rose-600 transition-colors hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
                     >
                         Retry
                     </button>
@@ -76,7 +76,7 @@ export function EmailPreviewPane({ state, meta, type, registryReady, onRetry }: 
             ) : (
                 <>
                     <div className="min-w-0">
-                        <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">Subject</p>
+                        <p className="text-[11.5px] font-medium text-slate-400">Subject</p>
                         <p className="truncate text-xs font-bold text-slate-900" title={state.subject}>
                             {state.subject || '—'}
                         </p>

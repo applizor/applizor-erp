@@ -4,15 +4,16 @@ import { useState, useEffect } from 'react';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { ErrorState } from '@/components/ui/ErrorState';
+import PageHeader from '@/components/ui/PageHeader';
 import api from '@/lib/api';
-import { Bell, CheckCheck, Mail, MailOpen, Loader2, Clock, UserPlus, FileText, DollarSign, MessageSquare } from 'lucide-react';
+import { Bell, CheckCheck, MailOpen, Loader2, Clock, UserPlus, FileText, DollarSign, MessageSquare } from 'lucide-react';
 
-const iconMap: Record<string, any> = {
-    user_joined: UserPlus,
-    invoice_created: DollarSign,
-    document_shared: FileText,
-    ticket_assigned: MessageSquare,
-    default: Bell,
+const iconMap: Record<string, { icon: any; pillClass: string }> = {
+    user_joined: { icon: UserPlus, pillClass: 'bg-[#e8f2ff] text-[#1d4ed8]' },
+    invoice_created: { icon: DollarSign, pillClass: 'bg-[#e6f7ee] text-[#15803d]' },
+    document_shared: { icon: FileText, pillClass: 'bg-[#fff2e5] text-[#c2410c]' },
+    ticket_assigned: { icon: MessageSquare, pillClass: 'bg-[#f1ebff] text-[#6d28d9]' },
+    default: { icon: Bell, pillClass: 'bg-[#eef2f6] text-[#475569]' },
 };
 
 export default function NotificationsPage() {
@@ -65,29 +66,20 @@ export default function NotificationsPage() {
     const unreadCount = notifications.filter(n => !n.read).length;
 
     return (
-        <div className="space-y-6">
-            <div className="flex justify-between items-center">
-                <div className="flex items-center gap-4">
-                    <div className="p-3 bg-primary-900 rounded-md shadow-lg relative">
-                        <Bell className="w-6 h-6 text-white" />
-                        {unreadCount > 0 && (
-                            <span className="absolute -top-1 -right-1 w-5 h-5 bg-rose-500 text-white text-[8px] font-black rounded-full flex items-center justify-center">
-                                {unreadCount > 9 ? '9+' : unreadCount}
-                            </span>
-                        )}
-                    </div>
-                    <div>
-                        <h2 className="text-lg font-black text-gray-900 uppercase tracking-tight">Notifications</h2>
-                        <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest">{unreadCount} unread · {notifications.length} total</p>
-                    </div>
-                </div>
-                {unreadCount > 0 && (
-                    <button onClick={handleMarkAllRead} disabled={markingAll} className="text-xs font-black text-primary-600 uppercase tracking-widest hover:text-primary-800 flex items-center gap-2">
-                        {markingAll ? <Loader2 size={14} className="animate-spin" /> : <CheckCheck size={14} />}
-                        Mark All Read
-                    </button>
-                )}
-            </div>
+        <div className="space-y-5 pb-6">
+            <PageHeader
+                title="Notifications"
+                subtitle={`${unreadCount} unread · ${notifications.length} total`}
+                icon={Bell}
+                actions={
+                    unreadCount > 0 ? (
+                        <button onClick={handleMarkAllRead} disabled={markingAll} className="btn-secondary gap-2 whitespace-nowrap">
+                            {markingAll ? <Loader2 size={14} className="animate-spin" /> : <CheckCheck size={14} />}
+                            Mark all read
+                        </button>
+                    ) : undefined
+                }
+            />
 
             {loadError ? (
                 <ErrorState
@@ -96,44 +88,53 @@ export default function NotificationsPage() {
                     onRetry={loadNotifications}
                 />
             ) : (
-            <div className="ent-card">
+            <div className="ent-card overflow-hidden">
                 {loading ? (
                     <div className="p-12 flex flex-col items-center">
                         <LoadingSpinner size="lg" />
-                        <p className="mt-4 text-xs font-black text-gray-400 uppercase tracking-widest animate-pulse">Loading notifications...</p>
+                        <p className="mt-4 text-[12.5px] font-medium text-[#64748b]">Loading notifications…</p>
                     </div>
                 ) : notifications.length === 0 ? (
-                    <div className="p-12 flex flex-col items-center text-center opacity-40">
-                        <Bell size={40} className="text-gray-300 mb-4" />
-                        <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">No notifications yet</p>
-                        <p className="text-xs text-gray-400 mt-2">Notifications about your activity will appear here.</p>
+                    <div className="p-12 flex flex-col items-center text-center">
+                        <div className="w-12 h-12 rounded-full bg-[#eef2f6] text-[#64748b] flex items-center justify-center mb-3">
+                            <Bell size={20} />
+                        </div>
+                        <p className="text-[14px] font-semibold text-[#0f172a]">No notifications yet</p>
+                        <p className="text-[12.5px] text-[#64748b] mt-1">Updates about your workspace activity will appear here.</p>
                     </div>
                 ) : (
-                    <div className="divide-y divide-gray-100">
+                    <div className="divide-y divide-slate-100/80">
                         {notifications.map((n) => {
-                            const Icon = iconMap[n.type] || iconMap.default;
+                            const meta = iconMap[n.type] || iconMap.default;
+                            const Icon = meta.icon;
                             return (
-                                <div key={n.id} className={`flex items-start gap-4 p-4 ${!n.read ? 'bg-primary-50/30' : ''} hover:bg-gray-50 transition-colors cursor-pointer`}
+                                <div key={n.id} className={`flex items-start gap-4 p-4 ${!n.read ? 'bg-[#f8fafc]/80' : ''} hover:bg-white/80 transition-colors cursor-pointer`}
                                     onClick={() => !n.read && handleMarkRead(n.id)}>
-                                    <div className={`p-2 rounded-full ${!n.read ? 'bg-primary-100' : 'bg-gray-100'}`}>
-                                        <Icon size={16} className={!n.read ? 'text-primary-600' : 'text-gray-400'} />
+                                    <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${!n.read ? meta.pillClass : 'bg-[#eef2f6] text-[#64748b]'}`}>
+                                        <Icon size={16} />
                                     </div>
                                     <div className="flex-1 min-w-0">
-                                        <p className={`text-sm ${!n.read ? 'font-bold text-gray-900' : 'text-gray-600'}`}>
-                                            {n.title || n.message || 'Notification'}
-                                        </p>
+                                        <div className="flex items-center gap-2">
+                                            <p className={`text-[13.5px] truncate ${!n.read ? 'font-semibold text-[#0f172a]' : 'font-medium text-[#475569]'}`}>
+                                                {n.title || n.message || 'Notification'}
+                                            </p>
+                                            {!n.read && <span className="w-2 h-2 bg-[#111827] rounded-full shrink-0" />}
+                                        </div>
                                         {n.message && n.message !== n.title && (
-                                            <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">{n.message}</p>
+                                            <p className="text-[12.5px] text-[#64748b] mt-0.5 line-clamp-2">{n.message}</p>
                                         )}
-                                        <div className="flex items-center gap-2 mt-1.5">
-                                            <Clock size={10} className="text-gray-400" />
-                                            <span className="text-[10px] text-gray-400 font-medium">{timeAgo(n.createdAt || n.timestamp)}</span>
-                                            {!n.read && <span className="w-1.5 h-1.5 bg-primary-500 rounded-full" />}
+                                        <div className="flex items-center gap-1.5 mt-1.5">
+                                            <Clock size={11} className="text-[#94a3b8]" />
+                                            <span className="text-[11.5px] text-[#64748b] tabular-nums">{timeAgo(n.createdAt || n.timestamp)}</span>
                                         </div>
                                     </div>
                                     {!n.read && (
-                                        <button onClick={(e) => { e.stopPropagation(); handleMarkRead(n.id); }}
-                                            className="text-[9px] font-black text-primary-600 uppercase tracking-widest hover:text-primary-800 shrink-0">
+                                        <button
+                                            onClick={(e) => { e.stopPropagation(); handleMarkRead(n.id); }}
+                                            className="w-8 h-8 rounded-lg hover:bg-slate-100 text-[#475569] hover:text-[#0f172a] flex items-center justify-center transition-colors shrink-0"
+                                            title="Mark as read"
+                                            aria-label="Mark as read"
+                                        >
                                             <MailOpen size={14} />
                                         </button>
                                     )}

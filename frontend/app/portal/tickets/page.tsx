@@ -10,6 +10,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Dialog } from '@/components/ui/Dialog';
 import { Button } from '@/components/ui/Button';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
 import { Textarea } from '@/components/ui/Textarea';
@@ -109,7 +110,7 @@ const TONE_STYLES: Record<Tone, string> = {
 function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
     return (
         <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11.5px] font-medium ${TONE_STYLES[tone]}`}
+            className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11.5px] font-medium ${TONE_STYLES[tone]}`}
         >
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" aria-hidden="true" />
             {children}
@@ -298,27 +299,22 @@ export default function PortalTicketsPage() {
             {/* Status filter (the portal list API supports status + pagination only). */}
             <div className="ent-card flex flex-wrap items-end gap-3 p-4">
                 <div className="w-full space-y-1.5 sm:w-56">
-                    <label
-                        htmlFor="portal-ticket-status"
-                        className="ent-label"
-                    >
+                    <span className="ent-label block">
                         Status
-                    </label>
-                    <select
-                        id="portal-ticket-status"
-                        className="ent-select w-full"
+                    </span>
+                    <CustomSelect
+                        searchable={false}
+                        ariaLabel="Filter tickets by status"
                         value={status}
-                        onChange={(event) => {
-                            setStatus(event.target.value);
+                        onChange={(val) => {
+                            setStatus(val);
                             setPage(1);
                         }}
-                    >
-                        {STATUS_OPTIONS.map((option) => (
-                            <option key={option.value} value={option.value}>
-                                {option.label}
-                            </option>
-                        ))}
-                    </select>
+                        options={STATUS_OPTIONS.map((option) => ({
+                            label: option.label,
+                            value: option.value,
+                        }))}
+                    />
                 </div>
                 {hasFilter && (
                     <button
@@ -500,34 +496,30 @@ export default function PortalTicketsPage() {
 
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <div className="space-y-1.5">
-                            <Label htmlFor="portal-ticket-category">Category</Label>
-                            <select
-                                id="portal-ticket-category"
-                                className="ent-select w-full"
+                            <Label>Category</Label>
+                            <CustomSelect
+                                searchable={false}
+                                ariaLabel="Ticket category"
                                 value={form.category}
-                                onChange={(event) => setForm({ ...form, category: event.target.value })}
-                            >
-                                {CATEGORY_OPTIONS.map((category) => (
-                                    <option key={category} value={category}>
-                                        {category}
-                                    </option>
-                                ))}
-                            </select>
+                                onChange={(val) => setForm({ ...form, category: val })}
+                                options={CATEGORY_OPTIONS.map((category) => ({
+                                    label: category,
+                                    value: category,
+                                }))}
+                            />
                         </div>
                         <div className="space-y-1.5">
-                            <Label htmlFor="portal-ticket-priority">Priority</Label>
-                            <select
-                                id="portal-ticket-priority"
-                                className="ent-select w-full"
+                            <Label>Priority</Label>
+                            <CustomSelect
+                                searchable={false}
+                                ariaLabel="Ticket priority"
                                 value={form.priority}
-                                onChange={(event) => setForm({ ...form, priority: event.target.value })}
-                            >
-                                {PRIORITY_OPTIONS.map((option) => (
-                                    <option key={option.value} value={option.value}>
-                                        {option.label}
-                                    </option>
-                                ))}
-                            </select>
+                                onChange={(val) => setForm({ ...form, priority: val })}
+                                options={PRIORITY_OPTIONS.map((option) => ({
+                                    label: option.label,
+                                    value: option.value,
+                                }))}
+                            />
                         </div>
                     </div>
 

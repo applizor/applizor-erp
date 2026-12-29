@@ -736,7 +736,7 @@ export default function TaskDrawer({
                     {/* Main content */}
                     <div className="flex-1 min-w-0 md:overflow-y-auto custom-scrollbar p-5 md:p-8">
                         <div className="flex items-center justify-between gap-4 mb-4 flex-wrap">
-                            <div className="flex items-center gap-2 text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                            <div className="flex items-center gap-2 text-[11.5px] font-medium text-slate-400">
                                 <span>Project</span>
                                 <span className="text-slate-300" aria-hidden="true">/</span>
                                 <span className="text-slate-600">{isNew ? 'New Issue' : drawerTitle}</span>
@@ -744,18 +744,18 @@ export default function TaskDrawer({
                             <div className="flex items-center gap-3">
                                 <span
                                     aria-live="polite"
-                                    className={`text-[10px] font-black uppercase tracking-widest ${
+                                    className={`text-[11.5px] font-medium ${
                                         saveState === 'error' ? 'text-rose-600' : saveState === 'saved' ? 'text-emerald-600' : 'text-slate-400'
                                     }`}
                                 >
                                     {saveLabel}
                                 </span>
                                 {!isNew && (
-                                    <div className={`flex items-center gap-2 p-2 rounded-lg ${isGlass ? 'glass-panel' : 'bg-slate-50 border border-slate-100'}`}>
-                                        <div className={`p-1.5 rounded-md ${timerActive && !isPaused ? 'bg-emerald-100 text-emerald-600' : 'bg-slate-200 text-slate-500'}`}>
+                                    <div className={`flex items-center gap-2 p-2 rounded-xl ${isGlass ? 'glass-panel' : 'bg-white/80 border border-slate-900/[0.08]'}`}>
+                                        <div className={`p-1.5 rounded-lg ${timerActive && !isPaused ? 'bg-[#e6f7ee] text-[#15803d]' : 'bg-slate-100 text-slate-500'}`}>
                                             <Clock size={14} aria-hidden="true" />
                                         </div>
-                                        <div className="text-xs font-black text-slate-900 flex items-center gap-2 min-w-[70px]">
+                                        <div className="text-xs font-semibold text-slate-900 flex items-center gap-2 min-w-[70px] tabular-nums">
                                             {timerActive && timerStartTime ? (
                                                 <LiveTimerDisplay
                                                     startTime={timerStartTime}
@@ -764,14 +764,14 @@ export default function TaskDrawer({
                                                     clockOffset={serverClientOffset}
                                                 />
                                             ) : '00:00:00'}
-                                            {isPaused && <span className="text-[8px] bg-amber-100 text-amber-700 px-1 py-0.5 rounded uppercase">Paused</span>}
+                                            {isPaused && <span className="text-[9px] bg-[#fff2e5] text-[#b45309] px-1.5 py-0.5 rounded font-medium">Paused</span>}
                                         </div>
                                         {timerActive && canUpdate && (
                                             <button
                                                 type="button"
                                                 onClick={handlePauseResume}
                                                 aria-label={isPaused ? 'Resume timer' : 'Pause timer'}
-                                                className={`p-1.5 rounded-md transition-colors ${isPaused ? 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100' : 'bg-amber-50 text-amber-600 hover:bg-amber-100'}`}
+                                                className={`p-1.5 rounded-lg transition-colors ${isPaused ? 'bg-[#e6f7ee] text-[#15803d] hover:bg-emerald-100' : 'bg-[#fff2e5] text-[#b45309] hover:bg-amber-100'}`}
                                             >
                                                 {isPaused ? <Play size={12} aria-hidden="true" /> : <Pause size={12} aria-hidden="true" />}
                                             </button>
@@ -780,7 +780,7 @@ export default function TaskDrawer({
                                             <button
                                                 type="button"
                                                 onClick={toggleTimer}
-                                                className={`px-2.5 py-1 rounded text-[9px] font-black uppercase tracking-widest transition-all ${timerActive ? 'bg-rose-600 text-white hover:bg-rose-700' : 'bg-primary-600 text-white hover:bg-primary-700'}`}
+                                                className={`px-2.5 py-1 rounded-lg text-[11.5px] font-medium transition-colors ${timerActive ? 'bg-[#be123c] text-white hover:bg-rose-700' : 'bg-[#111827] text-white hover:bg-slate-800'}`}
                                             >
                                                 {timerActive ? 'Stop' : 'Start'}
                                             </button>
@@ -813,16 +813,16 @@ export default function TaskDrawer({
                                 target.style.height = `${target.scrollHeight}px`;
                             }}
                             placeholder="Task title"
-                            className="w-full text-lg md:text-2xl font-black text-slate-900 placeholder:text-slate-200 border-none focus:ring-0 p-0 bg-transparent leading-tight resize-none mb-6"
+                            className="w-full text-lg md:text-2xl font-semibold tracking-tight text-slate-900 placeholder:text-slate-300 border-none focus:ring-0 p-0 bg-transparent leading-tight resize-none mb-6"
                         />
 
                         {/* Description */}
                         <div className="group mb-8">
-                            <span className="flex items-center gap-2 text-[9px] font-black text-slate-400 uppercase tracking-widest mb-2 select-none">
-                                <span className="w-1.5 h-1.5 rounded-full bg-primary-500" aria-hidden="true" />
+                            <span className="flex items-center gap-2 text-xs font-medium text-slate-500 mb-2 select-none">
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#111827]" aria-hidden="true" />
                                 Description
                             </span>
-                            <div className="prose-editor-wrapper border border-slate-200 rounded-md overflow-hidden focus-within:ring-1 focus-within:ring-primary-500 focus-within:border-primary-500 transition-all shadow-sm">
+                            <div className="prose-editor-wrapper border border-slate-200/80 rounded-xl overflow-hidden focus-within:ring-2 focus-within:ring-slate-900/10 focus-within:border-slate-400 transition-all shadow-sm">
                                 {canUpdate ? (
                                     <RichTextEditor
                                         value={form.description}
@@ -858,38 +858,38 @@ export default function TaskDrawer({
                         {!isNew && (
                             <div className="space-y-4 mb-8">
                                 <div className="flex justify-between items-center">
-                                    <h4 className="flex items-center gap-2 text-[9px] font-black text-slate-400 uppercase tracking-widest">
+                                    <h4 className="flex items-center gap-2 text-[11.5px] font-medium text-slate-400">
                                         <CheckSquare size={12} aria-hidden="true" /> Subtasks ({task?.subtasks?.length || 0})
                                     </h4>
                                     <div className="h-[1px] flex-1 bg-slate-100 mx-4" />
                                     {(task?.subtasks?.length || 0) > 0 && (
-                                        <span className="text-[9px] font-black text-emerald-600 uppercase">
+                                        <span className="ent-badge ent-badge-success tabular-nums">
                                             {task?.subtasks?.filter((s) => s.status === 'done').length} / {task?.subtasks?.length} completed
                                         </span>
                                     )}
                                 </div>
                                 <div className="space-y-2">
                                     {task?.subtasks?.map((sub) => (
-                                        <div key={sub.id} className={`flex items-center gap-3 p-3 rounded-md ${isGlass ? 'glass-panel' : 'bg-slate-50 border border-slate-100'} hover:border-primary-200 transition-all`}>
+                                        <div key={sub.id} className={`flex items-center gap-3 p-3 rounded-xl ${isGlass ? 'glass-panel' : 'bg-white/75 border border-slate-900/[0.08]'} hover:border-slate-300 transition-colors`}>
                                             <input
                                                 type="checkbox"
                                                 checked={sub.status === 'done'}
                                                 onChange={(e) => toggleSubtask(sub.id, e.target.checked)}
                                                 disabled={!canUpdate}
                                                 aria-label={`Mark ${sub.title} as ${sub.status === 'done' ? 'todo' : 'done'}`}
-                                                className="w-4 h-4 rounded text-primary-600 focus:ring-primary-500 border-slate-300 cursor-pointer disabled:cursor-not-allowed"
+                                                className="w-4 h-4 rounded text-[#111827] focus:ring-slate-900 border-slate-300 cursor-pointer disabled:cursor-not-allowed"
                                             />
                                             <div className="flex-1 flex items-center justify-between gap-4 overflow-hidden">
-                                                <span className={`text-xs font-bold truncate ${sub.status === 'done' ? 'text-slate-400 line-through' : 'text-slate-700'}`}>
+                                                <span className={`text-xs font-medium truncate ${sub.status === 'done' ? 'text-slate-400 line-through' : 'text-slate-800'}`}>
                                                     {sub.title}
                                                 </span>
-                                                <div className="flex items-center gap-3 shrink-0">
+                                                <div className="flex items-center gap-2.5 shrink-0">
                                                     {sub.assignee && (
-                                                        <div className="w-5 h-5 rounded-md bg-indigo-600 text-white flex items-center justify-center text-[8px] font-black border border-white uppercase" title={sub.assignee.firstName}>
+                                                        <div className="w-6 h-6 rounded-full bg-[#111827] text-white flex items-center justify-center text-[10px] font-semibold" title={sub.assignee.firstName}>
                                                             {sub.assignee.firstName?.[0]}
                                                         </div>
                                                     )}
-                                                    <span className={`text-[8px] font-black uppercase px-2 py-0.5 rounded ${sub.status === 'done' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
+                                                    <span className={`ent-badge capitalize ${sub.status === 'done' ? 'ent-badge-success' : 'ent-badge-neutral'}`}>
                                                         {sub.status}
                                                     </span>
                                                 </div>
@@ -897,7 +897,7 @@ export default function TaskDrawer({
                                         </div>
                                     ))}
                                     {canCreate && (
-                                        <div className={`flex items-center gap-3 p-3 rounded-md ${isGlass ? 'glass-panel' : 'bg-white border border-dashed border-slate-200'}`}>
+                                        <div className={`flex items-center gap-3 p-3 rounded-xl ${isGlass ? 'glass-panel' : 'bg-white/60 border border-dashed border-slate-900/[0.14]'}`}>
                                             <Plus size={14} className="text-slate-400" aria-hidden="true" />
                                             <input
                                                 value={newSubtaskTitle}
@@ -907,7 +907,7 @@ export default function TaskDrawer({
                                                 }}
                                                 placeholder="Add a subtask..."
                                                 aria-label="Add a subtask"
-                                                className="flex-1 text-xs font-bold outline-none bg-transparent placeholder:text-slate-300"
+                                                className="flex-1 text-xs font-medium outline-none bg-transparent placeholder:text-slate-400"
                                             />
                                         </div>
                                     )}
@@ -917,42 +917,45 @@ export default function TaskDrawer({
 
                         {/* Activity tabs */}
                         {!isNew && taskId && (
-                            <div ref={activitySectionRef} className="mt-12 pt-8 border-t border-slate-100">
-                                <div className="flex justify-between items-center mb-6 border-b border-slate-100">
-                                    <div className="flex items-center gap-6 overflow-x-auto whitespace-nowrap scrollbar-hide pr-4">
+                            <div ref={activitySectionRef} className="mt-10 pt-6 border-t border-slate-100">
+                                <div className="flex flex-wrap justify-between items-center gap-3 mb-5">
+                                    <div className="ent-seg-tabs">
                                         <button
                                             type="button"
                                             onClick={() => setActiveTab('comments')}
+                                            data-active={activeTab === 'comments' ? 'true' : 'false'}
                                             aria-pressed={activeTab === 'comments'}
-                                            className={`pb-4 text-xs font-black uppercase tracking-widest transition-colors flex items-center gap-2 ${activeTab === 'comments' ? 'text-primary-900 border-b-2 border-primary-900' : 'text-slate-400 hover:text-slate-600'}`}
+                                            className="ent-seg-tab inline-flex items-center gap-1.5"
                                         >
-                                            <MessageSquare size={14} aria-hidden="true" /> Comments
-                                            {commentCount > 0 && <span className="bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded text-[9px]">{commentCount}</span>}
+                                            <MessageSquare size={13} aria-hidden="true" /> Comments
+                                            {commentCount > 0 && <span className="opacity-75 text-[11px] tabular-nums">({commentCount})</span>}
                                         </button>
                                         <button
                                             type="button"
                                             onClick={() => setActiveTab('history')}
+                                            data-active={activeTab === 'history' ? 'true' : 'false'}
                                             aria-pressed={activeTab === 'history'}
-                                            className={`pb-4 text-xs font-black uppercase tracking-widest transition-colors flex items-center gap-2 ${activeTab === 'history' ? 'text-primary-900 border-b-2 border-primary-900' : 'text-slate-400 hover:text-slate-600'}`}
+                                            className="ent-seg-tab inline-flex items-center gap-1.5"
                                         >
-                                            History <Clock size={14} aria-hidden="true" />
+                                            <Clock size={13} aria-hidden="true" /> History
                                         </button>
                                         <button
                                             type="button"
                                             onClick={() => setActiveTab('worklog')}
+                                            data-active={activeTab === 'worklog' ? 'true' : 'false'}
                                             aria-pressed={activeTab === 'worklog'}
-                                            className={`pb-4 text-xs font-black uppercase tracking-widest transition-colors flex items-center gap-2 ${activeTab === 'worklog' ? 'text-primary-900 border-b-2 border-primary-900' : 'text-slate-400 hover:text-slate-600'}`}
+                                            className="ent-seg-tab inline-flex items-center gap-1.5"
                                         >
-                                            Work Log <Timer size={14} aria-hidden="true" />
+                                            <Timer size={13} aria-hidden="true" /> Work log
                                         </button>
                                     </div>
                                     {activeTab === 'worklog' && (
                                         <button
                                             type="button"
                                             onClick={() => setIsLogModalOpen(true)}
-                                            className="pb-4 flex items-center gap-1.5 text-primary-600 hover:text-primary-700 text-[10px] font-black uppercase tracking-widest transition-all"
+                                            className="btn-secondary !py-1.5 !px-3 text-xs inline-flex items-center gap-1.5 whitespace-nowrap"
                                         >
-                                            <Plus size={14} aria-hidden="true" /> Log Time
+                                            <Plus size={13} aria-hidden="true" /> Log time
                                         </button>
                                     )}
                                 </div>
@@ -975,10 +978,10 @@ export default function TaskDrawer({
                     </div>
 
                     {/* Meta sidebar */}
-                    <aside className={`w-full md:w-80 shrink-0 p-5 flex flex-col gap-5 md:overflow-y-auto md:h-full ${isGlass ? 'glass-panel border-t md:border-t-0 md:border-l' : 'bg-slate-50 border-t md:border-t-0 md:border-l border-slate-200'}`}>
+                    <aside className={`w-full md:w-80 shrink-0 p-5 flex flex-col gap-5 md:overflow-y-auto md:h-full ${isGlass ? 'glass-panel border-t md:border-t-0 md:border-l' : 'bg-white/70 border-t md:border-t-0 md:border-l border-slate-900/[0.08]'}`}>
                         {!projectId && (
                             <div className={`ent-card p-4 shadow-sm border ${isGlass ? 'glass-card' : 'bg-white border-slate-200'}`}>
-                                <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest block mb-2">Project</span>
+                                <span className="text-[11.5px] font-medium text-slate-400 block mb-2">Project</span>
                                 <div>
                                     <CustomSelect
                                         value={activeProjectId}
@@ -992,7 +995,7 @@ export default function TaskDrawer({
                         )}
 
                         <div className={`ent-card p-4 shadow-sm border ${isGlass ? 'glass-card' : 'bg-white border-slate-200'}`}>
-                            <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest block mb-2">Status</span>
+                            <span className="text-[11.5px] font-medium text-slate-400 block mb-2">Status</span>
                             <div>
                                 <CustomSelect
                                     value={form.status}
@@ -1008,7 +1011,7 @@ export default function TaskDrawer({
                         </div>
 
                         <div className={`ent-card p-4 shadow-sm border ${isGlass ? 'glass-card' : 'bg-white border-slate-200'}`}>
-                            <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest block mb-2">Priority</span>
+                            <span className="text-[11.5px] font-medium text-slate-400 block mb-2">Priority</span>
                             <div>
                                 <CustomSelect
                                     value={form.priority}
@@ -1024,7 +1027,7 @@ export default function TaskDrawer({
                         </div>
 
                         <div>
-                            <label htmlFor="task-due-date" className="text-[9px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">Due Date</label>
+                            <label htmlFor="task-due-date" className="text-[11.5px] font-medium text-slate-400 block mb-1.5">Due Date</label>
                             <input
                                 id="task-due-date"
                                 type="date"
@@ -1034,12 +1037,12 @@ export default function TaskDrawer({
                                     setField('dueDate', e.target.value);
                                     if (!isNew) queuePatch({ dueDate: e.target.value || null });
                                 }}
-                                className={`w-full rounded-md px-3 py-2 text-[11px] font-bold outline-none transition-colors ${isGlass ? 'glass-input text-[color:var(--glass-text)]' : 'bg-white border border-slate-200 text-slate-700 focus:border-primary-500'}`}
+                                className={`ent-input text-xs font-medium ${isGlass ? 'glass-input text-[color:var(--glass-text)]' : ''}`}
                             />
                         </div>
 
                         <div>
-                            <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">Issue Type</span>
+                            <span className="text-[11.5px] font-medium text-slate-400 block mb-1.5">Issue Type</span>
                             <div>
                                 <CustomSelect
                                     value={form.type}
@@ -1087,7 +1090,7 @@ export default function TaskDrawer({
                         })()}
 
                         <div>
-                            <label htmlFor="task-points" className="text-[9px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">Story Points</label>
+                            <label htmlFor="task-points" className="text-[11.5px] font-medium text-slate-400 block mb-1.5">Story Points</label>
                             <input
                                 id="task-points"
                                 type="number"
@@ -1101,7 +1104,7 @@ export default function TaskDrawer({
                                         if (!Number.isNaN(points)) queuePatch({ storyPoints: points });
                                     }
                                 }}
-                                className={`w-full rounded-md px-3 py-2 text-[11px] font-bold outline-none transition-colors ${isGlass ? 'glass-input text-[color:var(--glass-text)]' : 'bg-white border border-slate-200 text-slate-700 focus:border-primary-500'}`}
+                                className={`ent-input text-xs font-medium ${isGlass ? 'glass-input text-[color:var(--glass-text)]' : ''}`}
                                 placeholder="0"
                             />
                         </div>
@@ -1109,7 +1112,7 @@ export default function TaskDrawer({
                         {activeProjectId && (
                             <>
                                 <div>
-                                    <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">Epic</span>
+                                    <span className="text-[11.5px] font-medium text-slate-400 block mb-1.5">Epic</span>
                                     <div>
                                         <CustomSelect
                                             value={form.epicId}
@@ -1126,7 +1129,7 @@ export default function TaskDrawer({
                                 </div>
 
                                 <div>
-                                    <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">Sprint</span>
+                                    <span className="text-[11.5px] font-medium text-slate-400 block mb-1.5">Sprint</span>
                                     <div>
                                         <CustomSelect
                                             value={form.sprintId}
@@ -1145,7 +1148,7 @@ export default function TaskDrawer({
                         )}
 
                         <div>
-                            <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">Assignees</span>
+                            <span className="text-[11.5px] font-medium text-slate-400 block mb-1.5">Assignees</span>
                             <div>
                                 <MultiSelect
                                     value={form.assigneeIds}
@@ -1162,7 +1165,7 @@ export default function TaskDrawer({
 
                         {clientAssigneeOptions.length > 0 && (
                             <div>
-                                <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">Client Assignees</span>
+                                <span className="text-[11.5px] font-medium text-slate-400 block mb-1.5">Client Assignees</span>
                                 <div>
                                     <MultiSelect
                                         value={form.clientAssigneeIds}
@@ -1179,20 +1182,20 @@ export default function TaskDrawer({
                         )}
 
                         {!isNew && task && (
-                            <div className={`mt-auto rounded-md p-3 space-y-1.5 border ${isGlass ? 'glass-panel' : 'bg-slate-100 border-slate-200'}`}>
-                                <div className="flex justify-between items-center text-[9px] font-bold text-slate-500 uppercase tracking-wide">
+                            <div className={`mt-auto rounded-xl p-3.5 space-y-2 border ${isGlass ? 'glass-panel' : 'bg-white/75 border-slate-900/[0.08]'}`}>
+                                <div className="flex justify-between items-center text-xs text-slate-500">
                                     <span>Reporter</span>
-                                    <span className="text-slate-900 font-black">
+                                    <span className="text-slate-900 font-semibold">
                                         {task.creator ? `${task.creator.firstName} ${task.creator.lastName}` : task.clientCreator?.name || 'System'}
                                     </span>
                                 </div>
-                                <div className="flex justify-between text-[9px] font-bold text-slate-500 uppercase tracking-wide border-t border-slate-200/50 pt-1.5 mt-1.5">
+                                <div className="flex justify-between text-xs text-slate-500 border-t border-slate-900/[0.06] pt-2">
                                     <span>Created</span>
-                                    <span className="font-mono">{task.createdAt ? formatDate(task.createdAt) : '—'}</span>
+                                    <span className="tabular-nums font-medium">{task.createdAt ? formatDate(task.createdAt) : '—'}</span>
                                 </div>
-                                <div className="flex justify-between text-[9px] font-bold text-slate-500 uppercase tracking-wide">
+                                <div className="flex justify-between text-xs text-slate-500">
                                     <span>Updated</span>
-                                    <span className="font-mono">{task.updatedAt ? formatDate(task.updatedAt) : '—'}</span>
+                                    <span className="tabular-nums font-medium">{task.updatedAt ? formatDate(task.updatedAt) : '—'}</span>
                                 </div>
                             </div>
                         )}
@@ -1203,7 +1206,7 @@ export default function TaskDrawer({
                                 onClick={handleCreate}
                                 disabled={isSubmitting || !form.title.trim() || !canCreate}
                                 title={!canCreate ? "You don't have permission to create tasks" : undefined}
-                                className="w-full btn-primary py-3 rounded-md shadow-lg shadow-primary-900/10 flex items-center justify-center gap-2"
+                                className="w-full btn-primary !py-2.5 flex items-center justify-center gap-2"
                             >
                                 {isSubmitting ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : 'Create Issue'}
                             </button>

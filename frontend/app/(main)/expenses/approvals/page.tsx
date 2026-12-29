@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AlertCircle, CheckCircle2, ClipboardCheck, Eye, RefreshCw, XCircle } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
+import { MicroBentoCard } from '@/components/ui/DetailBentoPrimitives';
 import AccessDenied from '@/components/AccessDenied';
 import { TableRowSkeleton } from '@/components/ui/Skeleton';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -68,12 +69,56 @@ export default function ExpenseApprovalsPage() {
                 }
             />
 
+            {!error && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                    <MicroBentoCard
+                        label="Awaiting decision"
+                        value={isLoading ? '—' : queue.length}
+                        sublabel="Claims at your approval tier"
+                        highlight
+                        visual="bars"
+                    />
+                    <MicroBentoCard
+                        label="Total claim value"
+                        value={
+                            isLoading
+                                ? '—'
+                                : formatCurrency(
+                                      queue.reduce((sum, e) => sum + Number(e.amount || 0), 0),
+                                      queue[0]?.currency
+                                  )
+                        }
+                        sublabel={
+                            new Set(queue.map((e) => e.currency).filter(Boolean)).size > 1
+                                ? 'Mixed currencies'
+                                : 'Aggregate queue value'
+                        }
+                        badge="Queue"
+                        badgeTone="info"
+                    />
+                    <MicroBentoCard
+                        label="Expense categories"
+                        value={isLoading ? '—' : new Set(queue.map((e) => e.category).filter(Boolean)).size}
+                        sublabel="Distinct claim types"
+                        badge="Breakdown"
+                        badgeTone="neutral"
+                    />
+                    <MicroBentoCard
+                        label="Multi-level items"
+                        value={isLoading ? '—' : queue.filter((e) => (e.totalLevels || 1) > 1).length}
+                        sublabel="Escalation chain > 1 level"
+                        badge={queue.length > 0 ? 'Action needed' : 'Clear'}
+                        badgeTone={queue.length > 0 ? 'warning' : 'success'}
+                    />
+                </div>
+            )}
+
             {error ? (
                 <div className="ent-card flex flex-col items-center justify-center gap-3 border-rose-200 px-6 py-12 text-center">
                     <div className="flex h-14 w-14 items-center justify-center rounded-full bg-rose-50">
                         <AlertCircle size={26} className="text-rose-400" aria-hidden="true" />
                     </div>
-                    <h2 className="text-sm font-black uppercase tracking-widest text-slate-900">Unable to load your queue</h2>
+                    <h2 className="text-sm font-semibold text-slate-900">Unable to load your queue</h2>
                     <p role="alert" className="max-w-md text-xs font-medium text-slate-500">{error}</p>
                     <button type="button" onClick={load} className="ent-button-primary mt-2">Retry</button>
                 </div>
@@ -120,19 +165,19 @@ export default function ExpenseApprovalsPage() {
                                 {queue.map(expense => (
                                     <tr key={expense.id}>
                                         <td>
-                                            <Link href={`/expenses/${expense.id}`} className="font-bold text-slate-900 hover:text-primary-600">
+                                            <Link href={`/expenses/${expense.id}`} className="font-semibold text-[#0f172a] hover:text-[#1d4ed8]">
                                                 {expense.title}
                                             </Link>
                                             <div className="mt-0.5 flex items-center gap-2">
                                                 <ExpenseStatusBadge status={expense.status} />
-                                                <span className="text-[9px] font-bold uppercase tracking-widest text-slate-400">{expense.category}</span>
+                                                <span className="text-[11.5px] font-medium text-[#64748b]">{expense.category}</span>
                                             </div>
                                         </td>
                                         <td>
-                                            <div className="text-xs font-bold text-slate-700">
+                                            <div className="text-[13px] font-medium text-[#334155]">
                                                 {expense.employee ? `${expense.employee.firstName} ${expense.employee.lastName}` : '—'}
                                             </div>
-                                            <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                                            <div className="text-[11.5px] text-[#64748b]">
                                                 {expense.employee?.department?.name || expense.employee?.employeeId || ''}
                                             </div>
                                         </td>
@@ -142,7 +187,7 @@ export default function ExpenseApprovalsPage() {
                                                 {expense.approvalLevel} / {expense.totalLevels}
                                             </span>
                                         </td>
-                                        <td className="text-right font-mono font-bold tabular-nums text-slate-900">
+                                        <td className="text-right font-mono font-semibold tabular-nums text-[#0f172a]">
                                             {formatCurrency(expense.amount, expense.currency)}
                                         </td>
                                         <td className="text-slate-500">{formatDate(expense.expenseDate)}</td>
@@ -150,7 +195,7 @@ export default function ExpenseApprovalsPage() {
                                             <div className="flex flex-wrap items-center justify-center gap-1">
                                                 <Link
                                                     href={`/expenses/${expense.id}`}
-                                                    className="inline-flex rounded-md p-1.5 text-slate-400 transition-colors hover:bg-slate-50 hover:text-primary-600"
+                                                    className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[#64748b] transition-colors hover:bg-slate-100 hover:text-[#0f172a]"
                                                     aria-label={`View ${expense.title}`}
                                                 >
                                                     <Eye size={14} aria-hidden="true" />
@@ -158,20 +203,20 @@ export default function ExpenseApprovalsPage() {
                                                 <button
                                                     type="button"
                                                     onClick={() => setActionTarget({ expense, action: 'reject' })}
-                                                    className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-rose-500 transition-colors hover:bg-rose-50 hover:text-rose-700"
+                                                    className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[#be123c] transition-colors hover:bg-[#fdecec]"
                                                     aria-label={`Reject ${expense.title}`}
                                                 >
                                                     <XCircle size={14} aria-hidden="true" />
-                                                    <span className="text-[9px] font-black uppercase tracking-widest">Reject</span>
+                                                    <span className="text-[11.5px] font-medium">Reject</span>
                                                 </button>
                                                 <button
                                                     type="button"
                                                     onClick={() => setActionTarget({ expense, action: 'approve' })}
-                                                    className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-emerald-600 transition-colors hover:bg-emerald-50 hover:text-emerald-700"
+                                                    className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[#15803d] transition-colors hover:bg-[#e6f7ee]"
                                                     aria-label={`Approve ${expense.title}`}
                                                 >
                                                     <CheckCircle2 size={14} aria-hidden="true" />
-                                                    <span className="text-[9px] font-black uppercase tracking-widest">Approve</span>
+                                                    <span className="text-[11.5px] font-medium">Approve</span>
                                                 </button>
                                             </div>
                                         </td>

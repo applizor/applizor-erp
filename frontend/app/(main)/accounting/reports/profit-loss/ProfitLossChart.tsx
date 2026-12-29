@@ -12,18 +12,18 @@ interface ProfitLossChartProps {
 export default function ProfitLossChart({ data, currency }: ProfitLossChartProps) {
     return (
         <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={data} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="name" axisLine={false} tickLine={false} fontSize={10} fontWeight="bold" />
+            <BarChart data={data} margin={{ top: 16, right: 20, left: 12, bottom: 4 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                <XAxis dataKey="name" axisLine={false} tickLine={false} fontSize={11} fontWeight={500} tick={{ fill: '#64748b' }} />
                 <YAxis hide />
                 <Tooltip
-                    contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
+                    contentStyle={{ borderRadius: '14px', border: '1px solid rgba(15,23,42,0.08)', boxShadow: '0 14px 32px -12px rgba(15,23,42,0.18)' }}
                     formatter={(val: any) => [formatCurrency(Number(val), currency), '']}
                 />
-                <Bar dataKey="value" radius={[4, 4, 0, 0]} barSize={40}>
-                    <Cell fill="#10b981" />
-                    <Cell fill="#ef4444" />
-                    <Cell fill="#001C30" />
+                <Bar dataKey="value" radius={[6, 6, 0, 0]} barSize={40}>
+                    <Cell fill="#16a34a" />
+                    <Cell fill="#e11d48" />
+                    <Cell fill="#111827" />
                 </Bar>
             </BarChart>
         </ResponsiveContainer>

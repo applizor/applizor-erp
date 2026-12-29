@@ -167,7 +167,7 @@ export default function NotificationCenter() {
                 aria-haspopup="menu"
                 aria-expanded={isOpen}
                 aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
-                className="p-2 text-gray-500 hover:bg-gray-50 hover:text-primary-600 rounded-md transition-all relative"
+                className="w-8 h-8 flex items-center justify-center text-[#475569] bg-white/88 border border-white rounded-lg shadow-[0_4px_12px_-4px_rgba(15,23,42,0.08)] hover:bg-white hover:text-[#0f172a] transition-colors relative"
             >
                 <Bell size={18} aria-hidden="true" />
                 {unreadCount > 0 && (
@@ -179,15 +179,15 @@ export default function NotificationCenter() {
             </button>
 
             {isOpen && (
-                <div className="absolute right-0 top-full mt-2 w-80 md:w-96 bg-white rounded-lg shadow-xl border border-gray-100 animate-in fade-in zoom-in-95 duration-100 origin-top-right z-50">
-                    <div className="p-3 border-b border-gray-50 flex items-center justify-between bg-gray-50/50 rounded-t-lg">
-                        <h3 className="text-xs font-black text-slate-800 uppercase tracking-wide">Notifications</h3>
+                <div className="absolute right-0 top-full mt-2 w-80 md:w-96 bg-white/[0.97] rounded-xl shadow-[0_24px_56px_-16px_rgba(15,23,42,0.22)] border border-white animate-fluent-popover origin-top-right z-50 overflow-hidden">
+                    <div className="px-3.5 py-2.5 border-b border-[#eef0f4] flex items-center justify-between bg-[#f8fafc]">
+                        <h3 className="text-[13px] font-semibold text-[#101828]">Notifications</h3>
                         <div className="flex gap-2">
                             {unreadCount > 0 && (
                                 <button
                                     type="button"
                                     onClick={markAllAsRead}
-                                    className="text-[10px] font-bold text-primary-600 hover:text-primary-800 flex items-center gap-1 px-2 py-1 rounded hover:bg-white transition-colors"
+                                    className="text-[11.5px] font-medium text-[#0f172a] hover:bg-slate-100 flex items-center gap-1 px-2.5 py-1 rounded-lg transition-colors"
                                 >
                                     <Check size={12} aria-hidden="true" /> Mark all read
                                 </button>
@@ -196,7 +196,7 @@ export default function NotificationCenter() {
                                 <button
                                     type="button"
                                     onClick={clearAll}
-                                    className="text-gray-400 hover:text-rose-600 p-1 rounded hover:bg-rose-50 transition-colors"
+                                    className="text-[#64748b] hover:text-[#be123c] p-1.5 rounded-lg hover:bg-[#fdecec] transition-colors"
                                     title="Clear all notifications"
                                     aria-label="Clear all notifications"
                                 >
@@ -208,29 +208,29 @@ export default function NotificationCenter() {
 
                     <div className="max-h-[60vh] overflow-y-auto custom-scrollbar">
                         {loading ? (
-                            <div className="p-8 text-center text-gray-400 text-xs">Loading...</div>
+                            <div className="p-8 text-center text-[#64748b] text-xs">Loading...</div>
                         ) : notifications.length === 0 ? (
-                            <div className="p-8 text-center text-gray-400">
+                            <div className="p-8 text-center text-[#64748b]">
                                 <Bell size={24} aria-hidden="true" className="mx-auto mb-2 opacity-20" />
                                 <p className="text-xs font-medium">No notifications yet</p>
                             </div>
                         ) : (
-                            <div className="divide-y divide-gray-50">
+                            <div className="divide-y divide-slate-900/[0.06]">
                                 {notifications.map((notification, idx) => (
                                     <div
                                         key={notification.id}
-                                        className={`p-3 hover:bg-gray-50 transition-colors group relative ${!notification.isRead ? 'bg-primary-50/30' : ''} ${idx < 3 ? 'animate-in fade-in slide-in-from-top-1 duration-200' : ''}`}
+                                        className={`p-3 hover:bg-white/80 transition-colors group relative ${!notification.isRead ? 'bg-[#e8f2ff]/35' : ''} ${idx < 3 ? 'animate-in fade-in slide-in-from-top-1 duration-200' : ''}`}
                                     >
                                         <div onClick={() => handleNotificationClick(notification)} className="cursor-pointer">
                                             <div className="flex justify-between items-start gap-2 mb-1">
-                                                <h4 className={`text-xs ${!notification.isRead ? 'font-bold text-slate-900' : 'font-medium text-slate-600'}`}>
+                                                <h4 className={`text-xs ${!notification.isRead ? 'font-semibold text-slate-900' : 'font-medium text-slate-600'}`}>
                                                     {notification.title}
                                                 </h4>
-                                                <span className="text-[9px] font-bold text-gray-400 whitespace-nowrap">
+                                                <span className="text-[10.5px] font-medium text-[#64748b] whitespace-nowrap tabular-nums">
                                                     {formatNotificationDate(notification.createdAt)}
                                                 </span>
                                             </div>
-                                            <p className="text-[11px] text-zinc-500 leading-relaxed line-clamp-2">
+                                            <p className="text-[11.5px] text-slate-500 leading-relaxed line-clamp-2">
                                                 {notification.message}
                                             </p>
                                         </div>
@@ -242,7 +242,7 @@ export default function NotificationCenter() {
                                                     e.stopPropagation();
                                                     markAsRead(notification.id);
                                                 }}
-                                                className="absolute right-2 bottom-2 opacity-0 group-hover:opacity-100 focus:opacity-100 text-primary-600 hover:bg-primary-100 p-1 rounded-full transition-all"
+                                                className="absolute right-2 bottom-2 opacity-80 group-hover:opacity-100 focus:opacity-100 text-[#0f172a] hover:bg-slate-200/70 p-1 rounded-lg transition-all"
                                                 title="Mark as read"
                                                 aria-label={`Mark "${notification.title}" as read`}
                                             >
@@ -255,11 +255,11 @@ export default function NotificationCenter() {
                         )}
                     </div>
 
-                    <div className="border-t border-gray-50 bg-gray-50/50 rounded-b-lg p-1.5">
+                    <div className="border-t border-[#eef0f4] bg-[#f8fafc] p-1.5">
                         <Link
                             href="/settings/notifications"
                             onClick={() => setIsOpen(false)}
-                            className="flex items-center gap-2 px-3 py-2 rounded-md text-[11px] font-bold text-gray-500 hover:text-primary-600 hover:bg-white transition-colors"
+                            className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-[12px] font-medium text-[#475467] hover:text-primary-700 hover:bg-white transition-colors"
                         >
                             <Bell size={12} aria-hidden="true" />
                             Notification settings

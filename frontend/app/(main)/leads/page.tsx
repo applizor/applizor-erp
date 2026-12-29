@@ -16,7 +16,7 @@ export default function LeadsPage() {
     <div className="flex items-center justify-center h-screen">
       <div className="text-center">
         <LoadingSpinner size="lg" className="mx-auto" />
-        <p className="mt-4 text-gray-600">Loading sales pipeline...</p>
+        <p className="mt-4 text-[#64748b] text-[13px]">Loading leads pipeline...</p>
       </div>
     </div>
   );

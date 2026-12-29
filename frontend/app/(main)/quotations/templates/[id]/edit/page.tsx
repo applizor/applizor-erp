@@ -240,93 +240,94 @@ export default function EditQuotationTemplatePage({ params }: { params: { id: st
     );
 
     return (
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="space-y-5 pb-12">
             <PageHeader
-                title="Edit Quotation Template"
+                title="Edit quotation template"
                 subtitle="Modify reusable proposal structure"
                 icon={LayoutTemplate}
                 actions={
-                    <div className="flex gap-3">
+                    <div className="flex items-center gap-2">
                         <Link
                             href="/quotations/templates"
-                            className="ent-button-secondary gap-2"
+                            className="btn-secondary gap-1.5 whitespace-nowrap"
                         >
-                            <ArrowLeft className="w-3 h-3" />
+                            <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
                             Cancel
                         </Link>
                         <button
+                            type="button"
                             onClick={handleSubmit}
                             disabled={saving}
-                            className="ent-button-primary gap-2"
+                            className="btn-primary gap-1.5 whitespace-nowrap"
                         >
-                            <Save className="w-4 h-4" />
-                            {saving ? 'Saving...' : 'Update Template'}
+                            <Save className="w-3.5 h-3.5" aria-hidden="true" />
+                            {saving ? 'Saving…' : 'Update template'}
                         </button>
                     </div>
                 }
             />
 
-            <form onSubmit={handleSubmit} className="space-y-6 mt-6">
+            <form onSubmit={handleSubmit} className="space-y-5">
 
                 {/* Meta Data */}
-                <div className="ent-card">
-                    <div className="px-6 py-4 border-b border-gray-100 flex items-center gap-3 bg-gray-50/50">
-                        <div className="p-2 bg-white rounded-lg border border-gray-200 shadow-sm">
-                            <Briefcase className="w-5 h-5 text-primary-600" />
+                <div className="ent-card overflow-hidden">
+                    <div className="px-6 py-4 border-b border-slate-900/[0.06] flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center shrink-0">
+                            <Briefcase className="w-4 h-4" aria-hidden="true" />
                         </div>
-                        <h2 className="text-base font-bold text-gray-900 uppercase tracking-wide">
-                            Template Details
+                        <h2 className="text-[14.5px] font-semibold text-[#0f172a]">
+                            Template details
                         </h2>
                     </div>
-                    <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div>
-                            <label className="ent-label">Template Name <span className="text-red-500">*</span></label>
+                    <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-5">
+                        <div className="ent-form-group">
+                            <label className="ent-label">Template name <span className="text-[#be123c]">*</span></label>
                             <input
                                 type="text"
                                 required
                                 value={formData.name}
                                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                                className="ent-input font-bold"
-                                placeholder="E.g. Web Development Standard"
+                                className="ent-input font-medium"
+                                placeholder="e.g. Web Development Standard"
                             />
                         </div>
-                        <div>
+                        <div className="ent-form-group">
                             <label className="ent-label">Category</label>
                             <input
                                 type="text"
                                 value={formData.category}
                                 onChange={(e) => setFormData({ ...formData, category: e.target.value })}
                                 className="ent-input"
-                                placeholder="E.g. Software / Marketing"
+                                placeholder="e.g. Software / Marketing"
                             />
                         </div>
                     </div>
                 </div>
 
                 {/* Content */}
-                <div className="ent-card">
-                    <div className="px-6 py-4 border-b border-gray-100 flex items-center gap-3 bg-gray-50/50">
-                        <div className="p-2 bg-white rounded-lg border border-gray-200 shadow-sm">
-                            <FileText className="w-5 h-5 text-indigo-600" />
+                <div className="ent-card overflow-hidden">
+                    <div className="px-6 py-4 border-b border-slate-900/[0.06] flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-full bg-[#f1ebff] text-[#6d28d9] flex items-center justify-center shrink-0">
+                            <FileText className="w-4 h-4" aria-hidden="true" />
                         </div>
-                        <h2 className="text-base font-bold text-gray-900 uppercase tracking-wide">
-                            Proposal Content
+                        <h2 className="text-[14.5px] font-semibold text-[#0f172a]">
+                            Proposal content
                         </h2>
                     </div>
-                    <div className="p-6 space-y-6">
-                        <div>
-                            <label className="ent-label">Default Proposal Title <span className="text-red-500">*</span></label>
+                    <div className="p-6 space-y-5">
+                        <div className="ent-form-group">
+                            <label className="ent-label">Default proposal title <span className="text-[#be123c]">*</span></label>
                             <input
                                 type="text"
                                 required
                                 value={formData.title}
                                 onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                                 className="ent-input w-full md:w-1/2"
-                                placeholder="E.g. Project Proposal For..."
+                                placeholder="e.g. Project proposal for..."
                             />
                         </div>
-                        <div>
-                            <label className="ent-label mb-2 block">Scope of Work / Introduction (Rich Text)</label>
+                        <div className="ent-form-group">
+                            <label className="ent-label mb-1.5 block">Scope of work / Introduction</label>
                             <RichTextEditor
                                 value={formData.description}
                                 onChange={(val) => setFormData(prev => prev.description === val ? prev : { ...prev, description: val })}
@@ -338,94 +339,94 @@ export default function EditQuotationTemplatePage({ params }: { params: { id: st
                 </div>
 
                 {/* Line Items */}
-                <div className="ent-card">
-                    <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
+                <div className="ent-card overflow-hidden">
+                    <div className="px-6 py-4 border-b border-slate-900/[0.06] flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-center gap-3">
-                            <div className="p-2 bg-white rounded-lg border border-gray-200 shadow-sm">
-                                <Calculator className="w-5 h-5 text-emerald-600" />
+                            <div className="w-9 h-9 rounded-full bg-[#e6f7ee] text-[#15803d] flex items-center justify-center shrink-0">
+                                <Calculator className="w-4 h-4" aria-hidden="true" />
                             </div>
-                            <h2 className="text-base font-bold text-gray-900 uppercase tracking-wide">
-                                Commercials
+                            <h2 className="text-[14.5px] font-semibold text-[#0f172a]">
+                                Line items
                             </h2>
                         </div>
-                        <div className="flex items-center space-x-3">
+                        <div className="flex flex-wrap items-center gap-3">
                             <ProductSelector onSelect={handleProductSelect} />
                             <Button
                                 type="button"
                                 onClick={addItem}
                                 variant="secondary"
                                 icon={Plus}
-                                className="text-xs"
+                                size="sm"
                             >
-                                Add Item
+                                Add item
                             </Button>
                         </div>
                     </div>
 
                     <div className="overflow-x-auto">
-                        <table className="min-w-full divide-y divide-gray-100">
-                            <thead className="bg-gray-50/50">
+                        <table className="ent-table">
+                            <thead>
                                 <tr>
-                                    <th className="px-6 py-3 text-left text-xs font-black text-gray-500 uppercase tracking-wider w-4/12">Description</th>
-                                    <th className="px-4 py-3 text-center text-xs font-black text-gray-500 uppercase tracking-wider w-1/12">Qty</th>
-                                    <th className="px-4 py-3 text-center text-xs font-black text-gray-500 uppercase tracking-wider w-1/12">UoM</th>
-                                    <th className="px-4 py-3 text-right text-xs font-black text-gray-500 uppercase tracking-wider w-2/12">Unit Price</th>
-                                    <th className="px-4 py-3 text-center text-xs font-black text-gray-500 uppercase tracking-wider w-1/12">HSN/SAC</th>
-                                    <th className="px-4 py-3 text-right text-xs font-black text-gray-500 uppercase tracking-wider w-2/12">Tax Rule</th>
-                                    <th className="px-4 py-3 text-right text-xs font-black text-gray-500 uppercase tracking-wider w-1/12">Net Amount</th>
-                                    <th className="px-4 py-3 w-1/12"></th>
+                                    <th className="text-left w-4/12">Description</th>
+                                    <th className="text-center w-1/12">Qty</th>
+                                    <th className="text-center w-1/12">UoM</th>
+                                    <th className="text-right w-2/12">Unit price</th>
+                                    <th className="text-center w-1/12">HSN/SAC</th>
+                                    <th className="text-right w-2/12">Tax rule</th>
+                                    <th className="text-right w-1/12">Amount</th>
+                                    <th className="w-10"></th>
                                 </tr>
                             </thead>
-                            <tbody className="bg-white divide-y divide-gray-50">
+                            <tbody>
                                 {items.map((item, index) => (
-                                    <tr key={index} className="group hover:bg-gray-50/30 transition-colors">
-                                        <td className="px-6 py-2">
+                                    <tr key={index} className="group">
+                                        <td>
                                             <input
                                                 type="text"
                                                 value={item.description}
                                                 onChange={(e) => updateItem(index, 'description', e.target.value)}
-                                                className="block w-full border-0 border-b border-transparent bg-transparent focus:border-primary-500 focus:ring-0 text-sm font-medium placeholder-gray-300 transition-colors"
+                                                className="ent-input"
                                                 placeholder="Item description"
                                             />
                                         </td>
-                                        <td className="px-4 py-2">
+                                        <td>
                                             <input
                                                 type="number"
                                                 value={item.quantity}
                                                 onChange={(e) => updateItem(index, 'quantity', parseFloat(e.target.value))}
-                                                className="block w-full border-0 border-b border-transparent bg-transparent focus:border-primary-500 focus:ring-0 text-sm text-center"
+                                                className="ent-input text-center tabular-nums"
                                                 min="1"
                                             />
                                         </td>
-                                        <td className="px-4 py-2">
+                                        <td>
                                             <CustomSelect
                                                 options={unitTypes.map(u => ({ label: `${u.name} (${u.symbol})`, value: u.symbol }))}
                                                 value={item.unit}
                                                 onChange={(val) => updateItem(index, 'unit', val)}
-                                                placeholder="-"
+                                                placeholder="—"
                                                 className="w-full"
                                                 align="right"
                                             />
                                         </td>
-                                        <td className="px-4 py-2">
+                                        <td>
                                             <input
                                                 type="number"
                                                 value={item.unitPrice}
                                                 onChange={(e) => updateItem(index, 'unitPrice', parseFloat(e.target.value))}
-                                                className="block w-full border-0 border-b border-transparent bg-transparent focus:border-primary-500 focus:ring-0 text-sm text-right font-mono"
+                                                className="ent-input text-right font-mono tabular-nums"
                                                 min="0"
                                             />
                                         </td>
-                                        <td className="px-4 py-2">
+                                        <td>
                                             <input
                                                 type="text"
                                                 value={item.hsnSacCode}
                                                 onChange={(e) => updateItem(index, 'hsnSacCode', e.target.value)}
-                                                className="block w-full border-0 border-b border-transparent bg-transparent focus:border-primary-500 focus:ring-0 text-sm text-center"
+                                                className="ent-input text-center"
                                                 placeholder="HSN"
                                             />
                                         </td>
-                                        <td className="px-4 py-2">
+                                        <td>
                                             <MultiSelect
                                                 options={taxRates.map(t => ({
                                                     label: `${t.name} (${Number(t.percentage)}%)`,
@@ -439,17 +440,18 @@ export default function EditQuotationTemplatePage({ params }: { params: { id: st
                                                 align="right"
                                             />
                                         </td>
-                                        <td className="px-4 py-2 text-right text-sm font-bold text-gray-900 tracking-tight">
+                                        <td className="text-right font-semibold text-[#0f172a] tabular-nums">
                                             {formatCurrency((item.quantity * item.unitPrice))}
                                         </td>
-                                        <td className="px-4 py-2 text-center">
+                                        <td className="text-center">
                                             {items.length > 1 && (
                                                 <button
                                                     type="button"
                                                     onClick={() => removeItem(index)}
-                                                    className="text-gray-300 hover:text-red-500 transition-colors opacity-0 group-hover:opacity-100"
+                                                    aria-label={`Remove item ${index + 1}`}
+                                                    className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-[#94a3b8] hover:text-[#be123c] hover:bg-[#fdecec] transition-colors opacity-70 group-hover:opacity-100"
                                                 >
-                                                    <Trash2 className="w-4 h-4" />
+                                                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                                                 </button>
                                             )}
                                         </td>
@@ -459,51 +461,49 @@ export default function EditQuotationTemplatePage({ params }: { params: { id: st
                         </table>
                     </div>
 
-                    <div className="bg-gray-50/50 border-t border-gray-100 p-6">
-                        <div className="flex justify-end">
-                            <div className="w-full md:w-1/3 space-y-3">
-                                <div className="flex justify-between text-xs font-bold text-gray-500 uppercase tracking-wide">
-                                    <span>Subtotal</span>
-                                    <span>{formatCurrency(totals.subtotal)}</span>
-                                </div>
-                                <div className="flex justify-between text-xs font-bold text-gray-500 uppercase tracking-wide">
-                                    <span>Total Tax</span>
-                                    <span>{formatCurrency(totals.tax)}</span>
-                                </div>
-                                {totals.discount > 0 && (
-                                    <>
-                                        <div className="flex justify-between text-xs font-bold text-rose-500 uppercase tracking-wide">
-                                            <span>Item Discounts</span>
-                                            <span>-{formatCurrency(totals.discount)}</span>
-                                        </div>
-                                        <div className="flex justify-between text-xs font-black text-gray-900 uppercase tracking-wide border-t border-dashed border-gray-200 pt-1">
-                                            <span>Taxable Amount</span>
-                                            <span>{formatCurrency(totals.subtotal - totals.discount)}</span>
-                                        </div>
-                                    </>
-                                )}
-                                <div className="pt-4 border-t border-gray-200 flex justify-between items-center">
-                                    <span className="text-sm font-black text-gray-900 uppercase tracking-wide">Total Value</span>
-                                    <span className="text-xl font-black text-primary-700 tracking-tight">{formatCurrency(totals.total)}</span>
-                                </div>
+                    <div className="border-t border-slate-900/[0.06] p-6 flex justify-end">
+                        <div className="w-full md:w-1/3 ent-hero-tint rounded-xl border border-white p-5 space-y-2.5 shadow-[var(--shadow-sm)]">
+                            <div className="flex justify-between text-[12.5px] text-[#475569]">
+                                <span>Subtotal</span>
+                                <span className="font-semibold text-[#0f172a] tabular-nums">{formatCurrency(totals.subtotal)}</span>
+                            </div>
+                            <div className="flex justify-between text-[12.5px] text-[#475569]">
+                                <span>Total tax</span>
+                                <span className="font-semibold text-[#15803d] tabular-nums">{formatCurrency(totals.tax)}</span>
+                            </div>
+                            {totals.discount > 0 && (
+                                <>
+                                    <div className="flex justify-between text-[12.5px] text-[#be123c]">
+                                        <span>Item discounts</span>
+                                        <span className="font-semibold tabular-nums">-{formatCurrency(totals.discount)}</span>
+                                    </div>
+                                    <div className="flex justify-between text-[12.5px] font-semibold text-[#0f172a] border-t border-dashed border-slate-900/[0.12] pt-2">
+                                        <span>Taxable amount</span>
+                                        <span className="tabular-nums">{formatCurrency(totals.subtotal - totals.discount)}</span>
+                                    </div>
+                                </>
+                            )}
+                            <div className="pt-3 border-t border-slate-900/[0.08] flex justify-between items-baseline">
+                                <span className="text-[13px] font-semibold text-[#0f172a]">Total value</span>
+                                <span className="text-[20px] font-semibold text-[#0f172a] tracking-[-0.025em] tabular-nums">{formatCurrency(totals.total)}</span>
                             </div>
                         </div>
                     </div>
                 </div>
 
                 {/* Terms */}
-                <div className="ent-card">
-                    <div className="px-6 py-4 border-b border-gray-100 flex items-center gap-3 bg-gray-50/50">
-                        <div className="p-2 bg-white rounded-lg border border-gray-200 shadow-sm">
-                            <FileText className="w-5 h-5 text-gray-600" />
+                <div className="ent-card overflow-hidden">
+                    <div className="px-6 py-4 border-b border-slate-900/[0.06] flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-full bg-[#eef2f6] text-[#475569] flex items-center justify-center shrink-0">
+                            <FileText className="w-4 h-4" aria-hidden="true" />
                         </div>
-                        <h2 className="text-base font-bold text-gray-900 uppercase tracking-wide">
-                            Terms & Conditions
+                        <h2 className="text-[14.5px] font-semibold text-[#0f172a]">
+                            Terms &amp; conditions
                         </h2>
                     </div>
-                    <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div>
-                            <label className="ent-label block mb-2">Payment Terms</label>
+                            <label className="ent-label block mb-2">Payment terms</label>
                             <RichTextEditor
                                 value={formData.paymentTerms}
                                 onChange={(val) => setFormData(prev => prev.paymentTerms === val ? prev : { ...prev, paymentTerms: val })}
@@ -511,7 +511,7 @@ export default function EditQuotationTemplatePage({ params }: { params: { id: st
                             />
                         </div>
                         <div>
-                            <label className="ent-label block mb-2">Delivery Terms</label>
+                            <label className="ent-label block mb-2">Delivery terms</label>
                             <RichTextEditor
                                 value={formData.deliveryTerms}
                                 onChange={(val) => setFormData(prev => prev.deliveryTerms === val ? prev : { ...prev, deliveryTerms: val })}
@@ -519,7 +519,7 @@ export default function EditQuotationTemplatePage({ params }: { params: { id: st
                             />
                         </div>
                         <div className="md:col-span-2">
-                            <label className="ent-label block mb-2">Internal Notes</label>
+                            <label className="ent-label block mb-2">Internal notes</label>
                             <RichTextEditor
                                 value={formData.notes}
                                 onChange={(val) => setFormData(prev => prev.notes === val ? prev : { ...prev, notes: val })}

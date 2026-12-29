@@ -1,4 +1,6 @@
 import type { Metadata } from 'next'
+import { Inter } from 'next/font/google'
+import '../design/tokens.css'
 import './globals.css'
 import { AlertProvider } from '@/context/AlertContext'
 import { ToastProvider } from '@/context/ToastContext'
@@ -7,6 +9,13 @@ import { SocketProvider } from '@/context/SocketContext'
 import { ThemeProvider } from '@/context/ThemeContext'
 import { AuthProvider } from '@/context/AuthContext'
 import QueryProvider from '@/components/providers/QueryProvider'
+
+const inter = Inter({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-inter',
+  display: 'swap',
+})
 
 export const metadata: Metadata = {
   title: 'Applizor ERP',
@@ -19,7 +28,7 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={inter.variable} suppressHydrationWarning>
       <body>
         <QueryProvider>
           <ThemeProvider>

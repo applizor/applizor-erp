@@ -277,18 +277,18 @@ export default function NotificationSettingsPage() {
             {loading ? (
                 <div className="ent-card overflow-hidden" role="status" aria-live="polite">
                     <span className="sr-only">Loading notification settings…</span>
-                    <div className="px-5 py-4 border-b border-slate-50 bg-slate-50/30 flex items-center justify-between gap-3">
-                        <Skeleton className="h-3 w-36" />
-                        <Skeleton className="h-7 w-28" />
+                    <div className="px-6 py-4 border-b border-slate-900/[0.06] bg-slate-50/60 flex items-center justify-between gap-3">
+                        <Skeleton className="h-4 w-36" />
+                        <Skeleton className="h-8 w-32 rounded-full" />
                     </div>
-                    <div className="divide-y divide-slate-50">
+                    <div className="divide-y divide-slate-100/80">
                         {Array.from({ length: 6 }).map((_, i) => (
-                            <div key={i} className="px-5 py-4 flex items-center justify-between gap-6">
+                            <div key={i} className="px-6 py-4 flex items-center justify-between gap-6">
                                 <div className="flex items-center gap-3 flex-1 min-w-0">
-                                    <Skeleton className="h-7 w-7 rounded-md shrink-0" />
+                                    <Skeleton className="h-8 w-8 rounded-full shrink-0" />
                                     <div className="space-y-1.5 flex-1 min-w-0">
-                                        <Skeleton className="h-3 w-40 max-w-full" />
-                                        <Skeleton className="h-2.5 w-64 max-w-full" />
+                                        <Skeleton className="h-3.5 w-40 max-w-full" />
+                                        <Skeleton className="h-3 w-64 max-w-full" />
                                     </div>
                                 </div>
                                 <div className="flex gap-8 shrink-0">
@@ -302,29 +302,29 @@ export default function NotificationSettingsPage() {
             ) : loadError ? (
                 <div
                     role="alert"
-                    className="ent-card p-6 flex flex-wrap items-center justify-between gap-3 text-[11px] font-bold text-rose-700"
+                    className="ent-card p-6 flex flex-wrap items-center justify-between gap-3 text-[13px] font-medium text-[#be123c]"
                 >
                     <span className="flex items-center gap-2">
-                        <AlertTriangle size={14} aria-hidden="true" />
+                        <AlertTriangle size={15} aria-hidden="true" />
                         {loadError}
                     </span>
                     <button
                         type="button"
                         onClick={loadPreferences}
-                        className="btn-secondary px-3 py-1.5 text-[10px] flex items-center gap-1.5"
+                        className="btn-secondary gap-1.5 whitespace-nowrap"
                     >
-                        <RefreshCw size={12} aria-hidden="true" />
+                        <RefreshCw size={13} aria-hidden="true" />
                         Retry
                     </button>
                 </div>
             ) : prefs ? (
                 <div className="ent-card overflow-hidden" aria-busy={saving}>
-                    <div className="px-5 py-4 border-b border-slate-50 bg-slate-50/30 flex flex-wrap items-center justify-between gap-3">
+                    <div className="px-6 py-4 border-b border-slate-900/[0.06] bg-slate-50/60 flex flex-wrap items-center justify-between gap-3">
                         <div>
-                            <h2 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">
+                            <h2 className="text-[14.5px] font-semibold text-[#0f172a]">
                                 Event notifications
                             </h2>
-                            <p className="text-[10px] text-slate-500 font-bold mt-1">
+                            <p className="text-[12px] text-[#64748b] mt-0.5">
                                 Changes save automatically.
                             </p>
                         </div>
@@ -332,12 +332,12 @@ export default function NotificationSettingsPage() {
                             <span
                                 role="status"
                                 aria-live="polite"
-                                className="inline-flex items-center gap-1.5 min-w-[64px] text-[9px] font-black uppercase tracking-widest text-primary-600"
+                                className="inline-flex items-center gap-1.5 min-w-[64px] text-[12px] font-medium text-[#334155]"
                             >
                                 {saving && (
                                     <>
                                         <Loader2
-                                            size={12}
+                                            size={13}
                                             aria-hidden="true"
                                             className="animate-spin motion-reduce:animate-none"
                                         />
@@ -349,35 +349,35 @@ export default function NotificationSettingsPage() {
                                 type="button"
                                 onClick={handleReset}
                                 disabled={resetDisabled}
-                                className="btn-secondary px-3 py-1.5 text-[10px] flex items-center gap-1.5"
+                                className="btn-secondary gap-1.5 whitespace-nowrap"
                             >
-                                <RotateCcw size={12} aria-hidden="true" />
+                                <RotateCcw size={13} aria-hidden="true" />
                                 {resetting ? 'Resetting…' : 'Reset to defaults'}
                             </button>
                         </div>
                     </div>
 
                     {!canUpdate && (
-                        <div className="px-5 py-2.5 border-b border-slate-50 bg-slate-50/30 flex items-center gap-2 text-[10px] font-bold text-slate-500">
-                            <ShieldCheck size={12} aria-hidden="true" />
+                        <div className="px-6 py-3 border-b border-slate-900/[0.06] bg-slate-50/75 flex items-center gap-2 text-[12px] font-medium text-[#64748b]">
+                            <ShieldCheck size={14} aria-hidden="true" />
                             Read-only: your role can view but not change notification settings.
                         </div>
                     )}
 
-                    <div className="ent-table-container">
+                    <div className="overflow-x-auto">
                         <table className="ent-table">
                             <caption className="sr-only">
                                 Notification preferences by event and delivery channel
                             </caption>
                             <thead>
                                 <tr>
-                                    <th scope="col">Event</th>
+                                    <th scope="col" className="text-left">Event</th>
                                     {CHANNELS.map((channel) => {
                                         const Icon = channel.icon;
                                         return (
-                                            <th key={channel.key} scope="col" className="w-20 text-center">
+                                            <th key={channel.key} scope="col" className="w-24 text-center">
                                                 <span className="inline-flex items-center gap-1.5">
-                                                    <Icon size={10} aria-hidden="true" />
+                                                    <Icon size={12} aria-hidden="true" />
                                                     {channel.label}
                                                 </span>
                                             </th>
@@ -390,16 +390,16 @@ export default function NotificationSettingsPage() {
                                     const Icon = event.icon;
                                     return (
                                         <tr key={event.key}>
-                                            <td className="px-4 py-3">
+                                            <td>
                                                 <div className="flex items-center gap-3">
-                                                    <span className="h-7 w-7 shrink-0 rounded-md bg-primary-50 border border-primary-100 flex items-center justify-center text-primary-600">
+                                                    <span className="w-8 h-8 shrink-0 rounded-full bg-[#eef2f6] text-[#111827] flex items-center justify-center">
                                                         <Icon size={14} aria-hidden="true" />
                                                     </span>
                                                     <div className="min-w-0">
-                                                        <div className="text-xs font-black text-slate-900 tracking-tight">
+                                                        <div className="text-[13.5px] font-semibold text-[#0f172a]">
                                                             {event.label}
                                                         </div>
-                                                        <div className="text-[10px] font-medium text-slate-500">
+                                                        <div className="text-[12px] text-[#64748b]">
                                                             {event.description}
                                                         </div>
                                                     </div>
@@ -424,13 +424,13 @@ export default function NotificationSettingsPage() {
                         </table>
                     </div>
 
-                    <div className="px-5 py-3 border-t border-slate-50 bg-slate-50/30 flex flex-wrap items-center gap-x-6 gap-y-1 text-[10px] font-bold text-slate-500">
+                    <div className="px-6 py-3.5 border-t border-slate-900/[0.06] bg-slate-50/60 flex flex-wrap items-center gap-x-6 gap-y-1 text-[12px] text-[#64748b]">
                         <span className="flex items-center gap-1.5">
-                            <Mail size={11} aria-hidden="true" />
+                            <Mail size={12} aria-hidden="true" />
                             Email goes to your account address.
                         </span>
                         <span className="flex items-center gap-1.5">
-                            <Bell size={11} aria-hidden="true" />
+                            <Bell size={12} aria-hidden="true" />
                             In-app alerts appear under the bell in the top bar.
                         </span>
                     </div>

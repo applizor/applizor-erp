@@ -62,41 +62,42 @@ export default function HolidaysPage() {
     };
 
     return (
-        <div className="p-6 max-w-4xl mx-auto">
-            <div className="flex justify-between items-center mb-6">
+        <div className="space-y-6 max-w-4xl mx-auto">
+            <div className="flex flex-wrap justify-between items-center gap-4">
                 <div>
-                    <h2 className="text-2xl font-bold text-gray-800">Holiday Calendar {currentYear}</h2>
-                    <p className="text-sm text-gray-500">Manage public and company holidays</p>
+                    <h1 className="ent-page-title">Holiday calendar {currentYear}</h1>
+                    <p className="ent-page-subtitle">Manage public and company holidays</p>
                 </div>
                 <button
+                    type="button"
                     onClick={() => { setEditingHoliday(null); setFormData({ name: '', date: '', isRecurring: false }); setIsModalOpen(true); }}
-                    className="flex items-center space-x-2 bg-primary-600 text-white px-4 py-2 rounded-md hover:bg-primary-700"
+                    className="btn-primary gap-1.5"
                 >
-                    <Plus size={18} />
-                    <span>Add Holiday</span>
+                    <Plus size={15} aria-hidden="true" />
+                    Add holiday
                 </button>
             </div>
 
-            <div className="bg-white shadow overflow-hidden sm:rounded-md">
-                <ul className="divide-y divide-gray-200">
+            <div className="ent-card overflow-hidden">
+                <ul className="divide-y divide-slate-900/[0.06]">
                     {holidays.length === 0 ? (
-                        <li className="px-6 py-8 text-center text-gray-500">No holidays added for this year.</li>
+                        <li className="px-6 py-10 text-center text-sm text-[#64748b]">No holidays added for this year.</li>
                     ) : (
                         holidays.map((holiday) => (
-                            <li key={holiday.id} className="px-6 py-4 hover:bg-gray-50 flex justify-between items-center">
-                                <div className="flex items-center">
-                                    <div className="flex-shrink-0 h-10 w-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-600">
-                                        <CalendarIcon size={20} />
+                            <li key={holiday.id} className="px-5 py-4 hover:bg-white/70 flex justify-between items-center transition-colors">
+                                <div className="flex items-center gap-3.5 min-w-0">
+                                    <div className="shrink-0 h-9 w-9 rounded-lg bg-[#e8f2ff] flex items-center justify-center text-[#1d4ed8]">
+                                        <CalendarIcon size={17} aria-hidden="true" />
                                     </div>
-                                    <div className="ml-4">
-                                        <div className="text-sm font-medium text-gray-900">{holiday.name}</div>
-                                        <div className="text-sm text-gray-500">
-                                            {formatDate(holiday.date, { weekday: 'long', month: 'long', day: 'numeric' })}
-                                            {holiday.isRecurring && <span className="ml-2 px-1.5 py-0.5 rounded text-xs bg-gray-100 text-gray-600">Recurring</span>}
+                                    <div className="min-w-0">
+                                        <div className="text-[13.5px] font-semibold text-[#0f172a] truncate">{holiday.name}</div>
+                                        <div className="text-[12px] text-[#64748b] flex items-center gap-2 mt-0.5">
+                                            <span>{formatDate(holiday.date, { weekday: 'long', month: 'long', day: 'numeric' })}</span>
+                                            {holiday.isRecurring && <span className="ent-badge ent-badge-neutral">Recurring</span>}
                                         </div>
                                     </div>
                                 </div>
-                                <div className="flex items-center space-x-3">
+                                <div className="flex items-center gap-1.5">
                                     <button
                                         onClick={() => {
                                             setEditingHoliday(holiday);
@@ -107,9 +108,11 @@ export default function HolidaysPage() {
                                             });
                                             setIsModalOpen(true);
                                         }}
-                                        className="text-gray-400 hover:text-blue-600"
+                                        className="w-8 h-8 rounded-lg hover:bg-slate-100 text-[#64748b] hover:text-[#0f172a] inline-flex items-center justify-center transition-colors"
+                                        title="Edit holiday"
+                                        aria-label={`Edit ${holiday.name}`}
                                     >
-                                        <Edit2 size={18} />
+                                        <Edit2 size={15} />
                                     </button>
                                     <button
                                         onClick={async () => {
@@ -118,9 +121,11 @@ export default function HolidaysPage() {
                                                 loadHolidays();
                                             }
                                         }}
-                                        className="text-gray-400 hover:text-red-600"
+                                        className="w-8 h-8 rounded-lg hover:bg-[#fdecec] text-[#64748b] hover:text-[#be123c] inline-flex items-center justify-center transition-colors"
+                                        title="Delete holiday"
+                                        aria-label={`Delete ${holiday.name}`}
                                     >
-                                        <Trash2 size={18} />
+                                        <Trash2 size={15} />
                                     </button>
                                 </div>
                             </li>
@@ -137,48 +142,48 @@ export default function HolidaysPage() {
             >
                         <form onSubmit={handleSubmit} className="space-y-4">
                             <div>
-                                <label htmlFor="holiday-name" className="block text-sm font-medium text-gray-700">Name</label>
+                                <label htmlFor="holiday-name" className="ent-label">Name</label>
                                 <input
                                     id="holiday-name"
                                     type="text"
                                     required
                                     value={formData.name}
                                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                                    className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500"
+                                    className="ent-input w-full"
                                 />
                             </div>
                             <div>
-                                <label htmlFor="holiday-date" className="block text-sm font-medium text-gray-700">Date</label>
+                                <label htmlFor="holiday-date" className="ent-label">Date</label>
                                 <input
                                     id="holiday-date"
                                     type="date"
                                     required
                                     value={formData.date}
                                     onChange={(e) => setFormData({ ...formData, date: e.target.value })}
-                                    className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500"
+                                    className="ent-input w-full"
                                 />
                             </div>
-                            <div className="flex items-center">
+                            <div className="flex items-center gap-2">
                                 <input
                                     type="checkbox"
                                     id="recurring"
                                     checked={formData.isRecurring}
                                     onChange={(e) => setFormData({ ...formData, isRecurring: e.target.checked })}
-                                    className="h-4 w-4 text-primary-600 focus:ring-primary-500 border-gray-300 rounded"
+                                    className="h-4 w-4 text-[#111827] focus:ring-slate-900/20 border-slate-300 rounded"
                                 />
-                                <label htmlFor="recurring" className="ml-2 block text-sm text-gray-900">
-                                    Repeat Yearly?
+                                <label htmlFor="recurring" className="text-[12.5px] font-medium text-[#334155] cursor-pointer">
+                                    Repeat yearly
                                 </label>
                             </div>
-                            <div className="flex justify-end space-x-3 pt-4 border-t">
+                            <div className="flex justify-end gap-2 pt-4 border-t border-slate-900/[0.06]">
                                 <button
                                     type="button"
                                     onClick={() => setIsModalOpen(false)}
-                                    className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
+                                    className="btn-secondary"
                                 >
                                     Cancel
                                 </button>
-                                <button type="submit" className="px-4 py-2 bg-primary-600 text-white rounded-md hover:bg-primary-700">
+                                <button type="submit" className="btn-primary">
                                     Save
                                 </button>
                             </div>

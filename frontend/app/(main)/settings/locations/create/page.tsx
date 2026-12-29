@@ -1,7 +1,7 @@
 'use client';
 
 import { useToast } from '@/hooks/useToast';
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import PageHeader from '@/components/ui/PageHeader';
 import api from '@/lib/api';
 
 import { useState } from 'react';
@@ -49,37 +49,34 @@ export default function CreateLocationPage() {
     };
 
     return (
-        <div className="animate-fade-in pb-20">
-            <div className="max-w-4xl mx-auto px-4 lg:px-8 py-8">
-                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4 px-2">
-                    <div className="space-y-0.5">
-                        <h1 className="text-2xl font-black text-slate-900 tracking-tight leading-tight flex items-center gap-3">
-                            Infrastructure Registration
-                        </h1>
-                        <p className="text-slate-500 font-medium text-sm">
-                            Configure a new physical branch or corporate location.
-                        </p>
-                    </div>
-                    <button
-                        onClick={() => router.back()}
-                        className="btn-secondary"
-                    >
-                        <ChevronLeft size={16} className="mr-2" /> Back to Registry
-                    </button>
-                </div>
+        <div className="animate-fade-in pb-12">
+            <div className="max-w-4xl mx-auto space-y-5">
+                <PageHeader
+                    title="Add location"
+                    subtitle="Configure a new physical branch or corporate office"
+                    icon={MapPin}
+                    actions={
+                        <button
+                            onClick={() => router.back()}
+                            className="btn-secondary gap-1.5 whitespace-nowrap"
+                        >
+                            <ChevronLeft size={15} /> Back to locations
+                        </button>
+                    }
+                />
 
                 <div className="ent-card overflow-hidden">
-                    <div className="px-5 py-4 border-b border-slate-50 bg-slate-50/30">
-                        <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">Location Specification</h3>
+                    <div className="px-6 py-4 border-b border-slate-900/[0.06] bg-slate-50/60">
+                        <h3 className="text-[14px] font-semibold text-[#0f172a]">Location details</h3>
                     </div>
 
                     <form onSubmit={handleSubmit} className="p-6">
-                        <div className="grid grid-cols-1 md:grid-cols-6 gap-x-6 gap-y-4">
+                        <div className="grid grid-cols-1 md:grid-cols-6 gap-x-5 gap-y-4">
                             {/* Primary Identity Section */}
                             <div className="md:col-span-4 ent-form-group">
-                                <label className="ent-label">Branch Name <span className="text-rose-500">*</span></label>
+                                <label className="ent-label">Branch name <span className="text-[#be123c]">*</span></label>
                                 <div className="relative">
-                                    <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-400">
+                                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#94a3b8]">
                                         <Building2 size={14} />
                                     </div>
                                     <input
@@ -88,15 +85,15 @@ export default function CreateLocationPage() {
                                         value={formData.name}
                                         onChange={e => setFormData({ ...formData, name: e.target.value })}
                                         className="ent-input pl-9"
-                                        placeholder="e.g. Bangalore Global Headquarters"
+                                        placeholder="e.g. Bangalore Headquarters"
                                     />
                                 </div>
                             </div>
 
                             <div className="md:col-span-2 ent-form-group">
-                                <label className="ent-label">Branch Code</label>
+                                <label className="ent-label">Branch code</label>
                                 <div className="relative">
-                                    <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-400">
+                                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#94a3b8]">
                                         <Hash size={14} />
                                     </div>
                                     <input
@@ -111,9 +108,9 @@ export default function CreateLocationPage() {
 
                             {/* Contact Section */}
                             <div className="md:col-span-3 ent-form-group">
-                                <label className="ent-label">Phone Hotline</label>
+                                <label className="ent-label">Phone</label>
                                 <div className="relative">
-                                    <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-400">
+                                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#94a3b8]">
                                         <Phone size={14} />
                                     </div>
                                     <input
@@ -127,9 +124,9 @@ export default function CreateLocationPage() {
                             </div>
 
                             <div className="md:col-span-3 ent-form-group">
-                                <label className="ent-label">System Email</label>
+                                <label className="ent-label">Email</label>
                                 <div className="relative">
-                                    <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-400">
+                                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#94a3b8]">
                                         <Mail size={14} />
                                     </div>
                                     <input
@@ -137,24 +134,24 @@ export default function CreateLocationPage() {
                                         value={formData.email}
                                         onChange={e => setFormData({ ...formData, email: e.target.value })}
                                         className="ent-input pl-9"
-                                        placeholder="branch@applizor.com"
+                                        placeholder="branch@company.com"
                                     />
                                 </div>
                             </div>
 
                             {/* Geography Section */}
                             <div className="md:col-span-6 ent-form-group">
-                                <label className="ent-label">Physical Address</label>
+                                <label className="ent-label">Street address</label>
                                 <div className="relative">
-                                    <div className="absolute top-2.5 left-2.5 text-slate-400">
+                                    <div className="absolute top-2.5 left-3 text-[#94a3b8]">
                                         <MapPin size={14} />
                                     </div>
                                     <textarea
                                         value={formData.address}
                                         onChange={e => setFormData({ ...formData, address: e.target.value })}
                                         rows={2}
-                                        className="ent-input pl-9 py-2 resize-none"
-                                        placeholder="Building Name, Street, Area..."
+                                        className="ent-textarea pl-9 py-2 resize-none"
+                                        placeholder="Building name, street, area…"
                                     />
                                 </div>
                             </div>
@@ -171,9 +168,9 @@ export default function CreateLocationPage() {
                             </div>
 
                             <div className="md:col-span-2 ent-form-group">
-                                <label className="ent-label">State / Province</label>
+                                <label className="ent-label">State / province</label>
                                 <div className="relative">
-                                    <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-400">
+                                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#94a3b8]">
                                         <Map size={14} />
                                     </div>
                                     <input
@@ -187,7 +184,7 @@ export default function CreateLocationPage() {
                             </div>
 
                             <div className="md:col-span-2 ent-form-group">
-                                <label className="ent-label">Pincode</label>
+                                <label className="ent-label">Postal code</label>
                                 <input
                                     type="text"
                                     value={formData.pincode}
@@ -200,7 +197,7 @@ export default function CreateLocationPage() {
                             <div className="md:col-span-3 ent-form-group">
                                 <label className="ent-label">Country</label>
                                 <div className="relative">
-                                    <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-400">
+                                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#94a3b8]">
                                         <Globe size={14} />
                                     </div>
                                     <input
@@ -214,27 +211,27 @@ export default function CreateLocationPage() {
                             </div>
                         </div>
 
-                        <div className="flex justify-end items-center gap-3 mt-8 pt-6 border-t border-slate-50">
+                        <div className="flex justify-end items-center gap-3 mt-7 pt-5 border-t border-slate-900/[0.06]">
                             <button
                                 type="button"
                                 onClick={() => router.back()}
-                                className="text-[10px] font-black text-slate-400 uppercase tracking-widest hover:text-slate-600 transition-colors mr-2"
+                                className="btn-secondary whitespace-nowrap"
                             >
-                                Discard Changes
+                                Cancel
                             </button>
                             <button
                                 type="submit"
                                 disabled={loading}
-                                className="btn-primary"
+                                className="btn-primary gap-2 whitespace-nowrap"
                             >
                                 {loading ? (
                                     <>
-                                        <div className="h-4 w-4 border-2 border-white/30 border-t-white rounded-full animate-spin mr-2"></div>
-                                        Synchronizing...
+                                        <div className="h-3.5 w-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                                        Saving…
                                     </>
                                 ) : (
                                     <>
-                                        <Save size={16} className="mr-2" /> Create Location
+                                        <Save size={15} /> Create location
                                     </>
                                 )}
                             </button>

@@ -37,8 +37,8 @@ export function Switch({
             onClick={() => !disabled && onCheckedChange(!checked)}
             className={`
                 relative inline-flex shrink-0 items-center rounded-full border transition-colors duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]
-                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary-600/40
-                ${checked ? 'bg-primary-600 border-primary-600' : 'bg-slate-200 border-slate-300/80 hover:bg-slate-300/80'}
+                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-slate-900/25
+                ${checked ? 'bg-[#111827] border-[#111827]' : 'bg-slate-900/[0.12] border-transparent hover:bg-slate-900/[0.18]'}
                 ${current.track}
                 ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
                 ${className}

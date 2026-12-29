@@ -29,6 +29,7 @@ import { DEAL_STAGES, DealStage } from '@/lib/deal-stages';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Pagination } from '@/components/ui/Pagination';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { TableRowSkeleton } from '@/components/ui/Skeleton';
 import {
     MobileCard,
@@ -87,10 +88,10 @@ interface RelationOption {
 const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
 
 const ACTION_BASE =
-    'inline-flex min-h-[24px] items-center justify-center rounded-md border px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1';
-const ACTION_NEUTRAL = `${ACTION_BASE} border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900`;
-const ACTION_EDIT = `${ACTION_BASE} border-amber-200 bg-amber-50/50 text-amber-700 hover:border-amber-300 hover:text-amber-800`;
-const ACTION_DELETE = `${ACTION_BASE} border-rose-200 bg-rose-50/50 text-rose-700 hover:border-rose-300 hover:text-rose-800`;
+    'inline-flex min-h-[28px] items-center justify-center rounded-lg px-3 py-1 text-[11.5px] font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20 focus-visible:ring-offset-1';
+const ACTION_NEUTRAL = `${ACTION_BASE} bg-white/85 border border-slate-900/[0.08] text-[#475569] hover:bg-white hover:text-[#0f172a]`;
+const ACTION_EDIT = `${ACTION_BASE} bg-[#fff2e5] text-[#c2410c] hover:bg-[#ffe4cc]`;
+const ACTION_DELETE = `${ACTION_BASE} bg-[#fdecec] text-[#be123c] hover:bg-[#fbdada]`;
 
 /** Server `{ error }` message when present, else a fallback (spec §3.9). */
 const serverErrorMessage = (err: unknown, fallback: string): string => {
@@ -106,7 +107,7 @@ function StageBadge({ stage }: { stage: string }) {
     const meta = DEAL_STAGES.find((entry) => entry.key === stage);
     return (
         <span
-            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ${
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-0.5 text-[11.5px] font-medium ${
                 meta?.chipClass ?? 'border-slate-200 bg-slate-100 text-slate-600'
             }`}
         >
@@ -278,7 +279,7 @@ export function DealListView({
                 <button
                     type="button"
                     onClick={() => toggleSort(field)}
-                    className={`inline-flex items-center gap-1 rounded font-black uppercase tracking-widest transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1 ${
+                    className={`inline-flex items-center gap-1 rounded font-semibold transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1 ${
                         active ? 'text-slate-900' : 'text-slate-500'
                     }`}
                 >
@@ -381,93 +382,87 @@ export function DealListView({
     return (
         <div className="space-y-4">
             {/* Filter bar (§5.3): search + stage + owner + client. */}
-            <div className="ent-card p-3">
+            <div className="ent-card p-3.5">
                 <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end">
-                    <div className="min-w-0 md:w-40">
-                        <label htmlFor="deal-filter-stage" className="ent-label">
-                            Stage
-                        </label>
-                        <select
-                            id="deal-filter-stage"
-                            className="ent-select"
+                    <div className="min-w-0 md:w-44">
+                        <CustomSelect
+                            label="Stage"
+                            ariaLabel="Filter by stage"
+                            searchable={false}
                             value={filters.stage}
-                            onChange={(e) => {
+                            onChange={(val) => {
                                 onFiltersChange({
                                     ...filters,
-                                    stage: e.target.value as DealStage | 'all',
+                                    stage: val as DealStage | 'all',
                                 });
                                 setPage(1);
                             }}
-                        >
-                            <option value="all">All stages</option>
-                            {DEAL_STAGES.map((stage) => (
-                                <option key={stage.key} value={stage.key}>
-                                    {stage.label}
-                                </option>
-                            ))}
-                        </select>
+                            options={[
+                                { label: 'All stages', value: 'all' },
+                                ...DEAL_STAGES.map((stage) => ({
+                                    label: stage.label,
+                                    value: stage.key,
+                                })),
+                            ]}
+                        />
                     </div>
 
                     <div className="min-w-0 md:w-48">
-                        <label htmlFor="deal-filter-owner" className="ent-label">
-                            Owner
-                        </label>
-                        <select
-                            id="deal-filter-owner"
-                            className="ent-select"
+                        <CustomSelect
+                            label="Owner"
+                            ariaLabel="Filter by owner"
+                            searchable
                             value={filters.ownerId}
-                            onChange={(e) => {
-                                onFiltersChange({ ...filters, ownerId: e.target.value });
+                            onChange={(val) => {
+                                onFiltersChange({ ...filters, ownerId: val });
                                 setPage(1);
                             }}
-                        >
-                            <option value="">All owners</option>
-                            {owners.map((owner) => (
-                                <option key={owner.id} value={owner.id}>
-                                    {owner.name}
-                                </option>
-                            ))}
-                        </select>
+                            options={[
+                                { label: 'All owners', value: '' },
+                                ...owners.map((owner) => ({
+                                    label: owner.name,
+                                    value: owner.id,
+                                })),
+                            ]}
+                        />
                     </div>
 
                     <div className="min-w-0 md:w-48">
-                        <label htmlFor="deal-filter-client" className="ent-label">
-                            Client
-                        </label>
-                        <select
-                            id="deal-filter-client"
-                            className="ent-select"
+                        <CustomSelect
+                            label="Client"
+                            ariaLabel="Filter by client"
+                            searchable
                             value={filters.clientId}
-                            onChange={(e) => {
-                                onFiltersChange({ ...filters, clientId: e.target.value });
+                            onChange={(val) => {
+                                onFiltersChange({ ...filters, clientId: val });
                                 setPage(1);
                             }}
-                        >
-                            <option value="">All clients</option>
-                            {clients.map((client) => (
-                                <option key={client.id} value={client.id}>
-                                    {client.name}
-                                </option>
-                            ))}
-                        </select>
+                            options={[
+                                { label: 'All clients', value: '' },
+                                ...clients.map((client) => ({
+                                    label: client.name,
+                                    value: client.id,
+                                })),
+                            ]}
+                        />
                     </div>
 
                     <div className="min-w-0 md:min-w-[200px] md:flex-1">
-                        <label htmlFor="deal-filter-search" className="ent-label">
+                        <label htmlFor="deal-filter-search" className="ent-label mb-1.5">
                             Search
                         </label>
                         <div className="relative">
                             <Search
-                                size={13}
+                                size={14}
                                 aria-hidden="true"
-                                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#64748b]"
                             />
                             <input
                                 id="deal-filter-search"
                                 type="search"
                                 maxLength={100}
                                 placeholder="Name, client or lead"
-                                className="ent-input w-full pl-8"
+                                className="ent-input w-full h-9 pl-9"
                                 value={searchInput}
                                 onChange={(e) => setSearchInput(e.target.value)}
                             />
@@ -478,7 +473,7 @@ export function DealListView({
                         <button
                             type="button"
                             onClick={clearFilters}
-                            className="ent-button-secondary inline-flex items-center gap-1.5"
+                            className="btn-secondary gap-1.5 h-9 whitespace-nowrap"
                         >
                             <RotateCcw size={13} aria-hidden="true" />
                             Clear
@@ -486,7 +481,7 @@ export function DealListView({
                     )}
                 </div>
                 {optionsError && (
-                    <p role="status" className="mt-2 text-[9px] font-bold text-rose-600">
+                    <p role="status" className="mt-2 text-[11.5px] font-medium text-[#be123c]">
                         {optionsError}
                     </p>
                 )}
@@ -562,7 +557,7 @@ export function DealListView({
                                                 >
                                                     {deal.name}
                                                 </Link>
-                                                <span className="block max-w-[240px] truncate text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                                                <span className="block max-w-[240px] truncate text-[9px] font-medium text-slate-400">
                                                     {subtitleOf(deal)}
                                                 </span>
                                             </td>

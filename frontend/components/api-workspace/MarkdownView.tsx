@@ -17,8 +17,8 @@ import { renderMarkdown } from './markdown';
 /** Tailwind arbitrary-variant prose styling (no typography plugin in this project). */
 const PROSE_CLASSES = [
     'text-sm leading-relaxed text-slate-700 break-words',
-    '[&_h1]:text-lg [&_h1]:font-black [&_h1]:text-slate-900 [&_h1]:mt-4 [&_h1]:mb-2',
-    '[&_h2]:text-base [&_h2]:font-black [&_h2]:text-slate-900 [&_h2]:mt-4 [&_h2]:mb-2',
+    '[&_h1]:text-lg [&_h1]:font-semibold [&_h1]:tracking-tight [&_h1]:text-slate-900 [&_h1]:mt-4 [&_h1]:mb-2',
+    '[&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-slate-900 [&_h2]:mt-4 [&_h2]:mb-2',
     '[&_h3]:text-sm [&_h3]:font-bold [&_h3]:text-slate-900 [&_h3]:mt-3 [&_h3]:mb-1',
     '[&_h4]:text-sm [&_h4]:font-bold [&_h4]:text-slate-800 [&_h4]:mt-3 [&_h4]:mb-1',
     '[&_p]:my-2',
@@ -114,12 +114,12 @@ export function MarkdownDocPanel({
     return (
         <section className={`ent-card p-4 md:p-5 ${className}`} aria-label={title}>
             <div className="mb-3 flex items-center justify-between gap-3">
-                <h3 className="text-[11px] font-black uppercase tracking-widest text-slate-500">{title}</h3>
+                <h3 className="text-[11px] font-semibold text-slate-500">{title}</h3>
                 {canEdit && !editing && (
                     <button
                         type="button"
                         onClick={startEditing}
-                        className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[10px] font-black uppercase tracking-wider text-primary-600 transition-colors hover:bg-primary-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                        className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[10px] font-semibold text-primary-600 transition-colors hover:bg-primary-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
                     >
                         <Pencil size={12} aria-hidden="true" /> Edit
                     </button>
@@ -141,7 +141,7 @@ export function MarkdownDocPanel({
                         <button
                             type="button"
                             onClick={() => setPreviewSplit((v) => !v)}
-                            className="rounded-md border border-slate-200 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                            className="rounded-lg border border-slate-900/[0.08] bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
                         >
                             {previewSplit ? 'Editor Only' : 'Split Preview'}
                         </button>
@@ -156,7 +156,7 @@ export function MarkdownDocPanel({
                             aria-describedby={helpId}
                         />
                         {previewSplit && (
-                            <div className="min-h-[240px] rounded-md border border-slate-200 bg-slate-50/40 p-3 overflow-auto">
+                            <div className="min-h-[240px] rounded-xl border border-slate-900/[0.08] bg-white/70 p-3.5 overflow-auto">
                                 {draft.trim() ? <MarkdownView markdown={draft} /> : <p className="text-xs text-slate-400">Preview appears here…</p>}
                             </div>
                         )}
@@ -174,7 +174,7 @@ export function MarkdownDocPanel({
                             type="button"
                             onClick={handleSave}
                             disabled={saving}
-                            className="ent-button-primary inline-flex items-center gap-1.5 !px-3 !py-1.5 text-[10px] uppercase tracking-wider disabled:cursor-not-allowed disabled:opacity-60"
+                            className="btn-primary inline-flex items-center gap-1.5 !py-1.5 !px-3.5 text-xs whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-60"
                         >
                             <Save size={12} aria-hidden="true" /> {saving ? 'Saving…' : 'Save'}
                         </button>
@@ -182,7 +182,7 @@ export function MarkdownDocPanel({
                             type="button"
                             onClick={() => setEditing(false)}
                             disabled={saving}
-                            className="ent-button-secondary inline-flex items-center gap-1.5 !px-3 !py-1.5 text-[10px] uppercase tracking-wider disabled:cursor-not-allowed disabled:opacity-60"
+                            className="btn-secondary inline-flex items-center gap-1.5 !py-1.5 !px-3.5 text-xs whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-60"
                         >
                             <X size={12} aria-hidden="true" /> Cancel
                         </button>

@@ -4,16 +4,25 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/hooks/useToast';
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-
-import { Plus, ExternalLink, CreditCard, DollarSign, Clock, CheckCircle, AlertCircle } from 'lucide-react';
+import { Plus, ExternalLink, CreditCard, DollarSign, CheckCircle2, Clock, Receipt } from 'lucide-react';
 import { auth } from '@/lib/auth';
 import { paymentsApi, Payment } from '@/lib/api/payments';
 import { useCurrency } from '@/context/CurrencyContext';
 import { invoicesApi } from '@/lib/api/invoices';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Dialog } from '@/components/ui/Dialog';
+import PageHeader from '@/components/ui/PageHeader';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { formatDate } from '@/lib/format';
+
+const getStatusBadge = (status: string) => {
+  const s = status?.toLowerCase();
+  if (s === 'success' || s === 'completed') return 'ent-badge-success';
+  if (s === 'pending' || s === 'processing') return 'ent-badge-warning';
+  if (s === 'failed' || s === 'error') return 'ent-badge-danger';
+  return 'ent-badge-neutral';
+};
 
 export default function PaymentsPage() {
   const toast = useToast();
@@ -60,10 +69,10 @@ export default function PaymentsPage() {
     mutationFn: (payload: { invoiceId: string; amount?: number }) => paymentsApi.createPaymentLink(payload),
     onSuccess: (response: any) => {
       if (response.paymentLink?.short_url) {
-        // Open payment link in new tab
         window.open(response.paymentLink.short_url, '_blank');
-        toast.success('Payment link created! Opening in new tab...');
+        toast.success('Payment link created and opened in a new tab');
         setShowModal(false);
+        setFormData({ invoiceId: '', amount: '' });
         queryClient.invalidateQueries({ queryKey: ['payments'] });
       }
     },
@@ -80,161 +89,195 @@ export default function PaymentsPage() {
     });
   };
 
-  const getStatusColor = (status: string) => {
-    const colors: Record<string, string> = {
-      pending: 'bg-yellow-100 text-yellow-800',
-      success: 'bg-green-100 text-green-800',
-      failed: 'bg-red-100 text-red-800',
-      refunded: 'bg-gray-100 text-gray-800',
-    };
-    return colors[status] || 'bg-gray-100 text-gray-800';
-  };
+  const completedTotal = payments
+    .filter((p) => ['success', 'completed'].includes(p.status?.toLowerCase()))
+    .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+  const pendingCount = payments.filter((p) => ['pending', 'processing'].includes(p.status?.toLowerCase())).length;
 
   return (
-    <div className="animate-fade-in pb-20">
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-6 gap-4 px-2">
-        <div className="space-y-0.5">
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight leading-tight flex items-center gap-3">
-            Financial Settlement
-            {!loading && payments.length > 0 && (
-              <span className="text-[9px] px-2 py-0.5 rounded-md bg-primary-50 text-primary-700 border border-primary-100 uppercase font-black tracking-widest">
-                {payments.length} TRANSACTIONS
-              </span>
-            )}
-          </h1>
-          <p className="text-slate-500 font-medium text-sm">
-            Auditing of transaction logs and revenue settlement lifecycle.
-          </p>
-        </div>
-        <button
-          onClick={() => setShowModal(true)}
-          className="btn-primary"
-        >
-          <Plus size={16} className="mr-2" /> Issue Payment Link
-        </button>
-      </div>
+    <div className="space-y-4 pb-8">
+      <PageHeader
+        title="Payments"
+        subtitle="Track payment links, gateway transactions, and invoice settlements"
+        icon={CreditCard}
+        actions={
+          <button
+            type="button"
+            onClick={() => setShowModal(true)}
+            className="btn-primary gap-2 whitespace-nowrap"
+          >
+            <Plus size={15} aria-hidden="true" />
+            Create payment link
+          </button>
+        }
+      />
 
-      <div className="mx-2">
-        {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {[1, 2, 3].map(i => <div key={i} className="h-28 rounded-md shimmer" />)}
+      {!loading && payments.length > 0 && (
+        <div className="ent-kpi-strip grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-900/[0.06]">
+          <div className="ent-kpi-cell flex items-center justify-between gap-3">
+            <div>
+              <p className="text-[12px] font-medium text-[#64748b]">Transactions</p>
+              <p className="text-[22px] font-semibold text-[#0f172a] tracking-[-0.025em] tabular-nums mt-0.5">{payments.length}</p>
+            </div>
+            <span className="w-9 h-9 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center shrink-0">
+              <Receipt size={16} aria-hidden="true" />
+            </span>
           </div>
-        ) : payments.length === 0 ? (
-          <div className="text-center py-20 bg-gray-50 rounded-md border-dashed border-2 border-slate-200">
-            <div className="text-3xl mb-4">💳</div>
-            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">No settlement data</p>
+          <div className="ent-kpi-cell flex items-center justify-between gap-3">
+            <div>
+              <p className="text-[12px] font-medium text-[#64748b]">Settled volume</p>
+              <p className="text-[22px] font-semibold text-[#15803d] tracking-[-0.025em] tabular-nums mt-0.5">{formatCurrency(completedTotal)}</p>
+            </div>
+            <span className="w-9 h-9 rounded-full bg-[#e6f7ee] text-[#15803d] flex items-center justify-center shrink-0">
+              <CheckCircle2 size={16} aria-hidden="true" />
+            </span>
           </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {payments.map((payment) => (
-              <div key={payment.id} className="ent-card p-4 group relative overflow-hidden">
-                <div className="absolute top-0 right-0 w-16 h-16 bg-slate-50 rounded-md -mr-4 -mt-4 opacity-50 transition-transform group-hover:scale-110" />
-                <div className="relative z-10 flex justify-between items-start mb-3">
-                  <div className="space-y-1">
-                    <h3 className="text-xs font-black text-slate-900 tracking-tight">
+          <div className="ent-kpi-cell flex items-center justify-between gap-3">
+            <div>
+              <p className="text-[12px] font-medium text-[#64748b]">Pending</p>
+              <p className="text-[22px] font-semibold text-[#0f172a] tracking-[-0.025em] tabular-nums mt-0.5">{pendingCount}</p>
+            </div>
+            <span className="w-9 h-9 rounded-full bg-[#fff2e5] text-[#c2410c] flex items-center justify-center shrink-0">
+              <Clock size={16} aria-hidden="true" />
+            </span>
+          </div>
+        </div>
+      )}
+
+      {loading ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="ent-card p-5 space-y-3">
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="h-7 w-28" />
+              <Skeleton className="h-3 w-full" />
+            </div>
+          ))}
+        </div>
+      ) : payments.length === 0 ? (
+        <EmptyState
+          icon={CreditCard}
+          title="No payments recorded"
+          description="Create a payment link or record a payment from an invoice to see transactions here."
+          action={
+            <button
+              type="button"
+              onClick={() => setShowModal(true)}
+              className="btn-primary gap-2 whitespace-nowrap"
+            >
+              <Plus size={15} aria-hidden="true" />
+              Create payment link
+            </button>
+          }
+        />
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {payments.map((payment) => (
+            <div key={payment.id} className="ent-card ent-card-interactive p-5 flex flex-col justify-between gap-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-9 h-9 rounded-full bg-[#111827] text-white flex items-center justify-center shrink-0">
+                    <CreditCard size={15} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <h3 className="text-[13.5px] font-semibold text-[#0f172a] truncate tabular-nums">
                       TXN-{payment.id.slice(0, 8).toUpperCase()}
                     </h3>
-                    <div className="flex items-center gap-1.5">
-                      <CreditCard size={12} className="text-slate-400" />
-                      <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">
-                        {payment.paymentMethod || 'Gateway'} • {payment.gateway || 'Network'}
-                      </span>
-                    </div>
-                  </div>
-                  <div className={`ent-badge ${getStatusBadge(payment.status)}`}>
-                    {payment.status}
+                    <p className="text-[12px] text-[#64748b] truncate capitalize">
+                      {payment.paymentMethod?.replace('-', ' ') || 'Gateway'} · {payment.gateway || 'Direct'}
+                    </p>
                   </div>
                 </div>
+                <span className={`ent-badge capitalize shrink-0 ${getStatusBadge(payment.status)}`}>
+                  {payment.status}
+                </span>
+              </div>
 
-                <div className="flex items-baseline gap-1 mb-4">
-                  <span className="text-[10px] font-black text-slate-400 uppercase">Valuation:</span>
-                  <span className="text-xl font-black text-slate-900 tracking-tighter">
-                    {formatCurrency(payment.amount)}
+              <div>
+                <p className="text-[11.5px] font-medium text-[#64748b]">Amount</p>
+                <p className="text-[22px] font-semibold text-[#0f172a] tracking-[-0.025em] tabular-nums mt-0.5">
+                  {formatCurrency(payment.amount)}
+                </p>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 pt-3 border-t border-slate-900/[0.06] text-[12px]">
+                <div className="min-w-0">
+                  <span className="text-[#64748b] block text-[11px]">Invoice</span>
+                  <span className="font-medium text-[#0f172a] tabular-nums truncate block">
+                    {payment.invoiceId ? `INV-${payment.invoiceId.slice(0, 8).toUpperCase()}` : 'Unlinked'}
                   </span>
                 </div>
-
-                <div className="mt-auto flex items-center justify-between relative z-10 border-t border-slate-50 pt-3">
-                  <div className="space-y-0.5">
-                    <div className="text-[8px] font-black text-slate-400 uppercase tracking-tighter">Mapped Entity</div>
-                    <div className="text-[10px] font-black text-primary-600">
-                      INV-{payment.invoiceId ? payment.invoiceId.slice(0, 8).toUpperCase() : 'ORPHANED'}
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-[8px] font-black text-slate-400 uppercase tracking-tighter">ISO Timestamp</div>
-                    <div className="text-[10px] font-bold text-slate-600">
-                      {formatDate(payment.paymentDate)}
-                    </div>
-                  </div>
+                <div className="text-right shrink-0">
+                  <span className="text-[#64748b] block text-[11px]">Date</span>
+                  <span className="font-medium text-[#334155] tabular-nums">
+                    {formatDate(payment.paymentDate)}
+                  </span>
                 </div>
               </div>
-            ))}
-          </div>
-        )}
-      </div>
+            </div>
+          ))}
+        </div>
+      )}
 
-      {/* Modal - Redesigned for High Density */}
       <Dialog
         isOpen={showModal}
         onClose={() => setShowModal(false)}
-        title="Issue Payment Protocol"
+        title="Create payment link"
+        subtitle="Generate a shareable checkout link for an invoice"
+        icon={<CreditCard size={16} />}
         maxWidth="md"
       >
-              <form onSubmit={handleCreatePaymentLink} className="space-y-5">
-                <div className="ent-form-group">
-                  <label className="ent-label">Protocol Target (Invoice) *</label>
-                  <CustomSelect
-                    options={invoices.map((invoice) => ({
-                      label: `${invoice.invoiceNumber} - ${formatCurrency(invoice.total)}`,
-                      value: invoice.id
-                    }))}
-                    value={formData.invoiceId}
-                    onChange={(val) => setFormData({ ...formData, invoiceId: val })}
-                    placeholder="Identify target liability..."
-                  />
-                </div>
+        <form onSubmit={handleCreatePaymentLink} className="space-y-4">
+          <div className="ent-form-group">
+            <label className="ent-label">Invoice *</label>
+            <CustomSelect
+              options={invoices.map((invoice) => ({
+                label: `${invoice.invoiceNumber} — ${formatCurrency(invoice.total)}`,
+                value: invoice.id
+              }))}
+              value={formData.invoiceId}
+              onChange={(val) => setFormData({ ...formData, invoiceId: val })}
+              placeholder="Select an invoice…"
+              ariaLabel="Invoice"
+            />
+          </div>
 
-                <div className="ent-form-group">
-                  <label className="ent-label">Override Valuation (Amount)</label>
-                  <div className="relative flex items-center">
-                    <DollarSign size={14} className="absolute left-3.5 text-slate-400" />
-                    <input
-                      type="number"
-                      placeholder="Leave empty for full ledger value"
-                      value={formData.amount}
-                      onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
-                      className="ent-input pl-10"
-                    />
-                  </div>
-                </div>
+          <div className="ent-form-group">
+            <label htmlFor="payment-link-amount" className="ent-label">Custom amount (optional)</label>
+            <div className="relative flex items-center">
+              <DollarSign size={14} className="absolute left-3.5 text-[#64748b]" aria-hidden="true" />
+              <input
+                id="payment-link-amount"
+                type="number"
+                step="0.01"
+                min="0"
+                placeholder="Leave blank for full invoice balance"
+                value={formData.amount}
+                onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
+                className="ent-input pl-9 tabular-nums"
+              />
+            </div>
+          </div>
 
-                <div className="flex justify-end gap-3 mt-8 pt-6 border-t border-slate-50">
-                  <button
-                    type="button"
-                    onClick={() => setShowModal(false)}
-                    className="btn-secondary"
-                  >
-                    Abort
-                  </button>
-                  <button
-                    type="submit"
-                    className="btn-primary"
-                  >
-                    <ExternalLink size={14} className="mr-2" />
-                    Execute Protocol
-                  </button>
-                </div>
-              </form>
+          <div className="flex justify-end gap-2 pt-4 border-t border-slate-900/[0.06]">
+            <button
+              type="button"
+              onClick={() => setShowModal(false)}
+              className="btn-secondary whitespace-nowrap"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={!formData.invoiceId || createPaymentLinkMutation.isPending}
+              className="btn-primary gap-2 whitespace-nowrap"
+            >
+              <ExternalLink size={14} aria-hidden="true" />
+              {createPaymentLinkMutation.isPending ? 'Creating…' : 'Create link'}
+            </button>
+          </div>
+        </form>
       </Dialog>
     </div>
   );
 }
-
-// Utility for status badges
-const getStatusBadge = (status: string) => {
-  const s = status?.toLowerCase();
-  if (s === 'success' || s === 'completed') return 'ent-badge-success';
-  if (s === 'pending' || s === 'processing') return 'ent-badge-warning';
-  if (s === 'failed' || s === 'error') return 'ent-badge-danger';
-  return 'ent-badge-neutral';
-};

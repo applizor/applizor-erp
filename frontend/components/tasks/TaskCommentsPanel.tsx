@@ -154,9 +154,9 @@ export function TaskCommentsPanel({ taskId, onCountChange, mentionUsers = [] }: 
                     </div>
                 )}
                 {!loading && comments.length === 0 && (
-                    <div className="text-center py-6 px-4 rounded-lg border border-dashed border-slate-200 bg-slate-50/40 text-slate-400">
+                    <div className="text-center py-6 px-4 rounded-xl border border-dashed border-slate-900/[0.14] bg-white/50 text-slate-400">
                         <MessageSquare size={20} className="mx-auto mb-1.5 text-slate-300" aria-hidden="true" />
-                        <p className="text-xs font-medium text-slate-500">No comments yet</p>
+                        <p className="text-xs font-medium text-slate-600">No comments yet</p>
                         <p className="text-[11px] text-slate-400 mt-0.5">
                             {mentionUsers.length > 0 ? 'Start the conversation or type @ to mention a teammate.' : 'Start the conversation below.'}
                         </p>
@@ -182,18 +182,18 @@ export function TaskCommentsPanel({ taskId, onCountChange, mentionUsers = [] }: 
 
             <div
                 id="comment-editor-section"
-                className={`border rounded-lg overflow-hidden bg-white transition-colors ${
+                className={`rounded-xl border overflow-hidden bg-white/[0.94] transition-colors shadow-[var(--shadow-sm)] ${
                     isInternalComment
-                        ? 'border-slate-200 focus-within:border-primary-400 focus-within:ring-2 focus-within:ring-primary-100'
-                        : 'border-amber-300 focus-within:border-amber-400 focus-within:ring-2 focus-within:ring-amber-100'
+                        ? 'border-white focus-within:ring-2 focus-within:ring-slate-900/15'
+                        : 'border-amber-200 focus-within:ring-2 focus-within:ring-amber-200/60'
                 }`}
             >
                 {replyTo && (
-                    <div className="bg-slate-50 px-3.5 py-2 border-b border-slate-100 flex items-center justify-between gap-2">
-                        <span className="text-xs text-slate-600 flex items-center gap-1.5 min-w-0 truncate">
-                            <Reply size={12} className="text-primary-600 shrink-0" aria-hidden="true" />
+                    <div className="bg-white/75 px-3.5 py-2 border-b border-slate-900/[0.06] flex items-center justify-between gap-2">
+                        <span className="text-xs text-[#475569] flex items-center gap-1.5 min-w-0 truncate">
+                            <Reply size={12} className="text-[#111827] shrink-0" aria-hidden="true" />
                             Replying to{' '}
-                            <span className="font-semibold text-slate-900 truncate">
+                            <span className="font-semibold text-[#0f172a] truncate">
                                 {getCommentAuthorLabel(replyTo)}
                             </span>
                         </span>
@@ -225,35 +225,33 @@ export function TaskCommentsPanel({ taskId, onCountChange, mentionUsers = [] }: 
                     className="border-none shadow-none rounded-none"
                 />
 
-                <div className={`px-3 py-2 border-t flex flex-wrap items-center justify-between gap-2 ${isInternalComment ? 'bg-slate-50 border-slate-100' : 'bg-amber-50/70 border-amber-200/70'}`}>
+                <div className={`px-3.5 py-2.5 border-t flex flex-wrap items-center justify-between gap-2 ${isInternalComment ? 'bg-[#f8fafc] border-slate-900/[0.06]' : 'bg-[#fff2e5]/70 border-amber-200/60'}`}>
                     <div className="flex items-center gap-2">
-                        <div className="inline-flex rounded-md border border-slate-200 bg-white p-0.5" role="group" aria-label="Comment visibility">
+                        <div className="ent-seg-tabs" role="group" aria-label="Comment visibility">
                             <button
                                 type="button"
                                 onClick={() => setIsInternalComment(true)}
                                 aria-pressed={isInternalComment}
-                                className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium transition-colors ${
-                                    isInternalComment
-                                        ? 'bg-slate-900 text-white'
-                                        : 'text-slate-600 hover:text-slate-900'
+                                data-active={isInternalComment}
+                                className={`ent-seg-tab h-6 px-2.5 inline-flex items-center gap-1 text-[11px] ${
+                                    isInternalComment ? '!bg-[#111827] !text-white' : ''
                                 }`}
                             >
-                                <Lock size={11} aria-hidden="true" /> Internal
+                                <Lock size={10.5} aria-hidden="true" /> Internal
                             </button>
                             <button
                                 type="button"
                                 onClick={() => setIsInternalComment(false)}
                                 aria-pressed={!isInternalComment}
-                                className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium transition-colors ${
-                                    !isInternalComment
-                                        ? 'bg-amber-500 text-white'
-                                        : 'text-slate-600 hover:text-slate-900'
+                                data-active={!isInternalComment}
+                                className={`ent-seg-tab h-6 px-2.5 inline-flex items-center gap-1 text-[11px] ${
+                                    !isInternalComment ? '!bg-[#c2410c] !text-white' : ''
                                 }`}
                             >
-                                <Eye size={11} aria-hidden="true" /> Client visible
+                                <Eye size={10.5} aria-hidden="true" /> Client visible
                             </button>
                         </div>
-                        <span className="hidden sm:inline text-[11px] text-slate-400">
+                        <span className="hidden sm:inline text-[11px] text-[#64748b]">
                             Ctrl+Enter to send
                         </span>
                     </div>
@@ -262,10 +260,10 @@ export function TaskCommentsPanel({ taskId, onCountChange, mentionUsers = [] }: 
                         type="button"
                         onClick={postComment}
                         disabled={isEmpty || isPosting}
-                        className={`px-3.5 py-1.5 text-white text-xs font-semibold rounded-md disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5 ${
+                        className={`h-8 px-4 rounded-lg text-white text-[12px] font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-colors inline-flex items-center gap-1.5 ${
                             isInternalComment
-                                ? 'bg-primary-600 hover:bg-primary-700'
-                                : 'bg-amber-600 hover:bg-amber-700'
+                                ? 'bg-[#111827] hover:bg-[#1f2937] shadow-[0_4px_12px_-3px_rgba(17,24,39,0.4)]'
+                                : 'bg-[#c2410c] hover:bg-[#9a3412]'
                         }`}
                     >
                         <Send size={12} aria-hidden="true" /> {isPosting ? 'Sending…' : replyTo ? 'Reply' : 'Comment'}

@@ -19,11 +19,11 @@ export function ClientQuotationsDialog({ isOpen, onClose, quotations, clientName
 
     const getStatusBadge = (status: string) => {
         const styles: Record<string, string> = {
-            draft: 'bg-gray-100 text-gray-700 border-gray-200',
-            sent: 'bg-blue-50 text-blue-700 border-blue-200',
-            accepted: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-            rejected: 'bg-rose-50 text-rose-700 border-rose-200',
-            expired: 'bg-orange-50 text-orange-700 border-orange-200',
+            draft: 'ent-badge-neutral',
+            sent: 'ent-badge-info',
+            accepted: 'ent-badge-success',
+            rejected: 'ent-badge-danger',
+            expired: 'ent-badge-warning',
         };
 
         const icons: Record<string, any> = {
@@ -37,8 +37,8 @@ export function ClientQuotationsDialog({ isOpen, onClose, quotations, clientName
         const Icon = icons[status] || FileText;
 
         return (
-            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-widest border ${styles[status] || styles.draft}`}>
-                <Icon size={12} />
+            <span className={`ent-badge capitalize ${styles[status] || styles.draft}`}>
+                <Icon size={11} aria-hidden="true" />
                 {status}
             </span>
         );
@@ -48,94 +48,89 @@ export function ClientQuotationsDialog({ isOpen, onClose, quotations, clientName
         <Dialog
             isOpen={isOpen}
             onClose={onClose}
-            title={`Quotations - ${clientName}`}
+            title={`Quotations — ${clientName}`}
             maxWidth="4xl"
         >
-            <div className="mt-4">
+            <div className="mt-1">
                 {quotations.length === 0 ? (
-                    <div className="text-center py-12 bg-gray-50 rounded-lg border border-gray-100 border-dashed">
-                        <FileText className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-                        <p className="text-sm font-bold text-gray-900">No quotations found</p>
-                        <p className="text-xs text-gray-500 mt-1">This client hasn't received any quotations yet.</p>
+                    <div className="text-center py-12 rounded-xl border border-dashed border-slate-900/[0.12]">
+                        <FileText className="w-10 h-10 text-[#94a3b8] mx-auto mb-2.5" aria-hidden="true" />
+                        <p className="text-[14px] font-semibold text-[#0f172a]">No quotations found</p>
+                        <p className="text-[12.5px] text-[#64748b] mt-1">This client has not received any quotations yet.</p>
                     </div>
                 ) : (
                     <div className="space-y-3">
                         {isTruncated && (
-                            <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-[10px] font-bold uppercase tracking-widest text-amber-800">
-                                Showing first {quotations.length} of {total} quotations (fetch cap 1000).
+                            <div className="rounded-xl border border-amber-200/80 bg-[#fff2e5] px-4 py-2.5 text-[12px] font-medium text-[#c2410c]">
+                                Showing first {quotations.length} of {total} quotations.
                             </div>
                         )}
-                        <div className="overflow-hidden bg-white border border-gray-200 rounded-lg shadow-sm">
-                        <table className="min-w-full divide-y divide-gray-200">
-                            <thead className="bg-gray-50">
-                                <tr>
-                                    <th scope="col" className="px-6 py-3 text-left text-[10px] font-black text-gray-500 uppercase tracking-widest">
-                                        Reference
-                                    </th>
-                                    <th scope="col" className="px-6 py-3 text-left text-[10px] font-black text-gray-500 uppercase tracking-widest">
-                                        Date
-                                    </th>
-                                    <th scope="col" className="px-6 py-3 text-left text-[10px] font-black text-gray-500 uppercase tracking-widest">
-                                        Status
-                                    </th>
-                                    <th scope="col" className="px-6 py-3 text-right text-[10px] font-black text-gray-500 uppercase tracking-widest">
-                                        Amount
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-gray-200 bg-white">
-                                {quotations.map((quotation) => (
-                                    <tr
-                                        key={quotation.id}
-                                        className="group hover:bg-gray-50 transition-colors cursor-pointer"
-                                        onClick={() => router.push(`/quotations/${quotation.id}`)}
-                                    >
-                                        <td className="px-6 py-4 whitespace-nowrap">
-                                            <div className="flex items-center gap-3">
-                                                <div className="p-2 bg-primary-50 rounded-lg group-hover:bg-primary-100 transition-colors">
-                                                    <FileText className="w-4 h-4 text-primary-600" />
-                                                </div>
-                                                <div>
-                                                    <div className="text-xs font-bold text-gray-900 font-mono">
-                                                        {quotation.quotationNumber}
+                        <div className="ent-card overflow-hidden">
+                            <div className="ent-table-container">
+                                <table className="ent-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Reference</th>
+                                            <th>Date</th>
+                                            <th>Status</th>
+                                            <th className="text-right">Amount</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {quotations.map((quotation) => (
+                                            <tr
+                                                key={quotation.id}
+                                                className="cursor-pointer"
+                                                onClick={() => router.push(`/quotations/${quotation.id}`)}
+                                            >
+                                                <td>
+                                                    <div className="flex items-center gap-3">
+                                                        <div className="w-8 h-8 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center shrink-0">
+                                                            <FileText className="w-4 h-4" aria-hidden="true" />
+                                                        </div>
+                                                        <div className="min-w-0">
+                                                            <div className="text-[13px] font-medium text-[#0f172a] font-mono">
+                                                                {quotation.quotationNumber}
+                                                            </div>
+                                                            <div className="text-[11.5px] text-[#64748b] truncate max-w-[220px]">
+                                                                {quotation.title}
+                                                            </div>
+                                                        </div>
                                                     </div>
-                                                    <div className="text-[10px] font-medium text-gray-500 truncate max-w-[200px]">
-                                                        {quotation.title}
+                                                </td>
+                                                <td>
+                                                    <div className="flex items-center gap-1.5 text-[12.5px] text-[#475569]">
+                                                        <Calendar size={12} className="text-[#94a3b8]" aria-hidden="true" />
+                                                        {formatDate(quotation.quotationDate, {
+                                                            year: 'numeric',
+                                                            month: 'short',
+                                                            day: 'numeric'
+                                                        })}
                                                     </div>
-                                                </div>
-                                            </div>
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap">
-                                            <div className="flex items-center gap-1.5 text-xs font-medium text-gray-600">
-                                                <Calendar size={12} className="text-gray-400" />
-                                                {formatDate(quotation.quotationDate, {
-                                                    year: 'numeric',
-                                                    month: 'short',
-                                                    day: 'numeric'
-                                                })}
-                                            </div>
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap">
-                                            {getStatusBadge(quotation.status)}
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-right">
-                                            <div className="text-sm font-black text-gray-900 font-mono">
-                                                {formatCurrency(quotation.total)}
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                                                </td>
+                                                <td>
+                                                    {getStatusBadge(quotation.status)}
+                                                </td>
+                                                <td className="text-right">
+                                                    <div className="text-[13px] font-semibold text-[#0f172a] font-mono tabular-nums">
+                                                        {formatCurrency(quotation.total)}
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
                     </div>
                 )}
             </div>
 
-            <div className="mt-6 flex justify-end">
+            <div className="mt-5 flex justify-end">
                 <button
+                    type="button"
                     onClick={onClose}
-                    className="px-4 py-2 bg-white border border-gray-200 text-gray-700 rounded-md text-xs font-black uppercase tracking-widest hover:bg-gray-50 transition-colors"
+                    className="btn-secondary"
                 >
                     Close
                 </button>

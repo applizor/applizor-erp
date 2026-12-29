@@ -6,6 +6,8 @@ import { useToast } from '@/hooks/useToast';
 import { usePermission } from '@/hooks/usePermission';
 import { usePlan } from '@/hooks/usePlan';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import PageHeader from '@/components/ui/PageHeader';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import api from '@/lib/api';
 import { Users, Plus, X, Shield, Loader2, AlertTriangle, RefreshCw, Lock, ArrowUpRight } from 'lucide-react';
 
@@ -162,56 +164,60 @@ export default function UsersPage() {
     const inviteDisabled = inviting || !inviteForm.email.trim() || !inviteForm.role || inviteBlocked;
 
     return (
-        <div className="space-y-6">
-            <div className="flex flex-wrap gap-3 justify-between items-center">
-                <div className="flex items-center gap-4">
-                    <div className="p-3 bg-primary-900 rounded-md shadow-lg"><Users className="w-6 h-6 text-white" aria-hidden="true" /></div>
-                    <div>
-                        <h2 className="text-lg font-black text-gray-900 uppercase tracking-tight">User Management</h2>
-                        <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest">System accounts & access</p>
-                    </div>
-                </div>
-                {canInvite && (
-                    <div className="flex items-center gap-3">
-                        {seat && !seat.unlimited && (
-                            <span
-                                className={`ent-badge text-[9px] ${seat.reached ? 'ent-badge-danger' : 'ent-badge-neutral'}`}
-                                aria-live="polite"
-                            >
-                                Seats {seat.used}/{seat.max}
-                            </span>
-                        )}
-                        <button onClick={() => setShowInvite(true)} className="btn-primary py-2.5 px-4 text-xs font-black uppercase tracking-widest flex items-center gap-2">
-                            <Plus size={14} aria-hidden="true" /> Invite User
-                        </button>
-                    </div>
-                )}
-            </div>
+        <div className="space-y-5 pb-6">
+            <PageHeader
+                title="User management"
+                subtitle="System accounts and workspace access"
+                icon={Users}
+                actions={
+                    canInvite ? (
+                        <div className="flex items-center gap-2.5">
+                            {seat && !seat.unlimited && (
+                                <span
+                                    className={`ent-badge ${seat.reached ? 'ent-badge-danger' : 'ent-badge-neutral'} tabular-nums`}
+                                    aria-live="polite"
+                                >
+                                    Seats {seat.used}/{seat.max}
+                                </span>
+                            )}
+                            <button onClick={() => setShowInvite(true)} className="btn-primary gap-2 whitespace-nowrap">
+                                <Plus size={14} aria-hidden="true" /> Invite user
+                            </button>
+                        </div>
+                    ) : undefined
+                }
+            />
 
             {showInvite && (
-                <div className="ent-card p-5 border-primary-200">
-                    <div className="flex justify-between items-center mb-4">
-                        <h3 className="text-sm font-black uppercase tracking-widest">Invite New User</h3>
-                        <button onClick={closeInvite} aria-label="Close invite form"><X size={16} className="text-gray-400" aria-hidden="true" /></button>
+                <div className="ent-card p-6">
+                    <div className="flex justify-between items-center mb-4 pb-3 border-b border-slate-900/[0.06]">
+                        <h3 className="text-[15px] font-semibold text-[#0f172a]">Invite new user</h3>
+                        <button
+                            onClick={closeInvite}
+                            aria-label="Close invite form"
+                            className="w-8 h-8 rounded-lg hover:bg-slate-100 flex items-center justify-center text-[#64748b] hover:text-[#0f172a] transition-colors"
+                        >
+                            <X size={16} aria-hidden="true" />
+                        </button>
                     </div>
 
                     {inviteBlocked && (
                         <div
                             id="invite-seat-block"
                             role="status"
-                            className="mb-4 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5"
+                            className="mb-4 flex items-start gap-3 rounded-xl border border-amber-200/70 bg-[#fff2e5] px-4 py-3"
                         >
-                            <Lock size={14} className="text-amber-600 mt-0.5 flex-shrink-0" aria-hidden="true" />
+                            <Lock size={15} className="text-[#c2410c] mt-0.5 flex-shrink-0" aria-hidden="true" />
                             <div className="min-w-0">
-                                <p className="text-[11px] font-bold text-amber-800">{inviteBlockReason}</p>
+                                <p className="text-[12.5px] font-semibold text-[#c2410c]">{inviteBlockReason}</p>
                                 <Link
                                     href="/settings/billing"
-                                    className="mt-1 inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-widest text-amber-700 hover:text-amber-900 underline underline-offset-2"
+                                    className="mt-1 inline-flex items-center gap-1 text-[12px] font-medium text-[#c2410c] hover:underline underline-offset-2"
                                 >
-                                    View plans &amp; upgrade <ArrowUpRight size={11} aria-hidden="true" />
+                                    View plans &amp; upgrade <ArrowUpRight size={12} aria-hidden="true" />
                                 </Link>
                                 {seat && !seat.unlimited && (
-                                    <p className="mt-1 text-[10px] font-medium text-amber-700">
+                                    <p className="mt-1 text-[11.5px] font-medium text-[#c2410c]/90">
                                         Seats in use: {seat.used} of {seat.max}.
                                     </p>
                                 )}
@@ -220,22 +226,22 @@ export default function UsersPage() {
                     )}
 
                     {planError && !inviteBlocked && (
-                        <p className="mb-4 text-[10px] font-bold text-gray-400" role="status">
+                        <p className="mb-4 text-[12px] font-medium text-[#64748b]" role="status">
                             Seat availability could not be checked ({planError}). The server will validate the invite on submit.
                         </p>
                     )}
 
                     {inviteError && (
-                        <div id="invite-error" role="alert" className="mb-4 flex items-start gap-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5">
-                            <AlertTriangle size={14} className="text-rose-600 mt-0.5 flex-shrink-0" aria-hidden="true" />
+                        <div id="invite-error" role="alert" className="mb-4 flex items-start gap-3 rounded-xl border border-rose-200/70 bg-[#fdecec] px-4 py-3">
+                            <AlertTriangle size={15} className="text-[#be123c] mt-0.5 flex-shrink-0" aria-hidden="true" />
                             <div className="min-w-0">
-                                <p className="text-[11px] font-bold text-rose-700">{inviteError.message}</p>
+                                <p className="text-[12.5px] font-semibold text-[#be123c]">{inviteError.message}</p>
                                 {inviteError.showUpgrade && (
                                     <Link
                                         href="/settings/billing"
-                                        className="mt-1 inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-widest text-rose-700 hover:text-rose-900 underline underline-offset-2"
+                                        className="mt-1 inline-flex items-center gap-1 text-[12px] font-medium text-[#be123c] hover:underline underline-offset-2"
                                     >
-                                        View plans &amp; upgrade <ArrowUpRight size={11} aria-hidden="true" />
+                                        View plans &amp; upgrade <ArrowUpRight size={12} aria-hidden="true" />
                                     </Link>
                                 )}
                             </div>
@@ -244,12 +250,12 @@ export default function UsersPage() {
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
                         <div className="ent-form-group mb-0">
-                            <label htmlFor="invite-email" className="text-[9px] font-black uppercase tracking-widest text-gray-500">Email</label>
+                            <label htmlFor="invite-email" className="ent-label">Email</label>
                             <input
                                 id="invite-email"
                                 type="email"
                                 autoComplete="email"
-                                className="ent-input w-full p-2.5 text-sm"
+                                className="ent-input"
                                 placeholder="user@company.com"
                                 value={inviteForm.email}
                                 aria-invalid={inviteError?.field === 'email' ? true : undefined}
@@ -261,25 +267,22 @@ export default function UsersPage() {
                             />
                         </div>
                         <div className="ent-form-group mb-0">
-                            <label htmlFor="invite-role" className="text-[9px] font-black uppercase tracking-widest text-gray-500">Role</label>
-                            <select
-                                id="invite-role"
-                                className="ent-input w-full p-2.5 text-sm"
+                            <CustomSelect
+                                label="Role"
+                                ariaLabel="Role"
+                                options={roles.map(role => ({ value: role.name, label: role.name }))}
                                 value={inviteForm.role}
-                                aria-invalid={inviteError?.field === 'role' ? true : undefined}
-                                aria-describedby={inviteError ? 'invite-error' : undefined}
-                                onChange={e => {
-                                    setInviteForm({ ...inviteForm, role: e.target.value });
+                                placeholder={roles.length > 0 ? 'Select a role' : 'No assignable roles'}
+                                disabled={roles.length === 0}
+                                searchable={roles.length > 6}
+                                error={inviteError?.field === 'role' ? inviteError.message : undefined}
+                                onChange={(val) => {
+                                    setInviteForm({ ...inviteForm, role: val });
                                     if (inviteError) setInviteError(null);
                                 }}
-                            >
-                                <option value="" disabled>{roles.length > 0 ? 'Select a role' : 'No assignable roles'}</option>
-                                {roles.map(role => (
-                                    <option key={role.id} value={role.name}>{role.name}</option>
-                                ))}
-                            </select>
+                            />
                             {roles.length === 0 && (
-                                <span className="text-[9px] font-bold text-gray-400 mt-1 block">No assignable roles found. Manage roles under Roles &amp; Permissions.</span>
+                                <span className="text-[11px] font-medium text-[#64748b] mt-1 block">No assignable roles found. Manage roles under Roles &amp; Permissions.</span>
                             )}
                         </div>
                         <button
@@ -287,10 +290,10 @@ export default function UsersPage() {
                             disabled={inviteDisabled}
                             aria-describedby={inviteBlocked ? 'invite-seat-block' : undefined}
                             title={inviteBlocked ? inviteBlockReason || undefined : undefined}
-                            className="btn-primary py-2.5 px-4 text-xs font-black uppercase tracking-widest h-10 flex items-center justify-center gap-2 disabled:opacity-50 disabled:pointer-events-none"
+                            className="btn-primary h-9 gap-2 whitespace-nowrap"
                         >
                             {inviting ? <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Shield size={14} aria-hidden="true" />}
-                            {inviteBlocked ? 'Seat limit reached' : 'Send Invite'}
+                            {inviteBlocked ? 'Seat limit reached' : 'Send invite'}
                         </button>
                     </div>
                 </div>
@@ -298,43 +301,52 @@ export default function UsersPage() {
 
             <div className="ent-card overflow-hidden">
                 {loading ? (
-                    <div className="p-12 flex flex-col items-center"><LoadingSpinner size="lg" /><p className="mt-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Loading users...</p></div>
+                    <div className="p-12 flex flex-col items-center"><LoadingSpinner size="lg" /><p className="mt-4 text-[12.5px] font-medium text-[#64748b]">Loading users…</p></div>
                 ) : loadError ? (
                     <div role="alert" className="p-12 flex flex-col items-center text-center gap-3">
-                        <AlertTriangle size={32} className="text-amber-400" aria-hidden="true" />
-                        <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{loadError}</p>
-                        <button onClick={loadUsers} className="btn-secondary flex items-center gap-2">
-                            <RefreshCw size={12} aria-hidden="true" /> Retry
+                        <div className="w-11 h-11 rounded-full bg-[#fff2e5] text-[#c2410c] flex items-center justify-center">
+                            <AlertTriangle size={20} aria-hidden="true" />
+                        </div>
+                        <p className="text-[13px] font-medium text-[#475569]">{loadError}</p>
+                        <button onClick={loadUsers} className="btn-secondary gap-2 whitespace-nowrap">
+                            <RefreshCw size={13} aria-hidden="true" /> Retry
                         </button>
                     </div>
                 ) : users.length === 0 ? (
-                    <div className="p-12 flex flex-col items-center opacity-40"><Users size={40} className="text-gray-300 mb-4" aria-hidden="true" /><p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">No users found</p></div>
+                    <div className="p-12 flex flex-col items-center text-center">
+                        <div className="w-12 h-12 rounded-full bg-[#eef2f6] text-[#64748b] flex items-center justify-center mb-3">
+                            <Users size={20} aria-hidden="true" />
+                        </div>
+                        <p className="text-[13.5px] font-semibold text-[#0f172a]">No users found</p>
+                    </div>
                 ) : (
-                    <table className="ent-table">
-                        <thead><tr><th>Name</th><th>Email</th><th>Status</th><th className="text-right">Actions</th></tr></thead>
-                        <tbody>
-                            {users.map(u => (
-                                <tr key={u.id}>
-                                    <td><span className="font-bold text-sm">{u.name || '—'}</span></td>
-                                    <td className="text-gray-600 text-sm">{u.email}</td>
-                                    <td>
-                                        <span className={`ent-badge ${u.isActive !== false ? 'ent-badge-success' : 'ent-badge-danger'} text-[9px]`}>
-                                            {u.isActive !== false ? 'Active' : 'Inactive'}
-                                        </span>
-                                    </td>
-                                    <td className="text-right">
-                                        {canUpdate ? (
-                                            <button onClick={() => handleToggleStatus(u.id, u.isActive !== false)} className="text-[10px] font-black text-gray-500 hover:text-primary-600 uppercase tracking-widest">
-                                                {u.isActive !== false ? 'Deactivate' : 'Activate'}
-                                            </button>
-                                        ) : (
-                                            <span className="text-[10px] font-black text-gray-300 uppercase tracking-widest">—</span>
-                                        )}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                    <div className="overflow-x-auto">
+                        <table className="ent-table">
+                            <thead><tr><th className="text-left">Name</th><th className="text-left">Email</th><th className="text-left">Status</th><th className="text-right">Actions</th></tr></thead>
+                            <tbody>
+                                {users.map(u => (
+                                    <tr key={u.id}>
+                                        <td><span className="font-medium text-[#0f172a]">{u.name || '—'}</span></td>
+                                        <td className="text-[#475569]">{u.email}</td>
+                                        <td>
+                                            <span className={`ent-badge ${u.isActive !== false ? 'ent-badge-success' : 'ent-badge-danger'}`}>
+                                                {u.isActive !== false ? 'Active' : 'Inactive'}
+                                            </span>
+                                        </td>
+                                        <td className="text-right">
+                                            {canUpdate ? (
+                                                <button onClick={() => handleToggleStatus(u.id, u.isActive !== false)} className="btn-secondary !py-1 !px-3 !text-[12px] whitespace-nowrap">
+                                                    {u.isActive !== false ? 'Deactivate' : 'Activate'}
+                                                </button>
+                                            ) : (
+                                                <span className="text-[12px] text-[#94a3b8]">—</span>
+                                            )}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
                 )}
             </div>
         </div>

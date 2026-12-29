@@ -20,7 +20,8 @@ import { employeesApi } from '@/lib/api/hrms';
 import ScheduleInterviewModal from '@/components/recruitment/ScheduleInterviewModal';
 import OfferLetterModal from '@/components/hrms/recruitment/OfferLetterModal';
 import OnboardEmployeeModal from '@/components/hrms/recruitment/OnboardEmployeeModal';
-import { ArrowLeft, Mail, Phone, Calendar, Clock, User, CheckCircle, XCircle, FileText, ChevronRight, Briefcase, DollarSign, Award, Activity } from 'lucide-react';
+import { CustomSelect } from '@/components/ui/CustomSelect';
+import { ArrowLeft, Mail, Phone, Clock, CheckCircle, FileText, ChevronRight, Briefcase, DollarSign, Award, Activity } from 'lucide-react';
 import { formatDate, formatDateTime } from '@/lib/format';
 import { useCurrency } from '@/context/CurrencyContext';
 
@@ -100,7 +101,7 @@ export default function CandidateDetailsPage({ params }: { params: { id: string 
             setSaving(true);
             await candidatesApi.updateStatus(params.id, statusFormData);
             loadData();
-            toast.success('Candidate status protocol updated');
+            toast.success('Candidate status updated');
         } catch (error) {
             console.error('Failed to update status:', error);
             toast.error('Failed to update candidate status');
@@ -168,104 +169,123 @@ export default function CandidateDetailsPage({ params }: { params: { id: string 
     };
 
     if (loading) return (
-        <div className="p-20 flex flex-col items-center justify-center animate-pulse">
+        <div className="p-20 flex flex-col items-center justify-center">
             <LoadingSpinner size="lg" />
-            <p className="mt-4 text-[10px] font-black text-gray-400 uppercase tracking-widest">Retrieving Candidate Intel...</p>
+            <p className="mt-4 text-[12.5px] font-medium text-[#64748b]">Loading candidate profile…</p>
         </div>
     );
-    if (!candidate) return <div>Candidate not found</div>;
+    if (!candidate) return <div className="ent-card p-8 text-center text-[13px] text-[#64748b]">Candidate not found</div>;
+
+    const initials = `${candidate.firstName?.[0] || ''}${candidate.lastName?.[0] || ''}`.toUpperCase() || '?';
+    const getStatusBadgeClass = (status: string) => {
+        if (status === 'hired') return 'ent-badge-success';
+        if (status === 'rejected') return 'ent-badge-danger';
+        if (status === 'interview') return 'ent-badge-warning';
+        if (status === 'offer') return 'ent-badge-lavender';
+        return 'ent-badge-info';
+    };
 
     return (
-        <div className="space-y-6 pb-20 max-w-7xl mx-auto">
+        <div className="space-y-5 pb-16">
             {/* Header */}
-            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center bg-white p-5 rounded-lg border border-gray-200 shadow-sm gap-4">
-                <div className="flex items-center gap-4">
-                    <div className="p-3 bg-primary-900 rounded-lg shadow-lg">
-                        <User className="w-6 h-6 text-white" />
+            <div className="ent-card p-5 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+                <div className="flex items-center gap-3.5 min-w-0">
+                    <Link
+                        href="/recruitment/candidates"
+                        className="w-9 h-9 rounded-full bg-white/90 border border-white shadow-[var(--shadow-pill)] hover:bg-white flex items-center justify-center transition-colors text-[#475569] hover:text-[#0f172a] shrink-0"
+                        title="Back to candidates"
+                        aria-label="Back to candidates"
+                    >
+                        <ArrowLeft size={16} aria-hidden="true" />
+                    </Link>
+                    <div className="w-11 h-11 rounded-full bg-[#111827] text-white flex items-center justify-center text-[13.5px] font-medium shrink-0">
+                        {initials}
                     </div>
-                    <div>
-                        <h2 className="text-xl font-black text-gray-900 tracking-tight leading-none uppercase">
+                    <div className="min-w-0">
+                        <h2 className="text-[19px] font-semibold text-[#0f172a] tracking-[-0.02em] leading-snug truncate">
                             {candidate.firstName} {candidate.lastName}
                         </h2>
-                        <p className="text-[10px] text-gray-500 font-bold mt-1.5 uppercase tracking-widest flex items-center gap-2">
-                            Target: {candidate.jobOpening?.title || 'General Pool'} <ChevronRight size={10} className="text-primary-600" /> {candidate.currentStage || 'Screening'}
+                        <p className="text-[12.5px] text-[#64748b] mt-0.5 flex flex-wrap items-center gap-1.5">
+                            <span>{candidate.jobOpening?.title || 'General pool'}</span>
+                            <ChevronRight size={12} className="text-[#94a3b8]" aria-hidden="true" />
+                            <span className="capitalize">{candidate.currentStage || 'Screening'}</span>
                         </p>
                     </div>
                 </div>
 
-                <div className="flex items-center gap-3 w-full lg:w-auto">
-                    <div className="flex bg-gray-100 p-1 rounded font-black text-[9px] uppercase tracking-widest">
-                        <Link
-                            href="/recruitment/candidates"
-                            className="px-4 py-2 text-gray-600 hover:text-gray-900 rounded flex items-center gap-2 transition-all bg-white text-primary-600 shadow-sm border border-gray-200"
-                        >
-                            <ArrowLeft size={12} /> Return to Reservoir
-                        </Link>
-                    </div>
+                <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto justify-start lg:justify-end">
+                    <Link
+                        href="/recruitment/candidates"
+                        className="btn-secondary gap-1.5 whitespace-nowrap"
+                    >
+                        <ArrowLeft size={13} aria-hidden="true" /> All candidates
+                    </Link>
                     {candidate.status === 'hired' && (
                         <button
+                            type="button"
                             onClick={() => setIsOnboardModalOpen(true)}
-                            className="px-5 py-2.5 bg-emerald-600 text-white rounded text-[10px] font-black uppercase tracking-widest hover:bg-emerald-700 transition-all flex items-center gap-2 shadow-xl shadow-emerald-900/10 active:scale-95"
+                            className="inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-lg bg-[#15803d] text-white text-[12.5px] font-medium shadow-[0_6px_14px_-4px_rgba(21,128,61,0.42)] hover:bg-[#166534] transition-colors whitespace-nowrap"
                         >
-                            <Briefcase size={14} /> Onboard Employee
+                            <Briefcase size={14} aria-hidden="true" /> Onboard employee
                         </button>
                     )}
                 </div>
             </div>
 
-
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
                 {/* Main Info */}
-                <div className="lg:col-span-2 space-y-6">
+                <div className="lg:col-span-2 space-y-5">
 
                     {/* Candidate Identity Card */}
                     <div className="ent-card p-6">
-                        <div className="flex justify-between items-start mb-6 border-b border-gray-100 pb-4">
-                            <div>
-                                <h3 className="text-sm font-black text-gray-900 tracking-tight leading-none uppercase flex items-center gap-2">
-                                    <FileText size={14} className="text-primary-600" /> Application Dossier
-                                </h3>
-                                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">
-                                    Submitted: {formatDate(candidate.createdAt)}
-                                </p>
+                        <div className="flex justify-between items-start gap-4 mb-5 border-b border-slate-900/[0.06] pb-4">
+                            <div className="flex items-center gap-3">
+                                <div className="w-9 h-9 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center shrink-0">
+                                    <FileText size={15} aria-hidden="true" />
+                                </div>
+                                <div>
+                                    <h3 className="text-[14.5px] font-semibold text-[#0f172a] leading-snug">
+                                        Candidate profile
+                                    </h3>
+                                    <p className="text-[12px] text-[#64748b] mt-0.5 tabular-nums">
+                                        Applied on {formatDate(candidate.createdAt)}
+                                    </p>
+                                </div>
                             </div>
-                            <span className={`ent-badge ${candidate.status === 'hired' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' :
-                                candidate.status === 'rejected' ? 'bg-rose-50 text-rose-700 border-rose-100' :
-                                    'bg-primary-50 text-primary-700 border-primary-100'
-                                }`}>
-                                STATUS: {candidate.status}
+                            <span className={`ent-badge capitalize ${getStatusBadgeClass(candidate.status)}`}>
+                                {candidate.status}
                             </span>
                         </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div className="space-y-4">
                                 <div>
-                                    <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1">Contact Protocol</span>
+                                    <span className="ent-label mb-1.5">Contact details</span>
                                     <div className="flex flex-col gap-1.5">
                                         {candidate.email && (
-                                            <a href={`mailto:${candidate.email}`} className="text-[11px] font-bold text-gray-700 hover:text-primary-600 flex items-center gap-2 transition-colors">
-                                                <Mail size={12} className="text-gray-400" /> {candidate.email}
+                                            <a href={`mailto:${candidate.email}`} className="text-[12.5px] font-medium text-[#334155] hover:text-[#0f172a] flex items-center gap-2 transition-colors">
+                                                <Mail size={13} className="text-[#64748b]" aria-hidden="true" /> {candidate.email}
                                             </a>
                                         )}
                                         {candidate.phone && (
-                                            <a href={`tel:${candidate.phone}`} className="text-[11px] font-bold text-gray-700 hover:text-primary-600 flex items-center gap-2 transition-colors">
-                                                <Phone size={12} className="text-gray-400" /> {candidate.phone}
+                                            <a href={`tel:${candidate.phone}`} className="text-[12.5px] font-medium text-[#334155] hover:text-[#0f172a] flex items-center gap-2 transition-colors">
+                                                <Phone size={13} className="text-[#64748b]" aria-hidden="true" /> {candidate.phone}
                                             </a>
                                         )}
                                     </div>
                                 </div>
                                 <div>
-                                    <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1">Current Stage</span>
-                                    <div className="p-2 bg-gray-50 border border-gray-100 rounded text-[11px] font-bold text-gray-700 uppercase">
-                                        {candidate.currentStage || 'INITIAL REVIEW'}
+                                    <span className="ent-label mb-1.5">Current stage</span>
+                                    <div className="px-3.5 py-2 bg-[#f8fafc] border border-slate-900/[0.06] rounded-xl text-[13px] font-medium text-[#0f172a] capitalize">
+                                        {candidate.currentStage || 'Initial review'}
                                     </div>
                                 </div>
                             </div>
 
                             <div>
-                                <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1">Intelligence Notes</span>
-                                <div className="p-3 bg-yellow-50/50 border border-yellow-100 rounded text-[11px] text-gray-600 min-h-[100px] leading-relaxed">
-                                    {candidate.notes || 'No contextual data recorded.'}
+                                <span className="ent-label mb-1.5">Notes</span>
+                                <div className="p-3.5 bg-[#f8fafc] border border-slate-900/[0.06] rounded-xl text-[12.5px] text-[#475569] min-h-[104px] leading-relaxed">
+                                    {candidate.notes || 'No notes recorded yet.'}
                                 </div>
                             </div>
                         </div>
@@ -273,144 +293,166 @@ export default function CandidateDetailsPage({ params }: { params: { id: string 
 
                     {/* Interviews Section */}
                     <div className="ent-card overflow-hidden">
-                        <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
-                            <h3 className="text-sm font-black text-gray-900 tracking-tight leading-none uppercase flex items-center gap-2">
-                                <Clock size={14} className="text-primary-600" /> Interview Log
-                            </h3>
+                        <div className="px-6 py-4 border-b border-slate-900/[0.06] flex justify-between items-center">
+                            <div className="flex items-center gap-3">
+                                <div className="w-9 h-9 rounded-full bg-[#f1ebff] text-[#6d28d9] flex items-center justify-center shrink-0">
+                                    <Clock size={15} aria-hidden="true" />
+                                </div>
+                                <h3 className="text-[14.5px] font-semibold text-[#0f172a]">
+                                    Interviews
+                                </h3>
+                            </div>
                             <button
+                                type="button"
                                 onClick={() => setIsInterviewModalOpen(true)}
-                                className="text-[9px] font-black text-primary-600 hover:text-primary-700 uppercase tracking-widest flex items-center gap-1 border border-primary-100 bg-white px-3 py-1.5 rounded shadow-sm hover:shadow transition-all"
+                                className="btn-secondary py-1.5 px-3 text-[12px] whitespace-nowrap"
                             >
                                 + Schedule
                             </button>
                         </div>
-                        <div className="divide-y divide-gray-100">
+                        <div className="divide-y divide-slate-900/[0.05]">
                             {interviews.length === 0 ? (
-                                <div className="p-8 text-center bg-white">
-                                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">No interview sessions scheduled.</p>
+                                <div className="p-8 text-center">
+                                    <p className="text-[12.5px] text-[#64748b]">No interviews scheduled yet.</p>
                                 </div>
                             ) : (
-                                <div className="bg-white">
-                                    {interviews.map((interview) => (
-                                        <div key={interview.id} className="p-5 hover:bg-gray-50/50 transition-colors">
-                                            <div className="flex items-center justify-between mb-2">
-                                                <div className="flex items-center gap-3">
-                                                    <div className="w-8 h-8 rounded bg-gray-100 flex items-center justify-center font-black text-gray-500 text-xs shadow-sm">
-                                                        R{interview.round}
+                                interviews.map((interview) => (
+                                    <div key={interview.id} className="p-5 hover:bg-white/60 transition-colors">
+                                        <div className="flex items-center justify-between gap-3 mb-2">
+                                            <div className="flex items-center gap-3">
+                                                <div className="w-9 h-9 rounded-full bg-[#eef2f6] text-[#334155] flex items-center justify-center font-semibold text-[12px] shrink-0">
+                                                    R{interview.round}
+                                                </div>
+                                                <div>
+                                                    <div className="text-[13px] font-semibold text-[#0f172a]">
+                                                        {interview.type}
                                                     </div>
-                                                    <div>
-                                                        <div className="text-[12px] font-black text-gray-900 uppercase tracking-tight">
-                                                            {interview.type} Protocol
-                                                        </div>
-                                                        <div className="text-[9px] font-bold text-gray-400 uppercase tracking-widest flex items-center gap-2">
-                                                            {formatDateTime(interview.scheduledAt)} • {interview.interviewer}
-                                                        </div>
+                                                    <div className="text-[11.5px] text-[#64748b] tabular-nums mt-0.5">
+                                                        {formatDateTime(interview.scheduledAt)} · {interview.interviewer}
                                                     </div>
                                                 </div>
-                                                <span className={`ent-badge ${interview.status === 'completed' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' :
-                                                    'bg-amber-50 text-amber-700 border-amber-100'
-                                                    }`}>
-                                                    {interview.status}
-                                                </span>
                                             </div>
+                                            <span className={`ent-badge capitalize ${
+                                                interview.status === 'completed'
+                                                    ? 'ent-badge-success'
+                                                    : interview.status === 'cancelled'
+                                                        ? 'ent-badge-danger'
+                                                        : 'ent-badge-warning'
+                                            }`}>
+                                                {interview.status}
+                                            </span>
+                                        </div>
 
-                                            {interview.feedback && (
-                                                <div className="mt-3 ml-11 p-3 bg-gray-50 rounded border border-gray-100">
-                                                    <div className="flex justify-between items-start">
-                                                        <p className="text-[11px] text-gray-600 italic leading-relaxed">"{interview.feedback}"</p>
-                                                        <div className="flex items-center gap-1 ml-4 bg-white px-2 py-1 rounded border border-gray-100 shadow-sm">
-                                                            <Award size={10} className="text-amber-500" />
-                                                            <span className="text-[10px] font-black text-gray-900">{interview.rating}/5</span>
-                                                        </div>
+                                        {interview.feedback && (
+                                            <div className="mt-3 ml-12 p-3.5 bg-white/75 rounded-xl border border-slate-900/[0.08]">
+                                                <div className="flex justify-between items-start gap-3">
+                                                    <p className="text-[12.5px] text-[#334155] italic leading-relaxed">&ldquo;{interview.feedback}&rdquo;</p>
+                                                    <div className="inline-flex items-center gap-1 bg-white px-2 py-0.5 rounded-[6px] border border-slate-900/[0.06] shadow-sm shrink-0">
+                                                        <Award size={12} className="text-[#c2410c]" aria-hidden="true" />
+                                                        <span className="text-[11.5px] font-semibold text-[#0f172a] tabular-nums">{interview.rating}/5</span>
                                                     </div>
                                                 </div>
-                                            )}
+                                            </div>
+                                        )}
 
-                                            {interview.status === 'scheduled' && (
-                                                <div className="mt-3 ml-11">
-                                                    <button
-                                                        onClick={() => openFeedbackModal(interview.id)}
-                                                        className="text-[9px] font-black text-primary-600 uppercase tracking-widest hover:underline flex items-center gap-1"
-                                                    >
-                                                        <CheckCircle size={10} /> Record Feedback & Close
-                                                    </button>
-                                                </div>
-                                            )}
-                                        </div>
-                                    ))}
-                                </div>
+                                        {interview.status === 'scheduled' && (
+                                            <div className="mt-3 ml-12">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => openFeedbackModal(interview.id)}
+                                                    className="text-[12px] font-medium text-[#1d4ed8] hover:underline inline-flex items-center gap-1.5"
+                                                >
+                                                    <CheckCircle size={12} aria-hidden="true" /> Record feedback
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
+                                ))
                             )}
                         </div>
                     </div>
 
                     {/* Offer Section */}
                     <div className="ent-card overflow-hidden">
-                        <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
-                            <h3 className="text-sm font-black text-gray-900 tracking-tight leading-none uppercase flex items-center gap-2">
-                                <DollarSign size={14} className="text-emerald-600" /> Compensation Offer
-                            </h3>
+                        <div className="px-6 py-4 border-b border-slate-900/[0.06] flex justify-between items-center">
+                            <div className="flex items-center gap-3">
+                                <div className="w-9 h-9 rounded-full bg-[#e6f7ee] text-[#15803d] flex items-center justify-center shrink-0">
+                                    <DollarSign size={15} aria-hidden="true" />
+                                </div>
+                                <h3 className="text-[14.5px] font-semibold text-[#0f172a]">
+                                    Compensation offer
+                                </h3>
+                            </div>
                             {!offer && (
                                 <button
+                                    type="button"
                                     onClick={() => setIsOfferModalOpen(true)}
-                                    className="text-[9px] font-black text-emerald-600 hover:text-emerald-700 uppercase tracking-widest flex items-center gap-1 border border-emerald-100 bg-white px-3 py-1.5 rounded shadow-sm hover:shadow transition-all"
+                                    className="btn-secondary py-1.5 px-3 text-[12px] whitespace-nowrap"
                                 >
-                                    + Generate Proposal
+                                    + Create offer
                                 </button>
                             )}
                         </div>
-                        <div className="bg-white">
+                        <div>
                             {offer ? (
-                                <div className="p-6">
-                                    <div className="flex flex-col md:flex-row justify-between items-end gap-4 mb-6 border-b border-gray-100 pb-6">
-                                        <div className="space-y-4 w-full">
-                                            <div className="grid grid-cols-2 gap-6">
-                                                <div>
-                                                    <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1">Proposal Status</span>
-                                                    <span className={`ent-badge inline-block ${offer.status === 'accepted' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' :
-                                                        offer.status === 'rejected' ? 'bg-rose-50 text-rose-700 border-rose-100' :
-                                                            'bg-sky-50 text-sky-700 border-sky-100'
-                                                        }`}>
-                                                        {offer.status.toUpperCase()}
-                                                    </span>
+                                <div className="p-6 space-y-5">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                        <div className="rounded-xl bg-[#f8fafc] border border-slate-900/[0.05] p-4 space-y-3">
+                                            <div>
+                                                <span className="text-[11.5px] text-[#64748b] block">Offer status</span>
+                                                <span className={`ent-badge capitalize mt-1 ${
+                                                    offer.status === 'accepted'
+                                                        ? 'ent-badge-success'
+                                                        : offer.status === 'rejected'
+                                                            ? 'ent-badge-danger'
+                                                            : 'ent-badge-info'
+                                                }`}>
+                                                    {offer.status}
+                                                </span>
+                                            </div>
+                                            <div>
+                                                <span className="text-[11.5px] text-[#64748b] block">Position</span>
+                                                <div className="text-[13px] font-semibold text-[#0f172a] mt-0.5">{offer.position}</div>
+                                            </div>
+                                        </div>
+
+                                        <div className="rounded-xl ent-hero-tint border border-white shadow-[var(--shadow-sm)] p-4 flex flex-col justify-between">
+                                            <div>
+                                                <span className="text-[11.5px] text-[#64748b] block">Annual CTC</span>
+                                                <div className="text-[22px] font-semibold text-[#0f172a] tracking-[-0.02em] tabular-nums mt-0.5">
+                                                    {formatCurrency(offer.salary)}
                                                 </div>
-                                                <div>
-                                                    <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1">Proposed CTC</span>
-                                                    <div className="text-xl font-black text-gray-900 tracking-tight">
-                                                        {formatCurrency(offer.salary)}
-                                                    </div>
-                                                </div>
-                                                <div>
-                                                    <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1">Designated Role</span>
-                                                    <div className="text-[11px] font-bold text-gray-700 uppercase">{offer.position}</div>
-                                                </div>
-                                                <div>
-                                                    <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-1">Effective Date</span>
-                                                    <div className="text-[11px] font-bold text-gray-700 uppercase">{formatDate(offer.startDate)}</div>
-                                                </div>
+                                            </div>
+                                            <div className="pt-2 border-t border-slate-900/[0.07] mt-2 flex justify-between items-center text-[12px]">
+                                                <span className="text-[#64748b]">Start date</span>
+                                                <span className="font-medium text-[#0f172a] tabular-nums">{formatDate(offer.startDate)}</span>
                                             </div>
                                         </div>
                                     </div>
 
                                     {(offer.status === 'pending' || offer.status === 'sent') && (
-                                        <div className="flex gap-3">
+                                        <div className="flex flex-wrap gap-2.5 pt-1">
                                             <button
+                                                type="button"
                                                 onClick={() => acceptOffer(offer.id)}
-                                                className="px-4 py-2 bg-emerald-600 text-white rounded text-[10px] font-black uppercase tracking-widest hover:bg-emerald-700 shadow-lg shadow-emerald-900/10 active:scale-95 transition-all"
+                                                className="inline-flex items-center justify-center h-9 px-4 rounded-lg bg-[#15803d] text-white text-[12.5px] font-medium shadow-[0_6px_14px_-4px_rgba(21,128,61,0.42)] hover:bg-[#166534] transition-colors whitespace-nowrap"
                                             >
-                                                Confirm Acceptance (Hire)
+                                                Mark accepted (Hire)
                                             </button>
                                             <button
+                                                type="button"
                                                 onClick={() => rejectOffer(offer.id)}
-                                                className="px-4 py-2 bg-white text-rose-600 border border-rose-100 rounded text-[10px] font-black uppercase tracking-widest hover:bg-rose-50 shadow-sm active:scale-95 transition-all"
+                                                className="ent-button-danger h-9"
                                             >
-                                                Mark Rejected
+                                                Mark rejected
                                             </button>
                                             {offer.status === 'pending' && (
                                                 <button
+                                                    type="button"
                                                     onClick={() => offersApi.updateStatus(offer.id, 'sent').then(loadData)}
-                                                    className="px-4 py-2 bg-white text-sky-600 border border-sky-100 rounded text-[10px] font-black uppercase tracking-widest hover:bg-sky-50 shadow-sm active:scale-95 transition-all ml-auto"
+                                                    className="btn-secondary h-9 sm:ml-auto"
                                                 >
-                                                    Mark as Sent
+                                                    Mark as sent
                                                 </button>
                                             )}
                                         </div>
@@ -418,7 +460,7 @@ export default function CandidateDetailsPage({ params }: { params: { id: string 
                                 </div>
                             ) : (
                                 <div className="p-8 text-center">
-                                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">No compensation proposal generated.</p>
+                                    <p className="text-[12.5px] text-[#64748b]">No offer generated yet.</p>
                                 </div>
                             )}
                         </div>
@@ -427,56 +469,59 @@ export default function CandidateDetailsPage({ params }: { params: { id: string 
                 </div>
 
                 {/* Sidebar Actions */}
-                <div className="lg:col-span-1 space-y-6">
-                    <div className="ent-card p-6 bg-white border-t-4 border-t-primary-500">
-                        <h3 className="text-sm font-black text-gray-900 uppercase tracking-tight mb-4 flex items-center gap-2">
-                            <Activity size={14} className="text-primary-500" /> Status Protocol
-                        </h3>
+                <div className="lg:col-span-1 space-y-5">
+                    <div className="ent-card p-5">
+                        <div className="flex items-center gap-2.5 mb-4 pb-3 border-b border-slate-900/[0.06]">
+                            <div className="w-8 h-8 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center shrink-0">
+                                <Activity size={14} aria-hidden="true" />
+                            </div>
+                            <h3 className="text-[14.5px] font-semibold text-[#0f172a]">
+                                Update status
+                            </h3>
+                        </div>
                         <form onSubmit={handleUpdateStatus} className="space-y-4">
                             <div className="ent-form-group">
-                                <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Pipeline Status</label>
-                                <div className="relative">
-                                    <select
-                                        value={statusFormData.status}
-                                        onChange={(e) => setStatusFormData({ ...statusFormData, status: e.target.value })}
-                                        className="ent-input w-full appearance-none"
-                                    >
-                                        <option value="applied">Applied</option>
-                                        <option value="screening">Screening</option>
-                                        <option value="interview">Interview</option>
-                                        <option value="offer">Offer</option>
-                                        <option value="hired">Hired</option>
-                                        <option value="rejected">Rejected</option>
-                                    </select>
-                                    <ChevronRight size={12} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 rotate-90 pointer-events-none" />
-                                </div>
+                                <CustomSelect
+                                    label="Pipeline status"
+                                    options={[
+                                        { label: 'Applied', value: 'applied' },
+                                        { label: 'Screening', value: 'screening' },
+                                        { label: 'Interview', value: 'interview' },
+                                        { label: 'Offer', value: 'offer' },
+                                        { label: 'Hired', value: 'hired' },
+                                        { label: 'Rejected', value: 'rejected' },
+                                    ]}
+                                    value={statusFormData.status}
+                                    onChange={(val) => setStatusFormData({ ...statusFormData, status: val })}
+                                    searchable={false}
+                                />
                             </div>
                             <div className="ent-form-group">
-                                <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Stage Details</label>
+                                <label className="ent-label">Current stage</label>
                                 <input
                                     type="text"
                                     value={statusFormData.currentStage}
                                     onChange={(e) => setStatusFormData({ ...statusFormData, currentStage: e.target.value })}
-                                    placeholder="EX: TECH ROUND 1"
+                                    placeholder="e.g. Technical Round 1"
                                     className="ent-input w-full"
                                 />
                             </div>
                             <div className="ent-form-group">
-                                <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Internal Notes</label>
+                                <label className="ent-label">Internal notes</label>
                                 <textarea
                                     rows={4}
                                     value={statusFormData.notes}
                                     onChange={(e) => setStatusFormData({ ...statusFormData, notes: e.target.value })}
-                                    className="ent-input w-full resize-none"
-                                    placeholder="ADD CONTEXTUAL DATA..."
+                                    className="ent-textarea w-full resize-none"
+                                    placeholder="Add notes about this candidate..."
                                 />
                             </div>
                             <button
                                 type="submit"
                                 disabled={saving}
-                                className="w-full py-2.5 bg-gray-900 text-white rounded text-[10px] font-black uppercase tracking-widest hover:bg-black transition-all shadow-lg shadow-gray-900/10 disabled:opacity-50 active:scale-95"
+                                className="btn-primary w-full"
                             >
-                                {saving ? 'SYNCHRONIZING...' : 'UPDATE PROTOCOL'}
+                                {saving ? 'Saving…' : 'Save status'}
                             </button>
                         </form>
                     </div>
@@ -513,46 +558,48 @@ export default function CandidateDetailsPage({ params }: { params: { id: string 
             <Dialog
                 isOpen={feedbackModal.isOpen}
                 onClose={() => setFeedbackModal({ ...feedbackModal, isOpen: false })}
-                title="Record Interview Feedback"
+                title="Record interview feedback"
                 maxWidth="md"
             >
-                        <div className="space-y-4">
-                            <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-1">Rating (1-5)</label>
-                                <input
-                                    type="number"
-                                    min="1"
-                                    max="5"
-                                    value={feedbackModal.rating}
-                                    onChange={(e) => setFeedbackModal({ ...feedbackModal, rating: parseInt(e.target.value) })}
-                                    className="w-full border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-1">Feedback</label>
-                                <textarea
-                                    rows={4}
-                                    value={feedbackModal.feedback}
-                                    onChange={(e) => setFeedbackModal({ ...feedbackModal, feedback: e.target.value })}
-                                    className="w-full border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500"
-                                    placeholder="Enter detailed feedback..."
-                                />
-                            </div>
-                            <div className="flex justify-end gap-3 mt-4">
-                                <button
-                                    onClick={() => setFeedbackModal({ ...feedbackModal, isOpen: false })}
-                                    className="px-4 py-2 text-gray-600 hover:bg-gray-50 rounded-md"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    onClick={submitFeedback}
-                                    className="px-4 py-2 bg-primary-600 text-white rounded-md hover:bg-primary-700"
-                                >
-                                    Submit
-                                </button>
-                            </div>
-                        </div>
+                <div className="space-y-4">
+                    <div className="ent-form-group">
+                        <label className="ent-label">Rating (1-5)</label>
+                        <input
+                            type="number"
+                            min="1"
+                            max="5"
+                            value={feedbackModal.rating}
+                            onChange={(e) => setFeedbackModal({ ...feedbackModal, rating: parseInt(e.target.value) })}
+                            className="ent-input w-full tabular-nums"
+                        />
+                    </div>
+                    <div className="ent-form-group">
+                        <label className="ent-label">Feedback</label>
+                        <textarea
+                            rows={4}
+                            value={feedbackModal.feedback}
+                            onChange={(e) => setFeedbackModal({ ...feedbackModal, feedback: e.target.value })}
+                            className="ent-textarea w-full"
+                            placeholder="Enter detailed interview feedback..."
+                        />
+                    </div>
+                    <div className="flex justify-end gap-2 pt-4 border-t border-slate-900/[0.06]">
+                        <button
+                            type="button"
+                            onClick={() => setFeedbackModal({ ...feedbackModal, isOpen: false })}
+                            className="btn-secondary"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="button"
+                            onClick={submitFeedback}
+                            className="btn-primary"
+                        >
+                            Submit feedback
+                        </button>
+                    </div>
+                </div>
             </Dialog>
 
         </div>

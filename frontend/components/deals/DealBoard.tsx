@@ -240,7 +240,7 @@ export function DealBoard({
                             )}
                             <Link
                                 href="/leads"
-                                className="rounded text-[10px] font-black uppercase tracking-widest text-primary-600 transition-colors hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
+                                className="rounded text-[11.5px] font-medium text-primary-600 transition-colors hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
                             >
                                 Convert a lead
                             </Link>
@@ -271,16 +271,16 @@ export function DealBoard({
                                         className="flex min-w-0 items-center gap-2"
                                     >
                                         <span
-                                            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ${stage.chipClass}`}
+                                            className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11.5px] font-medium ${stage.chipClass}`}
                                         >
                                             {stage.label}
                                         </span>
-                                        <span className="text-[10px] font-black tabular-nums text-slate-400">
+                                        <span className="text-[11.5px] font-semibold tabular-nums text-[#64748b]">
                                             {column?.count ?? 0}
                                         </span>
                                     </h2>
                                     <span
-                                        className="shrink-0 font-mono text-[10px] font-black tabular-nums text-slate-500"
+                                        className="shrink-0 font-mono text-[11.5px] font-semibold tabular-nums text-[#475569]"
                                         title={`Total pipeline value in ${stage.label}`}
                                     >
                                         {formatCompanyCurrency(column?.totalValue ?? '0')}
@@ -288,7 +288,7 @@ export function DealBoard({
                                 </div>
 
                                 {column?.truncated && (
-                                    <p className="mb-2 px-1 text-[9px] font-bold uppercase tracking-widest text-amber-600">
+                                    <p className="mb-2 px-1 text-[9px] font-medium text-amber-600">
                                         Showing first 200
                                         {onOpenStageList && (
                                             <>
@@ -310,10 +310,10 @@ export function DealBoard({
                                         <div
                                             ref={provided.innerRef}
                                             {...provided.droppableProps}
-                                            className={`flex-1 space-y-3 rounded-md border-2 border-dashed p-3 transition-colors duration-200 ${
+                                            className={`flex-1 space-y-3 rounded-xl border border-dashed p-3 transition-colors duration-200 ${
                                                 snapshot.isDraggingOver
-                                                    ? 'border-primary-200 bg-primary-50/50'
-                                                    : 'border-transparent bg-slate-50/30'
+                                                    ? 'border-slate-900/20 bg-white/80'
+                                                    : 'border-transparent bg-white/40'
                                             }`}
                                         >
                                             {deals.map((deal, index) => (
@@ -328,9 +328,9 @@ export function DealBoard({
                                                             ref={provided.innerRef}
                                                             {...provided.draggableProps}
                                                             {...provided.dragHandleProps}
-                                                            className={`ent-card relative overflow-hidden p-3 transition-shadow duration-200 ${
+                                                            className={`ent-card relative overflow-hidden p-3.5 transition-shadow duration-200 ${
                                                                 snapshot.isDragging
-                                                                    ? 'z-50 shadow-2xl ring-2 ring-primary-500/20'
+                                                                    ? 'z-50 shadow-2xl ring-2 ring-slate-900/15'
                                                                     : 'hover:shadow-md'
                                                             }`}
                                                         >
@@ -339,12 +339,12 @@ export function DealBoard({
                                                                     <Link
                                                                         href={`/deals/${deal.id}`}
                                                                         title={deal.name}
-                                                                        className="min-w-0 truncate rounded text-[12px] font-black uppercase leading-tight tracking-tight text-slate-900 transition-colors hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
+                                                                        className="min-w-0 truncate rounded text-[13px] font-semibold leading-snug text-[#0f172a] transition-colors hover:text-[#334155] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/25 focus-visible:ring-offset-1"
                                                                     >
                                                                         {deal.name}
                                                                     </Link>
                                                                     <span
-                                                                        className="mt-0.5 inline-flex shrink-0 items-center"
+                                                                        className="mt-1 inline-flex shrink-0 items-center"
                                                                         title={`Priority: ${deal.priority}`}
                                                                     >
                                                                         <span
@@ -357,7 +357,7 @@ export function DealBoard({
                                                                     </span>
                                                                 </div>
 
-                                                                <p className="truncate text-[9px] font-black uppercase tracking-widest text-slate-400">
+                                                                <p className="truncate text-[11.5px] font-normal text-[#64748b]">
                                                                     {deal.client?.name ??
                                                                         deal.lead?.name ??
                                                                         'Standalone deal'}
@@ -374,8 +374,8 @@ export function DealBoard({
                                                                     disabled={!canUpdate}
                                                                 />
 
-                                                                <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
-                                                                    <span className="font-mono text-[12px] font-black tabular-nums text-slate-900">
+                                                                <div className="flex items-center justify-between gap-2 border-t border-slate-900/[0.06] pt-2">
+                                                                    <span className="font-mono text-[13px] font-semibold tabular-nums text-[#0f172a]">
                                                                         {deal.value
                                                                             ? formatCurrency(
                                                                                   deal.value,
@@ -383,15 +383,15 @@ export function DealBoard({
                                                                               )
                                                                             : '—'}
                                                                     </span>
-                                                                    <span className="text-[9px] font-black uppercase tracking-widest text-slate-400">
+                                                                    <span className="text-[11.5px] font-medium text-[#64748b]">
                                                                         {deal.probability}%
                                                                     </span>
                                                                 </div>
 
-                                                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[9px] font-bold text-slate-400">
+                                                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium text-[#64748b]">
                                                                     <span className="inline-flex items-center gap-1">
                                                                         <CalendarDays
-                                                                            size={10}
+                                                                            size={11}
                                                                             aria-hidden="true"
                                                                         />
                                                                         {deal.expectedCloseDate
@@ -406,7 +406,7 @@ export function DealBoard({
                                                                             title={deal.owner.name}
                                                                         >
                                                                             <User
-                                                                                size={10}
+                                                                                size={11}
                                                                                 aria-hidden="true"
                                                                             />
                                                                             {initialsOf(
@@ -423,10 +423,10 @@ export function DealBoard({
                                                                             .map((tag) => (
                                                                                 <span
                                                                                     key={tag}
-                                                                                    className="inline-flex max-w-full min-w-0 items-center gap-1 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-widest text-slate-500"
+                                                                                    className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-md bg-[#eef2f6] px-2 py-0.5 text-[11px] font-medium text-[#475569]"
                                                                                 >
                                                                                     <Tag
-                                                                                        size={8}
+                                                                                        size={9}
                                                                                         aria-hidden="true"
                                                                                         className="shrink-0"
                                                                                     />
@@ -437,7 +437,7 @@ export function DealBoard({
                                                                             ))}
                                                                         {deal.tags.length > 3 && (
                                                                             <span
-                                                                                className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[8px] font-black uppercase tracking-widest text-slate-400"
+                                                                                className="rounded-md bg-white/80 px-2 py-0.5 text-[11px] font-medium text-[#64748b]"
                                                                                 title={deal.tags
                                                                                     .slice(3)
                                                                                     .join(', ')}
@@ -457,7 +457,7 @@ export function DealBoard({
                                             {provided.placeholder}
 
                                             {deals.length === 0 && !snapshot.isDraggingOver && (
-                                                <p className="py-10 text-center text-[9px] font-black uppercase tracking-widest text-slate-400">
+                                                <p className="py-10 text-center text-[11.5px] font-medium text-slate-400">
                                                     No deals
                                                 </p>
                                             )}

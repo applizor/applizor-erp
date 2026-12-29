@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import { leavesApi, LeaveType } from '@/lib/api/attendance';
-import { Plus, Clock, CheckCircle, AlertCircle, AlertTriangle, FileText, Calendar, Info, Trash2 } from 'lucide-react';
+import { Plus, Clock, CheckCircle, AlertCircle, AlertTriangle, Calendar, Info } from 'lucide-react';
 import { LeaveBalanceCards } from '@/components/hrms/attendance/LeaveBalanceCards';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Dialog } from '@/components/ui/Dialog';
+import { FilePickerButton } from '@/components/ui/FilePickerButton';
+import { MicroBentoCard } from '@/components/ui/DetailBentoPrimitives';
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { PermissionGuard } from '@/components/PermissionGuard';
 import { Button } from '@/components/ui/Button';
 import { TableRowSkeleton } from '@/components/ui/Skeleton';
 import PageHeader from '@/components/ui/PageHeader';
@@ -42,6 +43,7 @@ export default function MyLeavesPage() {
         attachmentPath: '',
         category: ''
     });
+    const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
     const [uploading, setUploading] = useState(false);
     const [calculatedDays, setCalculatedDays] = useState<number | null>(null);
     const [calculating, setCalculating] = useState(false);
@@ -83,7 +85,7 @@ export default function MyLeavesPage() {
             if (balanceRecord) {
                 if (calculatedDays > balanceRecord.remaining) {
                     const lopDays = calculatedDays - balanceRecord.remaining;
-                    setLopWarning(`Insufficient Balance (Remaining: ${balanceRecord.remaining}). Results in ${lopDays} LOP days.`);
+                    setLopWarning(`Insufficient balance (remaining: ${balanceRecord.remaining}). This will result in ${lopDays} LOP days.`);
                 } else {
                     setLopWarning(null);
                 }
@@ -96,7 +98,7 @@ export default function MyLeavesPage() {
             if (minDaysProof > 0) {
                 if (calculatedDays && calculatedDays > minDaysProof) {
                     isProofNeeded = true;
-                    warnings.push(`Proof required for leaves > ${minDaysProof} days.`);
+                    warnings.push(`Proof required for leaves longer than ${minDaysProof} days.`);
                 }
             } else {
                 isProofNeeded = true;
@@ -146,9 +148,12 @@ export default function MyLeavesPage() {
         }
     };
 
-    const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
+    const handleFileUpload = async (file: File | null) => {
+        setAttachmentFile(file);
+        if (!file) {
+            setFormData(prev => ({ ...prev, attachmentPath: '' }));
+            return;
+        }
         try {
             setUploading(true);
             const formDataUpload = new FormData();
@@ -156,7 +161,7 @@ export default function MyLeavesPage() {
             const res = await leavesApi.uploadAttachment(formDataUpload);
             setFormData(prev => ({ ...prev, attachmentPath: res.filePath }));
             toast.success('File uploaded');
-        } catch (error: any) {
+        } catch {
             toast.error('Upload failed');
         } finally {
             setUploading(false);
@@ -196,8 +201,9 @@ export default function MyLeavesPage() {
                 ...formData,
                 endDate: formData.durationType === 'multiple' ? formData.endDate : formData.startDate
             });
-            toast.success('Leave request submitted!');
+            toast.success('Leave request submitted');
             setIsModalOpen(false);
+            setAttachmentFile(null);
             setFormData({ ...formData, startDate: '', endDate: '', reason: '', attachmentPath: '', category: '' });
             loadData();
         } catch (error: any) {
@@ -207,53 +213,91 @@ export default function MyLeavesPage() {
         }
     };
 
-    const getStatusStyles = (status: string) => {
+    const getStatusBadge = (status: string) => {
         switch (status) {
-            case 'approved': return 'bg-emerald-50 text-emerald-700 border-emerald-100';
-            case 'rejected': return 'bg-rose-50 text-rose-700 border-rose-100';
-            default: return 'bg-amber-50 text-amber-700 border-amber-100';
+            case 'approved': return 'ent-badge-success';
+            case 'rejected': return 'ent-badge-danger';
+            default: return 'ent-badge-warning';
         }
     };
 
+    const pendingCount = leaves.filter((l) => l.status === 'pending').length;
+    const approvedDays = leaves
+        .filter((l) => l.status === 'approved')
+        .reduce((sum, l) => sum + (Number(l.days) || 0), 0);
+    const totalRemaining = balances.reduce((sum, b: any) => sum + (Number(b.remaining) || 0), 0);
+    const totalAllocated = balances.reduce((sum, b: any) => sum + (Number(b.total ?? b.leaveType?.days) || 0), 0);
+    const remainingRate = totalAllocated > 0 ? Math.min(100, Math.round((totalRemaining / totalAllocated) * 100)) : 0;
+
     return (
-        <div className="space-y-4">
+        <div className="space-y-5 animate-fade-in pb-6">
             <PageHeader
-                title="Absence Ledger"
-                subtitle="Track and manage your leave requests"
+                title="My leaves"
+                subtitle="Track leave balances and manage your time-off requests"
                 icon={Clock}
                 actions={
                     <Button
                         onClick={() => setIsModalOpen(true)}
                         variant="primary"
                         icon={Plus}
-                        className="text-sm font-medium"
                     >
-                        Add Leave
+                        Request leave
                     </Button>
                 }
             />
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <MicroBentoCard
+                    label="Available balance"
+                    value={`${totalRemaining}d`}
+                    sublabel={`${totalAllocated} days total quota`}
+                    visual="ring"
+                    progress={remainingRate}
+                    highlight
+                />
+                <MicroBentoCard
+                    label="Pending requests"
+                    value={pendingCount}
+                    sublabel="Awaiting manager review"
+                    badge={pendingCount > 0 ? 'Pending' : undefined}
+                    badgeTone="warning"
+                />
+                <MicroBentoCard
+                    label="Approved days"
+                    value={`${approvedDays}d`}
+                    sublabel={`${leaves.length} total applications`}
+                    visual="bars"
+                />
+                <MicroBentoCard
+                    label="Leave categories"
+                    value={leaveTypes.length}
+                    sublabel="Active company policies"
+                    visual="progress"
+                    progress={leaveTypes.length > 0 ? Math.min(100, Math.round((balances.length / leaveTypes.length) * 100)) : 0}
+                />
+            </div>
+
             <LeaveBalanceCards balances={balances} loading={loading} />
 
             <div className="ent-card overflow-hidden">
-                <div className="px-5 py-3 border-b border-gray-100 bg-gray-50/50 flex justify-between items-center">
-                    <h3 className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Recent Applications</h3>
+                <div className="px-5 py-3.5 border-b border-slate-900/[0.06] flex justify-between items-center">
+                    <h3 className="text-[13.5px] font-semibold text-[#0f172a]">Recent applications</h3>
                     {!loading && leaves.length > 0 && (
-                        <span className="text-[10px] font-bold text-gray-500">{leaves.length} Total</span>
+                        <span className="ent-badge ent-badge-neutral tabular-nums">{leaves.length} total</span>
                     )}
                 </div>
                 <div className="ent-table-container">
                     <table className="ent-table">
                         <thead>
                             <tr>
-                                <th className="text-[10px] uppercase tracking-widest">Type</th>
-                                <th className="text-[10px] uppercase tracking-widest">Duration</th>
-                                <th className="text-[10px] uppercase tracking-widest">Units</th>
-                                <th className="text-[10px] uppercase tracking-widest">Status</th>
-                                <th className="text-[10px] uppercase tracking-widest text-right">Actions</th>
+                                <th className="text-left">Leave type</th>
+                                <th className="text-left">Dates</th>
+                                <th className="text-left">Duration</th>
+                                <th className="text-left">Status</th>
+                                <th className="text-right">Actions</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-gray-50">
+                        <tbody>
                             {loading ? (
                                 <>
                                     <TableRowSkeleton columns={5} />
@@ -262,45 +306,45 @@ export default function MyLeavesPage() {
                                 </>
                             ) : leaves.length === 0 ? (
                                 <tr>
-                                    <td colSpan={5} className="px-6 py-12 text-center text-gray-400">
-                                        <Info className="w-8 h-8 mx-auto mb-2 opacity-20" />
-                                        <p className="text-xs font-bold uppercase tracking-widest">No records found</p>
+                                    <td colSpan={5} className="px-6 py-12 text-center text-[#64748b]">
+                                        <Info className="w-7 h-7 mx-auto mb-2 text-[#cbd5e1]" />
+                                        <p className="text-[12.5px] font-medium">No leave requests found</p>
                                     </td>
                                 </tr>
                             ) : (
                                 leaves.map((leave) => (
-                                    <tr key={leave.id} className="group hover:bg-primary-50/30 transition-colors">
-                                        <td className="px-4 py-3">
+                                    <tr key={leave.id} className="group">
+                                        <td>
                                             <div className="flex items-center gap-3">
-                                                <div className={`p-1.5 rounded-md bg-gray-50 border border-gray-100 ${leave.leaveType?.name?.includes('Sick') ? 'text-rose-600' : 'text-primary-600'}`}>
+                                                <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${leave.leaveType?.name?.includes('Sick') ? 'bg-[#fdecec] text-[#be123c]' : 'bg-[#e8f2ff] text-[#1d4ed8]'}`}>
                                                     <Calendar size={14} />
                                                 </div>
                                                 <div>
-                                                    <div className="text-xs font-bold text-gray-900 uppercase">{leave.leaveType?.name}</div>
-                                                    <div className="text-[9px] font-bold text-gray-400 font-mono tracking-tighter uppercase">ID: {leave.id.slice(-8)}</div>
+                                                    <div className="text-[13px] font-medium text-[#0f172a]">{leave.leaveType?.name}</div>
+                                                    <div className="text-[11px] text-[#64748b] font-mono">#{leave.id.slice(-8)}</div>
                                                 </div>
                                             </div>
                                         </td>
-                                        <td className="px-4 py-3">
-                                            <div className="text-[10px] font-bold text-gray-600 whitespace-nowrap">
+                                        <td>
+                                            <div className="text-[12.5px] text-[#334155] whitespace-nowrap tabular-nums">
                                                 {formatDate(leave.startDate, { month: 'short', day: 'numeric', year: 'numeric' })}
-                                                <span className="mx-1 text-gray-300">→</span>
+                                                <span className="mx-1.5 text-[#94a3b8]">–</span>
                                                 {formatDate(leave.endDate, { month: 'short', day: 'numeric', year: 'numeric' })}
                                             </div>
                                         </td>
-                                        <td className="px-4 py-3">
-                                            <div className="text-xs font-black text-gray-900 whitespace-nowrap">
-                                                {leave.days} <span className="text-[9px] text-gray-400 uppercase tracking-tighter">Days</span>
-                                            </div>
+                                        <td>
+                                            <span className="text-[13px] font-semibold text-[#0f172a] tabular-nums">
+                                                {leave.days} {leave.days === 1 ? 'day' : 'days'}
+                                            </span>
                                         </td>
-                                        <td className="px-4 py-3">
-                                            <span className={`ent-badge font-bold uppercase ${getStatusStyles(leave.status)}`}>
+                                        <td>
+                                            <span className={`ent-badge capitalize ${getStatusBadge(leave.status)}`}>
                                                 {leave.status}
                                             </span>
                                         </td>
-                                        <td className="px-4 py-3 text-right">
+                                        <td className="text-right">
                                             {leave.status === 'pending' && (
-                                                <button className="p-1 px-2 text-[9px] font-black text-rose-500 uppercase tracking-widest hover:bg-rose-50 rounded-md transition-all">
+                                                <button className="px-2.5 py-1 rounded-lg text-[11.5px] font-medium text-[#be123c] hover:bg-[#fdecec] transition-colors">
                                                     Cancel
                                                 </button>
                                             )}
@@ -316,143 +360,148 @@ export default function MyLeavesPage() {
             <Dialog
                 isOpen={isModalOpen}
                 onClose={() => setIsModalOpen(false)}
-                title="New Leave Application"
+                title="Request leave"
                 maxWidth="xl"
             >
-                        <form onSubmit={handleSubmit} className="space-y-4">
-                            <div className="grid grid-cols-2 gap-4">
-                                <div className="ent-form-group">
-                                    <label className="text-xs font-bold text-gray-700 uppercase mb-1.5 block">Leave Type *</label>
-                                    <CustomSelect
-                                        value={formData.leaveTypeId}
-                                        onChange={(val) => setFormData({ ...formData, leaveTypeId: val })}
-                                        options={leaveTypes.map(t => ({ label: t.name, value: t.id }))}
-                                        placeholder="Select Type"
-                                        className="w-full"
-                                    />
-                                </div>
-                                <div className="ent-form-group">
-                                    <label className="text-xs font-bold text-gray-700 uppercase mb-1.5 block">Duration</label>
-                                    <div className="flex gap-1 p-1 bg-gray-50 rounded-md border border-gray-200">
-                                        {[
-                                            { id: 'full', label: 'Day' },
-                                            { id: 'multiple', label: 'Multi' },
-                                            { id: 'first_half', label: 'H1' },
-                                            { id: 'second_half', label: 'H2' }
-                                        ].map(opt => (
-                                            <button
-                                                key={opt.id}
-                                                type="button"
-                                                onClick={() => setFormData(prev => ({ ...prev, durationType: opt.id as any }))}
-                                                className={`flex-1 py-1 rounded-md text-[9px] font-black uppercase transition-all ${formData.durationType === opt.id ? 'bg-white text-primary-600 shadow-sm border border-gray-200' : 'text-gray-400 hover:text-gray-600'}`}
-                                            >
-                                                {opt.label}
-                                            </button>
-                                        ))}
-                                    </div>
-                                </div>
+                <form onSubmit={handleSubmit} className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div className="ent-form-group">
+                            <label className="ent-label">Leave type <span className="text-[#e11d48]">*</span></label>
+                            <CustomSelect
+                                value={formData.leaveTypeId}
+                                onChange={(val) => setFormData({ ...formData, leaveTypeId: val })}
+                                options={leaveTypes.map(t => ({ label: t.name, value: t.id }))}
+                                placeholder="Select type"
+                                className="w-full"
+                            />
+                        </div>
+                        <div className="ent-form-group">
+                            <label className="ent-label">Duration</label>
+                            <div className="ent-seg-tabs w-full justify-between">
+                                {[
+                                    { id: 'full', label: 'Full day' },
+                                    { id: 'multiple', label: 'Multi-day' },
+                                    { id: 'first_half', label: '1st half' },
+                                    { id: 'second_half', label: '2nd half' }
+                                ].map(opt => (
+                                    <button
+                                        key={opt.id}
+                                        type="button"
+                                        data-active={formData.durationType === opt.id ? 'true' : 'false'}
+                                        onClick={() => setFormData(prev => ({ ...prev, durationType: opt.id as any }))}
+                                        className="ent-seg-tab flex-1 text-center"
+                                    >
+                                        {opt.label}
+                                    </button>
+                                ))}
                             </div>
+                        </div>
+                    </div>
 
-                            <div className={`grid ${formData.durationType === 'multiple' ? 'grid-cols-2' : 'grid-cols-1'} gap-4`}>
-                                <div className="ent-form-group">
-                                    <label className="text-xs font-bold text-gray-700 uppercase mb-1.5 block">
-                                        {formData.durationType === 'multiple' ? 'Start Date' : 'Target Date'}
-                                    </label>
-                                    <input
-                                        type="date"
-                                        required
-                                        value={formData.startDate}
-                                        onChange={(e) => setFormData({ ...formData, startDate: e.target.value })}
-                                        className="ent-input text-xs"
-                                    />
-                                </div>
-                                {formData.durationType === 'multiple' && (
-                                    <div className="ent-form-group">
-                                        <label className="text-xs font-bold text-gray-700 uppercase mb-1.5 block">End Date</label>
-                                        <input
-                                            type="date"
-                                            required
-                                            value={formData.endDate}
-                                            onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
-                                            className="ent-input text-xs"
-                                        />
-                                    </div>
-                                )}
-                            </div>
-
-                            {formData.startDate && (formData.durationType !== 'multiple' || formData.endDate) && (
-                                <div className="bg-primary-50 border border-primary-100 rounded-md p-3 flex justify-between items-center shadow-inner">
-                                    <span className="text-[10px] font-black text-primary-700 uppercase tracking-widest">Absence Valuation:</span>
-                                    {calculating ? (
-                                        <span className="text-[10px] font-black text-primary-400 uppercase animate-pulse">Calculating...</span>
-                                    ) : (
-                                        <span className="text-lg font-black text-primary-900 tracking-tighter">{calculatedDays ?? 0} UNITS</span>
-                                    )}
-                                </div>
-                            )}
-
-                            {(validationWarnings.length > 0 || lopWarning) && (
-                                <div className="space-y-2">
-                                    {validationWarnings.map((warn, i) => (
-                                        <div key={i} className="bg-amber-50 border border-amber-100 rounded-md px-3 py-2 flex items-center gap-2 text-amber-700 text-[10px] font-bold uppercase">
-                                            <AlertTriangle size={12} />
-                                            {warn}
-                                        </div>
-                                    ))}
-                                    {lopWarning && (
-                                        <div className="bg-rose-50 border border-rose-100 rounded-md px-3 py-2 flex items-center gap-2 text-rose-700 text-[10px] font-bold uppercase">
-                                            <AlertCircle size={12} />
-                                            {lopWarning}
-                                        </div>
-                                    )}
-                                </div>
-                            )}
-
+                    <div className={`grid ${formData.durationType === 'multiple' ? 'grid-cols-2' : 'grid-cols-1'} gap-3.5`}>
+                        <div className="ent-form-group">
+                            <label className="ent-label">
+                                {formData.durationType === 'multiple' ? 'Start date' : 'Date'}
+                            </label>
+                            <input
+                                type="date"
+                                required
+                                value={formData.startDate}
+                                onChange={(e) => setFormData({ ...formData, startDate: e.target.value })}
+                                className="ent-input h-10"
+                            />
+                        </div>
+                        {formData.durationType === 'multiple' && (
                             <div className="ent-form-group">
-                                <label className="text-xs font-bold text-gray-700 uppercase mb-1.5 block">Reason for Absence *</label>
-                                <textarea
+                                <label className="ent-label">End date</label>
+                                <input
+                                    type="date"
                                     required
-                                    rows={2}
-                                    value={formData.reason}
-                                    onChange={(e) => setFormData({ ...formData, reason: e.target.value })}
-                                    className="ent-input min-h-[60px] text-xs py-2 scrollbar-thin"
-                                    placeholder="Brief explanation for requested downtime..."
+                                    value={formData.endDate}
+                                    onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
+                                    className="ent-input h-10"
                                 />
                             </div>
+                        )}
+                    </div>
 
-                            <div className="ent-form-group">
-                                <label className="text-xs font-bold text-gray-700 uppercase mb-1.5 block">Attachment {proofRequired && '*'}</label>
-                                <div className="flex items-center gap-3 p-2 bg-gray-50 rounded-md border border-dashed border-gray-300">
-                                    <input
-                                        type="file"
-                                        onChange={handleFileUpload}
-                                        className="text-[10px] text-gray-400 flex-1 file:mr-3 file:py-1 file:px-2.5 file:rounded file:border-0 file:text-[9px] file:font-black file:uppercase file:bg-slate-800 file:text-white file:cursor-pointer transition-all"
-                                    />
-                                    {uploading && <LoadingSpinner size="sm" />}
-                                    {formData.attachmentPath && <CheckCircle size={14} className="text-emerald-500" />}
+                    {formData.startDate && (formData.durationType !== 'multiple' || formData.endDate) && (
+                        <div className="ent-hero-tint rounded-xl border border-slate-900/[0.06] px-4 py-3 flex justify-between items-center">
+                            <span className="text-[12.5px] font-medium text-[#334155]">Calculated duration</span>
+                            {calculating ? (
+                                <span className="text-[12px] text-[#64748b]">Calculating…</span>
+                            ) : (
+                                <span className="text-[16px] font-semibold text-[#0f172a] tabular-nums">{calculatedDays ?? 0} days</span>
+                            )}
+                        </div>
+                    )}
+
+                    {(validationWarnings.length > 0 || lopWarning) && (
+                        <div className="space-y-2">
+                            {validationWarnings.map((warn, i) => (
+                                <div key={i} className="bg-[#fff2e5] rounded-xl px-3.5 py-2.5 flex items-center gap-2 text-[#c2410c] text-[12px] font-medium">
+                                    <AlertTriangle size={14} className="shrink-0" />
+                                    {warn}
                                 </div>
-                            </div>
+                            ))}
+                            {lopWarning && (
+                                <div className="bg-[#fdecec] rounded-xl px-3.5 py-2.5 flex items-center gap-2 text-[#be123c] text-[12px] font-medium">
+                                    <AlertCircle size={14} className="shrink-0" />
+                                    {lopWarning}
+                                </div>
+                            )}
+                        </div>
+                    )}
 
-                            <div className="pt-4 flex items-center justify-end gap-3 border-t border-gray-100">
-                                <Button
-                                    type="button"
-                                    onClick={() => setIsModalOpen(false)}
-                                    variant="secondary"
-                                    className="text-xs"
-                                >
-                                    Cancel
-                                </Button>
-                                <Button
-                                    type="submit"
-                                    disabled={(proofRequired && !formData.attachmentPath) || insufficientBalance || submitting}
-                                    isLoading={submitting}
-                                    variant="primary"
-                                    className="text-xs"
-                                >
-                                    Submit Request
-                                </Button>
+                    <div className="ent-form-group">
+                        <label className="ent-label">Reason <span className="text-[#e11d48]">*</span></label>
+                        <textarea
+                            required
+                            rows={2}
+                            value={formData.reason}
+                            onChange={(e) => setFormData({ ...formData, reason: e.target.value })}
+                            className="ent-textarea resize-none"
+                            placeholder="Brief note about your leave request…"
+                        />
+                    </div>
+
+                    <div className="ent-form-group">
+                        <label className="ent-label">Supporting document {proofRequired && <span className="text-[#e11d48]">*</span>}</label>
+                        <div className="flex items-center gap-3">
+                            <div className="flex-1">
+                                <FilePickerButton
+                                    variant="inline"
+                                    file={attachmentFile}
+                                    fileName={formData.attachmentPath ? 'Uploaded document' : undefined}
+                                    onFileSelect={handleFileUpload}
+                                    disabled={uploading}
+                                    buttonLabel={uploading ? 'Uploading…' : 'Choose file'}
+                                    placeholder="No file chosen"
+                                />
                             </div>
-                        </form>
+                            {uploading && <LoadingSpinner size="sm" />}
+                            {!uploading && formData.attachmentPath && <CheckCircle size={16} className="text-[#15803d] shrink-0" />}
+                        </div>
+                    </div>
+
+                    <div className="pt-4 flex items-center justify-end gap-2 border-t border-slate-900/[0.06]">
+                        <Button
+                            type="button"
+                            onClick={() => setIsModalOpen(false)}
+                            variant="secondary"
+                        >
+                            Cancel
+                        </Button>
+                        <Button
+                            type="submit"
+                            disabled={(proofRequired && !formData.attachmentPath) || insufficientBalance || submitting}
+                            isLoading={submitting}
+                            variant="primary"
+                        >
+                            Submit request
+                        </Button>
+                    </div>
+                </form>
             </Dialog>
         </div>
     );

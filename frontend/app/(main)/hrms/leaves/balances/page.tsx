@@ -4,18 +4,20 @@ import { useEffect, useState } from 'react';
 import { leavesApi } from '@/lib/api/attendance';
 import { usePermission } from '@/hooks/usePermission';
 import AccessDenied from '@/components/AccessDenied';
+import PageHeader from '@/components/ui/PageHeader';
 import { LeaveBalanceCards } from '@/components/hrms/attendance/LeaveBalanceCards';
-import { Search, RefreshCw, User, Users, Calendar } from 'lucide-react';
+import { MicroBentoCard } from '@/components/ui/DetailBentoPrimitives';
+import { Search, RefreshCw, Users, Calendar } from 'lucide-react';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 
 export default function AllBalancesPage() {
     const { can } = usePermission();
     const [balances, setBalances] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
-    const [filters, setFilters] = useState({
+    const [filters] = useState({
         employeeId: '',
         departmentId: '',
-        year: new Date().getFullYear()
+        year: new Date().getFullYear(),
     });
     const [searchQuery, setSearchQuery] = useState('');
 
@@ -46,91 +48,121 @@ export default function AllBalancesPage() {
         if (!acc[empId]) {
             acc[empId] = {
                 employee: curr.employee,
-                balances: []
+                balances: [],
             };
         }
         acc[empId].balances.push(curr);
         return acc;
-    }, {} as Record<string, { employee: any, balances: any[] }>);
+    }, {} as Record<string, { employee: any; balances: any[] }>);
 
     if (loading) return <LoadingSpinner />;
 
+    const filteredGroups = Object.values(groupedBalances).filter((group: any) => {
+        const fullName = `${group.employee?.firstName || ''} ${group.employee?.lastName || ''}`.toLowerCase();
+        const code = (group.employee?.employeeId || '').toLowerCase();
+        const query = searchQuery.toLowerCase();
+        return fullName.includes(query) || code.includes(query);
+    });
+
+    const totalAllocated = balances.reduce((sum, b) => sum + (Number(b.total ?? b.leaveType?.days) || 0), 0);
+    const totalRemaining = balances.reduce((sum, b) => sum + (Number(b.remaining) || 0), 0);
+    const totalPending = balances.reduce((sum, b) => sum + (Number(b.pending) || 0), 0);
+    const remainingRate = totalAllocated > 0 ? Math.min(100, Math.round((totalRemaining / totalAllocated) * 100)) : 0;
+
     return (
-        <div className="space-y-4">
-            <div className="flex justify-between items-center bg-white p-4 rounded-lg border border-gray-200 shadow-sm">
-                <div>
-                    <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
-                        <Users className="w-5 h-5 text-primary-600" />
-                        Leave Balances Ledger
-                    </h2>
-                    <p className="text-xs text-gray-500">Global overview of employee leave quotas and consumption</p>
-                </div>
-                <div className="flex items-center gap-2">
-                    <div className="relative">
-                        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                        <input
-                            type="text"
-                            placeholder="Filter by name..."
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            className="pl-9 pr-3 py-1.5 text-xs border border-gray-200 rounded focus:border-primary-500 focus:ring-1 focus:ring-primary-500 outline-none w-64"
-                        />
+        <div className="space-y-5 animate-fade-in pb-6">
+            <PageHeader
+                title="Leave balances"
+                subtitle={`Leave quotas and consumption across ${filteredGroups.length} employees`}
+                icon={Users}
+                actions={
+                    <div className="flex items-center gap-2 w-full sm:w-auto">
+                        <div className="relative flex-1 sm:w-64">
+                            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#64748b] pointer-events-none" />
+                            <input
+                                type="text"
+                                placeholder="Filter by employee…"
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                className="ent-input pl-9 h-9 text-[12.5px]"
+                            />
+                        </div>
+                        <button
+                            onClick={loadData}
+                            className="w-9 h-9 rounded-lg bg-white/90 border border-slate-900/[0.08] shadow-sm flex items-center justify-center text-[#475569] hover:text-[#0f172a] hover:bg-white transition-colors shrink-0"
+                            title="Refresh"
+                            aria-label="Refresh leave balances"
+                        >
+                            <RefreshCw className="w-4 h-4" />
+                        </button>
                     </div>
-                    <button
-                        onClick={loadData}
-                        className="p-1.5 text-gray-500 hover:text-primary-600 hover:bg-primary-50 rounded transition-colors"
-                        title="Refresh"
-                    >
-                        <RefreshCw className="w-4 h-4" />
-                    </button>
-                </div>
+                }
+            />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <MicroBentoCard
+                    label="Tracked employees"
+                    value={Object.keys(groupedBalances).length}
+                    sublabel={`${filteredGroups.length} matching filter`}
+                    visual="bars"
+                />
+                <MicroBentoCard
+                    label="Remaining days"
+                    value={Number(totalRemaining.toFixed(1))}
+                    sublabel={`${remainingRate}% of ${Number(totalAllocated.toFixed(1))}d total quota`}
+                    visual="ring"
+                    progress={remainingRate}
+                    highlight
+                />
+                <MicroBentoCard
+                    label="Pending requests"
+                    value={Number(totalPending.toFixed(1))}
+                    sublabel="Days awaiting approval"
+                    badge={totalPending > 0 ? 'Pending' : undefined}
+                    badgeTone="warning"
+                />
+                <MicroBentoCard
+                    label="Leave allocations"
+                    value={balances.length}
+                    sublabel={`${filters.year} entitlement cycle`}
+                    visual="progress"
+                    progress={100}
+                />
             </div>
 
             <div className="space-y-4">
-                {Object.values(groupedBalances)
-                    .filter((group: any) => {
-                        const fullName = `${group.employee?.firstName || ''} ${group.employee?.lastName || ''}`.toLowerCase();
-                        const code = (group.employee?.employeeId || '').toLowerCase();
-                        const query = searchQuery.toLowerCase();
-                        return fullName.includes(query) || code.includes(query);
-                    })
-                    .map((group: any) => (
-                    <div key={group.employee.id} className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">
-                        <div className="bg-gray-50/50 p-3 flex items-center justify-between border-b border-gray-200">
-                            <div className="flex items-center gap-3">
-                                <div className="h-8 w-8 rounded bg-primary-600 flex items-center justify-center text-white text-xs font-bold shadow-sm">
-                                    {group.employee.firstName[0]}{group.employee.lastName[0]}
+                {filteredGroups.map((group: any) => (
+                    <div key={group.employee.id} className="ent-card p-5 space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                                <div className="h-9 w-9 rounded-full bg-[#111827] flex items-center justify-center text-white text-[11.5px] font-semibold shrink-0">
+                                    {group.employee.firstName?.[0]}{group.employee.lastName?.[0]}
                                 </div>
-                                <div>
-                                    <h3 className="text-sm font-bold text-gray-900">{group.employee.firstName} {group.employee.lastName}</h3>
-                                    <div className="flex items-center gap-2 text-[10px] font-semibold text-gray-500 uppercase tracking-tighter">
-                                        <span className="flex items-center gap-1"><User className="w-2.5 h-2.5" /> {group.employee.employeeId}</span>
-                                        <span>•</span>
-                                        <span className="bg-white px-1.5 py-0.5 border border-gray-200 rounded text-gray-600">
+                                <div className="min-w-0">
+                                    <h3 className="text-[14.5px] font-semibold text-[#0f172a] truncate">
+                                        {group.employee.firstName} {group.employee.lastName}
+                                    </h3>
+                                    <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[11.5px] text-[#64748b]">
+                                        <span className="font-mono">{group.employee.employeeId}</span>
+                                        <span className="ent-badge ent-badge-neutral">
                                             {group.employee.department?.name || 'Unassigned'}
                                         </span>
                                     </div>
                                 </div>
                             </div>
-                            <div className="flex items-center gap-4 text-[10px] uppercase font-bold tracking-widest text-gray-400">
-                                <span className="flex items-center gap-1"><Calendar className="w-3 h-3" /> Cycle: 2024</span>
-                            </div>
+
+                            <span className="ent-badge ent-badge-info gap-1 tabular-nums">
+                                <Calendar className="w-3 h-3" /> {filters.year} cycle
+                            </span>
                         </div>
 
-                        <div className="p-3">
-                            <LeaveBalanceCards balances={group.balances} loading={false} />
-                        </div>
+                        <LeaveBalanceCards balances={group.balances} loading={false} />
                     </div>
                 ))}
 
-                {Object.values(groupedBalances).filter((group: any) => {
-                    const fullName = `${group.employee?.firstName || ''} ${group.employee?.lastName || ''}`.toLowerCase();
-                    const code = (group.employee?.employeeId || '').toLowerCase();
-                    const query = searchQuery.toLowerCase();
-                    return fullName.includes(query) || code.includes(query);
-                }).length === 0 && (
-                    <div className="text-center py-16 bg-white rounded-lg border-2 border-dashed border-gray-100 italic text-gray-400 text-sm">
-                        No balances found for the current selection.
+                {filteredGroups.length === 0 && (
+                    <div className="ent-card text-center py-14 text-[#64748b] text-[13px]">
+                        No leave balances match your search.
                     </div>
                 )}
             </div>

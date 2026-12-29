@@ -14,7 +14,7 @@ const TaskDrawer = dynamic(() => import('@/components/tasks/TaskDrawer'), {
   ssr: false,
   loading: () => (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/20">
-      <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-primary-600" role="status" aria-label="Loading" />
+      <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-[#111827]" role="status" aria-label="Loading" />
     </div>
   ),
 });
@@ -108,61 +108,79 @@ export default function RoadmapPage() {
         return ((t - winStart) / (winEnd - winStart)) * 100;
     };
 
-    if (loading) return <div className="p-8 text-center text-gray-500 font-bold uppercase tracking-widest text-xs animate-pulse">Building Roadmap...</div>;
+    if (loading) return <div className="p-8 text-center text-slate-500 font-medium text-xs">Building roadmap...</div>;
 
     return (
-        <div className="space-y-8 h-full flex flex-col">
-            <div className="flex justify-between items-center mb-6">
+        <div className="space-y-5 h-full flex flex-col pb-12">
+            <div className="flex flex-wrap justify-between items-center gap-3">
                 <div>
-                    <h2 className="text-xl font-black text-gray-900 tracking-tight">Roadmap</h2>
-                    <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">Visual timeline of your project epics</p>
+                    <h2 className="text-lg font-semibold text-slate-900 tracking-tight">Roadmap</h2>
+                    <p className="text-xs text-slate-500 mt-0.5">Visual timeline of your project epics</p>
                 </div>
-                <div className="flex gap-2">
-                    <button className="p-2 hover:bg-gray-100 rounded border border-gray-200" onClick={() => {
-                        const d = new Date(viewDate);
-                        d.setMonth(d.getMonth() - 1);
-                        setViewDate(d);
-                    }}>
-                        <ChevronLeft size={16} />
-                    </button>
-                    <button className="px-4 py-2 bg-white border border-gray-200 rounded text-[10px] font-black uppercase tracking-widest" onClick={() => setViewDate(new Date())}>
-                        Today
-                    </button>
-                    <button className="p-2 hover:bg-gray-100 rounded border border-gray-200" onClick={() => {
-                        const d = new Date(viewDate);
-                        d.setMonth(d.getMonth() + 1);
-                        setViewDate(d);
-                    }}>
-                        <ChevronRight size={16} />
-                    </button>
+                <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="ent-seg-tabs" role="group" aria-label="Timeline navigation">
+                        <button
+                            type="button"
+                            aria-label="Previous month"
+                            className="ent-seg-tab inline-flex items-center justify-center px-2.5"
+                            onClick={() => {
+                                const d = new Date(viewDate);
+                                d.setMonth(d.getMonth() - 1);
+                                setViewDate(d);
+                            }}
+                        >
+                            <ChevronLeft size={14} aria-hidden="true" />
+                        </button>
+                        <button
+                            type="button"
+                            data-active="true"
+                            className="ent-seg-tab"
+                            onClick={() => setViewDate(new Date())}
+                        >
+                            Today
+                        </button>
+                        <button
+                            type="button"
+                            aria-label="Next month"
+                            className="ent-seg-tab inline-flex items-center justify-center px-2.5"
+                            onClick={() => {
+                                const d = new Date(viewDate);
+                                d.setMonth(d.getMonth() + 1);
+                                setViewDate(d);
+                            }}
+                        >
+                            <ChevronRight size={14} aria-hidden="true" />
+                        </button>
+                    </div>
                     {can('tasks', 'create') && (
                         <button
+                            type="button"
                             onClick={() => {
                                 setSelectedEpic('new');
                                 setIsModalOpen(true);
                             }}
-                            className="flex items-center gap-2 bg-gray-900 text-white px-4 py-2 rounded text-[10px] font-black uppercase tracking-widest hover:bg-gray-800 transition-all"
+                            className="btn-primary gap-1.5 whitespace-nowrap"
                         >
-                            <Plus size={14} /> Create Epic
+                            <Plus size={14} aria-hidden="true" /> Create epic
                         </button>
                     )}
                 </div>
             </div>
 
-            <div className="ent-card flex-1 flex flex-col overflow-hidden min-h-[600px]">
+            <div className="ent-card flex-1 flex flex-col overflow-hidden min-h-[560px]">
                 {/* Timeline Header */}
-                <div className="flex border-b border-gray-100">
-                    <div className="w-80 border-r border-gray-100 p-4 font-black text-[10px] text-gray-400 uppercase tracking-widest bg-gray-50/50">
-                        Epic Details
+                <div className="flex border-b border-slate-900/[0.06]">
+                    <div className="w-72 sm:w-80 border-r border-slate-900/[0.06] px-4 py-3 text-xs font-medium text-slate-500 bg-white/75">
+                        Epic details
                     </div>
-                    <div className="flex-1 relative bg-gray-50/30">
+                    <div className="flex-1 relative bg-white/50">
                         <div className="flex h-full">
                             {/* Monthly Ticks */}
                             {[0, 30, 60].map(offset => {
                                 const d = new Date(startDate);
                                 d.setDate(d.getDate() + offset);
                                 return (
-                                    <div key={offset} className="flex-1 border-r border-gray-100/50 p-2 text-[10px] font-black text-gray-400 uppercase tracking-widest text-center">
+                                    <div key={offset} className="flex-1 border-r border-slate-900/[0.05] px-2 py-3 text-xs font-medium text-slate-500 text-center">
                                         {months[d.getMonth()]} {d.getFullYear()}
                                     </div>
                                 );
@@ -172,15 +190,15 @@ export default function RoadmapPage() {
                 </div>
 
                 {/* Scoped Content */}
-                <div className="flex-1 overflow-y-auto">
+                <div className="flex-1 overflow-y-auto divide-y divide-slate-900/[0.05]">
                     {epics.map(epic => {
                         const bar = getBarRange(epic.startDate, epic.dueDate);
 
                         return (
-                            <div key={epic.id} className="group flex border-b border-gray-50 hover:bg-gray-50/30 transition-colors">
-                                <div className="w-80 border-r border-gray-100 p-4 flex items-center gap-3">
-                                    <div className="w-6 h-6 rounded bg-purple-100 text-purple-600 flex items-center justify-center shrink-0">
-                                        <Layout size={12} />
+                            <div key={epic.id} className="group flex hover:bg-white/60 transition-colors">
+                                <div className="w-72 sm:w-80 border-r border-slate-900/[0.06] p-4 flex items-center gap-3 shrink-0">
+                                    <div className="w-8 h-8 rounded-lg bg-[#f1ebff] text-[#6d28d9] flex items-center justify-center shrink-0">
+                                        <Layout size={14} aria-hidden="true" />
                                     </div>
                                     <button
                                         type="button"
@@ -190,9 +208,9 @@ export default function RoadmapPage() {
                                         }}
                                         className="flex-1 min-w-0 text-left"
                                     >
-                                        <h4 className="text-[12px] font-bold text-gray-900 truncate group-hover:text-purple-700 transition-colors">{epic.title}</h4>
-                                        <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest">
-                                            {epic._count?.tasksInEpic || 0} Issues • {epic.status}
+                                        <h4 className="text-[13px] font-semibold text-slate-900 truncate group-hover:text-violet-700 transition-colors">{epic.title}</h4>
+                                        <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+                                            {epic._count?.tasksInEpic || 0} issues · {epic.status}
                                         </p>
                                     </button>
                                 </div>
@@ -203,7 +221,7 @@ export default function RoadmapPage() {
                                                 setSelectedEpic(epic.id);
                                                 setIsModalOpen(true);
                                             }}
-                                            className="absolute h-8 bg-purple-600 rounded-full shadow-lg shadow-purple-600/20 flex items-center px-4 group-hover:bg-purple-700 transition-all cursor-pointer border-2 border-white"
+                                            className="absolute h-8 bg-[#6d28d9] rounded-lg shadow-sm flex items-center px-3 group-hover:bg-[#5b21b6] transition-all cursor-pointer border border-white"
                                             style={{
                                                 left: `${bar.left}%`,
                                                 width: `${bar.width}%`,
@@ -211,7 +229,7 @@ export default function RoadmapPage() {
                                                 transform: 'translateY(-50%)'
                                             }}
                                         >
-                                            <span className="text-[9px] font-black text-white uppercase whitespace-nowrap overflow-hidden">
+                                            <span className="text-[11px] font-semibold text-white whitespace-nowrap overflow-hidden text-ellipsis">
                                                 {epic.title}
                                             </span>
                                         </div>
@@ -223,17 +241,17 @@ export default function RoadmapPage() {
                                                     setSelectedEpic(epic.id);
                                                     setIsModalOpen(true);
                                                 }}
-                                                className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-slate-300 bg-white px-3 py-1 text-[10px] font-medium text-slate-500 hover:border-purple-400 hover:text-purple-700 transition-colors"
+                                                className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 bg-white/80 px-3 py-1 text-xs font-medium text-slate-500 hover:border-violet-400 hover:text-violet-700 transition-colors"
                                             >
-                                                <Calendar size={11} /> {epic.startDate || epic.dueDate ? 'Outside 90-day window — edit dates' : 'Set dates to plot'}
+                                                <Calendar size={12} aria-hidden="true" /> {epic.startDate || epic.dueDate ? 'Outside 90-day window — edit dates' : 'Set dates to plot'}
                                             </button>
                                         </div>
                                     )}
 
                                     {/* Vertical Day Grid (Subtle) */}
-                                    <div className="absolute inset-0 flex pointer-events-none opacity-20">
+                                    <div className="absolute inset-0 flex pointer-events-none opacity-40">
                                         {[...Array(9)].map((_, i) => (
-                                            <div key={i} className="flex-1 border-r border-gray-100 border-dashed" />
+                                            <div key={i} className="flex-1 border-r border-slate-200/60 border-dashed" />
                                         ))}
                                     </div>
 
@@ -243,7 +261,7 @@ export default function RoadmapPage() {
                                             className="absolute top-0 bottom-0 w-[2px] bg-rose-500 z-20 pointer-events-none flex flex-col items-center"
                                             style={{ left: `${getPosition(new Date().toISOString())}%` }}
                                         >
-                                            <div className="w-1.5 h-1.5 rounded-full bg-rose-600 -translate-y-1/2" />
+                                            <div className="w-2 h-2 rounded-full bg-rose-600 -translate-y-1/2" />
                                         </div>
                                     )}
                                 </div>
@@ -252,12 +270,12 @@ export default function RoadmapPage() {
                     })}
 
                     {epics.length === 0 && (
-                        <div className="flex-1 flex flex-col items-center justify-center p-20 text-center">
-                            <div className="w-16 h-16 bg-gray-50 rounded-full flex items-center justify-center mb-4 text-gray-300">
-                                <Search size={32} />
+                        <div className="flex-1 flex flex-col items-center justify-center p-16 text-center">
+                            <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mb-3">
+                                <Search size={22} aria-hidden="true" />
                             </div>
-                            <h3 className="text-sm font-black text-gray-900 uppercase tracking-widest mb-1">No Epics Found</h3>
-                            <p className="text-xs text-gray-500 max-w-xs">Create an issue with type &apos;Epic&apos; and set its start and due dates to visualize on the roadmap.</p>
+                            <h3 className="text-sm font-semibold text-slate-900 mb-1">No epics found</h3>
+                            <p className="text-xs text-slate-500 max-w-xs">Create an issue with type &apos;Epic&apos; and set its start and due dates to visualize it on the roadmap.</p>
                         </div>
                     )}
                 </div>

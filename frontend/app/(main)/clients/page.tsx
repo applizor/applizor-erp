@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Search, Plus, Users, Filter, ArrowUpRight, CheckCircle2, Clock, AlertCircle, FileText, MoreVertical, Building2, Eye, Edit, Trash2 } from 'lucide-react';
+import { Search, Plus, Users, Eye, Edit, Trash2 } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { clientsApi } from '@/lib/api/clients';
 import { PermissionGuard } from '@/components/PermissionGuard';
@@ -13,6 +13,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Pagination } from '@/components/ui/Pagination';
 import { useToast } from '@/hooks/useToast';
 import PageHeader from '@/components/ui/PageHeader';
+import { MicroBentoCard } from '@/components/ui/DetailBentoPrimitives';
 
 const PAGE_LIMIT = 10;
 
@@ -29,7 +30,6 @@ export default function ClientsPage() {
     clientName: ''
   });
 
-  // Debounce the search term (300ms) without resetting the current page.
   useEffect(() => {
     const timeoutId = setTimeout(() => {
       setDebouncedSearch(search);
@@ -67,7 +67,7 @@ export default function ClientsPage() {
 
   const handleFilterChange = (key: string, value: string) => {
     setFilters(prev => ({ ...prev, [key]: value }));
-    setPage(1); // Reset to first page
+    setPage(1);
   };
 
   const handleClearFilters = () => {
@@ -104,63 +104,91 @@ export default function ClientsPage() {
 
   const getClientTypeBadge = (type: string) => {
     const styles = {
-      customer: 'bg-blue-100 text-blue-800',
-      vendor: 'bg-purple-100 text-purple-800',
-      partner: 'bg-green-100 text-green-800'
+      customer: 'ent-badge-info',
+      vendor: 'ent-badge-lavender',
+      partner: 'ent-badge-success'
     };
-    return styles[type as keyof typeof styles] || 'bg-gray-100 text-gray-800';
+    return styles[type as keyof typeof styles] || 'ent-badge-neutral';
   };
 
-  const getStatusBadge = (status: string) => {
-    return status === 'active'
-      ? 'bg-green-100 text-green-800'
-      : 'bg-gray-100 text-gray-800';
-  };
+  const activeClients = clients.filter((c) => c.status === 'active').length;
+  const customerCount = clients.filter((c) => c.clientType === 'customer').length;
+  const partnerVendorCount = clients.filter((c) => c.clientType === 'vendor' || c.clientType === 'partner').length;
+  const activePct = clients.length > 0 ? Math.round((activeClients / clients.length) * 100) : 0;
 
   return (
-    <div className="animate-fade-in pb-20">
-      {/* Header */}
+    <div className="space-y-4 animate-fade-in pb-16">
       <PageHeader
-        title={loading || clients.length === 0 ? "Customer Registry" : `Customer Registry (${pagination.total} ENTITIES)`}
-        subtitle="Manage global client partnerships and billing identities."
+        title="Clients"
+        subtitle={
+          loading || clients.length === 0
+            ? 'Manage customers, vendors, and billing contacts'
+            : `${pagination.total} clients in directory`
+        }
         icon={Users}
         actions={
           <PermissionGuard module="Client" action="create">
             <Link
               href="/clients/create"
-              className="btn-primary flex items-center gap-2"
+              className="btn-primary gap-1.5 whitespace-nowrap"
             >
-              <Plus size={14} /> Onboard Entity
+              <Plus size={14} aria-hidden="true" />
+              Add client
             </Link>
           </PermissionGuard>
         }
       />
 
-      {/* Global Search & Filtration */}
-      <div className="flex flex-col md:flex-row gap-4 mb-6 mx-2">
-        <div className="flex-1 glass p-1.5 rounded-md border border-slate-100/50 shadow-sm focus-within:border-primary-500/50 transition-all">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <MicroBentoCard
+          label="Total clients"
+          value={pagination.total || clients.length}
+          sublabel={`${clients.length} shown on page ${page}`}
+          visual="bars"
+        />
+        <MicroBentoCard
+          label="Active accounts"
+          value={activeClients}
+          sublabel={`${activePct}% active status`}
+          visual="ring"
+          progress={activePct}
+          highlight
+        />
+        <MicroBentoCard
+          label="Customers"
+          value={customerCount}
+          sublabel="Direct billing entities"
+        />
+        <MicroBentoCard
+          label="Partners & vendors"
+          value={partnerVendorCount}
+          sublabel="External collaborators"
+        />
+      </div>
+
+      {/* Search & Filters */}
+      <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center">
+        <div className="ent-card p-3 flex-1">
           <div className="relative flex items-center">
-            <Search size={16} className="absolute left-3.5 text-slate-400" />
+            <Search size={15} className="absolute left-3.5 text-[#64748b]" aria-hidden="true" />
             <input
               type="text"
-              placeholder="Query by identity, communication, or tag..."
+              placeholder="Search by name, company, email, or tax ID..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 bg-transparent border-none focus:ring-0 text-slate-900 text-xs font-bold placeholder:text-slate-300 placeholder:font-medium"
+              className="ent-input w-full pl-10 h-9"
             />
           </div>
         </div>
-        <div className="hidden lg:block">
-          <ClientFilterBar
-            filters={filters}
-            onFilterChange={handleFilterChange}
-            onClearFilters={handleClearFilters}
-          />
-        </div>
+        <ClientFilterBar
+          filters={filters}
+          onFilterChange={handleFilterChange}
+          onClearFilters={handleClearFilters}
+        />
       </div>
 
-      {/* Content Engine */}
-      <div className="mx-2">
+      {/* Table */}
+      <div>
         {loading ? (
           <ClientListSkeleton />
         ) : clients.length === 0 ? (
@@ -171,85 +199,90 @@ export default function ClientsPage() {
               <table className="ent-table">
                 <thead>
                   <tr>
-                    <th>Identity Portfolio</th>
-                    <th>Communication Channel</th>
-                    <th>Geographic Region</th>
-                    <th>Classification</th>
-                    <th>Operational State</th>
-                    <th className="text-right">Ledger Actions</th>
+                    <th>Client</th>
+                    <th>Contact</th>
+                    <th>Location</th>
+                    <th>Type</th>
+                    <th>Status</th>
+                    <th className="text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-50">
+                <tbody>
                   {clients.map((client) => (
-                    <tr key={client.id} className="group hover:bg-slate-50/50 transition-colors">
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <div className="flex items-center">
-                          <div className="flex-shrink-0 h-10 w-10 bg-primary-50 rounded-md flex items-center justify-center border border-primary-100 shadow-sm group-hover:scale-110 transition-transform">
-                            <span className="text-primary-600 font-black text-base">
-                              {client.name.charAt(0).toUpperCase()}
-                            </span>
+                    <tr key={client.id} className="group">
+                      <td>
+                        <div className="flex items-center gap-3">
+                          <div className="w-9 h-9 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center font-semibold text-[13px] shrink-0">
+                            {client.name.charAt(0).toUpperCase()}
                           </div>
-                          <div className="ml-3">
-                            <div className="text-sm font-black text-slate-900 tracking-tight">{client.companyName || client.name}</div>
+                          <div className="min-w-0">
+                            <Link
+                              href={`/clients/${client.id}`}
+                              className="text-[13.5px] font-medium text-[#0f172a] hover:underline block truncate max-w-[240px]"
+                            >
+                              {client.companyName || client.name}
+                            </Link>
                             {client.companyName && (
-                              <div className="text-[10px] text-slate-500 font-medium">{client.name}</div>
+                              <div className="text-[11.5px] text-[#64748b] truncate max-w-[240px]">{client.name}</div>
                             )}
                             {client.gstin && (
-                              <div className="text-[9px] text-slate-400 font-black uppercase tracking-wider mt-0.5">VAT: {client.gstin}</div>
+                              <div className="text-[11px] text-[#64748b] font-mono mt-0.5">Tax ID: {client.gstin}</div>
                             )}
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <div className="text-xs font-bold text-slate-600">{client.email || 'N/A'}</div>
-                        <div className="text-[10px] font-medium text-slate-400 mt-0.5">{client.phone || 'No phone'}</div>
+                      <td>
+                        <div className="text-[12.5px] text-[#334155]">{client.email || '—'}</div>
+                        <div className="text-[11.5px] text-[#64748b] mt-0.5">{client.phone || 'No phone'}</div>
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <div className="text-xs font-black text-slate-700">
+                      <td>
+                        <div className="text-[13px] text-[#334155]">
                           {client.city && client.state
                             ? `${client.city}, ${client.state}`
-                            : client.city || client.state || 'Unspecified'
+                            : client.city || client.state || '—'
                           }
                         </div>
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <span className={`px-2.5 py-1 inline-flex text-[9px] font-black uppercase tracking-widest rounded-md border ${getClientTypeBadge(client.clientType)}`}>
+                      <td>
+                        <span className={`ent-badge capitalize ${getClientTypeBadge(client.clientType)}`}>
                           {client.clientType}
                         </span>
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <div className="flex items-center gap-1.5">
-                          <div className={`w-1.5 h-1.5 rounded-full ${client.status === 'active' ? 'bg-emerald-500' : 'bg-slate-300'}`} />
-                          <span className="text-[9px] font-black uppercase tracking-widest text-slate-600">
-                            {client.status}
-                          </span>
-                        </div>
+                      <td>
+                        <span className={`ent-badge capitalize ${client.status === 'active' ? 'ent-badge-success' : 'ent-badge-neutral'}`}>
+                          <span className="w-1.5 h-1.5 rounded-full bg-current" aria-hidden="true" />
+                          {client.status}
+                        </span>
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-right text-sm font-medium">
-                        <div className="flex items-center justify-end gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <td className="text-right">
+                        <div className="flex items-center justify-end gap-1">
                           <Link
                             href={`/clients/${client.id}`}
-                            className="p-2 bg-white border border-slate-100 text-primary-600 hover:text-white hover:bg-primary-600 rounded-md transition-all shadow-sm"
-                            title="Intel Overview"
+                            className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[#64748b] hover:text-[#0f172a] hover:bg-slate-900/[0.06] transition-colors"
+                            title="View client"
+                            aria-label={`View ${client.name}`}
                           >
-                            <Eye size={16} />
+                            <Eye size={14} aria-hidden="true" />
                           </Link>
                           <PermissionGuard module="Client" action="update">
                             <Link
                               href={`/clients/${client.id}/edit`}
-                              className="p-2 bg-white border border-slate-100 text-sky-600 hover:text-white hover:bg-sky-600 rounded-md transition-all shadow-sm"
-                              title="Modify Registry"
+                              className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[#64748b] hover:text-[#c2410c] hover:bg-[#fff2e5] transition-colors"
+                              title="Edit client"
+                              aria-label={`Edit ${client.name}`}
                             >
-                              <Edit size={16} />
+                              <Edit size={14} aria-hidden="true" />
                             </Link>
                           </PermissionGuard>
                           <PermissionGuard module="Client" action="delete">
                             <button
+                              type="button"
                               onClick={() => handleDeleteClick(client)}
-                              className="p-2 bg-white border border-slate-100 text-rose-500 hover:text-white hover:bg-rose-500 rounded-md transition-all shadow-sm"
-                              title="Remove Entry"
+                              className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[#64748b] hover:text-[#be123c] hover:bg-[#fdecec] transition-colors"
+                              title="Delete client"
+                              aria-label={`Delete ${client.name}`}
                             >
-                              <Trash2 size={16} />
+                              <Trash2 size={14} aria-hidden="true" />
                             </button>
                           </PermissionGuard>
                         </div>
@@ -260,7 +293,6 @@ export default function ClientsPage() {
               </table>
             </div>
 
-            {/* Pagination Portfolio */}
             {pagination.totalPages > 1 && (
               <Pagination
                 page={pagination.page}
@@ -273,15 +305,14 @@ export default function ClientsPage() {
         )}
       </div>
 
-      {/* Delete Confirmation Dialog */}
       <ConfirmDialog
         isOpen={deleteDialog.isOpen}
         onClose={() => setDeleteDialog({ isOpen: false, clientId: null, clientName: '' })}
         onConfirm={handleDeleteConfirm}
-        title="Registry Termination"
-        message={`Confirm the permanent removal of entity "${deleteDialog.clientName}" from the enterprise database.`}
-        confirmText="Terminate Entry"
-        cancelText="Revert"
+        title="Delete client"
+        message={`Are you sure you want to delete "${deleteDialog.clientName}"? This action cannot be undone.`}
+        confirmText="Delete"
+        cancelText="Cancel"
         type="danger"
         isLoading={deleting}
       />

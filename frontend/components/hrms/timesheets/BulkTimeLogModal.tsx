@@ -180,25 +180,25 @@ export default function BulkTimeLogModal({ open, onClose, defaultEntry }: BulkTi
             : 'md:grid-cols-[minmax(0,1.4fr)_7rem_minmax(0,1fr)_2rem]');
 
     return (
-        <Dialog isOpen={open} onClose={onClose} title="Daily Bulk Time Log" maxWidth="4xl">
+        <Dialog isOpen={open} onClose={onClose} title="Bulk time log" maxWidth="4xl">
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
                 {isTaskLocked && (
-                    <div className="rounded-xl border border-primary-100 bg-primary-50/40 p-3.5 space-y-2.5">
-                        <p className="text-[10px] font-black uppercase tracking-widest text-primary-600/80">
+                    <div className="ent-hero-tint rounded-xl p-4 space-y-2.5">
+                        <p className="text-[12px] font-medium text-[#64748b]">
                             Logging against task
                         </p>
                         <div className="flex flex-wrap gap-2">
                             {isProjectLocked && (
-                                <span className="inline-flex items-start gap-1.5 max-w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-sm">
-                                    <Briefcase size={12} className="mt-0.5 shrink-0 text-slate-400" />
+                                <span className="inline-flex items-start gap-1.5 max-w-full rounded-lg bg-white/90 px-3 py-1.5 text-[12px] font-medium text-[#334155] shadow-[var(--shadow-pill)]">
+                                    <Briefcase size={12} className="mt-0.5 shrink-0 text-[#64748b]" />
                                     <span className="break-words leading-snug">{lockedProjectLabel}</span>
                                 </span>
                             )}
                             <span
-                                className="inline-flex items-start gap-1.5 max-w-full rounded-lg border border-primary-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 shadow-sm"
+                                className="inline-flex items-start gap-1.5 max-w-full rounded-lg bg-white px-3 py-1.5 text-[12px] font-semibold text-[#0f172a] shadow-[var(--shadow-pill)]"
                                 title={lockedTaskLabel}
                             >
-                                <ListTodo size={12} className="mt-0.5 shrink-0 text-primary-600" />
+                                <ListTodo size={12} className="mt-0.5 shrink-0 text-[#1d4ed8]" />
                                 <span className="break-words whitespace-normal leading-snug">{lockedTaskLabel}</span>
                             </span>
                         </div>
@@ -206,12 +206,10 @@ export default function BulkTimeLogModal({ open, onClose, defaultEntry }: BulkTi
                     </div>
                 )}
 
-                <div className={`grid grid-cols-1 gap-3 p-3.5 bg-slate-50 rounded-xl border border-slate-100 ${isTaskLocked ? 'md:grid-cols-1' : 'md:grid-cols-2'}`}>
+                <div className={`grid grid-cols-1 gap-3.5 pb-4 border-b border-slate-900/[0.06] ${isTaskLocked ? 'md:grid-cols-1' : 'md:grid-cols-2'}`}>
                     {!isTaskLocked && (
-                        <div className="space-y-1.5">
-                            <Label htmlFor="projectId" className="text-[10px] uppercase font-black tracking-widest text-slate-400">
-                                Project
-                            </Label>
+                        <div className="ent-form-group">
+                            <Label htmlFor="projectId">Project</Label>
                             <Controller
                                 control={control}
                                 name="projectId"
@@ -221,42 +219,40 @@ export default function BulkTimeLogModal({ open, onClose, defaultEntry }: BulkTi
                                         value={field.value}
                                         onChange={(val) => field.onChange(val)}
                                         options={[
-                                            { label: 'Select Project', value: '' },
+                                            { label: 'Select project', value: '' },
                                             ...projects.map(p => ({ label: p.name, value: p.id }))
                                         ]}
-                                        placeholder="Select Project"
-                                        className={`w-full ${errors.projectId ? 'border-red-500' : ''}`}
+                                        placeholder="Select project"
+                                        className={`w-full ${errors.projectId ? 'border-rose-500' : ''}`}
                                     />
                                 )}
                             />
                         </div>
                     )}
 
-                    <div className={`space-y-1.5 ${isTaskLocked ? 'max-w-xs' : ''}`}>
-                        <Label htmlFor="date" className="text-[10px] uppercase font-black tracking-widest text-slate-400">Date</Label>
+                    <div className={`ent-form-group ${isTaskLocked ? 'max-w-xs' : ''}`}>
+                        <Label htmlFor="date">Date</Label>
                         <Input
                             id="date"
                             type="date"
                             {...register('date', { required: true })}
-                            className={errors.date ? 'border-red-500' : ''}
+                            className={errors.date ? 'border-rose-500' : ''}
                         />
                     </div>
                 </div>
 
                 <div className="space-y-3">
                     <div className="flex items-center justify-between px-0.5">
-                        <h3 className="text-xs font-black uppercase tracking-widest text-slate-500 flex items-center gap-2">
-                            <Clock size={14} /> Time Entries
+                        <h3 className="text-[13px] font-semibold text-[#0f172a] flex items-center gap-2">
+                            <Clock size={14} className="text-[#64748b]" /> Time entries
                         </h3>
-                        <div className="flex items-center gap-1.5 px-2.5 py-1 bg-primary-50 text-primary-800 rounded-full border border-primary-100">
-                            <Calculator size={12} className="text-primary-600" />
-                            <span className="text-[10px] font-black uppercase tracking-wide">
-                                Total {totalHours.toFixed(2)}h
-                            </span>
-                        </div>
+                        <span className="ent-badge ent-badge-info tabular-nums">
+                            <Calculator size={12} aria-hidden="true" />
+                            Total {totalHours.toFixed(2)}h
+                        </span>
                     </div>
 
-                    <div className={`hidden md:grid gap-3 px-3 text-[9px] font-black uppercase tracking-widest text-slate-400 ${headerCols}`}>
+                    <div className={`hidden md:grid gap-3 px-3 text-[11.5px] font-medium text-[#64748b] ${headerCols}`}>
                         {!isTaskLocked && <span>Task</span>}
                         <span>Hours</span>
                         {canManageBillable && <span>Billable</span>}
@@ -264,15 +260,15 @@ export default function BulkTimeLogModal({ open, onClose, defaultEntry }: BulkTi
                         <span />
                     </div>
 
-                    <div className="space-y-2 max-h-[min(42vh,360px)] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-slate-200">
+                    <div className="space-y-2 max-h-[min(42vh,360px)] overflow-y-auto pr-1 custom-scrollbar">
                         {fields.map((field, index) => (
                             <div
                                 key={field.id}
-                                className={`group grid grid-cols-1 gap-3 p-3 bg-white border border-slate-200 rounded-xl hover:border-primary-200 transition-all items-start ${headerCols}`}
+                                className={`group grid grid-cols-1 gap-3 p-3 bg-white/85 border border-slate-900/[0.07] rounded-xl hover:bg-white transition-colors items-start ${headerCols}`}
                             >
                                 {!isTaskLocked && (
                                     <div className="space-y-1 min-w-0">
-                                        <Label className="md:hidden text-[9px] uppercase font-black text-slate-400">Task</Label>
+                                        <Label className="md:hidden text-[11.5px] text-[#64748b]">Task</Label>
                                         <Controller
                                             control={control}
                                             name={`entries.${index}.taskId`}
@@ -282,10 +278,10 @@ export default function BulkTimeLogModal({ open, onClose, defaultEntry }: BulkTi
                                                     onChange={(val) => f.onChange(val)}
                                                     disabled={!selectedProjectId}
                                                     options={[
-                                                        { label: 'General Work (No Task)', value: '' },
+                                                        { label: 'General work (no task)', value: '' },
                                                         ...tasks.map(t => ({ label: t.title, value: t.id }))
                                                     ]}
-                                                    placeholder="General Work (No Task)"
+                                                    placeholder="General work (no task)"
                                                     className="w-full"
                                                 />
                                             )}
@@ -297,21 +293,21 @@ export default function BulkTimeLogModal({ open, onClose, defaultEntry }: BulkTi
                                 )}
 
                                 <div className="space-y-1">
-                                    <Label className="md:hidden text-[9px] uppercase font-black text-slate-400">Hours</Label>
+                                    <Label className="md:hidden text-[11.5px] text-[#64748b]">Hours</Label>
                                     <div className="relative">
                                         <Input
                                             type="number"
                                             step="0.25"
                                             min="0.25"
                                             placeholder="0.00"
-                                            className="h-10 pr-8 text-sm font-semibold tabular-nums"
+                                            className="h-9 pr-8 text-[13px] font-medium tabular-nums"
                                             {...register(`entries.${index}.hours` as const, {
                                                 required: true,
                                                 min: 0.0001,
                                                 valueAsNumber: true,
                                             })}
                                         />
-                                        <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+                                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11.5px] font-medium text-[#64748b]">
                                             h
                                         </span>
                                     </div>
@@ -319,18 +315,18 @@ export default function BulkTimeLogModal({ open, onClose, defaultEntry }: BulkTi
 
                                 {canManageBillable ? (
                                     <div className="space-y-1">
-                                        <Label className="md:hidden text-[9px] uppercase font-black text-slate-400">Billable</Label>
+                                        <Label className="md:hidden text-[11.5px] text-[#64748b]">Billable</Label>
                                         <label
                                             htmlFor={`billable-${index}`}
-                                            className="flex h-10 items-center gap-2 rounded-md border border-slate-200 bg-slate-50/80 px-2.5 cursor-pointer hover:border-slate-300 transition-colors"
+                                            className="flex h-9 items-center gap-2 rounded-lg border border-slate-900/[0.09] bg-white px-3 cursor-pointer hover:bg-[#f8fafc] transition-colors"
                                         >
                                             <input
                                                 type="checkbox"
                                                 id={`billable-${index}`}
-                                                className="h-3.5 w-3.5 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+                                                className="h-3.5 w-3.5 rounded border-slate-300 text-[#111827] focus:ring-slate-900/20"
                                                 {...register(`entries.${index}.billable` as const)}
                                             />
-                                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                                            <span className="text-[12px] font-medium text-[#334155]">
                                                 Yes
                                             </span>
                                         </label>
@@ -340,10 +336,10 @@ export default function BulkTimeLogModal({ open, onClose, defaultEntry }: BulkTi
                                 )}
 
                                 <div className="space-y-1 min-w-0">
-                                    <Label className="md:hidden text-[9px] uppercase font-black text-slate-400">Description</Label>
+                                    <Label className="md:hidden text-[11.5px] text-[#64748b]">Description</Label>
                                     <Input
                                         placeholder="What did you work on?"
-                                        className="h-10"
+                                        className="h-9"
                                         {...register(`entries.${index}.description` as const)}
                                     />
                                 </div>
@@ -353,7 +349,7 @@ export default function BulkTimeLogModal({ open, onClose, defaultEntry }: BulkTi
                                         type="button"
                                         onClick={() => remove(index)}
                                         disabled={fields.length === 1}
-                                        className="flex h-10 w-8 items-center justify-center rounded-md text-slate-400 hover:text-rose-500 hover:bg-rose-50 transition-all disabled:opacity-0 disabled:pointer-events-none"
+                                        className="flex h-9 w-8 items-center justify-center rounded-lg text-[#64748b] hover:text-[#be123c] hover:bg-[#fdecec] transition-colors disabled:opacity-0 disabled:pointer-events-none"
                                         aria-label="Remove entry"
                                     >
                                         <Trash2 size={14} />
@@ -372,14 +368,14 @@ export default function BulkTimeLogModal({ open, onClose, defaultEntry }: BulkTi
                             description: '',
                             billable: selectedProjectId ? projectBillableDefault(selectedProjectId) : true,
                         })}
-                        className="w-full border-dashed border-2 border-slate-200 hover:border-primary-300 hover:bg-primary-50/40 h-10 text-slate-500 text-xs font-bold uppercase tracking-wider"
+                        className="w-full border-dashed border-slate-900/[0.14] hover:bg-white h-10 text-[#475569] text-[12.5px] font-medium"
                     >
-                        <Plus size={14} className="mr-2" /> Add Entry Row
+                        <Plus size={14} className="mr-1.5" /> Add entry row
                     </Button>
                 </div>
 
-                <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100">
-                    <Button type="button" variant="outline" onClick={onClose} className="min-w-[96px]">
+                <div className="flex justify-end gap-2.5 pt-4 border-t border-slate-900/[0.06]">
+                    <Button type="button" variant="secondary" onClick={onClose} className="min-w-[96px]">
                         Cancel
                     </Button>
                     <Button type="submit" disabled={submitting || totalHours <= 0} className="min-w-[150px]">
@@ -388,7 +384,7 @@ export default function BulkTimeLogModal({ open, onClose, defaultEntry }: BulkTi
                         ) : (
                             <Clock className="mr-2 h-4 w-4" />
                         )}
-                        Log {fields.length} {fields.length === 1 ? 'Entry' : 'Entries'}
+                        Log {fields.length} {fields.length === 1 ? 'entry' : 'entries'}
                     </Button>
                 </div>
             </form>

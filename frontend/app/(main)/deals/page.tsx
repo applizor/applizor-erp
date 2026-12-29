@@ -59,11 +59,7 @@ export default function DealsPage() {
     };
 
     const toggleClass = (active: boolean) =>
-        `inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-[10px] font-black uppercase tracking-widest transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1 ${
-            active
-                ? 'bg-primary-600 text-white shadow-sm'
-                : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
-        }`;
+        `ent-seg-tab inline-flex items-center gap-1.5 ${active ? '!bg-[#111827] !text-white shadow-[0_4px_10px_-3px_rgba(17,24,39,0.4)]' : ''}`;
 
     return (
         <div className="space-y-4">
@@ -76,11 +72,12 @@ export default function DealsPage() {
                         <div
                             role="group"
                             aria-label="Deals view"
-                            className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5"
+                            className="ent-seg-tabs"
                         >
                             <button
                                 type="button"
                                 aria-pressed={view === 'board'}
+                                data-active={view === 'board'}
                                 onClick={() => setView('board')}
                                 className={toggleClass(view === 'board')}
                             >
@@ -90,6 +87,7 @@ export default function DealsPage() {
                             <button
                                 type="button"
                                 aria-pressed={view === 'list'}
+                                data-active={view === 'list'}
                                 onClick={() => setView('list')}
                                 className={toggleClass(view === 'list')}
                             >

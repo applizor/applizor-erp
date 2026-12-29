@@ -349,288 +349,294 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
 
     return (
         <>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-6xl mx-auto">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5 max-w-6xl mx-auto">
 
                 {/* Left: Current Team */}
-                <div className="md:col-span-2 space-y-6">
+                <div className="md:col-span-2 space-y-5">
                     <div className="ent-card p-0 overflow-hidden">
-                        <div className="p-4 border-b border-gray-100 bg-gray-50 flex justify-between items-center">
-                            <h3 className="text-sm font-black text-gray-900 uppercase tracking-widest flex items-center gap-2">
-                                <User size={14} className="text-primary-600" />
-                                Project Team ({members.length})
+                        <div className="px-5 py-3.5 border-b border-slate-900/[0.06] bg-slate-50/70 flex justify-between items-center">
+                            <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                                <span className="w-7 h-7 rounded-full bg-sky-50 text-sky-700 inline-flex items-center justify-center">
+                                    <User size={14} aria-hidden="true" />
+                                </span>
+                                Project team ({members.length})
                             </h3>
                         </div>
 
-                        <div className="divide-y divide-gray-100">
+                        <div className="divide-y divide-slate-900/[0.06]">
                             {members.length === 0 && (
-                                <div className="p-8 text-center text-gray-400 text-xs italic">
+                                <div className="p-8 text-center text-slate-500 text-xs">
                                     No members assigned to this project yet.
                                 </div>
                             )}
-                            {members.map((member) => (
-                                <div key={member.id} className="p-4 flex items-center justify-between hover:bg-gray-50 transition-colors group">
-                                    <div className="flex items-center gap-4">
-                                        <div className="w-10 h-10 rounded-md bg-white border border-gray-200 text-gray-700 font-black text-sm flex items-center justify-center shadow-sm">
-                                            {member.employee.firstName[0]}{member.employee.lastName[0]}
-                                        </div>
-                                        <div>
-                                            <h4 className="text-sm font-bold text-gray-900 uppercase tracking-tight">
-                                                {member.employee.firstName} {member.employee.lastName}
-                                            </h4>
-                                            <div className="flex items-center gap-2 mt-1">
-                                                <span className="text-[10px] text-gray-500 font-bold uppercase tracking-widest">
-                                                    {member.employee.position?.title || 'No Position'}
-                                                </span>
-                                                <span className="text-gray-300">|</span>
-                                                 <select
-                                                     value={member.role}
-                                                     onChange={(e) => handleRoleChange(member.id, e.target.value)}
-                                                     disabled={!canManageTeam}
-                                                     aria-label={`Role for ${member.employee.firstName} ${member.employee.lastName}`}
-                                                     className={`text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded border border-gray-200 cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary-500 disabled:opacity-60 disabled:cursor-not-allowed ${member.role === 'manager' ? 'bg-primary-50 text-primary-700 border-primary-100' : 'bg-gray-50 text-gray-600 border-gray-200'}`}
-                                                 >
-                                                     <option value="member">Team Member</option>
-                                                     <option value="lead">Team Lead</option>
-                                                     <option value="manager">Project Manager</option>
-                                                     <option value="viewer">Viewer</option>
-                                                 </select>
+                            {members.map((member) => {
+                                const memberTasks = tasks.filter(t => t.assignedToId === member.employee.userId && t.status !== 'done');
+                                const points = memberTasks.reduce((acc, t) => acc + (t.storyPoints || 0), 0);
+                                const pct = Math.min(100, (points / 25) * 100);
+                                const barColor = points > 20 ? 'bg-rose-500' : points > 10 ? 'bg-amber-500' : 'bg-emerald-500';
+                                return (
+                                    <div key={member.id} className="p-4 sm:px-5 flex items-center justify-between gap-4 hover:bg-white/60 transition-colors group">
+                                        <div className="flex items-center gap-3.5 min-w-0">
+                                            <div className="w-10 h-10 rounded-full bg-[#111827] text-white font-semibold text-xs flex items-center justify-center shrink-0">
+                                                {(member.employee.firstName?.[0] || '').toUpperCase()}
+                                                {(member.employee.lastName?.[0] || '').toUpperCase()}
                                             </div>
-
-                                            {/* Workload Indicator */}
-                                            <div className="mt-3 w-48">
-                                                <div className="flex justify-between items-center mb-1">
-                                                    <span className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Workload</span>
-                                                    <span className="text-[8px] font-black text-gray-900 uppercase">
-                                                        {(() => {
-                                                            const memberTasks = tasks.filter(t => t.assignedToId === member.employee.userId && t.status !== 'done');
-                                                            const points = memberTasks.reduce((acc, t) => acc + (t.storyPoints || 0), 0);
-                                                            return `${points} pts / ${memberTasks.length} issues`;
-                                                        })()}
+                                            <div className="min-w-0">
+                                                <h4 className="text-sm font-semibold text-slate-900 truncate">
+                                                    {member.employee.firstName} {member.employee.lastName}
+                                                </h4>
+                                                <div className="flex flex-wrap items-center gap-2 mt-1">
+                                                    <span className="text-xs text-slate-500">
+                                                        {member.employee.position?.title || 'No position'}
                                                     </span>
-                                                </div>
-                                                <div className="w-full bg-gray-100 h-1 rounded-full overflow-hidden">
-                                                    <div
-                                                        className={`h-full transition-all duration-500 ${(() => {
-                                                            const memberTasks = tasks.filter(t => t.assignedToId === member.employee.userId && t.status !== 'done');
-                                                            const points = memberTasks.reduce((acc, t) => acc + (t.storyPoints || 0), 0);
-                                                            if (points > 20) return 'bg-rose-500';
-                                                            if (points > 10) return 'bg-amber-500';
-                                                            return 'bg-emerald-500';
-                                                        })()}`}
-                                                        style={{
-                                                            width: `${(() => {
-                                                                const memberTasks = tasks.filter(t => t.assignedToId === member.employee.userId && t.status !== 'done');
-                                                                const points = memberTasks.reduce((acc, t) => acc + (t.storyPoints || 0), 0);
-                                                                return Math.min(100, (points / 25) * 100);
-                                                            })()}%`
-                                                        }}
+                                                    <span className="text-slate-300" aria-hidden="true">·</span>
+                                                    <CustomSelect
+                                                        value={member.role}
+                                                        onChange={(val) => handleRoleChange(member.id, val)}
+                                                        disabled={!canManageTeam}
+                                                        searchable={false}
+                                                        ariaLabel={`Role for ${member.employee.firstName} ${member.employee.lastName}`}
+                                                        options={[
+                                                            { label: 'Team member', value: 'member' },
+                                                            { label: 'Team lead', value: 'lead' },
+                                                            { label: 'Project manager', value: 'manager' },
+                                                            { label: 'Viewer', value: 'viewer' },
+                                                        ]}
+                                                        className="min-w-[145px]"
                                                     />
                                                 </div>
+
+                                                {/* Workload Indicator */}
+                                                <div className="mt-2.5 w-48 max-w-full">
+                                                    <div className="flex justify-between items-center mb-1 text-[11px]">
+                                                        <span className="text-slate-500">Workload</span>
+                                                        <span className="font-medium text-slate-800 tabular-nums">
+                                                            {points} pts / {memberTasks.length} issues
+                                                        </span>
+                                                    </div>
+                                                    <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+                                                        <div
+                                                            className={`h-full transition-all duration-500 rounded-full ${barColor}`}
+                                                            style={{ width: `${pct}%` }}
+                                                        />
+                                                    </div>
+                                                </div>
                                             </div>
                                         </div>
+                                        {canManageTeam && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setMemberToDelete(member.id)}
+                                                className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors shrink-0"
+                                                title="Remove from project"
+                                                aria-label={`Remove ${member.employee.firstName} ${member.employee.lastName} from project`}
+                                            >
+                                                <Trash2 size={15} aria-hidden="true" />
+                                            </button>
+                                        )}
                                     </div>
-                                    {canManageTeam && (
-                                        <button
-                                            onClick={() => setMemberToDelete(member.id)}
-                                            className="p-2 text-gray-300 hover:text-rose-500 hover:bg-rose-50 rounded transition-all opacity-0 group-hover:opacity-100"
-                                            title="Remove from project"
-                                        >
-                                            <Trash2 size={16} />
-                                        </button>
-                                    )}
-                                </div>
-                            ))}
+                                );
+                            })}
                         </div>
                     </div>
                 </div>
 
                 {/* Right: Add Member */}
-                < div className="space-y-6" >
+                <div className="space-y-5">
                     {canManageTeam ? (
-                    <div className="ent-card p-6 border-t-4 border-t-primary-600">
-                        <h3 className="text-sm font-black text-gray-900 uppercase tracking-widest mb-4 flex items-center gap-2">
-                            <UserPlus size={14} className="text-primary-600" />
-                            Add Member
-                        </h3>
+                        <div className="ent-card p-5 space-y-4">
+                            <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                                <span className="w-7 h-7 rounded-lg bg-[#111827] text-white inline-flex items-center justify-center">
+                                    <UserPlus size={13} aria-hidden="true" />
+                                </span>
+                                Add member
+                            </h3>
 
-                        <div className="space-y-4">
-                            {/* Bulk Assign by Team */}
-                            <div className="p-3 bg-primary-50/50 border border-primary-100 rounded-md">
-                                <label className="ent-label block mb-1 flex items-center gap-1.5">
-                                    <UsersIcon size={11} className="text-primary-600" /> Assign Whole Team
-                                </label>
-                                <CustomSelect
-                                    options={teams.map(t => ({ label: `${t.name} (${t._count?.members ?? 0})`, value: t.id }))}
-                                    value={selectedTeam || ''}
-                                    onChange={(val) => setSelectedTeam(val || null)}
-                                    placeholder="Search or select a team..."
-                                />
-                                <button
-                                    onClick={handleAssignTeam}
-                                    disabled={!selectedTeam}
-                                    className="w-full mt-2 px-4 py-2 bg-primary-600 text-white rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-primary-700 transition-all disabled:bg-gray-300 disabled:cursor-not-allowed active:scale-95"
-                                >
-                                    Assign {selectedTeam ? 'Team' : 'Members'} to Project
-                                </button>
-                            </div>
-
-                            <div className="relative my-2 text-center">
-                                <span className="text-[10px] font-bold text-slate-400 bg-white px-2 z-10 relative uppercase tracking-widest">OR</span>
-                                <hr className="absolute top-1/2 left-0 w-full -translate-y-1/2 border-slate-100" />
-                            </div>
-
-                            <div>
-                                <label className="ent-label block mb-1">Assign Role</label>
-                                <CustomSelect
-                                    options={[
-                                        { value: 'member', label: 'Team Member' },
-                                        { value: 'lead', label: 'Team Lead' },
-                                        { value: 'manager', label: 'Project Manager' }
-                                    ]}
-                                    value={roleToAssign}
-                                    onChange={setRoleToAssign}
-                                />
-                            </div>
-
-                            <div className="relative">
-                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
-                                <input
-                                    type="text"
-                                    className="ent-input pl-10"
-                                    placeholder="SEARCH NAME..."
-                                    value={search}
-                                    onChange={(e) => setSearch(e.target.value)}
-                                />
-                            </div>
-
-                            {/* Search Results */}
-                            {(searchLoading || employees.length > 0) && (
-                                <div className="border border-gray-100 rounded-lg overflow-hidden bg-white">
-                                    {searchLoading && <div className="p-4 flex justify-center"><LoadingSpinner size="sm" /></div>}
-                                    {!searchLoading && employees.map(emp => (
-                                        <button
-                                            key={emp.id}
-                                            onClick={() => handleAddMember(emp.id)}
-                                            className="w-full text-left p-3 hover:bg-gray-50 border-b border-gray-50 last:border-0 flex items-center justify-between group transition-colors"
-                                        >
-                                            <div>
-                                                <p className="text-xs font-bold text-gray-900">{emp.firstName} {emp.lastName}</p>
-                                                <p className="text-[9px] text-gray-400 uppercase tracking-widest">{emp.position?.title}</p>
-                                            </div>
-                                            <div className="bg-primary-50 text-primary-600 p-1 rounded opacity-0 group-hover:opacity-100 transition-opacity">
-                                                <UserPlus size={12} />
-                                            </div>
-                                        </button>
-                                    ))}
+                            <div className="space-y-4">
+                                {/* Bulk Assign by Team */}
+                                <div className="p-3.5 bg-white/70 border border-slate-900/[0.08] rounded-xl space-y-2.5">
+                                    <label className="ent-label flex items-center gap-1.5">
+                                        <UsersIcon size={12} className="text-slate-600" aria-hidden="true" /> Assign whole team
+                                    </label>
+                                    <CustomSelect
+                                        options={teams.map(t => ({ label: `${t.name} (${t._count?.members ?? 0})`, value: t.id }))}
+                                        value={selectedTeam || ''}
+                                        onChange={(val) => setSelectedTeam(val || null)}
+                                        placeholder="Search or select a team..."
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={handleAssignTeam}
+                                        disabled={!selectedTeam}
+                                        className="btn-primary w-full whitespace-nowrap"
+                                    >
+                                        Assign {selectedTeam ? 'team' : 'members'} to project
+                                    </button>
                                 </div>
-                            )}
 
-                            {!searchLoading && employees.length === 0 && search.length > 1 && (
-                                <p className="text-[10px] text-gray-400 text-center italic">No matching employees found.</p>
-                            )}
+                                <div className="relative my-1 text-center">
+                                    <span className="text-xs font-medium text-slate-400 bg-white px-2.5 z-10 relative">or</span>
+                                    <hr className="absolute top-1/2 left-0 w-full -translate-y-1/2 border-slate-900/[0.06]" />
+                                </div>
+
+                                <div className="ent-form-group">
+                                    <label className="ent-label">Assign role</label>
+                                    <CustomSelect
+                                        options={[
+                                            { value: 'member', label: 'Team member' },
+                                            { value: 'lead', label: 'Team lead' },
+                                            { value: 'manager', label: 'Project manager' }
+                                        ]}
+                                        value={roleToAssign}
+                                        onChange={setRoleToAssign}
+                                    />
+                                </div>
+
+                                <div className="relative">
+                                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" aria-hidden="true" />
+                                    <input
+                                        type="text"
+                                        className="ent-input pl-9"
+                                        placeholder="Search employee name..."
+                                        value={search}
+                                        onChange={(e) => setSearch(e.target.value)}
+                                    />
+                                </div>
+
+                                {/* Search Results */}
+                                {(searchLoading || employees.length > 0) && (
+                                    <div className="border border-slate-200/70 rounded-xl overflow-hidden bg-white divide-y divide-slate-900/[0.05]">
+                                        {searchLoading && <div className="p-4 flex justify-center"><LoadingSpinner size="sm" /></div>}
+                                        {!searchLoading && employees.map(emp => (
+                                            <button
+                                                type="button"
+                                                key={emp.id}
+                                                onClick={() => handleAddMember(emp.id)}
+                                                className="w-full text-left p-3 hover:bg-slate-50 flex items-center justify-between group transition-colors"
+                                            >
+                                                <div className="min-w-0">
+                                                    <p className="text-xs font-semibold text-slate-900 truncate">{emp.firstName} {emp.lastName}</p>
+                                                    <p className="text-[11px] text-slate-500 truncate">{emp.position?.title || 'Employee'}</p>
+                                                </div>
+                                                <div className="w-7 h-7 rounded-full bg-slate-100 text-slate-700 group-hover:bg-[#111827] group-hover:text-white flex items-center justify-center transition-colors shrink-0">
+                                                    <UserPlus size={12} aria-hidden="true" />
+                                                </div>
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+
+                                {!searchLoading && employees.length === 0 && search.length > 1 && (
+                                    <p className="text-xs text-slate-400 text-center">No matching employees found.</p>
+                                )}
+                            </div>
                         </div>
-                    </div>
                     ) : (
-                    <div className="ent-card p-6">
-                        <h3 className="text-sm font-black text-gray-900 uppercase tracking-widest mb-2 flex items-center gap-2">
-                            <Shield size={14} className="text-primary-600" />
-                            Team is read-only for your role
-                        </h3>
-                        <p className="text-[10px] text-gray-500 leading-relaxed">
-                            Your project role cannot add, remove or change members. Ask a project manager to update the team.
-                        </p>
-                    </div>
+                        <div className="ent-card p-5 space-y-2">
+                            <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                                <span className="w-7 h-7 rounded-full bg-slate-100 text-slate-700 inline-flex items-center justify-center">
+                                    <Shield size={13} aria-hidden="true" />
+                                </span>
+                                Team is read-only for your role
+                            </h3>
+                            <p className="text-xs text-slate-500 leading-relaxed">
+                                Your project role cannot add, remove, or change members. Ask a project manager to update the team.
+                            </p>
+                        </div>
                     )}
 
-                    <div className="bg-blue-50 border border-blue-100 p-4 rounded-md">
-                        <h4 className="text-xs font-black text-blue-800 uppercase tracking-widest mb-2 flex items-center gap-2">
-                            <Shield size={12} /> Access Control
+                    <div className="bg-sky-50/60 border border-sky-200/60 p-4 rounded-xl">
+                        <h4 className="text-xs font-semibold text-sky-900 mb-1.5 flex items-center gap-2">
+                            <Shield size={13} aria-hidden="true" /> Access control
                         </h4>
-                        <p className="text-[10px] text-blue-600 leading-relaxed">
+                        <p className="text-xs text-sky-800/80 leading-relaxed">
                             Managers have full control over tasks, milestones, and settings. Members can view and edit tasks assigned to them.
                         </p>
                     </div>
-                </div >
-            </div >
+                </div>
+            </div>
 
             {/* Client Team (Portal Team) */}
-            <div className="ent-card p-0 overflow-hidden max-w-6xl mx-auto mt-6">
-                <div className="p-4 border-b border-gray-100 bg-gray-50 flex flex-wrap justify-between items-center gap-2">
-                    <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
-                        <Building2 size={15} className="text-primary-600" />
-                        Client Team ({clientMembers.length})
+            <div className="ent-card p-0 overflow-hidden max-w-6xl mx-auto mt-5 mb-12">
+                <div className="px-5 py-3.5 border-b border-slate-900/[0.06] bg-slate-50/70 flex flex-wrap justify-between items-center gap-2">
+                    <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                        <span className="w-7 h-7 rounded-full bg-violet-50 text-violet-700 inline-flex items-center justify-center">
+                            <Building2 size={14} aria-hidden="true" />
+                        </span>
+                        Client team ({clientMembers.length})
                     </h3>
                     {canManageTeam && project?.clientId && (
                         <button
                             type="button"
                             onClick={() => setInviteClientOpen(true)}
-                            className="btn-secondary px-3 py-1.5 text-xs inline-flex items-center gap-1.5"
+                            className="btn-secondary gap-1.5 whitespace-nowrap"
                         >
-                            <UserPlus size={13} /> Invite New Client Member
+                            <UserPlus size={13} aria-hidden="true" /> Invite client member
                         </button>
                     )}
                 </div>
 
                 {!project?.clientId ? (
-                    <div className="p-8 text-center text-gray-400 text-xs italic">
+                    <div className="p-8 text-center text-slate-500 text-xs">
                         This project has no client linked, so client portal members cannot be added.
                     </div>
                 ) : (
                     <>
                         {/* Grant access (team.edit only) */}
                         {canManageTeam && (
-                        <div className="p-4 border-b border-gray-100 bg-white">
-                            <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-3 md:items-end">
-                                <div>
-                                    <label className="ent-label block mb-1">Client team member</label>
-                                    <CustomSelect
-                                        options={assignableClientTeam.map((member) => ({
-                                            value: member.id,
-                                            label: `${member.name}${member.status === 'invited' ? ' (Invited)' : ''}`,
-                                            description: member.email,
-                                        }))}
-                                        value={selectedClientMemberId}
-                                        onChange={setSelectedClientMemberId}
-                                        placeholder="Search or select a member..."
-                                    />
-                                </div>
-                                <div>
-                                    <label className="ent-label block mb-1">Role</label>
-                                    <CustomSelect
-                                        options={CLIENT_ROLE_OPTIONS}
-                                        value={clientRoleToAssign}
-                                        onChange={(value) => setClientRoleToAssign(value as ProjectClientMemberRole)}
-                                        searchable={false}
-                                    />
-                                </div>
-                                <button
-                                    onClick={handleAddClientMember}
-                                    disabled={!selectedClientMemberId || addingClientMember}
-                                    className="px-4 py-2 bg-primary-600 text-white rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-primary-700 transition-all disabled:bg-gray-300 disabled:cursor-not-allowed"
-                                >
-                                    {addingClientMember ? 'Adding...' : 'Add to Project'}
-                                </button>
-                            </div>
-
-                            <div className="flex flex-wrap gap-x-4 gap-y-2 mt-3">
-                                {CLIENT_FLAG_FIELDS.map((field) => (
-                                    <label
-                                        key={field.key}
-                                        className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-gray-600 cursor-pointer"
-                                    >
-                                        <input
-                                            type="checkbox"
-                                            className="accent-primary-600 h-3.5 w-3.5"
-                                            checked={clientFlagsToAssign[field.key]}
-                                            onChange={(e) =>
-                                                setClientFlagsToAssign((prev) => ({ ...prev, [field.key]: e.target.checked }))
-                                            }
+                            <div className="p-5 border-b border-slate-900/[0.06] bg-white/50">
+                                <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-3 md:items-end">
+                                    <div className="ent-form-group">
+                                        <label className="ent-label">Client team member</label>
+                                        <CustomSelect
+                                            options={assignableClientTeam.map((member) => ({
+                                                value: member.id,
+                                                label: `${member.name}${member.status === 'invited' ? ' (Invited)' : ''}`,
+                                                description: member.email,
+                                            }))}
+                                            value={selectedClientMemberId}
+                                            onChange={setSelectedClientMemberId}
+                                            placeholder="Search or select a member..."
                                         />
-                                        {field.label}
-                                    </label>
-                                ))}
+                                    </div>
+                                    <div className="ent-form-group">
+                                        <label className="ent-label">Role</label>
+                                        <CustomSelect
+                                            options={CLIENT_ROLE_OPTIONS}
+                                            value={clientRoleToAssign}
+                                            onChange={(value) => setClientRoleToAssign(value as ProjectClientMemberRole)}
+                                            searchable={false}
+                                        />
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={handleAddClientMember}
+                                        disabled={!selectedClientMemberId || addingClientMember}
+                                        className="btn-primary whitespace-nowrap"
+                                    >
+                                        {addingClientMember ? 'Adding...' : 'Add to project'}
+                                    </button>
+                                </div>
+
+                                <div className="flex flex-wrap gap-x-5 gap-y-2 mt-3.5">
+                                    {CLIENT_FLAG_FIELDS.map((field) => (
+                                        <label
+                                            key={field.key}
+                                            className="flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer"
+                                        >
+                                            <input
+                                                type="checkbox"
+                                                className="rounded border-slate-300 text-[#111827] h-3.5 w-3.5"
+                                                checked={clientFlagsToAssign[field.key]}
+                                                onChange={(e) =>
+                                                    setClientFlagsToAssign((prev) => ({ ...prev, [field.key]: e.target.checked }))
+                                                }
+                                            />
+                                            {field.label}
+                                        </label>
+                                    ))}
+                                </div>
                             </div>
-                        </div>
                         )}
 
                         {/* Current client members */}
@@ -639,57 +645,56 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
                                 <LoadingSpinner />
                             </div>
                         ) : clientMembers.length === 0 ? (
-                            <div className="p-8 text-center text-gray-400 text-xs italic">
+                            <div className="p-8 text-center text-slate-500 text-xs">
                                 No client team members have access to this project yet.
                             </div>
                         ) : (
                             <div className="overflow-x-auto">
-                                <table className="ent-table w-full">
+                                <table className="ent-table">
                                     <thead>
                                         <tr>
-                                            <th className="text-left pl-4">Member</th>
-                                            <th>Role</th>
+                                            <th className="text-left">Member</th>
+                                            <th className="text-left">Role</th>
                                             {CLIENT_FLAG_FIELDS.map((field) => (
                                                 <th key={field.key} className="text-center">
                                                     {field.label}
                                                 </th>
                                             ))}
-                                            <th className="text-right pr-4">Action</th>
+                                            <th className="text-right">Action</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {clientMembers.map((member) => (
                                             <tr key={member.id}>
-                                                <td className="pl-4">
-                                                    <div className="font-bold text-gray-900">
+                                                <td>
+                                                    <div className="font-semibold text-slate-900">
                                                         {member.clientTeamMember?.name || 'Client member'}
                                                     </div>
-                                                    <div className="text-[10px] text-gray-400">
+                                                    <div className="text-[11px] text-slate-500">
                                                         {member.clientTeamMember?.email || ''}
                                                     </div>
                                                 </td>
                                                 <td>
-                                                    <select
+                                                    <CustomSelect
                                                         value={member.role}
-                                                        onChange={(e) =>
-                                                            handleClientMemberRoleChange(member, e.target.value as ProjectClientMemberRole)
+                                                        onChange={(val) =>
+                                                            handleClientMemberRoleChange(member, val as ProjectClientMemberRole)
                                                         }
                                                         disabled={!canManageTeam || busyClientMemberId === member.id}
-                                                        className="text-[9px] font-black uppercase tracking-widest px-2 py-1 rounded border border-gray-200 bg-white cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary-500 disabled:opacity-50"
-                                                        aria-label={`Role for ${member.clientTeamMember?.name || 'client member'}`}
-                                                    >
-                                                        {CLIENT_ROLE_OPTIONS.map((option) => (
-                                                            <option key={option.value} value={option.value}>
-                                                                {option.label}
-                                                            </option>
-                                                        ))}
-                                                    </select>
+                                                        searchable={false}
+                                                        className="min-w-[140px]"
+                                                        ariaLabel={`Role for ${member.clientTeamMember?.name || 'client member'}`}
+                                                        options={CLIENT_ROLE_OPTIONS.map((option) => ({
+                                                            label: option.label,
+                                                            value: option.value,
+                                                        }))}
+                                                    />
                                                 </td>
                                                 {CLIENT_FLAG_FIELDS.map((field) => (
                                                     <td key={field.key} className="text-center">
                                                         <input
                                                             type="checkbox"
-                                                            className="accent-primary-600 h-3.5 w-3.5"
+                                                            className="rounded border-slate-300 text-[#111827] h-4 w-4"
                                                             checked={member.flags[field.key]}
                                                             onChange={(e) =>
                                                                 handleClientMemberFlagChange(member, field.key, e.target.checked)
@@ -699,16 +704,17 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
                                                         />
                                                     </td>
                                                 ))}
-                                                <td className="text-right pr-4">
+                                                <td className="text-right">
                                                     {canManageTeam && (
                                                         <button
+                                                            type="button"
                                                             onClick={() => handleRemoveClientMember(member)}
                                                             disabled={busyClientMemberId === member.id}
-                                                            className="p-1.5 text-gray-300 hover:text-rose-500 hover:bg-rose-50 rounded transition-all disabled:opacity-50"
+                                                            className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors disabled:opacity-50"
                                                             title="Remove from project"
                                                             aria-label={`Remove ${member.clientTeamMember?.name || 'client member'} from project`}
                                                         >
-                                                            <Trash2 size={14} />
+                                                            <Trash2 size={14} aria-hidden="true" />
                                                         </button>
                                                     )}
                                                 </td>
@@ -727,9 +733,9 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
                 isOpen={!!memberToDelete}
                 onClose={() => setMemberToDelete(null)}
                 onConfirm={confirmDelete}
-                title="Remove Member?"
+                title="Remove member?"
                 message="Are you sure you want to remove this member from the project? They will lose access to all tasks and files immediately."
-                confirmText="Remove Member"
+                confirmText="Remove member"
                 type="danger"
             />
 
@@ -737,12 +743,12 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
             <Dialog
                 isOpen={inviteClientOpen}
                 onClose={() => setInviteClientOpen(false)}
-                title="Invite New Client Member"
+                title="Invite client member"
                 maxWidth="md"
             >
                 <form onSubmit={handleInviteAndAddClientMember} className="space-y-4">
-                    <div>
-                        <label htmlFor="staff-invite-client-name" className="ent-label">Full Name</label>
+                    <div className="ent-form-group">
+                        <label htmlFor="staff-invite-client-name" className="ent-label">Full name</label>
                         <input
                             id="staff-invite-client-name"
                             type="text"
@@ -753,8 +759,8 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
                             placeholder="e.g. Rohan Mehta"
                         />
                     </div>
-                    <div>
-                        <label htmlFor="staff-invite-client-email" className="ent-label">Email Address</label>
+                    <div className="ent-form-group">
+                        <label htmlFor="staff-invite-client-email" className="ent-label">Email address</label>
                         <input
                             id="staff-invite-client-email"
                             type="email"
@@ -764,16 +770,16 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
                             className="ent-input w-full"
                             placeholder="name@clientcompany.com"
                         />
-                        <p className="text-[11px] text-slate-500 mt-1">
+                        <p className="text-xs text-slate-500 mt-1">
                             They will receive a one-time set-password link and immediately be attached to this project using the role &amp; permissions selected above.
                         </p>
                     </div>
-                    <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-                        <button type="button" onClick={() => setInviteClientOpen(false)} className="btn-secondary px-4 py-2 text-xs">
+                    <div className="flex justify-end gap-2 pt-3 border-t border-slate-900/[0.06]">
+                        <button type="button" onClick={() => setInviteClientOpen(false)} className="btn-secondary">
                             Cancel
                         </button>
-                        <button type="submit" disabled={invitingClient} className="btn-primary px-4 py-2 text-xs">
-                            {invitingClient ? 'Inviting...' : 'Invite & Add to Project'}
+                        <button type="submit" disabled={invitingClient} className="btn-primary whitespace-nowrap">
+                            {invitingClient ? 'Inviting...' : 'Invite & add to project'}
                         </button>
                     </div>
                 </form>

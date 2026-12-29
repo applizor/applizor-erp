@@ -4,50 +4,50 @@
 
 @layer base {
   :root {
-    /* Primary / Brand Colors - Applizor Petrol Blue (Fluent 2 calibrated) */
-    --primary: 11 77 110;
+    /* Primary / Brand Colors — Mo CRM Jet Black Monochrome */
+    --primary: 17 24 39;
     --primary-foreground: 255 255 255;
 
     /* Semantic Colors */
-    --success: 15 118 110;
-    --warning: 180 83 9;
-    --danger: 185 28 28;
-    --info: 3 105 161;
+    --success: 21 128 61;
+    --warning: 194 65 12;
+    --danger: 190 18 60;
+    --info: 29 78 216;
 
-    /* Neutrals — Microsoft Fluent 2 cool canvas + pure white surfaces */
-    --background: 243 245 248;
-    --foreground: 26 32 44;
+    /* Neutrals — Frosted light glass over static Aurora mesh */
+    --background: 243 246 251;
+    --foreground: 15 23 42;
     --surface: 255 255 255;
     --surface-subtle: 248 250 252;
-    --border: 226 231 238;
+    --border: 226 232 240;
     --border-strong: 203 213 225;
     --muted: 100 116 139;
 
-    /* Layout */
-    --sidebar: 15 23 42;
-    --sidebar-foreground: 148 163 184;
+    /* Layout — Integrated translucent light-glass sidebar */
+    --sidebar: 255 255 255;
+    --sidebar-foreground: 71 85 105;
 
-    /* Corner Radii (Fluent 2 disciplined scale) */
-    --radius-sm: 0.375rem;
-    --radius-md: 0.5rem;
-    --radius-lg: 0.75rem;
-    --radius-xl: 1rem;
+    /* Corner Radii */
+    --radius-sm: 0.5rem;
+    --radius-md: 0.75rem;
+    --radius-lg: 1rem;
+    --radius-xl: 1.125rem;
     --radius-2xl: 1.25rem;
 
-    /* Fluent 2 Motion Tokens — buttery decelerate, crisp exit, zero bounce */
+    /* Motion Tokens — decelerate, crisp exit, zero bounce */
     --ease-out-soft: cubic-bezier(0.16, 1, 0.3, 1);
     --ease-in-soft: cubic-bezier(0.7, 0, 0.84, 0);
     --ease-in-out-soft: cubic-bezier(0.33, 0, 0.67, 1);
     --dur-fast: 120ms;
     --dur: 160ms;
-    --dur-slow: 260ms;
+    --dur-slow: 220ms;
 
-    /* Multi-layer Fluent Elevation Shadows */
-    --shadow-sm: 0 1px 2px 0 rgb(15 23 42 / 0.04), 0 0 0 1px rgb(15 23 42 / 0.02);
-    --shadow: 0 2px 6px -1px rgb(15 23 42 / 0.06), 0 1px 2px -1px rgb(15 23 42 / 0.04);
-    --shadow-md: 0 8px 20px -4px rgb(15 23 42 / 0.08), 0 2px 6px -2px rgb(15 23 42 / 0.04);
-    --shadow-lg: 0 16px 36px -8px rgb(15 23 42 / 0.14), 0 4px 12px -2px rgb(15 23 42 / 0.06);
-    --shadow-overlay: 0 24px 48px -12px rgb(15 23 42 / 0.18), 0 8px 18px -6px rgb(15 23 42 / 0.08);
+    /* Diffused Light-Glass Shadows (inner white specular rim + soft drop, ZERO blur) */
+    --shadow-sm: 0 1px 0 rgba(255, 255, 255, 0.92) inset, 0 10px 26px -14px rgba(15, 23, 42, 0.11), 0 1px 3px rgba(15, 23, 42, 0.04);
+    --shadow: 0 1px 0 rgba(255, 255, 255, 0.95) inset, 0 16px 34px -14px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.05);
+    --shadow-md: 0 14px 32px -12px rgba(15, 23, 42, 0.15), 0 4px 10px -4px rgba(15, 23, 42, 0.06);
+    --shadow-lg: 0 20px 44px -14px rgba(15, 23, 42, 0.18), 0 6px 14px -4px rgba(15, 23, 42, 0.07);
+    --shadow-overlay: 0 24px 60px -16px rgba(15, 23, 42, 0.22), 0 4px 16px -4px rgba(15, 23, 42, 0.08);
   }
 
   html {
@@ -77,18 +77,25 @@
   }
 
   body {
-    @apply text-slate-900 antialiased;
-    font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
+    @apply text-[#0f172a] antialiased;
+    font-family: var(--font-inter), 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-    background-color: #f3f5f8;
-    min-height: 100%;
+    background-color: #f3f6fb;
+    background-image:
+      radial-gradient(ellipse 62% 52% at 6% 10%, rgba(196, 224, 255, 0.68) 0%, transparent 65%),
+      radial-gradient(ellipse 50% 48% at 50% 24%, rgba(255, 222, 202, 0.56) 0%, transparent 65%),
+      radial-gradient(ellipse 56% 56% at 90% 14%, rgba(232, 214, 255, 0.55) 0%, transparent 68%),
+      radial-gradient(ellipse 50% 44% at 72% 88%, rgba(204, 236, 255, 0.50) 0%, transparent 65%),
+      radial-gradient(ellipse 46% 42% at 22% 86%, rgba(254, 226, 232, 0.44) 0%, transparent 65%),
+      linear-gradient(180deg, #f4f7fc 0%, #edf1f8 100%);
+    min-height: 100vh;
     text-rendering: optimizeLegibility;
   }
 
   :focus-visible {
-    outline: 2px solid rgb(11 77 110 / 0.5);
+    outline: 2px solid rgb(17 24 39 / 0.35);
     outline-offset: 2px;
-    border-radius: 4px;
+    border-radius: 6px;
   }
 
   button:focus:not(:focus-visible),
@@ -100,8 +107,8 @@
   }
 
   ::selection {
-    background: rgb(11 77 110 / 0.18);
-    color: #072b3e;
+    background: rgb(17 24 39 / 0.14);
+    color: #09090b;
   }
 }
 
@@ -159,11 +166,12 @@
   }
 
   .ent-table thead th {
-    @apply px-4 py-3 bg-slate-50/90 border-b border-slate-200/80 text-[11.5px] font-semibold text-slate-600 tracking-[0.015em] first:rounded-tl-xl last:rounded-tr-xl cursor-default sticky top-0 z-[1] whitespace-nowrap;
+    @apply px-4 py-2.5 border-b border-slate-900/[0.07] text-[11.5px] font-medium text-[#64748b] first:rounded-tl-[12px] last:rounded-tr-[12px] cursor-default sticky top-0 z-[1] whitespace-nowrap;
+    background: rgba(255, 255, 255, 0.55);
   }
 
   .ent-table tbody td {
-    @apply px-4 py-3 border-b border-slate-100 text-[13px] font-normal text-slate-800 tabular-nums align-middle;
+    @apply px-4 py-3 border-b border-slate-900/[0.05] text-[13px] font-normal text-[#0f172a] tabular-nums align-middle;
     transition: background-color var(--dur-fast) var(--ease-in-out-soft);
   }
 
@@ -172,53 +180,119 @@
   }
 
   .ent-table tbody tr:hover td {
-    background-color: rgb(241 245 249 / 0.7);
+    background: rgba(255, 255, 255, 0.72);
   }
 
   .ent-table tbody tr {
     transition: background-color var(--dur-fast) var(--ease-in-out-soft);
   }
 
-  /* Fluent 2 Card — border-first, quiet resting shadow, gentle hover lift */
+  /* Mo CRM Frosted-Look Light Glass Card (ZERO backdrop-filter blur!) */
   .ent-card {
-    @apply bg-white border border-slate-200/85 rounded-xl;
+    background: rgba(255, 255, 255, 0.80);
+    border: 1px solid rgba(255, 255, 255, 0.95);
+    border-radius: 12px;
     box-shadow: var(--shadow-sm);
     transition: box-shadow var(--dur) var(--ease-out-soft),
       border-color var(--dur) var(--ease-out-soft),
+      transform var(--dur) var(--ease-out-soft),
       background-color var(--dur) var(--ease-out-soft);
   }
 
   .ent-card:hover {
-    border-color: rgb(203 213 225 / 0.9);
+    background: rgba(255, 255, 255, 0.88);
     box-shadow: var(--shadow);
   }
 
-  /* Fluent 2 Buttons — 8px corners, readable sentence-case weight, zero shouting */
+  .ent-card-interactive:hover {
+    background: rgba(255, 255, 255, 0.92);
+    box-shadow: var(--shadow);
+    transform: translateY(-1px);
+  }
+
+  .ent-hero-tint {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.88) 0%, rgba(255, 240, 228, 0.72) 55%, rgba(238, 243, 255, 0.80) 100%);
+  }
+
+  .ent-tip-card {
+    background: linear-gradient(135deg, rgba(244, 238, 255, 0.92), rgba(235, 244, 255, 0.86));
+    border: 1px solid rgba(255, 255, 255, 0.95);
+    border-radius: 12px;
+    box-shadow: var(--shadow-sm);
+  }
+
+  /* Segmented Tabs (Mo CRM TabsList) */
+  .ent-seg-tabs {
+    @apply inline-flex items-center gap-0.5 rounded-[10px] p-[3px];
+    background: rgba(255, 255, 255, 0.56);
+    border: 1px solid rgba(255, 255, 255, 0.92);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 4px 12px -4px rgba(15, 23, 42, 0.08);
+  }
+
+  .ent-seg-tab {
+    @apply rounded-[7px] px-3 h-7 text-[12px] font-medium text-[#64748b] transition-all whitespace-nowrap cursor-pointer;
+  }
+
+  .ent-seg-tab:hover {
+    @apply text-[#0f172a];
+  }
+
+  .ent-seg-tab[data-active="true"] {
+    @apply bg-white text-[#0f172a] font-medium;
+    box-shadow: 0 2px 8px -2px rgba(15, 23, 42, 0.14);
+  }
+
+  /* Hairline-divided KPI strip */
+  .ent-kpi-strip {
+    @apply grid rounded-[12px] overflow-hidden;
+    background: rgba(255, 255, 255, 0.80);
+    border: 1px solid rgba(255, 255, 255, 0.95);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .ent-kpi-cell {
+    @apply p-4 border-slate-900/[0.06] transition-colors duration-150;
+  }
+
+  .ent-kpi-cell:hover {
+    background: rgba(255, 255, 255, 0.92);
+  }
+
+  /* Clean Modal Chrome */
+  .ent-modal-header {
+    background: rgba(255, 255, 255, 0.94);
+    border-bottom: 1px solid rgba(15, 23, 42, 0.07);
+  }
+
+  .ent-modal-footer {
+    background: rgba(248, 250, 252, 0.90);
+    border-top: 1px solid rgba(15, 23, 42, 0.07);
+  }
+
+  /* Mo CRM Jet-Black Primary Button */
   .ent-button-primary,
   .btn-primary {
-    @apply bg-primary-600 text-white font-semibold text-[13px] px-4 py-2 rounded-lg inline-flex items-center justify-center border border-primary-700/20 whitespace-nowrap disabled:opacity-50 disabled:pointer-events-none;
-    letter-spacing: 0.005em;
-    box-shadow: 0 1px 2px rgb(11 77 110 / 0.25), 0 1px 0 rgb(255 255 255 / 0.12) inset;
+    @apply text-white font-medium text-[12.5px] px-4 py-2 rounded-lg inline-flex items-center justify-center border border-[#111827] whitespace-nowrap disabled:opacity-50 disabled:pointer-events-none;
+    background: #111827;
+    box-shadow: 0 6px 16px -4px rgba(17, 24, 39, 0.42);
     transition: background-color var(--dur) var(--ease-in-out-soft),
       box-shadow var(--dur) var(--ease-out-soft),
-      transform var(--dur-fast) var(--ease-out-soft),
       opacity var(--dur) var(--ease-in-out-soft);
   }
 
   .ent-button-primary:hover,
   .btn-primary:hover {
-    @apply bg-primary-700;
-    box-shadow: 0 4px 12px -2px rgb(11 77 110 / 0.3);
+    background: #1f2937;
+    box-shadow: 0 8px 20px -4px rgba(17, 24, 39, 0.48);
   }
 
   .ent-button-primary:active,
   .btn-primary:active {
-    transform: scale(0.985);
-    @apply bg-primary-800;
+    background: #030712;
   }
 
   .bg-brand-gradient {
-    background: linear-gradient(135deg, #0b4d6e 0%, #072b3e 100%);
+    background: #111827;
   }
 
   .text-brand-gradient {
@@ -233,66 +307,71 @@
 
   .ent-button-secondary,
   .btn-secondary {
-    @apply bg-white text-slate-700 border border-slate-300/90 font-medium text-[13px] px-4 py-2 rounded-lg inline-flex items-center justify-center whitespace-nowrap disabled:opacity-50 disabled:pointer-events-none;
-    box-shadow: 0 1px 2px rgb(15 23 42 / 0.04);
+    @apply text-[#0f172a] font-medium text-[12.5px] px-4 py-2 rounded-lg inline-flex items-center justify-center whitespace-nowrap disabled:opacity-50 disabled:pointer-events-none;
+    background: rgba(255, 255, 255, 0.90);
+    border: 1px solid rgba(255, 255, 255, 0.96);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 4px 12px -4px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.05);
     transition: background-color var(--dur) var(--ease-in-out-soft),
-      border-color var(--dur) var(--ease-in-out-soft),
       box-shadow var(--dur) var(--ease-out-soft),
-      color var(--dur) var(--ease-in-out-soft),
-      transform var(--dur-fast) var(--ease-out-soft);
+      color var(--dur) var(--ease-in-out-soft);
   }
 
   .ent-button-secondary:hover,
   .btn-secondary:hover {
-    @apply bg-slate-50 border-slate-400/70 text-slate-900;
+    background: #ffffff;
+    box-shadow: 0 6px 16px -4px rgba(15, 23, 42, 0.12), 0 1px 3px rgba(15, 23, 42, 0.06);
   }
 
   .ent-button-secondary:active,
   .btn-secondary:active {
-    transform: scale(0.985);
-    @apply bg-slate-100;
+    background: #f8fafc;
   }
 
   .ent-button-danger {
-    @apply bg-white text-rose-700 border border-rose-200 font-medium text-[13px] px-4 py-2 rounded-lg inline-flex items-center justify-center whitespace-nowrap disabled:opacity-50 disabled:pointer-events-none;
-    box-shadow: 0 1px 2px rgb(15 23 42 / 0.04);
-    transition: background-color var(--dur) var(--ease-in-out-soft),
-      border-color var(--dur) var(--ease-in-out-soft),
-      color var(--dur) var(--ease-in-out-soft),
-      transform var(--dur-fast) var(--ease-out-soft);
+    @apply text-[#be123c] font-medium text-[12.5px] px-4 py-2 rounded-lg inline-flex items-center justify-center whitespace-nowrap disabled:opacity-50 disabled:pointer-events-none;
+    background: #fdecec;
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    transition: background-color var(--dur) var(--ease-in-out-soft), color var(--dur) var(--ease-in-out-soft);
   }
 
   .ent-button-danger:hover {
-    @apply bg-rose-50 border-rose-300 text-rose-800;
+    background: #fbdada;
   }
 
-  .ent-button-danger:active {
-    transform: scale(0.985);
-  }
-
-  /* Fluent 2 Status Tags — uniform medium weight across all states */
+  /* Soft Pastel Status Tags */
   .ent-badge {
-    @apply inline-flex items-center gap-1 px-2.5 py-0.5 text-[11.5px] font-medium rounded-full border leading-4 whitespace-nowrap;
+    @apply inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-semibold rounded-md leading-4 whitespace-nowrap;
   }
 
   .ent-badge-success {
-    @apply bg-emerald-50 text-emerald-800 border-emerald-200/80;
+    background: #e6f7ee;
+    color: #15803d;
   }
 
   .ent-badge-warning {
-    @apply bg-amber-50 text-amber-800 border-amber-200/80;
+    background: #fff2e5;
+    color: #c2410c;
   }
 
   .ent-badge-danger {
-    @apply bg-rose-50 text-rose-800 border-rose-200/80;
+    background: #fdecec;
+    color: #be123c;
   }
 
   .ent-badge-info {
-    @apply bg-sky-50 text-sky-800 border-sky-200/80;
+    background: #e8f2ff;
+    color: #1d4ed8;
+  }
+
+  .ent-badge-lavender {
+    background: #f1ebff;
+    color: #6d28d9;
   }
 
   .ent-badge-neutral {
-    @apply bg-slate-100 text-slate-700 border-slate-200/80;
+    background: #eef2f6;
+    color: #475569;
   }
 
   .stat-value {
@@ -315,8 +394,9 @@
   .ent-input,
   .ent-select,
   .ent-textarea {
-    @apply w-full px-3 py-2 bg-white border border-slate-300/90 rounded-lg text-[13px] font-normal text-slate-900 outline-none placeholder:text-slate-400 placeholder:font-normal disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed;
-    box-shadow: 0 1px 1px rgb(15 23 42 / 0.02) inset;
+    @apply w-full px-3.5 py-2 rounded-lg text-[13px] font-normal text-[#0f172a] outline-none placeholder:text-[#94a3b8] placeholder:font-normal disabled:bg-slate-100/70 disabled:text-slate-500 disabled:cursor-not-allowed;
+    background: rgba(255, 255, 255, 0.85);
+    border: 1px solid rgba(15, 23, 42, 0.09);
     transition: border-color var(--dur) var(--ease-in-out-soft),
       box-shadow var(--dur) var(--ease-out-soft),
       background-color var(--dur) var(--ease-in-out-soft);
@@ -325,79 +405,86 @@
   .ent-input:hover:not(:disabled),
   .ent-select:hover:not(:disabled),
   .ent-textarea:hover:not(:disabled) {
-    @apply border-slate-400;
+    background: #ffffff;
+    border-color: rgba(15, 23, 42, 0.16);
   }
 
   .ent-input:focus,
   .ent-select:focus,
   .ent-textarea:focus {
-    @apply bg-white border-primary-600;
-    box-shadow: 0 0 0 3px rgb(11 77 110 / 0.14);
+    background: #ffffff;
+    border-color: #111827;
+    box-shadow: 0 0 0 3px rgba(17, 24, 39, 0.08);
   }
 
   .ent-input-error {
-    @apply border-rose-500;
+    @apply border-rose-400;
   }
 
   .ent-input-error:focus {
     @apply border-rose-500;
-    box-shadow: 0 0 0 3px rgb(225 29 72 / 0.14);
+    box-shadow: 0 0 0 3px rgb(225 29 72 / 0.12);
   }
 
-  /* Fluent 2 Page Header — calm, authoritative MNC hierarchy */
+  /* Mo CRM Whisper-Clean Page Header (sits directly on Aurora mesh!) */
   .ent-page-header-container {
-    @apply bg-white p-5 rounded-xl border border-slate-200/85 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 mb-6 mt-0;
-    box-shadow: var(--shadow-sm);
-    transition: box-shadow var(--dur) var(--ease-out-soft), border-color var(--dur) var(--ease-out-soft);
+    @apply py-1 px-0 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 mb-5 mt-0;
+    background: transparent;
+    border: none;
+    box-shadow: none;
   }
 
   .ent-page-title {
-    @apply text-xl font-semibold text-slate-900 tracking-[-0.018em] leading-tight;
+    @apply text-[20px] font-semibold text-[#0f172a] tracking-[-0.025em] leading-tight;
   }
 
   .ent-page-subtitle {
-    @apply text-[13px] text-slate-500 font-normal mt-0.5 leading-snug;
+    @apply text-[12.5px] text-[#64748b] font-normal mt-0.5 leading-snug;
   }
 
   .ent-icon-box {
-    @apply p-2.5 bg-primary-50 border border-primary-100 rounded-lg flex items-center justify-center text-primary-700;
+    @apply w-10 h-10 rounded-full flex items-center justify-center text-[#0f172a] shrink-0;
+    background: rgba(255, 255, 255, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.98);
+    box-shadow: var(--shadow-sm);
   }
 
   .sidebar-expanded {
-    @apply w-64;
+    @apply w-[244px];
   }
 
   .sidebar-collapsed {
-    @apply w-20;
+    @apply w-[60px];
   }
 
   .app-main {
     transition: padding var(--dur-slow) var(--ease-out-soft);
   }
 
+  /* Top Header Bar — opaque frosted aurora strip (z-40) prevents scroll bleed-through & overlap */
   .app-header {
-    @apply sticky top-0 z-20 h-14 flex items-center justify-between px-4 md:px-6;
-    background: #ffffff;
-    border-bottom: 1px solid rgb(226 231 238 / 0.95);
-    box-shadow: 0 1px 2px rgb(15 23 42 / 0.03);
+    @apply sticky top-0 z-40 h-14 flex items-center justify-between px-4 md:px-6;
+    background: linear-gradient(90deg, rgba(244, 247, 253, 0.98) 0%, rgba(247, 245, 253, 0.98) 55%, rgba(252, 244, 248, 0.98) 100%);
+    border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+    box-shadow: 0 4px 16px -8px rgba(15, 23, 42, 0.08);
   }
 
   .app-search {
-    @apply w-full pl-10 pr-12 py-2 rounded-lg text-[13px] outline-none;
-    background: rgb(243 245 248 / 0.9);
-    border: 1px solid rgb(226 231 238);
-    transition: border-color var(--dur) var(--ease-in-out-soft),
-      box-shadow var(--dur) var(--ease-out-soft),
-      background-color var(--dur) var(--ease-in-out-soft);
+    @apply w-full pl-9 pr-12 py-1.5 rounded-lg text-[12.5px] outline-none text-[#0f172a] placeholder:text-[#64748b];
+    background: rgba(255, 255, 255, 0.88);
+    border: 1px solid rgba(255, 255, 255, 0.95);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 4px 12px -4px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+    transition: background-color var(--dur) var(--ease-in-out-soft),
+      box-shadow var(--dur) var(--ease-out-soft);
   }
 
   .app-search:hover {
-    @apply border-slate-300 bg-white;
+    background: #ffffff;
   }
 
   .app-search:focus {
-    @apply bg-white border-primary-600/70;
-    box-shadow: 0 0 0 3px rgb(11 77 110 / 0.12);
+    background: #ffffff;
+    box-shadow: 0 0 0 3px rgba(17, 24, 39, 0.08), 0 6px 16px -4px rgba(15, 23, 42, 0.1);
   }
 
   .ent-table-container {
@@ -407,7 +494,7 @@
 
   @media (max-width: 768px) {
     .ent-page-header-container {
-      @apply p-4 gap-3 mb-4 rounded-none -mx-3 border-x-0;
+      @apply py-1 px-0 gap-3 mb-4;
     }
 
     .ent-card {
@@ -603,6 +690,33 @@
   animation: pulse-slow 2.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
+/* Realtime presence dot & row flash (opacity/color only — 60fps on Intel iGPU) */
+@keyframes live-pulse-opacity {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.live-pulse-dot {
+  animation: live-pulse-opacity 2s ease-in-out infinite;
+}
+
+@keyframes live-row-flash {
+  0% {
+    background-color: rgba(17, 24, 39, 0.06);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.live-row-flash {
+  animation: live-row-flash 1.6s var(--ease-out-soft, ease-out) forwards;
+}
+
 /* Scrollbar utilities */
 .no-scrollbar,
 .scrollbar-hide {
@@ -667,32 +781,30 @@
 }
 
 .kanban-column-list.is-drag-over {
-  background-color: rgb(239 246 255 / 0.55);
-  box-shadow: inset 0 0 0 2px rgb(191 219 254 / 0.85);
+  background-color: rgba(255, 255, 255, 0.55);
+  box-shadow: inset 0 0 0 1.5px rgba(17, 24, 39, 0.22);
 }
 
 .kanban-card {
   transition:
-    border-color 160ms ease,
-    box-shadow 160ms ease,
-    background-color 160ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease,
+    background-color 140ms ease,
     opacity 140ms ease;
   will-change: auto;
   touch-action: manipulation;
 }
 
 .kanban-card:not(.is-dragging):hover {
-  border-color: rgb(147 197 253);
-  box-shadow: 0 4px 14px -4px rgb(15 23 42 / 0.12);
+  border-color: rgba(255, 255, 255, 1);
+  box-shadow: 0 12px 26px -10px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.05);
 }
 
 .kanban-card.is-dragging,
 .kanban-card-clone {
-  border-color: rgb(96 165 250) !important;
-  box-shadow:
-    0 18px 40px -12px rgb(15 23 42 / 0.28),
-    0 0 0 2px rgb(59 130 246 / 0.22) !important;
-  opacity: 0.97;
+  border-color: rgba(17, 24, 39, 0.18) !important;
+  box-shadow: 0 22px 44px -14px rgba(15, 23, 42, 0.26) !important;
+  opacity: 0.98;
   cursor: grabbing !important;
   pointer-events: none;
 }
@@ -742,7 +854,9 @@
   .animate-fluent-popover,
   .animate-fade-in-down,
   .animate-slide-up,
-  .animate-pulse-slow {
+  .animate-pulse-slow,
+  .live-pulse-dot,
+  .live-row-flash {
     animation: none !important;
     transition: none !important;
   }
@@ -789,12 +903,12 @@
   --glass-shadow: 0 14px 40px -18px rgb(15 42 66 / 0.28), 0 2px 8px -4px rgb(15 42 66 / 0.1);
   --glass-text: #0f172a;
   --glass-text-muted: #475569;
-  --glass-accent: #0b4d6e;
-  --glass-accent-soft: rgb(11 77 110 / 0.1);
+  --glass-accent: #111827;
+  --glass-accent-soft: rgb(17 24 39 / 0.08);
   --glass-input-bg: rgba(255, 255, 255, 0.6);
-  --glass-row-hover: rgb(11 77 110 / 0.06);
+  --glass-row-hover: rgb(17 24 39 / 0.04);
   --glass-blur: 18px;
-  --glass-radius: 16px;
+  --glass-radius: 12px;
 }
 
 [data-theme="liquid-glass-dark"] {
@@ -814,7 +928,7 @@
   --glass-input-bg: rgba(255, 255, 255, 0.06);
   --glass-row-hover: rgba(255, 255, 255, 0.05);
   --glass-blur: 20px;
-  --glass-radius: 16px;
+  --glass-radius: 12px;
 }
 
 /* Body backdrop for both glass themes */
@@ -842,8 +956,8 @@
 }
 
 [data-theme="liquid-glass"] ::selection {
-  background: rgb(11 77 110 / 0.18);
-  color: #072b3e;
+  background: rgba(17, 24, 39, 0.14);
+  color: #09090b;
 }
 
 [data-theme="liquid-glass-dark"] ::selection {
@@ -984,6 +1098,7 @@
 }
 
 .glass-header {
+  z-index: 40;
   background: var(--glass-bg-solid);
   border-bottom: 1px solid var(--glass-border);
   color: var(--glass-text);
@@ -1029,6 +1144,32 @@
 }
 
 /* ── App-wide ent-* surfaces under glass themes ───────────────────────── */
+
+[data-theme] .ent-modal-header {
+  background: transparent;
+  border-color: var(--glass-border-soft);
+}
+
+[data-theme] .ent-modal-footer {
+  background: var(--glass-input-bg);
+  border-color: var(--glass-border-soft);
+}
+
+[data-theme] .ent-kpi-strip {
+  background: var(--glass-bg-strong);
+  border-color: var(--glass-border);
+  border-radius: var(--glass-radius);
+  box-shadow: var(--glass-shadow);
+  color: var(--glass-text);
+}
+
+[data-theme] .ent-kpi-cell {
+  border-color: var(--glass-border-soft);
+}
+
+[data-theme] .ent-kpi-cell:hover {
+  background: var(--glass-row-hover);
+}
 
 [data-theme] .ent-card {
   background: var(--glass-bg-strong);
@@ -1078,10 +1219,15 @@
 }
 
 [data-theme] .ent-page-header-container {
-  background: var(--glass-bg-strong);
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--glass-text);
+}
+
+[data-theme="liquid-glass-dark"] .ent-icon-box {
+  background: rgba(255, 255, 255, 0.1);
   border-color: var(--glass-border);
-  border-radius: var(--glass-radius);
-  box-shadow: var(--glass-shadow);
   color: var(--glass-text);
 }
 

@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Link2, Link2Off, Trash2 } from 'lucide-react';
 import { accountingApi, BankStatementDetail, BankStatementLine, ReconciliationSnapshot } from '@/lib/api/accounting';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { useConfirm } from '@/hooks/useConfirm';
 import { useToast } from '@/hooks/useToast';
 import { formatCurrency, formatDate } from '@/lib/format';
@@ -35,8 +36,6 @@ export function StatementDetailPanel({ statement, snapshot, canUpdate, onChanged
     const [isBusy, setIsBusy] = useState(false);
     const [differenceWarning, setDifferenceWarning] = useState<{ lineId: string; difference: number } | null>(null);
 
-    // Candidate journal lines: same ledger account (the snapshot is per account),
-    // unreconciled only, closest journal date to the statement line first.
     const candidates = useMemo(() => {
         const matchingLine = statement.lines.find(line => line.id === matchingLineId);
         if (!snapshot || !matchingLine) return [];
@@ -99,7 +98,6 @@ export function StatementDetailPanel({ statement, snapshot, canUpdate, onChanged
             toast.success('Bank statement deleted successfully');
             onDeleted();
         } catch (err: any) {
-            // 400 while any line is matched is expected; surface the backend message.
             toast.error(err?.response?.data?.error || 'Failed to delete bank statement');
         } finally {
             setIsBusy(false);
@@ -108,20 +106,20 @@ export function StatementDetailPanel({ statement, snapshot, canUpdate, onChanged
 
     return (
         <div className="ent-card overflow-hidden">
-            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-900/[0.06] px-5 py-4">
                 <div>
-                    <h2 className="text-xs font-black uppercase tracking-widest text-slate-900">
+                    <h2 className="text-[14px] font-semibold text-[#0f172a]">
                         {statement.fileName || 'Bank statement'}
                     </h2>
-                    <p className="mt-0.5 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                    <p className="mt-0.5 text-[12px] text-[#64748b] tabular-nums">
                         {statement.account?.code} · {statement.account?.name} · {formatDate(statement.statementFrom)} → {formatDate(statement.statementTo)}
                     </p>
-                    <p className="mt-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                    <p className="mt-1 text-[11.5px] text-[#64748b] tabular-nums">
                         {statement.lines.length} lines · {matchedCount} matched · opening {formatCurrency(statement.openingBalance)} · closing {formatCurrency(statement.closingBalance)}
                     </p>
                 </div>
                 {canUpdate && (
-                    <button type="button" onClick={handleDelete} disabled={isBusy} className="ent-button-danger inline-flex items-center gap-2">
+                    <button type="button" onClick={handleDelete} disabled={isBusy} className="ent-button-danger gap-2 whitespace-nowrap">
                         <Trash2 size={14} aria-hidden="true" />
                         Delete statement
                     </button>
@@ -129,13 +127,13 @@ export function StatementDetailPanel({ statement, snapshot, canUpdate, onChanged
             </div>
 
             {differenceWarning && (
-                <div role="alert" className="mx-5 mt-4 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-4 py-3">
-                    <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-600" aria-hidden="true" />
+                <div role="alert" className="mx-5 mt-4 flex items-start gap-2.5 rounded-xl border border-[#ea580c]/20 bg-[#fff2e5] px-4 py-3">
+                    <AlertTriangle size={15} className="mt-0.5 shrink-0 text-[#c2410c]" aria-hidden="true" />
                     <div>
-                        <p className="text-xs font-black text-amber-800">
+                        <p className="text-[13px] font-semibold text-[#c2410c]">
                             Matched with a difference of {formatCurrency(Math.abs(differenceWarning.difference))}
                         </p>
-                        <p className="mt-0.5 text-[11px] font-medium text-amber-700">
+                        <p className="mt-0.5 text-[12px] text-[#c2410c]/90">
                             The statement and journal amounts do not agree. The match is kept, but consider posting an adjustment entry.
                         </p>
                     </div>
@@ -159,7 +157,7 @@ export function StatementDetailPanel({ statement, snapshot, canUpdate, onChanged
                     <tbody>
                         {statement.lines.length === 0 ? (
                             <tr>
-                                <td colSpan={7} className="py-8 text-center text-xs font-bold uppercase tracking-widest text-slate-400">
+                                <td colSpan={7} className="py-8 text-center text-[12.5px] text-[#64748b]">
                                     This statement has no lines
                                 </td>
                             </tr>
@@ -167,27 +165,27 @@ export function StatementDetailPanel({ statement, snapshot, canUpdate, onChanged
                             const isMatched = !!line.matchedLineId;
                             const isMatching = matchingLineId === line.id;
                             return (
-                                <tr key={line.id} className={isMatched ? 'bg-emerald-50/40' : ''}>
-                                    <td className="text-slate-500">{formatDate(line.date)}</td>
-                                    <td className="max-w-[220px] truncate text-slate-700" title={line.description || ''}>{line.description || '—'}</td>
-                                    <td className="text-slate-500">{line.reference || '—'}</td>
-                                    <td className="text-right font-mono tabular-nums text-slate-700">{Number(line.debit) ? formatCurrency(line.debit) : '—'}</td>
-                                    <td className="text-right font-mono tabular-nums text-slate-700">{Number(line.credit) ? formatCurrency(line.credit) : '—'}</td>
+                                <tr key={line.id} className={isMatched ? 'bg-[#e6f7ee]/40' : ''}>
+                                    <td className="text-[#64748b] tabular-nums">{formatDate(line.date)}</td>
+                                    <td className="max-w-[220px] truncate text-[#334155]" title={line.description || ''}>{line.description || '—'}</td>
+                                    <td className="text-[#64748b]">{line.reference || '—'}</td>
+                                    <td className="text-right font-mono tabular-nums text-[#334155]">{Number(line.debit) ? formatCurrency(line.debit) : '—'}</td>
+                                    <td className="text-right font-mono tabular-nums text-[#334155]">{Number(line.credit) ? formatCurrency(line.credit) : '—'}</td>
                                     <td>
                                         {isMatched ? (
                                             <div className="flex items-start gap-1.5">
-                                                <Link2 size={13} className="mt-0.5 shrink-0 text-emerald-600" aria-hidden="true" />
+                                                <Link2 size={13} className="mt-0.5 shrink-0 text-[#15803d]" aria-hidden="true" />
                                                 <div>
-                                                    <p className="text-[10px] font-black uppercase tracking-widest text-emerald-700">Matched</p>
-                                                    <p className="text-[10px] font-bold text-slate-500">
+                                                    <p className="text-[12px] font-medium text-[#15803d]">Matched</p>
+                                                    <p className="text-[11.5px] text-[#64748b] tabular-nums">
                                                         {line.matchedLine?.journalEntry?.reference || line.matchedLine?.journalEntry?.id?.slice(0, 8) || 'Journal line'}
                                                         {line.matchedLine?.journalEntry?.date ? ` · ${formatDate(line.matchedLine.journalEntry.date)}` : ''}
                                                     </p>
                                                 </div>
                                             </div>
                                         ) : (
-                                            <span className="ent-badge ent-badge-neutral inline-flex items-center gap-1.5">
-                                                <span className="h-1.5 w-1.5 rounded-full bg-slate-400" aria-hidden="true" />
+                                            <span className="ent-badge ent-badge-neutral">
+                                                <span className="h-1.5 w-1.5 rounded-full bg-[#64748b]" aria-hidden="true" />
                                                 Unmatched
                                             </span>
                                         )}
@@ -200,11 +198,11 @@ export function StatementDetailPanel({ statement, snapshot, canUpdate, onChanged
                                                 type="button"
                                                 onClick={() => handleUnmatch(line)}
                                                 disabled={isBusy}
-                                                className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
+                                                className="inline-flex items-center gap-1 rounded-lg px-3 py-1 text-[12px] font-medium text-[#475569] transition-colors hover:bg-slate-100 hover:text-[#0f172a] disabled:opacity-50 whitespace-nowrap"
                                                 aria-label={`Unmatch statement line ${line.description || line.id}`}
                                             >
                                                 <Link2Off size={13} aria-hidden="true" />
-                                                <span className="text-[9px] font-black uppercase tracking-widest">Unmatch</span>
+                                                Unmatch
                                             </button>
                                         ) : (
                                             <button
@@ -213,12 +211,12 @@ export function StatementDetailPanel({ statement, snapshot, canUpdate, onChanged
                                                     setMatchingLineId(isMatching ? null : line.id);
                                                     setCandidateId('');
                                                 }}
-                                                className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-primary-600 transition-colors hover:bg-primary-50 hover:text-primary-700"
+                                                className="inline-flex items-center gap-1 rounded-lg px-3 py-1 text-[12px] font-medium text-[#1d4ed8] transition-colors hover:bg-[#e8f2ff] disabled:opacity-50 whitespace-nowrap"
                                                 aria-expanded={isMatching}
                                                 aria-label={`Match statement line ${line.description || line.id}`}
                                             >
                                                 <Link2 size={13} aria-hidden="true" />
-                                                <span className="text-[9px] font-black uppercase tracking-widest">Match</span>
+                                                Match
                                             </button>
                                         )}
                                     </td>
@@ -230,32 +228,29 @@ export function StatementDetailPanel({ statement, snapshot, canUpdate, onChanged
             </div>
 
             {matchingLineId && (
-                <div className="border-t border-slate-100 bg-slate-50/60 px-5 py-4">
-                    <p className="text-[10px] font-black uppercase tracking-widest text-slate-500">
-                        Pick a journal line to match against
+                <div className="border-t border-slate-900/[0.06] bg-slate-50/75 px-5 py-4">
+                    <p className="text-[12.5px] font-medium text-[#475569]">
+                        Select a journal line to match against
                     </p>
                     {candidates.length === 0 ? (
-                        <p className="mt-2 text-xs font-medium text-slate-400">
-                            No unreconciled journal lines available for this account. Mark lines reconciled? Unmark them first, or import a statement for the right account.
+                        <p className="mt-2 text-[12.5px] text-[#64748b]">
+                            No unreconciled journal lines available for this account. Unmark lines first if needed, or import a statement for the matching account.
                         </p>
                     ) : (
-                        <div className="mt-2 space-y-2">
-                            <label htmlFor="match-candidate" className="sr-only">Journal line candidate</label>
-                            <select
-                                id="match-candidate"
-                                className="ent-input"
+                        <div className="mt-2 space-y-3">
+                            <CustomSelect
+                                options={candidates.map(candidate => ({
+                                    label: `${formatDate(candidate.journalEntry?.date)} · ${candidate.journalEntry?.reference || 'No ref'} · ${candidate.journalEntry?.description || candidate.description || 'Journal line'}`,
+                                    value: candidate.id,
+                                    description: `Dr ${Number(candidate.debit).toFixed(2)} / Cr ${Number(candidate.credit).toFixed(2)}`
+                                }))}
                                 value={candidateId}
-                                onChange={e => setCandidateId(e.target.value)}
-                            >
-                                <option value="">Select journal line…</option>
-                                {candidates.map(candidate => (
-                                    <option key={candidate.id} value={candidate.id}>
-                                        {formatDate(candidate.journalEntry?.date)} · {candidate.journalEntry?.reference || 'No ref'} · {candidate.journalEntry?.description || candidate.description || 'Journal line'} · Dr {Number(candidate.debit).toFixed(2)} / Cr {Number(candidate.credit).toFixed(2)}
-                                    </option>
-                                ))}
-                            </select>
+                                onChange={setCandidateId}
+                                placeholder="Select journal line…"
+                                ariaLabel="Journal line candidate"
+                            />
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                                <p className="text-[10px] font-medium text-slate-400">
+                                <p className="text-[12px] text-[#64748b] tabular-nums">
                                     Difference is advisory: {candidateId
                                         ? formatCurrency(Math.abs(
                                             lineAmount(
@@ -267,15 +262,14 @@ export function StatementDetailPanel({ statement, snapshot, canUpdate, onChanged
                                             )
                                         ))
                                         : 'pick a line to preview'}
-                                    {''}
                                 </p>
                                 <div className="flex gap-2">
-                                    <button type="button" className="ent-button-secondary" onClick={() => { setMatchingLineId(null); setCandidateId(''); }}>
+                                    <button type="button" className="btn-secondary whitespace-nowrap" onClick={() => { setMatchingLineId(null); setCandidateId(''); }}>
                                         Cancel
                                     </button>
                                     <button
                                         type="button"
-                                        className="ent-button-primary inline-flex items-center gap-2"
+                                        className="btn-primary gap-2 whitespace-nowrap"
                                         disabled={!candidateId || isBusy}
                                         onClick={() => {
                                             const line = statement.lines.find(l => l.id === matchingLineId);

@@ -47,10 +47,10 @@ const STATUS_LABELS: Record<FnFStatus, string> = {
 };
 
 const STATUS_TONES: Record<FnFStatus, string> = {
-    draft: 'border-slate-200 bg-slate-100 text-slate-600',
-    approved: 'border-sky-200 bg-sky-50 text-sky-700',
-    paid: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-    cancelled: 'border-rose-200 bg-rose-50 text-rose-700',
+    draft: 'ent-badge-neutral',
+    approved: 'ent-badge-info',
+    paid: 'ent-badge-success',
+    cancelled: 'ent-badge-danger',
 };
 
 const OVERRIDE_FIELDS = [
@@ -78,10 +78,10 @@ const employeeName = (settlement: FnFSettlement): string =>
         : '';
 
 function StatusBadge({ status }: { status?: FnFStatus }) {
-    if (!status) return <span className="text-slate-400">—</span>;
+    if (!status) return <span className="text-[#94a3b8]">—</span>;
     return (
         <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ${STATUS_TONES[status] ?? STATUS_TONES.draft}`}
+            className={`ent-badge ${STATUS_TONES[status] ?? STATUS_TONES.draft}`}
         >
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" aria-hidden="true" />
             {STATUS_LABELS[status] ?? status}
@@ -135,15 +135,15 @@ function SummaryCard({
     big?: boolean;
 }) {
     const toneClass =
-        tone === 'emerald' ? 'text-emerald-600' : tone === 'rose' ? 'text-rose-600' : 'text-slate-900';
+        tone === 'emerald' ? 'text-[#15803d]' : tone === 'rose' ? 'text-[#be123c]' : 'text-[#0f172a]';
     return (
-        <div className="ent-card p-4">
-            <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">{label}</p>
-            <p className={`mt-1 font-mono font-black tabular-nums tracking-tight ${big ? 'text-xl' : 'text-base'} ${toneClass}`}>
+        <div className={`ent-card p-4 ${big ? 'ent-hero-tint' : ''}`}>
+            <p className="text-[12px] font-medium text-[#64748b]">{label}</p>
+            <p className={`mt-1 font-mono font-semibold tabular-nums tracking-tight ${big ? 'text-[22px]' : 'text-[18px]'} ${toneClass}`}>
                 {value}
             </p>
             {hint && (
-                <p className="mt-0.5 text-[9px] font-bold uppercase tracking-widest text-slate-400">{hint}</p>
+                <p className="mt-1 text-[11.5px] text-[#64748b]">{hint}</p>
             )}
         </div>
     );
@@ -152,8 +152,8 @@ function SummaryCard({
 function DetailRow({ label, value }: { label: string; value: ReactNode }) {
     return (
         <div className="flex items-start justify-between gap-3">
-            <dt className="shrink-0 text-[9px] font-black uppercase tracking-widest text-slate-400">{label}</dt>
-            <dd className="min-w-0 truncate text-right text-[11px] font-bold text-slate-700">{value}</dd>
+            <dt className="shrink-0 text-[12px] font-medium text-[#64748b]">{label}</dt>
+            <dd className="min-w-0 truncate text-right text-[12.5px] font-medium text-[#0f172a]">{value}</dd>
         </div>
     );
 }
@@ -400,7 +400,7 @@ export default function FnFSettlementDetailPage({ params }: { params: { id: stri
             <div className="space-y-4">
                 <ErrorState title="Couldn't load FnF settlement" message={error || 'FnF settlement not found'} onRetry={load} />
                 <div className="text-center">
-                    <Link href="/payroll/fnf" className="text-[10px] font-black uppercase tracking-widest text-primary-600 hover:text-primary-700">
+                    <Link href="/payroll/fnf" className="text-[11.5px] font-medium text-primary-600 hover:text-primary-700">
                         Back to FnF settlements
                     </Link>
                 </div>
@@ -429,7 +429,7 @@ export default function FnFSettlementDetailPage({ params }: { params: { id: stri
                 icon={FileText}
                 actions={
                     <div className="flex flex-wrap items-center gap-2">
-                        <Link href="/payroll/fnf" className="ent-button-secondary inline-flex items-center gap-2">
+                        <Link href="/payroll/fnf" className="btn-secondary gap-1.5 whitespace-nowrap">
                             <ArrowLeft size={14} aria-hidden="true" />
                             Back
                         </Link>
@@ -437,7 +437,7 @@ export default function FnFSettlementDetailPage({ params }: { params: { id: stri
                             type="button"
                             onClick={handleDownloadPdf}
                             disabled={downloading}
-                            className="ent-button-secondary inline-flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="btn-secondary gap-1.5 whitespace-nowrap"
                         >
                             <Download size={14} aria-hidden="true" />
                             {downloading ? 'Preparing…' : 'Download PDF'}
@@ -447,7 +447,7 @@ export default function FnFSettlementDetailPage({ params }: { params: { id: stri
                                 type="button"
                                 onClick={handleCancel}
                                 disabled={pending !== null}
-                                className="ent-button-danger inline-flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-50"
+                                className="ent-button-danger gap-1.5 whitespace-nowrap"
                             >
                                 <XCircle size={14} aria-hidden="true" />
                                 Cancel
@@ -459,7 +459,7 @@ export default function FnFSettlementDetailPage({ params }: { params: { id: stri
                                 onClick={handleApprove}
                                 disabled={pending !== null || net < 0}
                                 title={net < 0 ? 'Net payable is negative; adjust deductions first' : undefined}
-                                className="ent-button-primary inline-flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-50"
+                                className="btn-primary gap-1.5 whitespace-nowrap"
                             >
                                 <CheckCircle2 size={14} aria-hidden="true" />
                                 Approve
@@ -471,7 +471,7 @@ export default function FnFSettlementDetailPage({ params }: { params: { id: stri
                                 onClick={openPay}
                                 disabled={!canPostJournal}
                                 title={!canPostJournal ? 'Requires Accounting update permission' : undefined}
-                                className="ent-button-primary inline-flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-50"
+                                className="btn-primary gap-1.5 whitespace-nowrap"
                             >
                                 <Banknote size={14} aria-hidden="true" />
                                 Pay
@@ -481,25 +481,25 @@ export default function FnFSettlementDetailPage({ params }: { params: { id: stri
                 }
             />
 
-            <div className="ent-card flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
+            <div className="ent-card flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-3.5">
                 <StatusBadge status={status} />
                 {settlement.approvedAt && (
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500">
+                    <span className="text-[12px] text-[#64748b]">
                         Approved {formatDateTime(settlement.approvedAt)}
                     </span>
                 )}
                 {settlement.paidAt && (
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500">
+                    <span className="text-[12px] text-[#64748b]">
                         Paid {formatDateTime(settlement.paidAt)}
                     </span>
                 )}
                 {settlement.journalEntryId && (
-                    <span className="font-mono text-[10px] font-bold text-slate-500">
+                    <span className="font-mono text-[12px] font-medium text-[#475569]">
                         Journal #{shortId(settlement.journalEntryId)}
                     </span>
                 )}
                 {pendingClearances.length > 0 && (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest text-amber-600">
+                    <span className="ent-badge ent-badge-warning">
                         <AlertCircle size={12} aria-hidden="true" />
                         Clearances pending: {pendingClearances.join(', ')}
                     </span>
@@ -507,13 +507,13 @@ export default function FnFSettlementDetailPage({ params }: { params: { id: stri
             </div>
 
             {isApproved && canUpdate && !canPostJournal && (
-                <div className="ent-card border-amber-200 bg-amber-50 px-4 py-2 text-[10px] font-bold uppercase tracking-widest text-amber-700">
+                <div className="rounded-xl bg-[#fff2e5] px-4 py-3 text-[12.5px] font-medium text-[#c2410c]">
                     Pay requires Accounting update permission.
                 </div>
             )}
 
             {net < 0 && (
-                <div role="alert" className="ent-card border-rose-200 bg-rose-50 px-4 py-2 text-[10px] font-bold uppercase tracking-widest text-rose-700">
+                <div role="alert" className="rounded-xl bg-[#fdecec] px-4 py-3 text-[12.5px] font-medium text-[#be123c]">
                     Net payable is negative. Adjust deductions before approving or paying.
                 </div>
             )}
@@ -537,8 +537,8 @@ export default function FnFSettlementDetailPage({ params }: { params: { id: stri
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
                 <div className="space-y-4 lg:col-span-2">
                     <div className="ent-card overflow-hidden">
-                        <div className="border-b border-slate-100 px-4 py-3">
-                            <h2 className="text-xs font-black uppercase tracking-widest text-slate-900">
+                        <div className="border-b border-slate-900/[0.06] px-5 py-3.5">
+                            <h2 className="text-[13.5px] font-semibold text-[#0f172a]">
                                 Settlement breakdown
                             </h2>
                         </div>
@@ -553,75 +553,75 @@ export default function FnFSettlementDetailPage({ params }: { params: { id: stri
                                 </thead>
                                 <tbody>
                                     <tr>
-                                        <td colSpan={2} className="bg-slate-50 text-[9px] font-black uppercase tracking-widest text-emerald-600">
+                                        <td colSpan={2} className="bg-[#f8fafc] text-[12px] font-semibold text-[#15803d]">
                                             Earnings
                                         </td>
                                     </tr>
                                     {displayLines.earnings.length === 0 ? (
                                         <tr>
-                                            <td colSpan={2} className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                                            <td colSpan={2} className="text-[12px] text-[#64748b]">
                                                 None
                                             </td>
                                         </tr>
                                     ) : (
                                         displayLines.earnings.map((line) => (
                                             <tr key={`earning-${line.label}`}>
-                                                <td className="max-w-[220px] truncate text-[11px] font-bold text-slate-700" title={line.label}>
+                                                <td className="max-w-[240px] truncate text-[13px] font-medium text-[#0f172a]" title={line.label}>
                                                     {line.label}
                                                 </td>
-                                                <td className="whitespace-nowrap text-right font-mono text-[11px] font-bold tabular-nums text-slate-900">
+                                                <td className="whitespace-nowrap text-right font-mono text-[13px] font-medium tabular-nums text-[#0f172a]">
                                                     {formatCurrency(line.amount)}
                                                 </td>
                                             </tr>
                                         ))
                                     )}
                                     <tr>
-                                        <td colSpan={2} className="bg-slate-50 text-[9px] font-black uppercase tracking-widest text-rose-600">
+                                        <td colSpan={2} className="bg-[#f8fafc] text-[12px] font-semibold text-[#be123c]">
                                             Deductions
                                         </td>
                                     </tr>
                                     {displayLines.deductions.length === 0 ? (
                                         <tr>
-                                            <td colSpan={2} className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                                            <td colSpan={2} className="text-[12px] text-[#64748b]">
                                                 None
                                             </td>
                                         </tr>
                                     ) : (
                                         displayLines.deductions.map((line) => (
                                             <tr key={`deduction-${line.label}`}>
-                                                <td className="max-w-[220px] truncate text-[11px] font-bold text-slate-700" title={line.label}>
+                                                <td className="max-w-[240px] truncate text-[13px] font-medium text-[#0f172a]" title={line.label}>
                                                     {line.label}
                                                 </td>
-                                                <td className="whitespace-nowrap text-right font-mono text-[11px] font-bold tabular-nums text-rose-600">
+                                                <td className="whitespace-nowrap text-right font-mono text-[13px] font-medium tabular-nums text-[#be123c]">
                                                     {formatCurrency(line.amount)}
                                                 </td>
                                             </tr>
                                         ))
                                     )}
                                 </tbody>
-                                <tfoot>
+                                <tfoot className="bg-[#f8fafc] border-t border-slate-900/[0.06]">
                                     <tr>
-                                        <th scope="row" className="text-[9px] font-black uppercase tracking-widest text-slate-500">
+                                        <th scope="row" className="px-4 py-2.5 text-[12.5px] font-medium text-[#64748b]">
                                             Gross payable
                                         </th>
-                                        <td className="text-right font-mono text-[11px] font-black tabular-nums text-slate-900">
+                                        <td className="px-4 py-2.5 text-right font-mono text-[13px] font-semibold tabular-nums text-[#0f172a]">
                                             {formatCurrency(settlement.grossPayable)}
                                         </td>
                                     </tr>
                                     <tr>
-                                        <th scope="row" className="text-[9px] font-black uppercase tracking-widest text-slate-500">
+                                        <th scope="row" className="px-4 py-2.5 text-[12.5px] font-medium text-[#64748b]">
                                             Total deductions
                                         </th>
-                                        <td className="text-right font-mono text-[11px] font-black tabular-nums text-rose-600">
+                                        <td className="px-4 py-2.5 text-right font-mono text-[13px] font-semibold tabular-nums text-[#be123c]">
                                             {formatCurrency(settlement.totalDeductions)}
                                         </td>
                                     </tr>
                                     <tr>
-                                        <th scope="row" className="text-[9px] font-black uppercase tracking-widest text-slate-900">
+                                        <th scope="row" className="px-4 py-3 text-[13px] font-semibold text-[#0f172a]">
                                             Net payable
                                         </th>
                                         <td
-                                            className={`text-right font-mono text-xs font-black tabular-nums ${net < 0 ? 'text-rose-600' : 'text-emerald-600'}`}
+                                            className={`px-4 py-3 text-right font-mono text-[15px] font-semibold tabular-nums ${net < 0 ? 'text-[#be123c]' : 'text-[#15803d]'}`}
                                         >
                                             {formatCurrency(settlement.netPayable)}
                                         </td>
@@ -632,17 +632,17 @@ export default function FnFSettlementDetailPage({ params }: { params: { id: stri
                     </div>
 
                     {isDraft && canUpdate && (
-                        <form onSubmit={handleSaveOverrides} className="ent-card space-y-3 p-4" noValidate>
+                        <form onSubmit={handleSaveOverrides} className="ent-card space-y-4 p-5" noValidate>
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                                <h2 className="text-xs font-black uppercase tracking-widest text-slate-900">
+                                <h2 className="text-[13.5px] font-semibold text-[#0f172a]">
                                     Overrides
                                 </h2>
-                                <span className="text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                                <span className="text-[11.5px] text-[#64748b]">
                                     Draft only · saving recalculates totals
                                 </span>
                             </div>
 
-                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                                 {OVERRIDE_FIELDS.map((field) => (
                                     <div key={field.key} className="space-y-1.5">
                                         <Label htmlFor={`fnf-override-${field.key}`}>{field.label}</Label>
@@ -678,22 +678,22 @@ export default function FnFSettlementDetailPage({ params }: { params: { id: stri
                             </div>
 
                             {overrideError && (
-                                <p id="fnf-override-error" role="alert" className="text-[11px] font-bold text-rose-600">
+                                <p id="fnf-override-error" role="alert" className="text-[12px] font-medium text-[#be123c]">
                                     {overrideError}
                                 </p>
                             )}
 
                             <div className="flex justify-end">
                                 <Button type="submit" isLoading={pending === 'save'}>
-                                    Recalculate &amp; Save
+                                    Recalculate &amp; save
                                 </Button>
                             </div>
                         </form>
                     )}
                 </div>
 
-                <div className="ent-card h-fit space-y-3 p-4">
-                    <h2 className="text-xs font-black uppercase tracking-widest text-slate-900">
+                <div className="ent-card h-fit space-y-3.5 p-5">
+                    <h2 className="text-[13.5px] font-semibold text-[#0f172a]">
                         Settlement details
                     </h2>
                     <dl className="space-y-2.5">
@@ -703,7 +703,7 @@ export default function FnFSettlementDetailPage({ params }: { params: { id: stri
                                 <>
                                     {employee || '—'}
                                     {settlement.employee?.employeeId ? (
-                                        <span className="ml-1 text-[9px] uppercase text-slate-400">
+                                        <span className="ml-1 text-[11.5px] font-mono text-[#64748b]">
                                             ({settlement.employee.employeeId})
                                         </span>
                                     ) : null}
@@ -722,9 +722,9 @@ export default function FnFSettlementDetailPage({ params }: { params: { id: stri
                             value={
                                 clearance ? (
                                     pendingClearances.length === 0 ? (
-                                        <span className="text-emerald-600">Cleared</span>
+                                        <span className="text-[#15803d]">Cleared</span>
                                     ) : (
-                                        <span className="text-amber-600">{pendingClearances.length} pending</span>
+                                        <span className="text-[#c2410c]">{pendingClearances.length} pending</span>
                                     )
                                 ) : (
                                     'Not tracked'
@@ -734,9 +734,9 @@ export default function FnFSettlementDetailPage({ params }: { params: { id: stri
                         <DetailRow label="Created" value={formatDateTime(settlement.createdAt)} />
                     </dl>
                     {settlement.notes && (
-                        <div className="border-t border-slate-100 pt-3">
-                            <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">Notes</p>
-                            <p className="mt-1 whitespace-pre-wrap text-xs font-medium text-slate-600">
+                        <div className="border-t border-slate-900/[0.06] pt-3">
+                            <p className="text-[11.5px] font-medium text-[#64748b]">Notes</p>
+                            <p className="mt-1 whitespace-pre-wrap text-[12.5px] text-[#334155]">
                                 {settlement.notes}
                             </p>
                         </div>
@@ -769,25 +769,25 @@ export default function FnFSettlementDetailPage({ params }: { params: { id: stri
                             className="w-full"
                         />
                         {bankAccountsError && (
-                            <p className="text-[10px] font-bold text-amber-600">{bankAccountsError}</p>
+                            <p className="text-[11.5px] font-medium text-[#c2410c]">{bankAccountsError}</p>
                         )}
-                        <p className="text-[10px] font-medium text-slate-400">
+                        <p className="text-[11.5px] text-[#64748b]">
                             Leave empty to use the company&apos;s default bank posting account.
                         </p>
                     </div>
 
                     {payError && (
-                        <p role="alert" className="text-[11px] font-bold text-rose-600">
+                        <p role="alert" className="text-[12px] font-medium text-[#be123c]">
                             {payError}
                         </p>
                     )}
 
-                    <div className="flex justify-end gap-2 pt-2">
-                        <Button type="button" variant="outline" onClick={() => setIsPayOpen(false)}>
+                    <div className="flex justify-end gap-2 pt-3 border-t border-slate-900/[0.06]">
+                        <Button type="button" variant="secondary" onClick={() => setIsPayOpen(false)}>
                             Cancel
                         </Button>
                         <Button type="submit" isLoading={paying}>
-                            Record Payment
+                            Record payment
                         </Button>
                     </div>
                 </form>

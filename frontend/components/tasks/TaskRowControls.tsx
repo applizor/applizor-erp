@@ -232,7 +232,7 @@ function PortalPopover({
                     style={style}
                     onClick={(e) => e.stopPropagation()}
                     onKeyDown={(e) => e.stopPropagation()}
-                    className="flex flex-col overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-xl"
+                    className="flex flex-col overflow-y-auto rounded-xl border border-[#e6e9ef] bg-white shadow-[0_12px_32px_-8px_rgb(16_24_40/0.14),0_2px_8px_-2px_rgb(16_24_40/0.06)]"
                 >
                     {children(() => setOpenState(false))}
                 </div>,
@@ -274,7 +274,7 @@ export function InlineStatusMenu({
             width={196}
             align="left"
             trigger={(
-                <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[10px] font-semibold uppercase tracking-wide whitespace-nowrap transition-colors ${disabled ? '' : 'hover:brightness-95 cursor-pointer'} ${style.badge}`}>
+                <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md border text-[11.5px] font-medium whitespace-nowrap transition-colors ${disabled ? '' : 'hover:brightness-95 cursor-pointer'} ${style.badge}`}>
                     <span
                         className={`w-1.5 h-1.5 rounded-full shrink-0 ${current?.color ? '' : style.dot}`}
                         style={current?.color ? { backgroundColor: current.color } : undefined}
@@ -299,7 +299,7 @@ export function InlineStatusMenu({
                                     if (!active) onChange(opt.value);
                                     close();
                                 }}
-                                className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors ${active ? 'bg-primary-50/70 font-semibold text-primary-800' : 'text-slate-700 hover:bg-slate-50 font-medium'}`}
+                                className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors ${active ? 'bg-slate-900/[0.06] font-semibold text-[#0f172a]' : 'text-slate-700 hover:bg-slate-50 font-medium'}`}
                             >
                                 <span
                                     className={`w-2 h-2 rounded-full shrink-0 ${opt.color ? '' : optStyle?.dot || 'bg-slate-400'}`}
@@ -307,7 +307,7 @@ export function InlineStatusMenu({
                                     aria-hidden="true"
                                 />
                                 <span className="flex-1 truncate">{opt.label}</span>
-                                {active && <Check size={12} className="text-primary-600 shrink-0" aria-hidden="true" />}
+                                {active && <Check size={12} className="text-[#111827] shrink-0" aria-hidden="true" />}
                             </button>
                         );
                     })}
@@ -341,7 +341,7 @@ export function InlinePriorityMenu({
             width={156}
             align="left"
             trigger={(
-                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-semibold uppercase tracking-wide whitespace-nowrap transition-colors ${disabled ? '' : 'hover:brightness-95 cursor-pointer'} ${current.badge}`}>
+                <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-[6px] border text-[11.5px] font-medium whitespace-nowrap transition-colors ${disabled ? '' : 'hover:brightness-95 cursor-pointer'} ${current.badge}`}>
                     <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${current.dot}`} aria-hidden="true" />
                     {current.label}
                     {!disabled && <ChevronDown size={10} className="opacity-60 shrink-0" aria-hidden="true" />}
@@ -361,11 +361,11 @@ export function InlinePriorityMenu({
                                     if (!active) onChange(opt.value);
                                     close();
                                 }}
-                                className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors ${active ? 'bg-primary-50/70 font-semibold text-primary-800' : 'text-slate-700 hover:bg-slate-50 font-medium'}`}
+                                className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors ${active ? 'bg-slate-900/[0.06] font-semibold text-[#0f172a]' : 'text-slate-700 hover:bg-slate-50 font-medium'}`}
                             >
                                 <span className={`w-2 h-2 rounded-full shrink-0 ${opt.dot}`} aria-hidden="true" />
                                 <span className="flex-1">{opt.label}</span>
-                                {active && <Check size={12} className="text-primary-600 shrink-0" aria-hidden="true" />}
+                                {active && <Check size={12} className="text-[#111827] shrink-0" aria-hidden="true" />}
                             </button>
                         );
                     })}
@@ -520,7 +520,7 @@ export function InlineAssigneeMenu({
                                     value={search}
                                     onChange={(e) => setSearch(e.target.value)}
                                     placeholder="Search members..."
-                                    className="w-full rounded border border-slate-200 pl-7 pr-2 py-1 text-xs outline-none focus:border-primary-500"
+                                    className="w-full rounded-lg border border-slate-900/[0.08] pl-7 pr-2 py-1 text-xs outline-none focus:border-[#111827]"
                                 />
                             </div>
                         </div>
@@ -552,13 +552,13 @@ export function InlineAssigneeMenu({
                                             role="menuitemcheckbox"
                                             aria-checked={active}
                                             onClick={() => toggleMember(m)}
-                                            className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors ${active ? 'bg-primary-50/70 text-primary-900 font-medium' : 'text-slate-700 hover:bg-slate-50'}`}
+                                            className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors ${active ? 'bg-slate-900/[0.06] text-[#0f172a] font-medium' : 'text-slate-700 hover:bg-slate-50'}`}
                                         >
                                             <span className="w-5 h-5 rounded-full bg-slate-200 text-slate-700 text-[9px] font-semibold flex items-center justify-center shrink-0">
                                                 {getInitials(m.firstName, m.lastName)}
                                             </span>
                                             <span className="flex-1 truncate">{name}</span>
-                                            <span className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${active ? 'bg-primary-600 border-primary-600 text-white' : 'border-slate-300 bg-white'}`}>
+                                            <span className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${active ? 'bg-[#111827] border-[#111827] text-white' : 'border-slate-300 bg-white'}`}>
                                                 {active && <Check size={10} aria-hidden="true" />}
                                             </span>
                                         </button>
@@ -675,12 +675,12 @@ export function InlineQuickComment({
         >
             {(close) => (
                 <div className="flex flex-col">
-                    <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-slate-100 bg-slate-50">
+                    <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-slate-900/[0.06] bg-white/80">
                         <span className="text-xs font-semibold text-slate-800 truncate">Comments · {taskTitle}</span>
                         <button
                             type="button"
                             onClick={() => { close(); onOpenFullThread(); }}
-                            className="text-[11px] font-medium text-primary-600 hover:text-primary-700 whitespace-nowrap shrink-0"
+                            className="text-[11px] font-medium text-[#0f172a] hover:underline whitespace-nowrap shrink-0"
                         >
                             Full thread
                         </button>
@@ -700,7 +700,7 @@ export function InlineQuickComment({
                                     : c.clientMember?.name || c.client?.name || 'System';
                                 const isClient = Boolean(c.clientId || c.clientMemberId || c.clientMember);
                                 return (
-                                    <div key={c.id} className={`rounded-md border px-2.5 py-2 text-xs ${c.isInternal ? 'bg-slate-50 border-slate-200/80' : isClient ? 'bg-amber-50/60 border-amber-200/70' : 'bg-white border-slate-200'}`}>
+                                    <div key={c.id} className={`rounded-lg border px-2.5 py-2 text-xs ${c.isInternal ? 'bg-white/70 border-slate-900/[0.08]' : isClient ? 'bg-[#fff2e5]/65 border-[#fed7aa]/70' : 'bg-white border-slate-900/[0.08]'}`}>
                                         <div className="flex items-center justify-between gap-2 mb-0.5">
                                             <span className="font-semibold text-slate-800 truncate">{author}</span>
                                             <span className="text-[10px] text-slate-400 shrink-0">{shortTimeAgo(c.createdAt)}</span>
@@ -712,7 +712,7 @@ export function InlineQuickComment({
                         )}
                     </div>
 
-                    <div className="border-t border-slate-100 p-2.5 space-y-2 bg-white">
+                    <div className="border-t border-slate-900/[0.06] p-2.5 space-y-2 bg-white">
                         <textarea
                             value={draft}
                             onChange={(e) => setDraft(e.target.value)}
@@ -724,15 +724,15 @@ export function InlineQuickComment({
                             }}
                             rows={2}
                             placeholder="Write a quick comment… (Ctrl+Enter)"
-                            className="w-full rounded-md border border-slate-200 px-2.5 py-1.5 text-xs outline-none focus:border-primary-500 resize-none"
+                            className="ent-textarea w-full !px-2.5 !py-1.5 text-xs resize-none"
                         />
                         <div className="flex items-center justify-between gap-2">
-                            <div className="inline-flex rounded border border-slate-200 bg-slate-50 p-0.5" role="group" aria-label="Comment visibility">
+                            <div className="inline-flex rounded-[10px] border border-slate-900/[0.08] bg-slate-100/80 p-0.5" role="group" aria-label="Comment visibility">
                                 <button
                                     type="button"
                                     onClick={() => setIsInternal(true)}
                                     aria-pressed={isInternal}
-                                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium ${isInternal ? 'bg-slate-900 text-white' : 'text-slate-600'}`}
+                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-medium transition-colors ${isInternal ? 'bg-[#111827] text-white shadow-sm' : 'text-slate-600'}`}
                                 >
                                     <Lock size={9} /> Internal
                                 </button>
@@ -740,7 +740,7 @@ export function InlineQuickComment({
                                     type="button"
                                     onClick={() => setIsInternal(false)}
                                     aria-pressed={!isInternal}
-                                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium ${!isInternal ? 'bg-amber-500 text-white' : 'text-slate-600'}`}
+                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-medium transition-colors ${!isInternal ? 'bg-[#b45309] text-white shadow-sm' : 'text-slate-600'}`}
                                 >
                                     <Eye size={9} /> Client
                                 </button>
@@ -749,7 +749,7 @@ export function InlineQuickComment({
                                 type="button"
                                 onClick={() => void submit()}
                                 disabled={!draft.trim() || posting}
-                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-semibold text-white disabled:opacity-40 ${isInternal ? 'bg-primary-600 hover:bg-primary-700' : 'bg-amber-600 hover:bg-amber-700'}`}
+                                className={`inline-flex items-center gap-1 px-3 py-1 rounded-lg text-[11px] font-semibold text-white disabled:opacity-40 ${isInternal ? 'bg-[#111827] hover:bg-slate-800' : 'bg-[#b45309] hover:bg-amber-800'}`}
                             >
                                 <Send size={10} /> {posting ? '…' : 'Send'}
                             </button>

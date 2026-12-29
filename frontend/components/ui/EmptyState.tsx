@@ -24,13 +24,13 @@ export function EmptyState({ icon: Icon, title, description, action, className }
             )}
         >
             {Icon && (
-                <div className="w-12 h-12 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-center mb-4">
-                    <Icon size={22} className="text-slate-400" aria-hidden="true" />
+                <div className="w-11 h-11 rounded-full bg-white border border-white shadow-[0_6px_18px_-6px_rgba(15,23,42,0.12)] flex items-center justify-center mb-4">
+                    <Icon size={20} className="text-[#111827]" aria-hidden="true" />
                 </div>
             )}
-            <h3 className="text-[15px] font-semibold text-slate-900">{title}</h3>
+            <h3 className="text-[14.5px] font-semibold text-[#0f172a]">{title}</h3>
             {description && (
-                <p className="text-[13px] text-slate-500 font-normal mt-1.5 max-w-md leading-relaxed">{description}</p>
+                <p className="text-[12.5px] text-[#64748b] font-normal mt-1.5 max-w-md leading-relaxed">{description}</p>
             )}
             {action && (
                 <div className="mt-5 flex flex-wrap items-center justify-center gap-3">{action}</div>

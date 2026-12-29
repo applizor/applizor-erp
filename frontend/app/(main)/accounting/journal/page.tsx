@@ -4,9 +4,22 @@ import { useState, useEffect } from 'react';
 import { accountingApi, LedgerAccount, JournalEntry, downloadCsv } from '@/lib/api/accounting';
 import { FileText, Plus, Trash2, RefreshCw, Pencil, Download } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
+import { useConfirm } from '@/hooks/useConfirm';
 import { format } from 'date-fns';
 import { useCurrency } from '@/context/CurrencyContext';
 import { Dialog } from '@/components/ui/Dialog';
+import PageHeader from '@/components/ui/PageHeader';
+import { MicroBentoCard } from '@/components/ui/DetailBentoPrimitives';
+import { CustomSelect } from '@/components/ui/CustomSelect';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { TableRowSkeleton } from '@/components/ui/Skeleton';
+import {
+    MobileCardList,
+    MobileCard,
+    MobileCardHeader,
+    MobileCardActions,
+    MobileCardSkeleton,
+} from '@/components/ui/MobileCardList';
 
 interface JournalLineForm {
     accountId: string;
@@ -30,6 +43,7 @@ const isSystemLinked = (reference?: string | null) => {
 export default function JournalEntryPage() {
     const { formatCurrency } = useCurrency();
     const toast = useToast();
+    const { confirm } = useConfirm();
     const [entries, setEntries] = useState<JournalEntry[]>([]);
     const [accounts, setAccounts] = useState<LedgerAccount[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -140,7 +154,7 @@ export default function JournalEntryPage() {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        const { totalDebit, totalCredit, difference } = calculateTotals();
+        const { totalDebit, difference } = calculateTotals();
 
         if (Math.abs(difference) > 0.01) {
             toast.error(`Entry is unbalanced. Difference: ${difference.toFixed(2)}`);
@@ -156,10 +170,10 @@ export default function JournalEntryPage() {
             setIsSubmitting(true);
             if (editingId) {
                 await accountingApi.updateJournalEntry(editingId, formData);
-                toast.success('Journal Entry updated successfully');
+                toast.success('Journal entry updated successfully');
             } else {
                 await accountingApi.createJournalEntry(formData);
-                toast.success('Journal Entry posted successfully');
+                toast.success('Journal entry posted successfully');
             }
             setIsModalOpen(false);
             resetForm();
@@ -185,9 +199,15 @@ export default function JournalEntryPage() {
         const reconciled = (entry.lines || []).some(l => !!l.reconciledAt);
         const confirmMsg = reconciled
             ? 'This entry has reconciled lines and cannot be deleted until unreconciled. Continue to check?'
-            : `Delete journal entry ${entry.reference || entry.id}?\n\nAccount balances will be reverted and ledgers stay in sync.`;
+            : `Delete journal entry ${entry.reference || entry.id}? Account balances will be reverted and ledgers stay in sync.`;
 
-        if (!confirm(confirmMsg)) return;
+        const ok = await confirm({
+            title: 'Delete journal entry',
+            message: confirmMsg,
+            type: 'danger',
+            confirmText: 'Delete',
+        });
+        if (!ok) return;
 
         try {
             await accountingApi.deleteJournalEntry(entry.id);
@@ -205,18 +225,18 @@ export default function JournalEntryPage() {
 
     const handleSync = async () => {
         try {
-            toast.info('Reconciling ledger balances...');
+            toast.info('Syncing ledger balances…');
             await accountingApi.reconcileLedger();
-            toast.success('Ledger reconciled successfully');
+            toast.success('Ledgers synced successfully');
             fetchRecentEntries();
         } catch (error) {
-            toast.error('Reconciliation failed');
+            toast.error('Sync failed');
         }
     };
 
     const handleExport = async () => {
         try {
-            toast.info('Exporting journal entries...');
+            toast.info('Exporting journal entries…');
             await accountingApi.downloadExport(
                 'JOURNAL',
                 `Journal_Entries_${new Date().toISOString().split('T')[0]}.csv`,
@@ -226,7 +246,6 @@ export default function JournalEntryPage() {
             );
             toast.success('Journal exported');
         } catch {
-            // Fallback: client-side from loaded rows
             try {
                 const rows: (string | number)[][] = [];
                 for (const entry of entries) {
@@ -256,302 +275,363 @@ export default function JournalEntryPage() {
     };
 
     const { totalDebit, totalCredit, difference } = calculateTotals();
+    const accountOptions = accounts.map(acc => ({
+        label: `${acc.code} · ${acc.name}`,
+        value: acc.id,
+        description: acc.type
+    }));
 
     return (
-        <div className="p-6">
-            <div className="bg-white p-5 rounded-md border border-gray-200 shadow-sm flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 mb-6">
-                <div className="flex items-center gap-4">
-                    <div className="p-2.5 bg-primary-900 rounded-md shadow-lg">
-                        <FileText className="w-5 h-5 text-white" />
+        <div className="space-y-4 pb-8">
+            <PageHeader
+                title="Journal entries"
+                subtitle="Record manual general ledger adjustments and review posted entries"
+                icon={FileText}
+                actions={
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={handleSync}
+                            className="btn-secondary gap-2 whitespace-nowrap"
+                            title="Recalculate account balances from posted journal lines"
+                        >
+                            <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} aria-hidden="true" />
+                            Sync ledgers
+                        </button>
+                        <button type="button" onClick={handleExport} className="btn-secondary gap-2 whitespace-nowrap">
+                            <Download size={14} aria-hidden="true" />
+                            Export CSV
+                        </button>
+                        <button type="button" onClick={openCreate} className="btn-primary gap-2 whitespace-nowrap">
+                            <Plus size={14} aria-hidden="true" />
+                            New entry
+                        </button>
                     </div>
-                    <div>
-                        <h1 className="text-lg font-black text-gray-900 tracking-tight leading-none uppercase">
-                            Journal Entries
-                        </h1>
-                        <p className="text-[10px] text-gray-500 font-bold mt-1 uppercase tracking-widest leading-none">
-                            Manual General Ledger Adjustments
-                        </p>
-                    </div>
-                </div>
-                <div className="flex items-center gap-3 flex-wrap">
-                    <button
-                        onClick={handleSync}
-                        className="ent-button-secondary flex items-center gap-2"
-                        title="Fix balance discrepancies"
-                    >
-                        <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
-                        Sync Ledgers
-                    </button>
-                    <button onClick={handleExport} className="btn-secondary flex items-center gap-2">
-                        <Download size={14} />
-                        Export CSV
-                    </button>
-                    <button onClick={openCreate} className="btn-primary flex items-center gap-2">
-                        <Plus size={14} />
-                        New Entry
-                    </button>
-                </div>
+                }
+            />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <MicroBentoCard
+                    label="Journal entries"
+                    value={isLoading ? '—' : entries.length}
+                    sublabel="Recorded ledger vouchers"
+                    highlight
+                    visual="bars"
+                />
+                <MicroBentoCard
+                    label="Manual vouchers"
+                    value={isLoading ? '—' : entries.filter((e) => !isSystemLinked(e.reference)).length}
+                    sublabel={`${entries.filter((e) => isSystemLinked(e.reference)).length} system-linked`}
+                    badge="Editable"
+                    badgeTone="info"
+                />
+                <MicroBentoCard
+                    label="Ledger volume"
+                    value={
+                        isLoading
+                            ? '—'
+                            : formatCurrency(
+                                  entries.reduce(
+                                      (sum, e) => sum + e.lines.reduce((s, l) => s + Number(l.debit || 0), 0),
+                                      0
+                                  )
+                              )
+                    }
+                    sublabel="Cumulative debit total"
+                    badge="Balanced"
+                    badgeTone="success"
+                />
+                <MicroBentoCard
+                    label="Ledger accounts"
+                    value={isLoading ? '—' : accounts.length}
+                    sublabel="Active chart of accounts"
+                    badge="COA"
+                    badgeTone="neutral"
+                />
             </div>
 
-            <div className="ent-table-container hidden md:block">
-                <table className="ent-table">
-                    <thead>
-                        <tr>
-                            <th className="text-left">Date</th>
-                            <th className="text-left">Reference</th>
-                            <th className="text-left w-1/3">Description</th>
-                            <th className="text-right">Total Debit</th>
-                            <th className="text-right">Lines</th>
-                            <th className="text-center w-24">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {isLoading ? (
-                            <tr><td colSpan={6} className="text-center py-8 text-gray-400">Loading...</td></tr>
-                        ) : entries.length === 0 ? (
-                            <tr><td colSpan={6} className="text-center py-8 text-gray-400 italic">No journal entries found.</td></tr>
-                        ) : entries.map((entry) => {
-                            const total = entry.lines.reduce((sum, l) => sum + Number(l.debit), 0);
-                            const locked = isSystemLinked(entry.reference);
-                            return (
-                                <tr key={entry.id} className="hover:bg-gray-50/50">
-                                    <td className="text-gray-500 font-medium">{format(new Date(entry.date), 'dd MMM yyyy')}</td>
-                                    <td className="font-bold text-gray-900">
-                                        {entry.reference}
-                                        {locked && (
-                                            <span className="ml-2 text-[8px] uppercase tracking-widest text-amber-600 font-black">System</span>
+            {!isLoading && entries.length === 0 ? (
+                <EmptyState
+                    icon={FileText}
+                    title="No journal entries"
+                    description="Create a manual journal entry to adjust ledger accounts or record opening balances."
+                    action={
+                        <button type="button" onClick={openCreate} className="btn-primary gap-2 whitespace-nowrap">
+                            <Plus size={14} aria-hidden="true" />
+                            New entry
+                        </button>
+                    }
+                />
+            ) : (
+                <div className="ent-card overflow-hidden">
+                    <div className="ent-table-container hidden md:block">
+                        <table className="ent-table">
+                            <thead>
+                                <tr>
+                                    <th className="text-left">Date</th>
+                                    <th className="text-left">Reference</th>
+                                    <th className="text-left w-1/3">Description</th>
+                                    <th className="text-right">Total debit</th>
+                                    <th className="text-right">Lines</th>
+                                    <th className="text-right w-24">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {isLoading ? (
+                                    <TableRowSkeleton rows={6} columns={6} />
+                                ) : entries.map((entry) => {
+                                    const total = entry.lines.reduce((sum, l) => sum + Number(l.debit), 0);
+                                    const locked = isSystemLinked(entry.reference);
+                                    return (
+                                        <tr key={entry.id}>
+                                            <td className="text-[#64748b] tabular-nums">{format(new Date(entry.date), 'dd MMM yyyy')}</td>
+                                            <td>
+                                                <div className="flex items-center gap-2">
+                                                    <span className="font-medium text-[#0f172a]">{entry.reference || '—'}</span>
+                                                    {locked && (
+                                                        <span className="ent-badge ent-badge-warning">System</span>
+                                                    )}
+                                                </div>
+                                            </td>
+                                            <td className="text-[#475569]">{entry.description || '—'}</td>
+                                            <td className="text-right font-mono font-semibold text-[#0f172a] tabular-nums">
+                                                {formatCurrency(total)}
+                                            </td>
+                                            <td className="text-right text-[12px] text-[#64748b] tabular-nums">
+                                                {entry.lines.length} {entry.lines.length === 1 ? 'line' : 'lines'}
+                                            </td>
+                                            <td className="text-right">
+                                                <div className="flex items-center justify-end gap-1">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openEdit(entry)}
+                                                        disabled={locked}
+                                                        className="w-8 h-8 rounded-lg hover:bg-slate-100 text-[#64748b] hover:text-[#0f172a] inline-flex items-center justify-center transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                                                        title={locked ? 'System-linked entry' : 'Edit entry'}
+                                                        aria-label={`Edit ${entry.reference || entry.id}`}
+                                                    >
+                                                        <Pencil size={14} aria-hidden="true" />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleDelete(entry)}
+                                                        disabled={locked}
+                                                        className="w-8 h-8 rounded-lg hover:bg-[#fdecec] text-[#64748b] hover:text-[#be123c] inline-flex items-center justify-center transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                                                        title={locked ? 'System-linked entry' : 'Delete entry'}
+                                                        aria-label={`Delete ${entry.reference || entry.id}`}
+                                                    >
+                                                        <Trash2 size={14} aria-hidden="true" />
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    {isLoading ? (
+                        <MobileCardSkeleton label="Loading journal entries" rows={4} />
+                    ) : (
+                        <MobileCardList label="Journal entries">
+                            {entries.map((entry) => {
+                                const total = entry.lines.reduce((sum, l) => sum + Number(l.debit), 0);
+                                const locked = isSystemLinked(entry.reference);
+                                return (
+                                    <MobileCard key={entry.id}>
+                                        <MobileCardHeader
+                                            primary={
+                                                <span className="inline-flex items-center gap-2">
+                                                    {entry.reference || 'Journal entry'}
+                                                    {locked && <span className="ent-badge ent-badge-warning">System</span>}
+                                                </span>
+                                            }
+                                            secondary={`${format(new Date(entry.date), 'dd MMM yyyy')} · ${entry.lines.length} ${entry.lines.length === 1 ? 'line' : 'lines'}`}
+                                            right={
+                                                <span className="font-mono text-[13px] font-semibold tabular-nums text-[#0f172a]">
+                                                    {formatCurrency(total)}
+                                                </span>
+                                            }
+                                        />
+                                        {entry.description && (
+                                            <p className="text-[12.5px] text-[#475569] line-clamp-2">{entry.description}</p>
                                         )}
-                                    </td>
-                                    <td className="text-gray-600 italic text-xs">{entry.description}</td>
-                                    <td className="text-right font-mono font-bold text-primary-700">
-                                        {formatCurrency(total)}
-                                    </td>
-                                    <td className="text-right text-[10px] text-gray-400 font-bold uppercase">
-                                        {entry.lines.length} Lines
-                                    </td>
-                                    <td className="text-center">
-                                        <div className="flex items-center justify-center gap-1">
+                                        <MobileCardActions>
                                             <button
+                                                type="button"
                                                 onClick={() => openEdit(entry)}
                                                 disabled={locked}
-                                                className="p-1.5 text-slate-400 hover:text-primary-600 transition-colors rounded-sm hover:bg-primary-50 disabled:opacity-30 disabled:cursor-not-allowed"
-                                                title={locked ? 'System-linked entry' : 'Edit Entry'}
+                                                className="btn-secondary h-8 px-3 text-[12px] disabled:opacity-30"
                                             >
-                                                <Pencil size={13} />
+                                                Edit
                                             </button>
                                             <button
+                                                type="button"
                                                 onClick={() => handleDelete(entry)}
                                                 disabled={locked}
-                                                className="p-1.5 text-rose-400 hover:text-rose-600 transition-colors rounded-sm hover:bg-rose-50 disabled:opacity-30 disabled:cursor-not-allowed"
-                                                title={locked ? 'System-linked entry' : 'Delete Entry'}
+                                                className="ent-button-danger h-8 px-3 text-[12px] disabled:opacity-30"
                                             >
-                                                <Trash2 size={13} />
+                                                Delete
                                             </button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            );
-                        })}
-                    </tbody>
-                </table>
-            </div>
-
-            {/* Mobile card layout (< md): same data and actions as the table */}
-            <ul className="md:hidden divide-y divide-gray-100 bg-white border border-gray-200 rounded-md overflow-hidden" aria-label="Journal entries">
-                {isLoading ? (
-                    <li className="text-center py-8 text-gray-500 text-xs font-bold">Loading...</li>
-                ) : entries.length === 0 ? (
-                    <li className="text-center py-8 text-gray-500 italic text-xs">No journal entries found.</li>
-                ) : entries.map((entry) => {
-                    const total = entry.lines.reduce((sum, l) => sum + Number(l.debit), 0);
-                    const locked = isSystemLinked(entry.reference);
-                    return (
-                        <li key={entry.id} className="p-4 space-y-2">
-                            <div className="flex items-start justify-between gap-3">
-                                <div className="min-w-0">
-                                    <p className="font-bold text-gray-900 text-[11px] truncate">
-                                        {entry.reference}
-                                        {locked && (
-                                            <span className="ml-2 text-[8px] uppercase tracking-widest text-amber-700 font-black">System</span>
-                                        )}
-                                    </p>
-                                    <p className="text-[9px] text-gray-500 font-medium">{format(new Date(entry.date), 'dd MMM yyyy')}</p>
-                                </div>
-                                <p className="text-right font-mono font-bold text-primary-700 text-[11px] tabular-nums shrink-0">
-                                    {formatCurrency(total)}
-                                </p>
-                            </div>
-                            <p className="text-[10px] text-gray-600 italic line-clamp-2">{entry.description}</p>
-                            <div className="flex items-center justify-between pt-2 border-t border-gray-100">
-                                <span className="text-[9px] text-gray-500 font-bold uppercase tracking-widest">{entry.lines.length} Lines</span>
-                                <div className="flex items-center gap-2">
-                                    <button
-                                        onClick={() => openEdit(entry)}
-                                        disabled={locked}
-                                        className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest border border-slate-200 text-slate-600 rounded-md disabled:opacity-30 disabled:cursor-not-allowed"
-                                        title={locked ? 'System-linked entry' : 'Edit Entry'}
-                                    >
-                                        Edit
-                                    </button>
-                                    <button
-                                        onClick={() => handleDelete(entry)}
-                                        disabled={locked}
-                                        className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest border border-rose-100 text-rose-600 rounded-md disabled:opacity-30 disabled:cursor-not-allowed"
-                                        title={locked ? 'System-linked entry' : 'Delete Entry'}
-                                    >
-                                        Delete
-                                    </button>
-                                </div>
-                            </div>
-                        </li>
-                    );
-                })}
-            </ul>
+                                        </MobileCardActions>
+                                    </MobileCard>
+                                );
+                            })}
+                        </MobileCardList>
+                    )}
+                </div>
+            )}
 
             <Dialog
                 isOpen={isModalOpen}
                 onClose={() => { setIsModalOpen(false); resetForm(); }}
-                title={editingId ? 'Edit Journal Entry' : 'Post Journal Entry'}
+                title={editingId ? 'Edit journal entry' : 'New journal entry'}
+                subtitle="Debits and credits must balance before posting"
+                icon={<FileText size={16} />}
                 maxWidth="4xl"
             >
-                <div>
-                            <div className="grid grid-cols-3 gap-4 mb-6">
-                                <div>
-                                    <label className="block text-[9px] font-black uppercase text-gray-500 mb-1.5">Date</label>
-                                    <input
-                                        type="date"
-                                        className="ent-input w-full"
-                                        value={formData.date}
-                                        onChange={e => setFormData({ ...formData, date: e.target.value })}
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-[9px] font-black uppercase text-gray-500 mb-1.5">Reference #</label>
-                                    <input
-                                        type="text"
-                                        className="ent-input w-full"
-                                        placeholder="e.g. JV-001"
-                                        value={formData.reference}
-                                        onChange={e => setFormData({ ...formData, reference: e.target.value })}
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-[9px] font-black uppercase text-gray-500 mb-1.5">Description</label>
-                                    <input
-                                        type="text"
-                                        className="ent-input w-full"
-                                        placeholder="e.g. Salary Adjustment"
-                                        value={formData.description}
-                                        onChange={e => setFormData({ ...formData, description: e.target.value })}
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="border rounded-md overflow-hidden mb-4">
-                                <table className="w-full text-left text-xs bg-gray-50">
-                                    <thead className="border-b border-gray-200">
-                                        <tr>
-                                            <th className="px-4 py-2 font-black text-gray-500 uppercase w-1/2">Account</th>
-                                            <th className="px-4 py-2 font-black text-gray-500 uppercase text-right w-1/5">Debit</th>
-                                            <th className="px-4 py-2 font-black text-gray-500 uppercase text-right w-1/5">Credit</th>
-                                            <th className="px-4 py-2 w-10"></th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="bg-white divide-y divide-gray-100">
-                                        {formData.lines.map((line, index) => (
-                                            <tr key={index}>
-                                                <td className="p-2">
-                                                    <select
-                                                        className="ent-input w-full"
-                                                        value={line.accountId}
-                                                        onChange={e => updateLine(index, 'accountId', e.target.value)}
-                                                    >
-                                                        <option value="">Select Account</option>
-                                                        {accounts.map(acc => (
-                                                            <option key={acc.id} value={acc.id}>
-                                                                {acc.code} - {acc.name} ({acc.type})
-                                                            </option>
-                                                        ))}
-                                                    </select>
-                                                </td>
-                                                <td className="p-2">
-                                                    <input
-                                                        type="number"
-                                                        className="ent-input w-full text-right"
-                                                        value={line.debit}
-                                                        onChange={e => updateLine(index, 'debit', parseFloat(e.target.value) || 0)}
-                                                        onFocus={e => e.target.select()}
-                                                        disabled={line.credit > 0}
-                                                    />
-                                                </td>
-                                                <td className="p-2">
-                                                    <input
-                                                        type="number"
-                                                        className="ent-input w-full text-right"
-                                                        value={line.credit}
-                                                        onChange={e => updateLine(index, 'credit', parseFloat(e.target.value) || 0)}
-                                                        onFocus={e => e.target.select()}
-                                                        disabled={line.debit > 0}
-                                                    />
-                                                </td>
-                                                <td className="p-2 text-center">
-                                                    <button
-                                                        onClick={() => handleRemoveLine(index)}
-                                                        className="text-gray-400 hover:text-red-500 transition-colors"
-                                                        disabled={formData.lines.length <= 2}
-                                                    >
-                                                        <Trash2 size={14} />
-                                                    </button>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                    <tfoot className="bg-gray-50 font-bold border-t border-gray-200">
-                                        <tr>
-                                            <td className="px-4 py-2">
-                                                <button
-                                                    onClick={handleAddLine}
-                                                    className="text-primary-600 hover:text-primary-700 text-[10px] uppercase font-black tracking-wider flex items-center gap-1"
-                                                >
-                                                    <Plus size={12} /> Add Line
-                                                </button>
-                                            </td>
-                                            <td className="px-4 py-2 text-right">{totalDebit.toFixed(2)}</td>
-                                            <td className="px-4 py-2 text-right">{totalCredit.toFixed(2)}</td>
-                                            <td></td>
-                                        </tr>
-                                    </tfoot>
-                                </table>
-                            </div>
-
-                            <div className={`p-3 rounded-md text-sm font-bold flex justify-between items-center ${Math.abs(difference) < 0.01
-                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-100'
-                                : 'bg-rose-50 text-rose-700 border border-rose-100'
-                                }`}>
-                                <span>Status: {Math.abs(difference) < 0.01 ? 'BALANCED' : 'UNBALANCED'}</span>
-                                {Math.abs(difference) >= 0.01 && (
-                                    <span>Difference: {difference.toFixed(2)}</span>
-                                )}
-                            </div>
+                <div className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div className="ent-form-group">
+                            <label htmlFor="journal-date" className="ent-label">Date</label>
+                            <input
+                                id="journal-date"
+                                type="date"
+                                className="ent-input tabular-nums"
+                                value={formData.date}
+                                onChange={e => setFormData({ ...formData, date: e.target.value })}
+                            />
                         </div>
-
-                        <div className="-mx-6 -mb-6 mt-6 px-6 py-4 border-t border-gray-100 bg-gray-50/50 flex justify-end gap-3 rounded-b-md">
-                            <button
-                                onClick={() => { setIsModalOpen(false); resetForm(); }}
-                                className="px-4 py-2 text-xs font-bold text-gray-600 hover:text-gray-900"
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                onClick={handleSubmit}
-                                disabled={isSubmitting || Math.abs(difference) > 0.01}
-                                className="btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
-                            >
-                                {isSubmitting
-                                    ? (editingId ? 'Saving...' : 'Posting...')
-                                    : (editingId ? 'Save Changes' : 'Post Journal Entry')}
-                            </button>
+                        <div className="ent-form-group">
+                            <label htmlFor="journal-ref" className="ent-label">Reference</label>
+                            <input
+                                id="journal-ref"
+                                type="text"
+                                className="ent-input"
+                                placeholder="e.g. JV-001"
+                                value={formData.reference}
+                                onChange={e => setFormData({ ...formData, reference: e.target.value })}
+                            />
                         </div>
+                        <div className="ent-form-group">
+                            <label htmlFor="journal-desc" className="ent-label">Description</label>
+                            <input
+                                id="journal-desc"
+                                type="text"
+                                className="ent-input"
+                                placeholder="e.g. Salary adjustment"
+                                value={formData.description}
+                                onChange={e => setFormData({ ...formData, description: e.target.value })}
+                            />
+                        </div>
+                    </div>
+
+                    <div className="rounded-xl border border-slate-900/[0.08] overflow-hidden bg-white">
+                        <table className="ent-table">
+                            <thead>
+                                <tr>
+                                    <th className="text-left w-1/2">Account</th>
+                                    <th className="text-right w-1/5">Debit</th>
+                                    <th className="text-right w-1/5">Credit</th>
+                                    <th className="w-12"></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {formData.lines.map((line, index) => (
+                                    <tr key={index}>
+                                        <td>
+                                            <CustomSelect
+                                                options={accountOptions}
+                                                value={line.accountId}
+                                                onChange={val => updateLine(index, 'accountId', val)}
+                                                placeholder="Select account…"
+                                                ariaLabel={`Account for line ${index + 1}`}
+                                            />
+                                        </td>
+                                        <td>
+                                            <input
+                                                type="number"
+                                                className="ent-input h-9 text-right tabular-nums"
+                                                value={line.debit}
+                                                onChange={e => updateLine(index, 'debit', parseFloat(e.target.value) || 0)}
+                                                onFocus={e => e.target.select()}
+                                                disabled={line.credit > 0}
+                                            />
+                                        </td>
+                                        <td>
+                                            <input
+                                                type="number"
+                                                className="ent-input h-9 text-right tabular-nums"
+                                                value={line.credit}
+                                                onChange={e => updateLine(index, 'credit', parseFloat(e.target.value) || 0)}
+                                                onFocus={e => e.target.select()}
+                                                disabled={line.debit > 0}
+                                            />
+                                        </td>
+                                        <td className="text-center">
+                                            <button
+                                                type="button"
+                                                onClick={() => handleRemoveLine(index)}
+                                                className="w-8 h-8 rounded-lg hover:bg-[#fdecec] text-[#64748b] hover:text-[#be123c] inline-flex items-center justify-center transition-colors disabled:opacity-30"
+                                                disabled={formData.lines.length <= 2}
+                                                aria-label={`Remove line ${index + 1}`}
+                                            >
+                                                <Trash2 size={14} aria-hidden="true" />
+                                            </button>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                            <tfoot>
+                                <tr className="bg-[#f8fafc] border-t border-slate-900/[0.08]">
+                                    <td className="px-4 py-3">
+                                        <button
+                                            type="button"
+                                            onClick={handleAddLine}
+                                            className="btn-secondary h-8 px-3 text-[12px] gap-1.5 whitespace-nowrap"
+                                        >
+                                            <Plus size={13} aria-hidden="true" /> Add line
+                                        </button>
+                                    </td>
+                                    <td className="px-4 py-3 text-right font-mono font-semibold text-[#0f172a] tabular-nums">{totalDebit.toFixed(2)}</td>
+                                    <td className="px-4 py-3 text-right font-mono font-semibold text-[#0f172a] tabular-nums">{totalCredit.toFixed(2)}</td>
+                                    <td></td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+
+                    <div className={`px-4 py-3 rounded-xl text-[13px] font-medium flex justify-between items-center ${Math.abs(difference) < 0.01
+                        ? 'bg-[#e6f7ee] text-[#15803d]'
+                        : 'bg-[#fdecec] text-[#be123c]'
+                        }`}>
+                        <span>Status: {Math.abs(difference) < 0.01 ? 'Balanced' : 'Unbalanced'}</span>
+                        {Math.abs(difference) >= 0.01 && (
+                            <span className="font-mono tabular-nums font-semibold">Difference: {difference.toFixed(2)}</span>
+                        )}
+                    </div>
+                </div>
+
+                <div className="mt-6 pt-4 border-t border-slate-900/[0.06] flex justify-end gap-2">
+                    <button
+                        type="button"
+                        onClick={() => { setIsModalOpen(false); resetForm(); }}
+                        className="btn-secondary whitespace-nowrap"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="button"
+                        onClick={handleSubmit}
+                        disabled={isSubmitting || Math.abs(difference) > 0.01}
+                        className="btn-primary whitespace-nowrap"
+                    >
+                        {isSubmitting
+                            ? (editingId ? 'Saving…' : 'Posting…')
+                            : (editingId ? 'Save changes' : 'Post journal entry')}
+                    </button>
+                </div>
             </Dialog>
         </div>
     );

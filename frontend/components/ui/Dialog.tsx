@@ -10,6 +10,8 @@ interface DialogProps {
     isOpen: boolean;
     onClose: () => void;
     title?: string;
+    subtitle?: string;
+    icon?: React.ReactNode;
     children: React.ReactNode;
     maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '4xl' | '6xl' | '7xl' | 'full';
 }
@@ -18,6 +20,8 @@ export const Dialog: React.FC<DialogProps> = ({
     isOpen,
     onClose,
     title,
+    subtitle,
+    icon,
     children,
     maxWidth = 'md',
 }) => {
@@ -76,40 +80,52 @@ export const Dialog: React.FC<DialogProps> = ({
     return (
         <Portal>
             <div
-                className={`fixed inset-0 z-[10000] overflow-y-auto bg-slate-900/45 transition-opacity duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                className={`fixed inset-0 z-[10000] overflow-y-auto bg-slate-900/30 transition-opacity duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
                     active ? 'opacity-100' : 'opacity-0'
                 }`}
             >
                 <div className="flex min-h-full items-center justify-center p-4 md:p-6" onClick={onClose}>
                     <div
                         ref={panelRef}
-                        className={`relative w-full ${maxWidthClasses[maxWidth]} rounded-xl bg-white border border-slate-200/80 shadow-[0_24px_48px_-12px_rgb(15_23_42/0.2),0_8px_18px_-6px_rgb(15_23_42/0.08)] transform transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                        className={`relative w-full ${maxWidthClasses[maxWidth]} rounded-[14px] bg-white/[0.97] border border-white shadow-[0_24px_60px_-16px_rgba(15,23,42,0.22),0_4px_16px_-4px_rgba(15,23,42,0.08)] overflow-hidden transform transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
                             isGlass ? 'glass-overlay' : ''
-                        } ${active ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-[0.975] translate-y-2'}`}
+                        } ${active ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-[0.98] translate-y-1.5'}`}
                         role="dialog"
                         aria-modal="true"
                         aria-labelledby={title ? titleId : undefined}
                         aria-label={title ? undefined : 'Dialog'}
                         onClick={(e) => e.stopPropagation()}
                     >
-                        <div className="flex items-center justify-between gap-4 px-6 py-3.5 border-b border-slate-100">
-                            <h3
-                                id={title ? titleId : undefined}
-                                className="text-[15px] font-semibold text-slate-900 tracking-[-0.012em] leading-snug"
-                            >
-                                {title}
-                            </h3>
+                        <div className="ent-modal-header flex items-center justify-between gap-4 px-6 py-4">
+                            <div className="flex items-center gap-3 min-w-0">
+                                {icon && (
+                                    <div className="w-9 h-9 rounded-full bg-[#111827] text-white flex items-center justify-center shrink-0 shadow-[0_6px_14px_-5px_rgba(17,24,39,0.45)]">
+                                        {icon}
+                                    </div>
+                                )}
+                                <div className="min-w-0">
+                                    <h3
+                                        id={title ? titleId : undefined}
+                                        className="text-[15.5px] font-semibold text-[#0f172a] tracking-[-0.02em] leading-snug truncate"
+                                    >
+                                        {title}
+                                    </h3>
+                                    {subtitle && (
+                                        <p className="text-[12px] text-[#64748b] mt-0.5 truncate">{subtitle}</p>
+                                    )}
+                                </div>
+                            </div>
                             <button
                                 type="button"
                                 onClick={onClose}
-                                className="rounded-lg p-1.5 text-slate-500 transition-colors duration-150 hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600/35"
+                                className="rounded-full p-1.5 text-[#64748b] transition-colors duration-150 hover:bg-slate-900/[0.06] hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20 shrink-0"
                                 aria-label="Close dialog"
                             >
-                                <X size={18} aria-hidden="true" />
+                                <X size={17} aria-hidden="true" />
                             </button>
                         </div>
 
-                        <div className="px-6 py-4">{children}</div>
+                        <div className="px-6 py-5">{children}</div>
                     </div>
                 </div>
             </div>

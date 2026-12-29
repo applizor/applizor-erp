@@ -67,12 +67,12 @@ import { useTheme } from '@/context/ThemeContext';
 
 // --- THEME & NODES ---
 const theme = {
-    paragraph: 'mb-2 leading-relaxed text-sm',
-    quote: 'border-l-4 border-primary-500 pl-4 italic text-slate-500 my-4 bg-slate-50 py-2 pr-2 rounded-r',
+    paragraph: 'mb-2 leading-relaxed text-[13.5px]',
+    quote: 'border-l-4 border-[#111827] pl-4 italic text-[#475569] my-4 bg-slate-50/80 py-2 pr-3 rounded-r-xl',
     heading: {
-        h1: 'text-2xl font-black text-slate-900 mb-4 mt-6 first:mt-0',
-        h2: 'text-xl font-bold text-slate-800 mb-3 mt-5',
-        h3: 'text-lg font-bold text-slate-800 mb-2 mt-4',
+        h1: 'text-2xl font-semibold text-[#0f172a] mb-4 mt-6 first:mt-0',
+        h2: 'text-xl font-semibold text-[#0f172a] mb-3 mt-5',
+        h3: 'text-lg font-semibold text-[#1e293b] mb-2 mt-4',
     },
     list: {
         nested: {
@@ -82,15 +82,15 @@ const theme = {
         ul: 'list-disc ml-5 mb-4 space-y-1',
         listitem: 'pl-1',
     },
-    link: 'text-primary-600 underline cursor-pointer hover:text-primary-700',
+    link: 'text-[#111827] underline cursor-pointer hover:text-[#334155]',
     text: {
-        bold: 'font-bold text-slate-900',
+        bold: 'font-semibold text-[#0f172a]',
         italic: 'italic',
         underline: 'underline decoration-slate-300 underline-offset-4',
         strikethrough: 'line-through text-slate-400',
         subscript: 'sub',
         superscript: 'super',
-        code: 'font-mono bg-slate-100 px-1 py-0.5 rounded text-xs text-slate-600 border border-slate-200',
+        code: 'font-mono bg-slate-100/80 px-1.5 py-0.5 rounded-md text-xs text-[#334155] border border-slate-900/[0.08]',
     },
 };
 
@@ -332,7 +332,7 @@ function MentionsPlugin({ users, containerRef }: MentionsPluginProps) {
         <div
             role="listbox"
             aria-label="Mention a user"
-            className={`absolute z-50 w-64 max-h-56 overflow-y-auto rounded-lg border py-1 shadow-xl${isGlass ? ' glass-overlay' : ' bg-white border-slate-200'}`}
+            className={`absolute z-50 w-64 max-h-56 overflow-y-auto rounded-xl border py-1.5 shadow-[var(--shadow-overlay)]${isGlass ? ' glass-overlay' : ' bg-white/[0.97] border-white'}`}
             style={{ top: picker.top, left: picker.left }}
         >
             {filteredUsers.map((mentionUser, index) => {
@@ -351,21 +351,21 @@ function MentionsPlugin({ users, containerRef }: MentionsPluginProps) {
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => insertMention(mentionUser)}
                         onMouseEnter={() => setPicker((prev) => ({ ...prev, index }))}
-                        className={`mx-1 flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer text-xs transition-colors ${isActive
+                        className={`mx-1.5 flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl cursor-pointer text-xs transition-colors ${isActive
                             ? isGlass
                                 ? 'bg-[color:var(--glass-accent-soft)] text-[color:var(--glass-accent)]'
-                                : 'bg-primary-50 text-primary-800'
+                                : 'bg-[#f1f5f9] text-[#0f172a]'
                             : isGlass
                                 ? 'text-[color:var(--glass-text)] hover:bg-[color:var(--glass-accent-soft)]'
-                                : 'text-slate-700 hover:bg-slate-50'
+                                : 'text-[#334155] hover:bg-[#f8fafc]'
                             }`}
                     >
-                        <span className={`w-5 h-5 shrink-0 rounded-full flex items-center justify-center text-[8px] font-black uppercase border ${isGlass ? 'border-[color:var(--glass-border-soft)] bg-[color:var(--glass-input-bg)]' : 'bg-primary-100 text-primary-700 border-primary-200'}`}>
+                        <span className={`w-6 h-6 shrink-0 rounded-full flex items-center justify-center text-[10px] font-semibold ${isGlass ? 'bg-[color:var(--glass-input-bg)]' : 'bg-[#111827] text-white'}`}>
                             {initials}
                         </span>
-                        <span className="flex-1 min-w-0 truncate font-semibold">{mentionUser.name}</span>
+                        <span className="flex-1 min-w-0 truncate font-medium">{mentionUser.name}</span>
                         {mentionUser.type && (
-                            <span className={`text-[8px] font-black uppercase tracking-wider shrink-0 ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-slate-400'}`}>
+                            <span className={`text-[10.5px] font-medium shrink-0 ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-[#64748b]'}`}>
                                 {mentionUser.type}
                             </span>
                         )}
@@ -473,16 +473,16 @@ const Toolbar = ({ onPost, compact = false, showPostButton = true }: { onPost?: 
             onMouseDown={e => e.preventDefault()}
             onClick={onClick}
             title={title}
-            className={`p-1.5 rounded transition-all ${active ? 'bg-primary-50 text-primary-600' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'}`}
+            className={`p-1.5 rounded-full transition-colors ${active ? 'bg-[#111827] text-white' : 'text-[#64748b] hover:bg-slate-100 hover:text-[#0f172a]'}`}
         >
-            <Icon size={15} strokeWidth={2} />
+            <Icon size={14} strokeWidth={2} />
         </button>
     );
 
-    const Divider = () => <div className="w-px h-4 bg-slate-200 mx-1" />;
+    const Divider = () => <div className="w-px h-4 bg-slate-900/[0.08] mx-1" />;
 
     return (
-        <div className={`flex flex-wrap items-center gap-0.5 ${compact ? 'px-2 py-1.5 bg-slate-50/80' : 'p-2 bg-white shadow-sm'} border-b border-slate-200 sticky top-0 z-10`}>
+        <div className={`flex flex-wrap items-center gap-0.5 ${compact ? 'px-2.5 py-1.5 bg-slate-50/75' : 'p-2.5 bg-white/90'} border-b border-slate-900/[0.07] sticky top-0 z-10`}>
             <div className="flex items-center gap-0.5">
                 <ToolbarBtn onClick={() => format(FORMAT_TEXT_COMMAND, 'bold')} icon={Bold} title="Bold (Ctrl+B)" />
                 <ToolbarBtn onClick={() => format(FORMAT_TEXT_COMMAND, 'italic')} icon={Italic} title="Italic (Ctrl+I)" />
@@ -528,22 +528,22 @@ const Toolbar = ({ onPost, compact = false, showPostButton = true }: { onPost?: 
                     <button
                         type="button"
                         onClick={() => { setFontSizeOpen(!fontSizeOpen); setTextColorOpen(false); setBgColorOpen(false); }}
-                        className="p-1.5 rounded transition-all text-slate-500 hover:bg-slate-100 hover:text-slate-900 flex items-center gap-1"
+                        className="p-1.5 rounded-full transition-colors text-[#64748b] hover:bg-slate-100 hover:text-[#0f172a] flex items-center gap-1"
                         title="Font Size"
                     >
-                        <Type size={15} />
+                        <Type size={14} />
                         <ChevronDown size={10} />
                     </button>
                     {fontSizeOpen && (
                         <>
                             <div className="fixed inset-0 z-40" onClick={() => setFontSizeOpen(false)} />
-                            <div className="absolute left-0 mt-1 bg-white border border-slate-200 rounded shadow-lg z-50 py-1 w-24 max-h-48 overflow-y-auto">
+                            <div className="absolute left-0 mt-1.5 bg-white/[0.97] border border-white rounded-xl shadow-[var(--shadow-overlay)] z-50 py-1.5 w-24 max-h-48 overflow-y-auto">
                                 {fontSizes.map(size => (
                                     <button
                                         key={size}
                                         type="button"
                                         onClick={() => applyStyle({ 'font-size': size })}
-                                        className="w-full text-left px-3 py-1 text-xs hover:bg-slate-100 font-medium text-slate-700"
+                                        className="w-full text-left px-3 py-1.5 text-[12px] hover:bg-slate-100 font-medium text-[#334155]"
                                     >
                                         {size}
                                     </button>
@@ -558,22 +558,22 @@ const Toolbar = ({ onPost, compact = false, showPostButton = true }: { onPost?: 
                     <button
                         type="button"
                         onClick={() => { setTextColorOpen(!textColorOpen); setFontSizeOpen(false); setBgColorOpen(false); }}
-                        className="p-1.5 rounded transition-all text-slate-500 hover:bg-slate-100 hover:text-slate-900 flex items-center gap-1"
+                        className="p-1.5 rounded-full transition-colors text-[#64748b] hover:bg-slate-100 hover:text-[#0f172a] flex items-center gap-1"
                         title="Text Color"
                     >
-                        <Palette size={15} />
+                        <Palette size={14} />
                         <ChevronDown size={10} />
                     </button>
                     {textColorOpen && (
                         <>
                             <div className="fixed inset-0 z-40" onClick={() => setTextColorOpen(false)} />
-                            <div className="absolute left-0 mt-1 bg-white border border-slate-200 rounded shadow-lg z-50 p-2 w-32 grid grid-cols-4 gap-1">
+                            <div className="absolute left-0 mt-1.5 bg-white/[0.97] border border-white rounded-xl shadow-[var(--shadow-overlay)] z-50 p-2.5 w-32 grid grid-cols-4 gap-1.5">
                                 {textColors.map(color => (
                                     <button
                                         key={color}
                                         type="button"
                                         onClick={() => applyStyle({ 'color': color })}
-                                        className="w-6 h-6 rounded border border-slate-200 shadow-sm cursor-pointer"
+                                        className="w-6 h-6 rounded-full border border-slate-900/[0.12] shadow-sm cursor-pointer"
                                         style={{ backgroundColor: color }}
                                         title={color}
                                     />
@@ -588,27 +588,27 @@ const Toolbar = ({ onPost, compact = false, showPostButton = true }: { onPost?: 
                     <button
                         type="button"
                         onClick={() => { setBgColorOpen(!bgColorOpen); setFontSizeOpen(false); setTextColorOpen(false); }}
-                        className="p-1.5 rounded transition-all text-slate-500 hover:bg-slate-100 hover:text-slate-900 flex items-center gap-1"
+                        className="p-1.5 rounded-full transition-colors text-[#64748b] hover:bg-slate-100 hover:text-[#0f172a] flex items-center gap-1"
                         title="Highlight Color"
                     >
-                        <Highlighter size={15} />
+                        <Highlighter size={14} />
                         <ChevronDown size={10} />
                     </button>
                     {bgColorOpen && (
                         <>
                             <div className="fixed inset-0 z-40" onClick={() => setBgColorOpen(false)} />
-                            <div className="absolute left-0 mt-1 bg-white border border-slate-200 rounded shadow-lg z-50 p-2 w-32 grid grid-cols-4 gap-1">
+                            <div className="absolute left-0 mt-1.5 bg-white/[0.97] border border-white rounded-xl shadow-[var(--shadow-overlay)] z-50 p-2.5 w-32 grid grid-cols-4 gap-1.5">
                                 {bgColors.map(color => (
                                     <button
                                         key={color}
                                         type="button"
                                         onClick={() => applyStyle({ 'background-color': color })}
-                                        className="w-6 h-6 rounded border border-slate-200 shadow-sm cursor-pointer relative"
+                                        className="w-6 h-6 rounded-full border border-slate-900/[0.12] shadow-sm cursor-pointer relative"
                                         style={{ backgroundColor: color }}
                                         title={color === 'transparent' ? 'No Highlight' : color}
                                     >
                                         {color === 'transparent' && (
-                                            <div className="absolute inset-0 flex items-center justify-center text-[10px] font-black text-slate-400">X</div>
+                                            <div className="absolute inset-0 flex items-center justify-center text-[10px] font-semibold text-[#64748b]">×</div>
                                         )}
                                     </button>
                                 ))}
@@ -636,13 +636,13 @@ const Toolbar = ({ onPost, compact = false, showPostButton = true }: { onPost?: 
                     {linkPopoverOpen && (
                         <>
                             <div className="fixed inset-0 z-40" onClick={() => setLinkPopoverOpen(false)} />
-                            <div className="absolute left-0 mt-1 p-2 bg-white border border-slate-200 rounded shadow-lg z-50 flex items-center gap-1.5 w-64">
+                            <div className="absolute left-0 mt-1.5 p-2 bg-white/[0.97] border border-white rounded-xl shadow-[var(--shadow-overlay)] z-50 flex items-center gap-1.5 w-64">
                                 <input
                                     type="text"
                                     value={linkUrl}
                                     onChange={(e) => setLinkUrl(e.target.value)}
                                     placeholder="Enter URL..."
-                                    className="flex-1 text-xs border border-slate-200 rounded px-2 py-1 outline-none focus:border-primary-500"
+                                    className="ent-input !py-1.5 !px-3 !text-[12px] flex-1"
                                     onKeyDown={(e) => {
                                         if (e.key === 'Enter') {
                                             e.preventDefault();
@@ -653,7 +653,7 @@ const Toolbar = ({ onPost, compact = false, showPostButton = true }: { onPost?: 
                                 <button
                                     type="button"
                                     onClick={applyLink}
-                                    className="bg-primary-600 hover:bg-primary-700 text-white text-[10px] font-black uppercase tracking-widest px-2 py-1.5 rounded shadow-sm"
+                                    className="btn-primary !px-3 !py-1.5 !text-[11px] shrink-0"
                                 >
                                     Apply
                                 </button>
@@ -676,7 +676,7 @@ const Toolbar = ({ onPost, compact = false, showPostButton = true }: { onPost?: 
                 <button
                     type="button"
                     onClick={onPost}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-primary-600 text-white text-[10px] font-black uppercase tracking-widest rounded hover:bg-primary-700 transition-colors shadow-sm ml-2 active:translate-y-px"
+                    className="btn-primary h-7 px-3 text-[11.5px] gap-1.5 ml-2"
                 >
                     <MessageSquare size={12} fill="white" /> Post
                 </button>
@@ -744,16 +744,16 @@ const RichTextEditor = forwardRef(({ value, onChange, onPost, placeholder, class
 
     return (
         <LexicalComposer initialConfig={initialConfig}>
-            <div className={`flex flex-col border border-slate-200 rounded-lg bg-white overflow-hidden shadow-sm hover:border-slate-300 transition-colors group/editor h-full ${className}`}>
+            <div className={`flex flex-col border border-slate-900/[0.09] rounded-xl bg-white/85 overflow-hidden shadow-[var(--shadow-sm)] hover:border-slate-900/[0.16] focus-within:border-[#111827] focus-within:ring-[3px] focus-within:ring-slate-900/[0.08] transition-[border-color,box-shadow,background-color] group/editor h-full ${className}`}>
                 <Toolbar onPost={onPost} compact={compact} showPostButton={showPostButton} />
                 <div ref={editorBodyRef} className="relative flex-1 overflow-hidden flex flex-col">
                     <RichTextPlugin
                         contentEditable={
                             <div className="flex-1 overflow-y-auto no-scrollbar scroll-smooth h-full relative">
-                                <ContentEditable className={`outline-none ${compact ? 'min-h-[84px] px-3.5 py-2.5 text-[13px]' : 'min-h-[150px] p-5'} text-slate-800 font-medium prose prose-slate max-w-none`} />
+                                <ContentEditable className={`outline-none ${compact ? 'min-h-[84px] px-3.5 py-2.5 text-[13px]' : 'min-h-[150px] p-5'} text-[#0f172a] font-normal prose prose-slate max-w-none`} />
                             </div>
                         }
-                        placeholder={<div className={`absolute ${compact ? 'top-2.5 left-3.5 text-[13px]' : 'top-5 left-5 text-sm'} text-slate-400 pointer-events-none select-none`}>{placeholder || 'Start typing...'}</div>}
+                        placeholder={<div className={`absolute ${compact ? 'top-2.5 left-3.5 text-[13px]' : 'top-5 left-5 text-[13.5px]'} text-[#94a3b8] pointer-events-none select-none`}>{placeholder || 'Start typing...'}</div>}
                         ErrorBoundary={LexicalErrorBoundary}
                     />
                     <HistoryPlugin />
@@ -773,7 +773,7 @@ const RichTextEditor = forwardRef(({ value, onChange, onPost, placeholder, class
                 </div>
 
                 {onPost && showPostButton && (
-                    <div className="px-3 py-1.5 bg-slate-50 border-t border-slate-100 text-[9px] font-bold text-slate-400 uppercase tracking-widest flex items-center justify-between shrink-0">
+                    <div className="px-3.5 py-2 bg-slate-50/75 border-t border-slate-900/[0.06] text-[11px] font-medium text-[#64748b] flex items-center justify-between shrink-0">
                         <span>Markdown supported</span>
                         <span>Ctrl + Enter to post</span>
                     </div>

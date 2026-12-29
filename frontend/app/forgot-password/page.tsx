@@ -26,74 +26,57 @@ export default function ForgotPasswordPage() {
     };
 
     return (
-        <div className="min-h-screen bg-gray-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
+        <div className="min-h-screen flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8">
             <div className="sm:mx-auto sm:w-full sm:max-w-md">
-                <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900">
-                    Reset your password
-                </h2>
-                <p className="mt-2 text-center text-sm text-gray-600">
-                    Enter your email address and we'll send you a link to reset your password.
-                </p>
-            </div>
+                <div className="ent-card py-8 px-6 sm:px-9 space-y-6">
+                    <div className="text-center">
+                        <div className="w-9 h-9 bg-[#111827] rounded-[10px] flex items-center justify-center mx-auto mb-4 shadow-[0_6px_14px_-4px_rgba(17,24,39,0.42)]">
+                            <span className="text-[15px] font-bold text-white leading-none">A</span>
+                        </div>
+                        <h2 className="text-[22px] font-semibold tracking-[-0.025em] text-[#0f172a]">
+                            Reset your password
+                        </h2>
+                        <p className="mt-1.5 text-[13px] text-[#64748b]">
+                            Enter your email address and we&apos;ll send you a reset link.
+                        </p>
+                    </div>
 
-            <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-                <div className="bg-white py-8 px-4 shadow sm:rounded-lg sm:px-10">
-                    <form className="space-y-6" onSubmit={handleSubmit}>
+                    <form className="space-y-4" onSubmit={handleSubmit}>
                         <div>
-                            <label htmlFor="email" className="block text-sm font-medium text-gray-700">
+                            <label htmlFor="email" className="ent-label mb-1.5">
                                 Email address
                             </label>
-                            <div className="mt-1">
-                                <input
-                                    id="email"
-                                    name="email"
-                                    type="email"
-                                    autoComplete="email"
-                                    required
-                                    value={email}
-                                    onChange={(e) => setEmail(e.target.value)}
-                                    className="appearance-none block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-primary-500 focus:border-primary-500 sm:text-sm"
-                                />
-                            </div>
+                            <input
+                                id="email"
+                                name="email"
+                                type="email"
+                                autoComplete="email"
+                                required
+                                value={email}
+                                onChange={(e) => setEmail(e.target.value)}
+                                className="ent-input h-10"
+                            />
                         </div>
 
                         {message && (
-                            <div className={`p-4 rounded-md text-sm ${message.includes('error') ? 'bg-red-50 text-red-700' : 'bg-green-50 text-green-700'}`}>
+                            <div className={`p-3.5 rounded-xl text-[12.5px] font-medium ${message.includes('error') ? 'bg-[#fdecec] text-[#be123c]' : 'bg-[#e6f7ee] text-[#15803d]'}`}>
                                 {message}
                             </div>
                         )}
 
-                        <div>
-                            <button
-                                type="submit"
-                                disabled={loading}
-                                className="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50"
-                            >
-                                {loading ? 'Sending link...' : 'Send Reset Link'}
-                            </button>
-                        </div>
+                        <button
+                            type="submit"
+                            disabled={loading}
+                            className="btn-primary w-full h-10"
+                        >
+                            {loading ? 'Sending link...' : 'Send reset link'}
+                        </button>
                     </form>
 
-                    <div className="mt-6">
-                        <div className="relative">
-                            <div className="absolute inset-0 flex items-center">
-                                <div className="w-full border-t border-gray-300" />
-                            </div>
-                            <div className="relative flex justify-center text-sm">
-                                <span className="px-2 bg-white text-gray-500">
-                                    Or
-                                </span>
-                            </div>
-                        </div>
-
-                        <div className="mt-6 grid grid-cols-1 gap-3">
-                            <Link
-                                href="/login"
-                                className="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-primary-600 bg-white hover:bg-gray-50 border-gray-300"
-                            >
-                                Back to Login
-                            </Link>
-                        </div>
+                    <div className="text-center pt-1">
+                        <Link href="/login" className="text-[12.5px] font-medium text-[#475569] hover:text-[#0f172a]">
+                            Back to sign in
+                        </Link>
                     </div>
                 </div>
             </div>

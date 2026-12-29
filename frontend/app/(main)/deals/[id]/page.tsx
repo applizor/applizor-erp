@@ -37,6 +37,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
+import { StageStepper } from '@/components/ui/DetailBentoPrimitives';
 import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
 import { KanbanMoveSelect } from '@/components/ui/KanbanMoveSelect';
@@ -157,7 +158,7 @@ function StageBadge({ stage }: { stage: string }) {
     const meta = DEAL_STAGES.find((entry) => entry.key === stage);
     return (
         <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-black uppercase tracking-widest ${
+            className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11.5px] font-medium ${
                 meta?.chipClass ?? 'border-slate-200 bg-slate-100 text-slate-600'
             }`}
         >
@@ -189,7 +190,7 @@ function DocumentStatusBadge({ status }: { status: string }) {
 function Field({ label, children, mono = false }: { label: string; children: ReactNode; mono?: boolean }) {
     return (
         <div className="min-w-0">
-            <dt className="text-[9px] font-black uppercase tracking-widest text-slate-400">{label}</dt>
+            <dt className="text-[11.5px] font-medium text-slate-400">{label}</dt>
             <dd className={`mt-0.5 truncate text-xs font-bold text-slate-900 ${mono ? 'font-mono tabular-nums' : ''}`}>
                 {children}
             </dd>
@@ -770,12 +771,12 @@ export default function DealDetailPage() {
                 }
             />
 
-            <div className="ent-card p-5">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div className="ent-card ent-hero-tint p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-900/[0.06] pb-4">
                     <div className="flex flex-wrap items-center gap-2">
                         <PriorityBadge priority={deal.priority} />
                         {deal.owner && (
-                            <span className="inline-flex items-center gap-1.5 text-[9px] font-black uppercase tracking-widest text-slate-400">
+                            <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-slate-400">
                                 <User size={11} aria-hidden="true" />
                                 {deal.owner.name}
                             </span>
@@ -783,11 +784,11 @@ export default function DealDetailPage() {
                     </div>
                     <div className="flex items-center gap-2">
                         {movingStage && (
-                            <span role="status" className="text-[9px] font-black uppercase tracking-widest text-slate-400">
+                            <span role="status" className="text-[11.5px] font-medium text-slate-400">
                                 Updating…
                             </span>
                         )}
-                        <span className="text-[9px] font-black uppercase tracking-widest text-slate-400">
+                        <span className="text-[11.5px] font-medium text-slate-400">
                             Stage
                         </span>
                         <KanbanMoveSelect
@@ -800,15 +801,41 @@ export default function DealDetailPage() {
                     </div>
                 </div>
 
+                <div className="mt-4 pb-4 border-b border-slate-900/[0.06] flex flex-wrap items-center justify-between gap-3">
+                    <StageStepper
+                        stages={DEAL_STAGES.filter((s) => s.key !== 'lost').map((s) => ({
+                            key: s.key,
+                            label: s.label,
+                        }))}
+                        currentStage={deal.stage}
+                        terminalLostKey="lost"
+                        onSelectStage={(nextStage) => {
+                            if (!canUpdate || movingStage) return;
+                            handleStageChange(nextStage as DealStage);
+                        }}
+                        disabled={!canUpdate || movingStage}
+                    />
+                    {canUpdate && deal.stage !== 'lost' && (
+                        <button
+                            type="button"
+                            disabled={movingStage}
+                            onClick={() => handleStageChange('lost')}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200/80 bg-[#fdecec]/70 px-3 py-1.5 text-[11.5px] font-medium text-[#be123c] hover:bg-[#fdecec] transition-colors disabled:opacity-50"
+                        >
+                            Mark lost
+                        </button>
+                    )}
+                </div>
+
                 <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
                     <div className="min-w-0">
-                        <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">
+                        <p className="text-[12px] font-medium text-[#64748b]">
                             Deal value
                         </p>
-                        <p className="mt-1 break-words text-2xl font-black tabular-nums tracking-tight text-slate-900">
+                        <p className="mt-1 break-words text-[26px] font-semibold tabular-nums tracking-[-0.025em] text-[#0f172a]">
                             {deal.value == null ? '—' : formatCurrency(deal.value)}
                         </p>
-                        <p className="mt-0.5 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                        <p className="mt-0.5 text-[11.5px] font-normal text-[#64748b]">
                             {deal.probability}% probability · {deal.currency}
                         </p>
                     </div>
@@ -857,7 +884,7 @@ export default function DealDetailPage() {
                     <Field label="Closed">{deal.closedAt ? formatDateTime(deal.closedAt) : '—'}</Field>
                     {deal.stage === 'lost' && (
                         <div className="min-w-0">
-                            <dt className="text-[9px] font-black uppercase tracking-widest text-slate-400">
+                            <dt className="text-[11.5px] font-medium text-slate-400">
                                 Lost reason
                             </dt>
                             <dd className="mt-0.5 whitespace-pre-wrap text-xs font-bold text-slate-900">
@@ -866,7 +893,7 @@ export default function DealDetailPage() {
                         </div>
                     )}
                     <div className="min-w-0 sm:col-span-2 xl:col-span-3">
-                        <dt className="text-[9px] font-black uppercase tracking-widest text-slate-400">
+                        <dt className="text-[11.5px] font-medium text-slate-400">
                             Tags
                         </dt>
                         <dd className="mt-1 flex flex-wrap gap-1.5">
@@ -889,7 +916,7 @@ export default function DealDetailPage() {
 
                 {deal.description && (
                     <div className="mt-4 border-t border-slate-100 pt-4">
-                        <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">
+                        <p className="text-[11.5px] font-medium text-slate-400">
                             Description
                         </p>
                         <p className="mt-1 whitespace-pre-wrap break-words text-xs font-medium text-slate-600">
@@ -902,7 +929,7 @@ export default function DealDetailPage() {
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
                 <section className="space-y-4 lg:col-span-2" aria-label="Activities">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h2 className="text-xs font-black uppercase tracking-widest text-slate-900">
+                        <h2 className="text-[12.5px] font-semibold text-slate-900">
                             Activities
                         </h2>
                         {canCreateActivity && (
@@ -952,7 +979,7 @@ export default function DealDetailPage() {
                                                         >
                                                             {activity.title}
                                                         </p>
-                                                        <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                                                        <p className="text-[9px] font-medium text-slate-400">
                                                             {meta.label} · {formatDateTime(activity.createdAt)}
                                                         </p>
                                                     </div>
@@ -981,7 +1008,7 @@ export default function DealDetailPage() {
                                                     </p>
                                                 )}
 
-                                                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                                                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[9px] font-medium text-slate-400">
                                                     {activity.scheduledAt && (
                                                         <span className="inline-flex items-center gap-1">
                                                             <Clock size={10} aria-hidden="true" />
@@ -1003,16 +1030,16 @@ export default function DealDetailPage() {
                                                 </div>
 
                                                 {!system && (canUpdateActivity || canDeleteActivity) && (
-                                                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                                                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
                                                         {canUpdateActivity && !completed && (
                                                             <button
                                                                 type="button"
                                                                 onClick={() => void handleComplete(activity)}
                                                                 disabled={completingId === activity.id}
-                                                                className="inline-flex min-h-[24px] items-center rounded-md border border-slate-200 px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest text-slate-600 transition-colors hover:border-emerald-300 hover:text-emerald-700 disabled:opacity-50"
+                                                                className="inline-flex items-center rounded-lg bg-[#e6f7ee] px-3 py-1 text-[11.5px] font-medium text-[#15803d] transition-colors hover:bg-[#d1f2e0] disabled:opacity-50 whitespace-nowrap"
                                                             >
                                                                 <CheckCircle2
-                                                                    size={10}
+                                                                    size={11}
                                                                     className="mr-1"
                                                                     aria-hidden="true"
                                                                 />
@@ -1025,7 +1052,7 @@ export default function DealDetailPage() {
                                                             <button
                                                                 type="button"
                                                                 onClick={() => openEditActivity(activity)}
-                                                                className="inline-flex min-h-[24px] items-center rounded-md border border-slate-200 px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest text-slate-600 transition-colors hover:border-amber-300 hover:text-amber-700"
+                                                                className="inline-flex items-center rounded-lg bg-white/85 border border-slate-900/[0.08] px-3 py-1 text-[11.5px] font-medium text-[#475569] transition-colors hover:bg-white hover:text-[#0f172a] whitespace-nowrap"
                                                             >
                                                                 Edit
                                                             </button>
@@ -1036,7 +1063,7 @@ export default function DealDetailPage() {
                                                                 onClick={() =>
                                                                     void handleDeleteActivity(activity)
                                                                 }
-                                                                className="inline-flex min-h-[24px] items-center rounded-md border border-slate-200 px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest text-slate-600 transition-colors hover:border-rose-300 hover:text-rose-700"
+                                                                className="inline-flex items-center rounded-lg bg-[#fdecec] px-3 py-1 text-[11.5px] font-medium text-[#be123c] transition-colors hover:bg-[#fbdada] whitespace-nowrap"
                                                             >
                                                                 Delete
                                                             </button>
@@ -1056,12 +1083,12 @@ export default function DealDetailPage() {
                     <div className="ent-card overflow-hidden">
                         <div className="flex items-center gap-2 border-b border-slate-100 px-5 py-3">
                             <FileText size={14} className="text-slate-400" aria-hidden="true" />
-                            <h2 className="text-xs font-black uppercase tracking-widest text-slate-900">
+                            <h2 className="text-[12.5px] font-semibold text-slate-900">
                                 Linked quotations
                             </h2>
                         </div>
                         {deal.quotations.length === 0 ? (
-                            <p className="px-5 py-6 text-center text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                            <p className="px-5 py-6 text-center text-[10px] font-medium text-slate-400">
                                 No linked quotations
                             </p>
                         ) : (
@@ -1121,7 +1148,7 @@ export default function DealDetailPage() {
                                                 }
                                                 secondary={quotation.title}
                                                 right={
-                                                    <span className="font-mono text-[11px] font-black tabular-nums text-slate-900">
+                                                    <span className="font-mono text-[12px] font-semibold tabular-nums text-[#0f172a]">
                                                         {formatMoney(quotation.total, quotation.currency)}
                                                     </span>
                                                 }
@@ -1144,12 +1171,12 @@ export default function DealDetailPage() {
                     <div className="ent-card overflow-hidden">
                         <div className="flex items-center gap-2 border-b border-slate-100 px-5 py-3">
                             <Receipt size={14} className="text-slate-400" aria-hidden="true" />
-                            <h2 className="text-xs font-black uppercase tracking-widest text-slate-900">
+                            <h2 className="text-[12.5px] font-semibold text-slate-900">
                                 Linked invoices
                             </h2>
                         </div>
                         {deal.invoices.length === 0 ? (
-                            <p className="px-5 py-6 text-center text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                            <p className="px-5 py-6 text-center text-[10px] font-medium text-slate-400">
                                 No linked invoices
                             </p>
                         ) : (
@@ -1201,7 +1228,7 @@ export default function DealDetailPage() {
                                                     </Link>
                                                 }
                                                 right={
-                                                    <span className="font-mono text-[11px] font-black tabular-nums text-slate-900">
+                                                    <span className="font-mono text-[12px] font-semibold tabular-nums text-[#0f172a]">
                                                         {formatMoney(invoice.total, invoice.currency)}
                                                     </span>
                                                 }

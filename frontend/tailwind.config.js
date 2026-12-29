@@ -9,16 +9,17 @@ module.exports = {
     extend: {
       colors: {
         primary: {
-          50: '#f0f7f9',
-          100: '#dbeff4',
-          200: '#bce1ea',
-          300: '#8ecbd9',
-          400: '#57abc1',
-          500: '#3a8da1',
-          600: '#0b4d6e',
-          700: '#093f5a',
-          800: '#08344b',
-          900: '#072b3e',
+          50: '#f8fafc',
+          100: '#f1f5f9',
+          200: '#e2e8f0',
+          300: '#cbd5e1',
+          400: '#94a3b8',
+          500: '#64748b',
+          600: '#111827',
+          700: '#1f2937',
+          800: '#0f172a',
+          900: '#09090b',
+          950: '#030712',
         },
         brand: {
           dark: '#0f172a',
@@ -38,11 +39,12 @@ module.exports = {
       },
       fontFamily: {
         sans: [
-          '"Segoe UI Variable"',
-          '"Segoe UI"',
+          'var(--font-inter)',
+          'Inter',
           'system-ui',
           '-apple-system',
           'BlinkMacSystemFont',
+          '"Segoe UI"',
           '"Helvetica Neue"',
           'Arial',
           'sans-serif',

@@ -164,7 +164,7 @@ export function AttachmentList({
     return (
         <div className="min-w-0">
             {!compact && heading && (
-                <h4 className="mb-2 flex items-center gap-1.5 text-[9px] font-black uppercase tracking-widest text-slate-400">
+                <h4 className="mb-2 flex items-center gap-1.5 text-[11.5px] font-medium text-slate-400">
                     <Paperclip size={11} aria-hidden="true" /> {heading}
                 </h4>
             )}
@@ -172,7 +172,7 @@ export function AttachmentList({
                 {attachments.map((attachment) => (
                     <li
                         key={attachment.id}
-                        className="flex min-w-0 items-center gap-2 rounded-md border border-slate-200 bg-slate-50/70 px-2.5 py-1.5"
+                        className="flex min-w-0 items-center gap-2 rounded-lg border border-slate-900/[0.08] bg-white/75 px-2.5 py-1.5"
                     >
                         <FileIcon mimeType={attachment.mimeType} />
                         <div className="min-w-0 flex-1">
@@ -192,7 +192,7 @@ export function AttachmentList({
                             onClick={() => handleDownload(attachment)}
                             disabled={busy !== null}
                             aria-label={`Download ${attachment.fileName}`}
-                            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-white hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                             {isBusy(attachment.id, 'download') ? (
                                 <Loader2 size={13} className="animate-spin" aria-hidden="true" />
@@ -206,7 +206,7 @@ export function AttachmentList({
                                 onClick={() => handleDelete(attachment)}
                                 disabled={busy !== null}
                                 aria-label={`Delete ${attachment.fileName}`}
-                                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50"
+                                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-[#fdecec] hover:text-[#be123c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/30 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 {isBusy(attachment.id, 'delete') ? (
                                     <Loader2 size={13} className="animate-spin" aria-hidden="true" />

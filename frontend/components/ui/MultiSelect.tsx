@@ -219,11 +219,11 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
                 aria-disabled={disabled}
                 aria-label={ariaLabel}
                 className={`
-                    flex items-center justify-between w-full min-h-[40px] px-3 py-1.5
-                    bg-white border rounded-md transition-all duration-200 cursor-pointer
-                    ${isOpen ? 'border-primary-500 ring-2 ring-primary-500/10' : 'border-slate-200'}
-                    ${disabled ? 'opacity-50 cursor-not-allowed bg-slate-50' : 'hover:border-slate-300'}
-                    ${error ? 'border-red-500' : ''}
+                    flex items-center justify-between w-full min-h-[38px] px-3 py-1.5
+                    bg-white/85 border rounded-lg transition-[border-color,box-shadow,background-color] duration-150 cursor-pointer
+                    ${isOpen ? 'border-[#111827] bg-white ring-[3px] ring-slate-900/[0.08]' : 'border-slate-900/[0.09]'}
+                    ${disabled ? 'opacity-60 cursor-not-allowed bg-slate-100/70' : 'hover:border-slate-900/[0.16] hover:bg-white'}
+                    ${error ? 'border-rose-500' : ''}
                     ${isGlass ? 'glass-input' : ''}
                 `}
             >
@@ -232,41 +232,41 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
                         selectedOptions.map(option => (
                             <span
                                 key={option.value}
-                                className={`flex items-center gap-1 px-2 py-0.5 bg-slate-100 text-[10px] font-black uppercase text-slate-700 rounded-md border border-slate-200 group hover:bg-slate-200 hover:text-slate-900 transition-colors${isGlass ? ' glass-badge' : ''}`}
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 bg-[#eef2f6] text-[11.5px] font-medium text-[#334155] rounded-md hover:bg-[#e2e8f0] hover:text-[#0f172a] transition-colors${isGlass ? ' glass-badge' : ''}`}
                             >
                                 {option.label}
                                 <button
                                     type="button"
                                     onClick={(e) => handleRemove(e, option.value)}
                                     aria-label={`Remove ${option.label}`}
-                                    className="p-0.5 hover:bg-slate-300 rounded-full transition-colors"
+                                    className="p-0.5 hover:bg-slate-300/70 rounded-full transition-colors"
                                 >
                                     <X className="w-2.5 h-2.5" aria-hidden="true" />
                                 </button>
                             </span>
                         ))
                     ) : (
-                        <span className={`text-[11px] ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-slate-400'} font-medium`}>
+                        <span className={`text-[13px] ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-[#667085]'} font-normal`}>
                             {placeholder}
                         </span>
                     )}
                 </div>
-                <ChevronDown className={`w-3.5 h-3.5 ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-slate-400'} shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
+                <ChevronDown className={`w-3.5 h-3.5 ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-[#667085]'} shrink-0 transition-transform duration-150 ${isOpen ? 'rotate-180' : ''}`} />
             </div>
 
             {isOpen && createPortal(
                 <div
                     ref={dropdownRef}
                     style={dropdownStyle}
-                    className={`bg-white border border-slate-200 rounded-md shadow-xl animate-in fade-in zoom-in duration-150 origin-top overflow-hidden flex flex-col${isGlass ? ' glass-overlay' : ''}`}
+                    className={`bg-white/[0.97] border border-white rounded-xl shadow-[0_20px_48px_-14px_rgba(15,23,42,0.2),0_4px_12px_-4px_rgba(15,23,42,0.08)] animate-fluent-popover origin-top overflow-hidden flex flex-col${isGlass ? ' glass-overlay' : ''}`}
                 >
-                    <div className="p-2 border-b border-slate-100 flex items-center gap-2 sticky top-0 bg-white shrink-0">
-                        <Search className="w-3.5 h-3.5 text-slate-400 ml-1 shrink-0" />
+                    <div className="p-2 border-b border-slate-900/[0.06] flex items-center gap-2 sticky top-0 bg-white/90 shrink-0">
+                        <Search className="w-3.5 h-3.5 text-[#667085] ml-1 shrink-0" />
                         <input
                             ref={searchInputRef}
                             type="text"
                             aria-label="Search options"
-                            className="w-full text-[11px] font-medium placeholder:text-slate-400 focus:outline-none bg-transparent"
+                            className="w-full text-[13px] font-normal placeholder:text-[#98a2b3] focus:outline-none bg-transparent"
                             placeholder="Search..."
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
@@ -277,9 +277,9 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
                             <button
                                 type="button"
                                 onClick={(e) => { e.stopPropagation(); setSearchTerm(''); }}
-                                className="p-1 hover:bg-slate-100 rounded-full shrink-0"
+                                className="p-1 hover:bg-[#f2f4f7] rounded-full shrink-0"
                             >
-                                <X className="w-3 h-3 text-slate-400" />
+                                <X className="w-3 h-3 text-[#667085]" />
                             </button>
                         )}
                     </div>
@@ -292,30 +292,31 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
                                     type="button"
                                     onClick={() => handleOptionToggle(option.value)}
                                     className={`
-                                        flex items-center justify-between w-full px-3 py-2 text-left transition-colors cursor-pointer
-                                        ${value.includes(option.value) ? 'bg-primary-50' : 'hover:bg-slate-50'}
+                                        flex items-center justify-between w-full px-3 py-2 text-left transition-colors cursor-pointer rounded-lg mx-1
+                                        ${value.includes(option.value) ? 'bg-[#f1f5f9]' : 'hover:bg-[#f8fafc]'}
                                     `}
+                                    style={{ width: 'calc(100% - 8px)' }}
                                 >
                                     <div className="flex flex-col gap-0.5 pointer-events-none text-left">
-                                        <span className={`text-[11px] font-black uppercase tracking-tight ${value.includes(option.value) ? 'text-primary-900' : 'text-slate-700'}`}>
+                                        <span className={`text-[13px] font-medium ${value.includes(option.value) ? 'text-[#0f172a]' : 'text-[#334155]'}`}>
                                             {option.label}
                                         </span>
                                         {option.description && (
-                                            <span className="text-[9px] text-slate-400 font-medium">
+                                            <span className="text-[11.5px] text-[#64748b] font-normal">
                                                 {option.description}
                                             </span>
                                         )}
                                     </div>
                                     <div className={`
-                                        w-4 h-4 rounded border flex items-center justify-center transition-all shrink-0 ml-2
-                                        ${value.includes(option.value) ? 'bg-primary-600 border-primary-600' : 'bg-white border-slate-300'}
+                                        w-4 h-4 rounded-md border flex items-center justify-center transition-all shrink-0 ml-2
+                                        ${value.includes(option.value) ? 'bg-[#111827] border-[#111827]' : 'bg-white border-slate-300'}
                                     `}>
                                         {value.includes(option.value) && <Check className="w-2.5 h-2.5 text-white" />}
                                     </div>
                                 </button>
                             ))
                         ) : (
-                            <div className="px-3 py-4 text-center text-[10px] text-slate-400 font-bold uppercase tracking-widest">
+                            <div className="px-3 py-5 text-center text-[12px] text-[#667085] font-normal">
                                 No results found
                             </div>
                         )}
@@ -324,7 +325,7 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
                 document.body
             )}
 
-            {error && <span className="text-[10px] text-red-500 font-bold mt-1 block">{error}</span>}
+            {error && <span className="text-[11.5px] text-rose-600 font-medium mt-1 block">{error}</span>}
         </div>
     );
 };

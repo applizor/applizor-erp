@@ -30,6 +30,7 @@ import {
     X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/hooks/useToast';
 import { useConfirm } from '@/context/ConfirmationContext';
@@ -393,8 +394,8 @@ export function EnvironmentPanel({
                     <div className="ent-card divide-y divide-slate-100 overflow-hidden lg:col-span-1">
                         {projectEnvs.length > 0 && (
                             <div className="p-2">
-                                <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                                    Project Environments
+                                <div className="px-2 py-1 text-xs font-semibold text-slate-500">
+                                    Project environments
                                 </div>
                                 {projectEnvs.map((env) => (
                                     <button
@@ -419,8 +420,8 @@ export function EnvironmentPanel({
                         )}
                         {personalEnvs.length > 0 && (
                             <div className="p-2">
-                                <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                                    My Personal Environments
+                                <div className="px-2 py-1 text-xs font-semibold text-slate-500">
+                                    Personal environments
                                 </div>
                                 {personalEnvs.map((env) => (
                                     <button
@@ -458,11 +459,11 @@ export function EnvironmentPanel({
                                     <div className="min-w-0">
                                         <div className="flex items-center gap-2 flex-wrap">
                                             <h4 className="text-sm font-semibold text-slate-900 truncate">{selectedEnv.name}</h4>
-                                            <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600 capitalize">
+                                            <span className="ent-badge ent-badge-neutral capitalize">
                                                 {selectedEnv.scope === 'personal' ? 'Personal (private)' : 'Project (shared)'}
                                             </span>
                                             {selectedEnv.isActive && (
-                                                <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                                                <span className="ent-badge ent-badge-success">
                                                     Active Default
                                                 </span>
                                             )}
@@ -577,17 +578,19 @@ export function EnvironmentPanel({
                             />
                         </label>
                         {!editing && (
-                            <label className="block space-y-1">
-                                <span className="text-xs font-medium text-slate-700">Scope</span>
-                                <select
+                            <div className="space-y-1">
+                                <span className="text-xs font-medium text-slate-700 block">Scope</span>
+                                <CustomSelect
+                                    searchable={false}
                                     value={scope}
-                                    onChange={(e) => setScope(e.target.value as 'project' | 'personal')}
-                                    className="ent-input w-full text-xs"
-                                >
-                                    {canCreateProjectEnv && <option value="project">Project (shared with team)</option>}
-                                    {canCreatePersonalEnv && <option value="personal">Personal (only visible to me)</option>}
-                                </select>
-                            </label>
+                                    onChange={(val) => setScope(val as 'project' | 'personal')}
+                                    ariaLabel="Environment scope"
+                                    options={[
+                                        ...(canCreateProjectEnv ? [{ label: 'Project (shared with team)', value: 'project' }] : []),
+                                        ...(canCreatePersonalEnv ? [{ label: 'Personal (only visible to me)', value: 'personal' }] : []),
+                                    ]}
+                                />
+                            </div>
                         )}
                         <label className="block space-y-1 sm:col-span-2">
                             <span className="text-xs font-medium text-slate-700">Description (optional)</span>

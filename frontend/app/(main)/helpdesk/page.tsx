@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/MobileCardList';
 import { Dialog } from '@/components/ui/Dialog';
 import { Button } from '@/components/ui/Button';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
 import { Textarea } from '@/components/ui/Textarea';
@@ -69,7 +70,7 @@ const TONE_STYLES: Record<Tone, string> = {
 function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
     return (
         <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ${TONE_STYLES[tone]}`}
+            className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11.5px] font-medium ${TONE_STYLES[tone]}`}
         >
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" aria-hidden="true" />
             {children}
@@ -118,7 +119,7 @@ function SlaCell({ ticket }: { ticket: TicketSummary }) {
 function SourceBadge({ source }: { source?: string }) {
     if (source === 'portal') return <Badge tone="violet">Portal</Badge>;
     return (
-        <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500">
+        <span className="text-[10px] font-medium text-slate-500">
             Staff
         </span>
     );
@@ -516,37 +517,39 @@ export default function HelpdeskPage() {
                             aria-describedby={subjectInvalid ? 'ticket-form-error' : undefined}
                         />
                     </div>
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="space-y-1.5">
-                            <Label htmlFor="ticket-category">Category</Label>
-                            <select
-                                id="ticket-category"
-                                className="ent-select"
+                            <Label>Category</Label>
+                            <CustomSelect
+                                searchable={false}
+                                ariaLabel="Ticket category"
                                 value={newTicket.category}
-                                onChange={(e) => setNewTicket({ ...newTicket, category: e.target.value })}
-                            >
-                                <option value="IT">IT Hardware/Software</option>
-                                <option value="HR">HR / Payroll</option>
-                                <option value="Finance">Finance / Expense</option>
-                                <option value="Admin">Office Admin</option>
-                                <option value="Other">Other</option>
-                            </select>
+                                onChange={(val) => setNewTicket({ ...newTicket, category: val })}
+                                options={[
+                                    { label: 'IT Hardware/Software', value: 'IT' },
+                                    { label: 'HR / Payroll', value: 'HR' },
+                                    { label: 'Finance / Expense', value: 'Finance' },
+                                    { label: 'Office Admin', value: 'Admin' },
+                                    { label: 'Other', value: 'Other' },
+                                ]}
+                            />
                         </div>
                         <div className="space-y-1.5">
-                            <Label htmlFor="ticket-priority">Priority</Label>
-                            <select
-                                id="ticket-priority"
-                                className="ent-select"
+                            <Label>Priority</Label>
+                            <CustomSelect
+                                searchable={false}
+                                ariaLabel="Ticket priority"
                                 value={newTicket.priority}
-                                onChange={(e) =>
-                                    setNewTicket({ ...newTicket, priority: e.target.value as TicketPriority })
+                                onChange={(val) =>
+                                    setNewTicket({ ...newTicket, priority: val as TicketPriority })
                                 }
-                            >
-                                <option value="low">Low</option>
-                                <option value="medium">Medium</option>
-                                <option value="high">High</option>
-                                <option value="urgent">Urgent</option>
-                            </select>
+                                options={[
+                                    { label: 'Low', value: 'low' },
+                                    { label: 'Medium', value: 'medium' },
+                                    { label: 'High', value: 'high' },
+                                    { label: 'Urgent', value: 'urgent' },
+                                ]}
+                            />
                         </div>
                     </div>
                     <div className="space-y-1.5">

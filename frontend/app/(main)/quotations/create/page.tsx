@@ -442,25 +442,25 @@ export default function CreateQuotationPage() {
     ];
 
     return (
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 mb-6">
-                <div>
+        <div className="space-y-5 pb-12">
+            {/* Header */}
+            <div className="ent-page-header-container !mb-0">
+                <div className="flex items-center gap-3 min-w-0">
                     <Link
                         href="/quotations"
-                        className="inline-flex items-center text-xs font-semibold text-primary-600 hover:text-primary-700 uppercase tracking-wider mb-2"
+                        className="w-9 h-9 rounded-lg bg-white/90 border border-white shadow-[var(--shadow-pill)] hover:bg-white flex items-center justify-center transition-colors text-[#475569] hover:text-[#0f172a] shrink-0"
+                        title="Back to quotations"
+                        aria-label="Back to quotations"
                     >
-                        <ArrowLeft size={12} className="mr-1" />
-                        Back to Ledger
+                        <ArrowLeft size={16} aria-hidden="true" />
                     </Link>
-                    <h1 className="text-2xl font-black text-gray-900 tracking-tight uppercase">
-                        Draft New Proposal
-                    </h1>
-                    <p className="text-sm text-gray-500 font-medium">
-                        Compose a strategic commercial offer
-                    </p>
+                    <div className="min-w-0">
+                        <h1 className="ent-page-title">New quotation</h1>
+                        <p className="ent-page-subtitle">Create and send a commercial proposal</p>
+                    </div>
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto justify-start lg:justify-end">
                     {templates.length > 0 && (
                         <CustomSelect
                             options={templates.map(t => ({ label: t.name, value: t.id }))}
@@ -469,7 +469,7 @@ export default function CreateQuotationPage() {
                                 setSelectedTemplateId(val);
                                 applyTemplate(val);
                             }}
-                            placeholder="Load Template..."
+                            placeholder="Load template..."
                             className="min-w-[200px]"
                         />
                     )}
@@ -479,37 +479,37 @@ export default function CreateQuotationPage() {
                         variant="secondary"
                         icon={Save}
                     >
-                        Save as Template
+                        Save as template
                     </Button>
                 </div>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-6">
+            <form onSubmit={handleSubmit} className="space-y-5">
 
                 {/* Core Details */}
-                <div className="ent-card">
-                    <div className="px-6 py-4 border-b border-gray-100 flex items-center gap-3 bg-gray-50/50">
-                        <div className="p-2 bg-white rounded-lg border border-gray-200 shadow-sm">
-                            <Briefcase className="w-5 h-5 text-primary-600" />
+                <div className="ent-card overflow-hidden">
+                    <div className="px-6 py-4 border-b border-slate-900/[0.06] flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center shrink-0">
+                            <Briefcase className="w-4 h-4" aria-hidden="true" />
                         </div>
-                        <h2 className="text-base font-bold text-gray-900 uppercase tracking-wide">
-                            Proposal Logistics
+                        <h2 className="text-[14.5px] font-semibold text-[#0f172a]">
+                            Proposal details
                         </h2>
                     </div>
 
                     <div className="p-6 grid grid-cols-1 gap-6 md:grid-cols-2">
                         {/* Left Column */}
-                        <div className="space-y-6">
+                        <div className="space-y-5">
                             {linkedDeal && (
                                 <div className="flex flex-wrap items-center gap-2">
-                                    <span className="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-1 rounded-md bg-primary-50 border border-primary-100 text-[10px] font-black uppercase tracking-widest text-primary-700">
+                                    <span className="ent-badge ent-badge-info !py-1 !pl-3 !pr-1.5 gap-1.5">
                                         <Briefcase className="w-3 h-3" aria-hidden="true" />
                                         Deal: {linkedDeal.name}
                                         <button
                                             type="button"
                                             onClick={() => setLinkedDeal(null)}
                                             aria-label={`Remove linked deal ${linkedDeal.name}`}
-                                            className="p-1.5 rounded hover:bg-primary-100 text-primary-500 hover:text-primary-700 transition-colors"
+                                            className="p-1 rounded-full hover:bg-black/5 text-[#1d4ed8] transition-colors"
                                         >
                                             <X className="w-3 h-3" aria-hidden="true" />
                                         </button>
@@ -517,37 +517,33 @@ export default function CreateQuotationPage() {
                                 </div>
                             )}
                             <div>
-                                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
-                                    Quotation For <span className="text-red-500">*</span>
+                                <label className="ent-label mb-2">
+                                    Quotation for <span className="text-[#be123c]">*</span>
                                 </label>
 
                                 {/* Target Toggle */}
-                                <div className="flex bg-gray-100 p-1 rounded-md mb-3 w-fit">
+                                <div className="ent-seg-tabs mb-3">
                                     <button
                                         type="button"
+                                        data-active={targetType === 'lead'}
                                         onClick={() => {
                                             setTargetType('lead');
                                             setFormData({ ...formData, clientId: '' });
                                         }}
-                                        className={`px-4 py-1.5 text-xs font-bold uppercase tracking-wide rounded ${targetType === 'lead'
-                                            ? 'bg-white text-primary-700 shadow-sm'
-                                            : 'text-gray-500 hover:text-gray-700'
-                                            }`}
+                                        className="ent-seg-tab"
                                     >
                                         Lead / Prospect
                                     </button>
                                     <button
                                         type="button"
+                                        data-active={targetType === 'client'}
                                         onClick={() => {
                                             setTargetType('client');
                                             setFormData({ ...formData, leadId: '' });
                                         }}
-                                        className={`px-4 py-1.5 text-xs font-bold uppercase tracking-wide rounded ${targetType === 'client'
-                                            ? 'bg-white text-primary-700 shadow-sm'
-                                            : 'text-gray-500 hover:text-gray-700'
-                                            }`}
+                                        className="ent-seg-tab"
                                     >
-                                        Existing Client
+                                        Existing client
                                     </button>
                                 </div>
 
@@ -556,7 +552,7 @@ export default function CreateQuotationPage() {
                                         options={leadOptions}
                                         value={formData.leadId}
                                         onChange={(val) => setFormData({ ...formData, leadId: val })}
-                                        placeholder="Select Lead..."
+                                        placeholder="Select lead..."
                                         className="w-full"
                                     />
                                 ) : (
@@ -564,54 +560,54 @@ export default function CreateQuotationPage() {
                                         options={clientOptions}
                                         value={formData.clientId}
                                         onChange={(val) => setFormData({ ...formData, clientId: val })}
-                                        placeholder="Select Business Client..."
+                                        placeholder="Select client..."
                                         className="w-full"
                                     />
                                 )}
                             </div>
 
-                            <div>
-                                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
-                                    Proposal Title <span className="text-red-500">*</span>
+                            <div className="ent-form-group">
+                                <label className="ent-label">
+                                    Proposal title <span className="text-[#be123c]">*</span>
                                 </label>
                                 <div className="relative">
-                                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                        <FileText className="h-4 w-4 text-gray-400" />
+                                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
+                                        <FileText className="h-4 w-4 text-[#94a3b8]" aria-hidden="true" />
                                     </div>
                                     <input
                                         type="text"
                                         required
                                         value={formData.title}
                                         onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                                        className="ent-input pl-10 w-full font-semibold"
-                                        placeholder="e.g., Enterprise Licensed Software Agreement"
+                                        className="ent-input pl-10 w-full font-medium"
+                                        placeholder="e.g. Enterprise Software License Agreement"
                                     />
                                 </div>
                             </div>
                         </div>
 
                         {/* Right Column */}
-                        <div className="space-y-6">
-                            <div className="flex gap-4">
-                                <div className="flex-1">
-                                    <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
-                                        Validity Expiry <span className="text-red-500">*</span>
+                        <div className="space-y-5">
+                            <div className="flex flex-col sm:flex-row gap-4">
+                                <div className="flex-1 ent-form-group">
+                                    <label className="ent-label">
+                                        Valid until <span className="text-[#be123c]">*</span>
                                     </label>
                                     <div className="relative">
-                                        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                            <Calendar className="h-4 w-4 text-gray-400" />
+                                        <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
+                                            <Calendar className="h-4 w-4 text-[#94a3b8]" aria-hidden="true" />
                                         </div>
                                         <input
                                             type="date"
                                             required
                                             value={formData.validUntil}
                                             onChange={(e) => setFormData({ ...formData, validUntil: e.target.value })}
-                                            className="ent-input pl-10 w-full"
+                                            className="ent-input pl-10 w-full tabular-nums"
                                         />
                                     </div>
                                 </div>
-                                <div className="w-1/3">
-                                    <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
+                                <div className="sm:w-1/3 ent-form-group">
+                                    <label className="ent-label">
                                         Currency
                                     </label>
                                     <CustomSelect
@@ -629,20 +625,20 @@ export default function CreateQuotationPage() {
                             </div>
 
                             {/* Auto Follow Up */}
-                            <div className="bg-amber-50 rounded-lg border border-amber-100 p-3">
-                                <div className="flex items-center justify-between mb-2">
-                                    <label className="text-xs font-bold text-amber-800 uppercase tracking-wider flex items-center">
-                                        <Clock className="w-3.5 h-3.5 mr-1.5" />
-                                        Auto-Follow Up
+                            <div className="rounded-xl bg-[#fff2e5]/65 border border-white p-4 shadow-[var(--shadow-sm)]">
+                                <div className="flex items-center justify-between mb-2.5">
+                                    <label className="text-[12px] font-semibold text-[#c2410c] flex items-center gap-1.5">
+                                        <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                                        Auto follow-up
                                     </label>
-                                    <span className="text-[10px] font-bold px-1.5 py-0.5 bg-amber-100 text-amber-700 rounded border border-amber-200 uppercase">Beta</span>
+                                    <span className="ent-badge ent-badge-warning">Beta</span>
                                 </div>
-                                <div className="flex gap-3">
+                                <div className="flex gap-2.5">
                                     <CustomSelect
                                         options={[
                                             { label: 'Disabled', value: '' },
                                             { label: 'Daily', value: 'DAILY' },
-                                            { label: 'Every 3 Days', value: '3_DAYS' },
+                                            { label: 'Every 3 days', value: '3_DAYS' },
                                             { label: 'Weekly', value: 'WEEKLY' }
                                         ]}
                                         value={formData.reminderFrequency}
@@ -656,8 +652,8 @@ export default function CreateQuotationPage() {
                                             max="10"
                                             value={formData.maxReminders}
                                             onChange={(e) => setFormData({ ...formData, maxReminders: parseInt(e.target.value) })}
-                                            className="block w-20 rounded-md border-amber-200 bg-white shadow-sm focus:border-amber-500 focus:ring-amber-500 sm:text-xs py-1.5"
-                                            title="Max Reminders"
+                                            className="ent-input w-20 text-center tabular-nums"
+                                            title="Max reminders"
                                         />
                                     )}
                                 </div>
@@ -665,9 +661,9 @@ export default function CreateQuotationPage() {
                         </div>
 
                         {/* Full Width Desc */}
-                        <div className="md:col-span-2">
-                            <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
-                                Scope of Work / Introduction
+                        <div className="md:col-span-2 ent-form-group">
+                            <label className="ent-label mb-1.5">
+                                Scope of work / Introduction
                             </label>
                             <RichTextEditor
                                 value={formData.description}
@@ -679,25 +675,25 @@ export default function CreateQuotationPage() {
                 </div>
 
                 {/* Line Items */}
-                <div className="ent-card">
-                    <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
+                <div className="ent-card overflow-hidden">
+                    <div className="px-6 py-4 border-b border-slate-900/[0.06] flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-center gap-3">
-                            <div className="p-2 bg-white rounded-lg border border-gray-200 shadow-sm">
-                                <Calculator className="w-5 h-5 text-emerald-600" />
+                            <div className="w-9 h-9 rounded-full bg-[#e6f7ee] text-[#15803d] flex items-center justify-center shrink-0">
+                                <Calculator className="w-4 h-4" aria-hidden="true" />
                             </div>
-                            <h2 className="text-base font-bold text-gray-900 uppercase tracking-wide">
-                                Commercials
+                            <h2 className="text-[14.5px] font-semibold text-[#0f172a]">
+                                Line items
                             </h2>
                         </div>
-                        <div className="flex items-center space-x-3">
-                            <label className="flex items-center gap-2 text-xs font-bold text-gray-700 cursor-pointer select-none px-3 py-1.5 bg-white hover:bg-gray-100 rounded-md border border-gray-200 transition-colors">
+                        <div className="flex flex-wrap items-center gap-2.5">
+                            <label className="inline-flex items-center gap-2 bg-white/90 px-3 h-9 rounded-lg border border-slate-900/[0.08] cursor-pointer select-none hover:bg-white transition-colors">
                                 <input
                                     type="checkbox"
                                     checked={isTaxInclusive}
                                     onChange={(e) => setIsTaxInclusive(e.target.checked)}
-                                    className="rounded border-gray-300 text-primary-600 focus:ring-primary-500 w-4 h-4 cursor-pointer"
+                                    className="rounded border-slate-300 text-[#111827] focus:ring-slate-900/20 w-3.5 h-3.5 cursor-pointer"
                                 />
-                                <span className="uppercase text-[10px] font-black tracking-wider text-gray-600">Tax Inclusive</span>
+                                <span className="text-[12px] font-medium text-[#334155]">Tax inclusive</span>
                             </label>
                             <ProductSelector onSelect={handleProductSelect} />
                             <Button
@@ -705,93 +701,93 @@ export default function CreateQuotationPage() {
                                 onClick={addItem}
                                 variant="secondary"
                                 icon={Plus}
-                                className="text-xs"
+                                size="sm"
                             >
-                                Add Manual Item
+                                Add item
                             </Button>
                         </div>
                     </div>
 
-                    <div className="ent-table-container hidden md:block">
-                        <table className="min-w-full divide-y divide-gray-100">
-                            <thead className="bg-gray-50/50">
+                    <div className="overflow-x-auto hidden md:block">
+                        <table className="ent-table">
+                            <thead>
                                 <tr>
-                                    <th className="px-6 py-3 text-left text-xs font-black text-gray-500 uppercase tracking-wider w-3/12">Description</th>
-                                    <th className="px-4 py-3 text-center text-xs font-black text-gray-500 uppercase tracking-wider w-1/12">Qty</th>
-                                    <th className="px-4 py-3 text-center text-xs font-black text-gray-500 uppercase tracking-wider w-1/12">UoM</th>
-                                    <th className="px-4 py-3 text-right text-xs font-black text-gray-500 uppercase tracking-wider w-1/12">
-                                        Unit Price {isTaxInclusive && <span className="text-primary-600 font-bold lowercase tracking-normal">(incl. tax)</span>}
+                                    <th className="text-left w-3/12">Description</th>
+                                    <th className="text-center w-1/12">Qty</th>
+                                    <th className="text-center w-1/12">UoM</th>
+                                    <th className="text-right w-1/12">
+                                        Unit price {isTaxInclusive && <span className="text-[10.5px] text-[#15803d] font-medium">(incl. tax)</span>}
                                     </th>
-                                    <th className="px-4 py-3 text-center text-xs font-black text-gray-500 uppercase tracking-wider w-1/12">HSN/SAC</th>
-                                    <th className="px-4 py-3 text-center text-xs font-black text-gray-500 uppercase tracking-wider w-1/12">Disc %</th>
-                                    <th className="px-4 py-3 text-right text-xs font-black text-gray-500 uppercase tracking-wider w-2/12">Tax Rule</th>
-                                    <th className="px-4 py-3 text-right text-xs font-black text-gray-500 uppercase tracking-wider w-2/12">Net Amount</th>
-                                    <th className="px-4 py-3 w-1/12"></th>
+                                    <th className="text-center w-1/12">HSN/SAC</th>
+                                    <th className="text-center w-1/12">Disc %</th>
+                                    <th className="text-right w-2/12">Tax rule</th>
+                                    <th className="text-right w-2/12">Amount</th>
+                                    <th className="w-10"></th>
                                 </tr>
                             </thead>
-                            <tbody className="bg-white divide-y divide-gray-50">
+                            <tbody>
                                 {items.map((item, index) => (
-                                    <tr key={index} className="group hover:bg-gray-50/30 transition-colors">
-                                        <td className="px-6 py-2">
+                                    <tr key={index} className="group">
+                                        <td>
                                             <input
                                                 type="text"
                                                 value={item.description}
                                                 onChange={(e) => updateItem(index, 'description', e.target.value)}
-                                                className="block w-full border-0 border-b border-transparent bg-transparent focus:border-primary-500 focus:ring-0 text-sm font-medium placeholder-gray-300 transition-colors"
+                                                className="ent-input"
                                                 placeholder="Item description"
                                             />
                                         </td>
-                                        <td className="px-4 py-2">
+                                        <td>
                                             <input
                                                 type="number"
                                                 step="any"
                                                 value={item.quantity}
                                                 onChange={(e) => updateItem(index, 'quantity', e.target.value)}
-                                                className="block w-full border-0 border-b border-transparent bg-transparent focus:border-primary-500 focus:ring-0 text-sm text-center"
+                                                className="ent-input text-center tabular-nums"
                                                 min="0"
                                             />
                                         </td>
-                                        <td className="px-4 py-2">
+                                        <td>
                                             <CustomSelect
                                                 options={unitTypes.map(u => ({ label: `${u.name} (${u.symbol})`, value: u.symbol }))}
                                                 value={item.unit}
                                                 onChange={(val) => updateItem(index, 'unit', val)}
-                                                placeholder="-"
+                                                placeholder="—"
                                                 className="w-full"
                                                 align="right"
                                             />
                                         </td>
-                                        <td className="px-4 py-2">
+                                        <td>
                                             <input
                                                 type="number"
                                                 step="any"
                                                 value={item.unitPrice}
                                                 onChange={(e) => updateItem(index, 'unitPrice', e.target.value)}
-                                                className="block w-full border-0 border-b border-transparent bg-transparent focus:border-primary-500 focus:ring-0 text-sm text-right font-mono"
+                                                className="ent-input text-right font-mono tabular-nums"
                                                 min="0"
                                             />
                                         </td>
-                                        <td className="px-4 py-2">
+                                        <td>
                                             <input
                                                 type="text"
                                                 value={item.hsnSacCode}
                                                 onChange={(e) => updateItem(index, 'hsnSacCode', e.target.value)}
-                                                className="block w-full border-0 border-b border-transparent bg-transparent focus:border-primary-500 focus:ring-0 text-sm text-center"
+                                                className="ent-input text-center"
                                                 placeholder="HSN/SAC"
                                             />
                                         </td>
-                                        <td className="px-4 py-2">
+                                        <td>
                                             <input
                                                 type="number"
                                                 step="any"
                                                 value={item.discount}
                                                 onChange={(e) => updateItem(index, 'discount', e.target.value)}
-                                                className="block w-full border-0 border-b border-transparent bg-transparent focus:border-rose-500 focus:ring-0 text-sm text-center text-rose-500 font-bold"
+                                                className="ent-input text-center text-[#be123c] font-medium tabular-nums"
                                                 min="0"
                                                 max="100"
                                             />
                                         </td>
-                                        <td className="px-4 py-2">
+                                        <td>
                                             <MultiSelect
                                                 options={taxRates.map(t => ({
                                                     label: `${t.name} (${Number(t.percentage)}%)`,
@@ -805,17 +801,18 @@ export default function CreateQuotationPage() {
                                                 align="right"
                                             />
                                         </td>
-                                        <td className="px-4 py-2 text-right text-sm font-bold text-gray-900 tracking-tight">
+                                        <td className="text-right font-semibold text-[#0f172a] tabular-nums">
                                             {formatCurrency(((Number(item.quantity) || 0) * (Number(item.unitPrice) || 0)) * (1 - (Number(item.discount) || 0) / 100))}
                                         </td>
-                                        <td className="px-4 py-2 text-center">
+                                        <td className="text-center">
                                             {items.length > 1 && (
                                                 <button
                                                     type="button"
                                                     onClick={() => removeItem(index)}
-                                                    className="text-gray-300 hover:text-red-500 transition-colors opacity-0 group-hover:opacity-100"
+                                                    aria-label={`Remove item ${index + 1}`}
+                                                    className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-[#94a3b8] hover:text-[#be123c] hover:bg-[#fdecec] transition-colors opacity-70 group-hover:opacity-100"
                                                 >
-                                                    <Trash2 className="w-4 h-4" />
+                                                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                                                 </button>
                                             )}
                                         </td>
@@ -826,17 +823,17 @@ export default function CreateQuotationPage() {
                     </div>
 
                     {/* Mobile card layout (< md): same editable line items as the table */}
-                    <ul className="md:hidden divide-y divide-gray-100 bg-white" aria-label="Line items">
+                    <ul className="md:hidden divide-y divide-slate-900/[0.06]" aria-label="Line items">
                         {items.map((item, index) => (
                             <li key={index} className="p-4 space-y-3">
                                 <div className="flex items-center justify-between">
-                                    <span className="text-[9px] font-black uppercase tracking-widest text-gray-500">Item {index + 1}</span>
+                                    <span className="text-[12px] font-medium text-[#64748b]">Item {index + 1}</span>
                                     {items.length > 1 && (
                                         <button
                                             type="button"
                                             onClick={() => removeItem(index)}
                                             aria-label={`Remove item ${index + 1}`}
-                                            className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-md"
+                                            className="p-1.5 text-[#be123c] hover:bg-[#fdecec] rounded-full"
                                         >
                                             <Trash2 className="w-4 h-4" aria-hidden="true" />
                                         </button>
@@ -862,7 +859,7 @@ export default function CreateQuotationPage() {
                                             step="any"
                                             value={item.quantity}
                                             onChange={(e) => updateItem(index, 'quantity', e.target.value)}
-                                            className="ent-input w-full text-center"
+                                            className="ent-input w-full text-center tabular-nums"
                                             min="0"
                                         />
                                     </div>
@@ -872,7 +869,7 @@ export default function CreateQuotationPage() {
                                             options={unitTypes.map(u => ({ label: `${u.name} (${u.symbol})`, value: u.symbol }))}
                                             value={item.unit}
                                             onChange={(val) => updateItem(index, 'unit', val)}
-                                            placeholder="-"
+                                            placeholder="—"
                                             className="w-full"
                                         />
                                     </div>
@@ -880,7 +877,7 @@ export default function CreateQuotationPage() {
                                 <div className="grid grid-cols-2 gap-3">
                                     <div>
                                         <label htmlFor={`m-item-price-${index}`} className="ent-label">
-                                            Unit Price {isTaxInclusive && <span className="text-primary-600 lowercase tracking-normal">(incl. tax)</span>}
+                                            Unit price {isTaxInclusive && <span className="text-[#15803d]">(incl. tax)</span>}
                                         </label>
                                         <input
                                             id={`m-item-price-${index}`}
@@ -888,7 +885,7 @@ export default function CreateQuotationPage() {
                                             step="any"
                                             value={item.unitPrice}
                                             onChange={(e) => updateItem(index, 'unitPrice', e.target.value)}
-                                            className="ent-input w-full text-right font-mono"
+                                            className="ent-input w-full text-right font-mono tabular-nums"
                                             min="0"
                                         />
                                     </div>
@@ -913,13 +910,13 @@ export default function CreateQuotationPage() {
                                             step="any"
                                             value={item.discount}
                                             onChange={(e) => updateItem(index, 'discount', e.target.value)}
-                                            className="ent-input w-full text-center text-rose-600 font-bold"
+                                            className="ent-input w-full text-center text-[#be123c] font-medium tabular-nums"
                                             min="0"
                                             max="100"
                                         />
                                     </div>
                                     <div>
-                                        <span className="ent-label">Tax Rule</span>
+                                        <span className="ent-label">Tax rule</span>
                                         <MultiSelect
                                             options={taxRates.map(t => ({
                                                 label: `${t.name} (${Number(t.percentage)}%)`,
@@ -933,9 +930,9 @@ export default function CreateQuotationPage() {
                                         />
                                     </div>
                                 </div>
-                                <div className="flex items-center justify-between pt-2 border-t border-gray-100">
-                                    <span className="text-[9px] font-black uppercase tracking-widest text-gray-500">Net Amount</span>
-                                    <span className="text-sm font-bold text-gray-900 tabular-nums">
+                                <div className="flex items-center justify-between pt-2 border-t border-slate-900/[0.06]">
+                                    <span className="text-[12px] font-medium text-[#64748b]">Amount</span>
+                                    <span className="text-[13.5px] font-semibold text-[#0f172a] tabular-nums">
                                         {formatCurrency(((Number(item.quantity) || 0) * (Number(item.unitPrice) || 0)) * (1 - (Number(item.discount) || 0) / 100))}
                                     </span>
                                 </div>
@@ -943,111 +940,113 @@ export default function CreateQuotationPage() {
                         ))}
                     </ul>
 
-                    <div className="bg-gray-50/50 border-t border-gray-100 p-6">
-                        <div className="flex justify-end">
-                            <div className="w-full md:w-1/3 space-y-3">
-                                <div className="flex justify-between text-xs font-bold text-gray-500 uppercase tracking-wide">
-                                    <span>{isTaxInclusive ? 'Subtotal (Taxable)' : 'Subtotal'}</span>
-                                    <span>{formatCurrency(totals.subtotal)}</span>
-                                </div>
-                                <div className="flex justify-between text-xs font-bold text-gray-500 uppercase tracking-wide">
-                                    <span>Total Tax</span>
-                                    <span>{formatCurrency(totals.tax)}</span>
-                                </div>
+                    <div className="border-t border-slate-900/[0.06] p-6 flex justify-end">
+                        <div className="w-full md:w-1/3 ent-hero-tint rounded-xl border border-white p-5 space-y-2.5 shadow-[var(--shadow-sm)]">
+                            <div className="flex justify-between text-[12.5px] text-[#475569]">
+                                <span>{isTaxInclusive ? 'Subtotal (taxable)' : 'Subtotal'}</span>
+                                <span className="font-semibold text-[#0f172a] tabular-nums">{formatCurrency(totals.subtotal)}</span>
+                            </div>
+                            <div className="flex justify-between text-[12.5px] text-[#475569]">
+                                <span>Total tax</span>
+                                <span className="font-semibold text-[#15803d] tabular-nums">{formatCurrency(totals.tax)}</span>
+                            </div>
 
-                                {/* Detailed Tax Breakdown */}
-                                {Object.entries(totals.taxBreakdown).map(([name, amount]) => (
-                                    <div key={name} className="flex justify-between text-[10px] items-center text-gray-400 pl-2 border-l-2 border-slate-200">
-                                        <span>{name}</span>
-                                        <span>{formatCurrency(amount)}</span>
-                                    </div>
-                                ))}
+                            {/* Detailed Tax Breakdown */}
+                            {Object.entries(totals.taxBreakdown).length > 0 && (
+                                <div className="px-3 py-2 bg-[#e6f7ee]/60 rounded-xl space-y-1">
+                                    {Object.entries(totals.taxBreakdown).map(([name, amount]) => (
+                                        <div key={name} className="flex justify-between text-[11.5px] font-medium text-[#15803d] tabular-nums">
+                                            <span>{name}</span>
+                                            <span>{formatCurrency(amount)}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
 
-                                <div className="flex justify-between items-center text-xs font-bold text-gray-500 uppercase tracking-wide">
-                                    <span>Item Discounts</span>
-                                    <span className="text-rose-500">-{formatCurrency(totals.itemDiscount)}</span>
+                            <div className="flex justify-between items-center text-[12.5px] text-[#475569]">
+                                <span>Item discounts</span>
+                                <span className="font-semibold text-[#be123c] tabular-nums">-{formatCurrency(totals.itemDiscount)}</span>
+                            </div>
+                            <div className="flex justify-between items-center text-[12.5px] text-[#475569]">
+                                <span>Overall discount</span>
+                                <div className="flex items-center gap-1.5">
+                                    <span className="text-[#64748b] text-[12px]">{getCurrencySymbol(formData.currency)}</span>
+                                    <input
+                                        type="number"
+                                        value={formData.discount}
+                                        onChange={(e) => setFormData({ ...formData, discount: parseFloat(e.target.value) || 0 })}
+                                        className="ent-input w-24 text-right text-[#be123c] font-semibold tabular-nums py-1 px-2"
+                                    />
                                 </div>
-                                <div className="flex justify-between items-center text-xs font-bold text-gray-500 uppercase tracking-wide">
-                                    <span>Overall Discount</span>
-                                    <div className="flex items-center gap-2">
-                                        <span className="text-gray-400 font-normal">{getCurrencySymbol(formData.currency)}</span>
-                                        <input
-                                            type="number"
-                                            value={formData.discount}
-                                            onChange={(e) => setFormData({ ...formData, discount: parseFloat(e.target.value) || 0 })}
-                                            className="w-24 text-right bg-white border border-gray-200 rounded px-1.5 py-0.5 text-rose-500 font-bold outline-none focus:border-rose-500"
-                                        />
-                                    </div>
-                                </div>
-                                <div className="pt-4 border-t border-gray-200 flex justify-between items-center">
-                                    <span className="text-sm font-black text-gray-900 uppercase tracking-wide">Total Value</span>
-                                    <span className="text-xl font-black text-primary-700 tracking-tight">{formatCurrency(totals.total)}</span>
-                                </div>
+                            </div>
+                            <div className="pt-3 border-t border-slate-900/[0.08] flex justify-between items-baseline">
+                                <span className="text-[13px] font-semibold text-[#0f172a]">Total value</span>
+                                <span className="text-[20px] font-semibold text-[#0f172a] tracking-[-0.025em] tabular-nums">{formatCurrency(totals.total)}</span>
                             </div>
                         </div>
                     </div>
                 </div>
 
                 {/* Terms & Conditions */}
-                <div className="ent-card">
-                    <div className="px-6 py-4 border-b border-gray-100 flex items-center gap-3 bg-gray-50/50">
-                        <div className="p-2 bg-white rounded-lg border border-gray-200 shadow-sm">
-                            <FileText className="w-5 h-5 text-primary-600" />
+                <div className="ent-card overflow-hidden">
+                    <div className="px-6 py-4 border-b border-slate-900/[0.06] flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-full bg-[#eef2f6] text-[#475569] flex items-center justify-center shrink-0">
+                            <FileText className="w-4 h-4" aria-hidden="true" />
                         </div>
-                        <h2 className="text-base font-bold text-gray-900 uppercase tracking-wide">
-                            Terms & Conditions
+                        <h2 className="text-[14.5px] font-semibold text-[#0f172a]">
+                            Terms &amp; conditions
                         </h2>
                     </div>
-                    <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-8">
-                        <div>
-                            <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
-                                Payment Terms
+                    <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div className="ent-form-group">
+                            <label className="ent-label">
+                                Payment terms
                             </label>
                             <textarea
                                 value={formData.paymentTerms}
                                 onChange={(e) => setFormData({ ...formData, paymentTerms: e.target.value })}
-                                className="ent-input w-full py-2"
+                                className="ent-textarea w-full"
                                 rows={4}
                             />
                         </div>
 
-                        <div>
-                            <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
-                                Delivery / Fulfillment Terms
+                        <div className="ent-form-group">
+                            <label className="ent-label">
+                                Delivery terms
                             </label>
                             <textarea
                                 value={formData.deliveryTerms}
                                 onChange={(e) => setFormData({ ...formData, deliveryTerms: e.target.value })}
-                                className="ent-input w-full py-2"
+                                className="ent-textarea w-full"
                                 rows={4}
                             />
                         </div>
 
-                        <div className="md:col-span-2">
-                            <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
-                                Confidential Notes (Internal Only)
+                        <div className="md:col-span-2 ent-form-group">
+                            <label className="ent-label">
+                                Internal notes (not visible to client)
                             </label>
                             <textarea
                                 value={formData.notes}
                                 onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                                className="ent-input w-full py-2 bg-yellow-50 focus:bg-white transition-colors"
+                                className="ent-textarea w-full"
                                 rows={2}
-                                placeholder="Additional private notes related to this proposal..."
+                                placeholder="Add private notes related to this quotation..."
                             />
-                            <p className="text-[10px] text-gray-400 mt-1 font-medium">* These notes are not visible to the client on the generated PDF.</p>
+                            <p className="text-[11.5px] text-[#64748b] mt-1">These notes are internal and hidden from the client PDF.</p>
                         </div>
                     </div>
                 </div>
 
                 {/* Footer */}
-                <div className="flex justify-end gap-3 pt-4">
+                <div className="flex justify-end gap-2.5 pt-2">
                     <Button
                         type="button"
                         variant="secondary"
                         onClick={() => router.back()}
                         icon={Trash2}
                     >
-                        Discard Draft
+                        Discard draft
                     </Button>
                     <Button
                         type="submit"
@@ -1056,7 +1055,7 @@ export default function CreateQuotationPage() {
                         variant="primary"
                         icon={Save}
                     >
-                        Create Proposal
+                        Create quotation
                     </Button>
                 </div>
             </form>

@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Slack, Hash, Info, ExternalLink } from 'lucide-react';
+import { Slack, Info, ExternalLink } from 'lucide-react';
 import Portal from '@/components/ui/Portal';
 import { Dialog } from '@/components/ui/Dialog';
 
@@ -13,38 +13,36 @@ interface WebhookGuideModalProps {
 export default function WebhookGuideModal({ type, onClose }: WebhookGuideModalProps) {
     return (
         <Portal>
-            <Dialog isOpen={true} onClose={onClose} title="Webhook Guide" maxWidth="2xl">
-                <div className="flex items-center gap-3 mb-6">
-                    <div className="w-10 h-10 rounded-lg bg-primary-900 text-white flex items-center justify-center">
-                        <Info size={20} />
-                    </div>
-                    <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">Setup Third-Party Integrations</p>
-                </div>
-
-                <div className="space-y-10 max-h-[65vh] overflow-y-auto custom-scrollbar">
-
+            <Dialog
+                isOpen={true}
+                onClose={onClose}
+                title="Webhook setup guide"
+                subtitle="Configure third-party channel notifications"
+                maxWidth="2xl"
+            >
+                <div className="space-y-6 max-h-[65vh] overflow-y-auto custom-scrollbar pr-1">
                         {/* Slack Section */}
                         {type === 'slack' && (
-                            <section className="space-y-4 animate-slide-up">
+                            <section className="space-y-4">
                                 <div className="flex items-center gap-3 text-slate-900">
-                                    <div className="p-2 bg-[#E01E5A]/10 text-[#E01E5A] rounded-lg">
-                                        <Slack size={20} />
+                                    <div className="w-9 h-9 rounded-full bg-[#E01E5A]/10 text-[#E01E5A] flex items-center justify-center shrink-0">
+                                        <Slack size={18} />
                                     </div>
-                                    <h4 className="text-sm font-black uppercase tracking-wider">How to get Slack Webhook</h4>
+                                    <h4 className="text-sm font-semibold">How to get a Slack webhook</h4>
                                 </div>
 
-                                <div className="bg-slate-50 rounded-xl p-5 border border-slate-200 space-y-4">
-                                    <ol className="space-y-3 text-xs font-bold text-slate-600 list-decimal pl-5">
-                                        <li>Go to <a href="https://api.slack.com/apps" target="_blank" className="text-primary-600 hover:underline inline-flex items-center gap-1">Slack API Apps <ExternalLink size={10} /></a></li>
-                                        <li>Click <strong>"Create New App"</strong> and choose <strong>"From scratch"</strong>.</li>
-                                        <li>Name it (e.g., "Applizor Bot") and select your Workspace.</li>
-                                        <li>From the <strong>Features</strong> menu, select <strong>"Incoming Webhooks"</strong>.</li>
-                                        <li>Toggle <strong>"Activate Incoming Webhooks"</strong> to <strong>On</strong>.</li>
-                                        <li>Click <strong>"Add New Webhook to Workspace"</strong> at the bottom.</li>
-                                        <li>Pick a channel and click <strong>"Allow"</strong>.</li>
+                                <div className="bg-white/70 rounded-xl p-5 border border-slate-900/[0.08] space-y-4">
+                                    <ol className="space-y-2.5 text-xs font-medium text-slate-700 list-decimal pl-5">
+                                        <li>Go to <a href="https://api.slack.com/apps" target="_blank" className="text-slate-900 underline underline-offset-2 inline-flex items-center gap-1">Slack API Apps <ExternalLink size={11} /></a></li>
+                                        <li>Click <strong>&ldquo;Create New App&rdquo;</strong> and choose <strong>&ldquo;From scratch&rdquo;</strong>.</li>
+                                        <li>Name it (e.g. &ldquo;Applizor Bot&rdquo;) and select your workspace.</li>
+                                        <li>From the <strong>Features</strong> menu, select <strong>&ldquo;Incoming Webhooks&rdquo;</strong>.</li>
+                                        <li>Toggle <strong>&ldquo;Activate Incoming Webhooks&rdquo;</strong> to <strong>On</strong>.</li>
+                                        <li>Click <strong>&ldquo;Add New Webhook to Workspace&rdquo;</strong> at the bottom.</li>
+                                        <li>Pick a channel and click <strong>&ldquo;Allow&rdquo;</strong>.</li>
                                         <li>Copy the <strong>Webhook URL</strong> and paste it into Applizor.</li>
                                     </ol>
-                                    <div className="p-3 bg-slate-900 rounded-lg text-[10px] font-mono text-emerald-400 overflow-x-auto">
+                                    <div className="p-3 bg-[#111827] rounded-xl text-[11px] font-mono text-emerald-300 overflow-x-auto">
                                         [Your Webhook URL will appear here]
                                     </div>
                                 </div>
@@ -53,24 +51,24 @@ export default function WebhookGuideModal({ type, onClose }: WebhookGuideModalPr
 
                         {/* MS Teams Section */}
                         {type === 'teams' && (
-                            <section className="space-y-4 animate-slide-up">
+                            <section className="space-y-4">
                                 <div className="flex items-center gap-3 text-slate-900">
-                                    <div className="p-2 bg-[#444791]/10 text-[#444791] rounded-lg">
-                                        <span className="font-black text-xs">MS</span>
+                                    <div className="w-9 h-9 rounded-full bg-[#444791]/10 text-[#444791] flex items-center justify-center shrink-0">
+                                        <span className="font-semibold text-xs">MS</span>
                                     </div>
-                                    <h4 className="text-sm font-black uppercase tracking-wider">How to get MS Teams Webhook</h4>
+                                    <h4 className="text-sm font-semibold">How to get a Microsoft Teams webhook</h4>
                                 </div>
 
-                                <div className="bg-slate-50 rounded-xl p-5 border border-slate-200 space-y-4">
-                                    <ol className="space-y-3 text-xs font-bold text-slate-600 list-decimal pl-5">
+                                <div className="bg-white/70 rounded-xl p-5 border border-slate-900/[0.08] space-y-4">
+                                    <ol className="space-y-2.5 text-xs font-medium text-slate-700 list-decimal pl-5">
                                         <li>Open Microsoft Teams and go to the channel you want to notify.</li>
-                                        <li>Click <strong>"..." (More options)</strong> next to the channel name.</li>
-                                        <li>Select <strong>"Connectors"</strong> (or "Workflows" in newer versions).</li>
-                                        <li>Search for <strong>"Incoming Webhook"</strong> and click <strong>"Add/Configure"</strong>.</li>
-                                        <li>Provide a name (e.g., "Applizor Alerts") and click <strong>"Create"</strong>.</li>
+                                        <li>Click <strong>&ldquo;...&rdquo; (More options)</strong> next to the channel name.</li>
+                                        <li>Select <strong>&ldquo;Connectors&rdquo;</strong> (or &ldquo;Workflows&rdquo; in newer versions).</li>
+                                        <li>Search for <strong>&ldquo;Incoming Webhook&rdquo;</strong> and click <strong>&ldquo;Add / Configure&rdquo;</strong>.</li>
+                                        <li>Provide a name (e.g. &ldquo;Applizor Alerts&rdquo;) and click <strong>&ldquo;Create&rdquo;</strong>.</li>
                                         <li>Copy the <strong>URL</strong> presented on the screen.</li>
                                     </ol>
-                                    <div className="p-3 bg-slate-900 rounded-lg text-[10px] font-mono text-emerald-400 overflow-x-auto">
+                                    <div className="p-3 bg-[#111827] rounded-xl text-[11px] font-mono text-emerald-300 overflow-x-auto">
                                         [Your Webhook URL will appear here]
                                     </div>
                                 </div>
@@ -78,20 +76,23 @@ export default function WebhookGuideModal({ type, onClose }: WebhookGuideModalPr
                         )}
 
                         {/* Tips */}
-                        <div className="bg-primary-50 p-4 rounded-lg border border-primary-100 flex gap-3">
-                            <Info size={16} className="text-primary-600 shrink-0" />
-                            <p className="text-[10px] font-bold text-primary-700 leading-relaxed uppercase tracking-wide">
-                                <strong>PRO TIP:</strong> You can test your webhook by creating a "Task Created" rule first to see if the message arrives correctly in your channel.
+                        <div className="ent-tip-card p-4 flex items-start gap-3">
+                            <span className="w-7 h-7 rounded-full bg-white text-violet-700 flex items-center justify-center shrink-0">
+                                <Info size={14} />
+                            </span>
+                            <p className="text-xs font-medium text-slate-700 leading-relaxed">
+                                <strong className="text-slate-900">Tip:</strong> Test your webhook by creating a &ldquo;Task Created&rdquo; automation rule first to confirm delivery in your channel.
                             </p>
                         </div>
                 </div>
 
-                <div className="pt-4 mt-6 border-t border-slate-200 flex justify-end">
+                <div className="pt-4 mt-5 border-t border-slate-100 flex justify-end">
                     <button
+                        type="button"
                         onClick={onClose}
-                        className="btn-primary px-8"
+                        className="btn-primary px-6 whitespace-nowrap"
                     >
-                        Got it!
+                        Got it
                     </button>
                 </div>
             </Dialog>

@@ -11,9 +11,9 @@ import { CommandPalette } from './ui/CommandPalette';
 import { formatTime, formatDuration } from '@/lib/format';
 
 const THEME_OPTIONS: { value: AppTheme; label: string; icon: typeof Sun }[] = [
-    { value: 'default', label: 'Live', icon: Sun },
-    { value: 'liquid-glass', label: 'Liquid Glass', icon: Droplets },
-    { value: 'liquid-glass-dark', label: 'Liquid Glass Dark', icon: MoonStar },
+    { value: 'default', label: 'Light Glass', icon: Sun },
+    { value: 'liquid-glass', label: 'Frosted Glass', icon: Droplets },
+    { value: 'liquid-glass-dark', label: 'Dark Glass', icon: MoonStar },
 ];
 
 export default function TopHeader() {
@@ -121,7 +121,7 @@ export default function TopHeader() {
     // ── Global timer bar ────────────────────────────────────────────────────
     // Active timer comes from GET /timesheets/timer/active (includes task title
     // and project name). Any failure (401/404/...) silently hides the bar.
-    const { socket } = useSocket();
+    const { socket, isConnected } = useSocket();
     const [activeTimer, setActiveTimer] = useState<any>(null);
     const [timerNow, setTimerNow] = useState(() => Date.now());
     const [serverOffset, setServerOffset] = useState(0);
@@ -241,10 +241,10 @@ export default function TopHeader() {
                     <Menu size={20} aria-hidden="true" />
                 </button>
                 <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 bg-primary-600 rounded-lg flex items-center justify-center shadow-sm">
-                        <Building2 size={16} className="text-white" />
+                    <div className="w-7 h-7 bg-[#111827] rounded-lg flex items-center justify-center text-white text-xs font-bold">
+                        A
                     </div>
-                    <span className="text-[15px] font-semibold tracking-tight text-primary-900">Applizor</span>
+                    <span className="text-[14.5px] font-semibold tracking-tight text-[#0f172a]">Applizor</span>
                 </div>
             </div>
 
@@ -266,7 +266,7 @@ export default function TopHeader() {
                         }
                     }}
                 />
-                <kbd className="absolute right-3 top-1/2 -translate-y-1/2 hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-mono text-slate-400 bg-slate-100/80 rounded border border-slate-200/60">
+                <kbd className="absolute right-2.5 top-1/2 -translate-y-1/2 hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono text-[#64748b] bg-[#f1f5f9] rounded border border-slate-900/[0.06]">
                     ⌘K
                 </kbd>
             </div>
@@ -292,19 +292,19 @@ export default function TopHeader() {
                         <div className="hidden sm:flex flex-col leading-none min-w-0 max-w-[150px]">
                             <Link
                                 href={activeTimer.taskId ? `/tasks?taskId=${activeTimer.taskId}` : `/projects/${activeTimer.projectId}`}
-                                className="text-[10px] font-bold text-slate-700 hover:text-primary-700 truncate"
+                                className="text-[11px] font-medium text-[#101828] hover:text-primary-700 truncate"
                                 title={activeTimer.task?.title || activeTimer.project?.name || 'Timer'}
                             >
                                 {activeTimer.task?.title || activeTimer.project?.name || 'Timer'}
                             </Link>
                             {activeTimer.task?.title && activeTimer.project?.name && (
-                                <span className="text-[9px] font-semibold text-slate-400 truncate mt-0.5">
+                                <span className="text-[10px] font-normal text-[#667085] truncate mt-0.5">
                                     {activeTimer.project.name}
                                 </span>
                             )}
                         </div>
                         <span
-                            className={`text-[11px] font-mono font-bold tabular-nums ${activeTimer.isPaused ? 'text-amber-700' : 'text-slate-700'}`}
+                            className={`text-[11.5px] font-mono font-medium tabular-nums ${activeTimer.isPaused ? 'text-amber-700' : 'text-[#101828]'}`}
                             aria-label={`Elapsed ${formatDuration(elapsedSeconds)}`}
                         >
                             {formatDuration(elapsedSeconds)}
@@ -338,45 +338,65 @@ export default function TopHeader() {
                 {statusFetched && !checkedOut && !isAdmin && (
                     <div className="flex items-center gap-2">
                         {checkInTime && (
-                            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-tight hidden md:inline-block">
-                                In: {formatTime(checkInTime)}
+                            <span className="text-[11.5px] font-normal text-[#667085] tabular-nums hidden md:inline-block">
+                                In {formatTime(checkInTime)}
                             </span>
                         )}
                         <button
                             onClick={checkedIn ? handleCheckOut : handleCheckIn}
                             disabled={attendanceLoading}
                             className={`
-                                flex items-center gap-2 px-3 py-1.5 rounded-lg text-[12px] font-semibold
-                                transition-[background-color,border-color,box-shadow] duration-150 shadow-sm
+                                flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-medium
+                                transition-[background-color,border-color] duration-150
                                 ${checkedIn
-                                    ? 'bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200'
-                                    : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200'
+                                    ? 'bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200/80'
+                                    : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200/80'
                                 }
                                 ${attendanceLoading ? 'opacity-70 cursor-wait' : ''}
                             `}
                         >
                             <Clock size={14} />
-                            {attendanceLoading ? 'Processing...' : (checkedIn ? 'Check Out' : 'Check In')}
+                            {attendanceLoading ? 'Processing…' : (checkedIn ? 'Check out' : 'Check in')}
                         </button>
                     </div>
                 )}
                 {statusFetched && checkedOut && !isAdmin && (
-                    <div className="hidden md:flex items-center gap-3 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-400 cursor-default">
-                        <div className="flex flex-col items-end leading-none gap-0.5">
-                            <span className="text-[9px] font-bold">
-                                IN: {checkInTime ? formatTime(checkInTime) : '--'}
+                    <div className="hidden md:flex items-center gap-2.5 px-3 py-1.5 rounded-lg bg-[#f6f7f9] border border-[#e6e9ef] text-[#475467] cursor-default">
+                        <div className="flex flex-col items-end leading-none gap-0.5 tabular-nums">
+                            <span className="text-[10px] font-medium">
+                                In {checkInTime ? formatTime(checkInTime) : '--'}
                             </span>
-                            <span className="text-[9px] font-bold">
-                                OUT: {checkOutTime ? formatTime(checkOutTime) : '--'}
+                            <span className="text-[10px] font-medium">
+                                Out {checkOutTime ? formatTime(checkOutTime) : '--'}
                             </span>
                         </div>
-                        <div className="h-6 w-px bg-slate-200"></div>
-                        <div className="flex items-center gap-2">
-                            <Clock size={14} />
-                            <span className="text-[10px] font-black uppercase tracking-wider">Completed</span>
+                        <div className="h-5 w-px bg-[#e6e9ef]"></div>
+                        <div className="flex items-center gap-1.5">
+                            <Clock size={13} className="text-[#667085]" />
+                            <span className="text-[11.5px] font-medium">Done</span>
                         </div>
                     </div>
                 )}
+
+                {/* Realtime Socket.IO status pill */}
+                <div
+                    role="status"
+                    aria-live="polite"
+                    title={isConnected ? 'Realtime sync connected' : 'Realtime sync offline — retrying'}
+                    className={`hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-[11.5px] font-medium shadow-[0_4px_12px_-4px_rgba(15,23,42,0.08)] ${
+                        isConnected
+                            ? 'bg-white/90 border-white text-[#0f172a]'
+                            : 'bg-white/70 border-white text-[#64748b]'
+                    }`}
+                >
+                    <span
+                        aria-hidden="true"
+                        className={`w-1.5 h-1.5 rounded-full ${
+                            isConnected ? 'bg-emerald-500 live-pulse-dot' : 'bg-[#94a3b8]'
+                        }`}
+                    />
+                    <span>{isConnected ? 'Live' : 'Offline'}</span>
+                </div>
 
                 {/* Mobile search entry point (the desktop field above is hidden below md) */}
                 <button
@@ -392,11 +412,11 @@ export default function TopHeader() {
 
                 <Link
                     href="/helpdesk"
-                    className="hidden md:flex p-2 text-slate-500 hover:bg-slate-50 hover:text-primary-600 rounded-lg transition-colors duration-200"
+                    className="hidden md:flex w-8 h-8 items-center justify-center text-[#475569] bg-white/88 border border-white rounded-lg shadow-[0_4px_12px_-4px_rgba(15,23,42,0.08)] hover:bg-white hover:text-[#0f172a] transition-colors"
                     title="Helpdesk"
                     aria-label="Helpdesk"
                 >
-                    <HelpCircle size={18} aria-hidden="true" />
+                    <HelpCircle size={15} aria-hidden="true" />
                 </Link>
 
                 {/* Profile Dropdown */}
@@ -406,39 +426,28 @@ export default function TopHeader() {
                         onClick={() => setIsProfileOpen(!isProfileOpen)}
                         aria-haspopup="menu"
                         aria-expanded={isProfileOpen}
-                        className="flex items-center gap-3 pl-2 pr-1.5 py-1 rounded-lg transition-colors duration-200 border border-transparent hover:bg-slate-50 hover:border-slate-100"
+                        className="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-lg transition-colors border border-white bg-white/88 shadow-[0_4px_12px_-4px_rgba(15,23,42,0.08)] hover:bg-white"
                     >
-                        {/* Visible name/role remain the accessible name (WCAG 2.5.3); this hint is additive. */}
                         <span className="sr-only">Account menu</span>
-                        <div className="text-right hidden md:block">
-                            <p className="text-[11px] font-black text-slate-900 leading-none">{user?.firstName} {user?.lastName}</p>
-                            <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest leading-none mt-1">
-                                {(() => {
-                                    const roles = user?.roles || [];
-                                    const first = roles[0];
-                                    if (typeof first === 'string') return first;
-                                    if (first && typeof first === 'object' && (first as any).role?.name) return (first as any).role.name;
-                                    if (first && typeof first === 'object' && (first as any).name) return (first as any).name;
-                                    return 'User';
-                                })()}
-                            </p>
-                        </div>
-                        <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-primary-600 to-primary-800 text-white flex items-center justify-center font-black text-xs shadow-sm ring-2 ring-white">
+                        <div className="h-6 w-6 rounded-full bg-[#111827] text-white flex items-center justify-center font-semibold text-[10.5px]">
                             {user?.firstName?.[0]}{user?.lastName?.[0]}
                         </div>
-                        <ChevronDown size={14} aria-hidden="true" className={`text-slate-400 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${isProfileOpen ? 'rotate-180' : ''}`} />
+                        <div className="text-left hidden md:block pr-0.5">
+                            <p className="text-[12px] font-medium text-[#0f172a] leading-tight">{user?.firstName}</p>
+                        </div>
+                        <ChevronDown size={13} aria-hidden="true" className={`text-[#64748b] transition-transform duration-150 ${isProfileOpen ? 'rotate-180' : ''}`} />
                     </button>
 
                     {isProfileOpen && (
-                        <div className={`absolute right-0 top-full mt-2 w-56 bg-white rounded-lg shadow-lg border border-slate-100 py-1 animate-in fade-in zoom-in-95 duration-150 origin-top-right${isGlass ? ' glass-overlay' : ''}`}>
-                            <div className="px-4 py-3 border-b border-slate-50 md:hidden">
-                                <p className="text-sm font-black text-slate-900">{user?.firstName} {user?.lastName}</p>
-                                <p className="text-xs text-slate-500">{user?.email}</p>
+                        <div className={`absolute right-0 top-full mt-2 w-56 z-50 bg-white/[0.97] rounded-xl shadow-[0_20px_50px_-14px_rgba(15,23,42,0.2)] border border-white py-1.5 animate-fluent-popover origin-top-right${isGlass ? ' glass-overlay' : ''}`}>
+                            <div className="px-4 py-2.5 border-b border-[#eef0f4] md:hidden">
+                                <p className="text-[13px] font-semibold text-[#101828]">{user?.firstName} {user?.lastName}</p>
+                                <p className="text-[12px] text-[#667085] truncate">{user?.email}</p>
                             </div>
 
                             {/* Theme quick switch — personal preference, no permission gate */}
-                            <div className="px-2 pt-2 pb-1 border-b border-slate-50">
-                                <p className="px-2 pb-1 text-[9px] font-black uppercase tracking-widest text-slate-400">Theme</p>
+                            <div className="px-2 pt-2 pb-1.5 border-b border-[#eef0f4]">
+                                <p className="px-2 pb-1 text-[11px] font-medium text-[#667085]">Theme</p>
                                 <div role="group" aria-label="Interface theme" className="space-y-0.5">
                                     {THEME_OPTIONS.map((option) => {
                                         const Icon = option.icon;
@@ -449,9 +458,9 @@ export default function TopHeader() {
                                                 type="button"
                                                 onClick={() => setTheme(option.value)}
                                                 aria-pressed={selected}
-                                                className={`w-full flex items-center gap-3 px-3 py-2 rounded-md text-[11px] font-bold transition-colors duration-150 ${selected
-                                                    ? 'text-primary-700 bg-primary-50'
-                                                    : 'text-slate-600 hover:text-primary-700 hover:bg-primary-50'
+                                                className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12.5px] font-medium transition-colors duration-150 ${selected
+                                                    ? 'text-primary-800 bg-primary-50'
+                                                    : 'text-[#344054] hover:text-[#101828] hover:bg-[#f6f7f9]'
                                                 }`}
                                             >
                                                 <Icon size={14} className="flex-shrink-0" />
@@ -463,21 +472,21 @@ export default function TopHeader() {
                                 </div>
                             </div>
 
-                            <div className="p-1">
-                                <Link href="/profile" className="flex items-center gap-3 px-3 py-2 text-[11px] font-bold text-slate-600 hover:text-primary-700 hover:bg-primary-50 rounded-md transition-colors duration-150">
-                                    <User size={14} /> My Profile
+                            <div className="p-1.5 space-y-0.5">
+                                <Link href="/profile" className="flex items-center gap-2.5 px-2.5 py-1.5 text-[12.5px] font-medium text-[#344054] hover:text-[#101828] hover:bg-[#f6f7f9] rounded-lg transition-colors duration-150">
+                                    <User size={14} className="text-[#667085]" /> My profile
                                 </Link>
-                                <Link href="/settings" className="flex items-center gap-3 px-3 py-2 text-[11px] font-bold text-slate-600 hover:text-primary-700 hover:bg-primary-50 rounded-md transition-colors duration-150">
-                                    <Settings size={14} /> Settings
+                                <Link href="/settings" className="flex items-center gap-2.5 px-2.5 py-1.5 text-[12.5px] font-medium text-[#344054] hover:text-[#101828] hover:bg-[#f6f7f9] rounded-lg transition-colors duration-150">
+                                    <Settings size={14} className="text-[#667085]" /> Settings
                                 </Link>
                             </div>
 
-                            <div className="border-t border-slate-50 p-1 mt-1">
+                            <div className="border-t border-[#eef0f4] p-1.5 mt-0.5">
                                 <button
                                     onClick={handleLogout}
-                                    className="w-full flex items-center gap-3 px-3 py-2 text-[11px] font-bold text-rose-600 hover:bg-rose-50 rounded-md transition-colors duration-150"
+                                    className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-[12.5px] font-medium text-rose-700 hover:bg-rose-50 rounded-lg transition-colors duration-150"
                                 >
-                                    <LogOut size={14} /> Logout Session
+                                    <LogOut size={14} /> Sign out
                                 </button>
                             </div>
                         </div>

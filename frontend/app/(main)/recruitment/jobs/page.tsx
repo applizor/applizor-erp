@@ -137,92 +137,96 @@ export default function JobsPage() {
     };
 
     return (
-        <div className="space-y-6">
-            {/* Page Header (Compact) */}
-            <div className="flex justify-between items-center bg-slate-50/50 p-4 rounded-md border border-slate-100">
+        <div className="space-y-5">
+            {/* Header Bar */}
+            <div className="ent-card p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                 <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 bg-primary-900 rounded-md flex items-center justify-center shadow-md">
-                        <Briefcase size={16} className="text-white" />
+                    <div className="w-9 h-9 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center shrink-0">
+                        <Briefcase size={17} aria-hidden="true" />
                     </div>
                     <div>
-                        <h2 className="text-sm font-black text-gray-900 uppercase tracking-tight">Active Requisitions</h2>
-                        <p className="text-[9px] text-gray-400 font-bold uppercase tracking-widest">Management of Strategic Vacancies</p>
+                        <h2 className="text-[15px] font-semibold text-[#0f172a] leading-snug">Job openings</h2>
+                        <p className="text-[12px] text-[#64748b] mt-0.5">Create and manage active roles across departments</p>
                     </div>
                 </div>
 
                 <button
+                    type="button"
                     onClick={() => {
                         setEditingJob(null);
                         setFormData({ title: '', department: '', position: '', description: '', requirements: '', status: 'open', isPublic: false });
                         setIsModalOpen(true);
                     }}
-                    className="btn-primary py-2 px-4 shadow-lg shadow-primary-900/10 active:scale-95"
+                    className="btn-primary gap-1.5 whitespace-nowrap"
                 >
-                    <Plus size={14} className="mr-2" /> Initialize Vacancy
+                    <Plus size={14} aria-hidden="true" /> New job opening
                 </button>
             </div>
 
-            {/* Filter / Search Bar (Horizontal High Density) */}
-            <div className="flex flex-col gap-2">
-                <div className="flex items-center gap-4 bg-white p-2 rounded-md border border-slate-200 shadow-sm">
-                    <div className="flex items-center gap-2 px-3 border-r border-slate-100">
-                        <Search size={14} className="text-slate-400" />
-                        <span className="text-[9px] font-black uppercase tracking-widest text-slate-400">Registry Search</span>
+            {/* Filter / Search Bar */}
+            <div className="space-y-2.5">
+                <div className="ent-card p-2.5 flex items-center gap-3">
+                    <div className="relative flex-1 flex items-center">
+                        <Search size={15} className="absolute left-3.5 text-[#64748b]" aria-hidden="true" />
+                        <input
+                            type="text"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            placeholder="Search by job title or department..."
+                            className="w-full pl-10 pr-4 py-1.5 bg-transparent border-none text-[13px] font-normal text-[#0f172a] placeholder:text-[#94a3b8] focus:ring-0 outline-none"
+                        />
                     </div>
-                    <input
-                        type="text"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="IDENTIFY REQUISITION BY ROLE OR DEPARTMENT..."
-                        className="flex-1 bg-transparent border-none text-[10px] font-bold uppercase tracking-wider placeholder-slate-300 focus:ring-0"
-                    />
-                    <div className="flex items-center gap-2 pr-2">
+                    <div className="flex items-center gap-2 shrink-0">
                         <button
                             type="button"
                             onClick={() => setShowFilters((v) => !v)}
-                            className={`p-1.5 rounded-md transition-colors ${showFilters || statusFilter ? 'bg-primary-50 text-primary-600' : 'hover:bg-slate-50 text-slate-400'}`}
+                            className={`w-8 h-8 rounded-lg inline-flex items-center justify-center border transition-colors ${
+                                showFilters || statusFilter
+                                    ? 'bg-[#111827] text-white border-[#111827]'
+                                    : 'bg-white/90 border-slate-900/[0.08] text-[#475569] hover:text-[#0f172a]'
+                            }`}
+                            title="Toggle filters"
+                            aria-label="Toggle status filter"
                         >
-                            <Filter size={14} />
+                            <Filter size={13.5} aria-hidden="true" />
                         </button>
-                        <div className="h-4 w-px bg-slate-100 mx-1" />
-                        <div className="flex items-center gap-1.5 px-2 py-1 bg-primary-50 rounded-md">
-                            <span className="w-1.5 h-1.5 rounded-full bg-primary-600 animate-pulse" />
-                            <span className="text-[9px] font-black text-primary-700 uppercase tracking-widest">{filteredJobs.length} Shown</span>
-                        </div>
+                        <span className="ent-badge ent-badge-info tabular-nums">
+                            {filteredJobs.length} {filteredJobs.length === 1 ? 'opening' : 'openings'}
+                        </span>
                     </div>
                 </div>
                 {showFilters && (
-                    <div className="bg-white p-3 rounded-md border border-slate-200 shadow-sm flex flex-wrap items-center gap-3">
-                        <div className="min-w-[180px]">
+                    <div className="ent-card p-3.5 flex flex-wrap items-center gap-3">
+                        <div className="min-w-[190px]">
                             <CustomSelect
                                 options={[
-                                    { value: '', label: 'All Statuses' },
+                                    { value: '', label: 'All statuses' },
                                     { value: 'open', label: 'Open' },
                                     { value: 'closed', label: 'Closed' },
                                     { value: 'draft', label: 'Draft' },
-                                    { value: 'on_hold', label: 'On Hold' },
+                                    { value: 'on_hold', label: 'On hold' },
                                 ]}
                                 value={statusFilter}
                                 onChange={setStatusFilter}
-                                placeholder="Status"
+                                placeholder="All statuses"
+                                searchable={false}
                             />
                         </div>
                         {(searchQuery || statusFilter) && (
                             <button
                                 type="button"
                                 onClick={() => { setSearchQuery(''); setStatusFilter(''); }}
-                                className="text-[10px] font-black uppercase tracking-widest text-primary-600"
+                                className="btn-secondary py-1.5 px-3 text-[12px]"
                             >
-                                Clear
+                                Clear filters
                             </button>
                         )}
                     </div>
                 )}
             </div>
 
-
             {/* Content Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {loading && jobs.length === 0 ? (
                     <>
                         <CardSkeleton />
@@ -231,176 +235,170 @@ export default function JobsPage() {
                     </>
                 ) : filteredJobs.length === 0 ? (
                     <div className="col-span-full py-16 text-center ent-card">
-                        <p className="text-sm font-bold text-slate-700">No jobs match your filters</p>
-                        <p className="text-xs text-slate-400 mt-1">Try another search or clear status filter</p>
+                        <p className="text-[14px] font-semibold text-[#0f172a]">No job openings match your filters</p>
+                        <p className="text-[12.5px] text-[#64748b] mt-1">Try a different search term or clear the status filter.</p>
                     </div>
                 ) : filteredJobs.map((job) => (
-                    <div key={job.id} className="ent-card group hover:border-primary-300 hover:shadow-lg transition-all duration-300 relative overflow-hidden">
-                        <div className="absolute top-0 right-0 p-3 opacity-10 group-hover:opacity-20 transition-opacity">
-                            <Briefcase size={80} className="text-primary-900 transform rotate-12" />
-                        </div>
-
-                        <div className="p-6 relative z-10">
-                            <div className="flex justify-between items-start mb-4">
-                                <div className="space-y-1">
-                                    <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest block">Position Title</span>
-                                    <h3 className="text-sm font-black text-gray-900 tracking-tight leading-tight uppercase group-hover:text-primary-700 transition-colors">
+                    <div key={job.id} className="ent-card ent-card-interactive group p-5 flex flex-col justify-between gap-4">
+                        <div className="space-y-3">
+                            <div className="flex justify-between items-start gap-2">
+                                <div className="min-w-0">
+                                    <span className="text-[11.5px] text-[#64748b] block">{job.department}</span>
+                                    <h3 className="text-[15.5px] font-semibold text-[#0f172a] leading-snug mt-0.5 truncate">
                                         {job.title}
                                     </h3>
                                 </div>
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-1.5 shrink-0">
                                     {job.isPublic && (
                                         <Link
                                             href={`/careers/${job.companyId || job.id}`}
                                             target="_blank"
-                                            className="flex items-center gap-1.5 px-2 py-1 bg-blue-50 text-blue-700 border border-blue-100 rounded-md hover:bg-blue-100 transition-colors"
+                                            className="ent-badge ent-badge-info hover:opacity-90 transition-opacity"
                                         >
-                                            <Activity size={10} className="animate-pulse" />
-                                            <span className="text-[8px] font-black uppercase tracking-widest">Public Site</span>
+                                            <Activity size={11} aria-hidden="true" />
+                                            Public
                                         </Link>
                                     )}
-                                    <span className={`px-2 py-1 rounded-md text-[9px] font-black uppercase tracking-widest border ${job.status === 'open' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-gray-50 text-gray-500 border-gray-100'}`}>
+                                    <span className={`ent-badge capitalize ${
+                                        job.status === 'open' ? 'ent-badge-success' : 'ent-badge-neutral'
+                                    }`}>
                                         {job.status}
                                     </span>
                                 </div>
                             </div>
+                        </div>
 
-                            <div className="mb-6 space-y-3">
-                                <div>
-                                    <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest block mb-0.5">Department</span>
-                                    <p className="text-xs font-bold text-gray-700 uppercase">{job.department}</p>
+                        <div className="flex items-center justify-between pt-3.5 border-t border-slate-900/[0.06]">
+                            <Link
+                                href={`/recruitment/candidates?job=${job.id}`}
+                                className="flex items-center gap-2.5 group/link"
+                            >
+                                <div className="w-8 h-8 rounded-full bg-[#e8f2ff] text-[#1d4ed8] group-hover/link:bg-[#111827] group-hover/link:text-white flex items-center justify-center transition-colors">
+                                    <Users size={14} aria-hidden="true" />
                                 </div>
-                            </div>
+                                <div className="flex items-baseline gap-1.5">
+                                    <span className="text-[14px] font-semibold text-[#0f172a] tabular-nums">{job._count?.candidates || 0}</span>
+                                    <span className="text-[11.5px] text-[#64748b]">candidates</span>
+                                </div>
+                            </Link>
 
-                            <div className="flex items-center justify-between pt-4 border-t border-gray-100">
-                                <Link
-                                    href={`/recruitment/candidates?job=${job.id}`}
-                                    className="flex items-center gap-2 group/link cursor-pointer"
+                            <div className="flex gap-1.5 opacity-80 group-hover:opacity-100 transition-opacity">
+                                <button
+                                    type="button"
+                                    onClick={() => handleEdit(job)}
+                                    className="w-8 h-8 rounded-full bg-white/90 border border-slate-900/[0.08] text-[#475569] hover:text-[#0f172a] hover:bg-white inline-flex items-center justify-center transition-colors"
+                                    title="Edit opening"
+                                    aria-label={`Edit ${job.title}`}
                                 >
-                                    <div className="p-1.5 rounded-md bg-primary-50 text-primary-600 group-hover/link:bg-primary-600 group-hover/link:text-white transition-colors">
-                                        <Users size={14} />
-                                    </div>
-                                    <div className="flex flex-col">
-                                        <span className="text-[12px] font-black text-gray-900 leading-none">{job._count?.candidates || 0}</span>
-                                        <span className="text-[8px] font-bold text-gray-400 uppercase tracking-widest">Candidates</span>
-                                    </div>
-                                </Link>
-
-                                <div className="flex gap-1 opacity-60 group-hover:opacity-100 transition-opacity">
-                                    <button
-                                        onClick={() => handleEdit(job)}
-                                        className="p-2 hover:bg-gray-50 text-gray-400 hover:text-primary-600 rounded-md transition-colors"
-                                        title="Edit Configuration"
-                                    >
-                                        <Edit2 size={14} />
-                                    </button>
-                                    <button
-                                        onClick={() => handleDelete(job.id)}
-                                        className="p-2 hover:bg-rose-50 text-gray-400 hover:text-rose-600 rounded-md transition-colors"
-                                        title="Purge Requisition"
-                                    >
-                                        <Trash2 size={14} />
-                                    </button>
-                                </div>
+                                    <Edit2 size={13.5} aria-hidden="true" />
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => handleDelete(job.id)}
+                                    className="w-8 h-8 rounded-full bg-white/90 border border-slate-900/[0.08] text-[#be123c] hover:bg-[#fdecec] inline-flex items-center justify-center transition-colors"
+                                    title="Delete opening"
+                                    aria-label={`Delete ${job.title}`}
+                                >
+                                    <Trash2 size={13.5} aria-hidden="true" />
+                                </button>
                             </div>
                         </div>
                     </div>
                 ))}
             </div>
 
-            {/* Create Modal */}
+            {/* Create/Edit Modal */}
             <Dialog
                 isOpen={isModalOpen}
                 onClose={() => setIsModalOpen(false)}
-                title="Initialize Requisition"
+                title={editingJob ? 'Edit job opening' : 'New job opening'}
                 maxWidth="2xl"
             >
-                        <form onSubmit={handleSubmit} className="space-y-6">
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                <div className="ent-form-group">
-                                    <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Position Title <span className="text-rose-500">*</span></label>
-                                    <CustomSelect
-                                        options={positions}
-                                        value={formData.title}
-                                        onChange={(val) => setFormData({ ...formData, title: val, position: val })} // Setting both title and position? Schema has both? 
-                                        placeholder="SELECT POSITION..."
-                                        searchable
-                                    />
-                                    {/* Fallback to text input if custom position needed? User just asked to make it dynamic. */}
-                                </div>
-                                <div className="ent-form-group">
-                                    <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Department <span className="text-rose-500">*</span></label>
-                                    <CustomSelect
-                                        options={departments}
-                                        value={formData.department}
-                                        onChange={(val) => setFormData({ ...formData, department: val })}
-                                        placeholder="SELECT DEPARTMENT..."
-                                        searchable
-                                    />
-                                </div>
-                            </div>
+                <form onSubmit={handleSubmit} className="space-y-5">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="ent-form-group">
+                            <label className="ent-label">Position title <span className="text-[#be123c]">*</span></label>
+                            <CustomSelect
+                                options={positions}
+                                value={formData.title}
+                                onChange={(val) => setFormData({ ...formData, title: val, position: val })}
+                                placeholder="Select position..."
+                                searchable
+                            />
+                        </div>
+                        <div className="ent-form-group">
+                            <label className="ent-label">Department <span className="text-[#be123c]">*</span></label>
+                            <CustomSelect
+                                options={departments}
+                                value={formData.department}
+                                onChange={(val) => setFormData({ ...formData, department: val })}
+                                placeholder="Select department..."
+                                searchable
+                            />
+                        </div>
+                    </div>
 
-                            <div className="ent-form-group">
-                                <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Functional Mandate (Description) <span className="text-rose-500">*</span></label>
-                                <textarea
-                                    required
-                                    rows={4}
-                                    value={formData.description}
-                                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                                    className="ent-input w-full resize-none"
-                                    placeholder="DEFINE STRATEGIC RESPONSIBILITIES..."
-                                />
-                            </div>
+                    <div className="ent-form-group">
+                        <label className="ent-label">Role description <span className="text-[#be123c]">*</span></label>
+                        <textarea
+                            required
+                            rows={4}
+                            value={formData.description}
+                            onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                            className="ent-textarea w-full resize-none"
+                            placeholder="Describe key responsibilities and team context..."
+                        />
+                    </div>
 
-                            <div className="ent-form-group">
-                                <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-2 block">Core Prerequisites</label>
-                                <textarea
-                                    rows={3}
-                                    value={formData.requirements}
-                                    onChange={(e) => setFormData({ ...formData, requirements: e.target.value })}
-                                    className="ent-input w-full resize-none"
-                                    placeholder="LIST REQUIRED CERTIFICATIONS & SKILLS..."
-                                />
-                            </div>
+                    <div className="ent-form-group">
+                        <label className="ent-label">Requirements</label>
+                        <textarea
+                            rows={3}
+                            value={formData.requirements}
+                            onChange={(e) => setFormData({ ...formData, requirements: e.target.value })}
+                            className="ent-textarea w-full resize-none"
+                            placeholder="List required experience, skills, or certifications..."
+                        />
+                    </div>
 
-                            <div className="flex items-center justify-between p-4 bg-slate-50 rounded-md border border-slate-100">
-                                <div className="flex items-center gap-3">
-                                    <div className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${formData.isPublic ? 'bg-blue-100 text-blue-600' : 'bg-slate-200 text-slate-400'}`}>
-                                        <Activity size={14} />
-                                    </div>
-                                    <div>
-                                        <p className="text-[10px] font-black uppercase text-gray-900 leading-tight">Syndicate to Public Careers</p>
-                                        <p className="text-[8px] font-bold text-gray-400 uppercase tracking-widest mt-0.5">Enable external application portal</p>
-                                    </div>
-                                </div>
-                                <label className="relative inline-flex items-center cursor-pointer">
-                                    <input
-                                        type="checkbox"
-                                        className="sr-only peer"
-                                        checked={formData.isPublic}
-                                        onChange={(e) => setFormData({ ...formData, isPublic: e.target.checked })}
-                                    />
-                                    <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary-600"></div>
-                                </label>
+                    <div className="flex items-center justify-between p-4 bg-[#f8fafc] rounded-xl border border-slate-900/[0.06]">
+                        <div className="flex items-center gap-3">
+                            <div className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors ${formData.isPublic ? 'bg-[#e8f2ff] text-[#1d4ed8]' : 'bg-[#eef2f6] text-[#64748b]'}`}>
+                                <Activity size={15} aria-hidden="true" />
                             </div>
+                            <div>
+                                <p className="text-[13px] font-semibold text-[#0f172a]">Publish to public careers page</p>
+                                <p className="text-[11.5px] text-[#64748b] mt-0.5">Allow external applicants to apply online</p>
+                            </div>
+                        </div>
+                        <label className="relative inline-flex items-center cursor-pointer">
+                            <input
+                                type="checkbox"
+                                className="sr-only peer"
+                                checked={formData.isPublic}
+                                onChange={(e) => setFormData({ ...formData, isPublic: e.target.checked })}
+                            />
+                            <div className="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#111827]" />
+                        </label>
+                    </div>
 
-                            <div className="pt-6 flex items-center justify-end gap-3 border-t border-gray-100">
-                                <button
-                                    type="button"
-                                    onClick={() => setIsModalOpen(false)}
-                                    className="px-6 py-2.5 text-[10px] font-black uppercase tracking-widest text-gray-500 hover:text-gray-900 transition-colors"
-                                >
-                                    Abort
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={submitting}
-                                    className="px-6 py-2.5 bg-primary-900 text-white rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-primary-950 transition-all shadow-lg shadow-primary-900/10 disabled:opacity-50 disabled:cursor-not-allowed"
-                                >
-                                    {submitting ? 'Deploying...' : 'Execute Deployment'}
-                                </button>
-                            </div>
-                        </form>
+                    <div className="pt-4 flex items-center justify-end gap-2 border-t border-slate-900/[0.06]">
+                        <button
+                            type="button"
+                            onClick={() => setIsModalOpen(false)}
+                            className="btn-secondary"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="submit"
+                            disabled={submitting}
+                            className="btn-primary"
+                        >
+                            {submitting ? 'Saving…' : editingJob ? 'Save changes' : 'Create opening'}
+                        </button>
+                    </div>
+                </form>
             </Dialog>
         </div>
     );

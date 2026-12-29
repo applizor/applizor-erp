@@ -3,16 +3,17 @@
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import PageHeader from '@/components/ui/PageHeader';
 import { Search, Users, FileText, DollarSign, Building2, UserCheck, ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import api from '@/lib/api';
 
 const TYPE_META: Record<string, { icon: any; color: string; label: string }> = {
-  employee: { icon: Users, color: 'text-sky-600 bg-sky-50', label: 'Employee' },
-  client: { icon: Building2, color: 'text-primary-600 bg-primary-50', label: 'Client' },
-  invoice: { icon: DollarSign, color: 'text-emerald-600 bg-emerald-50', label: 'Invoice' },
-  document: { icon: FileText, color: 'text-amber-600 bg-amber-50', label: 'Document' },
-  lead: { icon: UserCheck, color: 'text-violet-600 bg-violet-50', label: 'Lead' },
+  employee: { icon: Users, color: 'text-[#1d4ed8] bg-[#e8f2ff]', label: 'Employee' },
+  client: { icon: Building2, color: 'text-[#111827] bg-[#eef2f6]', label: 'Client' },
+  invoice: { icon: DollarSign, color: 'text-[#15803d] bg-[#e6f7ee]', label: 'Invoice' },
+  document: { icon: FileText, color: 'text-[#c2410c] bg-[#fff2e5]', label: 'Document' },
+  lead: { icon: UserCheck, color: 'text-[#6d28d9] bg-[#f1ebff]', label: 'Lead' },
 };
 
 export default function SearchPage() {
@@ -69,71 +70,71 @@ export default function SearchPage() {
   }, {});
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6 p-6">
-      <div className="flex items-center gap-4">
-        <div className="p-3 bg-primary-900 rounded-md shadow-lg">
-          <Search className="w-6 h-6 text-white" />
-        </div>
-        <div>
-          <h2 className="text-lg font-black text-gray-900 uppercase tracking-tight">Search Results</h2>
-          <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest">
-            {query ? <>Showing results for &ldquo;{query}&rdquo;</> : 'Enter at least 2 characters in global search'}
-          </p>
-        </div>
-      </div>
+    <div className="max-w-3xl mx-auto space-y-5 pb-6">
+      <PageHeader
+        title="Search results"
+        subtitle={query ? `Showing matches for "${query}"` : 'Enter at least 2 characters in global search'}
+        icon={Search}
+      />
 
       {loading ? (
         <div className="flex flex-col items-center py-12">
-          <LoadingSpinner size="lg" className="text-primary-600 mb-4" />
-          <p className="text-xs font-black text-gray-400 uppercase tracking-widest animate-pulse">Searching...</p>
+          <LoadingSpinner size="lg" className="mb-4" />
+          <p className="text-[12.5px] font-medium text-[#64748b]">Searching…</p>
         </div>
       ) : error ? (
-        <div className="ent-card p-8 text-center text-sm font-bold text-rose-600">{error}</div>
+        <div className="ent-card p-8 text-center text-[13.5px] font-medium text-[#be123c]">{error}</div>
       ) : !query || query.trim().length < 2 ? (
         <div className="ent-card p-12 flex flex-col items-center text-center">
-          <Search size={40} className="text-gray-300 mb-4" />
-          <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Start typing in the header search</p>
-          <p className="text-xs text-gray-400 mt-2">Employees, clients, invoices, documents, and leads</p>
+          <div className="w-12 h-12 rounded-full bg-[#eef2f6] text-[#64748b] flex items-center justify-center mb-3">
+            <Search size={20} />
+          </div>
+          <p className="text-[14px] font-semibold text-[#0f172a]">Start typing in the header search</p>
+          <p className="text-[12.5px] text-[#64748b] mt-1">Search across employees, clients, invoices, documents, and leads</p>
         </div>
       ) : results.length === 0 ? (
-        <div className="ent-card p-12 flex flex-col items-center text-center opacity-80">
-          <Search size={40} className="text-gray-300 mb-4" />
-          <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">No results for &ldquo;{query}&rdquo;</p>
-          <p className="text-xs text-gray-400 mt-2">Try another name, ID, invoice number, or company</p>
+        <div className="ent-card p-12 flex flex-col items-center text-center">
+          <div className="w-12 h-12 rounded-full bg-[#eef2f6] text-[#64748b] flex items-center justify-center mb-3">
+            <Search size={20} />
+          </div>
+          <p className="text-[14px] font-semibold text-[#0f172a]">No results for &ldquo;{query}&rdquo;</p>
+          <p className="text-[12.5px] text-[#64748b] mt-1">Try another name, ID, invoice number, or company</p>
         </div>
       ) : (
-        <div className="space-y-6">
-          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+        <div className="space-y-5">
+          <p className="text-[12px] font-medium text-[#64748b]">
             {results.length} match{results.length === 1 ? '' : 'es'}
           </p>
           {Object.entries(grouped).map(([type, items]) => {
             const meta = TYPE_META[type] || TYPE_META.document;
             const Icon = meta.icon;
             return (
-              <div key={type} className="space-y-2">
-                <h3 className="text-[10px] font-black uppercase tracking-widest text-slate-500 flex items-center gap-2">
-                  <span className={`p-1 rounded ${meta.color}`}>
+              <div key={type} className="space-y-2.5">
+                <h3 className="text-[12px] font-semibold text-[#475569] flex items-center gap-2">
+                  <span className={`w-6 h-6 rounded-full flex items-center justify-center ${meta.color}`}>
                     <Icon size={12} />
                   </span>
                   {meta.label}s
                 </h3>
-                <div className="grid gap-2">
+                <div className="ent-card overflow-hidden divide-y divide-slate-100/80">
                   {(items as any[]).map((r) => (
                     <Link
                       key={`${r.type}-${r.id}`}
                       href={r.href}
-                      className="ent-card p-4 flex items-center gap-4 hover:shadow-md transition-all group"
+                      className="p-4 flex items-center gap-3.5 hover:bg-white/80 transition-colors group"
                     >
-                      <div className={`p-2.5 rounded-lg ${meta.color}`}>
-                        <Icon size={18} />
+                      <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${meta.color}`}>
+                        <Icon size={16} />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <h4 className="text-sm font-black text-gray-900 tracking-tight truncate">{r.label}</h4>
-                        <p className="text-[10px] text-gray-500 mt-0.5 truncate">
+                        <h4 className="text-[14px] font-semibold text-[#0f172a] truncate">{r.label}</h4>
+                        <p className="text-[12px] text-[#64748b] mt-0.5 truncate">
                           {[r.subtitle, r.description].filter(Boolean).join(' · ')}
                         </p>
                       </div>
-                      <ArrowRight size={14} className="text-slate-300 group-hover:text-primary-600 shrink-0" />
+                      <span className="w-8 h-8 rounded-lg group-hover:bg-slate-100 flex items-center justify-center text-[#94a3b8] group-hover:text-[#0f172a] transition-colors shrink-0">
+                        <ArrowRight size={14} />
+                      </span>
                     </Link>
                   ))}
                 </div>

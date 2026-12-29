@@ -51,10 +51,10 @@ const STATUS_LABELS: Record<CertificateBulkItemResult['status'], string> = {
 };
 
 const STATUS_CHIP_CLASSES: Record<CertificateBulkItemResult['status'], string> = {
-    succeeded: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-    skipped: 'border-amber-200 bg-amber-50 text-amber-700',
-    not_found: 'border-slate-200 bg-slate-100 text-slate-600',
-    failed: 'border-rose-200 bg-rose-50 text-rose-700',
+    succeeded: 'ent-badge-success',
+    skipped: 'ent-badge-warning',
+    not_found: 'ent-badge-neutral',
+    failed: 'ent-badge-danger',
 };
 
 interface BulkRunResult {
@@ -84,9 +84,9 @@ function describeItem(item: CertificateBulkItemResult): string {
 
 function SummaryTile({ label, value, className }: { label: string; value: number; className: string }) {
     return (
-        <div className={`rounded-md border px-3 py-2 ${className}`}>
-            <div className="text-[9px] font-black uppercase tracking-widest opacity-80">{label}</div>
-            <div className="text-lg font-black leading-tight tabular-nums">{value}</div>
+        <div className={`rounded-xl px-3.5 py-2.5 ${className}`}>
+            <div className="text-[11.5px] font-medium opacity-80">{label}</div>
+            <div className="text-[18px] font-semibold leading-tight tabular-nums mt-0.5">{value}</div>
         </div>
     );
 }
@@ -171,14 +171,14 @@ export function CertificateBulkActions({
         <>
             {count > 0 && (
                 <PermissionGuard module="Certificate" action="update">
-                    <div className="ent-card sticky top-14 z-30 flex flex-wrap items-center gap-x-3 gap-y-2 border-primary-200 bg-primary-50/70 px-3 py-2 md:px-4">
+                    <div className="ent-card ent-hero-tint sticky top-14 z-30 flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
                         <span
                             aria-live="polite"
-                            className="text-[10px] font-black uppercase tracking-widest text-primary-900"
+                            className="text-[13px] font-semibold text-[#0f172a]"
                         >
                             {count} selected
                         </span>
-                        <span className="hidden text-[9px] font-bold uppercase tracking-widest text-slate-500 sm:inline">
+                        <span className="hidden text-[11.5px] text-[#64748b] sm:inline">
                             Max 25 per run
                         </span>
                         <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -207,7 +207,7 @@ export function CertificateBulkActions({
                                 onClick={() => onSelectionChange([])}
                                 disabled={isPending}
                                 aria-label="Clear selection"
-                                className="rounded-md border border-slate-200 bg-white p-2 text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white bg-white/90 text-[#64748b] shadow-[var(--shadow-pill)] transition-colors hover:bg-white hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 <X size={14} aria-hidden="true" />
                             </button>
@@ -224,35 +224,35 @@ export function CertificateBulkActions({
             >
                 {result && summary && (
                     <div className="space-y-4">
-                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-                            <SummaryTile label="Requested" value={summary.requested} className="border-slate-200 bg-slate-50 text-slate-700" />
-                            <SummaryTile label="Succeeded" value={summary.succeeded} className="border-emerald-200 bg-emerald-50 text-emerald-700" />
-                            <SummaryTile label="Skipped" value={summary.skipped} className="border-amber-200 bg-amber-50 text-amber-700" />
-                            <SummaryTile label="Not found" value={summary.notFound} className="border-slate-200 bg-slate-50 text-slate-600" />
-                            <SummaryTile label="Failed" value={summary.failed} className="border-rose-200 bg-rose-50 text-rose-700" />
+                        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+                            <SummaryTile label="Requested" value={summary.requested} className="bg-[#eef2f6] text-[#334155]" />
+                            <SummaryTile label="Succeeded" value={summary.succeeded} className="bg-[#e6f7ee] text-[#15803d]" />
+                            <SummaryTile label="Skipped" value={summary.skipped} className="bg-[#fff2e5] text-[#c2410c]" />
+                            <SummaryTile label="Not found" value={summary.notFound} className="bg-[#f8fafc] text-[#475569]" />
+                            <SummaryTile label="Failed" value={summary.failed} className="bg-[#fdecec] text-[#be123c]" />
                         </div>
 
                         {attention.length > 0 ? (
                             <div>
-                                <h4 className="mb-2 text-[10px] font-black uppercase tracking-widest text-slate-500">
+                                <h4 className="mb-2 text-[12px] font-medium text-[#64748b]">
                                     Needs attention ({attention.length})
                                 </h4>
                                 <ul className="max-h-60 space-y-1.5 overflow-y-auto pr-1">
                                     {attention.map((item) => (
                                         <li
                                             key={item.id}
-                                            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-100 px-3 py-2"
+                                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#f8fafc] px-3.5 py-2.5"
                                         >
                                             <div className="min-w-0">
-                                                <p className="truncate font-mono text-[11px] font-bold text-slate-800">
+                                                <p className="truncate font-mono text-[12px] font-semibold text-[#0f172a]">
                                                     {result.labels[item.id] || item.id}
                                                 </p>
-                                                <p className="text-[10px] font-medium text-slate-500">
+                                                <p className="text-[11.5px] text-[#64748b]">
                                                     {describeItem(item)}
                                                 </p>
                                             </div>
                                             <span
-                                                className={`shrink-0 rounded border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ${STATUS_CHIP_CLASSES[item.status]}`}
+                                                className={`ent-badge shrink-0 ${STATUS_CHIP_CLASSES[item.status]}`}
                                             >
                                                 {STATUS_LABELS[item.status]}
                                             </span>
@@ -261,13 +261,13 @@ export function CertificateBulkActions({
                                 </ul>
                             </div>
                         ) : (
-                            <div className="flex items-center gap-2 rounded-md border border-emerald-100 bg-emerald-50 px-3 py-2 text-[11px] font-bold text-emerald-700">
-                                <CheckCircle2 size={14} aria-hidden="true" />
+                            <div className="flex items-center gap-2 rounded-xl bg-[#e6f7ee] px-3.5 py-2.5 text-[12.5px] font-medium text-[#15803d]">
+                                <CheckCircle2 size={15} aria-hidden="true" />
                                 All selected certificates were processed successfully.
                             </div>
                         )}
 
-                        <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
+                        <div className="flex flex-wrap justify-end gap-2 border-t border-slate-900/[0.06] pt-4">
                             {summary.failed > 0 && (
                                 <Button
                                     variant="secondary"

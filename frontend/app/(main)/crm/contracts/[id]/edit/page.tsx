@@ -3,22 +3,21 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
-import { getBaseUrl, resolveUrl } from '@/lib/utils/url';
+import { resolveUrl } from '@/lib/utils/url';
 import PageHeader from '@/components/ui/PageHeader';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { Save, ArrowLeft, User, Calendar, FileText, LayoutTemplate, Check, Copy, Send } from 'lucide-react';
+import { Save, ArrowLeft, FileText, LayoutTemplate, Check, Send } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
 import Link from 'next/link';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Dialog } from '@/components/ui/Dialog';
-
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import dynamic from 'next/dynamic';
 import { currencyLabel, formatDate } from '@/lib/format';
 
-// Heavy component — lazy-loaded client-side (bundle + first paint).
 const PagedRichTextEditor = dynamic(() => import('@/components/ui/PagedRichTextEditor'), {
   ssr: false,
-  loading: () => <div className="h-64 w-full animate-pulse rounded-md bg-slate-100" />,
+  loading: () => <div className="h-64 w-full animate-pulse rounded-xl bg-slate-100/70" />,
 });
 
 export default function EditContractPage({ params }: { params: { id: string } }) {
@@ -29,7 +28,6 @@ export default function EditContractPage({ params }: { params: { id: string } })
     const [clients, setClients] = useState<any[]>([]);
     const [projects, setProjects] = useState<any[]>([]);
 
-    // Dialog State
     const [confirmDialog, setConfirmDialog] = useState<{
         isOpen: boolean;
         title: string;
@@ -37,33 +35,25 @@ export default function EditContractPage({ params }: { params: { id: string } })
         onConfirm: () => void;
     }>({ isOpen: false, title: '', message: '', onConfirm: () => { } });
 
-    // Template State
     const [showTemplateModal, setShowTemplateModal] = useState(false);
     const [templates, setTemplates] = useState<any[]>([]);
     const [loadingTemplates, setLoadingTemplates] = useState(false);
 
-    // Letterhead State
-    const [showLetterhead, setShowLetterhead] = useState(false);
-
-    // Store original template with placeholders to allow re-processing when client changes
+    const [showLetterhead] = useState(false);
     const [baseContent, setBaseContent] = useState('');
 
-    // Form State
     const [title, setTitle] = useState('');
     const [clientId, setClientId] = useState('');
     const [validFrom, setValidFrom] = useState('');
     const [validUntil, setValidUntil] = useState('');
     const [content, setContent] = useState('');
 
-    // Additional Fields
     const [contractValue, setContractValue] = useState('');
     const [currency, setCurrency] = useState('INR');
     const [contractType, setContractType] = useState('');
     const [projectId, setProjectId] = useState('');
 
     const [companyData, setCompanyData] = useState<any>(null);
-
-    // Variables Helper List removed (redundant)
 
     useEffect(() => {
         fetchInitialData();
@@ -93,10 +83,7 @@ export default function EditContractPage({ params }: { params: { id: string } })
             setContractType(c.contractType || '');
             setProjectId(c.projectId || '');
 
-            // For editing, we don't have the "baseContent" with placeholders
-            // but we can initialize it to the current content.
             setBaseContent(c.content);
-
         } catch (error) {
             toast.error('Failed to load contract data');
             router.push('/crm/contracts');
@@ -117,8 +104,6 @@ export default function EditContractPage({ params }: { params: { id: string } })
             setLoadingTemplates(false);
         }
     };
-
-    // Removed local getBaseUrl
 
     const processVariables = (text: string, clientData?: any) => {
         let processed = text;
@@ -157,7 +142,6 @@ export default function EditContractPage({ params }: { params: { id: string } })
             });
         }
 
-        // Company Variables
         if (companyData) {
             const replacements: Record<string, string> = {
                 '\\[COMPANY_NAME\\]': companyData.name || '',
@@ -175,7 +159,6 @@ export default function EditContractPage({ params }: { params: { id: string } })
             });
         }
 
-        // Contract Variables
         const contractReplacements: Record<string, string> = {
             '\\[CONTRACT_VALUE\\]': contractValue || '0',
             '\\[CURRENCY\\]': currency || 'INR',
@@ -195,7 +178,6 @@ export default function EditContractPage({ params }: { params: { id: string } })
         setClientId(id);
         const selectedClient = clients.find(c => c.id === id);
 
-        // Project selector client-wise filtered hai; purana mismatched project clear karo.
         const selectedProject = projects.find(p => p.id === projectId);
         if (selectedProject && selectedProject.clientId !== id) setProjectId('');
 
@@ -210,7 +192,7 @@ export default function EditContractPage({ params }: { params: { id: string } })
         if (content.length > 50) {
             setConfirmDialog({
                 isOpen: true,
-                title: 'Overwrite Content?',
+                title: 'Overwrite content?',
                 message: 'Applying this template will overwrite your current contract content. This action cannot be undone.',
                 onConfirm: () => {
                     applyTemplate(template);
@@ -229,10 +211,10 @@ export default function EditContractPage({ params }: { params: { id: string } })
 
         if (selectedClient) {
             newContent = processVariables(newContent, selectedClient);
-            toast.success('Template applied & variables filled!');
+            toast.success('Template applied and variables filled');
         } else {
             newContent = processVariables(newContent, undefined);
-            toast.success('Template applied. Select a client to fill client variables.');
+            toast.success('Template applied. Select a client to fill client details.');
         }
 
         setContent(newContent);
@@ -249,10 +231,23 @@ export default function EditContractPage({ params }: { params: { id: string } })
         const source = baseContent.includes('[CLIENT') ? baseContent : content;
         const filled = processVariables(source, selectedClient);
         setContent(filled);
-        toast.success('Variables processed');
+        toast.success('Contract details refreshed');
+    };
+
+    const validateForm = () => {
+        if (!title.trim()) {
+            toast.error('Contract title is required');
+            return false;
+        }
+        if (!clientId) {
+            toast.error('Please select a client');
+            return false;
+        }
+        return true;
     };
 
     const handleSaveAndSend = async () => {
+        if (!validateForm()) return;
         setSaving(true);
         try {
             await api.put(`/contracts/${params.id}`, {
@@ -267,7 +262,7 @@ export default function EditContractPage({ params }: { params: { id: string } })
                 projectId
             });
             await api.post(`/contracts/${params.id}/send`);
-            toast.success('Contract updated & sent to client!');
+            toast.success('Contract updated and sent to client');
             router.push(`/crm/contracts/${params.id}`);
         } catch (error: any) {
             toast.error(error.response?.data?.error || 'Failed to send contract');
@@ -276,8 +271,9 @@ export default function EditContractPage({ params }: { params: { id: string } })
         }
     };
 
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
+    const handleSubmit = async (e?: React.FormEvent) => {
+        if (e) e.preventDefault();
+        if (!validateForm()) return;
         setSaving(true);
 
         try {
@@ -301,22 +297,25 @@ export default function EditContractPage({ params }: { params: { id: string } })
         }
     };
 
-    if (loading) return (
-        <div className="flex justify-center items-center h-96">
-            <LoadingSpinner size="lg" />
-        </div>
-    );
+    if (loading) {
+        return (
+            <div className="flex justify-center items-center h-96">
+                <LoadingSpinner size="lg" />
+            </div>
+        );
+    }
+
+    const filteredProjects = projects.filter(p => !clientId || p.clientId === clientId);
 
     return (
-        <div className="max-w-7xl mx-auto pb-20 space-y-8 animate-fade-in relative my-8 px-4 sm:px-6">
-
+        <div className="max-w-7xl mx-auto pb-16 space-y-5 animate-fade-in">
             <ConfirmDialog
                 isOpen={confirmDialog.isOpen}
                 onClose={() => setConfirmDialog(prev => ({ ...prev, isOpen: false }))}
                 onConfirm={confirmDialog.onConfirm}
                 title={confirmDialog.title}
                 message={confirmDialog.message}
-                confirmText="Yes, Overwrite"
+                confirmText="Overwrite"
                 type="warning"
             />
 
@@ -324,116 +323,117 @@ export default function EditContractPage({ params }: { params: { id: string } })
             <Dialog
                 isOpen={showTemplateModal}
                 onClose={() => setShowTemplateModal(false)}
-                title="Select Template"
+                title="Select template"
+                subtitle="Choose a starting point for your contract"
                 maxWidth="2xl"
             >
-                <p className="text-[10px] text-slate-500 font-bold mb-4">CHOOSE A STARTING POINT FOR YOUR CONTRACT</p>
-                <div className="-mx-6 -mb-6 flex-1 overflow-y-auto p-6 space-y-4 bg-slate-50/50 rounded-b-md">
+                <div className="max-h-[60vh] overflow-y-auto space-y-4">
                     {loadingTemplates ? (
-                                <div className="flex justify-center py-12"><LoadingSpinner /></div>
-                            ) : templates.length === 0 ? (
-                                <div className="text-center py-16">
-                                    <div className="bg-white p-4 rounded-full shadow-sm inline-block mb-3">
-                                        <LayoutTemplate size={32} className="text-slate-300" />
+                        <div className="flex justify-center py-12"><LoadingSpinner /></div>
+                    ) : templates.length === 0 ? (
+                        <div className="text-center py-14">
+                            <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mx-auto mb-3 text-[#64748b]">
+                                <LayoutTemplate size={22} aria-hidden="true" />
+                            </div>
+                            <p className="text-[#475569] font-medium text-[13px]">No templates found.</p>
+                        </div>
+                    ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                            {templates.map(t => (
+                                <button
+                                    key={t.id}
+                                    type="button"
+                                    className="text-left bg-white/80 hover:bg-white rounded-xl border border-slate-900/[0.08] hover:border-slate-900/[0.16] p-4 transition-all cursor-pointer group flex flex-col justify-between min-h-[116px]"
+                                    onClick={() => confirmApplyTemplate(t)}
+                                >
+                                    <div>
+                                        <h4 className="font-semibold text-[#0f172a] text-[13.5px]">{t.name}</h4>
+                                        <p className="text-[12px] text-[#64748b] mt-1.5 line-clamp-2 leading-relaxed">
+                                            {t.description || 'No description provided.'}
+                                        </p>
                                     </div>
-                                    <p className="text-slate-500 font-bold">No templates found.</p>
-                                </div>
-                            ) : (
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    {templates.map(t => (
-                                        <div key={t.id}
-                                            className="bg-white border border-slate-200 rounded-lg p-5 hover:border-primary-500 hover:shadow-lg transition-all cursor-pointer group flex flex-col justify-between h-32"
-                                            onClick={() => confirmApplyTemplate(t)}
-                                        >
-                                            <div>
-                                                <h4 className="font-bold text-slate-900 text-sm group-hover:text-primary-700 transition-colors">{t.name}</h4>
-                                                <p className="text-[10px] text-slate-500 mt-2 line-clamp-2 leading-relaxed">{t.description || 'No description provided.'}</p>
-                                            </div>
-                                            <div className="mt-auto pt-3 flex justify-end">
-                                                <span className="text-[10px] font-black uppercase tracking-widest text-primary-600 opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
-                                                    Use Template <ArrowLeft size={10} className="rotate-180" />
-                                                </span>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
+                                    <div className="mt-3 flex justify-end">
+                                        <span className="text-[12px] font-medium text-[#111827] opacity-0 group-hover:opacity-100 transition-opacity">
+                                            Use template →
+                                        </span>
+                                    </div>
+                                </button>
+                            ))}
+                        </div>
+                    )}
                 </div>
             </Dialog>
 
             <PageHeader
-                title="Edit Contract"
-                subtitle="Modify agreement details"
+                title="Edit contract"
+                subtitle="Update agreement terms and details"
                 icon={FileText}
                 actions={
-                    <div className="flex gap-3">
+                    <>
                         <Link
                             href={`/crm/contracts/${params.id}`}
-                            className="ent-button-secondary gap-2"
+                            className="btn-secondary gap-1.5 whitespace-nowrap"
                         >
-                            <ArrowLeft className="w-3 h-3" />
+                            <ArrowLeft size={14} aria-hidden="true" />
                             Cancel
                         </Link>
                         <button
-                            onClick={handleSaveAndSend}
+                            type="button"
+                            onClick={() => handleSubmit()}
                             disabled={saving}
-                            className="btn-primary bg-emerald-600 hover:bg-emerald-700 border-none px-4 py-2 text-[10px] shadow-lg shadow-emerald-900/10"
+                            className="btn-secondary gap-1.5 whitespace-nowrap"
                         >
-                            <Send size={14} className="mr-2" />
-                            {saving ? 'Processing...' : 'Save & Send'}
+                            <Save size={14} aria-hidden="true" />
+                            {saving ? 'Saving...' : 'Save changes'}
                         </button>
                         <button
-                            onClick={handleSubmit}
+                            type="button"
+                            onClick={handleSaveAndSend}
                             disabled={saving}
-                            className="btn-primary gap-2 shadow-xl shadow-primary-900/10"
+                            className="btn-primary gap-1.5 whitespace-nowrap"
                         >
-                            <Save size={14} />
-                            {saving ? 'Saving...' : 'Save Changes'}
+                            <Send size={14} aria-hidden="true" />
+                            {saving ? 'Sending...' : 'Save & send'}
                         </button>
-                    </div>
+                    </>
                 }
             />
 
-            <form onSubmit={handleSubmit} className="space-y-6">
-
-                {/* Top Metadata Bar */}
+            <form onSubmit={handleSubmit} className="space-y-5">
                 <div className="ent-card p-5">
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
                         <div className="md:col-span-12 lg:col-span-5 ent-form-group">
-                            <label className="ent-label">Contract Title</label>
+                            <label className="ent-label">Contract title</label>
                             <input
                                 type="text"
                                 required
                                 value={title}
                                 onChange={(e) => setTitle(e.target.value)}
-                                className="ent-input text-sm"
-                                placeholder="e.g. Software Development Agreement - Client Name"
+                                className="ent-input"
+                                placeholder="e.g. Software Development Agreement"
                             />
                         </div>
 
                         <div className="md:col-span-6 lg:col-span-3 ent-form-group">
-                            <label className="ent-label">Client</label>
-                            <div className="relative">
-                                <select
-                                    required
-                                    value={clientId}
-                                    onChange={(e) => handleClientChange(e.target.value)}
-                                    className="ent-input pr-10"
-                                >
-                                    <option value="">-- Select Client --</option>
-                                    {clients.map(c => (
-                                        <option key={c.id} value={c.id}>{c.name} ({c.company?.name || 'Ind.'})</option>
-                                    ))}
-                                </select>
-                                <div className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none text-slate-400">
-                                    <User size={14} />
-                                </div>
-                            </div>
+                            <CustomSelect
+                                label="Client"
+                                value={clientId}
+                                onChange={handleClientChange}
+                                placeholder="Select client"
+                                searchable
+                                options={[
+                                    { label: 'Select client', value: '' },
+                                    ...clients.map(c => ({
+                                        label: `${c.name} (${c.company?.name || 'Individual'})`,
+                                        value: c.id
+                                    }))
+                                ]}
+                            />
                         </div>
 
-                        <div className="md:col-span-6 lg:col-span-4 flex gap-4">
+                        <div className="md:col-span-6 lg:col-span-4 flex gap-3">
                             <div className="flex-1 ent-form-group">
-                                <label className="ent-label">Valid From</label>
+                                <label className="ent-label">Valid from</label>
                                 <input
                                     type="date"
                                     value={validFrom}
@@ -442,7 +442,7 @@ export default function EditContractPage({ params }: { params: { id: string } })
                                 />
                             </div>
                             <div className="flex-1 ent-form-group">
-                                <label className="ent-label">Valid Until</label>
+                                <label className="ent-label">Valid until</label>
                                 <input
                                     type="date"
                                     value={validUntil}
@@ -452,9 +452,8 @@ export default function EditContractPage({ params }: { params: { id: string } })
                             </div>
                         </div>
 
-                        {/* Extra Fields */}
                         <div className="md:col-span-6 lg:col-span-3 ent-form-group">
-                            <label className="ent-label">Contract Value</label>
+                            <label className="ent-label">Contract value</label>
                             <input
                                 type="number"
                                 value={contractValue}
@@ -464,20 +463,21 @@ export default function EditContractPage({ params }: { params: { id: string } })
                             />
                         </div>
                         <div className="md:col-span-6 lg:col-span-2 ent-form-group">
-                            <label className="ent-label">Currency</label>
-                            <select
+                            <CustomSelect
+                                label="Currency"
                                 value={currency}
-                                onChange={(e) => setCurrency(e.target.value)}
-                                className="ent-input"
-                            >
-                                <option value="INR">{currencyLabel('INR')}</option>
-                                <option value="USD">USD ($)</option>
-                                <option value="EUR">EUR (€)</option>
-                                <option value="GBP">GBP (£)</option>
-                            </select>
+                                onChange={setCurrency}
+                                searchable={false}
+                                options={[
+                                    { label: currencyLabel('INR'), value: 'INR' },
+                                    { label: 'USD ($)', value: 'USD' },
+                                    { label: 'EUR (€)', value: 'EUR' },
+                                    { label: 'GBP (£)', value: 'GBP' },
+                                ]}
+                            />
                         </div>
                         <div className="md:col-span-6 lg:col-span-3 ent-form-group">
-                            <label className="ent-label">Contract Type</label>
+                            <label className="ent-label">Contract type</label>
                             <input
                                 type="text"
                                 value={contractType}
@@ -487,62 +487,61 @@ export default function EditContractPage({ params }: { params: { id: string } })
                             />
                         </div>
                         <div className="md:col-span-6 lg:col-span-4 ent-form-group">
-                            <label className="ent-label">Linked Project <span className="text-slate-300 font-bold">(Optional)</span></label>
-                            <select
+                            <CustomSelect
+                                label="Linked project (optional)"
                                 value={projectId}
-                                onChange={(e) => setProjectId(e.target.value)}
-                                className="ent-input"
-                            >
-                                <option value="">-- No Project --</option>
-                                {projects
-                                    .filter(p => !clientId || p.clientId === clientId)
-                                    .map(p => (
-                                        <option key={p.id} value={p.id}>{p.name}</option>
-                                    ))}
-                            </select>
-                            <p className="text-[9px] text-slate-400 font-bold mt-1">Contract project ke overview me dikhega.</p>
+                                onChange={setProjectId}
+                                placeholder="No project"
+                                searchable
+                                options={[
+                                    { label: 'No project', value: '' },
+                                    ...filteredProjects.map(p => ({ label: p.name, value: p.id }))
+                                ]}
+                            />
+                            <p className="text-[11px] text-[#64748b] mt-1">
+                                Visible in the linked project overview.
+                            </p>
                         </div>
                     </div>
 
-                    <div className="mt-5 pt-4 border-t border-slate-100 flex justify-between items-center">
-                        <div className="flex items-center gap-2 text-[9px] font-black text-slate-400 uppercase tracking-[0.15em]">
-                            <LayoutTemplate size={12} /> Document Editor
+                    <div className="mt-5 pt-4 border-t border-slate-900/[0.06] flex flex-wrap justify-between items-center gap-3">
+                        <div className="flex items-center gap-2 text-[12px] font-medium text-[#64748b]">
+                            <LayoutTemplate size={14} aria-hidden="true" />
+                            Document editor
                         </div>
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap gap-2">
                             <button
                                 type="button"
                                 onClick={manualVariableFill}
-                                className="btn-secondary gap-2 text-[9px] border-emerald-200 text-emerald-700 hover:bg-emerald-50 px-3 py-1.5"
+                                className="btn-secondary gap-1.5 text-[12px] h-8 px-3 whitespace-nowrap"
                                 title="Fills variables if you changed the client after loading template"
                             >
-                                <Check size={12} strokeWidth={3} /> RE-SYNC DATA
+                                <Check size={13} aria-hidden="true" />
+                                Refresh details
                             </button>
                             <button
                                 type="button"
                                 onClick={fetchTemplates}
-                                className="btn-secondary gap-2 text-[9px] px-3 py-1.5"
+                                className="btn-secondary gap-1.5 text-[12px] h-8 px-3 whitespace-nowrap"
                             >
-                                <LayoutTemplate size={12} strokeWidth={3} /> CHANGE TEMPLATE
+                                <LayoutTemplate size={13} aria-hidden="true" />
+                                Choose template
                             </button>
                         </div>
                     </div>
                 </div>
 
-                {/* Main Editor Area - Centered Document */}
-                <div className="bg-slate-100/50 rounded-xl border border-dashed border-slate-200 p-0 overflow-hidden">
-                    <div className="w-full shadow-2xl shadow-slate-200/50">
-                        {/* Editor Container */}
-                        <PagedRichTextEditor
-                            value={content}
-                            onChange={setContent}
-                            className="min-h-[1000px] border-0"
-                            showLetterhead={showLetterhead}
-                            pageOneBg="/images/letterhead-page1.png"
-                            continuationBg="/images/letterhead-continuation.png"
-                        />
-                    </div>
+                <div className="ent-card overflow-hidden p-0">
+                    <PagedRichTextEditor
+                        value={content}
+                        onChange={setContent}
+                        className="min-h-[900px] border-0"
+                        showLetterhead={showLetterhead}
+                        pageOneBg="/images/letterhead-page1.png"
+                        continuationBg="/images/letterhead-continuation.png"
+                    />
                 </div>
-            </form >
-        </div >
+            </form>
+        </div>
     );
 }

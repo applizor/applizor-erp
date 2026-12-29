@@ -1,5 +1,5 @@
 import React from 'react';
-import { Clock, AlertCircle } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 
 interface LeaveBalance {
     id: string;
@@ -25,12 +25,12 @@ export const LeaveBalanceCards: React.FC<LeaveBalanceCardsProps> = ({ balances, 
     if (loading) {
         return (
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                {[1, 2, 3, 4].map(i => (
-                    <div key={i} className="bg-white p-3 rounded border border-gray-100 animate-pulse">
-                        <div className="h-3 bg-gray-100 rounded w-16 mb-2"></div>
+                {[1, 2, 3, 4].map((i) => (
+                    <div key={i} className="bg-white/60 p-3.5 rounded-xl border border-white animate-pulse">
+                        <div className="h-3 bg-slate-200/70 rounded w-20 mb-2.5" />
                         <div className="flex justify-between items-end">
-                            <div className="h-6 bg-gray-100 rounded w-10"></div>
-                            <div className="h-3 bg-gray-100 rounded w-8"></div>
+                            <div className="h-6 bg-slate-200/70 rounded w-12" />
+                            <div className="h-3 bg-slate-200/70 rounded w-10" />
                         </div>
                     </div>
                 ))}
@@ -40,68 +40,68 @@ export const LeaveBalanceCards: React.FC<LeaveBalanceCardsProps> = ({ balances, 
 
     if (balances.length === 0) {
         return (
-            <div className="bg-slate-50 border border-slate-200 rounded p-3 flex items-center text-slate-600 text-xs font-medium">
-                <AlertCircle size={14} className="mr-2" />
+            <div className="bg-[#f8fafc] border border-slate-900/[0.06] rounded-xl p-3.5 flex items-center text-[#64748b] text-[12.5px]">
+                <AlertCircle size={14} className="mr-2 shrink-0" />
                 <span>No active leave allocations found.</span>
             </div>
         );
     }
 
     return (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
             {balances.map((balance: any) => {
                 const total = balance.total ?? balance.leaveType.days;
-                const color = balance.leaveType?.color || '#3B82F6';
-                const usedPercentage = total > 0 ? ((total - balance.remaining) / total) * 100 : 0;
+                const color = balance.leaveType?.color || '#111827';
+                const remainingPct = total > 0 ? Math.min(100, Math.round((balance.remaining / total) * 100)) : 0;
 
                 return (
-                    <div key={balance.id} className="relative bg-white border border-gray-100 rounded p-3 hover:border-primary-200 transition-colors group overflow-hidden">
-                        <div
-                            className="absolute top-0 left-0 bottom-0 w-1"
-                            style={{ backgroundColor: color }}
-                        ></div>
-
-                        <div className="flex flex-col gap-1">
-                            <div className="flex justify-between items-start">
-                                <h3 className="text-[10px] font-black text-gray-400 uppercase tracking-widest truncate max-w-[120px]">
-                                    {balance.leaveType?.name || 'Unknown'}
-                                </h3>
-                                {balance.leaveType?.accrualRate > 0 && (
-                                    <span className="ent-badge bg-blue-50 text-blue-700 border-blue-100 text-[9px] px-1 py-0 shadow-sm">
-                                        +{balance.leaveType.accrualRate}/{balance.leaveType.accrualType === 'monthly' ? 'MO' : 'DAY'}
-                                    </span>
-                                )}
+                    <div
+                        key={balance.id}
+                        className="rounded-xl bg-[#f8fafc]/90 border border-white p-3.5 space-y-2.5 transition-colors hover:bg-white"
+                    >
+                        <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                    className="w-2 h-2 rounded-full shrink-0"
+                                    style={{ backgroundColor: color }}
+                                    aria-hidden="true"
+                                />
+                                <h4 className="text-[12.5px] font-medium text-[#334155] truncate">
+                                    {balance.leaveType?.name || 'Leave'}
+                                </h4>
                             </div>
+                            {balance.leaveType?.accrualRate > 0 && (
+                                <span className="ent-badge ent-badge-info shrink-0">
+                                    +{balance.leaveType.accrualRate}/{balance.leaveType.accrualType === 'monthly' ? 'mo' : 'd'}
+                                </span>
+                            )}
+                        </div>
 
-                            <div className="flex items-baseline justify-between">
-                                <div className="flex items-baseline gap-1">
-                                    <span className="text-xl font-black text-gray-900 leading-none">
-                                        {balance.remaining}
-                                    </span>
-                                    <span className="text-[10px] font-bold text-gray-400">/ {total}</span>
-                                </div>
-                                <span className="text-[10px] font-bold text-gray-500">DAYS REMAINING</span>
+                        <div className="flex items-baseline justify-between gap-2 tabular-nums">
+                            <div className="flex items-baseline gap-1">
+                                <span className="text-[21px] font-semibold text-[#0f172a] leading-none">
+                                    {balance.remaining}
+                                </span>
+                                <span className="text-[12px] text-[#64748b]">/ {total}</span>
                             </div>
+                            <span className="text-[11px] font-medium text-[#64748b]">days left</span>
+                        </div>
 
-                            <div className="w-full bg-gray-100 rounded-full h-1 mt-1 overflow-hidden">
-                                <div
-                                    className="h-full rounded-full transition-all duration-700 ease-out"
-                                    style={{
-                                        width: `${Math.min(usedPercentage, 100)}%`,
-                                        backgroundColor: color
-                                    }}
-                                ></div>
-                            </div>
+                        <div className="w-full bg-slate-900/[0.07] rounded-full h-1.5 overflow-hidden">
+                            <div
+                                className="h-full rounded-full transition-all duration-500"
+                                style={{
+                                    width: `${remainingPct}%`,
+                                    backgroundColor: color,
+                                }}
+                            />
+                        </div>
 
-                            <div className="flex justify-between text-[9px] font-bold tracking-tight text-gray-500 mt-1 uppercase">
-                                <div className="flex gap-2">
-                                    <span>Used: <span className="text-gray-900">{balance.used}</span></span>
-                                    {balance.pending > 0 && (
-                                        <span className="text-amber-600">Pending: {balance.pending}</span>
-                                    )}
-                                </div>
-                                <span className="opacity-0 group-hover:opacity-100 transition-opacity text-primary-600">Details</span>
-                            </div>
+                        <div className="flex items-center justify-between text-[11px] text-[#64748b] tabular-nums">
+                            <span>{balance.used} used</span>
+                            {balance.pending > 0 && (
+                                <span className="text-[#c2410c] font-medium">{balance.pending} pending</span>
+                            )}
                         </div>
                     </div>
                 );

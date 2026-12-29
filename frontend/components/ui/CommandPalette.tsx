@@ -132,9 +132,9 @@ const RESULT_ORDER = ['project', 'task', 'milestone', 'employee', 'client', 'inv
 
 const THEME_ORDER: AppTheme[] = ['default', 'liquid-glass', 'liquid-glass-dark'];
 const THEME_LABEL: Record<AppTheme, string> = {
-    'default': 'Live',
-    'liquid-glass': 'Liquid Glass',
-    'liquid-glass-dark': 'Liquid Glass Dark',
+    'default': 'Light Glass',
+    'liquid-glass': 'Frosted Glass',
+    'liquid-glass-dark': 'Dark Glass',
 };
 const THEME_ICON: Record<AppTheme, PaletteIcon> = {
     'default': Sun,
@@ -142,9 +142,23 @@ const THEME_ICON: Record<AppTheme, PaletteIcon> = {
     'liquid-glass-dark': MoonStar,
 };
 
+type FilterCategory = 'all' | 'navigate' | 'task' | 'project' | 'client' | 'invoice' | 'employee';
+
+const FILTER_CHIPS: { key: FilterCategory; label: string }[] = [
+    { key: 'all', label: 'All' },
+    { key: 'navigate', label: 'Modules' },
+    { key: 'project', label: 'Projects' },
+    { key: 'task', label: 'Tasks' },
+    { key: 'client', label: 'Clients' },
+    { key: 'invoice', label: 'Invoices' },
+    { key: 'employee', label: 'People' },
+];
+
 export function CommandPalette() {
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
+    const [activeFilter, setActiveFilter] = useState<FilterCategory>('all');
+    const [searchMs, setSearchMs] = useState<number | null>(null);
     const [selectedIndex, setSelectedIndex] = useState(0);
     const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
     const [searching, setSearching] = useState(false);
@@ -157,6 +171,8 @@ export function CommandPalette() {
     const close = useCallback(() => {
         setOpen(false);
         setQuery('');
+        setActiveFilter('all');
+        setSearchMs(null);
         setSearchResults([]);
     }, []);
 
@@ -192,17 +208,26 @@ export function CommandPalette() {
         const q = query.trim();
         if (!open || q.length < 2) {
             setSearchResults([]);
+            setSearchMs(null);
             setSearching(false);
             return;
         }
         let cancelled = false;
         setSearching(true);
         const timer = setTimeout(async () => {
+            const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
             try {
                 const res = await api.get('/search', { params: { q } });
-                if (!cancelled) setSearchResults(res.data?.results || []);
+                if (!cancelled) {
+                    setSearchResults(res.data?.results || []);
+                    const elapsed = Math.max(1, Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt));
+                    setSearchMs(elapsed);
+                }
             } catch {
-                if (!cancelled) setSearchResults([]);
+                if (!cancelled) {
+                    setSearchResults([]);
+                    setSearchMs(null);
+                }
             } finally {
                 if (!cancelled) setSearching(false);
             }
@@ -218,50 +243,54 @@ export function CommandPalette() {
         const matches = (text?: string) => !q || (text || '').toLowerCase().includes(q);
         const list: PaletteEntry[] = [];
 
-        // Quick actions
-        const nextTheme = THEME_ORDER[(THEME_ORDER.indexOf(theme) + 1) % THEME_ORDER.length];
-        const NextThemeIcon = THEME_ICON[nextTheme];
-        if (matches('new task create task')) {
-            list.push({
-                id: 'action-new-task',
-                label: 'New Task',
-                hint: 'Open the tasks workspace',
-                group: 'Quick actions',
-                icon: CheckSquare,
-                onSelect: () => router.push('/tasks'),
-            });
-        }
-        if (matches(`toggle theme switch theme ${nextTheme}`)) {
-            list.push({
-                id: 'action-toggle-theme',
-                label: `Switch theme to ${THEME_LABEL[nextTheme]}`,
-                hint: `Current: ${THEME_LABEL[theme]}`,
-                group: 'Quick actions',
-                icon: NextThemeIcon,
-                onSelect: () => setTheme(nextTheme),
-            });
+        if (activeFilter === 'all') {
+            // Quick actions
+            const nextTheme = THEME_ORDER[(THEME_ORDER.indexOf(theme) + 1) % THEME_ORDER.length];
+            const NextThemeIcon = THEME_ICON[nextTheme];
+            if (matches('new task create task')) {
+                list.push({
+                    id: 'action-new-task',
+                    label: 'New Task',
+                    hint: 'Open the tasks workspace',
+                    group: 'Quick actions',
+                    icon: CheckSquare,
+                    onSelect: () => router.push('/tasks'),
+                });
+            }
+            if (matches(`toggle theme switch theme ${nextTheme}`)) {
+                list.push({
+                    id: 'action-toggle-theme',
+                    label: `Switch theme to ${THEME_LABEL[nextTheme]}`,
+                    hint: `Current: ${THEME_LABEL[theme]}`,
+                    group: 'Quick actions',
+                    icon: NextThemeIcon,
+                    onSelect: () => setTheme(nextTheme),
+                });
+            }
         }
 
         // Module navigation (permission-filtered like the sidebar)
-        MODULE_NAV.filter((item) => !item.module || can(item.module, 'read'))
-            .filter((item) => matches(item.name))
-            .forEach((item) => {
-                const Icon = item.icon;
-                list.push({
-                    id: `nav-${item.href}`,
-                    label: item.name,
-                    hint: item.href,
-                    group: 'Navigate',
-                    icon: Icon,
-                    onSelect: () => router.push(item.href),
+        if (activeFilter === 'all' || activeFilter === 'navigate') {
+            MODULE_NAV.filter((item) => !item.module || can(item.module, 'read'))
+                .filter((item) => matches(item.name))
+                .forEach((item) => {
+                    const Icon = item.icon;
+                    list.push({
+                        id: `nav-${item.href}`,
+                        label: item.name,
+                        hint: item.href,
+                        group: 'Navigate',
+                        icon: Icon,
+                        onSelect: () => router.push(item.href),
+                    });
                 });
-            });
+        }
 
         // Global search results, grouped by entity type.
         const orderedTypes = [
             ...RESULT_ORDER,
             ...Array.from(new Set(searchResults.map((r) => r.type))).filter((t) => !RESULT_ORDER.includes(t)),
-        ];
+        ].filter((type) => activeFilter === 'all' || type === activeFilter);
         orderedTypes.forEach((type) => {
             const meta = RESULT_META[type] || { label: type.charAt(0).toUpperCase() + type.slice(1) + 's', icon: Search };
             searchResults
@@ -279,7 +308,7 @@ export function CommandPalette() {
         });
 
         // Full search page escape hatch.
-        if (q.length >= 2) {
+        if (q.length >= 2 && activeFilter === 'all') {
             list.push({
                 id: 'action-search-all',
                 label: `View all results for “${query.trim()}”`,
@@ -290,7 +319,7 @@ export function CommandPalette() {
         }
 
         return list;
-    }, [query, theme, can, router, setTheme, searchResults, searching]);
+    }, [query, theme, can, router, setTheme, searchResults, searching, activeFilter]);
 
     // Group while preserving the flat order (used for rendering + arrow keys).
     const groups = useMemo(() => {
@@ -312,7 +341,7 @@ export function CommandPalette() {
     // Keep the selection valid as results change.
     useEffect(() => {
         setSelectedIndex(0);
-    }, [query, searchResults.length]);
+    }, [query, searchResults.length, activeFilter]);
 
     useEffect(() => {
         if (selectedIndex > flatEntries.length - 1) {
@@ -348,13 +377,13 @@ export function CommandPalette() {
     const activeEntry = flatEntries[selectedIndex];
 
     return (
-        <Dialog isOpen={open} onClose={close} title="Command palette" maxWidth="xl">
+        <Dialog isOpen={open} onClose={close} title="Command palette" subtitle="Jump anywhere or run a quick action" maxWidth="xl">
             <div className="space-y-3">
                 <div className="relative">
                     <Search
-                        size={16}
+                        size={15}
                         aria-hidden="true"
-                        className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                        className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748b] pointer-events-none"
                     />
                     <input
                         ref={inputRef}
@@ -370,26 +399,50 @@ export function CommandPalette() {
                         aria-controls="command-palette-list"
                         aria-autocomplete="list"
                         aria-activedescendant={activeEntry ? `command-option-${activeEntry.id}` : undefined}
-                        className={`w-full pl-9 pr-3 py-2.5 text-sm rounded-lg border outline-none transition-colors ${isGlass
+                        className={`w-full pl-10 pr-14 py-2.5 text-[13px] rounded-lg border outline-none transition-colors ${isGlass
                             ? 'glass-input'
-                            : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20'
+                            : 'bg-[#f8fafc] border-slate-900/[0.08] text-[#0f172a] placeholder:text-[#64748b] focus:bg-white focus:border-[#111827] focus:ring-[3px] focus:ring-slate-900/[0.08]'
                             }`}
                     />
-                    <kbd className="absolute right-3 top-1/2 -translate-y-1/2 hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono text-slate-400 bg-white/70 rounded border border-slate-200/60">
-                        ESC
+                    <kbd className="absolute right-3 top-1/2 -translate-y-1/2 hidden sm:inline-flex items-center px-2 py-0.5 text-[10px] font-mono text-[#64748b] bg-white rounded border border-slate-900/[0.08]">
+                        Esc
                     </kbd>
+                </div>
+
+                {/* Slide 13 category filter pills */}
+                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter results by category">
+                    {FILTER_CHIPS.map((chip) => {
+                        const isActive = activeFilter === chip.key;
+                        return (
+                            <button
+                                key={chip.key}
+                                type="button"
+                                onClick={() => setActiveFilter(chip.key)}
+                                aria-pressed={isActive}
+                                className={`h-7 px-3 rounded-lg text-[11.5px] font-medium transition-colors ${
+                                    isActive
+                                        ? 'bg-[#111827] text-white shadow-[0_4px_10px_-3px_rgba(17,24,39,0.4)]'
+                                        : isGlass
+                                            ? 'bg-[color:var(--glass-input-bg)] text-[color:var(--glass-text-muted)] hover:text-[color:var(--glass-text)]'
+                                            : 'bg-[#f1f5f9] text-[#475569] hover:bg-[#e2e8f0] hover:text-[#0f172a]'
+                                }`}
+                            >
+                                {chip.label}
+                            </button>
+                        );
+                    })}
                 </div>
 
                 <div
                     id="command-palette-list"
                     role="listbox"
                     aria-label="Command results"
-                    className="max-h-[52vh] overflow-y-auto -mx-1 px-1"
+                    className="max-h-[48vh] overflow-y-auto -mx-1 px-1"
                 >
                     {flatEntries.length === 0 ? (
                         <div className="py-10 text-center">
-                            <p className={`text-xs font-bold uppercase tracking-widest ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-slate-400'}`}>
-                                {searching ? 'Searching…' : query.trim() ? 'No matches' : 'Type to search or pick a module'}
+                            <p className={`text-[12.5px] font-medium ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-[#64748b]'}`}>
+                                {searching ? 'Searching…' : query.trim() ? 'No matches found' : 'Type to search or pick a module'}
                             </p>
                         </div>
                     ) : (
@@ -397,7 +450,7 @@ export function CommandPalette() {
                             <div key={group} role="group" aria-label={group} className="py-1">
                                 <p
                                     aria-hidden="true"
-                                    className={`px-2 py-1 text-[9px] font-black uppercase tracking-widest ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-slate-400'}`}
+                                    className={`px-3 py-1 text-[11px] font-medium ${isGlass ? 'text-[color:var(--glass-text-muted)]' : 'text-[#64748b]'}`}
                                 >
                                     {group}
                                 </p>
@@ -413,19 +466,29 @@ export function CommandPalette() {
                                             aria-selected={isSelected}
                                             onMouseEnter={() => setSelectedIndex(index)}
                                             onClick={() => select(entry)}
-                                            className={`flex items-center gap-3 px-3 py-2 rounded-md cursor-pointer text-[13px] transition-colors ${isSelected
+                                            className={`flex items-center gap-2.5 px-3 py-2 rounded-lg cursor-pointer text-[13px] transition-colors ${isSelected
                                                 ? isGlass
                                                     ? 'bg-[color:var(--glass-accent-soft)] text-[color:var(--glass-accent)]'
-                                                    : 'bg-primary-50 text-primary-800'
+                                                    : 'bg-[#f1f5f9] text-[#0f172a]'
                                                 : isGlass
                                                     ? 'text-[color:var(--glass-text)] hover:bg-[color:var(--glass-accent-soft)]'
-                                                    : 'text-slate-700 hover:bg-slate-50'
+                                                    : 'text-[#334155] hover:bg-[#f8fafc]'
                                                 }`}
                                         >
-                                            {Icon && <Icon size={15} className="shrink-0 opacity-80" />}
-                                            <span className="flex-1 min-w-0 truncate font-semibold">{entry.label}</span>
+                                            {Icon && (
+                                                <span className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                                                    isSelected && !isGlass
+                                                        ? 'bg-[#111827] text-white'
+                                                        : isGlass
+                                                            ? 'bg-[color:var(--glass-input-bg)]'
+                                                            : 'bg-[#f8fafc] text-[#475569] border border-slate-900/[0.06]'
+                                                }`}>
+                                                    <Icon size={13.5} />
+                                                </span>
+                                            )}
+                                            <span className="flex-1 min-w-0 truncate font-medium">{entry.label}</span>
                                             {entry.hint && (
-                                                <span className={`text-[10px] truncate max-w-[45%] ${isSelected ? 'opacity-70' : 'opacity-50'}`}>
+                                                <span className={`text-[11.5px] truncate max-w-[40%] ${isSelected ? 'text-[#475569]' : 'text-[#64748b]'}`}>
                                                     {entry.hint}
                                                 </span>
                                             )}
@@ -438,11 +501,17 @@ export function CommandPalette() {
                     )}
                 </div>
 
-                <div className={`flex items-center gap-4 px-1 pt-2 border-t text-[9px] font-bold uppercase tracking-widest ${isGlass ? 'border-[color:var(--glass-border-soft)] text-[color:var(--glass-text-muted)]' : 'border-slate-100 text-slate-400'}`}>
+                <div className={`flex flex-wrap items-center gap-3 px-1 pt-2.5 border-t text-[11px] font-medium ${isGlass ? 'border-[color:var(--glass-border-soft)] text-[color:var(--glass-text-muted)]' : 'border-slate-900/[0.06] text-[#64748b]'}`}>
                     <span>↑↓ Navigate</span>
                     <span>↵ Select</span>
                     <span>Esc Close</span>
-                    <span className="ml-auto">⌘K Toggle</span>
+                    <span className="ml-auto tabular-nums">
+                        {searching
+                            ? 'Searching…'
+                            : searchMs !== null
+                                ? `${flatEntries.length} ${flatEntries.length === 1 ? 'result' : 'results'} in ${searchMs} ms`
+                                : `${flatEntries.length} items · ⌘K`}
+                    </span>
                 </div>
             </div>
         </Dialog>

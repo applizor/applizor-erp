@@ -15,6 +15,7 @@ import { useParams } from 'next/navigation';
 import { ArrowLeft, Code2, FileText, History, Plus, RefreshCw, ShieldCheck, Trash2, Variable } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/Button';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Dialog } from '@/components/ui/Dialog';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
@@ -348,19 +349,20 @@ export default function PortalProjectApiWorkspacePage() {
                 icon={Code2}
                 actions={
                     <div className="flex flex-wrap items-center gap-2">
-                        <select
+                        <CustomSelect
+                            searchable={false}
                             value={selectedEnvId}
-                            onChange={(e) => setSelectedEnvId(e.target.value)}
-                            aria-label="Active environment"
-                            className="ent-select h-9 text-xs max-w-[190px]"
-                        >
-                            <option value="">No environment</option>
-                            {environments.map((env) => (
-                                <option key={env.id} value={env.id}>
-                                    {env.scope === 'personal' ? `Personal: ${env.name}` : env.name}
-                                </option>
-                            ))}
-                        </select>
+                            onChange={setSelectedEnvId}
+                            ariaLabel="Active environment"
+                            className="w-[195px]"
+                            options={[
+                                { label: 'No environment', value: '' },
+                                ...environments.map((env) => ({
+                                    label: env.scope === 'personal' ? `Personal: ${env.name}` : env.name,
+                                    value: env.id,
+                                })),
+                            ]}
+                        />
                         {canCreateCollections && (
                             <Button type="button" size="sm" onClick={() => setNewColOpen(true)}>
                                 <Plus className="h-3.5 w-3.5 mr-1.5" /> New Collection
@@ -373,7 +375,7 @@ export default function PortalProjectApiWorkspacePage() {
                 }
             />
 
-            <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2">
+            <div className="ent-seg-tabs">
                 {([
                     { key: 'workbench', label: 'Workbench', icon: Code2 },
                     { key: 'environments', label: `Environments (${environments.length})`, icon: Variable },
@@ -385,9 +387,8 @@ export default function PortalProjectApiWorkspacePage() {
                             key={t.key}
                             type="button"
                             onClick={() => setActiveTab(t.key as PageTab)}
-                            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ${
-                                activeTab === t.key ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
-                            }`}
+                            data-active={activeTab === t.key ? 'true' : 'false'}
+                            className="ent-seg-tab inline-flex items-center gap-1.5"
                         >
                             <Icon className="h-3.5 w-3.5" /> {t.label}
                         </button>
@@ -728,13 +729,18 @@ export default function PortalProjectApiWorkspacePage() {
                             autoFocus
                         />
                     </label>
-                    <div className="grid grid-cols-1 sm:grid-cols-[100px_1fr] gap-2">
-                        <label htmlFor="portal-new-req-method" className="block space-y-1">
-                            <span className="text-xs font-medium text-slate-700">Method</span>
-                            <select id="portal-new-req-method" value={newReqMethod} onChange={(e) => setNewReqMethod(e.target.value)} className="ent-input w-full text-xs font-mono">
-                                {['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => <option key={m} value={m}>{m}</option>)}
-                            </select>
-                        </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-[120px_1fr] gap-2">
+                        <div className="space-y-1">
+                            <span className="text-xs font-medium text-slate-700 block">Method</span>
+                            <CustomSelect
+                                searchable={false}
+                                ariaLabel="HTTP method"
+                                value={newReqMethod}
+                                onChange={setNewReqMethod}
+                                className="font-mono"
+                                options={['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => ({ label: m, value: m }))}
+                            />
+                        </div>
                         <label htmlFor="portal-new-req-url" className="block space-y-1">
                             <span className="text-xs font-medium text-slate-700">URL</span>
                             <input id="portal-new-req-url" value={newReqUrl} onChange={(e) => setNewReqUrl(e.target.value)} className="ent-input w-full text-xs font-mono" />

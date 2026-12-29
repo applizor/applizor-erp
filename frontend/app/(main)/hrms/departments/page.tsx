@@ -1,17 +1,15 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { Plus, Edit, Trash2, Building2, Info, ChevronRight, Search, LayoutGrid } from 'lucide-react';
+import { Plus, Edit, Trash2, Building2, Users, Briefcase } from 'lucide-react';
 import { departmentsApi, Department } from '@/lib/api/hrms';
 import { useToast } from '@/hooks/useToast';
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Dialog } from '@/components/ui/Dialog';
 import PageHeader from '@/components/ui/PageHeader';
+import { MicroBentoCard } from '@/components/ui/DetailBentoPrimitives';
 
 export default function DepartmentsPage() {
-    const router = useRouter();
     const toast = useToast();
     const [departments, setDepartments] = useState<Department[]>([]);
     const [loading, setLoading] = useState(true);
@@ -21,7 +19,7 @@ export default function DepartmentsPage() {
     const [currentDept, setCurrentDept] = useState<Partial<Department>>({
         name: '',
         description: '',
-        isActive: true
+        isActive: true,
     });
     const [isEditing, setIsEditing] = useState(false);
 
@@ -36,7 +34,7 @@ export default function DepartmentsPage() {
             setDepartments(data);
         } catch (error) {
             console.error('Failed to load departments:', error);
-            toast.error('Sync failed');
+            toast.error('Failed to load departments');
         } finally {
             setLoading(false);
         }
@@ -52,10 +50,10 @@ export default function DepartmentsPage() {
         if (!showDeleteConfirm) return;
         try {
             await departmentsApi.delete(showDeleteConfirm);
-            toast.success('Division purged');
+            toast.success('Department deleted');
             loadDepartments();
         } catch (error: any) {
-            toast.error(error.response?.data?.error || 'Purge failed');
+            toast.error(error.response?.data?.error || 'Delete failed');
         } finally {
             setShowDeleteConfirm(null);
         }
@@ -67,16 +65,16 @@ export default function DepartmentsPage() {
             setSaving(true);
             if (isEditing && currentDept.id) {
                 await departmentsApi.update(currentDept.id, currentDept);
-                toast.success('Registry updated');
+                toast.success('Department updated');
             } else {
                 await departmentsApi.create(currentDept);
-                toast.success('Division initialized');
+                toast.success('Department created');
             }
             setShowModal(false);
             resetForm();
             loadDepartments();
         } catch (error: any) {
-            toast.error(error.response?.data?.error || 'Commit failed');
+            toast.error(error.response?.data?.error || 'Save failed');
         } finally {
             setSaving(false);
         }
@@ -87,156 +85,191 @@ export default function DepartmentsPage() {
         setIsEditing(false);
     };
 
+    const activeCount = departments.filter((d) => d.isActive).length;
+    const totalAssignedMembers = departments.reduce((sum, d) => sum + (d._count?.employees || 0), 0);
+    const totalDeptRoles = departments.reduce((sum, d) => sum + (d._count?.positions || 0), 0);
+    const activeRate = departments.length > 0 ? Math.round((activeCount / departments.length) * 100) : 0;
+    const maxEmployees = Math.max(...departments.map((d) => d._count?.employees || 0), 1);
+
     return (
-        <div className="flex flex-col gap-6">
-            {/* Semantic Header Component */}
-            {/* Semantic Header Component */}
+        <div className="space-y-5 animate-fade-in pb-6">
             <PageHeader
-                title="Division Schema"
-                subtitle="Global Organizational Structure Matrix"
+                title="Departments"
+                subtitle={`${activeCount} active departments · organizational structure and roles`}
                 icon={Building2}
                 actions={
-                    <div className="flex items-center gap-3">
-                        <div className="hidden sm:flex items-center gap-2 px-3 py-1 bg-gray-50 border border-gray-100 rounded-md text-[10px] font-black uppercase tracking-widest text-gray-400">
-                            <LayoutGrid size={12} />
-                            <span>Active Units: {departments.filter(d => d.isActive).length}</span>
-                        </div>
-                        <button
-                            onClick={() => { resetForm(); setShowModal(true); }}
-                            className="px-4 py-2 bg-primary-600 text-white rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-primary-700 shadow-lg shadow-primary-900/10 flex items-center gap-2 transition-all"
-                        >
-                            <Plus size={14} /> Register Division
-                        </button>
-                    </div>
+                    <button
+                        onClick={() => { resetForm(); setShowModal(true); }}
+                        className="btn-primary h-9 gap-1.5 shrink-0 whitespace-nowrap"
+                    >
+                        <Plus size={14} /> New department
+                    </button>
                 }
             />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <MicroBentoCard
+                    label="Total departments"
+                    value={departments.length}
+                    sublabel={`${departments.length - activeCount} inactive`}
+                    visual="bars"
+                />
+                <MicroBentoCard
+                    label="Active divisions"
+                    value={activeCount}
+                    sublabel={`${activeRate}% active coverage`}
+                    visual="ring"
+                    progress={activeRate}
+                    highlight
+                />
+                <MicroBentoCard
+                    label="Assigned members"
+                    value={totalAssignedMembers}
+                    sublabel="Total headcount across departments"
+                    visual="progress"
+                    progress={departments.length > 0 ? Math.min(100, Math.round((totalAssignedMembers / Math.max(maxEmployees * departments.length, 1)) * 100)) : 0}
+                />
+                <MicroBentoCard
+                    label="Defined roles"
+                    value={totalDeptRoles}
+                    sublabel="Positions mapped to departments"
+                />
+            </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {loading ? (
                     Array(6).fill(0).map((_, i) => (
-                        <div key={i} className="h-36 rounded-md bg-gray-50 animate-pulse border border-gray-100" />
+                        <div key={i} className="ent-card p-5 h-40 shimmer" />
                     ))
                 ) : departments.length === 0 ? (
-                    <div className="col-span-full py-24 bg-gray-50/30 rounded-md border border-dashed border-gray-200 flex flex-col items-center">
-                        <Building2 className="w-10 h-10 text-gray-200 mb-3" />
-                        <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Zero Operational Divisions Detected</p>
+                    <div className="col-span-full ent-card py-16 flex flex-col items-center text-center">
+                        <div className="w-11 h-11 rounded-full bg-[#f1f5f9] flex items-center justify-center mb-3">
+                            <Building2 className="w-5 h-5 text-[#64748b]" />
+                        </div>
+                        <p className="text-[14px] font-semibold text-[#0f172a]">No departments yet</p>
+                        <p className="text-[12.5px] text-[#64748b] mt-1">Create departments to organize employees and positions.</p>
                     </div>
                 ) : (
-                    departments.map((dept) => (
-                        <div key={dept.id} className="ent-card group relative p-4 bg-white hover:border-primary-200 transition-all flex flex-col">
-                            {/* Identifier Protocol */}
-                            <div className="absolute top-3 right-3 opacity-60 group-hover:opacity-100 transition-opacity">
-                                <span className={`px-2 py-0.5 rounded-md text-[8px] font-black uppercase tracking-widest border ${dept.isActive ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-gray-50 text-gray-500 border-gray-200'
-                                    }`}>
-                                    {dept.isActive ? 'OPERATIONAL' : 'DECOMMISSIONED'}
-                                </span>
-                            </div>
+                    departments.map((dept) => {
+                        const empCount = dept._count?.employees || 0;
+                        const roleCount = dept._count?.positions || 0;
+                        const share = empCount > 0 ? Math.max(10, Math.round((empCount / maxEmployees) * 100)) : 0;
 
-                            <div className="mb-4">
-                                <h3 className="text-sm font-black text-gray-900 mb-1 group-hover:text-primary-600 transition-colors uppercase tracking-tight">
-                                    {dept.name}
-                                </h3>
-                                <p className="text-[10px] font-bold text-gray-500 line-clamp-2 min-h-[30px] leading-relaxed italic">
-                                    {dept.description || 'NO OPERATIONAL BRIEF FILED'}
-                                </p>
-                            </div>
-
-                            <div className="mt-auto flex items-center justify-between pt-3 border-t border-gray-100">
-                                <div className="flex gap-4">
-                                    <div className="flex flex-col">
-                                        <span className="text-[11px] font-black text-primary-600 leading-none">{dept._count?.employees || 0}</span>
-                                        <span className="text-[8px] font-black text-gray-400 uppercase tracking-tighter">Nodes</span>
+                        return (
+                            <div key={dept.id} className="ent-card ent-card-interactive p-5 flex flex-col justify-between gap-4 group">
+                                <div className="space-y-3">
+                                    <div className="flex items-start justify-between gap-3">
+                                        <div className="flex items-center gap-3 min-w-0">
+                                            <div className="w-9 h-9 rounded-xl bg-[#f1f5f9] text-[#111827] flex items-center justify-center shrink-0">
+                                                <Building2 size={16} />
+                                            </div>
+                                            <div className="min-w-0">
+                                                <h3 className="text-[15px] font-semibold text-[#0f172a] truncate">
+                                                    {dept.name}
+                                                </h3>
+                                            </div>
+                                        </div>
+                                        <span className={`ent-badge shrink-0 ${dept.isActive ? 'ent-badge-success' : 'ent-badge-neutral'}`}>
+                                            {dept.isActive ? 'Active' : 'Inactive'}
+                                        </span>
                                     </div>
-                                    <div className="flex flex-col border-l border-gray-100 pl-4">
-                                        <span className="text-[11px] font-black text-primary-600 leading-none">{dept._count?.positions || 0}</span>
-                                        <span className="text-[8px] font-black text-gray-400 uppercase tracking-tighter">Roles</span>
+
+                                    <p className="text-[12.5px] text-[#64748b] line-clamp-2 min-h-[34px] leading-relaxed">
+                                        {dept.description?.trim() || 'No description added yet.'}
+                                    </p>
+
+                                    <div className="h-1.5 w-full rounded-full bg-slate-900/[0.06] overflow-hidden">
+                                        <div
+                                            className="h-full rounded-full bg-[#111827]"
+                                            style={{ width: `${share}%` }}
+                                        />
                                     </div>
                                 </div>
 
-                                <div className="flex gap-2">
-                                    <button
-                                        onClick={() => handleEdit(dept)}
-                                        className="p-1.5 text-gray-400 hover:text-primary-600 hover:bg-primary-50 rounded-md transition-all"
-                                        title="Modify Configuration"
-                                    >
-                                        <Edit size={14} />
-                                    </button>
-                                    <button
-                                        onClick={() => setShowDeleteConfirm(dept.id)}
-                                        className="p-1.5 text-gray-300 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-all"
-                                        title="Execute Termination"
-                                    >
-                                        <Trash2 size={14} />
-                                    </button>
+                                <div className="flex items-center justify-between pt-3 border-t border-slate-900/[0.06]">
+                                    <div className="flex items-center gap-2">
+                                        <span className="ent-badge ent-badge-neutral tabular-nums gap-1">
+                                            <Users size={11} /> {empCount}
+                                        </span>
+                                        <span className="ent-badge ent-badge-info tabular-nums gap-1">
+                                            <Briefcase size={11} /> {roleCount} {roleCount === 1 ? 'role' : 'roles'}
+                                        </span>
+                                    </div>
+
+                                    <div className="flex items-center gap-1">
+                                        <button
+                                            onClick={() => handleEdit(dept)}
+                                            className="w-8 h-8 rounded-lg flex items-center justify-center text-[#64748b] hover:text-[#0f172a] hover:bg-white transition-colors"
+                                            title="Edit department"
+                                            aria-label={`Edit ${dept.name}`}
+                                        >
+                                            <Edit size={14} />
+                                        </button>
+                                        <button
+                                            onClick={() => setShowDeleteConfirm(dept.id)}
+                                            className="w-8 h-8 rounded-lg flex items-center justify-center text-[#94a3b8] hover:text-[#be123c] hover:bg-[#fdecec] transition-colors"
+                                            title="Delete department"
+                                            aria-label={`Delete ${dept.name}`}
+                                        >
+                                            <Trash2 size={14} />
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
-                        </div>
-                    ))
+                        );
+                    })
                 )}
             </div>
 
-            {/* Division Configuration Portal */}
             <Dialog
                 isOpen={showModal}
                 onClose={() => setShowModal(false)}
-                title={isEditing ? 'Modify Division Node' : 'Initialize Division Node'}
+                title={isEditing ? 'Edit department' : 'New department'}
                 maxWidth="md"
             >
-                <form onSubmit={handleSubmit} className="space-y-5">
+                <form onSubmit={handleSubmit} className="space-y-4">
                     <div className="ent-form-group">
-                        <label className="text-[9px] font-black text-gray-500 mb-1 uppercase tracking-widest flex items-center gap-1.5">
-                            Division Nomenclature <span className="text-rose-500">*</span>
+                        <label className="ent-label">
+                            Department name <span className="text-[#e11d48]">*</span>
                         </label>
                         <input
                             type="text"
                             required
-                            placeholder="STRATEGIC OPERATIONS"
-                            value={currentDept.name}
-                            onChange={(e) => setCurrentDept({ ...currentDept, name: e.target.value.toUpperCase() })}
-                            className="ent-input w-full p-2.5 text-[11px] font-black tracking-widest"
+                            placeholder="e.g. Engineering"
+                            value={currentDept.name || ''}
+                            onChange={(e) => setCurrentDept({ ...currentDept, name: e.target.value })}
+                            className="ent-input h-10"
                         />
                     </div>
 
                     <div className="ent-form-group">
-                        <label className="text-[9px] font-black text-gray-500 mb-1 uppercase tracking-widest flex items-center gap-1.5">
-                            Operational Brief
-                        </label>
+                        <label className="ent-label">Description</label>
                         <textarea
                             value={currentDept.description || ''}
                             onChange={(e) => setCurrentDept({ ...currentDept, description: e.target.value })}
                             rows={3}
-                            placeholder="Detailed functional parameters..."
-                            className="ent-input w-full p-2.5 text-[11px] font-bold resize-none"
+                            placeholder="Responsibilities and functional scope…"
+                            className="ent-textarea resize-none"
                         />
                     </div>
 
-                    <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-md border border-gray-100">
+                    <label className="flex items-center gap-2.5 pt-2 border-t border-slate-900/[0.06] cursor-pointer">
                         <input
                             id="isActive"
                             type="checkbox"
                             checked={currentDept.isActive}
                             onChange={(e) => setCurrentDept({ ...currentDept, isActive: e.target.checked })}
-                            className="h-4 w-4 text-primary-600 border-gray-300 rounded-md focus:ring-primary-500"
+                            className="h-4 w-4 text-[#111827] border-slate-300 rounded"
                         />
-                        <label htmlFor="isActive" className="text-[9px] font-black text-gray-700 uppercase tracking-widest cursor-pointer">
-                            Current Operational Status (ACTIVE)
-                        </label>
-                    </div>
+                        <span className="text-[12.5px] font-medium text-[#334155]">Active department</span>
+                    </label>
 
-                    <div className="flex justify-end gap-3 mt-8 pt-6 border-t border-gray-100">
-                        <button
-                            type="button"
-                            onClick={() => setShowModal(false)}
-                            className="text-[10px] font-black text-gray-500 hover:text-gray-700 uppercase tracking-widest"
-                        >
-                            Abort
+                    <div className="flex justify-end gap-2 pt-4 border-t border-slate-900/[0.06]">
+                        <button type="button" onClick={() => setShowModal(false)} className="btn-secondary">
+                            Cancel
                         </button>
-                        <button
-                            type="submit"
-                            disabled={saving}
-                            className="px-6 py-2 bg-primary-600 text-white rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-primary-700 transition-all flex items-center gap-2"
-                        >
-                            {saving ? 'SYNCHRONIZING...' : (isEditing ? 'Commit Changes' : 'Execute Creation')}
+                        <button type="submit" disabled={saving} className="btn-primary">
+                            {saving ? 'Saving…' : (isEditing ? 'Save changes' : 'Create department')}
                         </button>
                     </div>
                 </form>
@@ -246,10 +279,10 @@ export default function DepartmentsPage() {
                 isOpen={!!showDeleteConfirm}
                 onClose={() => setShowDeleteConfirm(null)}
                 onConfirm={handleDelete}
-                title="Confirm Division Deletion"
-                message="This will terminate this division module. All nested node assignments may be affected. This action is irreversible."
+                title="Delete department"
+                message="Are you sure you want to delete this department? Assigned positions and employees may be affected."
                 type="danger"
-                confirmText="Confirm Delete"
+                confirmText="Delete department"
             />
         </div>
     );

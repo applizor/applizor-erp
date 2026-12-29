@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import AccessDenied from '@/components/AccessDenied';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { Dialog } from '@/components/ui/Dialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -57,10 +58,9 @@ import {
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 
 const iconButtonClass =
-    'inline-flex rounded-md p-1.5 text-slate-400 transition-colors disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1';
+    'inline-flex h-8 w-8 items-center justify-center rounded-full text-[#64748b] transition-colors disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20';
 
-const mobileActionClass =
-    'rounded-md border px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1';
+const mobileActionClass = 'btn-secondary h-8 px-3 text-[12px] whitespace-nowrap';
 
 /** Reads `{ error }` from a failed request; blob downloads wrap the JSON body in a Blob. */
 const apiErrorMessage = async (error: unknown, fallback: string): Promise<string> => {
@@ -110,12 +110,12 @@ function IndiaOnlyNotice({ message }: { message: string }) {
             role="status"
             className="ent-card px-6 py-12 flex flex-col items-center justify-center text-center animate-fade-in"
         >
-            <div className="w-14 h-14 rounded-full bg-white border border-slate-100 shadow-sm flex items-center justify-center mb-4">
-                <AlertTriangle size={26} className="text-amber-500" aria-hidden="true" />
+            <div className="w-12 h-12 rounded-full bg-[#fff2e5] text-[#c2410c] flex items-center justify-center mb-4">
+                <AlertTriangle size={22} aria-hidden="true" />
             </div>
-            <h3 className="text-sm font-black text-slate-900 uppercase tracking-widest">India-only feature</h3>
-            <p className="text-xs text-slate-500 font-medium mt-1.5 max-w-sm">{message}</p>
-            <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mt-4">
+            <h3 className="text-[14.5px] font-semibold text-[#0f172a]">India-only feature</h3>
+            <p className="text-[12.5px] text-[#64748b] mt-1.5 max-w-sm leading-relaxed">{message}</p>
+            <p className="text-[11.5px] font-medium text-[#64748b] mt-4">
                 Form-16 is generated only for companies with Indian payroll.
             </p>
         </div>
@@ -350,7 +350,7 @@ export default function Form16Page() {
                             type="button"
                             onClick={openPreflight}
                             disabled={!financialYear || indiaOnly || preflightLoading}
-                            className="ent-button-secondary inline-flex items-center gap-1.5"
+                            className="btn-secondary gap-1.5 whitespace-nowrap"
                         >
                             {preflightLoading ? (
                                 <LoadingSpinner size="sm" />
@@ -364,7 +364,7 @@ export default function Form16Page() {
                                 type="button"
                                 onClick={handleGenerate}
                                 disabled={!financialYear || indiaOnly || generating}
-                                className="ent-button-primary inline-flex items-center gap-1.5"
+                                className="btn-primary gap-1.5 whitespace-nowrap"
                             >
                                 {generating ? (
                                     <LoadingSpinner size="sm" />
@@ -379,31 +379,27 @@ export default function Form16Page() {
             />
 
             {/* FY selector */}
-            <div className="ent-card p-3">
+            <div className="ent-card p-3.5">
                 <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end">
-                    <div className="min-w-0 md:w-44">
-                        <label htmlFor="form16-financial-year" className="ent-label">
-                            Financial Year
-                        </label>
-                        <select
-                            id="form16-financial-year"
-                            className="ent-select"
+                    <div className="min-w-0 md:w-48">
+                        <CustomSelect
+                            label="Financial year"
+                            options={
+                                !financialYear
+                                    ? [{ label: 'Resolving…', value: '' }]
+                                    : financialYearOptions.map((option) => ({ label: `FY ${option}`, value: option }))
+                            }
                             value={financialYear}
-                            onChange={(event) => {
-                                setFinancialYear(event.target.value);
+                            onChange={(val) => {
+                                setFinancialYear(val);
                                 setPage(1);
                             }}
                             disabled={!financialYear}
-                        >
-                            {!financialYear && <option value="">Resolving…</option>}
-                            {financialYearOptions.map((option) => (
-                                <option key={option} value={option}>
-                                    FY {option}
-                                </option>
-                            ))}
-                        </select>
+                            searchable={false}
+                            ariaLabel="Financial year"
+                        />
                     </div>
-                    <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400 md:ml-auto">
+                    <p className="text-[12px] text-[#64748b] md:ml-auto md:pb-2">
                         Snapshots from payroll + approved declarations · issued statements are locked
                     </p>
                 </div>
@@ -424,14 +420,14 @@ export default function Form16Page() {
                 <EmptyState
                     icon={FileText}
                     title="No Form-16 statements yet"
-                    description={`No statements were generated for FY ${financialYear}. Generate them from processed payroll - issued statements are locked.`}
+                    description={`No statements were generated for FY ${financialYear}. Generate them from processed payroll — issued statements are locked.`}
                     action={
                         canUpdate ? (
                             <button
                                 type="button"
                                 onClick={handleGenerate}
                                 disabled={generating || !financialYear}
-                                className="ent-button-primary inline-flex items-center gap-1.5"
+                                className="btn-primary gap-1.5 whitespace-nowrap"
                             >
                                 <RefreshCw size={14} aria-hidden="true" />
                                 Generate
@@ -451,7 +447,7 @@ export default function Form16Page() {
                                     <th scope="col" className="text-right">Gross</th>
                                     <th scope="col" className="text-right">TDS</th>
                                     <th scope="col" className="text-left">Status</th>
-                                    <th scope="col" className="text-left">Certificate No</th>
+                                    <th scope="col" className="text-left">Certificate no</th>
                                     <th scope="col" className="text-right">Actions</th>
                                 </tr>
                             </thead>
@@ -467,18 +463,18 @@ export default function Form16Page() {
                                             <tr key={statement.id}>
                                                 <td>
                                                     <span
-                                                        className="block max-w-[220px] truncate text-[11px] font-bold text-slate-900"
+                                                        className="block max-w-[220px] truncate text-[13px] font-medium text-[#0f172a]"
                                                         title={name}
                                                     >
                                                         {name}
                                                     </span>
-                                                    <span className="font-mono text-[9px] font-bold text-slate-500">
+                                                    <span className="font-mono text-[11.5px] text-[#64748b]">
                                                         {statement.employee?.employeeId || '—'}
                                                     </span>
                                                 </td>
-                                                <td className="font-mono text-[10px] tabular-nums text-slate-600">
+                                                <td className="font-mono text-[12px] tabular-nums text-[#334155]">
                                                     {statement.employee?.panNumber || (
-                                                        <span className="italic text-slate-400">Not available</span>
+                                                        <span className="italic text-[#94a3b8]">Not available</span>
                                                     )}
                                                 </td>
                                                 <td className="text-right font-mono tabular-nums">
@@ -490,9 +486,9 @@ export default function Form16Page() {
                                                 <td>
                                                     <Form16StatusBadge status={statement.status} />
                                                 </td>
-                                                <td className="font-mono text-[10px] tabular-nums text-slate-600">
+                                                <td className="font-mono text-[12px] tabular-nums text-[#334155]">
                                                     {statement.certificateNo || (
-                                                        <span className="text-slate-400">—</span>
+                                                        <span className="text-[#94a3b8]">—</span>
                                                     )}
                                                 </td>
                                                 <td className="text-right">
@@ -501,7 +497,7 @@ export default function Form16Page() {
                                                             type="button"
                                                             onClick={() => handleDownload(statement)}
                                                             disabled={busy}
-                                                            className={`${iconButtonClass} hover:bg-slate-100 hover:text-slate-700`}
+                                                            className={`${iconButtonClass} hover:bg-slate-100 hover:text-[#0f172a]`}
                                                             aria-label={`Download Form-16 PDF for ${name}`}
                                                         >
                                                             {downloadingId === statement.id ? (
@@ -515,7 +511,7 @@ export default function Form16Page() {
                                                                 type="button"
                                                                 onClick={() => handleIssue(statement)}
                                                                 disabled={busy}
-                                                                className={`${iconButtonClass} hover:bg-amber-50 hover:text-amber-600`}
+                                                                className={`${iconButtonClass} hover:bg-[#fff2e5] hover:text-[#c2410c]`}
                                                                 aria-label={`Issue Form-16 for ${name}`}
                                                             >
                                                                 {issuingId === statement.id ? (
@@ -557,7 +553,7 @@ export default function Form16Page() {
                                                 mono
                                             />
                                             <MobileCardField
-                                                label="Certificate No"
+                                                label="Certificate no"
                                                 value={statement.certificateNo || '—'}
                                                 mono
                                                 align="right"
@@ -580,7 +576,7 @@ export default function Form16Page() {
                                                 type="button"
                                                 onClick={() => handleDownload(statement)}
                                                 disabled={busy}
-                                                className={`${mobileActionClass} border-slate-200 text-slate-600`}
+                                                className={mobileActionClass}
                                                 aria-label={`Download Form-16 PDF for ${name}`}
                                             >
                                                 Download
@@ -590,7 +586,7 @@ export default function Form16Page() {
                                                     type="button"
                                                     onClick={() => handleIssue(statement)}
                                                     disabled={busy}
-                                                    className={`${mobileActionClass} border-amber-200 text-amber-700`}
+                                                    className="btn-secondary h-8 px-3 text-[12px] text-[#c2410c] whitespace-nowrap"
                                                     aria-label={`Issue Form-16 for ${name}`}
                                                 >
                                                     Issue
@@ -624,14 +620,14 @@ export default function Form16Page() {
             <Dialog
                 isOpen={preflightOpen}
                 onClose={() => setPreflightOpen(false)}
-                title="Form-16 Preflight"
+                title="Form-16 preflight"
                 maxWidth="2xl"
             >
-                <div className="space-y-6">
+                <div className="space-y-5">
                     {preflightLoading ? (
                         <div className="flex flex-col items-center justify-center py-10">
-                            <LoadingSpinner size="lg" className="text-primary-600 mb-3" />
-                            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
+                            <LoadingSpinner size="lg" className="mb-3" />
+                            <p className="text-[12.5px] font-medium text-[#64748b]">
                                 Checking Form-16 data…
                             </p>
                         </div>
@@ -642,16 +638,16 @@ export default function Form16Page() {
                             onRetry={loadPreflight}
                         />
                     ) : !preflight ? (
-                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest text-center py-8">
+                        <p className="text-[12.5px] text-[#64748b] text-center py-8">
                             No results.
                         </p>
                     ) : (
                         <section className="space-y-4" aria-label="form16 preflight">
-                            <div className="flex items-center justify-between gap-3 border-b border-gray-100 pb-2">
-                                <h4 className="text-[11px] font-black uppercase tracking-widest text-gray-900">
-                                    FORM 16
-                                    <span className="text-gray-400"> · {preflight.country}</span>
-                                    <span className="text-gray-400"> · FY {financialYear}</span>
+                            <div className="flex items-center justify-between gap-3 border-b border-slate-900/[0.06] pb-2.5">
+                                <h4 className="text-[13px] font-semibold text-[#0f172a]">
+                                    Form-16
+                                    <span className="text-[#64748b] font-normal"> · {preflight.country}</span>
+                                    <span className="text-[#64748b] font-normal"> · FY {financialYear}</span>
                                 </h4>
                                 <span
                                     className={`ent-badge ${preflightClean ? 'ent-badge-success' : 'ent-badge-warning'}`}
@@ -661,14 +657,14 @@ export default function Form16Page() {
                             </div>
 
                             {preflightClean ? (
-                                <div className="flex items-center gap-2 text-[10px] font-bold text-emerald-700 uppercase tracking-widest">
-                                    <CheckCircle size={14} aria-hidden="true" /> All required fields present
+                                <div className="flex items-center gap-2 text-[12.5px] font-medium text-[#15803d]">
+                                    <CheckCircle size={15} aria-hidden="true" /> All required fields present
                                 </div>
                             ) : (
                                 <>
                                     {preflight.companyMissing.length > 0 && (
                                         <div>
-                                            <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-2">
+                                            <p className="text-[12px] font-medium text-[#64748b] mb-2">
                                                 Company fields missing
                                             </p>
                                             <div className="flex flex-wrap gap-1.5">
@@ -683,49 +679,51 @@ export default function Form16Page() {
 
                                     {preflightMissingEmployees.length > 0 && (
                                         <div>
-                                            <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-2">
+                                            <p className="text-[12px] font-medium text-[#64748b] mb-2">
                                                 {preflightMissingEmployees.length} of{' '}
                                                 {preflight.employees.length} active employees need
                                                 attention
                                             </p>
-                                            <div className="ent-table-container rounded-md border border-gray-200">
-                                                <table className="ent-table w-full">
-                                                    <caption className="sr-only">
-                                                        Employees with missing Form-16 data
-                                                    </caption>
-                                                    <thead>
-                                                        <tr>
-                                                            <th scope="col">Employee</th>
-                                                            <th scope="col">Missing fields</th>
-                                                        </tr>
-                                                    </thead>
-                                                    <tbody>
-                                                        {preflightMissingEmployees.map((employee) => (
-                                                            <tr key={employee.id}>
-                                                                <td className="text-[11px] font-black">
-                                                                    {employee.name}
-                                                                </td>
-                                                                <td>
-                                                                    <div className="flex flex-wrap gap-1.5">
-                                                                        {employee.missing.map((field) => (
-                                                                            <span
-                                                                                key={field}
-                                                                                className="ent-badge ent-badge-danger"
-                                                                            >
-                                                                                {field}
-                                                                            </span>
-                                                                        ))}
-                                                                    </div>
-                                                                </td>
+                                            <div className="ent-card overflow-hidden">
+                                                <div className="ent-table-container">
+                                                    <table className="ent-table w-full">
+                                                        <caption className="sr-only">
+                                                            Employees with missing Form-16 data
+                                                        </caption>
+                                                        <thead>
+                                                            <tr>
+                                                                <th scope="col">Employee</th>
+                                                                <th scope="col">Missing fields</th>
                                                             </tr>
-                                                        ))}
-                                                    </tbody>
-                                                </table>
+                                                        </thead>
+                                                        <tbody>
+                                                            {preflightMissingEmployees.map((employee) => (
+                                                                <tr key={employee.id}>
+                                                                    <td className="text-[13px] font-medium">
+                                                                        {employee.name}
+                                                                    </td>
+                                                                    <td>
+                                                                        <div className="flex flex-wrap gap-1.5">
+                                                                            {employee.missing.map((field) => (
+                                                                                <span
+                                                                                    key={field}
+                                                                                    className="ent-badge ent-badge-danger"
+                                                                                >
+                                                                                    {field}
+                                                                                </span>
+                                                                            ))}
+                                                                        </div>
+                                                                    </td>
+                                                                </tr>
+                                                            ))}
+                                                        </tbody>
+                                                    </table>
+                                                </div>
                                             </div>
                                         </div>
                                     )}
 
-                                    <p className="text-[9px] font-bold text-gray-500 uppercase tracking-tight">
+                                    <p className="text-[12px] text-[#64748b]">
                                         Missing PAN/TAN or an approved declaration does not block
                                         generation (they are recorded as warnings); employees without
                                         payroll in the FY are skipped.
@@ -735,20 +733,20 @@ export default function Form16Page() {
                         </section>
                     )}
 
-                    <div className="flex justify-end gap-2 border-t border-gray-100 pt-4">
+                    <div className="flex justify-end gap-2 border-t border-slate-900/[0.06] pt-4">
                         <button
                             type="button"
                             onClick={loadPreflight}
                             disabled={preflightLoading || !financialYear}
-                            className="inline-flex items-center gap-2 rounded-md bg-primary-700 px-4 py-2 text-[9px] font-black uppercase tracking-widest text-white transition-colors hover:bg-primary-800 disabled:opacity-50"
+                            className="btn-primary gap-1.5 whitespace-nowrap"
                         >
-                            {preflightLoading ? <LoadingSpinner size="sm" /> : <Search size={12} aria-hidden="true" />}
+                            {preflightLoading ? <LoadingSpinner size="sm" /> : <Search size={13} aria-hidden="true" />}
                             Recheck
                         </button>
                         <button
                             type="button"
                             onClick={() => setPreflightOpen(false)}
-                            className="rounded-md border border-gray-200 px-4 py-2 text-[9px] font-black uppercase tracking-widest text-gray-600 transition-colors hover:bg-gray-50"
+                            className="btn-secondary whitespace-nowrap"
                         >
                             Close
                         </button>

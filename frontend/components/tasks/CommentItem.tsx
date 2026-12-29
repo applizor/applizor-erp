@@ -58,13 +58,12 @@ function getInitials(name: string) {
 
 function getAvatarColor(name: string) {
     const colors = [
-        'bg-blue-600 text-white',
-        'bg-emerald-600 text-white',
-        'bg-violet-600 text-white',
-        'bg-amber-600 text-white',
-        'bg-rose-600 text-white',
-        'bg-cyan-600 text-white',
-        'bg-indigo-600 text-white',
+        'bg-[#111827] text-white',
+        'bg-[#e8f2ff] text-[#1d4ed8]',
+        'bg-[#e6f7ee] text-[#15803d]',
+        'bg-[#f1ebff] text-[#6d28d9]',
+        'bg-[#fff2e5] text-[#c2410c]',
+        'bg-[#fdecec] text-[#be123c]',
     ];
     const index = name.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0) % colors.length;
     return colors[index];
@@ -117,12 +116,12 @@ export default function CommentItem({ comment, onReply, onDelete, currentUserId,
 
     return (
         <div className="group">
-            <div className={`flex gap-3 rounded-lg border px-3.5 py-3 transition-colors ${
+            <div className={`flex gap-3 rounded-xl border px-4 py-3.5 transition-colors ${
                 comment.isInternal
-                    ? 'bg-slate-50/80 border-slate-200/80'
+                    ? 'bg-slate-50/80 border-slate-200/70'
                     : isClient
-                        ? 'bg-amber-50/50 border-amber-200/70'
-                        : 'bg-white border-slate-200'
+                        ? 'bg-[#fff2e5]/65 border-[#fed7aa]/60'
+                        : 'bg-white/85 border-slate-200/70'
             }`}>
                 {/* Avatar */}
                 <div className={`${isReply ? 'w-6 h-6 text-[9px]' : 'w-7 h-7 text-[10px]'} rounded-full flex items-center justify-center font-semibold shrink-0 mt-0.5 ${avatarClass}`}>
@@ -140,16 +139,16 @@ export default function CommentItem({ comment, onReply, onDelete, currentUserId,
                             </time>
                         )}
                         {isClient && (
-                            <span className="text-[10px] font-medium text-amber-800 bg-amber-100/80 border border-amber-200 px-1.5 py-0.5 rounded-full">
+                            <span className="ent-badge ent-badge-warning">
                                 {comment.clientMember && !comment.clientId ? 'Client Team' : 'Client'}
                             </span>
                         )}
                         {comment.isInternal ? (
-                            <span className="text-[10px] font-medium text-slate-600 bg-slate-200/70 px-1.5 py-0.5 rounded inline-flex items-center gap-1">
+                            <span className="ent-badge ent-badge-neutral inline-flex items-center gap-1">
                                 <Lock size={9} aria-hidden="true" /> Internal
                             </span>
                         ) : !isClient && (
-                            <span className="text-[10px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-1.5 py-0.5 rounded">
+                            <span className="ent-badge ent-badge-success">
                                 Visible to client
                             </span>
                         )}

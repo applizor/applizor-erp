@@ -136,7 +136,7 @@ const shortId = (id: string): string => id.slice(0, 8).toUpperCase();
 function Chip({ className, children }: { className: string; children: ReactNode }) {
     return (
         <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11.5px] font-medium ${className}`}
+            className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11.5px] font-medium ${className}`}
         >
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" aria-hidden="true" />
             {children}
@@ -210,14 +210,14 @@ function AttachmentRows({ attachments, downloadingId, onDownload, compact = fals
             {attachments.map((attachment) => (
                 <li
                     key={attachment.id}
-                    className="flex min-w-0 items-center gap-2 rounded-md border border-slate-200 bg-slate-50/70 px-2.5 py-1.5"
+                    className="flex min-w-0 items-center gap-2 rounded-lg border border-slate-900/[0.08] bg-white/75 px-2.5 py-1.5"
                 >
                     <FileIcon mimeType={attachment.mimeType} />
                     <div className="min-w-0 flex-1">
-                        <p className="truncate text-[10px] font-bold text-slate-700" title={attachment.fileName}>
+                        <p className="truncate text-xs font-semibold text-slate-800" title={attachment.fileName}>
                             {attachment.fileName}
                         </p>
-                        <p className="font-mono text-[9px] tabular-nums text-slate-400">
+                        <p className="text-[11px] tabular-nums text-slate-400">
                             {formatFileSize(attachment.fileSize)}
                         </p>
                     </div>
@@ -226,7 +226,7 @@ function AttachmentRows({ attachments, downloadingId, onDownload, compact = fals
                         onClick={() => onDownload(attachment)}
                         disabled={downloadingId !== null}
                         aria-label={`Download ${attachment.fileName}`}
-                        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-white hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                         {downloadingId === attachment.id ? (
                             <Loader2 size={13} className="animate-spin" aria-hidden="true" />
@@ -444,7 +444,7 @@ export default function PortalTicketDetailPage() {
         <div className="portal-page animate-fade-in space-y-4 min-w-0">
             <Link
                 href="/portal/tickets"
-                className="inline-flex items-center gap-1.5 rounded text-[12px] font-medium text-slate-500 transition-colors hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
+                className="inline-flex items-center gap-1.5 rounded-lg text-[12px] font-medium text-slate-500 transition-colors hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20"
             >
                 <ArrowLeft size={14} aria-hidden="true" />
                 Back to tickets
@@ -501,7 +501,7 @@ export default function PortalTicketDetailPage() {
 
             {ticket.clientCreator && (
                 <div className="ent-card flex flex-wrap items-center gap-x-3 gap-y-1 p-4">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary-600 text-xs font-black text-white">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#111827] text-xs font-semibold text-white">
                         {ticket.clientCreator.name?.charAt(0)?.toUpperCase() || 'C'}
                     </span>
                     <div className="min-w-0">
@@ -526,15 +526,15 @@ export default function PortalTicketDetailPage() {
                     Conversation
                 </h2>
 
-                <article className="rounded-lg border border-primary-100 bg-primary-50/40 p-3">
+                <article className="rounded-xl border border-slate-900/[0.08] bg-white/75 p-3.5">
                     <div className="mb-1.5 flex flex-wrap items-center gap-2">
-                        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary-600 text-[10px] font-black text-white">
+                        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#111827] text-[10px] font-semibold text-white">
                             {(ticket.clientCreator?.name?.charAt(0) || 'C').toUpperCase()}
                         </span>
-                        <span className="text-xs font-bold text-slate-900">
+                        <span className="text-xs font-semibold text-slate-900">
                             {ticket.clientCreator?.name || 'Ticket opened'}
                         </span>
-                        <span className="rounded-full border border-primary-200 bg-white px-2 py-0.5 text-[11px] font-medium text-primary-700">
+                        <span className="ent-badge ent-badge-neutral">
                             Ticket opened
                         </span>
                         <span className="ml-auto text-[10px] text-slate-500">
@@ -552,25 +552,25 @@ export default function PortalTicketDetailPage() {
                     return (
                         <article
                             key={message.id}
-                            className={`rounded-lg border p-3 ${
+                            className={`rounded-xl border p-3.5 ${
                                 isClient
-                                    ? 'border-primary-100 bg-primary-50/40'
-                                    : 'border-slate-200 bg-white'
+                                    ? 'border-slate-900/[0.08] ent-hero-tint'
+                                    : 'border-slate-900/[0.08] bg-white/80'
                             }`}
                         >
                             <div className="mb-1.5 flex flex-wrap items-center gap-2">
                                 <span
-                                    className={`flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-black text-white ${
-                                        isClient ? 'bg-primary-600' : 'bg-slate-600'
+                                    className={`flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-semibold text-white ${
+                                        isClient ? 'bg-[#111827]' : 'bg-slate-600'
                                     }`}
                                 >
                                     {sender.charAt(0).toUpperCase() || 'S'}
                                 </span>
-                                <span className="text-xs font-bold text-slate-900">{sender}</span>
-                                <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                                <span className="text-xs font-semibold text-slate-900">{sender}</span>
+                                <span className="ent-badge ent-badge-neutral">
                                     {label}
                                 </span>
-                                <span className="ml-auto text-[10px] text-slate-500">
+                                <span className="ml-auto text-[11px] text-slate-500">
                                     {formatDateTime(message.createdAt)}
                                 </span>
                             </div>
@@ -630,7 +630,7 @@ export default function PortalTicketDetailPage() {
                         className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100"
                     >
                         <div
-                            className="h-full rounded-full bg-primary-600 transition-[width] duration-150"
+                            className="h-full rounded-full bg-[#111827] transition-[width] duration-150"
                             style={{ width: `${uploadProgress}%` }}
                         />
                     </div>

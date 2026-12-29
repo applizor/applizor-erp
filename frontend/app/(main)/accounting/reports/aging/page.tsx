@@ -6,12 +6,13 @@ import { useCurrency } from '@/context/CurrencyContext';
 import { useToast } from '@/hooks/useToast';
 import { Clock, RefreshCw, Wallet, FileSpreadsheet } from 'lucide-react';
 import dynamic from 'next/dynamic';
+import PageHeader from '@/components/ui/PageHeader';
+import { TableRowSkeleton } from '@/components/ui/Skeleton';
 
 const AgingChart = dynamic(() => import('./AgingChart'), {
   ssr: false,
-  loading: () => <div className="h-full w-full animate-pulse rounded-md bg-slate-100/70" aria-hidden="true" />,
+  loading: () => <div className="h-full w-full animate-pulse rounded-xl bg-slate-100/70" aria-hidden="true" />,
 });
-import PageHeader from '@/components/ui/PageHeader';
 
 export default function AgingReportPage() {
   const { formatCurrency, currency } = useCurrency();
@@ -66,7 +67,7 @@ export default function AgingReportPage() {
 
   const handleExportServer = async () => {
     try {
-      toast.info('Exporting aging report...');
+      toast.info('Exporting aging report…');
       await accountingApi.downloadExport(
         'AGING',
         `${type}-aging-report.csv`,
@@ -81,56 +82,72 @@ export default function AgingReportPage() {
   };
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-4 pb-8">
       <PageHeader
-        title="Receivables / Payables Aging"
-        subtitle="Outstanding balances by age bucket"
+        title="Receivables & payables aging"
+        subtitle="Outstanding balances grouped by age bucket"
         icon={Clock}
         actions={
-          <div className="flex items-center gap-2">
-            <div className="flex bg-white border border-slate-200 rounded-lg p-0.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="ent-seg-tabs" role="tablist" aria-label="Aging report type">
               <button
                 type="button"
+                role="tab"
+                aria-selected={type === 'ar'}
+                data-active={type === 'ar'}
                 onClick={() => setType('ar')}
-                className={`px-3 py-1.5 rounded-md text-[10px] font-black uppercase tracking-widest ${type === 'ar' ? 'bg-primary-600 text-white' : 'text-slate-500'}`}
+                className="ent-seg-tab px-4"
               >
                 AR
               </button>
               <button
                 type="button"
+                role="tab"
+                aria-selected={type === 'ap'}
+                data-active={type === 'ap'}
                 onClick={() => setType('ap')}
-                className={`px-3 py-1.5 rounded-md text-[10px] font-black uppercase tracking-widest ${type === 'ap' ? 'bg-primary-600 text-white' : 'text-slate-500'}`}
+                className="ent-seg-tab px-4"
               >
                 AP
               </button>
             </div>
-            <button type="button" onClick={load} className="btn-secondary p-2" title="Refresh">
-              <RefreshCw size={14} />
+            <button
+              type="button"
+              onClick={load}
+              className="w-9 h-9 rounded-full bg-white/90 border border-white shadow-[var(--shadow-pill)] hover:bg-white inline-flex items-center justify-center text-[#475569] hover:text-[#0f172a] transition-colors"
+              title="Refresh"
+              aria-label="Refresh aging report"
+            >
+              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
             </button>
-            <button type="button" onClick={handleExportServer} className="btn-secondary flex items-center gap-2">
-              <FileSpreadsheet size={14} /> Export CSV
+            <button type="button" onClick={handleExportServer} className="btn-secondary gap-2 whitespace-nowrap">
+              <FileSpreadsheet size={14} aria-hidden="true" /> Export CSV
             </button>
           </div>
         }
       />
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {chartData.map((b) => (
-          <div key={b.bucket} className="ent-card p-4 border-t-4 border-t-amber-500">
-            <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">{b.bucket}</p>
-            <p className="text-lg font-black text-slate-900 mt-1">{formatCurrency(b.amount)}</p>
+      <div className="ent-kpi-strip grid-cols-2 md:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-900/[0.06]">
+        {chartData.map((b, idx) => (
+          <div key={b.bucket} className={`ent-kpi-cell ${idx === 3 ? 'ent-hero-tint' : ''}`}>
+            <p className="text-[12px] font-medium text-[#64748b]">{b.bucket}</p>
+            <p className="text-[20px] font-semibold font-mono text-[#0f172a] tracking-[-0.025em] tabular-nums mt-0.5">
+              {formatCurrency(b.amount)}
+            </p>
           </div>
         ))}
       </div>
 
       <div className="ent-card p-5">
-        <h2 className="text-xs font-black uppercase tracking-widest text-slate-900 mb-4 flex items-center gap-2">
-          <Wallet size={14} className="text-amber-600" />
-          Aging Distribution
+        <h2 className="text-[14px] font-semibold text-[#0f172a] mb-4 flex items-center gap-2">
+          <span className="w-8 h-8 rounded-full bg-[#fff2e5] text-[#c2410c] flex items-center justify-center shrink-0">
+            <Wallet size={15} aria-hidden="true" />
+          </span>
+          Aging distribution
         </h2>
         <div className="h-64 w-full">
           {loading ? (
-            <div className="h-full flex items-center justify-center text-xs font-bold text-slate-400 uppercase">Loading...</div>
+            <div className="h-full flex items-center justify-center text-[12.5px] font-medium text-[#64748b]">Loading…</div>
           ) : (
             <AgingChart data={chartData} currency={currency} />
           )}
@@ -138,44 +155,46 @@ export default function AgingReportPage() {
       </div>
 
       <div className="ent-card overflow-hidden">
-        <table className="ent-table">
-          <thead>
-            <tr>
-              <th>Account</th>
-              <th>Code</th>
-              <th className="text-right">0–30</th>
-              <th className="text-right">31–60</th>
-              <th className="text-right">61–90</th>
-              <th className="text-right">90+</th>
-              <th className="text-right">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
-              <tr><td colSpan={7} className="text-center py-10 text-slate-400">Loading...</td></tr>
-            ) : rows.length === 0 ? (
-              <tr><td colSpan={7} className="text-center py-10 text-slate-400">No aging balances found</td></tr>
-            ) : (
-              rows.map((row) => {
-                const vals = ['0-30 days', '31-60 days', '61-90 days', '90+ days'].map((label) => {
-                  const b = (row.buckets || []).find((x: any) => x.bucket === label);
-                  return Number(b?.total || 0);
-                });
-                const total = vals.reduce((a, b) => a + b, 0);
-                return (
-                  <tr key={`${row.code}-${row.account}`}>
-                    <td className="font-bold text-slate-900">{row.account}</td>
-                    <td className="text-slate-500 font-mono text-xs">{row.code}</td>
-                    {vals.map((v, i) => (
-                      <td key={i} className="text-right font-bold">{formatCurrency(v)}</td>
-                    ))}
-                    <td className="text-right font-black text-slate-900">{formatCurrency(total)}</td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
+        <div className="ent-table-container">
+          <table className="ent-table">
+            <thead>
+              <tr>
+                <th>Account</th>
+                <th>Code</th>
+                <th className="text-right">0–30 days</th>
+                <th className="text-right">31–60 days</th>
+                <th className="text-right">61–90 days</th>
+                <th className="text-right">90+ days</th>
+                <th className="text-right">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <TableRowSkeleton rows={5} columns={7} />
+              ) : rows.length === 0 ? (
+                <tr><td colSpan={7} className="text-center py-10 text-[12.5px] text-[#64748b]">No aging balances found</td></tr>
+              ) : (
+                rows.map((row) => {
+                  const vals = ['0-30 days', '31-60 days', '61-90 days', '90+ days'].map((label) => {
+                    const b = (row.buckets || []).find((x: any) => x.bucket === label);
+                    return Number(b?.total || 0);
+                  });
+                  const total = vals.reduce((a, b) => a + b, 0);
+                  return (
+                    <tr key={`${row.code}-${row.account}`}>
+                      <td className="font-medium text-[#0f172a]">{row.account}</td>
+                      <td className="text-[#64748b] font-mono text-[12px]">{row.code}</td>
+                      {vals.map((v, i) => (
+                        <td key={i} className="text-right font-mono tabular-nums">{formatCurrency(v)}</td>
+                      ))}
+                      <td className="text-right font-mono font-semibold text-[#0f172a] tabular-nums">{formatCurrency(total)}</td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

@@ -1,20 +1,17 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { employeesApi } from '@/lib/api/hrms';
-import { payrollApi } from '@/lib/api/payroll';
-import { Users, Search, ChevronRight, Edit, Calculator, ShieldCheck, User } from 'lucide-react';
+import { Search, Edit, Calculator } from 'lucide-react';
 import Link from 'next/link';
+import PageHeader from '@/components/ui/PageHeader';
 import { TableRowSkeleton } from '@/components/ui/Skeleton';
 import { useCurrency } from '@/context/CurrencyContext';
-import { useTheme } from '@/context/ThemeContext';
+import api from '@/lib/api';
 
 export default function SalaryStructureListPage() {
     const { formatCurrency } = useCurrency();
-    const { theme } = useTheme();
-    const isGlass = theme !== 'default';
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState('');
     const [employees, setEmployees] = useState<any[]>([]);
@@ -52,45 +49,35 @@ export default function SalaryStructureListPage() {
     };
 
     return (
-        <div className="space-y-6">
-            {/* Page Header (Compact) */}
-            <div className={`flex justify-between items-center bg-slate-50/50 p-4 rounded-md border border-slate-100${isGlass ? ' glass-panel' : ''}`}>
-                <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 bg-primary-900 rounded-md flex items-center justify-center shadow-md">
-                        <Calculator size={16} className="text-white" />
-                    </div>
-                    <div>
-                        <h2 className="text-sm font-black text-gray-900 uppercase tracking-tight">Structure Administration</h2>
-                        <p className="text-[9px] text-gray-400 font-bold uppercase tracking-widest">Remuneration Architecture Registry</p>
-                    </div>
-                </div>
+        <div className="space-y-5">
+            <PageHeader
+                title="Salary structures"
+                subtitle="Configure individual employee CTC and pay breakdowns"
+                icon={Calculator}
+                actions={
+                    <span className="ent-badge ent-badge-neutral tabular-nums">
+                        {employees.length} {employees.length === 1 ? 'employee' : 'employees'}
+                    </span>
+                }
+            />
 
-                <div className="flex items-center gap-3">
-                    <div className={`flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 rounded-md${isGlass ? ' glass-badge' : ''}`}>
-                        <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none">
-                            {employees.length} Personnel Found
-                        </span>
-                    </div>
+            {/* Search */}
+            <div className="ent-card p-3 flex items-center gap-3">
+                <div className="relative flex-1">
+                    <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748b]" aria-hidden="true" />
+                    <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Search employee by name, ID, or department…"
+                        className="ent-input w-full pl-9 h-9"
+                    />
                 </div>
-            </div>
-
-            {/* Registry Search */}
-            <div className={`flex items-center gap-4 bg-white p-2 rounded-md border border-slate-200 shadow-sm${isGlass ? ' glass-panel' : ''}`}>
-                <div className="flex items-center gap-2 px-3 border-r border-slate-100">
-                    <Search size={14} className="text-slate-400" />
-                    <span className="text-[9px] font-black uppercase tracking-widest text-slate-400">Personnel Search</span>
-                </div>
-                <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="LOCATE EMPLOYEE BY NAME, ID OR DEPARTMENT..."
-                    className={`flex-1 bg-transparent border-none text-[10px] font-bold uppercase tracking-wider placeholder-slate-300 focus:ring-0${isGlass ? ' glass-input' : ''}`}
-                />
                 {searchQuery && (
                     <button
+                        type="button"
                         onClick={() => setSearchQuery('')}
-                        className="text-[9px] font-black text-slate-400 hover:text-slate-600 px-2 uppercase tracking-wider"
+                        className="btn-secondary h-9 px-3.5 text-[12px] whitespace-nowrap"
                     >
                         Clear
                     </button>
@@ -98,99 +85,99 @@ export default function SalaryStructureListPage() {
             </div>
 
             {/* Data Grid */}
-            <div className={`ent-table-container${isGlass ? ' glass-card' : ''}`}>
-                <table className="ent-table">
-                    <thead>
-                        <tr>
-                            <th>Employee Identity</th>
-                            <th>Department & Position</th>
-                            <th>Current CTC</th>
-                            <th>Monthly Net (Est)</th>
-                            <th className="text-right">Architecture</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {loading ? (
-                            <TableRowSkeleton columns={5} rows={5} />
-                        ) : loadError ? (
+            <div className="ent-card overflow-hidden">
+                <div className="ent-table-container">
+                    <table className="ent-table">
+                        <thead>
                             <tr>
-                                <td colSpan={5} className="p-6">
-                                    <ErrorState
-                                        title="Couldn't load salary structures"
-                                        message={loadError}
-                                        onRetry={() => loadData(searchQuery)}
-                                    />
-                                </td>
+                                <th className="text-left">Employee</th>
+                                <th className="text-left">Department &amp; role</th>
+                                <th className="text-left">Current CTC</th>
+                                <th className="text-left">Monthly net (est.)</th>
+                                <th className="text-right">Action</th>
                             </tr>
-                        ) : employees.length === 0 ? (
-                            <tr>
-                                <td colSpan={5} className="text-center py-8 text-xs font-bold text-slate-400 uppercase">
-                                    {searchQuery ? `No personnel found matching "${searchQuery}"` : 'No personnel registered'}
-                                </td>
-                            </tr>
-                        ) : employees.map((emp) => {
-                            const struct = getStructureForEmployee(emp.id);
-                            return (
-                                <tr key={emp.id} className="group hover:bg-primary-50/30 transition-colors">
-                                    <td className="p-4">
-                                        <div className="flex items-center gap-3">
-                                            <div className="h-8 w-8 rounded-md bg-slate-50 flex items-center justify-center text-[10px] font-black text-slate-500 border border-slate-100 group-hover:bg-primary-600 group-hover:text-white transition-colors">
-                                                {emp.firstName[0]}
-                                            </div>
-                                            <div>
-                                                <div className="text-[12px] font-black text-slate-900 tracking-tight leading-none uppercase">
-                                                    {emp.firstName} {emp.lastName}
-                                                </div>
-                                                <div className="text-[9px] font-bold text-slate-400 uppercase mt-1 tracking-tighter">
-                                                    EMP ID: {emp.employeeId || 'N/A'}
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </td>
-                                    <td className="p-4">
-                                        <div>
-                                            <div className="text-[10px] font-black text-slate-600 uppercase tracking-widest leading-none">
-                                                {emp.department?.name || 'GEN'}
-                                            </div>
-                                            <div className="text-[9px] font-bold text-slate-400 uppercase mt-1 tracking-tighter">
-                                                {emp.position?.title || 'GENERAL'}
-                                            </div>
-                                        </div>
-                                    </td>
-                                    <td className="p-4">
-                                        {struct ? (
-                                            <div className="text-[11px] font-black text-slate-900">
-                                                {formatCurrency(Number(struct.ctc))}
-                                            </div>
-                                        ) : (
-                                            <span className="text-[9px] font-black text-slate-300 uppercase italic">Not Configured</span>
-                                        )}
-                                    </td>
-                                    <td className="p-4">
-                                        {struct ? (
-                                            <div className="text-[11px] font-black text-emerald-600">
-                                                {formatCurrency(Number(struct.netSalary))}
-                                            </div>
-                                        ) : (
-                                            <span className="text-[9px] font-black text-slate-300 uppercase italic">---</span>
-                                        )}
-                                    </td>
-                                    <td className="p-4 text-right">
-                                        <Link
-                                            href={`/payroll/structure/${emp.id}`}
-                                            className="inline-flex items-center gap-2 px-3 py-1.5 bg-slate-50 text-slate-600 rounded-md border border-slate-100 hover:bg-primary-900 hover:text-white hover:border-primary-900 transition-all text-[9px] font-black uppercase tracking-widest shadow-sm"
-                                        >
-                                            <Edit size={12} /> {struct ? 'Modify' : 'Initialize'}
-                                        </Link>
+                        </thead>
+                        <tbody>
+                            {loading ? (
+                                <TableRowSkeleton columns={5} rows={5} />
+                            ) : loadError ? (
+                                <tr>
+                                    <td colSpan={5} className="p-6">
+                                        <ErrorState
+                                            title="Couldn't load salary structures"
+                                            message={loadError}
+                                            onRetry={() => loadData(searchQuery)}
+                                        />
                                     </td>
                                 </tr>
-                            );
-                        })}
-                    </tbody>
-                </table>
+                            ) : employees.length === 0 ? (
+                                <tr>
+                                    <td colSpan={5} className="text-center py-12 text-[12.5px] text-[#64748b]">
+                                        {searchQuery ? `No employees found matching "${searchQuery}".` : 'No employees registered yet.'}
+                                    </td>
+                                </tr>
+                            ) : employees.map((emp) => {
+                                const struct = getStructureForEmployee(emp.id);
+                                return (
+                                    <tr key={emp.id} className="group">
+                                        <td>
+                                            <div className="flex items-center gap-3">
+                                                <div className="h-8 w-8 rounded-full bg-[#111827] flex items-center justify-center text-[11px] font-semibold text-white shrink-0">
+                                                    {emp.firstName[0]}
+                                                </div>
+                                                <div>
+                                                    <div className="text-[13px] font-medium text-[#0f172a] leading-tight">
+                                                        {emp.firstName} {emp.lastName}
+                                                    </div>
+                                                    <div className="text-[11.5px] text-[#64748b] mt-0.5 font-mono">
+                                                        {emp.employeeId || 'No ID'}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <div>
+                                                <div className="text-[12.5px] font-medium text-[#334155] leading-tight">
+                                                    {emp.department?.name || 'General'}
+                                                </div>
+                                                <div className="text-[11.5px] text-[#64748b] mt-0.5">
+                                                    {emp.position?.title || 'Unassigned'}
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            {struct ? (
+                                                <div className="text-[13px] font-semibold text-[#0f172a] font-mono tabular-nums">
+                                                    {formatCurrency(Number(struct.ctc))}
+                                                </div>
+                                            ) : (
+                                                <span className="ent-badge ent-badge-neutral">Not configured</span>
+                                            )}
+                                        </td>
+                                        <td>
+                                            {struct ? (
+                                                <div className="text-[13px] font-semibold text-[#15803d] font-mono tabular-nums">
+                                                    {formatCurrency(Number(struct.netSalary))}
+                                                </div>
+                                            ) : (
+                                                <span className="text-[12px] text-[#94a3b8]">—</span>
+                                            )}
+                                        </td>
+                                        <td className="text-right">
+                                            <Link
+                                                href={`/payroll/structure/${emp.id}`}
+                                                className="btn-secondary h-8 px-3.5 text-[12px] gap-1.5 whitespace-nowrap"
+                                            >
+                                                <Edit size={12} aria-hidden="true" /> {struct ? 'Edit' : 'Set up'}
+                                            </Link>
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
     );
 }
-
-import api from '@/lib/api';

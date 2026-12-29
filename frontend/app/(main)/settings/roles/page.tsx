@@ -2,10 +2,10 @@
 
 import { useToast } from '@/hooks/useToast';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import PageHeader from '@/components/ui/PageHeader';
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { Shield, Plus, Users, Lock, ChevronRight, RefreshCw, Key } from 'lucide-react';
 import api from '@/lib/api';
 
@@ -14,7 +14,6 @@ export default function RolesPage() {
     const [roles, setRoles] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [syncing, setSyncing] = useState(false);
-    const router = useRouter();
 
     useEffect(() => {
         fetchRoles();
@@ -35,10 +34,10 @@ export default function RolesPage() {
         setSyncing(true);
         try {
             await api.post('/roles/sync-permissions');
-            toast.info('System Permissions Re-Indexed Successfully');
+            toast.info('Permissions synced successfully');
             fetchRoles(); // Refresh after sync
         } catch (error) {
-            toast.error('Sync Failed');
+            toast.error('Sync failed');
         } finally {
             setSyncing(false);
         }
@@ -47,103 +46,100 @@ export default function RolesPage() {
     if (loading) return (
         <div className="flex flex-col justify-center items-center h-96">
             <LoadingSpinner size="lg" />
-            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mt-4">Loading Access Matrix...</p>
+            <p className="text-[12.5px] font-medium text-[#64748b] mt-4">Loading roles…</p>
         </div>
     );
 
     return (
-        <div className="max-w-7xl mx-auto pb-20 space-y-6">
-            <div className="bg-white p-5 rounded-md border border-gray-200 shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                <div className="flex items-center gap-4">
-                    <div className="p-2.5 bg-primary-900 rounded-md shadow-lg">
-                        <Shield className="w-5 h-5 text-white" />
+        <div className="max-w-7xl mx-auto pb-12 space-y-5">
+            <PageHeader
+                title="Roles & permissions"
+                subtitle="Manage access control and team permissions"
+                icon={Shield}
+                actions={
+                    <div className="flex flex-wrap items-center gap-2.5">
+                        <button
+                            onClick={handleSync}
+                            disabled={syncing}
+                            className="btn-secondary gap-2 whitespace-nowrap"
+                        >
+                            <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
+                            Sync permissions
+                        </button>
+                        <Link
+                            href="/settings/roles/create"
+                            className="btn-primary gap-2 whitespace-nowrap"
+                        >
+                            <Plus className="w-4 h-4" />
+                            Create role
+                        </Link>
                     </div>
-                    <div>
-                        <h1 className="text-lg font-black text-gray-900 tracking-tight leading-none uppercase">Roles & Permissions</h1>
-                        <p className="text-[10px] text-gray-500 font-bold mt-1.5 uppercase tracking-widest flex items-center gap-2">
-                            Access Control & Security Policy
-                        </p>
-                    </div>
-                </div>
-                <div className="flex gap-3">
-                    <button
-                        onClick={handleSync}
-                        disabled={syncing}
-                        className="px-4 py-2 bg-white text-gray-700 border border-gray-300 rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-gray-50 transition-all flex items-center gap-2 disabled:opacity-50"
-                    >
-                        <RefreshCw className={`w-3 h-3 ${syncing ? 'animate-spin' : ''}`} />
-                        Sync Nodes
-                    </button>
-                    <Link
-                        href="/settings/roles/create"
-                        className="px-5 py-2.5 bg-primary-600 text-white rounded-md text-[10px] font-black uppercase tracking-widest hover:bg-primary-700 transition-all flex items-center gap-2 shadow-lg shadow-primary-900/20 active:scale-95"
-                    >
-                        <Plus className="w-4 h-4" />
-                        Define Role
-                    </Link>
-                </div>
-            </div>
+                }
+            />
 
             <div className="ent-card overflow-hidden">
-                <div className="px-6 py-4 border-b border-gray-100 bg-gray-50/50 flex justify-between items-center">
-                    <h3 className="text-xs font-black text-gray-900 uppercase tracking-tight">Access Role Matrix</h3>
-                    <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{roles.length} Definitions Found</span>
+                <div className="px-6 py-4 border-b border-slate-900/[0.06] bg-slate-50/60 flex justify-between items-center">
+                    <h3 className="text-[14px] font-semibold text-[#0f172a]">Configured roles</h3>
+                    <span className="ent-badge ent-badge-neutral tabular-nums">{roles.length} roles</span>
                 </div>
 
-                <div className="divide-y divide-gray-100">
+                <div className="divide-y divide-slate-100/80">
                     {roles.map((role) => (
-                        <div key={role.id} className="group hover:bg-gray-50 transition-colors p-4 flex items-center justify-between">
-                            <div className="flex items-center gap-4">
-                                <div className={`w-10 h-10 rounded-md flex items-center justify-center ${role.isSystem ? 'bg-amber-100 text-amber-600' : 'bg-primary-50 text-primary-600'}`}>
-                                    {role.isSystem ? <Lock size={20} /> : <Key size={20} />}
+                        <div key={role.id} className="group hover:bg-white/75 transition-colors p-4 px-6 flex items-center justify-between gap-4">
+                            <div className="flex items-center gap-3.5 min-w-0">
+                                <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${role.isSystem ? 'bg-[#fff2e5] text-[#c2410c]' : 'bg-[#eef2f6] text-[#111827]'}`}>
+                                    {role.isSystem ? <Lock size={18} /> : <Key size={18} />}
                                 </div>
-                                <div>
-                                    <div className="flex items-center gap-2">
-                                        <h4 className="text-sm font-bold text-gray-900 group-hover:text-primary-600 transition-colors">
+                                <div className="min-w-0">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <h4 className="text-[14px] font-semibold text-[#0f172a] truncate">
                                             {role.name}
                                         </h4>
                                         {role.isSystem && (
-                                            <span className="px-1.5 py-0.5 bg-amber-100 text-amber-700 text-[9px] font-black uppercase tracking-widest rounded-md">
-                                                System Root
+                                            <span className="ent-badge ent-badge-warning">
+                                                System
                                             </span>
                                         )}
                                     </div>
-                                    <p className="text-xs text-gray-500 mt-0.5 line-clamp-1 max-w-md">
+                                    <p className="text-[12px] text-[#64748b] mt-0.5 line-clamp-1 max-w-md">
                                         {role.description || 'No description provided'}
                                     </p>
                                 </div>
                             </div>
 
-                            <div className="flex items-center gap-6">
-                                <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 bg-gray-100 rounded-md text-gray-500">
-                                    <Users size={12} />
-                                    <span className="text-[10px] font-bold uppercase tracking-wide">
-                                        {role._count?.userRoles || 0} Assignments
+                            <div className="flex items-center gap-4 shrink-0">
+                                <div className="hidden sm:flex items-center gap-1.5 ent-badge ent-badge-neutral tabular-nums">
+                                    <Users size={11} />
+                                    <span>
+                                        {role._count?.userRoles || 0} {role._count?.userRoles === 1 ? 'member' : 'members'}
                                     </span>
                                 </div>
                                 <Link
                                     href={`/settings/roles/${role.id}`}
-                                    className="p-2 text-gray-400 hover:text-primary-600 hover:bg-primary-50 rounded-full transition-all"
+                                    aria-label={`Edit ${role.name}`}
+                                    className="w-8 h-8 rounded-lg text-[#64748b] hover:text-[#0f172a] hover:bg-slate-100 flex items-center justify-center transition-colors"
                                 >
-                                    <ChevronRight size={18} />
+                                    <ChevronRight size={17} />
                                 </Link>
                             </div>
                         </div>
                     ))}
                     {!loading && roles.length === 0 && (
-                        <div className="p-12 text-center text-gray-400 font-bold uppercase tracking-widest text-xs">
-                            No Role Definitions Found
+                        <div className="p-12 text-center text-[#64748b] text-[13px]">
+                            No roles configured yet
                         </div>
                     )}
                 </div>
             </div>
 
-            <div className="ent-card p-4 border-l-4 border-l-blue-500 bg-blue-50/50 flex items-start gap-3">
-                <RefreshCw className="w-5 h-5 text-blue-600 mt-0.5" />
+            <div className="ent-tip-card p-5 flex items-start gap-3.5">
+                <span className="w-9 h-9 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center shrink-0">
+                    <RefreshCw className="w-4 h-4" />
+                </span>
                 <div>
-                    <h3 className="text-xs font-black text-blue-900 uppercase tracking-tight">Synchronization Protocol</h3>
-                    <p className="text-[10px] text-blue-700 mt-1 leading-relaxed max-w-2xl">
-                        If new modules have been deployed via CD/CI, run the Synchronization to index new permission nodes into the database. This ensures they are selectable when defining roles.
+                    <h3 className="text-[13.5px] font-semibold text-[#0f172a]">Permission synchronization</h3>
+                    <p className="text-[12.5px] text-[#475569] mt-1 leading-relaxed max-w-2xl">
+                        When new modules are released, run Sync permissions to register new module permissions so they can be assigned to roles.
                     </p>
                 </div>
             </div>

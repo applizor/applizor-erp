@@ -10,6 +10,7 @@ import { invoicesApi } from '@/lib/api/invoices';
 import { clientsApi } from '@/lib/api/clients';
 import { useCurrency } from '@/context/CurrencyContext';
 import { CurrencySelect } from '@/components/ui/CurrencySelect';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { formatCurrency } from '@/lib/format';
 
 const taxRowSchema = z.object({
@@ -28,8 +29,6 @@ const creditNoteSchema = z.object({
     currency: z.string().length(3, '3-letter currency code'),
     notes: z.string().max(2000, 'Max 2000 characters'),
 }).superRefine((values, ctx) => {
-    // Backend rule: only enforced when a tax breakup is provided (invoice-level
-    // tax without breakup is classified to the default output tax account).
     if (values.taxBreakup.length === 0) return;
     const sum = values.taxBreakup.reduce((acc, row) => acc + (Number(row.amount) || 0), 0);
     if (Math.abs(sum - values.taxAmount) > 0.01) {
@@ -127,8 +126,6 @@ export function CreditNoteForm({ initialData, onSubmit, isSubmitting, submitLabe
         return () => { active = false; };
     }, []);
 
-    // Invoice picker options: eligible invoices + the linked invoice of the note
-    // being edited when it is not in the first page of results.
     const invoiceOptions = useMemo(() => {
         if (initialData?.invoice && !invoices.some(inv => inv.id === initialData.invoice!.id)) {
             return [
@@ -151,7 +148,6 @@ export function CreditNoteForm({ initialData, onSubmit, isSubmitting, submitLabe
         ? Number(selectedInvoice.total) - Number(selectedInvoice.paidAmount)
         : null;
 
-    // Auto-fill the client from the picked invoice (backend does the same default).
     useEffect(() => {
         if (selectedInvoice?.client?.id) {
             setValue('clientId', selectedInvoice.client.id);
@@ -183,54 +179,74 @@ export function CreditNoteForm({ initialData, onSubmit, isSubmitting, submitLabe
     return (
         <form onSubmit={submit} noValidate className="space-y-4">
             <section className="ent-card p-5">
-                <h2 className="mb-4 text-xs font-black uppercase tracking-widest text-slate-900">Document</h2>
+                <h2 className="mb-4 text-[14px] font-semibold text-[#0f172a]">Document details</h2>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <div className="ent-form-group md:col-span-2">
-                        <label htmlFor="credit-note-invoice" className="ent-label">Invoice (optional)</label>
-                        <select id="credit-note-invoice" className="ent-input" {...register('invoiceId')}>
-                            <option value="">No invoice (standalone credit note)</option>
-                            {invoiceOptions.map(inv => (
-                                <option key={inv.id} value={inv.id}>
-                                    {inv.invoiceNumber} · {inv.client?.name || 'Client'} · outstanding {formatCurrency(Number(inv.total) - Number(inv.paidAmount))}
-                                </option>
-                            ))}
-                        </select>
-                        <p className="text-[10px] font-medium text-slate-400">
-                            Only sent, partial or paid invoices can receive a credit note.
+                        <Controller
+                            control={control}
+                            name="invoiceId"
+                            render={({ field }) => (
+                                <CustomSelect
+                                    label="Invoice (optional)"
+                                    options={[
+                                        { label: 'No invoice (standalone credit note)', value: '' },
+                                        ...invoiceOptions.map(inv => ({
+                                            label: `${inv.invoiceNumber} · ${inv.client?.name || 'Client'}`,
+                                            value: inv.id,
+                                            description: `Outstanding ${formatCurrency(Number(inv.total) - Number(inv.paidAmount))}`,
+                                        })),
+                                    ]}
+                                    value={field.value}
+                                    onChange={field.onChange}
+                                    ariaLabel="Invoice"
+                                />
+                            )}
+                        />
+                        <p className="text-[11.5px] text-[#64748b]">
+                            Only sent, partial, or paid invoices can receive a credit note.
                             {invoiceTotal > invoiceOptions.length ? ` Showing ${invoiceOptions.length} of ${invoiceTotal} invoices.` : ''}
                         </p>
                         {pickerError && (
-                            <p role="alert" className="text-[10px] font-bold text-amber-600">{pickerError}</p>
+                            <p role="alert" className="text-[12px] font-medium text-[#c2410c]">{pickerError}</p>
                         )}
                     </div>
 
                     {!watchedInvoiceId && (
                         <div className="ent-form-group">
-                            <label htmlFor="credit-note-client" className="ent-label">Client (optional)</label>
-                            <select id="credit-note-client" className="ent-input" {...register('clientId')}>
-                                <option value="">Select client…</option>
-                                {clients.map(client => (
-                                    <option key={client.id} value={client.id}>{client.name}</option>
-                                ))}
-                            </select>
+                            <Controller
+                                control={control}
+                                name="clientId"
+                                render={({ field }) => (
+                                    <CustomSelect
+                                        label="Client (optional)"
+                                        options={[
+                                            { label: 'Select client…', value: '' },
+                                            ...clients.map(client => ({ label: client.name, value: client.id })),
+                                        ]}
+                                        value={field.value}
+                                        onChange={field.onChange}
+                                        ariaLabel="Client"
+                                    />
+                                )}
+                            />
                         </div>
                     )}
 
                     <div className="ent-form-group">
                         <label htmlFor="credit-note-date" className="ent-label">
-                            Credit note date <span className="text-rose-500" aria-hidden="true">*</span>
+                            Credit note date <span className="text-[#be123c]" aria-hidden="true">*</span>
                         </label>
                         <input
                             id="credit-note-date"
                             type="date"
-                            className={`ent-input ${errors.creditNoteDate ? 'ent-input-error' : ''}`}
+                            className={`ent-input tabular-nums ${errors.creditNoteDate ? 'ent-input-error' : ''}`}
                             aria-required="true"
                             aria-invalid={!!errors.creditNoteDate}
                             aria-describedby={errors.creditNoteDate ? 'credit-note-date-error' : undefined}
                             {...register('creditNoteDate')}
                         />
                         {errors.creditNoteDate && (
-                            <p id="credit-note-date-error" role="alert" className="text-[10px] font-bold text-rose-600">{errors.creditNoteDate.message}</p>
+                            <p id="credit-note-date-error" role="alert" className="text-[11.5px] font-medium text-[#be123c]">{errors.creditNoteDate.message}</p>
                         )}
                     </div>
 
@@ -247,13 +263,13 @@ export function CreditNoteForm({ initialData, onSubmit, isSubmitting, submitLabe
 
                     <div className="ent-form-group md:col-span-2">
                         <label htmlFor="credit-note-reason" className="ent-label">
-                            Reason <span className="text-rose-500" aria-hidden="true">*</span>
+                            Reason <span className="text-[#be123c]" aria-hidden="true">*</span>
                         </label>
                         <input
                             id="credit-note-reason"
                             type="text"
                             className={`ent-input ${errors.reason ? 'ent-input-error' : ''}`}
-                            placeholder="e.g. Returned goods"
+                            placeholder="e.g. Returned goods or rate correction"
                             maxLength={500}
                             aria-required="true"
                             aria-invalid={!!errors.reason}
@@ -261,18 +277,18 @@ export function CreditNoteForm({ initialData, onSubmit, isSubmitting, submitLabe
                             {...register('reason')}
                         />
                         {errors.reason && (
-                            <p id="credit-note-reason-error" role="alert" className="text-[10px] font-bold text-rose-600">{errors.reason.message}</p>
+                            <p id="credit-note-reason-error" role="alert" className="text-[11.5px] font-medium text-[#be123c]">{errors.reason.message}</p>
                         )}
                     </div>
                 </div>
             </section>
 
             <section className="ent-card p-5">
-                <h2 className="mb-4 text-xs font-black uppercase tracking-widest text-slate-900">Amounts</h2>
+                <h2 className="mb-4 text-[14px] font-semibold text-[#0f172a]">Amounts &amp; taxes</h2>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <div className="ent-form-group">
                         <label htmlFor="credit-note-amount" className="ent-label">
-                            Taxable amount <span className="text-rose-500" aria-hidden="true">*</span>
+                            Taxable amount <span className="text-[#be123c]" aria-hidden="true">*</span>
                         </label>
                         <input
                             id="credit-note-amount"
@@ -287,13 +303,13 @@ export function CreditNoteForm({ initialData, onSubmit, isSubmitting, submitLabe
                             {...register('amount', { valueAsNumber: true })}
                         />
                         {errors.amount && (
-                            <p id="credit-note-amount-error" role="alert" className="text-[10px] font-bold text-rose-600">{errors.amount.message}</p>
+                            <p id="credit-note-amount-error" role="alert" className="text-[11.5px] font-medium text-[#be123c]">{errors.amount.message}</p>
                         )}
                     </div>
 
                     <div className="ent-form-group">
                         <label htmlFor="credit-note-tax-amount" className="ent-label">
-                            Total tax <span className="text-rose-500" aria-hidden="true">*</span>
+                            Total tax <span className="text-[#be123c]" aria-hidden="true">*</span>
                         </label>
                         <input
                             id="credit-note-tax-amount"
@@ -308,9 +324,9 @@ export function CreditNoteForm({ initialData, onSubmit, isSubmitting, submitLabe
                             {...register('taxAmount', { valueAsNumber: true })}
                         />
                         {errors.taxAmount ? (
-                            <p id="credit-note-tax-amount-error" role="alert" className="text-[10px] font-bold text-rose-600">{errors.taxAmount.message}</p>
+                            <p id="credit-note-tax-amount-error" role="alert" className="text-[11.5px] font-medium text-[#be123c]">{errors.taxAmount.message}</p>
                         ) : (
-                            <p id="credit-note-tax-amount-help" className="text-[10px] font-medium text-slate-400">
+                            <p id="credit-note-tax-amount-help" className="text-[11.5px] text-[#64748b]">
                                 Must equal the sum of the tax rows below.
                             </p>
                         )}
@@ -323,14 +339,14 @@ export function CreditNoteForm({ initialData, onSubmit, isSubmitting, submitLabe
                         <button
                             type="button"
                             onClick={() => appendTax({ name: '', amount: 0 })}
-                            className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-widest text-primary-600 hover:text-primary-700"
+                            className="btn-secondary h-8 px-3 text-[12px] gap-1.5 whitespace-nowrap"
                         >
                             <Plus size={12} aria-hidden="true" /> Add tax row
                         </button>
                     </div>
                     {taxFields.length === 0 ? (
-                        <p className="rounded-md border border-dashed border-slate-200 bg-slate-50/50 px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                            No tax rows. Tax amount must then be 0.
+                        <p className="rounded-xl border border-dashed border-slate-900/[0.12] bg-white/50 px-4 py-3 text-[12px] text-[#64748b]">
+                            No tax rows added. Total tax should remain 0 unless a tax breakup is provided.
                         </p>
                     ) : (
                         <div className="space-y-2">
@@ -348,7 +364,7 @@ export function CreditNoteForm({ initialData, onSubmit, isSubmitting, submitLabe
                                             {...register(`taxBreakup.${index}.name`)}
                                         />
                                         {errors.taxBreakup?.[index]?.name && (
-                                            <p role="alert" className="text-[10px] font-bold text-rose-600">{errors.taxBreakup[index]?.name?.message}</p>
+                                            <p role="alert" className="text-[11.5px] font-medium text-[#be123c]">{errors.taxBreakup[index]?.name?.message}</p>
                                         )}
                                     </div>
                                     <div className="w-40">
@@ -365,13 +381,13 @@ export function CreditNoteForm({ initialData, onSubmit, isSubmitting, submitLabe
                                             {...register(`taxBreakup.${index}.amount`, { valueAsNumber: true })}
                                         />
                                         {errors.taxBreakup?.[index]?.amount && (
-                                            <p role="alert" className="text-[10px] font-bold text-rose-600">{errors.taxBreakup[index]?.amount?.message}</p>
+                                            <p role="alert" className="text-[11.5px] font-medium text-[#be123c]">{errors.taxBreakup[index]?.amount?.message}</p>
                                         )}
                                     </div>
                                     <button
                                         type="button"
                                         onClick={() => removeTax(index)}
-                                        className="rounded-md p-2 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                                        className="w-9 h-9 rounded-lg text-[#64748b] transition-colors hover:bg-[#fdecec] hover:text-[#be123c] inline-flex items-center justify-center shrink-0"
                                         aria-label={`Remove tax row ${index + 1}`}
                                     >
                                         <Trash2 size={14} aria-hidden="true" />
@@ -384,25 +400,25 @@ export function CreditNoteForm({ initialData, onSubmit, isSubmitting, submitLabe
                         {['CGST', 'SGST', 'IGST', 'CESS'].map(name => <option key={name} value={name} />)}
                     </datalist>
                     {taxFields.length > 0 && taxSumMismatch && (
-                        <p role="status" className="mt-2 text-[10px] font-bold text-amber-600">
-                            Tax rows add up to {taxRowsSum.toFixed(2)} — adjust to match the tax amount ({Number(watchedTaxAmount || 0).toFixed(2)}).
+                        <p role="status" className="mt-2 text-[12px] font-medium text-[#c2410c]">
+                            Tax rows add up to {taxRowsSum.toFixed(2)} — adjust to match total tax ({Number(watchedTaxAmount || 0).toFixed(2)}).
                         </p>
                     )}
                 </div>
 
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-200 bg-slate-50/60 px-4 py-3">
-                    <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Computed total (read-only)</span>
-                    <span className="text-sm font-black tabular-nums text-slate-900">{formatCurrency(totalAmount)}</span>
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl ent-hero-tint border border-white px-4 py-3.5">
+                    <span className="text-[12.5px] font-medium text-[#475569]">Total credit amount</span>
+                    <span className="text-[18px] font-semibold tabular-nums text-[#0f172a]">{formatCurrency(totalAmount)}</span>
                 </div>
 
                 {selectedInvoice && outstanding !== null && (
-                    <div className={`mt-3 flex items-start gap-2 rounded-md border px-3 py-2 ${exceedsOutstanding ? 'border-rose-200 bg-rose-50' : 'border-sky-200 bg-sky-50'}`}>
+                    <div className={`mt-3 flex items-start gap-2 rounded-xl border px-4 py-2.5 ${exceedsOutstanding ? 'border-[#be123c]/20 bg-[#fdecec]' : 'border-[#1d4ed8]/15 bg-[#e8f2ff]'}`}>
                         {exceedsOutstanding ? (
-                            <AlertTriangle size={14} className="mt-0.5 shrink-0 text-rose-500" aria-hidden="true" />
+                            <AlertTriangle size={14} className="mt-0.5 shrink-0 text-[#be123c]" aria-hidden="true" />
                         ) : (
-                            <Info size={14} className="mt-0.5 shrink-0 text-sky-500" aria-hidden="true" />
+                            <Info size={14} className="mt-0.5 shrink-0 text-[#1d4ed8]" aria-hidden="true" />
                         )}
-                        <p className={`text-[11px] font-bold ${exceedsOutstanding ? 'text-rose-700' : 'text-sky-700'}`} role={exceedsOutstanding ? 'alert' : undefined}>
+                        <p className={`text-[12px] font-medium ${exceedsOutstanding ? 'text-[#be123c]' : 'text-[#1d4ed8]'}`} role={exceedsOutstanding ? 'alert' : undefined}>
                             {selectedInvoice.invoiceNumber} outstanding: {formatCurrency(outstanding)}.
                             {exceedsOutstanding
                                 ? ' The credit note total exceeds the outstanding balance.'
@@ -413,31 +429,31 @@ export function CreditNoteForm({ initialData, onSubmit, isSubmitting, submitLabe
             </section>
 
             <section className="ent-card p-5">
-                <h2 className="mb-4 text-xs font-black uppercase tracking-widest text-slate-900">Notes</h2>
+                <h2 className="mb-3 text-[14px] font-semibold text-[#0f172a]">Notes</h2>
                 <div className="ent-form-group">
                     <label htmlFor="credit-note-notes" className="ent-label">Internal notes</label>
                     <textarea
                         id="credit-note-notes"
-                        className={`ent-input min-h-[80px] ${errors.notes ? 'ent-input-error' : ''}`}
+                        className={`ent-textarea min-h-[84px] ${errors.notes ? 'ent-input-error' : ''}`}
                         maxLength={2000}
                         aria-invalid={!!errors.notes}
                         aria-describedby={errors.notes ? 'credit-note-notes-error' : undefined}
                         {...register('notes')}
                     />
                     {errors.notes && (
-                        <p id="credit-note-notes-error" role="alert" className="text-[10px] font-bold text-rose-600">{errors.notes.message}</p>
+                        <p id="credit-note-notes-error" role="alert" className="text-[11.5px] font-medium text-[#be123c]">{errors.notes.message}</p>
                     )}
                 </div>
                 {selectedClient && !watchedInvoiceId && (
-                    <p className="mt-2 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                    <p className="mt-2 text-[12px] text-[#64748b]">
                         Client: {selectedClient.name}
                     </p>
                 )}
             </section>
 
             <div className="flex flex-wrap justify-end gap-2">
-                <button type="button" onClick={onCancel} className="ent-button-secondary" disabled={isSubmitting}>Cancel</button>
-                <button type="submit" className="ent-button-primary" disabled={isSubmitting || exceedsOutstanding}>
+                <button type="button" onClick={onCancel} className="btn-secondary whitespace-nowrap" disabled={isSubmitting}>Cancel</button>
+                <button type="submit" className="btn-primary whitespace-nowrap" disabled={isSubmitting || exceedsOutstanding}>
                     {isSubmitting ? 'Saving…' : submitLabel || (initialData ? 'Save changes' : 'Create credit note')}
                 </button>
             </div>

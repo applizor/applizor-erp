@@ -118,16 +118,16 @@ export default function CareerPage({ params }: { params: { companyId: string } }
     };
 
     if (loading) return (
-        <div className="min-h-screen flex items-center justify-center bg-[#f8fafc]">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-900"></div>
+        <div className="min-h-screen flex items-center justify-center">
+            <div className="animate-spin rounded-full h-8 w-8 border-2 border-slate-200 border-t-[#111827]" />
         </div>
     );
 
     if (!data) return (
-        <div className="min-h-screen flex items-center justify-center bg-[#f8fafc]">
+        <div className="min-h-screen flex items-center justify-center px-4">
             <Card className="max-w-md w-full p-8 text-center">
-                <h1 className="text-xl font-black uppercase text-gray-900">404 - Company Not Found</h1>
-                <p className="mt-2 text-xs text-gray-500 font-bold uppercase tracking-widest">
+                <h1 className="text-[18px] font-semibold text-[#0f172a]">Company not found</h1>
+                <p className="mt-2 text-[13px] text-[#64748b]">
                     This career portal is currently unavailable.
                 </p>
             </Card>
@@ -135,9 +135,9 @@ export default function CareerPage({ params }: { params: { companyId: string } }
     );
 
     return (
-        <div className="min-h-screen bg-[#f8fafc] pb-20">
+        <div className="min-h-screen pb-16">
             {/* Nav / Brand Header */}
-            <nav className="bg-white border-b border-gray-200 sticky top-0 z-50">
+            <nav className="bg-white/80 border-b border-white shadow-[var(--shadow-sm)] sticky top-0 z-50">
                 <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
                     <div className="flex justify-between h-16 items-center">
                         <div className="flex items-center gap-3">
@@ -145,81 +145,81 @@ export default function CareerPage({ params }: { params: { companyId: string } }
                                 <img
                                     src={data.logo.startsWith('data:') ? data.logo : resolveUrl(data.logo)}
                                     alt={data.company}
-                                    className="h-8 w-auto rounded-md"
+                                    className="h-9 w-auto rounded-lg"
                                 />
                             ) : (
-                                <div className="w-8 h-8 bg-primary-900 rounded-md flex items-center justify-center text-white font-black text-xs">
+                                <div className="w-9 h-9 bg-[#111827] rounded-full flex items-center justify-center text-white font-semibold text-[13px]">
                                     {data.company.charAt(0)}
                                 </div>
                             )}
-                            <span className="text-sm font-black uppercase tracking-tight text-gray-900">
+                            <span className="text-[15px] font-semibold text-[#0f172a] tracking-[-0.015em]">
                                 {data.company}
                             </span>
                         </div>
-                        <div className="text-[10px] font-bold text-gray-400 uppercase tracking-[0.2em]">
-                            Career Portal
-                        </div>
+                        <span className="ent-badge ent-badge-neutral">
+                            Careers
+                        </span>
                     </div>
                 </div>
             </nav>
 
             {/* Hero Section */}
-            <div className="bg-primary-900 py-16 px-4">
-                <div className="max-w-4xl mx-auto text-center">
-                    <h1 className="text-3xl md:text-4xl font-black text-white uppercase tracking-tighter mb-4">
-                        Build the Future of {data.company}
+            <div className="max-w-5xl mx-auto px-4 pt-8 pb-6">
+                <div className="ent-card ent-hero-tint p-8 md:p-10 text-center">
+                    <span className="ent-badge ent-badge-info mb-3">Open roles</span>
+                    <h1 className="text-[28px] md:text-[34px] font-semibold text-[#0f172a] tracking-[-0.03em] leading-tight">
+                        Build the future at {data.company}
                     </h1>
-                    <p className="text-primary-100 text-sm font-medium max-w-2xl mx-auto opacity-80">
-                        Join an elite team of innovators and creators. We're looking for passionate individuals
-                        ready to make a dent in the universe.
+                    <p className="text-[14px] text-[#475569] max-w-2xl mx-auto mt-3 leading-relaxed">
+                        Join a thoughtful, fast-moving team of builders and collaborators. Explore our open positions and apply in minutes.
                     </p>
                 </div>
             </div>
 
             {/* Main Content */}
-            <div className="max-w-5xl mx-auto -mt-8 px-4">
+            <div className="max-w-5xl mx-auto px-4">
                 {!isApplying ? (
                     <div className="grid grid-cols-1 gap-4">
                         {data.jobs.length === 0 ? (
                             <Card className="p-12 text-center">
-                                <p className="text-xs font-bold uppercase text-gray-500 tracking-widest">
-                                    No Current Openings
+                                <p className="text-[14px] font-medium text-[#64748b]">
+                                    No current openings
                                 </p>
                             </Card>
                         ) : (
                             data.jobs.map((job) => (
-                                <Card key={job.id} className="group hover:border-primary-600 transition-all duration-300">
-                                    <div className="p-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
-                                        <div className="flex-1">
+                                <Card key={job.id} className="ent-card-interactive group">
+                                    <div className="p-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-5">
+                                        <div className="flex-1 min-w-0">
                                             <div className="flex items-center gap-2 mb-2">
-                                                <span className="px-2 py-0.5 bg-slate-100 text-[9px] font-black uppercase tracking-widest rounded text-slate-500">
+                                                <span className="ent-badge ent-badge-neutral">
                                                     {job.department}
                                                 </span>
                                             </div>
-                                            <h3 className="text-lg font-black text-gray-900 uppercase tracking-tight flex items-center group-hover:text-primary-600 transition-colors">
+                                            <h3 className="text-[17px] font-semibold text-[#0f172a] group-hover:text-[#334155] transition-colors">
                                                 {job.title}
                                             </h3>
-                                            <div className="mt-3 flex flex-wrap gap-4 items-center">
-                                                <div className="flex items-center text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                                                    <MapPin size={12} className="mr-1.5 text-primary-600" />
+                                            <div className="mt-2.5 flex flex-wrap gap-4 items-center">
+                                                <div className="flex items-center text-[12px] font-medium text-[#64748b]">
+                                                    <MapPin size={13} className="mr-1.5 text-[#475569]" aria-hidden="true" />
                                                     Remote / Hybrid
                                                 </div>
-                                                <div className="flex items-center text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                                                    <Briefcase size={12} className="mr-1.5 text-primary-600" />
-                                                    Full-Time
+                                                <div className="flex items-center text-[12px] font-medium text-[#64748b]">
+                                                    <Briefcase size={13} className="mr-1.5 text-[#475569]" aria-hidden="true" />
+                                                    Full-time
                                                 </div>
                                             </div>
                                         </div>
                                         <Button
                                             variant="primary"
-                                            className="w-full md:w-auto text-[10px] font-black"
+                                            className="w-full md:w-auto whitespace-nowrap"
                                             onClick={() => {
                                                 setSelectedJob(job);
                                                 setIsApplying(true);
                                                 setSubmitted(false);
                                             }}
                                         >
-                                            View & Apply <ArrowRight size={14} className="ml-2" />
+                                            View &amp; apply <ArrowRight size={14} className="ml-2" aria-hidden="true" />
                                         </Button>
                                     </div>
                                 </Card>
@@ -227,35 +227,36 @@ export default function CareerPage({ params }: { params: { companyId: string } }
                         )}
                     </div>
                 ) : (
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
                         {/* Job Details Sidebar */}
                         <div className="lg:col-span-5 space-y-4">
                             <Button
                                 variant="secondary"
-                                className="text-[10px] font-black uppercase tracking-widest mb-2"
+                                size="sm"
                                 onClick={() => setIsApplying(false)}
                             >
-                                &larr; Back to Openings
+                                &larr; Back to openings
                             </Button>
                             <Card className="p-6">
-                                <h2 className="text-lg font-black text-gray-900 uppercase mb-4 leading-none">
+                                <span className="ent-badge ent-badge-neutral mb-2.5">{selectedJob?.department}</span>
+                                <h2 className="text-[18px] font-semibold text-[#0f172a] mb-5 leading-snug">
                                     {selectedJob?.title}
                                 </h2>
-                                <div className="space-y-6">
+                                <div className="space-y-5">
                                     <div>
-                                        <h4 className="text-[10px] font-black text-primary-600 uppercase tracking-[0.2em] mb-2">
-                                            Role Description
+                                        <h4 className="text-[12px] font-semibold text-[#0f172a] mb-1.5">
+                                            Role description
                                         </h4>
-                                        <p className="text-xs text-slate-600 font-medium leading-relaxed">
+                                        <p className="text-[13px] text-[#475569] leading-relaxed whitespace-pre-wrap">
                                             {selectedJob?.description}
                                         </p>
                                     </div>
                                     <div>
-                                        <h4 className="text-[10px] font-black text-primary-600 uppercase tracking-[0.2em] mb-2">
+                                        <h4 className="text-[12px] font-semibold text-[#0f172a] mb-1.5">
                                             Requirements
                                         </h4>
-                                        <p className="text-xs text-slate-600 font-medium leading-relaxed">
-                                            {selectedJob?.requirements || "Standard industry requirements for this role apply."}
+                                        <p className="text-[13px] text-[#475569] leading-relaxed whitespace-pre-wrap">
+                                            {selectedJob?.requirements || 'Standard industry requirements for this role apply.'}
                                         </p>
                                     </div>
                                 </div>
@@ -264,100 +265,99 @@ export default function CareerPage({ params }: { params: { companyId: string } }
 
                         {/* Application Form */}
                         <div className="lg:col-span-7">
-                            <Card className="p-8">
+                            <Card className="p-6 md:p-8">
                                 {submitted ? (
-                                    <div className="text-center py-12">
-                                        <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
-                                            <CheckCircle2 size={32} className="text-green-600" />
+                                    <div className="text-center py-10">
+                                        <div className="w-16 h-16 bg-[#e6f7ee] rounded-full flex items-center justify-center mx-auto mb-5">
+                                            <CheckCircle2 size={30} className="text-[#15803d]" aria-hidden="true" />
                                         </div>
-                                        <h3 className="text-xl font-black text-gray-900 uppercase mb-2">Application Received!</h3>
-                                        <p className="text-xs text-gray-500 font-medium max-w-xs mx-auto mb-8">
-                                            Thank you for applying to {data.company}. Our recruitment team will review your profile
-                                            and get back to you shortly.
+                                        <h3 className="text-[19px] font-semibold text-[#0f172a] mb-2">Application received</h3>
+                                        <p className="text-[13px] text-[#64748b] max-w-sm mx-auto mb-6 leading-relaxed">
+                                            Thank you for applying to {data.company}. Our recruitment team will review your profile and reach out soon.
                                         </p>
                                         <Button variant="secondary" onClick={() => setIsApplying(false)}>
-                                            Explore Other Roles
+                                            Explore other roles
                                         </Button>
                                     </div>
                                 ) : (
                                     <>
-                                        <div className="mb-8">
-                                            <h2 className="text-xl font-black text-gray-900 uppercase leading-none mb-2">Quick Application</h2>
-                                            <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest">
-                                                Complete the form below to start your journey.
+                                        <div className="mb-6">
+                                            <h2 className="text-[18px] font-semibold text-[#0f172a] mb-1">Apply for this role</h2>
+                                            <p className="text-[12.5px] text-[#64748b]">
+                                                Complete the form below to submit your application.
                                             </p>
                                         </div>
 
                                         <form onSubmit={handleApply} className="space-y-4">
-                                            <div className="grid grid-cols-2 gap-4">
-                                                <div className="space-y-1.5">
-                                                    <Label className="text-[9px] font-black uppercase text-slate-400">First Name</Label>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                                <div className="ent-form-group">
+                                                    <Label>First name</Label>
                                                     <div className="relative">
-                                                        <User className="absolute left-3 top-3 text-slate-300" size={14} />
-                                                        <Input name="firstName" required className="pl-9 text-xs font-bold" placeholder="E.g. John" />
+                                                        <User className="absolute left-3.5 top-3 text-[#94a3b8]" size={14} aria-hidden="true" />
+                                                        <Input name="firstName" required className="pl-10" placeholder="John" />
                                                     </div>
                                                 </div>
-                                                <div className="space-y-1.5">
-                                                    <Label className="text-[9px] font-black uppercase text-slate-400">Last Name</Label>
+                                                <div className="ent-form-group">
+                                                    <Label>Last name</Label>
                                                     <div className="relative">
-                                                        <User className="absolute left-3 top-3 text-slate-300" size={14} />
-                                                        <Input name="lastName" required className="pl-9 text-xs font-bold" placeholder="E.g. Doe" />
+                                                        <User className="absolute left-3.5 top-3 text-[#94a3b8]" size={14} aria-hidden="true" />
+                                                        <Input name="lastName" required className="pl-10" placeholder="Doe" />
                                                     </div>
                                                 </div>
                                             </div>
 
-                                            <div className="space-y-1.5">
-                                                <Label className="text-[9px] font-black uppercase text-slate-400">Email Address</Label>
+                                            <div className="ent-form-group">
+                                                <Label>Email address</Label>
                                                 <div className="relative">
-                                                    <Mail className="absolute left-3 top-3 text-slate-300" size={14} />
-                                                    <Input name="email" type="email" required className="pl-9 text-xs font-bold" placeholder="john.doe@example.com" />
+                                                    <Mail className="absolute left-3.5 top-3 text-[#94a3b8]" size={14} aria-hidden="true" />
+                                                    <Input name="email" type="email" required className="pl-10" placeholder="john.doe@example.com" />
                                                 </div>
                                             </div>
 
-                                            <div className="space-y-1.5">
-                                                <Label className="text-[9px] font-black uppercase text-slate-400">Phone Number</Label>
+                                            <div className="ent-form-group">
+                                                <Label>Phone number</Label>
                                                 <div className="relative">
-                                                    <Phone className="absolute left-3 top-3 text-slate-300" size={14} />
-                                                    <Input name="phone" type="tel" required className="pl-9 text-xs font-bold" placeholder="+1 (555) 000-0000" />
+                                                    <Phone className="absolute left-3.5 top-3 text-[#94a3b8]" size={14} aria-hidden="true" />
+                                                    <Input name="phone" type="tel" required className="pl-10" placeholder="+1 (555) 000-0000" />
                                                 </div>
                                             </div>
 
-                                            <div className="space-y-1.5">
-                                                <Label className="text-[9px] font-black uppercase text-slate-400">Brief Note / LinkedIn URL</Label>
+                                            <div className="ent-form-group">
+                                                <Label>Note / LinkedIn URL</Label>
                                                 <div className="relative">
-                                                    <FileText className="absolute left-3 top-3 text-slate-300" size={14} />
+                                                    <FileText className="absolute left-3.5 top-3 text-[#94a3b8]" size={14} aria-hidden="true" />
                                                     <textarea
                                                         name="notes"
                                                         rows={3}
-                                                        className="w-full pl-9 pr-3 py-2.5 text-xs font-bold bg-white border border-gray-200 rounded-md focus:ring-primary-500 focus:border-primary-500 outline-none transition-all placeholder:text-gray-300"
-                                                        placeholder="Why are you a great fit?"
+                                                        className="ent-textarea pl-10"
+                                                        placeholder="Share your LinkedIn URL or why you're interested..."
                                                     />
                                                 </div>
                                             </div>
 
                                             {/* Bot protection: captcha challenge + hidden honeypot */}
-                                            <div className="space-y-1.5">
+                                            <div className="space-y-1.5 pt-1">
                                                 {captchaLoading ? (
-                                                    <div className="flex items-center gap-2 h-10 text-[10px] font-bold uppercase tracking-wider text-slate-400" role="status">
-                                                        <span className="animate-spin rounded-full h-3.5 w-3.5 border-b-2 border-primary-900" aria-hidden="true" />
-                                                        Loading challenge&hellip;
+                                                    <div className="flex items-center gap-2 h-10 text-[12px] text-[#64748b]" role="status">
+                                                        <span className="animate-spin rounded-full h-3.5 w-3.5 border-2 border-slate-200 border-t-[#111827]" aria-hidden="true" />
+                                                        Loading verification&hellip;
                                                     </div>
                                                 ) : captchaFetchError ? (
-                                                    <div className="flex items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-3 py-2" role="alert">
-                                                        <p className="text-[10px] font-bold text-red-600 uppercase tracking-wider">{captchaFetchError}</p>
+                                                    <div className="flex items-center justify-between gap-3 rounded-xl bg-[#fdecec] px-3.5 py-2.5" role="alert">
+                                                        <p className="text-[12px] font-medium text-[#be123c]">{captchaFetchError}</p>
                                                         <button
                                                             type="button"
                                                             onClick={loadCaptcha}
-                                                            className="text-[10px] font-black uppercase tracking-wider text-primary-900 underline underline-offset-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2"
+                                                            className="text-[12px] font-semibold text-[#0f172a] underline underline-offset-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20"
                                                         >
                                                             Retry
                                                         </button>
                                                     </div>
                                                 ) : captcha ? (
                                                     <>
-                                                        <Label htmlFor="captchaAnswer" className="text-[9px] font-black uppercase text-slate-400">Verification</Label>
-                                                        <p id="captcha-question" className="text-[11px] font-bold text-slate-600">
-                                                            Solve: <span className="font-black text-gray-900 tabular-nums">{captcha.question}</span>
+                                                        <Label htmlFor="captchaAnswer">Verification</Label>
+                                                        <p id="captcha-question" className="text-[12.5px] text-[#475569]">
+                                                            Solve: <span className="font-semibold text-[#0f172a] tabular-nums">{captcha.question}</span>
                                                         </p>
                                                         <Input
                                                             key={captcha.token}
@@ -368,11 +368,11 @@ export default function CareerPage({ params }: { params: { companyId: string } }
                                                             required
                                                             aria-invalid={captchaSubmitError ? true : undefined}
                                                             aria-describedby={captchaSubmitError ? 'captcha-question captcha-submit-error' : 'captcha-question'}
-                                                            className="max-w-[180px] text-xs font-bold tabular-nums"
+                                                            className="max-w-[180px] tabular-nums"
                                                             placeholder="Your answer"
                                                         />
                                                         {captchaSubmitError && (
-                                                            <p id="captcha-submit-error" role="alert" className="text-[10px] font-bold text-red-600">
+                                                            <p id="captcha-submit-error" role="alert" className="text-[12px] font-medium text-[#be123c]">
                                                                 {captchaSubmitError}
                                                             </p>
                                                         )}
@@ -385,16 +385,17 @@ export default function CareerPage({ params }: { params: { companyId: string } }
                                                 </div>
                                             </div>
 
-                                            <div className="pt-4">
+                                            <div className="pt-3">
                                                 <Button
                                                     type="submit"
                                                     variant="primary"
-                                                    className="w-full h-12 text-[11px] font-black uppercase tracking-widest"
+                                                    size="lg"
+                                                    className="w-full"
                                                     disabled={formSubmitting || captchaLoading || !captcha}
                                                 >
-                                                    {formSubmitting ? "Processing..." : "Submit Application"}
+                                                    {formSubmitting ? 'Submitting…' : 'Submit application'}
                                                 </Button>
-                                                <p className="mt-4 text-[9px] text-center text-gray-400 font-bold uppercase tracking-wider">
+                                                <p className="mt-3 text-[11.5px] text-center text-[#64748b]">
                                                     By submitting, you agree to our recruitment privacy policy.
                                                 </p>
                                             </div>
@@ -407,13 +408,12 @@ export default function CareerPage({ params }: { params: { companyId: string } }
                 )}
             </div>
 
-            <footer className="max-w-6xl mx-auto px-4 mt-20 border-t border-gray-200 pt-8 flex flex-col md:flex-row justify-between items-center gap-4">
-                <div className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
+            <footer className="max-w-5xl mx-auto px-4 mt-16 border-t border-slate-900/[0.06] pt-6 flex flex-col md:flex-row justify-between items-center gap-3">
+                <div className="text-[12px] text-[#64748b]">
                     &copy; 2026 {data.company}. All rights reserved.
                 </div>
-                <div className="flex items-center gap-6">
-                    <span className="text-[9px] font-black text-primary-900 uppercase tracking-widest">Applizor Enterprise ATS</span>
-                    <span className="text-[9px] font-bold text-gray-400 uppercase tracking-widest hover:text-primary-600 pointer-events-none opacity-50">Powered by AI</span>
+                <div className="text-[12px] font-medium text-[#64748b]">
+                    Powered by Applizor ATS
                 </div>
             </footer>
         </div>

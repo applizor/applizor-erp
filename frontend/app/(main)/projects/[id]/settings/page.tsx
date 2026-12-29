@@ -4,6 +4,7 @@ import { Fragment, useCallback, useState, useEffect } from 'react';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { useConfirm } from '@/hooks/useConfirm';
+import { CustomSelect } from '@/components/ui/CustomSelect';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import {
     Save, AlertTriangle, Shield, Archive, Trash2, Bell, Briefcase, Calendar, CalendarDays, DollarSign,
@@ -39,10 +40,10 @@ const colorPickerValue = (value: string): string =>
     /^#[0-9a-fA-F]{6}$/.test(value) ? value : '#64748b';
 
 const CATEGORY_BADGE: Record<string, { label: string; className: string }> = {
-    todo: { label: 'To Do', className: 'bg-slate-100 text-slate-600 border-slate-200' },
-    in_progress: { label: 'In Progress', className: 'bg-blue-50 text-blue-700 border-blue-200' },
-    review: { label: 'Review', className: 'bg-purple-50 text-purple-700 border-purple-200' },
-    done: { label: 'Done', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+    todo: { label: 'To Do', className: 'ent-badge-neutral' },
+    in_progress: { label: 'In Progress', className: 'ent-badge-info' },
+    review: { label: 'Review', className: 'ent-badge-lavender' },
+    done: { label: 'Done', className: 'ent-badge-success' },
 };
 
 const sortStatuses = (list: ProjectStatusRecord[]): ProjectStatusRecord[] =>
@@ -481,25 +482,27 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
     }
 
     return (
-        <div className="space-y-8 max-w-5xl mx-auto">
+        <div className="space-y-6 max-w-5xl mx-auto pb-12">
 
             {/* 1. General Configuration */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 {/* Form Section */}
                 <div className="lg:col-span-2 ent-card p-0 overflow-hidden">
-                    <div className="p-4 border-b border-gray-100 bg-gray-50 flex justify-between items-center">
-                        <h3 className="text-sm font-black text-gray-900 uppercase tracking-widest flex items-center gap-2">
-                            <Briefcase size={14} className="text-primary-600" />
-                            General Configuration
+                    <div className="px-5 py-3.5 border-b border-slate-900/[0.06] bg-slate-50/70 flex justify-between items-center">
+                        <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                            <span className="w-7 h-7 rounded-full bg-slate-100 text-slate-700 inline-flex items-center justify-center">
+                                <Briefcase size={13} aria-hidden="true" />
+                            </span>
+                            General configuration
                         </h3>
                     </div>
 
-                    <form onSubmit={handleSaveGeneral} className="p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <form onSubmit={handleSaveGeneral} className="p-5 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-5">
                         <div className="md:col-span-2 ent-form-group">
-                            <label className="ent-label">Project Name</label>
+                            <label className="ent-label">Project name</label>
                             <input
                                 type="text"
-                                className="ent-input font-bold"
+                                className="ent-input font-medium"
                                 value={formData.name}
                                 onChange={e => setFormData({ ...formData, name: e.target.value })}
                                 required
@@ -508,26 +511,28 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
 
                         <div className="ent-form-group">
                             <label className="ent-label">Status</label>
-                            <select
-                                className="ent-input"
+                            <CustomSelect
+                                searchable={false}
+                                ariaLabel="Project status"
                                 value={formData.status}
-                                onChange={e => setFormData({ ...formData, status: e.target.value })}
-                            >
-                                <option value="planning">Planning</option>
-                                <option value="active">Active</option>
-                                <option value="on-hold">On Hold</option>
-                                <option value="completed">Completed</option>
-                                <option value="cancelled">Cancelled</option>
-                            </select>
+                                onChange={val => setFormData({ ...formData, status: val })}
+                                options={[
+                                    { label: 'Planning', value: 'planning' },
+                                    { label: 'Active', value: 'active' },
+                                    { label: 'On hold', value: 'on-hold' },
+                                    { label: 'Completed', value: 'completed' },
+                                    { label: 'Cancelled', value: 'cancelled' },
+                                ]}
+                            />
                         </div>
 
                         <div className="ent-form-group">
                             <label className="ent-label">Budget</label>
                             <div className="relative">
-                                <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-3.5 h-3.5" />
+                                <DollarSign className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-3.5 h-3.5" aria-hidden="true" />
                                 <input
                                     type="number"
-                                    className="ent-input pl-9"
+                                    className="ent-input pl-9 tabular-nums"
                                     value={formData.budget}
                                     onChange={e => setFormData({ ...formData, budget: e.target.value })}
                                 />
@@ -535,7 +540,7 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                         </div>
 
                         <div className="ent-form-group">
-                            <label className="ent-label">Start Date</label>
+                            <label className="ent-label">Start date</label>
                             <input
                                 type="date"
                                 className="ent-input"
@@ -545,7 +550,7 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                         </div>
 
                         <div className="ent-form-group">
-                            <label className="ent-label">End Date</label>
+                            <label className="ent-label">End date</label>
                             <input
                                 type="date"
                                 className="ent-input"
@@ -557,123 +562,126 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                         <div className="md:col-span-2 ent-form-group">
                             <label className="ent-label">Description</label>
                             <textarea
-                                className="ent-input h-24 resize-none"
+                                className="ent-textarea h-24 resize-none"
                                 value={formData.description}
                                 onChange={e => setFormData({ ...formData, description: e.target.value })}
                             />
                         </div>
 
                         <div className="md:col-span-2 flex justify-end">
-                            <button type="submit" disabled={generalSaving} className="btn-primary flex items-center gap-2">
-                                {generalSaving ? <LoadingSpinner size="sm" /> : <Save size={14} />}
-                                Save Changes
+                            <button type="submit" disabled={generalSaving} className="btn-primary gap-1.5 whitespace-nowrap">
+                                {generalSaving ? <LoadingSpinner size="sm" /> : <Save size={14} aria-hidden="true" />}
+                                Save changes
                             </button>
                         </div>
                     </form>
                 </div>
 
                 {/* Notifications & Danger Zone */}
-                <div className="space-y-6">
-                    <div className="ent-card p-6">
-                        <h3 className="text-sm font-black text-gray-900 uppercase tracking-widest mb-4 flex items-center gap-2">
-                            <Bell size={14} className="text-primary-600" />
+                <div className="space-y-5">
+                    <div className="ent-card p-5 space-y-3.5">
+                        <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                            <span className="w-7 h-7 rounded-lg bg-sky-50 text-sky-700 inline-flex items-center justify-center">
+                                <Bell size={13} aria-hidden="true" />
+                            </span>
                             Notifications
                         </h3>
-                        {/* Notification Toggles (Visual) */}
-                        <div className="space-y-4">
-                            <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                                <div><h4 className="text-xs font-bold text-gray-900">Task Updates</h4></div>
-                                <input type="checkbox" className="toggle" defaultChecked />
-                            </div>
-                            <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                                <div><h4 className="text-xs font-bold text-gray-900">Deadlines</h4></div>
-                                <input type="checkbox" className="toggle" defaultChecked />
-                            </div>
+                        <div className="space-y-2.5">
+                            <label className="flex items-center justify-between p-3 bg-white/70 rounded-xl border border-slate-900/[0.08] cursor-pointer hover:bg-white transition-colors">
+                                <span className="text-xs font-medium text-slate-900">Task updates</span>
+                                <input type="checkbox" className="rounded border-slate-300 text-[#111827] h-4 w-4" defaultChecked />
+                            </label>
+                            <label className="flex items-center justify-between p-3 bg-white/70 rounded-xl border border-slate-900/[0.08] cursor-pointer hover:bg-white transition-colors">
+                                <span className="text-xs font-medium text-slate-900">Deadlines</span>
+                                <input type="checkbox" className="rounded border-slate-300 text-[#111827] h-4 w-4" defaultChecked />
+                            </label>
                         </div>
                     </div>
 
-                    <div className="ent-card p-6 border-l-4 border-l-rose-500">
-                        <h3 className="text-sm font-black text-rose-600 uppercase tracking-widest mb-4 flex items-center gap-2">
-                            <AlertTriangle size={14} />
-                            Danger Zone
+                    <div className="ent-card p-5 bg-rose-50/35 border-rose-200/70 space-y-3.5">
+                        <h3 className="text-sm font-semibold text-rose-700 flex items-center gap-2">
+                            <span className="w-7 h-7 rounded-full bg-rose-100 text-rose-700 inline-flex items-center justify-center">
+                                <AlertTriangle size={13} aria-hidden="true" />
+                            </span>
+                            Danger zone
                         </h3>
-                        <div className="space-y-3">
-                            <button onClick={handleDelete} className="w-full px-4 py-2 bg-rose-600 text-white rounded text-[10px] font-black uppercase tracking-widest hover:bg-rose-700 transition-colors flex items-center justify-center gap-2">
-                                <Trash2 size={12} /> Delete Project
-                            </button>
-                        </div>
+                        <button type="button" onClick={handleDelete} className="ent-button-danger w-full gap-1.5 whitespace-nowrap">
+                            <Trash2 size={13} aria-hidden="true" /> Delete project
+                        </button>
                     </div>
 
                     {/* Automation & Integrations */}
-                    <div className="ent-card p-6 bg-violet-50/30 border-l-4 border-l-violet-500 overflow-hidden relative">
-                        <Zap className="absolute -right-4 -top-4 w-24 h-24 text-violet-500/5 rotate-12" />
-
-                        <h3 className="text-sm font-black text-violet-900 uppercase tracking-widest mb-4 flex items-center gap-2">
-                            <Zap size={14} className="text-violet-600" />
-                            Automation & Integrations
+                    <div className="ent-card p-5 space-y-4">
+                        <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                            <span className="w-7 h-7 rounded-full bg-violet-50 text-violet-700 inline-flex items-center justify-center">
+                                <Zap size={13} aria-hidden="true" />
+                            </span>
+                            Automation &amp; integrations
                         </h3>
-                        <p className="text-xs text-violet-700/70 mb-6 leading-relaxed">
-                            We've upgraded our notification system! Teams webhooks, email alerts, and user mentions are now managed through <strong>Automation Rules</strong> for better flexibility and control.
+                        <p className="text-xs text-slate-600 leading-relaxed">
+                            Teams webhooks, email alerts, and user mentions are managed through <strong>Automation rules</strong> for better flexibility and control.
                         </p>
 
-                        <div className="space-y-4">
-                            <div className="flex items-center gap-3 p-3 bg-white/60 rounded-xl border border-violet-100 shadow-sm">
-                                <div className="p-2 bg-violet-100 text-violet-600 rounded-lg">
-                                    <Bell size={14} />
+                        <div className="space-y-3.5">
+                            <div className="flex items-center gap-3 p-3 bg-violet-50/60 rounded-xl border border-violet-200/50">
+                                <div className="w-8 h-8 rounded-full bg-violet-100 text-violet-700 flex items-center justify-center shrink-0">
+                                    <Bell size={14} aria-hidden="true" />
                                 </div>
-                                <div>
-                                    <h4 className="text-[10px] font-black text-violet-900 uppercase tracking-widest">Rule-Based Alerts</h4>
-                                    <p className="text-[9px] text-violet-600/70 uppercase font-bold tracking-wide">Configure who gets notified and when</p>
+                                <div className="min-w-0">
+                                    <h4 className="text-xs font-semibold text-violet-900">Rule-based alerts</h4>
+                                    <p className="text-[11px] text-violet-700/80">Configure who gets notified and when</p>
                                 </div>
                             </div>
 
                             <button
+                                type="button"
                                 onClick={() => router.push(`/projects/${params.id}/automation`)}
-                                className="w-full py-3 bg-violet-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-violet-700 transition-all flex items-center justify-center gap-2 shadow-lg shadow-violet-200"
+                                className="btn-primary w-full gap-1.5 whitespace-nowrap"
                             >
-                                <Zap size={14} /> Configure Automations
+                                <Zap size={14} aria-hidden="true" /> Configure automations
                             </button>
 
-                            <div className="mt-4 pt-4 border-t border-violet-200">
+                            <div className="pt-3 border-t border-slate-900/[0.06]">
                                 {loadingIntegrations ? <LoadingSpinner /> : (
-                                    <div className="space-y-4">
-                                        <div className="p-3 bg-gray-50 rounded-lg">
-                                            <div className="flex items-center gap-2 mb-2">
-                                                <span className="text-xs font-black text-gray-900">Slack</span>
+                                    <div className="space-y-3">
+                                        <div className="p-3.5 bg-white/70 rounded-xl border border-slate-900/[0.08] space-y-2">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className="text-xs font-semibold text-slate-900">Slack</span>
                                                 {integrations?.find((i: any) => i.provider === 'SLACK') && (
-                                                    <span className="text-[9px] bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full font-bold">Connected</span>
+                                                    <span className="ent-badge ent-badge-success">Connected</span>
                                                 )}
                                             </div>
                                             <input
                                                 type="text"
-                                                placeholder="Slack Channel ID (e.g., C0123ABC456)"
+                                                placeholder="Slack channel ID (e.g., C0123ABC456)"
                                                 className="ent-input w-full"
                                                 defaultValue={integrations?.find((i: any) => i.provider === 'SLACK')?.externalChannelId || ''}
                                                 id="slack-channel"
                                             />
                                             <button
+                                                type="button"
                                                 onClick={() => handleConnectSlack()}
-                                                className="btn-primary w-full mt-2"
+                                                className="btn-secondary w-full whitespace-nowrap"
                                             >
                                                 Connect Slack
                                             </button>
                                         </div>
-                                        <div className="p-3 bg-gray-50 rounded-lg">
-                                            <div className="flex items-center gap-2 mb-2">
-                                                <span className="text-xs font-black text-gray-900">Microsoft Teams</span>
+                                        <div className="p-3.5 bg-white/70 rounded-xl border border-slate-900/[0.08] space-y-2">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className="text-xs font-semibold text-slate-900">Microsoft Teams</span>
                                                 {integrations?.find((i: any) => i.provider === 'MICROSOFT_TEAMS') && (
-                                                    <span className="text-[9px] bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full font-bold">Connected</span>
+                                                    <span className="ent-badge ent-badge-success">Connected</span>
                                                 )}
                                             </div>
                                             <input
                                                 type="text"
-                                                placeholder="Teams Channel ID"
+                                                placeholder="Teams channel ID"
                                                 className="ent-input w-full"
                                                 defaultValue={integrations?.find((i: any) => i.provider === 'MICROSOFT_TEAMS')?.externalChannelId || ''}
                                                 id="teams-channel"
                                             />
                                         </div>
-                                        <button onClick={handleSaveIntegration} className="btn-primary w-full">Save Integration</button>
+                                        <button type="button" onClick={handleSaveIntegration} className="btn-primary w-full whitespace-nowrap">Save integration</button>
                                     </div>
                                 )}
                             </div>
@@ -681,20 +689,20 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                     </div>
 
                     {/* Microsoft 365 calendar sync */}
-                    <div className="ent-card p-6">
-                        <h3 className="text-sm font-black text-gray-900 uppercase tracking-widest mb-4 flex items-center gap-2">
+                    <div className="ent-card p-5 space-y-3">
+                        <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
                             <MicrosoftLogo className="w-4 h-4" />
                             Microsoft 365
                         </h3>
-                        <p className="text-xs text-gray-500 mb-4 leading-relaxed">
+                        <p className="text-xs text-slate-500 leading-relaxed">
                             Push task due dates and milestones from this project to the connected Outlook calendar.
                         </p>
                         <PermissionGuard
                             module="Project"
                             action="update"
                             fallback={
-                                <p className="text-[9px] text-gray-500 font-bold uppercase tracking-widest">
-                                    Project update permission required to sync calendars
+                                <p className="text-xs text-slate-500">
+                                    Project update permission required to sync calendars.
                                 </p>
                             }
                         >
@@ -702,17 +710,17 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                 type="button"
                                 onClick={handleSyncCalendar}
                                 disabled={calendarSyncing}
-                                className="btn-primary w-full flex items-center justify-center gap-2 disabled:opacity-50"
+                                className="btn-primary w-full gap-2 whitespace-nowrap"
                             >
-                                {calendarSyncing ? <LoadingSpinner size="sm" /> : <CalendarDays size={14} />}
-                                {calendarSyncing ? 'Syncing…' : 'Sync tasks to Outlook Calendar'}
+                                {calendarSyncing ? <LoadingSpinner size="sm" /> : <CalendarDays size={14} aria-hidden="true" />}
+                                {calendarSyncing ? 'Syncing…' : 'Sync tasks to Outlook'}
                             </button>
                         </PermissionGuard>
                         <button
                             type="button"
                             onClick={handleDownloadCalendar}
                             disabled={calendarDownloading}
-                            className="mt-2 w-full flex items-center justify-center gap-2 rounded-md border border-gray-200 bg-white px-3 py-2 text-[10px] font-black uppercase tracking-widest text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors"
+                            className="btn-secondary w-full gap-2 whitespace-nowrap"
                         >
                             {calendarDownloading ? <LoadingSpinner size="sm" /> : <Download size={14} aria-hidden="true" />}
                             {calendarDownloading ? 'Preparing…' : 'Download calendar (.ics)'}
@@ -721,7 +729,7 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                             <p
                                 role="status"
                                 aria-live="polite"
-                                className="mt-3 text-[10px] font-bold uppercase tracking-widest text-slate-600 flex items-center gap-1.5"
+                                className="text-xs font-medium text-slate-600 flex items-center gap-1.5"
                             >
                                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 flex-shrink-0" aria-hidden="true" />
                                 <RefreshCw size={11} aria-hidden="true" />
@@ -731,7 +739,7 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                         {calendarSyncError && (
                             <p
                                 role="alert"
-                                className="mt-3 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-bold text-rose-700 leading-relaxed"
+                                className="rounded-xl border border-rose-200 bg-rose-50/80 px-3.5 py-2.5 text-xs font-medium text-rose-700 leading-relaxed"
                             >
                                 {calendarSyncError}
                             </p>
@@ -742,37 +750,39 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
 
             {/* 2. Workflow Statuses (custom task columns) */}
             <div className="ent-card p-0 overflow-hidden">
-                <div className="p-6 border-b border-gray-100 flex justify-between items-start gap-4 bg-gray-50/50">
+                <div className="px-5 py-4 border-b border-slate-900/[0.06] flex flex-wrap justify-between items-center gap-4 bg-slate-50/70">
                     <div>
-                        <h3 className="text-sm font-black text-gray-900 uppercase tracking-widest flex items-center gap-2">
-                            <List size={14} className="text-primary-600" />
-                            Workflow Statuses
+                        <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                            <span className="w-7 h-7 rounded-full bg-slate-100 text-slate-700 inline-flex items-center justify-center">
+                                <List size={13} aria-hidden="true" />
+                            </span>
+                            Workflow statuses
                         </h3>
-                        <p className="text-[10px] text-gray-500 mt-1 uppercase tracking-wide">
-                            Board columns, task statuses and portal visibility for this project
+                        <p className="text-xs text-slate-500 mt-0.5">
+                            Board columns, task statuses, and portal visibility for this project
                         </p>
                     </div>
                     <button
                         type="button"
                         onClick={() => void fetchStatuses()}
                         disabled={workflowLoading}
-                        className="btn-secondary flex items-center gap-2 disabled:opacity-50"
+                        className="btn-secondary gap-1.5 whitespace-nowrap"
                     >
                         <RefreshCw size={14} className={workflowLoading ? 'animate-spin' : undefined} aria-hidden="true" />
                         Refresh
                     </button>
                 </div>
 
-                <div className="p-6 space-y-6">
+                <div className="p-5 sm:p-6 space-y-5">
                     {!canEditSettings && (
-                        <p className="text-[10px] font-bold uppercase tracking-widest text-gray-500">
-                            Project settings edit permission is required to change workflow statuses
+                        <p className="text-xs text-slate-500">
+                            Project settings edit permission is required to change workflow statuses.
                         </p>
                     )}
 
                     {/* Add status */}
-                    <form onSubmit={handleCreateStatus} className="rounded-lg border border-gray-200 bg-gray-50/60 p-4" aria-label="Add workflow status">
-                        <h4 className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-3">Add status</h4>
+                    <form onSubmit={handleCreateStatus} className="rounded-xl border border-slate-900/[0.08] bg-white/70 p-4" aria-label="Add workflow status">
+                        <h4 className="text-xs font-semibold text-slate-700 mb-3">Add status</h4>
                         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start">
                             <div className="md:col-span-5">
                                 <label htmlFor="new-status-name" className="ent-label">Name</label>
@@ -788,24 +798,24 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                     disabled={!canEditSettings || creatingStatus}
                                 />
                                 {newStatusErrors.name && (
-                                    <p id="new-status-name-error" role="alert" className="mt-1 text-[10px] font-bold text-rose-600">
+                                    <p id="new-status-name-error" role="alert" className="mt-1 text-xs font-medium text-rose-600">
                                         {newStatusErrors.name}
                                     </p>
                                 )}
                             </div>
                             <div className="md:col-span-3">
-                                <label htmlFor="new-status-category" className="ent-label">Category</label>
-                                <select
-                                    id="new-status-category"
-                                    className="ent-input w-full"
+                                <label className="ent-label">Category</label>
+                                <CustomSelect
+                                    searchable={false}
+                                    ariaLabel="Workflow status category"
                                     value={newStatus.category}
-                                    onChange={(e) => setNewStatus((prev) => ({ ...prev, category: e.target.value as ProjectStatusCategory }))}
+                                    onChange={(val) => setNewStatus((prev) => ({ ...prev, category: val as ProjectStatusCategory }))}
                                     disabled={!canEditSettings || creatingStatus}
-                                >
-                                    {PROJECT_STATUS_CATEGORIES.map((category) => (
-                                        <option key={category.value} value={category.value}>{category.label}</option>
-                                    ))}
-                                </select>
+                                    options={PROJECT_STATUS_CATEGORIES.map((category) => ({
+                                        label: category.label,
+                                        value: category.value,
+                                    }))}
+                                />
                             </div>
                             <div className="md:col-span-3">
                                 <label htmlFor="new-status-color" className="ent-label">Color</label>
@@ -816,7 +826,7 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                         value={colorPickerValue(newStatus.color)}
                                         onChange={(e) => setNewStatus((prev) => ({ ...prev, color: e.target.value }))}
                                         disabled={!canEditSettings || creatingStatus}
-                                        className="h-9 w-10 shrink-0 rounded border border-gray-200 bg-white p-0.5"
+                                        className="h-9 w-10 shrink-0 rounded-xl border border-slate-200 bg-white p-0.5"
                                     />
                                     <input
                                         id="new-status-color"
@@ -830,7 +840,7 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                     />
                                 </div>
                                 {newStatusErrors.color && (
-                                    <p id="new-status-color-error" role="alert" className="mt-1 text-[10px] font-bold text-rose-600">
+                                    <p id="new-status-color-error" role="alert" className="mt-1 text-xs font-medium text-rose-600">
                                         {newStatusErrors.color}
                                     </p>
                                 )}
@@ -841,14 +851,14 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                     disabled={!canEditSettings || creatingStatus}
                                     aria-label="Add status"
                                     title="Add status"
-                                    className="btn-primary w-full flex items-center justify-center disabled:opacity-50"
+                                    className="btn-primary w-full justify-center"
                                 >
                                     {creatingStatus ? <LoadingSpinner size="sm" /> : <Plus size={14} aria-hidden="true" />}
                                 </button>
                             </div>
                         </div>
                         {newStatusErrors.general && (
-                            <p role="alert" className="mt-3 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-bold text-rose-700">
+                            <p role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-medium text-rose-700">
                                 {newStatusErrors.general}
                             </p>
                         )}
@@ -858,25 +868,25 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                     {workflowLoading ? (
                         <div className="space-y-2" aria-busy="true" aria-label="Loading workflow statuses">
                             {Array.from({ length: 4 }).map((_, index) => (
-                                <div key={index} className="h-10 w-full shimmer rounded" aria-hidden="true" />
+                                <div key={index} className="h-10 w-full shimmer rounded-xl" aria-hidden="true" />
                             ))}
                         </div>
                     ) : workflowError ? (
-                        <div role="alert" className="flex items-center justify-between gap-3 rounded-md border border-rose-200 bg-rose-50 px-4 py-3">
-                            <p className="text-[11px] font-bold text-rose-700">{workflowError}</p>
+                        <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3">
+                            <p className="text-xs font-medium text-rose-700">{workflowError}</p>
                             <button
                                 type="button"
                                 onClick={() => void fetchStatuses()}
-                                className="text-[10px] font-black uppercase tracking-widest text-rose-700 underline"
+                                className="text-xs font-medium text-rose-700 underline"
                             >
                                 Retry
                             </button>
                         </div>
                     ) : workflowStatuses.length === 0 ? (
-                        <div className="py-10 text-center rounded-md border-2 border-dashed border-gray-200">
-                            <List className="mx-auto h-8 w-8 text-gray-200" aria-hidden="true" />
-                            <p className="mt-2 text-sm font-bold text-gray-900">No workflow statuses yet</p>
-                            <p className="mt-1 text-xs text-gray-500 max-w-sm mx-auto">
+                        <div className="py-10 text-center rounded-xl border border-dashed border-slate-900/[0.12] bg-white/50">
+                            <List className="mx-auto h-7 w-7 text-slate-300" aria-hidden="true" />
+                            <p className="mt-2 text-sm font-semibold text-slate-900">No workflow statuses yet</p>
+                            <p className="mt-1 text-xs text-slate-500 max-w-sm mx-auto">
                                 The task board falls back to the default To Do / In Progress / Review / Done columns until you add one.
                             </p>
                         </div>
@@ -888,10 +898,10 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                 <thead>
                                     <tr>
                                         <th scope="col" className="w-10 text-right">#</th>
-                                        <th scope="col">Status</th>
-                                        <th scope="col">Category</th>
-                                        <th scope="col">Color</th>
-                                        <th scope="col">Portal</th>
+                                        <th scope="col" className="text-left">Status</th>
+                                        <th scope="col" className="text-left">Category</th>
+                                        <th scope="col" className="text-left">Color</th>
+                                        <th scope="col" className="text-left">Portal</th>
                                         <th scope="col" className="text-right">Actions</th>
                                     </tr>
                                 </thead>
@@ -902,7 +912,7 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                         return (
                                             <Fragment key={status.id}>
                                                 <tr>
-                                                    <td className="text-right tabular-nums text-[10px] font-black text-gray-400">
+                                                    <td className="text-right tabular-nums text-xs font-medium text-slate-400">
                                                         {index + 1}
                                                     </td>
                                                     <td>
@@ -921,29 +931,30 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                                             />
                                                         ) : (
                                                             <div className="flex items-center gap-2 min-w-0">
-                                                                <span className="text-xs font-bold text-gray-900 truncate">{status.name}</span>
-                                                                <span className="font-mono text-[9px] text-gray-400">{status.key}</span>
+                                                                <span className="text-[13px] font-semibold text-slate-900 truncate">{status.name}</span>
+                                                                <span className="font-mono text-[11px] text-slate-400">{status.key}</span>
                                                                 {status.isDefault && (
-                                                                    <span className="ent-badge bg-purple-50 text-purple-700 border-purple-200">Default</span>
+                                                                    <span className="ent-badge ent-badge-lavender">Default</span>
                                                                 )}
                                                             </div>
                                                         )}
                                                     </td>
                                                     <td>
                                                         {isEditing ? (
-                                                            <select
-                                                                className="ent-input"
+                                                            <CustomSelect
+                                                                searchable={false}
+                                                                portal
                                                                 value={editDraft.category}
-                                                                aria-label={`Category for ${status.name}`}
-                                                                onChange={(e) => setEditDraft((prev) => ({ ...prev, category: e.target.value as ProjectStatusCategory }))}
+                                                                ariaLabel={`Category for ${status.name}`}
+                                                                onChange={(val) => setEditDraft((prev) => ({ ...prev, category: val as ProjectStatusCategory }))}
                                                                 disabled={savingStatusId === status.id}
-                                                            >
-                                                                {PROJECT_STATUS_CATEGORIES.map((option) => (
-                                                                    <option key={option.value} value={option.value}>{option.label}</option>
-                                                                ))}
-                                                            </select>
+                                                                options={PROJECT_STATUS_CATEGORIES.map((option) => ({
+                                                                    label: option.label,
+                                                                    value: option.value,
+                                                                }))}
+                                                            />
                                                         ) : (
-                                                            <span className={`ent-badge ${category?.className || 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+                                                            <span className={`ent-badge ${category?.className || 'ent-badge-neutral'}`}>
                                                                 {category?.label || status.category}
                                                             </span>
                                                         )}
@@ -963,7 +974,7 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                                                         value={colorPickerValue(editDraft.color)}
                                                                         onChange={(e) => setEditDraft((prev) => ({ ...prev, color: e.target.value }))}
                                                                         disabled={savingStatusId === status.id}
-                                                                        className="h-7 w-8 rounded border border-gray-200 bg-white p-0.5"
+                                                                        className="h-7 w-8 rounded-lg border border-slate-200 bg-white p-0.5"
                                                                     />
                                                                     <input
                                                                         className="ent-input w-24 font-mono"
@@ -974,13 +985,13 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                                                     />
                                                                 </span>
                                                             ) : (
-                                                                <span className="font-mono text-[10px] text-gray-500">{status.color}</span>
+                                                                <span className="font-mono text-xs text-slate-500">{status.color}</span>
                                                             )}
                                                         </div>
                                                     </td>
                                                     <td>
                                                         {isEditing ? (
-                                                            <label className="inline-flex items-center gap-2 text-[10px] font-bold text-gray-600">
+                                                            <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
                                                                 <input
                                                                     type="checkbox"
                                                                     checked={editDraft.portalVisible}
@@ -990,11 +1001,11 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                                                 Visible
                                                             </label>
                                                         ) : status.portalVisible ? (
-                                                            <span className="ent-badge bg-emerald-50 text-emerald-700 border-emerald-200 inline-flex items-center gap-1">
+                                                            <span className="ent-badge ent-badge-success inline-flex items-center gap-1">
                                                                 <Eye size={10} aria-hidden="true" /> Portal
                                                             </span>
                                                         ) : (
-                                                            <span className="ent-badge bg-gray-100 text-gray-500 border-gray-200 inline-flex items-center gap-1">
+                                                            <span className="ent-badge ent-badge-neutral inline-flex items-center gap-1">
                                                                 <EyeOff size={10} aria-hidden="true" /> Hidden
                                                             </span>
                                                         )}
@@ -1009,7 +1020,7 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                                                         disabled={savingStatusId === status.id}
                                                                         aria-label={`Save ${status.name}`}
                                                                         title="Save"
-                                                                        className="p-1.5 rounded text-emerald-600 hover:bg-emerald-50 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                                                                        className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-emerald-700 hover:bg-emerald-50 disabled:opacity-40"
                                                                     >
                                                                         {savingStatusId === status.id ? <LoadingSpinner size="sm" /> : <Check size={14} aria-hidden="true" />}
                                                                     </button>
@@ -1018,7 +1029,7 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                                                         onClick={cancelEditStatus}
                                                                         aria-label={`Cancel editing ${status.name}`}
                                                                         title="Cancel"
-                                                                        className="p-1.5 rounded text-gray-400 hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                                                                        className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:bg-slate-100"
                                                                     >
                                                                         <X size={14} aria-hidden="true" />
                                                                     </button>
@@ -1031,7 +1042,7 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                                                         disabled={!canEditSettings || reorderingStatuses || index === 0}
                                                                         aria-label={`Move ${status.name} up`}
                                                                         title="Move up"
-                                                                        className="p-1.5 rounded text-gray-400 hover:text-primary-600 hover:bg-primary-50 disabled:opacity-30 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                                                                        className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-30 disabled:pointer-events-none"
                                                                     >
                                                                         <ArrowUp size={14} aria-hidden="true" />
                                                                     </button>
@@ -1041,7 +1052,7 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                                                         disabled={!canEditSettings || reorderingStatuses || index === workflowStatuses.length - 1}
                                                                         aria-label={`Move ${status.name} down`}
                                                                         title="Move down"
-                                                                        className="p-1.5 rounded text-gray-400 hover:text-primary-600 hover:bg-primary-50 disabled:opacity-30 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                                                                        className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-30 disabled:pointer-events-none"
                                                                     >
                                                                         <ArrowDown size={14} aria-hidden="true" />
                                                                     </button>
@@ -1051,7 +1062,7 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                                                         disabled={!canEditSettings}
                                                                         aria-label={`Edit ${status.name}`}
                                                                         title="Edit"
-                                                                        className="p-1.5 rounded text-gray-400 hover:text-primary-600 hover:bg-primary-50 disabled:opacity-30 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                                                                        className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-30 disabled:pointer-events-none"
                                                                     >
                                                                         <Pencil size={14} aria-hidden="true" />
                                                                     </button>
@@ -1061,7 +1072,7 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                                                         disabled={!canEditSettings || status.isDefault || deletingStatusId === status.id}
                                                                         aria-label={`Delete ${status.name}`}
                                                                         title={status.isDefault ? 'Default status cannot be deleted' : 'Delete'}
-                                                                        className="p-1.5 rounded text-gray-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-30 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                                                                        className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-30 disabled:pointer-events-none"
                                                                     >
                                                                         {deletingStatusId === status.id ? <LoadingSpinner size="sm" /> : <Trash2 size={14} aria-hidden="true" />}
                                                                     </button>
@@ -1074,10 +1085,10 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                                     <tr>
                                                         <td colSpan={6} className="bg-rose-50/40">
                                                             {statusRowErrors[status.id] && (
-                                                                <p role="alert" className="text-[10px] font-bold text-rose-600">{statusRowErrors[status.id]}</p>
+                                                                <p role="alert" className="text-xs font-medium text-rose-600">{statusRowErrors[status.id]}</p>
                                                             )}
                                                             {isEditing && editStatusError && (
-                                                                <p role="alert" className="text-[10px] font-bold text-rose-600">{editStatusError}</p>
+                                                                <p role="alert" className="text-xs font-medium text-rose-600">{editStatusError}</p>
                                                             )}
                                                         </td>
                                                     </tr>
@@ -1090,36 +1101,36 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                         </div>
 
                         {/* Mobile card layout (< md): same data and inline editing as the table */}
-                        <ul className="md:hidden divide-y divide-gray-100" aria-label="Workflow statuses">
+                        <ul className="md:hidden divide-y divide-slate-900/[0.06]" aria-label="Workflow statuses">
                             {workflowStatuses.map((status, index) => {
                                 const isEditing = editingStatusId === status.id;
                                 const category = CATEGORY_BADGE[status.category];
                                 return (
-                                    <li key={status.id} className="p-4 space-y-2">
+                                    <li key={status.id} className="p-4 space-y-2.5">
                                         <div className="flex items-start justify-between gap-3">
                                             <div className="min-w-0">
-                                                <p className="text-xs font-bold text-gray-900 truncate">
-                                                    <span className="text-gray-500 mr-1 tabular-nums">{index + 1}.</span>
+                                                <p className="text-xs font-semibold text-slate-900 truncate">
+                                                    <span className="text-slate-400 mr-1 tabular-nums">{index + 1}.</span>
                                                     {status.name}
-                                                    <span className="ml-1.5 font-mono text-[9px] text-gray-500">{status.key}</span>
+                                                    <span className="ml-1.5 font-mono text-[11px] text-slate-400">{status.key}</span>
                                                     {status.isDefault && (
-                                                        <span className="ml-1.5 ent-badge bg-purple-50 text-purple-700 border-purple-200">Default</span>
+                                                        <span className="ml-1.5 ent-badge ent-badge-lavender">Default</span>
                                                     )}
                                                 </p>
-                                                <div className="flex items-center gap-2 mt-1 flex-wrap">
-                                                    <span className={`ent-badge ${category?.className || 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+                                                <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                                                    <span className={`ent-badge ${category?.className || 'ent-badge-neutral'}`}>
                                                         {category?.label || status.category}
                                                     </span>
-                                                    <span className="flex items-center gap-1 font-mono text-[9px] text-gray-500">
+                                                    <span className="flex items-center gap-1 font-mono text-[11px] text-slate-500">
                                                         <span className="h-3 w-3 rounded-full border border-black/10" style={{ backgroundColor: status.color }} aria-hidden="true" />
                                                         {status.color}
                                                     </span>
                                                     {status.portalVisible ? (
-                                                        <span className="ent-badge bg-emerald-50 text-emerald-700 border-emerald-200 inline-flex items-center gap-1">
+                                                        <span className="ent-badge ent-badge-success inline-flex items-center gap-1">
                                                             <Eye size={10} aria-hidden="true" /> Portal
                                                         </span>
                                                     ) : (
-                                                        <span className="ent-badge bg-gray-100 text-gray-600 border-gray-200 inline-flex items-center gap-1">
+                                                        <span className="ent-badge ent-badge-neutral inline-flex items-center gap-1">
                                                             <EyeOff size={10} aria-hidden="true" /> Hidden
                                                         </span>
                                                     )}
@@ -1128,7 +1139,7 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                         </div>
 
                                         {isEditing ? (
-                                            <div className="space-y-2 pt-2 border-t border-gray-100">
+                                            <div className="space-y-2.5 pt-2 border-t border-slate-900/[0.06]">
                                                 <input
                                                     className="ent-input w-full"
                                                     value={editDraft.name}
@@ -1141,17 +1152,18 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                                     }}
                                                     disabled={savingStatusId === status.id}
                                                 />
-                                                <select
-                                                    className="ent-input w-full"
+                                                <CustomSelect
+                                                    searchable={false}
+                                                    portal
                                                     value={editDraft.category}
-                                                    aria-label={`Category for ${status.name}`}
-                                                    onChange={(e) => setEditDraft((prev) => ({ ...prev, category: e.target.value as ProjectStatusCategory }))}
+                                                    ariaLabel={`Category for ${status.name}`}
+                                                    onChange={(val) => setEditDraft((prev) => ({ ...prev, category: val as ProjectStatusCategory }))}
                                                     disabled={savingStatusId === status.id}
-                                                >
-                                                    {PROJECT_STATUS_CATEGORIES.map((option) => (
-                                                        <option key={option.value} value={option.value}>{option.label}</option>
-                                                    ))}
-                                                </select>
+                                                    options={PROJECT_STATUS_CATEGORIES.map((option) => ({
+                                                        label: option.label,
+                                                        value: option.value,
+                                                    }))}
+                                                />
                                                 <div className="flex items-center gap-2">
                                                     <input
                                                         type="color"
@@ -1159,7 +1171,7 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                                         value={colorPickerValue(editDraft.color)}
                                                         onChange={(e) => setEditDraft((prev) => ({ ...prev, color: e.target.value }))}
                                                         disabled={savingStatusId === status.id}
-                                                        className="h-8 w-10 rounded border border-gray-200 bg-white p-0.5"
+                                                        className="h-8 w-10 rounded-lg border border-slate-200 bg-white p-0.5"
                                                     />
                                                     <input
                                                         className="ent-input flex-1 font-mono"
@@ -1169,7 +1181,7 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                                         disabled={savingStatusId === status.id}
                                                     />
                                                 </div>
-                                                <label className="inline-flex items-center gap-2 text-[10px] font-bold text-gray-600">
+                                                <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600">
                                                     <input
                                                         type="checkbox"
                                                         checked={editDraft.portalVisible}
@@ -1183,27 +1195,27 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                                         type="button"
                                                         onClick={() => void handleSaveStatus(status.id)}
                                                         disabled={savingStatusId === status.id}
-                                                        className="px-3 py-1.5 text-[9px] font-black uppercase tracking-widest rounded border border-emerald-200 text-emerald-700 bg-emerald-50 disabled:opacity-40"
+                                                        className="btn-primary !py-1.5 !px-3 text-xs"
                                                     >
                                                         {savingStatusId === status.id ? 'Saving…' : 'Save'}
                                                     </button>
                                                     <button
                                                         type="button"
                                                         onClick={cancelEditStatus}
-                                                        className="px-3 py-1.5 text-[9px] font-black uppercase tracking-widest rounded border border-gray-200 text-gray-600 bg-white"
+                                                        className="btn-secondary !py-1.5 !px-3 text-xs"
                                                     >
                                                         Cancel
                                                     </button>
                                                 </div>
                                             </div>
                                         ) : (
-                                            <div className="flex justify-end gap-1.5 pt-2 border-t border-gray-100">
+                                            <div className="flex flex-wrap justify-end gap-1.5 pt-2 border-t border-slate-900/[0.06]">
                                                 <button
                                                     type="button"
                                                     onClick={() => void handleMoveStatus(status.id, -1)}
                                                     disabled={!canEditSettings || reorderingStatuses || index === 0}
                                                     aria-label={`Move ${status.name} up`}
-                                                    className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest rounded border border-gray-200 text-gray-600 disabled:opacity-30 disabled:pointer-events-none"
+                                                    className="btn-secondary !py-1 !px-2.5 text-xs"
                                                 >
                                                     Up
                                                 </button>
@@ -1212,7 +1224,7 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                                     onClick={() => void handleMoveStatus(status.id, 1)}
                                                     disabled={!canEditSettings || reorderingStatuses || index === workflowStatuses.length - 1}
                                                     aria-label={`Move ${status.name} down`}
-                                                    className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest rounded border border-gray-200 text-gray-600 disabled:opacity-30 disabled:pointer-events-none"
+                                                    className="btn-secondary !py-1 !px-2.5 text-xs"
                                                 >
                                                     Down
                                                 </button>
@@ -1221,7 +1233,7 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                                     onClick={() => startEditStatus(status)}
                                                     disabled={!canEditSettings}
                                                     aria-label={`Edit ${status.name}`}
-                                                    className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest rounded border border-primary-100 text-primary-700 bg-primary-50 disabled:opacity-30 disabled:pointer-events-none"
+                                                    className="btn-secondary !py-1 !px-2.5 text-xs"
                                                 >
                                                     Edit
                                                 </button>
@@ -1230,7 +1242,7 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                                     onClick={() => void handleDeleteStatus(status)}
                                                     disabled={!canEditSettings || status.isDefault || deletingStatusId === status.id}
                                                     aria-label={`Delete ${status.name}`}
-                                                    className="px-2.5 py-1.5 text-[9px] font-black uppercase tracking-widest rounded border border-rose-100 text-rose-600 bg-rose-50 disabled:opacity-30 disabled:pointer-events-none"
+                                                    className="ent-button-danger !py-1 !px-2.5 text-xs"
                                                 >
                                                     {deletingStatusId === status.id ? 'Deleting…' : 'Delete'}
                                                 </button>
@@ -1238,12 +1250,12 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                         )}
 
                                         {(statusRowErrors[status.id] || (isEditing && editStatusError)) && (
-                                            <div className="bg-rose-50/40 rounded p-2 space-y-1">
+                                            <div className="bg-rose-50/70 rounded-xl p-2.5 space-y-1">
                                                 {statusRowErrors[status.id] && (
-                                                    <p role="alert" className="text-[10px] font-bold text-rose-600">{statusRowErrors[status.id]}</p>
+                                                    <p role="alert" className="text-xs font-medium text-rose-600">{statusRowErrors[status.id]}</p>
                                                 )}
                                                 {isEditing && editStatusError && (
-                                                    <p role="alert" className="text-[10px] font-bold text-rose-600">{editStatusError}</p>
+                                                    <p role="alert" className="text-xs font-medium text-rose-600">{editStatusError}</p>
                                                 )}
                                             </div>
                                         )}
@@ -1256,60 +1268,63 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                 </div>
             </div>
 
-            {/* 3. Role Permissions Matrix */}
+            {/* 3. Role Permissions */}
             <div className="ent-card p-0 overflow-hidden">
-                <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
+                <div className="px-5 py-4 border-b border-slate-900/[0.06] flex flex-wrap justify-between items-center gap-3 bg-slate-50/70">
                     <div>
-                        <h3 className="text-sm font-black text-gray-900 uppercase tracking-widest flex items-center gap-2">
-                            <Shield size={14} className="text-primary-600" />
-                            Role Permissions Matrix
+                        <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                            <span className="w-7 h-7 rounded-full bg-slate-100 text-slate-700 inline-flex items-center justify-center">
+                                <Shield size={13} aria-hidden="true" />
+                            </span>
+                            Role permissions
                         </h3>
-                        <p className="text-[10px] text-gray-500 mt-1 uppercase tracking-wide">
+                        <p className="text-xs text-slate-500 mt-0.5">
                             Define granular access controls for project roles
                         </p>
                     </div>
                     <button
+                        type="button"
                         onClick={handleSavePermissions}
                         disabled={saving}
-                        className="btn-secondary flex items-center gap-2"
+                        className="btn-secondary gap-1.5 whitespace-nowrap"
                     >
-                        {saving ? <LoadingSpinner size="sm" /> : <Save size={14} />}
-                        Update Permissions
+                        {saving ? <LoadingSpinner size="sm" /> : <Save size={14} aria-hidden="true" />}
+                        Update permissions
                     </button>
                 </div>
 
                 <div className="overflow-x-auto hidden md:block">
-                    <table className="w-full text-left border-collapse">
+                    <table className="ent-table">
                         <thead>
-                            <tr className="bg-gray-50 border-b border-gray-100">
-                                <th className="p-4 text-[10px] font-black text-gray-400 uppercase tracking-widest w-[20%]">Module</th>
+                            <tr>
+                                <th className="text-left w-[22%]">Module</th>
                                 {PROJECT_ROLES.map(role => (
-                                    <th key={role.id} className="p-4 text-[10px] font-black text-gray-400 uppercase tracking-widest text-center">
+                                    <th key={role.id} className="text-center">
                                         {role.label}
                                     </th>
                                 ))}
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-gray-50 text-xs font-bold text-gray-700">
+                        <tbody>
                             {PROJECT_PERMISSION_MODULES.map(module => (
-                                <tr key={module.id} className="hover:bg-gray-50/50 transition-colors">
-                                    <td className="p-4">
-                                        <div className="font-bold text-gray-900">{module.label}</div>
-                                        <p className="text-[9px] text-gray-400 mt-0.5 font-normal">{module.description}</p>
+                                <tr key={module.id}>
+                                    <td>
+                                        <div className="font-semibold text-slate-900">{module.label}</div>
+                                        <p className="text-xs text-slate-500 mt-0.5">{module.description}</p>
                                     </td>
                                     {PROJECT_ROLES.map(role => (
-                                        <td key={role.id} className="p-4">
+                                        <td key={role.id}>
                                             <div className="flex flex-col gap-2 items-center">
                                                 {module.actions.map(action => (
-                                                    <div key={action} className="flex items-center gap-2">
+                                                    <label key={action} className="flex items-center gap-2 cursor-pointer">
                                                         <input
                                                             type="checkbox"
                                                             checked={permissions[role.id]?.[module.id]?.[action] ?? false}
                                                             onChange={() => togglePermission(role.id, module.id, action)}
-                                                            className="rounded border-gray-300 text-primary-600 focus:ring-primary-500 w-3.5 h-3.5"
+                                                            className="rounded border-slate-300 text-[#111827] w-3.5 h-3.5"
                                                         />
-                                                        <span className="text-[10px] uppercase tracking-wide">{action}</span>
-                                                    </div>
+                                                        <span className="text-xs capitalize text-slate-700">{action}</span>
+                                                    </label>
                                                 ))}
                                             </div>
                                         </td>
@@ -1320,27 +1335,27 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                     </table>
                 </div>
 
-                {/* Mobile card layout (< md): same permission checkboxes as the matrix */}
-                <ul className="md:hidden divide-y divide-gray-100" aria-label="Project permissions">
+                {/* Mobile card layout (< md): same permission checkboxes */}
+                <ul className="md:hidden divide-y divide-slate-900/[0.06]" aria-label="Project permissions">
                     {PROJECT_PERMISSION_MODULES.map(module => (
                         <li key={module.id} className="p-4 space-y-3">
                             <div>
-                                <p className="font-bold text-gray-900 text-[11px]">{module.label}</p>
-                                <p className="text-[9px] text-gray-500 mt-0.5">{module.description}</p>
+                                <p className="font-semibold text-slate-900 text-xs">{module.label}</p>
+                                <p className="text-xs text-slate-500 mt-0.5">{module.description}</p>
                             </div>
                             {PROJECT_ROLES.map(role => (
                                 <fieldset key={role.id}>
-                                    <legend className="text-[9px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
+                                    <legend className="text-xs font-medium text-slate-600 mb-1.5">
                                         {role.label}
                                     </legend>
                                     <div className="flex flex-wrap gap-x-4 gap-y-1.5">
                                         {module.actions.map(action => (
-                                            <label key={action} className="flex items-center gap-1.5 text-[10px] uppercase tracking-wide font-bold text-gray-700">
+                                            <label key={action} className="flex items-center gap-1.5 text-xs capitalize font-medium text-slate-700">
                                                 <input
                                                     type="checkbox"
                                                     checked={permissions[role.id]?.[module.id]?.[action] ?? false}
                                                     onChange={() => togglePermission(role.id, module.id, action)}
-                                                    className="rounded border-gray-300 text-primary-600 focus:ring-primary-500 w-3.5 h-3.5"
+                                                    className="rounded border-slate-300 text-[#111827] w-3.5 h-3.5"
                                                 />
                                                 {action}
                                             </label>
@@ -1355,16 +1370,18 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
 
             {/* 4. API Access (collections / folders / docs × members) */}
             <div className="ent-card p-0 overflow-hidden">
-                <div className="p-6 border-b border-gray-100 bg-gray-50/50">
-                    <h3 className="text-sm font-black text-gray-900 uppercase tracking-widest flex items-center gap-2">
-                        <Shield size={14} className="text-primary-600" />
-                        API Access
+                <div className="px-5 py-4 border-b border-slate-900/[0.06] bg-slate-50/70">
+                    <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                        <span className="w-7 h-7 rounded-full bg-slate-100 text-slate-700 inline-flex items-center justify-center">
+                            <Shield size={13} aria-hidden="true" />
+                        </span>
+                        API access
                     </h3>
-                    <p className="text-[10px] text-gray-500 mt-1 uppercase tracking-wide">
-                        Share API collections, folders and docs with company users and client team members
+                    <p className="text-xs text-slate-500 mt-0.5">
+                        Share API collections, folders, and docs with company users and client team members
                     </p>
                 </div>
-                <div className="p-6">
+                <div className="p-5 sm:p-6">
                     {canViewSettings && (
                         <ApiAccessMatrix
                             projectId={params.id}

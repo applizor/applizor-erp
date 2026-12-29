@@ -38,12 +38,10 @@ export default function NewCertificatePage() {
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
 
-    // Dropdown options
     const [employees, setEmployees] = useState<Employee[]>([]);
     const [candidates, setCandidates] = useState<Candidate[]>([]);
     const [templates, setTemplates] = useState<CertificateTemplate[]>([]);
 
-    // Form state
     const [type, setType] = useState<'course' | 'internship' | 'experience' | 'custom'>('course');
     const [recipientType, setRecipientType] = useState<'employee' | 'candidate'>('employee');
     const [employeeId, setEmployeeId] = useState('');
@@ -51,25 +49,21 @@ export default function NewCertificatePage() {
     const [templateId, setTemplateId] = useState('');
     const [title, setTitle] = useState('');
     const [issuedDate, setIssuedDate] = useState(new Date().toISOString().split('T')[0]);
-    const [expiryDate, setExpiryDate] = useState('');
+    const [expiryDate] = useState('');
     const [remarks, setRemarks] = useState('');
 
-    // Course fields
     const [courseName, setCourseName] = useState('');
     const [duration, setDuration] = useState('');
     const [grade, setGrade] = useState('');
     const [score, setScore] = useState('');
 
-    // Internship fields
     const [internshipRole, setInternshipRole] = useState('');
     const [guideName, setGuideName] = useState('');
     const [projectName, setProjectName] = useState('');
 
-    // Experience fields
     const [department, setDepartment] = useState('');
     const [designation, setDesignation] = useState('');
 
-    // Custom fields json editor (simplistic key-value entries)
     const [customKeyValue, setCustomKeyValue] = useState<{ key: string; value: string }[]>([
         { key: '', value: '' }
     ]);
@@ -100,17 +94,16 @@ export default function NewCertificatePage() {
                 setEmployees(recipientsRes.data);
                 setCandidates([]);
             } else {
-                setCandidates(recipientsRes.data.data || recipientsRes.data); // handles paginated format
+                setCandidates(recipientsRes.data.data || recipientsRes.data);
                 setEmployees([]);
             }
-        } catch (error: any) {
-            toast.error('Failed to load form lookup data');
+        } catch {
+            toast.error('Failed to load form options');
         } finally {
             setLoading(false);
         }
     };
 
-    // Auto fill fields on employee select (e.g. designation & dept for experience letter)
     const handleEmployeeChange = (empId: string) => {
         setEmployeeId(empId);
         if (type === 'experience' && empId) {
@@ -122,7 +115,6 @@ export default function NewCertificatePage() {
         }
     };
 
-    // Set default titles when type/template changes
     useEffect(() => {
         if (type === 'course') {
             setTitle('Course Completion Certificate');
@@ -147,7 +139,6 @@ export default function NewCertificatePage() {
             return;
         }
 
-        // Format custom fields JSON
         const customFields: Record<string, string> = {};
         customKeyValue.forEach(item => {
             if (item.key.trim() && item.value.trim()) {
@@ -193,75 +184,75 @@ export default function NewCertificatePage() {
     }
 
     return (
-        <div className="flex flex-col gap-6">
+        <div className="space-y-5 animate-fade-in pb-6">
             <PageHeader
-                title="Create Certificate"
-                subtitle="Issue a new official credential or document"
+                title="Create certificate"
+                subtitle="Draft a new official certificate or experience letter"
                 icon={Award}
                 actions={
-                    <Link href="/hrms/certificates" className="ent-button-secondary flex items-center gap-2">
-                        <ArrowLeft size={14} /> Back to Ledger
+                    <Link href="/hrms/certificates" className="btn-secondary h-9 gap-1.5">
+                        <ArrowLeft size={14} /> Back to certificates
                     </Link>
                 }
             />
 
             {loading ? (
-                <div className="flex justify-center items-center py-16 bg-white rounded-md border border-gray-200 shadow-sm">
+                <div className="ent-card flex justify-center items-center py-16">
                     <LoadingSpinner />
                 </div>
             ) : (
-                <div className="bg-white rounded-md border border-gray-200 shadow-sm p-6 max-w-4xl mx-auto w-full">
+                <div className="ent-card p-6 md:p-8 max-w-4xl mx-auto w-full">
                     <form onSubmit={handleSubmit} className="space-y-6">
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div>
-                                <label className="ent-label">Certificate Type</label>
+                            <div className="ent-form-group">
+                                <label className="ent-label">Certificate type</label>
                                 <CustomSelect
                                     value={type}
                                     onChange={(val: any) => setType(val)}
                                     options={[
-                                        { label: 'Course Certificate', value: 'course' },
-                                        { label: 'Internship Certificate', value: 'internship' },
-                                        { label: 'Experience Letter', value: 'experience' },
-                                        { label: 'Custom Document', value: 'custom' }
+                                        { label: 'Course certificate', value: 'course' },
+                                        { label: 'Internship certificate', value: 'internship' },
+                                        { label: 'Experience letter', value: 'experience' },
+                                        { label: 'Custom document', value: 'custom' }
                                     ]}
                                 />
                             </div>
 
-                            <div>
-                                <label className="ent-label">Branding Template</label>
+                            <div className="ent-form-group">
+                                <label className="ent-label">Template</label>
                                 <CustomSelect
                                     value={templateId}
                                     onChange={(val) => setTemplateId(val)}
                                     options={[
-                                        { label: '-- Use Default Design --', value: '' },
+                                        { label: 'Use default design', value: '' },
                                         ...templates.map(t => ({ label: t.name, value: t.id }))
                                     ]}
                                 />
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-gray-100 pt-4">
-                            <div>
-                                <label className="ent-label">Recipient Category</label>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-slate-900/[0.06] pt-5">
+                            <div className="ent-form-group">
+                                <label className="ent-label">Recipient category</label>
                                 <CustomSelect
                                     value={recipientType}
                                     onChange={(val: any) => setRecipientType(val)}
                                     options={[
-                                        { label: 'Active Employee', value: 'employee' },
-                                        { label: 'Recruitment Candidate / Intern', value: 'candidate' }
+                                        { label: 'Active employee', value: 'employee' },
+                                        { label: 'Recruitment candidate / intern', value: 'candidate' }
                                     ]}
                                 />
                             </div>
 
-                            <div>
+                            <div className="ent-form-group">
                                 {recipientType === 'employee' ? (
                                     <>
-                                        <label className="ent-label">Recipient Employee *</label>
+                                        <label className="ent-label">Employee <span className="text-[#e11d48]">*</span></label>
                                         <CustomSelect
                                             value={employeeId}
                                             onChange={handleEmployeeChange}
                                             options={[
-                                                { label: '-- Select Employee --', value: '' },
+                                                { label: 'Select employee…', value: '' },
                                                 ...employees.map(emp => ({
                                                     label: `${emp.firstName} ${emp.lastName} (${emp.employeeId})`,
                                                     value: emp.id
@@ -271,12 +262,12 @@ export default function NewCertificatePage() {
                                     </>
                                 ) : (
                                     <>
-                                        <label className="ent-label">Recipient Candidate / Intern *</label>
+                                        <label className="ent-label">Candidate / intern <span className="text-[#e11d48]">*</span></label>
                                         <CustomSelect
                                             value={candidateId}
                                             onChange={(val) => setCandidateId(val)}
                                             options={[
-                                                { label: '-- Select Candidate --', value: '' },
+                                                { label: 'Select candidate…', value: '' },
                                                 ...candidates.map(cand => ({
                                                     label: `${cand.firstName} ${cand.lastName} (${cand.email})`,
                                                     value: cand.id
@@ -288,72 +279,71 @@ export default function NewCertificatePage() {
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 border-t border-gray-100 pt-4">
-                            <div className="md:col-span-2">
-                                <label className="ent-label">Document Title / Display Name *</label>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 border-t border-slate-900/[0.06] pt-5">
+                            <div className="md:col-span-2 ent-form-group">
+                                <label className="ent-label">Document title <span className="text-[#e11d48]">*</span></label>
                                 <input
                                     type="text"
                                     required
                                     value={title}
                                     onChange={(e) => setTitle(e.target.value)}
-                                    className="ent-input w-full"
+                                    className="ent-input h-10"
                                     placeholder="e.g. Certificate of Achievement in React"
                                 />
                             </div>
-                            <div>
-                                <label className="ent-label">Issue Date *</label>
+                            <div className="ent-form-group">
+                                <label className="ent-label">Issue date <span className="text-[#e11d48]">*</span></label>
                                 <input
                                     type="date"
                                     required
                                     value={issuedDate}
                                     onChange={(e) => setIssuedDate(e.target.value)}
-                                    className="ent-input w-full"
+                                    className="ent-input h-10"
                                 />
                             </div>
                         </div>
 
-                        {/* Course Fields */}
                         {type === 'course' && (
-                            <div className="bg-slate-50/50 p-4 rounded-md border border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div className="md:col-span-2">
-                                    <label className="ent-label text-primary-900">Course Name *</label>
+                            <div className="pt-5 border-t border-slate-900/[0.06] grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="md:col-span-2 ent-form-group">
+                                    <label className="ent-label">Course name <span className="text-[#e11d48]">*</span></label>
                                     <input
                                         type="text"
                                         required
                                         value={courseName}
                                         onChange={(e) => setCourseName(e.target.value)}
-                                        className="ent-input w-full bg-white"
+                                        className="ent-input h-10"
                                         placeholder="e.g. Full Stack Development Bootcamp"
                                     />
                                 </div>
-                                <div>
-                                    <label className="ent-label text-primary-900">Duration</label>
+                                <div className="ent-form-group">
+                                    <label className="ent-label">Duration</label>
                                     <input
                                         type="text"
                                         value={duration}
                                         onChange={(e) => setDuration(e.target.value)}
-                                        className="ent-input w-full bg-white"
-                                        placeholder="e.g. 6 Months"
+                                        className="ent-input h-10"
+                                        placeholder="e.g. 6 months"
                                     />
                                 </div>
-                                <div className="grid grid-cols-2 gap-2">
-                                    <div>
-                                        <label className="ent-label text-primary-900">Grade</label>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div className="ent-form-group">
+                                        <label className="ent-label">Grade</label>
                                         <input
                                             type="text"
                                             value={grade}
                                             onChange={(e) => setGrade(e.target.value)}
-                                            className="ent-input w-full bg-white"
-                                            placeholder="e.g. A+ / Distinction"
+                                            className="ent-input h-10"
+                                            placeholder="e.g. A+"
                                         />
                                     </div>
-                                    <div>
-                                        <label className="ent-label text-primary-900">Score / Percentage</label>
+                                    <div className="ent-form-group">
+                                        <label className="ent-label">Score</label>
                                         <input
                                             type="text"
                                             value={score}
                                             onChange={(e) => setScore(e.target.value)}
-                                            className="ent-input w-full bg-white"
+                                            className="ent-input h-10"
                                             placeholder="e.g. 92%"
                                         />
                                     </div>
@@ -361,93 +351,90 @@ export default function NewCertificatePage() {
                             </div>
                         )}
 
-                        {/* Internship Fields */}
                         {type === 'internship' && (
-                            <div className="bg-slate-50/50 p-4 rounded-md border border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div>
-                                    <label className="ent-label text-primary-900">Internship Designation / Role *</label>
+                            <div className="pt-5 border-t border-slate-900/[0.06] grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="ent-form-group">
+                                    <label className="ent-label">Internship role <span className="text-[#e11d48]">*</span></label>
                                     <input
                                         type="text"
                                         required
                                         value={internshipRole}
                                         onChange={(e) => setInternshipRole(e.target.value)}
-                                        className="ent-input w-full bg-white"
+                                        className="ent-input h-10"
                                         placeholder="e.g. Software Engineer Intern"
                                     />
                                 </div>
-                                <div>
-                                    <label className="ent-label text-primary-900">Assigned Project Name</label>
+                                <div className="ent-form-group">
+                                    <label className="ent-label">Project name</label>
                                     <input
                                         type="text"
                                         value={projectName}
                                         onChange={(e) => setProjectName(e.target.value)}
-                                        className="ent-input w-full bg-white"
+                                        className="ent-input h-10"
                                         placeholder="e.g. Internal Inventory App"
                                     />
                                 </div>
-                                <div>
-                                    <label className="ent-label text-primary-900">Guide / Mentor Name</label>
+                                <div className="ent-form-group">
+                                    <label className="ent-label">Mentor / guide name</label>
                                     <input
                                         type="text"
                                         value={guideName}
                                         onChange={(e) => setGuideName(e.target.value)}
-                                        className="ent-input w-full bg-white"
-                                        placeholder="e.g. Ravi Sharma (VP Engineering)"
+                                        className="ent-input h-10"
+                                        placeholder="e.g. Ravi Sharma"
                                     />
                                 </div>
-                                <div>
-                                    <label className="ent-label text-primary-900">Duration</label>
+                                <div className="ent-form-group">
+                                    <label className="ent-label">Duration</label>
                                     <input
                                         type="text"
                                         value={duration}
                                         onChange={(e) => setDuration(e.target.value)}
-                                        className="ent-input w-full bg-white"
-                                        placeholder="e.g. 3 Months"
+                                        className="ent-input h-10"
+                                        placeholder="e.g. 3 months"
                                     />
                                 </div>
                             </div>
                         )}
 
-                        {/* Experience Letter Fields */}
                         {type === 'experience' && (
-                            <div className="bg-slate-50/50 p-4 rounded-md border border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div>
-                                    <label className="ent-label text-primary-900">Department</label>
+                            <div className="pt-5 border-t border-slate-900/[0.06] grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="ent-form-group">
+                                    <label className="ent-label">Department</label>
                                     <input
                                         type="text"
                                         value={department}
                                         onChange={(e) => setDepartment(e.target.value)}
-                                        className="ent-input w-full bg-white"
-                                        placeholder="e.g. Technology"
+                                        className="ent-input h-10"
+                                        placeholder="e.g. Engineering"
                                     />
                                 </div>
-                                <div>
-                                    <label className="ent-label text-primary-900">Designation / Role</label>
+                                <div className="ent-form-group">
+                                    <label className="ent-label">Designation / role</label>
                                     <input
                                         type="text"
                                         value={designation}
                                         onChange={(e) => setDesignation(e.target.value)}
-                                        className="ent-input w-full bg-white"
+                                        className="ent-input h-10"
                                         placeholder="e.g. Senior Frontend Developer"
                                     />
                                 </div>
                             </div>
                         )}
 
-                        {/* Custom / Additional Variables section */}
-                        <div className="border-t border-gray-100 pt-4">
-                            <div className="flex justify-between items-center mb-2">
-                                <label className="ent-label">Custom Template Placeholders (Key-Value)</label>
+                        <div className="border-t border-slate-900/[0.06] pt-5 space-y-2.5">
+                            <div className="flex justify-between items-center">
+                                <label className="ent-label">Custom placeholders (key-value)</label>
                                 <button
                                     type="button"
                                     onClick={() => setCustomKeyValue([...customKeyValue, { key: '', value: '' }])}
-                                    className="text-[10px] text-primary-600 font-bold uppercase tracking-wider hover:underline"
+                                    className="text-[12px] text-[#1d4ed8] font-medium hover:underline"
                                 >
-                                    + Add Variable
+                                    + Add variable
                                 </button>
                             </div>
-                            <p className="text-[10px] text-gray-500 mb-3">
-                                Provide any extra template parameters that will replace matchings like `{"{{key}}"}` in your custom HTML template.
+                            <p className="text-[12px] text-[#64748b]">
+                                Extra template parameters that replace tokens like <code className="font-mono">{'{{key}}'}</code> in custom HTML templates.
                             </p>
                             <div className="space-y-2">
                                 {customKeyValue.map((item, idx) => (
@@ -461,7 +448,7 @@ export default function NewCertificatePage() {
                                                 list[idx].key = e.target.value;
                                                 setCustomKeyValue(list);
                                             }}
-                                            className="ent-input flex-1 text-xs"
+                                            className="ent-input h-9 flex-1"
                                         />
                                         <input
                                             type="text"
@@ -472,13 +459,13 @@ export default function NewCertificatePage() {
                                                 list[idx].value = e.target.value;
                                                 setCustomKeyValue(list);
                                             }}
-                                            className="ent-input flex-1 text-xs"
+                                            className="ent-input h-9 flex-1"
                                         />
                                         {customKeyValue.length > 1 && (
                                             <button
                                                 type="button"
                                                 onClick={() => setCustomKeyValue(customKeyValue.filter((_, i) => i !== idx))}
-                                                className="text-red-500 hover:text-red-700 text-xs p-1"
+                                                className="text-[#be123c] hover:bg-[#fdecec] px-2.5 py-1 rounded-lg text-[12px] font-medium"
                                             >
                                                 Remove
                                             </button>
@@ -488,29 +475,27 @@ export default function NewCertificatePage() {
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-1 gap-4 border-t border-gray-100 pt-4">
-                            <div>
-                                <label className="ent-label">Remarks / Internal Notes</label>
-                                <textarea
-                                    value={remarks}
-                                    onChange={(e) => setRemarks(e.target.value)}
-                                    rows={2}
-                                    className="ent-input w-full"
-                                    placeholder="Add any internal reference or notes regarding this certification issue..."
-                                />
-                            </div>
+                        <div className="border-t border-slate-900/[0.06] pt-5 ent-form-group">
+                            <label className="ent-label">Remarks / internal notes</label>
+                            <textarea
+                                value={remarks}
+                                onChange={(e) => setRemarks(e.target.value)}
+                                rows={2}
+                                className="ent-textarea resize-none"
+                                placeholder="Internal notes or reference details…"
+                            />
                         </div>
 
-                        <div className="flex justify-end gap-3 border-t border-gray-100 pt-6">
-                            <Link href="/hrms/certificates" className="ent-button-secondary py-2 px-4">
+                        <div className="flex justify-end gap-2 border-t border-slate-900/[0.06] pt-5">
+                            <Link href="/hrms/certificates" className="btn-secondary">
                                 Cancel
                             </Link>
                             <button
                                 type="submit"
                                 disabled={saving}
-                                className="btn-primary py-2 px-5 flex items-center gap-2"
+                                className="btn-primary gap-1.5"
                             >
-                                {saving ? <LoadingSpinner /> : <Save size={14} />} Save Draft
+                                {saving ? <LoadingSpinner size="sm" /> : <Save size={14} />} Save draft
                             </button>
                         </div>
                     </form>

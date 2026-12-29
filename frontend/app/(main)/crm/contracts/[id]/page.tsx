@@ -3,15 +3,14 @@
 import { useState, useEffect } from 'react';
 import api from '@/lib/api';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { ArrowLeft, Send, Edit, Download, Mail, Eye, MousePointer, Calendar, History, FileText, CheckCircle, Activity, Globe, Smartphone, Monitor } from 'lucide-react';
+import { ArrowLeft, Send, Edit, Download, Mail, Eye, Calendar, History, FileText, CheckCircle, Activity, Globe, Smartphone, Monitor } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useToast } from '@/hooks/useToast';
-import { Button } from '@/components/ui/Button';
+import { CustomSelect } from '@/components/ui/CustomSelect';
+import { MicroBentoCard } from '@/components/ui/DetailBentoPrimitives';
 import { formatCurrency as formatCurrencyValue, formatDate, formatDateTime } from '@/lib/format';
 
 export default function ContractDetailsPage({ params }: { params: { id: string } }) {
-    const router = useRouter();
     const toast = useToast();
     const [loading, setLoading] = useState(true);
     const [contract, setContract] = useState<any>(null);
@@ -39,9 +38,8 @@ export default function ContractDetailsPage({ params }: { params: { id: string }
     const handleCompanySign = async () => {
         if (!confirm('Are you sure you want to digitally sign this contract as the authorized company representative?')) return;
 
-        setSending(true); // Reuse loading state
+        setSending(true);
         try {
-            // Generate a simple text signature on canvas
             const canvas = document.createElement('canvas');
             canvas.width = 400;
             canvas.height = 100;
@@ -50,13 +48,13 @@ export default function ContractDetailsPage({ params }: { params: { id: string }
                 ctx.fillStyle = 'white';
                 ctx.fillRect(0, 0, 400, 100);
                 ctx.font = 'bold 24px Arial';
-                ctx.fillStyle = '#065f46'; // Emerald 900
+                ctx.fillStyle = '#065f46';
                 ctx.fillText('Authorized Signatory', 20, 40);
                 ctx.font = '16px monospace';
                 ctx.fillStyle = '#333';
                 ctx.fillText(`Date: ${formatDate(new Date())}`, 20, 70);
             }
-            const signature = canvas.toDataURL(); // Base64
+            const signature = canvas.toDataURL();
 
             await api.post(`/contracts/${params.id}/sign-company`, { signature });
             toast.success('Contract signed successfully');
@@ -73,7 +71,7 @@ export default function ContractDetailsPage({ params }: { params: { id: string }
         try {
             await api.post(`/contracts/${params.id}/send`);
             toast.success('Contract sent to client successfully');
-            fetchContract(); // Refresh status and activities
+            fetchContract();
         } catch (error: any) {
             toast.error(error.response?.data?.error || 'Failed to send contract');
         } finally {
@@ -81,226 +79,295 @@ export default function ContractDetailsPage({ params }: { params: { id: string }
         }
     };
 
-    if (loading) return (
-        <div className="flex justify-center items-center h-96">
-            <LoadingSpinner size="lg" />
-        </div>
-    );
+    if (loading) {
+        return (
+            <div className="flex justify-center items-center h-96">
+                <LoadingSpinner size="lg" />
+            </div>
+        );
+    }
 
     const getStatusBadge = (status: string) => {
-        const styles: any = {
-            draft: 'ent-badge ent-badge-neutral font-bold',
-            sent: 'ent-badge ent-badge-info font-bold',
-            viewed: 'ent-badge ent-badge-warning font-bold',
-            signed: 'ent-badge ent-badge-success font-bold',
-            expired: 'ent-badge ent-badge-danger font-bold',
-            cancelled: 'ent-badge bg-slate-100 text-slate-400 border-slate-200 font-bold'
+        const styles: Record<string, string> = {
+            draft: 'ent-badge ent-badge-neutral',
+            sent: 'ent-badge ent-badge-info',
+            viewed: 'ent-badge ent-badge-warning',
+            signed: 'ent-badge ent-badge-success',
+            expired: 'ent-badge ent-badge-danger',
+            cancelled: 'ent-badge ent-badge-neutral'
         };
+        const label = status ? status.charAt(0).toUpperCase() + status.slice(1) : 'Draft';
         return (
             <span className={styles[status] || styles.draft}>
-                {status?.toUpperCase() || 'DRAFT'}
+                <span className="w-1.5 h-1.5 rounded-full bg-current" aria-hidden="true" />
+                {label}
             </span>
         );
     };
 
-    if (!contract) return <div>Contract not found</div>;
+    if (!contract) {
+        return (
+            <div className="ent-card p-12 text-center text-[#64748b] text-[13px]">
+                Contract not found.
+            </div>
+        );
+    }
 
     const stats = [
-        { label: 'Contract Value', value: formatCurrencyValue(contract.contractValue, contract.currency || 'INR'), icon: FileText, color: 'text-emerald-600', bg: 'bg-emerald-50' },
-        { label: 'Total Views', value: contract.viewCount || 0, icon: Eye, color: 'text-blue-600', bg: 'bg-blue-50' },
-        { label: 'Email Opens', value: contract.emailOpens || 0, icon: Mail, color: 'text-violet-600', bg: 'bg-violet-50' },
-        { label: 'Last Viewed', value: contract.lastViewedAt ? formatDate(contract.lastViewedAt) : 'Never', icon: Calendar, color: 'text-amber-600', bg: 'bg-amber-50' },
+        { label: 'Contract value', value: formatCurrencyValue(contract.contractValue, contract.currency || 'INR'), icon: FileText, pillBg: 'bg-[#e6f7ee] text-[#15803d]' },
+        { label: 'Total views', value: contract.viewCount || 0, icon: Eye, pillBg: 'bg-[#e8f2ff] text-[#1d4ed8]' },
+        { label: 'Email opens', value: contract.emailOpens || 0, icon: Mail, pillBg: 'bg-[#f1ebff] text-[#6d28d9]' },
+        { label: 'Last viewed', value: contract.lastViewedAt ? formatDate(contract.lastViewedAt) : 'Never', icon: Calendar, pillBg: 'bg-[#fff2e5] text-[#c2410c]' },
     ];
 
     return (
-        <div className="max-w-6xl mx-auto space-y-6 pb-20 animate-fade-in my-8 px-4">
-
+        <div className="max-w-6xl mx-auto space-y-5 pb-16 animate-fade-in">
             {/* Header */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
+            <div className="ent-page-header-container">
+                <div className="min-w-0 flex-1">
                     <Link
                         href="/crm/contracts"
-                        className="flex items-center text-slate-500 hover:text-primary-600 transition-colors text-[10px] font-black uppercase tracking-widest mb-3"
+                        className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#64748b] hover:text-[#0f172a] transition-colors mb-2"
                     >
-                        <ArrowLeft size={12} className="mr-1" />
-                        Back to Contracts
+                        <ArrowLeft size={13} aria-hidden="true" />
+                        Back to contracts
                     </Link>
-                    <h1 className="ent-page-title text-2xl">{contract.title}</h1>
-                    <div className="flex items-center gap-3 mt-1.5">
+                    <h1 className="ent-page-title text-[22px] break-words">{contract.title}</h1>
+                    <div className="flex flex-wrap items-center gap-2.5 mt-2">
                         {getStatusBadge(contract.status)}
-                        <span className="text-slate-300 text-[10px]">•</span>
-                        <span className="text-[10px] text-slate-500 font-black uppercase tracking-widest">
-                            Client: <span className="text-slate-900">{contract.client.name}</span>
+                        <span className="text-[12px] text-[#64748b]">
+                            Client: <span className="font-medium text-[#0f172a]">{contract.client.name}</span>
                         </span>
                         {contract.project && (
-                            <>
-                                <span className="text-slate-300 text-[10px]">•</span>
-                                <span className="text-[10px] text-slate-500 font-black uppercase tracking-widest">
-                                    Project: <span className="text-slate-900">{contract.project.name}</span>
-                                </span>
-                            </>
+                            <span className="text-[12px] text-[#64748b]">
+                                · Project: <span className="font-medium text-[#0f172a]">{contract.project.name}</span>
+                            </span>
                         )}
                         {contract.contractType && (
-                            <>
-                                <span className="text-slate-300 text-[10px]">•</span>
-                                <span className="text-[10px] text-slate-500 font-black uppercase tracking-widest">
-                                    Type: <span className="text-slate-900">{contract.contractType}</span>
-                                </span>
-                            </>
+                            <span className="text-[12px] text-[#64748b]">
+                                · Type: <span className="font-medium text-[#0f172a]">{contract.contractType}</span>
+                            </span>
                         )}
                     </div>
                 </div>
 
-                <div className="flex items-center gap-3">
-                    {/* Sign as Company Button */}
+                <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto justify-start lg:justify-end">
                     {!contract.companySignature && (
                         <button
+                            type="button"
                             onClick={handleCompanySign}
-                            className="btn-primary bg-emerald-600 hover:bg-emerald-700 border-none gap-2"
+                            disabled={sending}
+                            className="btn-secondary gap-1.5 whitespace-nowrap"
                         >
-                            <CheckCircle size={14} />
-                            SIGN AS COMPANY
+                            <CheckCircle size={14} aria-hidden="true" />
+                            Sign as company
                         </button>
                     )}
 
                     {contract.status === 'draft' && (
                         <Link
                             href={`/crm/contracts/${params.id}/edit`}
-                            className="btn-secondary gap-2"
+                            className="btn-secondary gap-1.5 whitespace-nowrap"
                         >
-                            <Edit size={14} /> EDIT
+                            <Edit size={14} aria-hidden="true" />
+                            Edit
                         </Link>
                     )}
                     {contract.status === 'draft' && (
                         <button
+                            type="button"
                             onClick={handleSend}
-                            className="btn-primary gap-2"
+                            disabled={sending}
+                            className="btn-primary gap-1.5 whitespace-nowrap"
                         >
-                            <Send size={14} />
-                            PUBLISH & SEND
+                            <Send size={14} aria-hidden="true" />
+                            Publish &amp; send
                         </button>
                     )}
-                    {/* Allow Resending if Sent OR Signed */}
                     {(contract.status === 'sent' || contract.status === 'signed') && (
                         <button
+                            type="button"
                             onClick={handleSend}
-                            className="btn-secondary gap-2"
+                            disabled={sending}
+                            className="btn-secondary gap-1.5 whitespace-nowrap"
                         >
-                            <Send size={14} />
-                            RESEND EMAIL
+                            <Send size={14} aria-hidden="true" />
+                            Resend email
                         </button>
                     )}
 
-                    <div className="flex flex-col gap-2 bg-slate-50 p-3 rounded-md border border-slate-200">
-                        <div className="flex items-center gap-2">
+                    <div className="inline-flex items-center gap-2 rounded-lg bg-white/80 border border-slate-900/[0.08] px-3 py-1.5">
+                        <label htmlFor="useLetterhead" className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#334155] cursor-pointer select-none whitespace-nowrap">
                             <input
                                 type="checkbox"
                                 id="useLetterhead"
                                 checked={useLetterhead}
                                 onChange={(e) => setUseLetterhead(e.target.checked)}
-                                className="w-3.5 h-3.5 rounded border-slate-300 text-primary-600 focus:ring-primary-500 cursor-pointer"
+                                className="w-3.5 h-3.5 rounded border-slate-300 text-[#111827] focus:ring-slate-900 cursor-pointer"
                             />
-                            <label htmlFor="useLetterhead" className="stat-label cursor-pointer select-none">LETTERHEAD</label>
-                        </div>
+                            Letterhead
+                        </label>
                         {useLetterhead && (
-                            <select
-                                value={letterheadMode}
-                                onChange={(e) => setLetterheadMode(e.target.value as 'MODE_A' | 'MODE_B')}
-                                className="text-[10px] font-black uppercase tracking-widest bg-white border border-slate-200 rounded px-2 py-1 focus:ring-primary-500"
-                            >
-                                <option value="MODE_A">MODE A (ALL PAGES)</option>
-                                <option value="MODE_B">MODE B (FIRST PAGE)</option>
-                            </select>
+                            <div className="w-32">
+                                <CustomSelect
+                                    value={letterheadMode}
+                                    onChange={(val) => setLetterheadMode(val as 'MODE_A' | 'MODE_B')}
+                                    searchable={false}
+                                    options={[
+                                        { label: 'All pages', value: 'MODE_A' },
+                                        { label: 'First page', value: 'MODE_B' },
+                                    ]}
+                                    ariaLabel="Letterhead page mode"
+                                />
+                            </div>
                         )}
                     </div>
 
                     <a
                         href={`${process.env.NEXT_PUBLIC_API_URL}/contracts/${contract.id}/pdf?useLetterhead=${useLetterhead}&letterheadMode=${letterheadMode}`}
                         target="_blank"
-                        className="btn-primary gap-2 shadow-lg shadow-primary-900/10"
+                        className="btn-primary gap-1.5 whitespace-nowrap"
                     >
-                        <Download size={14} /> PDF
+                        <Download size={14} aria-hidden="true" />
+                        Download PDF
                     </a>
                 </div>
             </div>
 
-            {/* Tabs */}
-            <div className="border-b border-slate-200 flex gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <MicroBentoCard
+                    label="Contract value"
+                    value={formatCurrencyValue(contract.contractValue, contract.currency || 'INR')}
+                    sublabel={contract.contractType || 'Standard agreement'}
+                    badge={contract.status}
+                    badgeTone={contract.status === 'signed' ? 'success' : contract.status === 'expired' ? 'danger' : 'neutral'}
+                    highlight
+                />
+                <MicroBentoCard
+                    label="Total views"
+                    value={contract.viewCount || 0}
+                    sublabel={contract.lastViewedAt ? `Last viewed ${formatDate(contract.lastViewedAt)}` : 'Not viewed yet'}
+                    visual="bars"
+                />
+                <MicroBentoCard
+                    label="Email engagement"
+                    value={contract.emailOpens || 0}
+                    sublabel="Tracked email opens"
+                />
+                <MicroBentoCard
+                    label="Signing status"
+                    value={
+                        contract.companySignature && contract.clientSignature
+                            ? '2 / 2 signed'
+                            : contract.companySignature || contract.clientSignature
+                                ? '1 / 2 signed'
+                                : '0 / 2 signed'
+                    }
+                    sublabel={contract.signedAt ? `Completed ${formatDate(contract.signedAt)}` : 'Awaiting signatures'}
+                    visual="progress"
+                    progress={
+                        contract.companySignature && contract.clientSignature
+                            ? 100
+                            : contract.companySignature || contract.clientSignature
+                                ? 50
+                                : 0
+                    }
+                />
+            </div>
+
+            {/* Segmented Pill Tabs */}
+            <div className="ent-seg-tabs" role="tablist" aria-label="Contract sections">
                 <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'overview'}
+                    data-active={activeTab === 'overview'}
                     onClick={() => setActiveTab('overview')}
-                    className={`pb-3 text-xs font-black uppercase tracking-widest border-b-2 transition-colors ${activeTab === 'overview' ? 'border-primary-600 text-primary-600' : 'border-transparent text-slate-500 hover:text-slate-800'
-                        }`}
+                    className="ent-seg-tab"
                 >
                     Overview
                 </button>
                 <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'tracking'}
+                    data-active={activeTab === 'tracking'}
                     onClick={() => setActiveTab('tracking')}
-                    className={`pb-3 text-xs font-black uppercase tracking-widest border-b-2 transition-colors flex items-center gap-2 ${activeTab === 'tracking' ? 'border-primary-600 text-primary-600' : 'border-transparent text-slate-500 hover:text-slate-800'
-                        }`}
+                    className="ent-seg-tab inline-flex items-center gap-1.5"
                 >
                     Tracking
-                    <span className="bg-primary-50 text-primary-600 px-1.5 py-0.5 rounded text-[9px]">{contract.viewCount || 0}</span>
+                    <span className="px-1.5 py-0.5 rounded-md bg-[#e8f2ff] text-[#1d4ed8] text-[10px] font-semibold tabular-nums">
+                        {contract.viewCount || 0}
+                    </span>
                 </button>
             </div>
 
             {/* Overview Tab */}
             {activeTab === 'overview' && (
-                <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden animate-in fade-in slide-in-from-bottom-2 duration-300">
-                    <div className="p-12 min-h-[500px] prose prose-slate max-w-none prose-headings:font-black prose-p:text-slate-600">
-                        {/* Watermark for draft */}
+                <div className="ent-card overflow-hidden relative animate-fade-in">
+                    <div className="p-8 md:p-12 min-h-[500px] prose prose-slate max-w-none prose-headings:font-semibold prose-p:text-[#334155]">
                         {contract.status === 'draft' && (
-                            <div className="absolute top-10 right-10 opacity-10 pointer-events-none">
-                                <span className="text-8xl font-black text-slate-900 uppercase -rotate-12 block border-4 border-slate-900 p-4 rounded-xl">DRAFT</span>
+                            <div className="absolute top-10 right-10 opacity-10 pointer-events-none select-none">
+                                <span className="text-7xl font-semibold text-[#0f172a] -rotate-12 block border-4 border-[#0f172a] px-4 py-2 rounded-xl">
+                                    Draft
+                                </span>
                             </div>
                         )}
                         <div dangerouslySetInnerHTML={{ __html: contract.content }} />
                     </div>
 
-                    {/* Signatures Section - Always Visible if any signature exists */}
                     {(contract.clientSignature || contract.companySignature) && (
-                        <div className="p-8 bg-slate-50/50 border-t border-slate-100 flex flex-col md:flex-row items-start justify-between gap-12 mt-12">
-
+                        <div className="p-6 md:p-8 border-t border-slate-900/[0.06] grid grid-cols-1 md:grid-cols-2 gap-6">
                             {/* Company Signature */}
-                            <div className="flex-1 space-y-4">
-                                <h3 className="text-xs font-black uppercase tracking-widest text-slate-500 pb-2 border-b border-slate-200">Company Signature</h3>
+                            <div className="rounded-xl bg-white/80 border border-slate-900/[0.06] p-5 space-y-3">
+                                <h3 className="text-[12.5px] font-semibold text-[#475569] pb-2 border-b border-slate-900/[0.06]">
+                                    Company signature
+                                </h3>
                                 {contract.companySignature ? (
                                     <>
-                                        <div className="bg-white p-4 border border-emerald-100 rounded-lg inline-block">
+                                        <div className="bg-white p-3.5 border border-slate-900/[0.06] rounded-xl inline-block">
                                             <img src={contract.companySignature} alt="Company Signature" className="h-16 opacity-90" />
                                         </div>
-                                        <div className="text-xs space-y-1 text-slate-600">
-                                            <p className="font-bold text-emerald-700 flex items-center gap-1.5"><CheckCircle size={12} /> Signed by Authorized Representative</p>
+                                        <div className="text-[12px] space-y-1 text-[#475569]">
+                                            <p className="font-medium text-[#15803d] flex items-center gap-1.5">
+                                                <CheckCircle size={13} aria-hidden="true" />
+                                                Signed by authorized representative
+                                            </p>
                                             <p>Date: {formatDateTime(contract.companySignedAt)}</p>
                                         </div>
                                     </>
                                 ) : (
-                                    <div className="p-6 border-2 border-dashed border-slate-200 rounded-lg text-center">
-                                        <p className="text-xs text-slate-400 font-medium">Waiting for Company Signature</p>
+                                    <div className="py-5 text-center border-t border-dashed border-slate-900/[0.08]">
+                                        <p className="text-[12px] text-[#64748b]">Waiting for company signature</p>
                                     </div>
                                 )}
                             </div>
 
                             {/* Client Signature */}
-                            <div className="flex-1 space-y-4">
-                                <h3 className="text-xs font-black uppercase tracking-widest text-slate-500 pb-2 border-b border-slate-200">Client Signature</h3>
+                            <div className="rounded-xl bg-white/80 border border-slate-900/[0.06] p-5 space-y-3">
+                                <h3 className="text-[12.5px] font-semibold text-[#475569] pb-2 border-b border-slate-900/[0.06]">
+                                    Client signature
+                                </h3>
                                 {contract.clientSignature ? (
                                     <>
-                                        <div className="bg-white p-4 border border-emerald-100 rounded-lg inline-block">
+                                        <div className="bg-white p-3.5 border border-slate-900/[0.06] rounded-xl inline-block">
                                             <img src={contract.clientSignature} alt="Client Signature" className="h-16 opacity-90" />
                                         </div>
-                                        <div className="text-xs space-y-1 text-slate-600">
-                                            <p className="font-bold text-emerald-700 flex items-center gap-1.5"><CheckCircle size={12} /> Signed by {contract.signerName}</p>
+                                        <div className="text-[12px] space-y-1 text-[#475569]">
+                                            <p className="font-medium text-[#15803d] flex items-center gap-1.5">
+                                                <CheckCircle size={13} aria-hidden="true" />
+                                                Signed by {contract.signerName}
+                                            </p>
                                             <p>Date: {formatDateTime(contract.signedAt)}</p>
-                                            <p className="font-mono text-[10px] text-slate-400">IP: {contract.signerIp}</p>
+                                            <p className="font-mono text-[11px] text-[#64748b]">IP: {contract.signerIp}</p>
                                         </div>
                                     </>
                                 ) : (
-                                    <div className="p-6 border-2 border-dashed border-slate-200 rounded-lg text-center">
-                                        <p className="text-xs text-slate-400 font-medium">Waiting for Client Signature</p>
+                                    <div className="py-5 text-center border-t border-dashed border-slate-900/[0.08]">
+                                        <p className="text-[12px] text-[#64748b]">Waiting for client signature</p>
                                     </div>
                                 )}
                             </div>
-
                         </div>
                     )}
                 </div>
@@ -308,109 +375,107 @@ export default function ContractDetailsPage({ params }: { params: { id: string }
 
             {/* Tracking Tab */}
             {activeTab === 'tracking' && (
-                <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
-
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div className="space-y-5 animate-fade-in">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                         {stats.map((stat) => (
                             <div key={stat.label} className="ent-card p-5 flex items-center gap-4">
-                                <div className={`p-2.5 rounded-md ${stat.bg} ${stat.color} shadow-sm border border-black/5`}>
-                                    <stat.icon size={18} />
+                                <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${stat.pillBg}`}>
+                                    <stat.icon size={17} aria-hidden="true" />
                                 </div>
-                                <div>
-                                    <span className="stat-label">{stat.label}</span>
-                                    <span className="block stat-value">{stat.value}</span>
+                                <div className="min-w-0">
+                                    <span className="stat-label block">{stat.label}</span>
+                                    <span className="block text-[20px] font-semibold text-[#0f172a] tabular-nums tracking-[-0.02em] truncate">
+                                        {stat.value}
+                                    </span>
                                 </div>
                             </div>
                         ))}
                     </div>
 
-                    {/* Timeline */}
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                        <div className="md:col-span-2 space-y-4">
-                            <h3 className="text-xs font-black uppercase tracking-widest text-slate-900 flex items-center gap-2 mb-4">
-                                <History size={14} /> Activity Timeline
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                        <div className="lg:col-span-2 ent-card p-6">
+                            <h3 className="text-[14px] font-semibold text-[#0f172a] flex items-center gap-2 mb-5">
+                                <History size={15} className="text-[#64748b]" aria-hidden="true" />
+                                Activity timeline
                             </h3>
 
-                            <div className="ent-card p-6">
-                                <div className="space-y-8 relative before:absolute before:inset-0 before:ml-5 before:-translate-x-px md:before:mx-auto md:before:translate-x-0 before:h-full before:w-0.5 before:bg-gradient-to-b before:from-transparent before:via-slate-200 before:to-transparent">
-                                    {contract.activities && contract.activities.length > 0 ? (
-                                        contract.activities.map((activity: any, idx: number) => (
-                                            <div key={activity.id} className="relative flex items-center justify-between md:justify-normal md:odd:flex-row-reverse group is-active">
-
-                                                {/* Icon */}
-                                                <div className="flex items-center justify-center w-10 h-10 rounded-full border border-white bg-slate-50 text-slate-500 shadow shrink-0 md:order-1 md:group-odd:-translate-x-1/2 md:group-even:translate-x-1/2 z-10">
-                                                    {activity.type === 'VIEWED' ? <Eye size={16} className="text-blue-500" /> :
-                                                        (activity.type === 'EMAIL_SENT' || activity.type === 'RESENT_EMAIL') ? <Mail size={16} className="text-violet-500" /> :
-                                                            (activity.type === 'SIGNED' || activity.type === 'COMPANY_SIGNED') ? <CheckCircle size={16} className="text-emerald-500" /> :
-                                                                activity.type === 'DOWNLOADED' ? <Download size={16} className="text-slate-600" /> :
-                                                                    <Activity size={16} />}
-                                                </div>
-
-                                                {/* Card */}
-                                                <div className="w-[calc(100%-4rem)] md:w-[calc(50%-2.5rem)] bg-white p-4 rounded-lg border border-slate-100 shadow-sm hover:shadow-md transition-shadow">
-                                                    <div className="flex items-center justify-between space-x-2 is-active mb-1">
-                                                        <div className="font-bold text-slate-900 text-sm">{activity.type.replace(/_/g, ' ')}</div>
-                                                        <time className="font-mono text-[10px] text-slate-400">{formatDateTime(activity.createdAt)}</time>
+                            {contract.activities && contract.activities.length > 0 ? (
+                                <div className="divide-y divide-slate-900/[0.06]">
+                                    {contract.activities.map((activity: any) => (
+                                        <div key={activity.id} className="py-4 first:pt-0 last:pb-0 flex items-start gap-3.5">
+                                            <div className="flex items-center justify-center w-9 h-9 rounded-full bg-slate-100/80 text-[#334155] shrink-0">
+                                                {activity.type === 'VIEWED' ? <Eye size={15} className="text-[#1d4ed8]" /> :
+                                                    (activity.type === 'EMAIL_SENT' || activity.type === 'RESENT_EMAIL') ? <Mail size={15} className="text-[#6d28d9]" /> :
+                                                        (activity.type === 'SIGNED' || activity.type === 'COMPANY_SIGNED') ? <CheckCircle size={15} className="text-[#15803d]" /> :
+                                                            activity.type === 'DOWNLOADED' ? <Download size={15} className="text-[#334155]" /> :
+                                                                <Activity size={15} />}
+                                            </div>
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                                                    <div className="font-medium text-[#0f172a] text-[13px] capitalize">
+                                                        {activity.type.replace(/_/g, ' ').toLowerCase()}
                                                     </div>
-                                                    <div className="text-slate-500 text-xs leading-relaxed">
-                                                        {activity.type === 'VIEWED' && 'Client viewed the contract details page.'}
-                                                        {activity.type === 'EMAIL_SENT' && `Contract sent to ${activity.metadata?.recipient || 'client'}.`}
-                                                        {(activity.type === 'SIGNED' || activity.type === 'COMPANY_SIGNED') && `Successfully signed by ${activity.metadata?.name}.`}
-                                                        {activity.type === 'DOWNLOADED' && 'Contract PDF was downloaded.'}
+                                                    <time className="font-mono text-[11px] text-[#64748b]">
+                                                        {formatDateTime(activity.createdAt)}
+                                                    </time>
+                                                </div>
+                                                <div className="text-[#475569] text-[12.5px] leading-relaxed">
+                                                    {activity.type === 'VIEWED' && 'Client viewed the contract details page.'}
+                                                    {activity.type === 'EMAIL_SENT' && `Contract sent to ${activity.metadata?.recipient || 'client'}.`}
+                                                    {(activity.type === 'SIGNED' || activity.type === 'COMPANY_SIGNED') && `Signed by ${activity.metadata?.name}.`}
+                                                    {activity.type === 'DOWNLOADED' && 'Contract PDF was downloaded.'}
 
+                                                    {(activity.ipAddress || activity.userAgent) && (
                                                         <div className="mt-2 flex flex-wrap gap-2">
                                                             {activity.ipAddress && (
-                                                                <span className="inline-flex items-center gap-1 text-[9px] text-slate-400 bg-slate-50 px-1.5 py-0.5 rounded border border-slate-100">
-                                                                    <Globe size={10} /> {activity.ipAddress}
+                                                                <span className="inline-flex items-center gap-1 text-[11px] text-[#64748b] bg-slate-50/80 px-2 py-0.5 rounded-md border border-slate-200/60">
+                                                                    <Globe size={11} aria-hidden="true" /> {activity.ipAddress}
                                                                 </span>
                                                             )}
                                                             {activity.userAgent && (
-                                                                <span className="inline-flex items-center gap-1 text-[9px] text-slate-400 bg-slate-50 px-1.5 py-0.5 rounded border border-slate-100">
-                                                                    {activity.userAgent.includes('Mobile') ? <Smartphone size={10} /> : <Monitor size={10} />}
-                                                                    {activity.userAgent.split(')')[0].split('(')[1]?.substring(0, 20) || 'Device'}...
+                                                                <span className="inline-flex items-center gap-1 text-[11px] text-[#64748b] bg-slate-50/80 px-2 py-0.5 rounded-md border border-slate-200/60">
+                                                                    {activity.userAgent.includes('Mobile') ? <Smartphone size={11} /> : <Monitor size={11} />}
+                                                                    {activity.userAgent.split(')')[0].split('(')[1]?.substring(0, 24) || 'Device'}
                                                                 </span>
                                                             )}
                                                         </div>
-                                                    </div>
+                                                    )}
                                                 </div>
                                             </div>
-                                        ))
-                                    ) : (
-                                        <div className="text-center py-10">
-                                            <p className="text-slate-400 text-sm">No activity recorded yet.</p>
                                         </div>
-                                    )}
+                                    ))}
                                 </div>
-                            </div>
+                            ) : (
+                                <p className="text-center py-10 text-[#64748b] text-[13px]">
+                                    No activity recorded yet.
+                                </p>
+                            )}
                         </div>
 
-                        <div className="space-y-6">
-                            {/* Client Device Info derived from activity userAgent */}
+                        <div>
                             <div className="ent-card p-6">
-                                <h3 className="text-xs font-black uppercase tracking-widest text-slate-900 mb-4">Device Analytics</h3>
-                                <div className="space-y-4">
-                                    {contract.activities?.some((a: any) => a.userAgent?.includes('Mobile')) ? (
-                                        <div className="flex items-center gap-3">
-                                            <div className="p-2 bg-indigo-50 text-indigo-600 rounded">
-                                                <Smartphone size={18} />
-                                            </div>
-                                            <div>
-                                                <p className="text-xs font-bold text-slate-700">Mobile Access</p>
-                                                <p className="text-[10px] text-slate-400">Client accessed via mobile device</p>
-                                            </div>
+                                <h3 className="text-[14px] font-semibold text-[#0f172a] mb-4">Device analytics</h3>
+                                {contract.activities?.some((a: any) => a.userAgent?.includes('Mobile')) ? (
+                                    <div className="flex items-center gap-3">
+                                        <div className="w-9 h-9 rounded-full bg-[#e8f2ff] text-[#1d4ed8] flex items-center justify-center shrink-0">
+                                            <Smartphone size={16} aria-hidden="true" />
                                         </div>
-                                    ) : (
-                                        <div className="flex items-center gap-3">
-                                            <div className="p-2 bg-slate-50 text-slate-400 rounded">
-                                                <Monitor size={18} />
-                                            </div>
-                                            <div>
-                                                <p className="text-xs font-bold text-slate-700">Desktop Access</p>
-                                                <p className="text-[10px] text-slate-400">Primary access via desktop</p>
-                                            </div>
+                                        <div>
+                                            <p className="text-[13px] font-medium text-[#0f172a]">Mobile access</p>
+                                            <p className="text-[11.5px] text-[#64748b]">Client accessed via mobile device</p>
                                         </div>
-                                    )}
-                                </div>
+                                    </div>
+                                ) : (
+                                    <div className="flex items-center gap-3">
+                                        <div className="w-9 h-9 rounded-full bg-[#eef2f6] text-[#475569] flex items-center justify-center shrink-0">
+                                            <Monitor size={16} aria-hidden="true" />
+                                        </div>
+                                        <div>
+                                            <p className="text-[13px] font-medium text-[#0f172a]">Desktop access</p>
+                                            <p className="text-[11.5px] text-[#64748b]">Primary access via desktop</p>
+                                        </div>
+                                    </div>
+                                )}
                             </div>
                         </div>
                     </div>

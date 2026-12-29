@@ -5,9 +5,9 @@ export function InvoiceListSkeleton() {
     return (
         <div className="space-y-6 animate-pulse">
             {/* Stats Skeletons */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 {[1, 2, 3, 4].map((i) => (
-                    <div key={i} className="bg-white p-6 rounded-md border border-slate-100 shadow-sm space-y-3">
+                    <div key={i} className="ent-card p-5 space-y-3">
                         <Skeleton className="h-3 w-20" />
                         <Skeleton className="h-8 w-24" />
                         <Skeleton className="h-2 w-full" />
@@ -16,12 +16,12 @@ export function InvoiceListSkeleton() {
             </div>
 
             {/* Table Skeleton */}
-            <div className="bg-white rounded-[2.5rem] border border-slate-100 shadow-xl shadow-slate-200/50 overflow-hidden">
-                <div className="p-8 border-b border-slate-50 flex justify-between items-center">
-                    <Skeleton className="h-8 w-48" />
+            <div className="ent-card overflow-hidden">
+                <div className="p-5 sm:p-6 border-b border-slate-900/[0.06] flex justify-between items-center">
+                    <Skeleton className="h-7 w-48" />
                     <div className="flex gap-3">
-                        <Skeleton className="h-10 w-32" />
-                        <Skeleton className="h-10 w-36" />
+                        <Skeleton className="h-9 w-32 rounded-lg" />
+                        <Skeleton className="h-9 w-36 rounded-lg" />
                     </div>
                 </div>
 
@@ -39,12 +39,12 @@ export function InvoiceListSkeleton() {
                         <tbody>
                             {[1, 2, 3, 4, 5, 6].map((row) => (
                                 <tr key={row}>
-                                    <td className="px-6 py-5"><Skeleton className="h-4 w-24" /></td>
-                                    <td className="px-6 py-5"><Skeleton className="h-4 w-32" /></td>
-                                    <td className="px-6 py-5"><Skeleton className="h-4 w-20" /></td>
-                                    <td className="px-6 py-5"><Skeleton className="h-4 w-24" /></td>
-                                    <td className="px-6 py-5"><Skeleton className="h-6 w-20 rounded-full" /></td>
-                                    <td className="px-6 py-5"><Skeleton className="h-8 w-10 rounded-md" /></td>
+                                    <td className="px-6 py-4"><Skeleton className="h-4 w-24" /></td>
+                                    <td className="px-6 py-4"><Skeleton className="h-4 w-32" /></td>
+                                    <td className="px-6 py-4"><Skeleton className="h-4 w-20" /></td>
+                                    <td className="px-6 py-4"><Skeleton className="h-4 w-24" /></td>
+                                    <td className="px-6 py-4"><Skeleton className="h-6 w-20 rounded-[6px]" /></td>
+                                    <td className="px-6 py-4"><Skeleton className="h-8 w-10 rounded-lg" /></td>
                                 </tr>
                             ))}
                         </tbody>
