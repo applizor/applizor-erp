@@ -32,6 +32,7 @@ import {
     getSlackConfig,
     saveSlackConfig
 } from '../controllers/settings.controller';
+import * as sharepointController from '../controllers/sharepoint.controller';
 import {
     getMyNotificationPreferences,
     updateMyNotificationPreferences,
@@ -121,5 +122,27 @@ router.delete('/integrations/slack', checkPermission('Company', 'update'), disco
 // Slack app credentials (client id/secret, signing secret) from ssoConfig.slack
 router.get('/integrations/slack/config', checkPermission('Company', 'read'), getSlackConfig);
 router.post('/integrations/slack/config', checkPermission('Company', 'update'), saveSlackConfig);
+
+// Microsoft 365 SharePoint / Teams discovery (allowed for Company managers or Project managers)
+const requireDiscoveryAccess = (req: any, res: any, next: any) => {
+    const roles = req.user?.roles || [];
+    const allowed = roles.some(
+        (ur: any) =>
+            ur.role?.name === 'Admin' ||
+            ur.role?.isSystem ||
+            ur.role?.permissions?.some(
+                (p: any) =>
+                    (p.module === 'Company' && p.updateLevel !== 'none') ||
+                    (p.module === 'Project' && (p.updateLevel !== 'none' || p.readLevel !== 'none'))
+            )
+    );
+    if (!allowed) return res.status(403).json({ error: 'Insufficient permissions for Microsoft 365 discovery' });
+    return next();
+};
+
+router.get('/integrations/microsoft/sharepoint/sites', requireDiscoveryAccess, sharepointController.listSites);
+router.get('/integrations/microsoft/sharepoint/sites/:siteId/drives', requireDiscoveryAccess, sharepointController.listSiteDrives);
+router.get('/integrations/microsoft/sharepoint/drives/:driveId/browse', requireDiscoveryAccess, sharepointController.browseFolders);
+router.get('/integrations/microsoft/teams', requireDiscoveryAccess, sharepointController.listTeams);
 
 export default router;

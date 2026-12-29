@@ -6,6 +6,7 @@ import { upload } from '../middleware/upload';
 import * as projectController from '../controllers/project.controller';
 import * as projectStatusController from '../controllers/project-status.controller';
 import * as automationController from '../controllers/automation.controller';
+import * as sharepointController from '../controllers/sharepoint.controller';
 import { projectApiCollectionRouter } from './api-workspace.routes';
 
 const router = Router();
@@ -70,6 +71,12 @@ router.delete('/notes/:noteId', checkPermission('Project', 'update'), projectCon
 router.get('/:id/documents', checkPermission('Project', 'read'), projectController.getProjectDocuments);
 router.post('/:id/documents', checkPermission('Project', 'update'), upload.single('file'), projectController.uploadProjectDocument);
 router.delete('/documents/:docId', checkPermission('Project', 'update'), projectController.deleteProjectDocument);
+
+// SharePoint Folder Sync (strictly locked to configured folder per project)
+router.get('/:id/sharepoint/config', checkPermission('Project', 'read'), sharepointController.getProjectSharePointConfig);
+router.put('/:id/sharepoint/config', checkPermission('Project', 'update'), sharepointController.saveProjectSharePointConfig);
+router.delete('/:id/sharepoint/config', checkPermission('Project', 'update'), sharepointController.unlinkProjectSharePointConfig);
+router.get('/:id/sharepoint/items', checkPermission('Project', 'read'), sharepointController.listProjectSharePointItems);
 
 // Sprints
 router.get('/:id/sprints', checkPermission('Project', 'read'), projectController.getSprints);
