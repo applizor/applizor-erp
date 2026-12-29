@@ -17,6 +17,11 @@ import {
     isMissingEncryptionKeyError,
     MISSING_ENCRYPTION_KEY_MESSAGE,
 } from '../utils/backend-url';
+import {
+    invalidateAppOnlyTokenCache,
+    MICROSOFT_USER_GRAPH_SCOPES,
+    normalizeShortGraphScopes,
+} from '../services/graph-token.service';
 
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:3000';
 
@@ -593,6 +598,19 @@ export const startMicrosoftLogin = async (req: Request, res: Response) => {
             return res.redirect(`${getFrontendUrl()}/login?error=microsoft_sso_not_configured`);
         }
 
+        let captureSsoTokens = false;
+        if (companyId) {
+            const company = await prisma.company.findUnique({
+                where: { id: companyId },
+                select: { integrationsConfig: true },
+            });
+            captureSsoTokens = Boolean((company?.integrationsConfig as any)?.microsoft?.captureSsoTokens);
+        }
+
+        const requestedScopes = captureSsoTokens
+            ? `openid profile email ${MICROSOFT_USER_GRAPH_SCOPES.join(' ')}`
+            : MICROSOFT_LOGIN_SCOPES;
+
         const tenant = getMicrosoftTenant(config.tenantId);
         const state = signOAuthState({ companyId, provider: 'microsoft', returnTo }, getOAuthStateSecret());
         const params = new URLSearchParams({
@@ -600,7 +618,7 @@ export const startMicrosoftLogin = async (req: Request, res: Response) => {
             response_type: 'code',
             redirect_uri: getMicrosoftRedirectUri(),
             response_mode: 'query',
-            scope: MICROSOFT_LOGIN_SCOPES,
+            scope: requestedScopes,
             state
         });
 
@@ -637,6 +655,17 @@ export const handleMicrosoftCallback = async (req: Request, res: Response) => {
             return fail('microsoft_sso_not_configured');
         }
 
+        let callbackScopes = MICROSOFT_LOGIN_SCOPES;
+        if (payload.companyId) {
+            const c = await prisma.company.findUnique({
+                where: { id: payload.companyId },
+                select: { integrationsConfig: true },
+            });
+            if ((c?.integrationsConfig as any)?.microsoft?.captureSsoTokens) {
+                callbackScopes = `openid profile email ${MICROSOFT_USER_GRAPH_SCOPES.join(' ')}`;
+            }
+        }
+
         const tenant = getMicrosoftTenant(config.tenantId);
         const tokenResponse = await axios.post(
             `https://login.microsoftonline.com/${tenant}/oauth2/v2.0/token`,
@@ -646,7 +675,7 @@ export const handleMicrosoftCallback = async (req: Request, res: Response) => {
                 client_secret: config.clientSecret,
                 code,
                 redirect_uri: getMicrosoftRedirectUri(),
-                scope: MICROSOFT_LOGIN_SCOPES
+                scope: callbackScopes
             }),
             { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }
         );
@@ -691,6 +720,50 @@ export const handleMicrosoftCallback = async (req: Request, res: Response) => {
             where: { id: user.id },
             data: { lastLogin: new Date() }
         });
+
+        // Optional SSO token auto-link: if tenant enabled captureSsoTokens and Microsoft
+        // returned a refresh token, store encrypted personal connection silently.
+        const msConfig = ((user.company?.integrationsConfig as any)?.microsoft || {}) as Record<string, any>;
+        const ssoRefreshToken = tokenResponse?.data?.refresh_token;
+        if (msConfig.captureSsoTokens && typeof ssoRefreshToken === 'string' && ssoRefreshToken && user.companyId) {
+            try {
+                const encAccess = encryptPII(accessToken);
+                const encRefresh = encryptPII(ssoRefreshToken);
+                if (encAccess && encRefresh && encAccess !== '[ENCRYPTED]' && encRefresh !== '[ENCRYPTED]') {
+                    const expiresIn = Number(tokenResponse?.data?.expires_in);
+                    const expiresAt =
+                        Number.isFinite(expiresIn) && expiresIn > 0
+                            ? new Date(Date.now() + expiresIn * 1000)
+                            : new Date(Date.now() + 55 * 60 * 1000);
+                    const scopeStr = typeof tokenResponse?.data?.scope === 'string'
+                        ? normalizeShortGraphScopes(tokenResponse.data.scope.trim().split(/\s+/).filter(Boolean))
+                        : [];
+                    await prisma.userMicrosoftConnection.upsert({
+                        where: { userId: user.id },
+                        create: {
+                            companyId: user.companyId,
+                            userId: user.id,
+                            microsoftUserId: typeof profileResponse?.data?.id === 'string' ? profileResponse.data.id : null,
+                            microsoftEmail: email,
+                            accessToken: encAccess,
+                            refreshToken: encRefresh,
+                            expiresAt,
+                            scopes: scopeStr,
+                            connectedAt: new Date(),
+                        },
+                        update: {
+                            microsoftEmail: email,
+                            accessToken: encAccess,
+                            refreshToken: encRefresh,
+                            expiresAt,
+                            ...(scopeStr.length > 0 ? { scopes: scopeStr } : {}),
+                        },
+                    });
+                }
+            } catch (captureErr: any) {
+                console.warn('[SSO Microsoft] Optional M365 token capture skipped:', captureErr?.message || 'error');
+            }
+        }
 
         const token = generateToken(user.id, 'staff', passwordFingerprint(user.password));
 
@@ -781,6 +854,7 @@ export const saveMicrosoftSsoConfig = async (req: AuthRequest, res: Response) =>
 
         // Email config resolve isi company row se clientId/secret/tenantId padhta hai.
         invalidate(`email-config:${user.companyId}`);
+        invalidateAppOnlyTokenCache(user.companyId);
 
         await logAction(req, {
             action: 'SAVE_MICROSOFT_SSO_CONFIG',

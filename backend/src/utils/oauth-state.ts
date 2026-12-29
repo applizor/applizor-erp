@@ -15,6 +15,7 @@ import crypto from 'crypto';
 
 export interface OAuthStatePayload {
     companyId?: string;
+    userId?: string;
     provider: string;
     returnTo?: string;
 }
@@ -62,6 +63,7 @@ export function signOAuthState(
     const body = base64url(
         JSON.stringify({
             companyId: payload.companyId,
+            userId: payload.userId,
             provider: payload.provider,
             returnTo: payload.returnTo,
         })
@@ -108,6 +110,7 @@ export function verifyOAuthState(
 
     const result: OAuthStatePayload = { provider: parsed.provider };
     if (typeof parsed.companyId === 'string') result.companyId = parsed.companyId;
+    if (typeof parsed.userId === 'string') result.userId = parsed.userId;
     if (typeof parsed.returnTo === 'string') result.returnTo = parsed.returnTo;
     return result;
 }

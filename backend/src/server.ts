@@ -295,6 +295,9 @@ app.use('/api/onboarding', onboardingRoutes);
 import settingsRoutes from './routes/settings.routes';
 app.use('/api/settings', settingsRoutes);
 
+import myMicrosoftRoutes from './routes/my-microsoft.routes';
+app.use('/api/my-microsoft', myMicrosoftRoutes);
+
 import notificationRoutes from './routes/notification.routes';
 app.use('/api/notifications', notificationRoutes);
 
