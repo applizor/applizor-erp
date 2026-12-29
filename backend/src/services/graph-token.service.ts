@@ -15,6 +15,9 @@ export const MICROSOFT_NOT_CONNECTED_MESSAGE = 'Microsoft 365 is not connected f
 export const MICROSOFT_USER_NOT_CONNECTED_MESSAGE = 'User Microsoft 365 account is not connected';
 export const MICROSOFT_TOKEN_EXPIRY_MARGIN_MS = 60 * 1000;
 
+const httpErr = (message: string, status: number): Error =>
+    Object.assign(new Error(message), { status });
+
 /** Full personal workspace scopes requested when an employee connects M365. */
 export const MICROSOFT_USER_GRAPH_SCOPES = [
     'offline_access',
@@ -155,13 +158,13 @@ const refreshMicrosoftGraphToken = async (companyId: string): Promise<string> =>
 
     const microsoft = getStoredMicrosoftConfig(company?.integrationsConfig);
     if (!microsoft || !microsoft.accessToken || !microsoft.refreshToken) {
-        throw new Error(MICROSOFT_NOT_CONNECTED_MESSAGE);
+        throw httpErr(MICROSOFT_NOT_CONNECTED_MESSAGE, 400);
     }
 
     const accessToken = safeDecryptToken(microsoft.accessToken);
     const refreshToken = safeDecryptToken(microsoft.refreshToken);
     if (!accessToken || !refreshToken) {
-        throw new Error(MICROSOFT_NOT_CONNECTED_MESSAGE);
+        throw httpErr(MICROSOFT_NOT_CONNECTED_MESSAGE, 400);
     }
 
     const expiresAt = microsoft.expiresAt ? Date.parse(microsoft.expiresAt) : NaN;
@@ -171,7 +174,7 @@ const refreshMicrosoftGraphToken = async (companyId: string): Promise<string> =>
 
     const { clientId, clientSecret, tenantId } = resolveMicrosoftOAuthApp(company?.ssoConfig);
     if (!clientId || !clientSecret) {
-        throw new Error('Microsoft 365 OAuth client is not configured for this company');
+        throw httpErr('Microsoft 365 OAuth client is not configured for this company', 400);
     }
 
     const params = new URLSearchParams();
@@ -196,12 +199,12 @@ const refreshMicrosoftGraphToken = async (companyId: string): Promise<string> =>
     } catch (error: any) {
         const gatewayError = error?.response?.data?.error;
         console.error('[GraphToken] Microsoft 365 token refresh failed:', gatewayError || error?.message || 'unknown error');
-        throw new Error(`Microsoft 365 token refresh failed: ${gatewayError || error?.message || 'unknown error'}`);
+        throw httpErr(`Microsoft 365 token refresh failed: ${gatewayError || error?.message || 'unknown error'}`, 502);
     }
 
     const newAccessToken = response?.data?.access_token;
     if (typeof newAccessToken !== 'string' || !newAccessToken) {
-        throw new Error('Microsoft 365 token refresh returned no access token');
+        throw httpErr('Microsoft 365 token refresh returned no access token', 502);
     }
 
     const rotatedRefreshToken =
@@ -240,7 +243,7 @@ const refreshMicrosoftGraphToken = async (companyId: string): Promise<string> =>
  */
 export const getMicrosoftGraphToken = (companyId: string): Promise<string> => {
     if (typeof companyId !== 'string' || !companyId.trim()) {
-        return Promise.reject(new Error(MICROSOFT_NOT_CONNECTED_MESSAGE));
+        return Promise.reject(httpErr(MICROSOFT_NOT_CONNECTED_MESSAGE, 400));
     }
 
     const inFlight = tokenInFlight.get(companyId);
@@ -256,13 +259,13 @@ export const getMicrosoftGraphToken = (companyId: string): Promise<string> => {
 const refreshUserMicrosoftGraphToken = async (userId: string, companyId: string): Promise<string> => {
     const conn = await prisma.userMicrosoftConnection.findUnique({ where: { userId } });
     if (!conn || conn.companyId !== companyId) {
-        throw new Error(MICROSOFT_USER_NOT_CONNECTED_MESSAGE);
+        throw httpErr(MICROSOFT_USER_NOT_CONNECTED_MESSAGE, 400);
     }
 
     const accessToken = safeDecryptToken(conn.accessToken);
     const refreshToken = safeDecryptToken(conn.refreshToken);
     if (!accessToken || !refreshToken) {
-        throw new Error(MICROSOFT_USER_NOT_CONNECTED_MESSAGE);
+        throw httpErr(MICROSOFT_USER_NOT_CONNECTED_MESSAGE, 400);
     }
 
     const expiresAtMs = conn.expiresAt ? new Date(conn.expiresAt).getTime() : NaN;
@@ -276,7 +279,7 @@ const refreshUserMicrosoftGraphToken = async (userId: string, companyId: string)
     });
     const { clientId, clientSecret, tenantId } = resolveMicrosoftOAuthApp(company?.ssoConfig);
     if (!clientId) {
-        throw new Error('Microsoft 365 OAuth client is not configured for this company');
+        throw httpErr('Microsoft 365 OAuth client is not configured for this company', 400);
     }
 
     const params = new URLSearchParams();
@@ -298,12 +301,12 @@ const refreshUserMicrosoftGraphToken = async (userId: string, companyId: string)
     } catch (error: any) {
         const gatewayError = error?.response?.data?.error;
         console.error('[GraphToken] User Microsoft token refresh failed:', gatewayError || error?.message || 'unknown error');
-        throw new Error(`User Microsoft 365 token refresh failed: ${gatewayError || error?.message || 'unknown error'}`);
+        throw httpErr(`User Microsoft 365 token refresh failed: ${gatewayError || error?.message || 'unknown error'}`, 502);
     }
 
     const newAccessToken = response?.data?.access_token;
     if (typeof newAccessToken !== 'string' || !newAccessToken) {
-        throw new Error('User Microsoft 365 token refresh returned no access token');
+        throw httpErr('User Microsoft 365 token refresh returned no access token', 502);
     }
 
     const rotatedRefreshToken =
@@ -344,7 +347,7 @@ const refreshUserMicrosoftGraphToken = async (userId: string, companyId: string)
 /** Returns a valid delegated Graph token for a specific employee (UserMicrosoftConnection). */
 export const getUserMicrosoftGraphToken = (userId: string, companyId: string): Promise<string> => {
     if (!userId?.trim() || !companyId?.trim()) {
-        return Promise.reject(new Error(MICROSOFT_USER_NOT_CONNECTED_MESSAGE));
+        return Promise.reject(httpErr(MICROSOFT_USER_NOT_CONNECTED_MESSAGE, 400));
     }
 
     const key = `${companyId}:${userId}`;
@@ -371,17 +374,17 @@ const fetchAppOnlyGraphToken = async (companyId: string, ignoreToggle = false): 
 
     const microsoft = getStoredMicrosoftConfig(company?.integrationsConfig);
     if (!ignoreToggle && !microsoft?.appOnlyEnabled) {
-        throw new Error('Microsoft 365 App-Only auto-detect is not enabled for this company');
+        throw httpErr('Microsoft 365 App-Only auto-detect is not enabled for this company', 400);
     }
 
     const { clientId, clientSecret, tenantId } = resolveMicrosoftOAuthApp(company?.ssoConfig);
     if (!clientId || !clientSecret) {
-        throw new Error('Microsoft 365 Client ID and Client Secret are required for App-Only access');
+        throw httpErr('Microsoft 365 Client ID and Client Secret are required for App-Only access', 400);
     }
 
     const normalizedTenant = (tenantId || '').trim().toLowerCase();
     if (!normalizedTenant || ['common', 'organizations', 'consumers'].includes(normalizedTenant)) {
-        throw new Error('Specific Azure Tenant ID (not "common") is required for App-Only access');
+        throw httpErr('Specific Azure Tenant ID (not "common") is required for App-Only access', 400);
     }
 
     const params = new URLSearchParams();
@@ -403,12 +406,12 @@ const fetchAppOnlyGraphToken = async (companyId: string, ignoreToggle = false): 
     } catch (error: any) {
         const gatewayError = error?.response?.data?.error;
         console.error('[GraphToken] App-Only token failed:', gatewayError || error?.message || 'unknown error');
-        throw new Error(`Microsoft 365 App-Only authentication failed: ${gatewayError || error?.message || 'unknown error'}`);
+        throw httpErr(`Microsoft 365 App-Only authentication failed: ${gatewayError || error?.message || 'unknown error'}`, 502);
     }
 
     const token = response?.data?.access_token;
     if (typeof token !== 'string' || !token) {
-        throw new Error('Microsoft 365 App-Only token response returned no access token');
+        throw httpErr('Microsoft 365 App-Only token response returned no access token', 502);
     }
 
     const expiresIn = Number(response?.data?.expires_in);
@@ -427,7 +430,7 @@ export const getAppOnlyMicrosoftGraphToken = (
     options?: { ignoreToggle?: boolean }
 ): Promise<string> => {
     if (!companyId?.trim()) {
-        return Promise.reject(new Error(MICROSOFT_NOT_CONNECTED_MESSAGE));
+        return Promise.reject(httpErr(MICROSOFT_NOT_CONNECTED_MESSAGE, 400));
     }
     const ignoreToggle = Boolean(options?.ignoreToggle);
     if (ignoreToggle) {

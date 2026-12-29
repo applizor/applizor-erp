@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Download, ExternalLink, Eye, FileText, Loader2, AlertTriangle } from 'lucide-react';
 import { Dialog } from '@/components/ui/Dialog';
+import { useToast } from '@/hooks/useToast';
 import {
   myMicrosoftApi,
   projectSharePointApi,
@@ -56,6 +57,7 @@ export function MicrosoftFilePreviewDialog({
   file,
   source,
 }: MicrosoftFilePreviewDialogProps) {
+  const toast = useToast();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [meta, setMeta] = useState<FilePreviewMeta | null>(null);
@@ -64,12 +66,19 @@ export function MicrosoftFilePreviewDialog({
   const [textContent, setTextContent] = useState('');
   const [downloading, setDownloading] = useState(false);
 
+  const fileId = file?.id || '';
+  const fileName = file?.name || '';
+  const fileMimeType = file?.mimeType ?? null;
+  const filePreviewKind = file?.previewKind ?? null;
+  const sourceKind = source.kind;
+  const sourceProjectId = source.kind !== 'onedrive' ? source.projectId : '';
+
   useEffect(() => {
     let cancelled = false;
     let createdUrl = '';
 
     const loadPreview = async () => {
-      if (!isOpen || !file) return;
+      if (!isOpen || !fileId) return;
       setLoading(true);
       setError('');
       setMeta(null);
@@ -78,11 +87,16 @@ export function MicrosoftFilePreviewDialog({
       setActiveMode('pdf');
 
       try {
-        const kind = inferKind(file);
+        const kind = inferKind({
+          id: fileId,
+          name: fileName,
+          mimeType: fileMimeType,
+          previewKind: filePreviewKind,
+        });
 
-        if (source.kind === 'erp_document') {
+        if (sourceKind === 'erp_document') {
           const res = await api.get(
-            `/projects/${source.projectId}/documents/${encodeURIComponent(file.id)}/download`,
+            `/projects/${sourceProjectId}/documents/${encodeURIComponent(fileId)}/download`,
             { params: { inline: 1 }, responseType: 'blob' }
           );
           if (cancelled) return;
@@ -99,9 +113,9 @@ export function MicrosoftFilePreviewDialog({
         }
 
         const fetchedMeta =
-          source.kind === 'sharepoint'
-            ? await projectSharePointApi.getPreview(source.projectId, file.id)
-            : await myMicrosoftApi.getDrivePreview(file.id);
+          sourceKind === 'sharepoint'
+            ? await projectSharePointApi.getPreview(sourceProjectId, fileId)
+            : await myMicrosoftApi.getDrivePreview(fileId);
 
         if (cancelled) return;
         setMeta(fetchedMeta);
@@ -109,9 +123,9 @@ export function MicrosoftFilePreviewDialog({
         if (fetchedMeta.previewKind === 'office' && fetchedMeta.supportsPdfConversion) {
           try {
             const pdfBlob =
-              source.kind === 'sharepoint'
-                ? await projectSharePointApi.fetchPreviewPdfBlob(source.projectId, file.id)
-                : await myMicrosoftApi.fetchDrivePreviewPdfBlob(file.id);
+              sourceKind === 'sharepoint'
+                ? await projectSharePointApi.fetchPreviewPdfBlob(sourceProjectId, fileId)
+                : await myMicrosoftApi.fetchDrivePreviewPdfBlob(fileId);
             if (cancelled) return;
             createdUrl = URL.createObjectURL(new Blob([pdfBlob], { type: 'application/pdf' }));
             setBlobUrl(createdUrl);
@@ -131,9 +145,9 @@ export function MicrosoftFilePreviewDialog({
           fetchedMeta.previewKind === 'text'
         ) {
           const blob =
-            source.kind === 'sharepoint'
-              ? await projectSharePointApi.downloadItemBlob(source.projectId, file.id, true)
-              : await myMicrosoftApi.downloadDriveItemBlob(file.id, true);
+            sourceKind === 'sharepoint'
+              ? await projectSharePointApi.downloadItemBlob(sourceProjectId, fileId, true)
+              : await myMicrosoftApi.downloadDriveItemBlob(fileId, true);
           if (cancelled) return;
           if (fetchedMeta.previewKind === 'text') {
             setTextContent((await blob.text()).slice(0, 150_000));
@@ -162,7 +176,7 @@ export function MicrosoftFilePreviewDialog({
       cancelled = true;
       if (createdUrl) URL.revokeObjectURL(createdUrl);
     };
-  }, [isOpen, file, source]);
+  }, [isOpen, fileId, fileName, fileMimeType, filePreviewKind, sourceKind, sourceProjectId]);
 
   const handleDownload = async () => {
     if (!file) return;
@@ -186,6 +200,8 @@ export function MicrosoftFilePreviewDialog({
       a.download = file.name;
       a.click();
       URL.revokeObjectURL(url);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || 'Failed to download file');
     } finally {
       setDownloading(false);
     }

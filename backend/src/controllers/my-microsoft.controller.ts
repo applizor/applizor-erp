@@ -333,9 +333,14 @@ const reqIdentity = (req: AuthRequest) => ({
 });
 
 const handleServiceError = (res: Response, error: any, fallback: string) => {
-    const status = typeof error?.status === 'number' ? error.status : 500;
+    const rawStatus = typeof error?.status === 'number' ? error.status : 500;
+    const status = rawStatus === 401 ? 502 : rawStatus;
     if (status >= 500) console.error(`[MyMicrosoft] ${fallback}:`, error?.message || error);
-    return res.status(status).json({ error: error?.message || fallback });
+    const message =
+        rawStatus === 401
+            ? 'Microsoft 365 authorization expired or was rejected. Reconnect Microsoft 365 and retry.'
+            : error?.message || fallback;
+    return res.status(status).json({ error: message });
 };
 
 export const listMyDriveItems = async (req: AuthRequest, res: Response) => {

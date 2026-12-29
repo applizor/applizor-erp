@@ -15,6 +15,7 @@ export const GRAPH_MAX_RETRIES = 2;
 export interface GraphApiError extends Error {
     status?: number;
     code?: string;
+    isGraphError?: boolean;
 }
 
 const isRetryableStatus = (status: number | undefined): boolean =>
@@ -29,6 +30,7 @@ const toGraphError = (error: any): GraphApiError => {
     const graphError = new Error(String(message)) as GraphApiError;
     if (typeof status === 'number') graphError.status = status;
     if (typeof code === 'string') graphError.code = code;
+    graphError.isGraphError = true;
     return graphError;
 };
 

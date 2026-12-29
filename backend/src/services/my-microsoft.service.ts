@@ -20,6 +20,14 @@ export interface RequestUserIdentity {
 const httpError = (message: string, status: number): Error =>
     Object.assign(new Error(message), { status });
 
+const assertSafeGraphId = (value: unknown, label: string): string => {
+    const cleaned = typeof value === 'string' ? value.trim() : '';
+    if (!cleaned || cleaned === '.' || cleaned === '..' || /[\\/]/.test(cleaned) || cleaned.includes('..')) {
+        throw httpError(`Invalid ${label}`, 400);
+    }
+    return cleaned;
+};
+
 const encodeGraphSegments = (p: string): string =>
     normalizeSharePointPath(p)
         .split('/')
@@ -489,12 +497,14 @@ export const getMyTeamsOverview = async (
                 name: team.displayName || team.id,
                 description: team.description || '',
                 webUrl: team.webUrl || '',
-                channels: (Array.isArray(chRes?.value) ? chRes.value : []).map((ch) => ({
-                    id: ch.id,
-                    name: ch.displayName || ch.id,
-                    membershipType: ch.membershipType || 'standard',
-                    webUrl: ch.webUrl || '',
-                })),
+                channels: (Array.isArray(chRes?.value) ? chRes.value : [])
+                    .filter((ch) => ctx.mode === 'delegated' || (ch?.membershipType || 'standard') === 'standard')
+                    .map((ch) => ({
+                        id: ch.id,
+                        name: ch.displayName || ch.id,
+                        membershipType: ch.membershipType || 'standard',
+                        webUrl: ch.webUrl || '',
+                    })),
             };
         })
     );
@@ -531,11 +541,37 @@ export const getMyTeamChannelMessages = async (
     teamId: string,
     channelId: string
 ) => {
+    const safeTeamId = assertSafeGraphId(teamId, 'teamId');
+    const safeChannelId = assertSafeGraphId(channelId, 'channelId');
+
     const ctx = await resolveUserGraphContext(reqUser);
     if (!ctx) throw httpError('Microsoft 365 is not connected for your account', 400);
 
+    if (ctx.mode === 'app_only') {
+        const joined = await graphGet<{ value?: any[] }>(`${ctx.userPrefix}/joinedTeams`, ctx.accessToken, {
+            $select: 'id',
+            $top: 200,
+        });
+        const isJoined = (Array.isArray(joined?.value) ? joined.value : []).some((t) => t?.id === safeTeamId);
+        if (!isJoined) {
+            throw httpError('Access denied: you are not a member of this Team', 403);
+        }
+
+        const ch = await graphGet<any>(
+            `/teams/${encodeURIComponent(safeTeamId)}/channels/${encodeURIComponent(safeChannelId)}`,
+            ctx.accessToken,
+            { $select: 'id,membershipType' }
+        );
+        if ((ch?.membershipType || 'standard') !== 'standard') {
+            throw httpError(
+                'Connect your personal Microsoft 365 account to view private or shared channel messages',
+                403
+            );
+        }
+    }
+
     const data = await graphGet<{ value?: any[] }>(
-        `/teams/${encodeURIComponent(teamId)}/channels/${encodeURIComponent(channelId)}/messages`,
+        `/teams/${encodeURIComponent(safeTeamId)}/channels/${encodeURIComponent(safeChannelId)}/messages`,
         ctx.accessToken,
         { $top: 15 }
     );

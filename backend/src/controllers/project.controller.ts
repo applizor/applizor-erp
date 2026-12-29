@@ -66,6 +66,21 @@ export async function callerCanModifyProject(req: AuthRequest, projectId: string
     return !!member && (member.canManageTeam || member.role === 'manager' || member.role === 'admin');
 }
 
+export async function callerCanReadProject(req: AuthRequest, projectId: string): Promise<boolean> {
+    if (userIsPlatformAdmin(req.user)) return true;
+    const scope: any = PermissionService.getPermissionScope(req.user, 'Project', 'read');
+    if (scope?.all) return true;
+    if (!scope?.owned && !scope?.added) return false;
+    let employeeId: string | undefined = (req.user as any)?.employee?.id;
+    if (!employeeId && req.user?.id) {
+        const emp = await prisma.employee.findUnique({ where: { userId: req.user.id }, select: { id: true } });
+        employeeId = emp?.id;
+    }
+    if (!employeeId) return false;
+    const member = await prisma.projectMember.findFirst({ where: { projectId, employeeId }, select: { id: true } });
+    return Boolean(member);
+}
+
 export const createProject = async (req: AuthRequest, res: Response) => {
     try {
         if (!PermissionService.hasBasicPermission(req.user, 'Project', 'create')) {
@@ -1500,6 +1515,9 @@ export const deleteProjectDocument = async (req: AuthRequest, res: Response) => 
 export const downloadProjectDocument = async (req: AuthRequest, res: Response) => {
     try {
         const { id, docId } = req.params;
+        if (!(await callerCanReadProject(req, id))) {
+            return res.status(403).json({ error: 'Access denied: Project membership required' });
+        }
         const inline = req.query.inline === '1' || req.query.inline === 'true';
         const companyId = req.user!.companyId;
 

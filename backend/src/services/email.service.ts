@@ -10,6 +10,7 @@ import { StorageService } from './storage.service';
 import { decryptPII, encryptPII } from '../utils/crypto.util';
 import { getOrSet, invalidate, TTL } from '../utils/config-cache';
 import { getTemplateTypeMeta } from './email-template.registry';
+import { getMicrosoftGraphToken } from './graph-token.service';
 
 // --- Email Template Resolver Helpers ---
 // Deterministic resolution (D11-B2): duplicates are possible (no DB unique on
@@ -258,14 +259,25 @@ const sendViaMicrosoftGraphDirect = async (
     cc?: string | string[], 
     bcc?: string | string[]
 ) => {
-    const { microsoftClientId, microsoftClientSecret, microsoftRefreshToken, microsoftTenantId, defaultFrom, companyId } = config;
-    const accessToken = await getMicrosoftAccessTokenSingleFlight(
+    const {
         microsoftClientId,
         microsoftClientSecret,
         microsoftRefreshToken,
-        microsoftTenantId || 'common',
-        companyId
-    );
+        microsoftTenantId,
+        defaultFrom,
+        companyId,
+        useUnifiedMicrosoftIntegration,
+    } = config;
+    const accessToken =
+        !microsoftRefreshToken && useUnifiedMicrosoftIntegration && companyId
+            ? await getMicrosoftGraphToken(companyId)
+            : await getMicrosoftAccessTokenSingleFlight(
+                  microsoftClientId,
+                  microsoftClientSecret,
+                  microsoftRefreshToken,
+                  microsoftTenantId || 'common',
+                  companyId
+              );
 
     const fromAddress = defaultFrom;
     const graphAttachments = attachments.map(att => ({
@@ -552,15 +564,12 @@ const resolveMicrosoftEmailConfig = (
         config.microsoftTenantId = ssoMicrosoft.tenantId || process.env.MICROSOFT_TENANT_ID || 'common';
     }
 
+    config.useUnifiedMicrosoftIntegration = Boolean(rawConfig.useUnifiedMicrosoftIntegration);
+
     let storedRefreshToken = '';
-    const candidateEncryptedToken =
-        config.microsoftRefreshToken ||
-        (config.useUnifiedMicrosoftIntegration
-            ? (integrationsConfig as any)?.microsoft?.refreshToken
-            : '');
-    if (candidateEncryptedToken) {
+    if (!config.useUnifiedMicrosoftIntegration && config.microsoftRefreshToken) {
         try {
-            const decrypted = decryptPII(candidateEncryptedToken) as string;
+            const decrypted = decryptPII(config.microsoftRefreshToken) as string;
             // Sentinel (ENCRYPTION_KEY missing/invalid) ko valid token mat samjho — env fallback chalta rahe.
             if (decrypted && decrypted !== '[ENCRYPTED]' && decrypted !== '[DECRYPTION_FAILED]') {
                 storedRefreshToken = decrypted;
@@ -569,7 +578,9 @@ const resolveMicrosoftEmailConfig = (
             console.warn('[EmailService] Stored Microsoft refresh token could not be decrypted.');
         }
     }
-    config.microsoftRefreshToken = storedRefreshToken || process.env.MICROSOFT_REFRESH_TOKEN || '';
+    config.microsoftRefreshToken = config.useUnifiedMicrosoftIntegration
+        ? ''
+        : storedRefreshToken || process.env.MICROSOFT_REFRESH_TOKEN || '';
 
     if (companyId) config.companyId = companyId;
     return config;

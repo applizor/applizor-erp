@@ -2,13 +2,19 @@ import { Response } from 'express';
 import { AuthRequest } from '../middleware/auth';
 import * as sp from '../services/sharepoint.service';
 import { buildContentDisposition } from '../utils/http';
+import { callerCanModifyProject, callerCanReadProject } from './project.controller';
 
 const handleSharePointError = (res: Response, error: any, fallback: string) => {
-    const status = typeof error?.status === 'number' ? error.status : 500;
+    const rawStatus = typeof error?.status === 'number' ? error.status : 500;
+    const status = rawStatus === 401 ? 502 : rawStatus;
     if (status >= 500) {
         console.error(`[SharePoint] ${fallback}:`, error?.message || error);
     }
-    return res.status(status).json({ error: error?.message || fallback });
+    const message =
+        rawStatus === 401
+            ? 'Microsoft 365 authorization expired or was rejected. Reconnect Microsoft 365 and retry.'
+            : error?.message || fallback;
+    return res.status(status).json({ error: message });
 };
 
 export const listSites = async (req: AuthRequest, res: Response) => {
@@ -52,6 +58,9 @@ export const listTeams = async (req: AuthRequest, res: Response) => {
 
 export const getProjectSharePointConfig = async (req: AuthRequest, res: Response) => {
     try {
+        if (!(await callerCanReadProject(req, req.params.id))) {
+            return res.status(403).json({ error: 'Access denied: Project membership required' });
+        }
         const data = await sp.getProjectSharePointConfig(req.user!.companyId, req.params.id);
         res.json(data);
     } catch (error: any) {
@@ -61,6 +70,9 @@ export const getProjectSharePointConfig = async (req: AuthRequest, res: Response
 
 export const saveProjectSharePointConfig = async (req: AuthRequest, res: Response) => {
     try {
+        if (!(await callerCanModifyProject(req, req.params.id, 'update'))) {
+            return res.status(403).json({ error: 'Access denied: Project manager rights required' });
+        }
         const saved = await sp.saveProjectSharePointConfig(
             req.user!.companyId,
             req.params.id,
@@ -75,6 +87,9 @@ export const saveProjectSharePointConfig = async (req: AuthRequest, res: Respons
 
 export const unlinkProjectSharePointConfig = async (req: AuthRequest, res: Response) => {
     try {
+        if (!(await callerCanModifyProject(req, req.params.id, 'update'))) {
+            return res.status(403).json({ error: 'Access denied: Project manager rights required' });
+        }
         await sp.unlinkProjectSharePointConfig(req.user!.companyId, req.params.id);
         res.json({ success: true });
     } catch (error: any) {
@@ -84,6 +99,9 @@ export const unlinkProjectSharePointConfig = async (req: AuthRequest, res: Respo
 
 export const listProjectSharePointItems = async (req: AuthRequest, res: Response) => {
     try {
+        if (!(await callerCanReadProject(req, req.params.id))) {
+            return res.status(403).json({ error: 'Access denied: Project membership required' });
+        }
         const folderId = typeof req.query.folderId === 'string' ? req.query.folderId : undefined;
         const result = await sp.listProjectSharePointItems(
             req.user!.companyId,
@@ -99,6 +117,9 @@ export const listProjectSharePointItems = async (req: AuthRequest, res: Response
 
 export const syncProjectSharePointDelta = async (req: AuthRequest, res: Response) => {
     try {
+        if (!(await callerCanModifyProject(req, req.params.id, 'update'))) {
+            return res.status(403).json({ error: 'Access denied: Project manager rights required' });
+        }
         const result = await sp.syncProjectSharePointDelta(
             req.user!.companyId,
             req.params.id,
@@ -112,6 +133,12 @@ export const syncProjectSharePointDelta = async (req: AuthRequest, res: Response
 
 export const uploadProjectSharePointFile = async (req: AuthRequest, res: Response) => {
     try {
+        if (
+            !(await callerCanModifyProject(req, req.params.id, 'update')) &&
+            !(await callerCanReadProject(req, req.params.id))
+        ) {
+            return res.status(403).json({ error: 'Access denied: Project membership required' });
+        }
         if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
         const folderId = typeof req.body?.folderId === 'string' ? req.body.folderId : undefined;
         const item = await sp.uploadProjectSharePointFile(
@@ -129,6 +156,12 @@ export const uploadProjectSharePointFile = async (req: AuthRequest, res: Respons
 
 export const createProjectSharePointFolder = async (req: AuthRequest, res: Response) => {
     try {
+        if (
+            !(await callerCanModifyProject(req, req.params.id, 'update')) &&
+            !(await callerCanReadProject(req, req.params.id))
+        ) {
+            return res.status(403).json({ error: 'Access denied: Project membership required' });
+        }
         const parentFolderId = typeof req.body?.parentFolderId === 'string' ? req.body.parentFolderId : undefined;
         const name = typeof req.body?.name === 'string' ? req.body.name : '';
         const folder = await sp.createProjectSharePointFolder(
@@ -146,6 +179,12 @@ export const createProjectSharePointFolder = async (req: AuthRequest, res: Respo
 
 export const deleteProjectSharePointItem = async (req: AuthRequest, res: Response) => {
     try {
+        if (
+            !(await callerCanModifyProject(req, req.params.id, 'update')) &&
+            !(await callerCanReadProject(req, req.params.id))
+        ) {
+            return res.status(403).json({ error: 'Access denied: Project membership required' });
+        }
         await sp.deleteProjectSharePointItem(
             req.user!.companyId,
             req.params.id,
@@ -160,6 +199,9 @@ export const deleteProjectSharePointItem = async (req: AuthRequest, res: Respons
 
 export const downloadProjectSharePointItem = async (req: AuthRequest, res: Response) => {
     try {
+        if (!(await callerCanReadProject(req, req.params.id))) {
+            return res.status(403).json({ error: 'Access denied: Project membership required' });
+        }
         const inline = req.query.inline === '1' || req.query.inline === 'true';
         const { stream, name, mimeType } = await sp.streamProjectSharePointItem(
             req.user!.companyId,
@@ -177,6 +219,9 @@ export const downloadProjectSharePointItem = async (req: AuthRequest, res: Respo
 
 export const getProjectSharePointItemPreview = async (req: AuthRequest, res: Response) => {
     try {
+        if (!(await callerCanReadProject(req, req.params.id))) {
+            return res.status(403).json({ error: 'Access denied: Project membership required' });
+        }
         const preview = await sp.getProjectSharePointItemPreview(
             req.user!.companyId,
             req.params.id,
@@ -191,6 +236,9 @@ export const getProjectSharePointItemPreview = async (req: AuthRequest, res: Res
 
 export const streamProjectSharePointItemPdf = async (req: AuthRequest, res: Response) => {
     try {
+        if (!(await callerCanReadProject(req, req.params.id))) {
+            return res.status(403).json({ error: 'Access denied: Project membership required' });
+        }
         const { stream, name } = await sp.streamProjectSharePointItemPdf(
             req.user!.companyId,
             req.params.id,

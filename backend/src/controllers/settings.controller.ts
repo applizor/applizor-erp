@@ -961,6 +961,9 @@ export const handleMicrosoftGraphCallback = async (req: Request, res: Response) 
             },
         });
 
+        invalidate(`email-config:${companyId}`);
+        invalidateAppOnlyTokenCache(companyId);
+
         return res.send(GRAPH_SUCCESS_HTML);
     } catch (error: any) {
         const gatewayError = error?.response?.data;
@@ -1000,6 +1003,9 @@ export const disconnectMicrosoftGraph = async (req: AuthRequest, res: Response) 
             where: { id: companyId },
             data: { integrationsConfig: rest },
         });
+
+        invalidate(`email-config:${companyId}`);
+        invalidateAppOnlyTokenCache(companyId);
 
         res.json({ success: true });
     } catch (error) {
