@@ -9,11 +9,14 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import {
     Save, AlertTriangle, Shield, Archive, Trash2, Bell, Briefcase, Calendar, CalendarDays, DollarSign,
     RefreshCw, Zap, ArrowDown, ArrowUp, Check, Download, Eye, EyeOff, List, Pencil, Plus, X,
+    FolderOpen, Link2, FolderPlus, Unplug,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useProjectPermissions } from '@/hooks/useProjectPermissions';
 import { PermissionGuard } from '@/components/PermissionGuard';
 import { MicrosoftLogo } from '@/components/ui/MicrosoftLogo';
+import { SharePointFolderPickerDialog, type SelectedSharePointFolder } from '@/components/projects/SharePointFolderPickerDialog';
+import { discoveryApi, projectSharePointApi, type ProjectSharePointConfigData } from '@/lib/api/microsoft-workspace';
 import {
     PROJECT_PERMISSION_MODULES,
     PROJECT_ROLES,
@@ -68,6 +71,18 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
     const [calendarDownloading, setCalendarDownloading] = useState(false);
     const { confirm: confirmAction } = useConfirm();
 
+    // --- SharePoint folder lock & guided Teams selector --------------------
+    const [spConfig, setSpConfig] = useState<ProjectSharePointConfigData>({ configured: false, config: null });
+    const [spLoading, setSpLoading] = useState(true);
+    const [spSaving, setSpSaving] = useState(false);
+    const [spPickerOpen, setSpPickerOpen] = useState(false);
+    const [spLinkUrl, setSpLinkUrl] = useState('');
+    const [spAccessMode, setSpAccessMode] = useState<'company' | 'user_delegated'>('company');
+    const [teamsList, setTeamsList] = useState<Array<{ id: string; name: string }>>([]);
+    const [teamChannels, setTeamChannels] = useState<Array<{ id: string; name: string }>>([]);
+    const [selectedTeamId, setSelectedTeamId] = useState('');
+    const [selectedTeamsChannelId, setSelectedTeamsChannelId] = useState('');
+
     // --- Workflow statuses (custom per-project task columns) ---------------
     const [workflowStatuses, setWorkflowStatuses] = useState<ProjectStatusRecord[]>([]);
     const [workflowLoading, setWorkflowLoading] = useState(true);
@@ -113,12 +128,53 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
     useEffect(() => {
         fetchSettings();
         fetchIntegrations();
+        void fetchSharePointConfig();
+        void loadTeamsPicker();
     }, [params.id]);
+
+    const fetchSharePointConfig = async () => {
+        setSpLoading(true);
+        try {
+            const res = await projectSharePointApi.getConfig(params.id);
+            setSpConfig(res);
+            if (res.config?.accessMode) setSpAccessMode(res.config.accessMode);
+        } catch {
+            // Leave unconfigured safely
+        } finally {
+            setSpLoading(false);
+        }
+    };
+
+    const loadTeamsPicker = async () => {
+        try {
+            const list = await discoveryApi.listTeams();
+            setTeamsList(list);
+        } catch {
+            // Teams discovery unavailable until Microsoft 365 is connected
+        }
+    };
+
+    useEffect(() => {
+        if (!selectedTeamId) {
+            setTeamChannels([]);
+            return;
+        }
+        discoveryApi
+            .listTeamChannels(selectedTeamId)
+            .then(setTeamChannels)
+            .catch(() => setTeamChannels([]));
+    }, [selectedTeamId]);
 
     const fetchIntegrations = async () => {
         try {
             const res = await api.get(`/projects/${params.id}/integrations`);
-            setIntegrations(res.data || []);
+            const list = res.data || [];
+            setIntegrations(list);
+            const teamsInt = list.find((i: any) => i.provider === 'MICROSOFT_TEAMS');
+            if (teamsInt) {
+                setSelectedTeamsChannelId(teamsInt.externalChannelId || '');
+                if (teamsInt.settings?.teamId) setSelectedTeamId(teamsInt.settings.teamId);
+            }
         } catch (error) {
             console.error(error);
         } finally {
@@ -410,7 +466,10 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
         setSaving(true);
         try {
             const slackChannelId = (document.getElementById('slack-channel') as HTMLInputElement | null)?.value?.trim() || '';
-            const teamsChannelId = (document.getElementById('teams-channel') as HTMLInputElement | null)?.value?.trim() || '';
+            const teamsChannelId =
+                selectedTeamsChannelId.trim() ||
+                (document.getElementById('teams-channel') as HTMLInputElement | null)?.value?.trim() ||
+                '';
 
             if (!slackChannelId && !teamsChannelId) {
                 toast.info('Enter a Slack or Teams Channel ID to save');
@@ -426,7 +485,8 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
             if (teamsChannelId) {
                 await api.post(`/projects/${params.id}/integrations`, {
                     provider: 'MICROSOFT_TEAMS',
-                    externalChannelId: teamsChannelId
+                    externalChannelId: teamsChannelId,
+                    ...(selectedTeamId ? { settings: { teamId: selectedTeamId, channelId: teamsChannelId } } : {}),
                 });
             }
 
@@ -437,6 +497,79 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
             toast.error(error?.response?.data?.error || 'Failed to save integrations');
         } finally {
             setSaving(false);
+        }
+    };
+
+    const handleSaveSharePointPicker = async (selection: SelectedSharePointFolder) => {
+        setSpSaving(true);
+        try {
+            const res = await projectSharePointApi.saveConfig(params.id, {
+                mode: 'picker',
+                siteId: selection.siteId,
+                siteName: selection.siteName,
+                driveId: selection.driveId,
+                driveName: selection.driveName,
+                itemId: selection.itemId,
+                accessMode: spAccessMode,
+            });
+            setSpConfig(res);
+            toast.success(`Linked SharePoint folder: ${res.config?.rootFolderPath}`);
+        } catch (err: any) {
+            toast.error(err?.response?.data?.error || 'Failed to link SharePoint folder');
+        } finally {
+            setSpSaving(false);
+        }
+    };
+
+    const handleLinkSharePointUrl = async () => {
+        if (!spLinkUrl.trim()) {
+            toast.error('Paste a SharePoint folder link first');
+            return;
+        }
+        setSpSaving(true);
+        try {
+            const res = await projectSharePointApi.saveConfig(params.id, {
+                mode: 'link',
+                folderUrl: spLinkUrl.trim(),
+                accessMode: spAccessMode,
+            });
+            setSpConfig(res);
+            setSpLinkUrl('');
+            toast.success(`Linked SharePoint folder: ${res.config?.rootFolderPath}`);
+        } catch (err: any) {
+            toast.error(err?.response?.data?.error || 'Could not resolve SharePoint folder link');
+        } finally {
+            setSpSaving(false);
+        }
+    };
+
+    const handleCreateSharePointFolder = async () => {
+        setSpSaving(true);
+        try {
+            const res = await projectSharePointApi.saveConfig(params.id, {
+                mode: 'create',
+                newFolderName: project?.name || formData.name,
+                accessMode: spAccessMode,
+            });
+            setSpConfig(res);
+            toast.success(`Created & linked SharePoint folder: ${res.config?.rootFolderPath}`);
+        } catch (err: any) {
+            toast.error(err?.response?.data?.error || 'Failed to create project SharePoint folder');
+        } finally {
+            setSpSaving(false);
+        }
+    };
+
+    const handleUnlinkSharePoint = async () => {
+        setSpSaving(true);
+        try {
+            await projectSharePointApi.unlinkConfig(params.id);
+            setSpConfig({ configured: false, config: null });
+            toast.success('SharePoint folder unlinked');
+        } catch (err: any) {
+            toast.error(err?.response?.data?.error || 'Failed to unlink SharePoint folder');
+        } finally {
+            setSpSaving(false);
         }
     };
 
@@ -673,11 +806,41 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                                                     <span className="ent-badge ent-badge-success">Connected</span>
                                                 )}
                                             </div>
+                                            {teamsList.length > 0 && (
+                                                <div className="space-y-2">
+                                                    <CustomSelect
+                                                        searchable
+                                                        ariaLabel="Select Microsoft Team"
+                                                        value={selectedTeamId}
+                                                        onChange={(val) => {
+                                                            setSelectedTeamId(val);
+                                                            setSelectedTeamsChannelId('');
+                                                        }}
+                                                        options={[
+                                                            { label: 'Select a Team…', value: '' },
+                                                            ...teamsList.map((t) => ({ label: t.name, value: t.id })),
+                                                        ]}
+                                                    />
+                                                    {selectedTeamId && teamChannels.length > 0 && (
+                                                        <CustomSelect
+                                                            searchable
+                                                            ariaLabel="Select Teams channel"
+                                                            value={selectedTeamsChannelId}
+                                                            onChange={setSelectedTeamsChannelId}
+                                                            options={[
+                                                                { label: 'Select a Channel…', value: '' },
+                                                                ...teamChannels.map((ch) => ({ label: `# ${ch.name}`, value: ch.id })),
+                                                            ]}
+                                                        />
+                                                    )}
+                                                </div>
+                                            )}
                                             <input
                                                 type="text"
                                                 placeholder="Teams channel ID"
-                                                className="ent-input w-full"
-                                                defaultValue={integrations?.find((i: any) => i.provider === 'MICROSOFT_TEAMS')?.externalChannelId || ''}
+                                                className="ent-input w-full font-mono text-xs"
+                                                value={selectedTeamsChannelId}
+                                                onChange={(e) => setSelectedTeamsChannelId(e.target.value)}
                                                 id="teams-channel"
                                             />
                                         </div>
@@ -745,8 +908,123 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                             </p>
                         )}
                     </div>
+
+                    {/* SharePoint Folder Lock & Sync */}
+                    <div className="ent-card p-5 space-y-3.5">
+                        <div className="flex items-center justify-between gap-2">
+                            <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                                <FolderOpen size={15} className="text-amber-600" />
+                                SharePoint folder sync
+                            </h3>
+                            <span className={`ent-badge ${spConfig.configured ? 'ent-badge-success' : 'ent-badge-neutral'}`}>
+                                {spConfig.configured ? 'Linked' : 'Not set'}
+                            </span>
+                        </div>
+                        <p className="text-xs text-slate-500 leading-relaxed">
+                            Lock this project&apos;s Files tab to one exact SharePoint folder. Nothing appears until linked.
+                        </p>
+
+                        {spLoading ? (
+                            <LoadingSpinner size="sm" />
+                        ) : (
+                            <PermissionGuard
+                                module="Project"
+                                action="update"
+                                fallback={
+                                    <p className="text-xs text-slate-500 font-mono truncate">
+                                        {spConfig.configured ? spConfig.config?.rootFolderPath : 'Project update permission required to link folders.'}
+                                    </p>
+                                }
+                            >
+                                <div className="space-y-3">
+                                    {spConfig.configured && spConfig.config && (
+                                        <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 space-y-1">
+                                            <p className="text-[11px] font-semibold text-emerald-900">Active SharePoint path</p>
+                                            <p className="text-xs font-mono text-emerald-800 break-all">
+                                                {spConfig.config.rootFolderPath}
+                                            </p>
+                                            <p className="text-[11px] text-emerald-700">
+                                                {spConfig.config.driveName || 'SharePoint'} · {spConfig.config.accessMode === 'user_delegated' ? 'Employee Microsoft ACL' : 'Company shared'}
+                                            </p>
+                                        </div>
+                                    )}
+
+                                    <div className="ent-form-group">
+                                        <label className="ent-label">Access mode</label>
+                                        <CustomSelect
+                                            searchable={false}
+                                            ariaLabel="SharePoint access mode"
+                                            value={spAccessMode}
+                                            onChange={(val) => setSpAccessMode(val as 'company' | 'user_delegated')}
+                                            options={[
+                                                { label: 'Company Microsoft 365 (all project members)', value: 'company' },
+                                                { label: 'Personal Microsoft Login (SharePoint ACL)', value: 'user_delegated' },
+                                            ]}
+                                        />
+                                    </div>
+
+                                    <button
+                                        type="button"
+                                        disabled={spSaving}
+                                        onClick={() => setSpPickerOpen(true)}
+                                        className="btn-primary w-full gap-1.5 whitespace-nowrap"
+                                    >
+                                        <FolderOpen size={14} />
+                                        Browse &amp; pick folder
+                                    </button>
+
+                                    <div className="flex gap-1.5">
+                                        <input
+                                            type="url"
+                                            value={spLinkUrl}
+                                            onChange={(e) => setSpLinkUrl(e.target.value)}
+                                            placeholder="Or paste SharePoint folder URL…"
+                                            className="ent-input flex-1 text-xs"
+                                        />
+                                        <button
+                                            type="button"
+                                            disabled={spSaving || !spLinkUrl.trim()}
+                                            onClick={handleLinkSharePointUrl}
+                                            aria-label="Link pasted SharePoint URL"
+                                            className="btn-secondary !px-3 shrink-0"
+                                        >
+                                            <Link2 size={14} />
+                                        </button>
+                                    </div>
+
+                                    <button
+                                        type="button"
+                                        disabled={spSaving}
+                                        onClick={handleCreateSharePointFolder}
+                                        className="btn-secondary w-full gap-1.5 whitespace-nowrap text-xs"
+                                    >
+                                        <FolderPlus size={14} />
+                                        Create folder &amp; link automatically
+                                    </button>
+
+                                    {spConfig.configured && (
+                                        <button
+                                            type="button"
+                                            disabled={spSaving}
+                                            onClick={handleUnlinkSharePoint}
+                                            className="ent-button-danger w-full gap-1.5 whitespace-nowrap text-xs"
+                                        >
+                                            <Unplug size={13} />
+                                            Unlink SharePoint folder
+                                        </button>
+                                    )}
+                                </div>
+                            </PermissionGuard>
+                        )}
+                    </div>
                 </div>
             </div>
+
+            <SharePointFolderPickerDialog
+                isOpen={spPickerOpen}
+                onClose={() => setSpPickerOpen(false)}
+                onSelect={handleSaveSharePointPicker}
+            />
 
             {/* 2. Workflow Statuses (custom task columns) */}
             <div className="ent-card p-0 overflow-hidden">
