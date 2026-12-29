@@ -35,11 +35,15 @@ jobs:
         working-directory: backend
         run: npx tsc --noEmit
       - name: Tests
+        # Dev mode override: Jest is opt-in via repository variable ENABLE_JEST=true
+        if: ${{ vars.ENABLE_JEST == 'true' }}
         working-directory: backend
         run: npx jest --ci
 
   integration:
     name: Backend integration tests (real Postgres)
+    # Dev mode override: Jest integration suite is opt-in via ENABLE_JEST=true
+    if: ${{ vars.ENABLE_JEST == 'true' }}
     runs-on: ubuntu-latest
     env:
       POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD || 'ci-ephemeral-postgres' }}

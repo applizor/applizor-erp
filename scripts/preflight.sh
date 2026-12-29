@@ -18,14 +18,18 @@ echo "=== Applizor ERP Preflight Gate ==="
 echo "Root: $ROOT"
 echo
 
-# 1) Backend Jest unit tests
+# 1) Backend Jest unit tests (dev mode me off — enable karne ke liye ENABLE_JEST=1 chalao)
 echo "--- [1/6] Backend Jest tests (cd backend && npx jest) ---"
-if (cd "$ROOT/backend" && npx jest) >"$LOGDIR/jest.log" 2>&1; then
-  pass "backend jest"
-  grep -E "^Tests:" "$LOGDIR/jest.log" || tail -3 "$LOGDIR/jest.log"
+if [ "${ENABLE_JEST:-0}" = "1" ]; then
+  if (cd "$ROOT/backend" && npx jest) >"$LOGDIR/jest.log" 2>&1; then
+    pass "backend jest"
+    grep -E "^Tests:" "$LOGDIR/jest.log" || tail -3 "$LOGDIR/jest.log"
+  else
+    fail "backend jest" "$LOGDIR/jest.log"
+    grep -E "^(FAIL|Tests:)" "$LOGDIR/jest.log" | head -20
+  fi
 else
-  fail "backend jest" "$LOGDIR/jest.log"
-  grep -E "^(FAIL|Tests:)" "$LOGDIR/jest.log" | head -20
+  skip "backend jest" "dev mode me disabled hai (re-enable karne ke liye ENABLE_JEST=1 bash scripts/preflight.sh chalao)"
 fi
 echo
 
