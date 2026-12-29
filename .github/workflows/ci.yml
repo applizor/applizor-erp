@@ -249,8 +249,31 @@ jobs:
           sudo docker tag "$FRONTEND_IMAGE" applizor-frontend-prod:latest
           sudo docker rmi "$BACKEND_IMAGE" "$FRONTEND_IMAGE" >/dev/null 2>&1 || true
 
+          echo "🔐 Checking ENCRYPTION_KEY in backend/.env.production..."
+          sudo touch backend/.env.production
+          ENC_LINE="$(sudo grep -E '^ENCRYPTION_KEY=' backend/.env.production | head -n 1 || true)"
+          ENC_CURR="${ENC_LINE#ENCRYPTION_KEY=}"
+          ENC_CURR="${ENC_CURR%\"}"
+          ENC_CURR="${ENC_CURR#\"}"
+          ENC_CURR="${ENC_CURR%\'}"
+          ENC_CURR="${ENC_CURR#\'}"
+          if [ -z "$ENC_CURR" ] || printf '%s' "$ENC_CURR" | grep -qiE '^(<.*>|changeme|your_.*|placeholder|[[:space:]]*)$'; then
+            echo "🔐 Provisioning missing ENCRYPTION_KEY in backend/.env.production..."
+            ENC_NEW="${{ secrets.ENCRYPTION_KEY }}"
+            if [ -z "$ENC_NEW" ]; then
+              ENC_NEW="$(openssl rand -hex 32)"
+            fi
+            sudo sed -i '/^ENCRYPTION_KEY=/d' backend/.env.production
+            if [ -s backend/.env.production ] && [ "$(sudo tail -c1 backend/.env.production | wc -l)" -eq 0 ]; then
+              printf '\n' | sudo tee -a backend/.env.production >/dev/null
+            fi
+            printf 'ENCRYPTION_KEY=%s\n' "$ENC_NEW" | sudo tee -a backend/.env.production >/dev/null
+          else
+            echo "✅ ENCRYPTION_KEY already set in backend/.env.production (preserved)."
+          fi
+
           echo "🚀 Recreating Backend container with zero downtime..."
-          sudo docker compose -f docker-compose.prod.yml up -d --no-deps --no-build backend
+          sudo docker compose -f docker-compose.prod.yml up -d --no-deps --no-build --force-recreate backend
 
           echo "Waiting for backend container to be healthy..."
           for i in $(seq 1 40); do
