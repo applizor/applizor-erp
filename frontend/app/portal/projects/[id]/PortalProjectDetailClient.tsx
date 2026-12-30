@@ -1070,10 +1070,12 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
                     </div>
                 ) : (
                     <PortalTaskBoard
+                        projectId={params.id}
                         tasks={filteredTasks}
                         statuses={statuses}
                         onTaskClick={setSelectedTask}
                         canManage={canManageTasks}
+                        allowUserReorder={sortBy === 'updated' && activeTab !== 'review'}
                         viewMode={viewMode}
                         isReviewQueue={activeTab === 'review'}
                         onTaskUpdated={fetchProjectData}

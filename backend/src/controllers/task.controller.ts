@@ -19,6 +19,13 @@ import {
     upsertTaskCustomFieldValues,
     validateCustomFieldValues,
 } from '../services/custom-field.service';
+import {
+    getUserTaskOrder,
+    isStaffTaskOrderViewMode,
+    normalizeTaskOrderScopeKey,
+    saveUserTaskOrder,
+    scopeKeyProjectId,
+} from '../services/user-task-order.service';
 
 /** Allowed kanban / board statuses for ProjectTask */
 export const TASK_STATUSES = ['todo', 'in-progress', 'review', 'done'] as const;
@@ -2838,5 +2845,75 @@ export const getMyTaskAnalysis = async (req: AuthRequest, res: Response) => {
     } catch (error) {
         console.error("Task Analysis Error:", error);
         res.status(500).json({ error: 'Failed to fetch task analysis' });
+    }
+};
+
+/** Per-user task ordering (strictly isolated by staff user + scope + board/list). */
+export const getTaskUserOrder = async (req: AuthRequest, res: Response) => {
+    try {
+        const companyId = req.user?.companyId;
+        const userId = req.user?.id;
+        if (!companyId || !userId) return res.status(401).json({ error: 'Unauthorized' });
+
+        const scopeKey = normalizeTaskOrderScopeKey(req.query.scopeKey);
+        const viewMode = req.query.viewMode;
+        if (!scopeKey || !isStaffTaskOrderViewMode(viewMode)) {
+            return res.status(400).json({ error: 'Valid scopeKey and viewMode are required' });
+        }
+
+        const projectId = scopeKeyProjectId(scopeKey);
+        if (projectId) {
+            const project = await prisma.project.findFirst({
+                where: { id: projectId, companyId },
+                select: { id: true },
+            });
+            if (!project) return res.status(404).json({ error: 'Project not found' });
+        }
+
+        const result = await getUserTaskOrder({
+            companyId,
+            actorKey: `staff:${userId}`,
+            scopeKey,
+            viewMode,
+        });
+        res.json(result);
+    } catch (error) {
+        console.error('Get Task User Order Error:', error);
+        res.status(500).json({ error: 'Failed to fetch task order preferences' });
+    }
+};
+
+export const putTaskUserOrder = async (req: AuthRequest, res: Response) => {
+    try {
+        const companyId = req.user?.companyId;
+        const userId = req.user?.id;
+        if (!companyId || !userId) return res.status(401).json({ error: 'Unauthorized' });
+
+        const scopeKey = normalizeTaskOrderScopeKey(req.body?.scopeKey);
+        const viewMode = req.body?.viewMode;
+        if (!scopeKey || !isStaffTaskOrderViewMode(viewMode)) {
+            return res.status(400).json({ error: 'Valid scopeKey and viewMode are required' });
+        }
+
+        const projectId = scopeKeyProjectId(scopeKey);
+        if (projectId) {
+            const project = await prisma.project.findFirst({
+                where: { id: projectId, companyId },
+                select: { id: true },
+            });
+            if (!project) return res.status(404).json({ error: 'Project not found' });
+        }
+
+        const result = await saveUserTaskOrder({
+            companyId,
+            actorKey: `staff:${userId}`,
+            scopeKey,
+            viewMode,
+            rawState: req.body?.state ?? req.body,
+        });
+        res.json(result);
+    } catch (error) {
+        console.error('Save Task User Order Error:', error);
+        res.status(500).json({ error: 'Failed to save task order preferences' });
     }
 };

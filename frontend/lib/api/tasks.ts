@@ -204,4 +204,10 @@ export const tasksApi = {
 
     deleteDocument: (documentId: string): Promise<void> =>
         api.delete(`/documents/${documentId}`).then(() => undefined),
+
+    getUserOrder: (scopeKey: string, viewMode: 'board' | 'list'): Promise<{ state: unknown | null; updatedAt: string | null }> =>
+        api.get('/tasks/user-order', { params: { scopeKey, viewMode } }).then((res) => res.data),
+
+    putUserOrder: (scopeKey: string, viewMode: 'board' | 'list', state: { ranks: Record<string, number>; updatedAt: number }): Promise<unknown> =>
+        api.put('/tasks/user-order', { scopeKey, viewMode, state }).then((res) => res.data),
 };

@@ -4015,3 +4015,16 @@ model PortalMicrosoftConnection {
   @@index([companyId])
   @@index([microsoftEmail])
 }
+
+model UserTaskOrder {
+  id        String   @id @default(uuid())
+  companyId String
+  actorKey  String   // staff:<userId> | client:<clientId> | client_member:<memberId>
+  scopeKey  String   // project:<projectId> | global
+  viewMode  String   // board | list | portal-board | portal-table
+  state     Json
+  updatedAt DateTime @updatedAt
+
+  @@unique([companyId, actorKey, scopeKey, viewMode])
+  @@index([companyId, actorKey])
+}

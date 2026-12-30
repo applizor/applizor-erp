@@ -88,6 +88,8 @@ import { upload } from '../middleware/upload';
 router.post('/upload/editor-asset', authenticateClient, upload.single('file'), uploadEditorAsset);
 
 router.get('/tasks', authenticateClient, portalTaskController.getPortalTasks);
+router.get('/tasks/user-order', authenticateClient, portalTaskController.getPortalTaskUserOrder);
+router.put('/tasks/user-order', authenticateClient, portalTaskController.putPortalTaskUserOrder);
 router.get('/tasks/:id', authenticateClient, portalTaskController.getPortalTaskDetails);
 router.put('/tasks/:id', authenticateClient, portalTaskController.updatePortalTask);
 router.get('/projects/:projectId/members', authenticateClient, portalTaskController.getPortalProjectMembers);

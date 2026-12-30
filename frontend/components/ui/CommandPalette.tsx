@@ -25,6 +25,7 @@ import {
     Filter, Cloud,
 } from 'lucide-react';
 import { Dialog } from './Dialog';
+import { consumeActiveModalHistoryTrap } from '@/hooks/useModalHistoryTrap';
 import api from '@/lib/api';
 import { useTheme, AppTheme } from '@/context/ThemeContext';
 import { usePermission } from '@/hooks/usePermission';
@@ -37,7 +38,8 @@ interface PaletteEntry {
     hint?: string;
     group: string;
     icon?: PaletteIcon;
-    onSelect: () => void;
+    href?: string;
+    onSelect?: () => void;
 }
 
 interface SearchResult {
@@ -255,7 +257,7 @@ export function CommandPalette() {
                     hint: 'Open the tasks workspace',
                     group: 'Quick actions',
                     icon: CheckSquare,
-                    onSelect: () => router.push('/tasks'),
+                    href: '/tasks',
                 });
             }
             if (matches(`toggle theme switch theme ${nextTheme}`)) {
@@ -282,7 +284,7 @@ export function CommandPalette() {
                         hint: item.href,
                         group: 'Navigate',
                         icon: Icon,
-                        onSelect: () => router.push(item.href),
+                        href: item.href,
                     });
                 });
         }
@@ -303,7 +305,7 @@ export function CommandPalette() {
                         hint: result.subtitle || result.description,
                         group: meta.label,
                         icon: meta.icon,
-                        onSelect: () => router.push(result.href),
+                        href: result.href,
                     });
                 });
         });
@@ -315,12 +317,12 @@ export function CommandPalette() {
                 label: `View all results for “${query.trim()}”`,
                 group: searching ? 'Searching…' : 'Search',
                 icon: Search,
-                onSelect: () => router.push(`/search?q=${encodeURIComponent(query.trim())}`),
+                href: `/search?q=${encodeURIComponent(query.trim())}`,
             });
         }
 
         return list;
-    }, [query, theme, can, router, setTheme, searchResults, searching, activeFilter]);
+    }, [query, theme, can, setTheme, searchResults, searching, activeFilter]);
 
     // Group while preserving the flat order (used for rendering + arrow keys).
     const groups = useMemo(() => {
@@ -352,9 +354,16 @@ export function CommandPalette() {
 
     const select = useCallback((entry?: PaletteEntry) => {
         if (!entry) return;
+        if (entry.href) {
+            const shouldReplace = consumeActiveModalHistoryTrap();
+            close();
+            if (shouldReplace) router.replace(entry.href);
+            else router.push(entry.href);
+            return;
+        }
         close();
-        entry.onSelect();
-    }, [close]);
+        entry.onSelect?.();
+    }, [close, router]);
 
     const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
         if (event.key === 'ArrowDown') {

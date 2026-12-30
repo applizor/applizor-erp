@@ -10,6 +10,13 @@ import { isTaskVisibleToPortal, portalTaskVisibilityWhere } from '../utils/task-
 import { sendClientMemberTaskAssigned } from '../services/email.service';
 import { mapCustomFieldValues } from '../services/custom-field.service';
 import { TICKET_ATTACHMENT_DENIED_MIME_TYPES, TICKET_ATTACHMENT_EXTENSIONS } from '../utils/upload';
+import {
+    getUserTaskOrder,
+    isPortalTaskOrderViewMode,
+    normalizeTaskOrderScopeKey,
+    saveUserTaskOrder,
+    scopeKeyProjectId,
+} from '../services/user-task-order.service';
 import path from 'path';
 
 const escapeHtml = (value: unknown): string =>
@@ -1277,5 +1284,65 @@ export const deletePortalChecklistItem = async (req: ClientAuthRequest, res: Res
     } catch (error) {
         console.error('Portal: Delete Checklist Item Error', error);
         res.status(500).json({ error: 'Failed to delete checklist item' });
+    }
+};
+
+function portalOrderActorKey(actor: NonNullable<ClientAuthRequest['portalActor']>): string {
+    return actor.actorType === 'client_member' && actor.memberId
+        ? `client_member:${actor.memberId}`
+        : `client:${actor.clientId}`;
+}
+
+/** Per-actor portal task ordering (isolated per client / client team member + project + board/table). */
+export const getPortalTaskUserOrder = async (req: ClientAuthRequest, res: Response) => {
+    try {
+        const actor = req.portalActor!;
+        const scopeKey = normalizeTaskOrderScopeKey(req.query.scopeKey);
+        const viewMode = req.query.viewMode;
+        const projectId = scopeKey ? scopeKeyProjectId(scopeKey) : null;
+        if (!scopeKey || !projectId || !isPortalTaskOrderViewMode(viewMode)) {
+            return res.status(400).json({ error: 'Valid project scopeKey and viewMode are required' });
+        }
+
+        const access = await getProjectAccess(actor, projectId);
+        if (!access) return res.status(403).json({ error: 'Access denied' });
+
+        const result = await getUserTaskOrder({
+            companyId: access.project.companyId,
+            actorKey: portalOrderActorKey(actor),
+            scopeKey,
+            viewMode,
+        });
+        res.json(result);
+    } catch (error) {
+        console.error('Portal: Get Task User Order Error', error);
+        res.status(500).json({ error: 'Failed to fetch task order preferences' });
+    }
+};
+
+export const putPortalTaskUserOrder = async (req: ClientAuthRequest, res: Response) => {
+    try {
+        const actor = req.portalActor!;
+        const scopeKey = normalizeTaskOrderScopeKey(req.body?.scopeKey);
+        const viewMode = req.body?.viewMode;
+        const projectId = scopeKey ? scopeKeyProjectId(scopeKey) : null;
+        if (!scopeKey || !projectId || !isPortalTaskOrderViewMode(viewMode)) {
+            return res.status(400).json({ error: 'Valid project scopeKey and viewMode are required' });
+        }
+
+        const access = await getProjectAccess(actor, projectId);
+        if (!access) return res.status(403).json({ error: 'Access denied' });
+
+        const result = await saveUserTaskOrder({
+            companyId: access.project.companyId,
+            actorKey: portalOrderActorKey(actor),
+            scopeKey,
+            viewMode,
+            rawState: req.body?.state ?? req.body,
+        });
+        res.json(result);
+    } catch (error) {
+        console.error('Portal: Save Task User Order Error', error);
+        res.status(500).json({ error: 'Failed to save task order preferences' });
     }
 };

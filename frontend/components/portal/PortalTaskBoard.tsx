@@ -14,6 +14,7 @@ import {
     Clock,
     Eye,
     FileText,
+    GripVertical,
     MessageSquare,
     Paperclip,
     RotateCcw,
@@ -21,6 +22,16 @@ import {
 } from 'lucide-react';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
+import { getPortalActor } from '@/lib/portal-access';
+import { useUserTaskOrder } from '@/hooks/useUserTaskOrder';
+import {
+    applyUserTaskOrder,
+    computeReorderedTaskRanks,
+    computeTopColumnRank,
+    normalizeOrderScopeKey,
+    type TaskOrderViewMode,
+    type UserTaskOrderState,
+} from '@/lib/task-user-order';
 import { StrictModeDroppable } from '@/components/ui/StrictModeDroppable';
 import { KanbanMoveSelect } from '@/components/ui/KanbanMoveSelect';
 import { KanbanBoardScroller } from '@/components/tasks/KanbanBoardScroller';
@@ -54,10 +65,12 @@ export interface PortalProjectStatus {
 }
 
 interface PortalTaskBoardProps {
+    projectId?: string;
     tasks: any[];
     statuses?: PortalProjectStatus[];
     onTaskClick: (task: any) => void;
     canManage?: boolean;
+    allowUserReorder?: boolean;
     viewMode?: 'board' | 'table';
     isReviewQueue?: boolean;
     onTaskUpdated?: () => void;
@@ -135,10 +148,12 @@ const resolveTaskColumnKey = (taskStatus: string, columns: PortalProjectStatus[]
 };
 
 export default function PortalTaskBoard({
+    projectId,
     tasks,
     statuses,
     onTaskClick,
     canManage = true,
+    allowUserReorder = true,
     viewMode = 'board',
     isReviewQueue = false,
     onTaskUpdated,
@@ -155,6 +170,57 @@ export default function PortalTaskBoard({
     useEffect(() => {
         setBoardTasks(tasks || []);
     }, [tasks]);
+
+    const portalActorKey = useMemo(() => {
+        const actor = getPortalActor();
+        if (!actor) return 'anon';
+        if (actor.actorType === 'client_member' && actor.memberId) return `client_member:${actor.memberId}`;
+        if (actor.clientId) return `client:${actor.clientId}`;
+        return 'anon';
+    }, []);
+
+    const effectiveProjectId = projectId || boardTasks[0]?.projectId || boardTasks[0]?.project?.id || '';
+    const orderScopeKey = normalizeOrderScopeKey(effectiveProjectId || null);
+    const orderSyncEnabled = allowUserReorder && portalActorKey !== 'anon' && orderScopeKey.startsWith('project:');
+
+    const loadPortalOrder = useCallback(
+        (scope: string, mode: TaskOrderViewMode) =>
+            api.get('/portal/tasks/user-order', { params: { scopeKey: scope, viewMode: mode } }).then((res) => res.data),
+        [],
+    );
+    const savePortalOrder = useCallback(
+        (scope: string, mode: TaskOrderViewMode, state: UserTaskOrderState) =>
+            api.put('/portal/tasks/user-order', { scopeKey: scope, viewMode: mode, state }).then((res) => res.data),
+        [],
+    );
+
+    const {
+        orderState: boardOrder,
+        hasCustomOrder: hasBoardCustomOrder,
+        commitOrder: commitBoardOrder,
+        resetOrder: resetBoardOrder,
+    } = useUserTaskOrder({
+        actorKey: portalActorKey,
+        scopeKey: orderScopeKey,
+        viewMode: 'portal-board',
+        enabled: orderSyncEnabled,
+        loadRemote: loadPortalOrder,
+        saveRemote: savePortalOrder,
+    });
+
+    const {
+        orderState: tableOrder,
+        hasCustomOrder: hasTableCustomOrder,
+        commitOrder: commitTableOrder,
+        resetOrder: resetTableOrder,
+    } = useUserTaskOrder({
+        actorKey: portalActorKey,
+        scopeKey: orderScopeKey,
+        viewMode: 'portal-table',
+        enabled: orderSyncEnabled,
+        loadRemote: loadPortalOrder,
+        saveRemote: savePortalOrder,
+    });
 
     const columns = useMemo<PortalProjectStatus[]>(() => {
         const source = statuses && statuses.length > 0 ? statuses : DEFAULT_COLUMNS;
@@ -191,8 +257,18 @@ export default function PortalTaskBoard({
             if (!map[targetKey]) map[targetKey] = [];
             map[targetKey].push(task);
         }
+        if (allowUserReorder) {
+            for (const key of Object.keys(map)) {
+                map[key] = applyUserTaskOrder(map[key], boardOrder, (t) => `${key}:${t.id}`);
+            }
+        }
         return map;
-    }, [boardTasks, columns]);
+    }, [boardTasks, columns, allowUserReorder, boardOrder]);
+
+    const orderedTableTasks = useMemo(
+        () => (allowUserReorder ? applyUserTaskOrder(boardTasks, tableOrder, (t) => t.id) : boardTasks),
+        [boardTasks, allowUserReorder, tableOrder],
+    );
 
     const getTaskStatusMeta = (task: any): PortalProjectStatus => {
         const direct = statusByKey.get(task.status);
@@ -258,7 +334,7 @@ export default function PortalTaskBoard({
         );
     }, []);
 
-    const moveTaskToStatus = async (taskId: string, nextStatusKey: string, nextPosition?: number) => {
+    const moveTaskToStatus = async (taskId: string, nextStatusKey: string) => {
         if (!canManage) {
             toast.info('You have read-only task access on this project.');
             return;
@@ -267,6 +343,18 @@ export default function PortalTaskBoard({
         const existingTask = boardTasks.find((t) => t.id === taskId);
         if (!existingTask) return;
         const previousTasks = boardTasks;
+        const sourceColKey = resolveTaskColumnKey(existingTask.status, columns);
+        if (sourceColKey === nextStatusKey) return;
+
+        const prevBoardOrder = boardOrder;
+        const nextOrder = computeTopColumnRank(
+            groupedByColumn[nextStatusKey] || [],
+            `${nextStatusKey}:${taskId}`,
+            (t) => `${nextStatusKey}:${t.id}`,
+            prevBoardOrder,
+            { removeKey: `${sourceColKey}:${taskId}` },
+        );
+        commitBoardOrder(nextOrder);
 
         setUpdatingTaskId(taskId);
         setBoardTasks((prev) =>
@@ -278,22 +366,20 @@ export default function PortalTaskBoard({
         );
 
         try {
-            await api.put(`/portal/tasks/${taskId}`, {
-                status: nextStatusKey,
-                ...(typeof nextPosition === 'number' ? { position: nextPosition } : {}),
-            });
+            await api.put(`/portal/tasks/${taskId}`, { status: nextStatusKey });
             const colLabel = statusByKey.get(nextStatusKey)?.label || humanizeStatusKey(nextStatusKey);
             toast.success(`Moved to ${colLabel}`);
             onTaskUpdated?.();
         } catch (err: any) {
             setBoardTasks(previousTasks);
+            commitBoardOrder(prevBoardOrder);
             toast.error(err?.response?.data?.error || 'Failed to update task status');
         } finally {
             setUpdatingTaskId(null);
         }
     };
 
-    const onDragEnd = (result: DropResult) => {
+    const onDragEnd = async (result: DropResult) => {
         const { source, destination, draggableId } = result;
         if (!destination || !canManage) return;
         if (
@@ -303,24 +389,67 @@ export default function PortalTaskBoard({
             return;
         }
 
+        const sameColumn = source.droppableId === destination.droppableId;
         const targetColId = destination.droppableId;
-        const destTasks = groupedByColumn[targetColId] || [];
-        let newPosition = 0;
+        const startCol = Array.from(groupedByColumn[source.droppableId] || []);
+        const finishCol = sameColumn ? startCol : Array.from(groupedByColumn[targetColId] || []);
 
-        if (destTasks.length === 0) {
-            newPosition = 1000;
-        } else if (destination.index === 0) {
-            newPosition = (destTasks[0]?.position || 0) / 2;
-        } else if (destination.index >= destTasks.length) {
-            newPosition = (destTasks[destTasks.length - 1]?.position || 0) + 1000;
-        } else {
-            const prevTask = destTasks[destination.index - 1];
-            const nextTask = destTasks[destination.index];
-            newPosition = ((prevTask?.position || 0) + (nextTask?.position || 0)) / 2;
+        const [moved] = startCol.splice(source.index, 1);
+        if (!moved || moved.id !== draggableId) return;
+        finishCol.splice(destination.index, 0, { ...moved, status: targetColId });
+
+        const prevBoardOrder = boardOrder;
+        const nextOrder = computeReorderedTaskRanks(
+            finishCol,
+            destination.index,
+            (t) => `${targetColId}:${t.id}`,
+            prevBoardOrder,
+            sameColumn ? undefined : { removeKey: `${source.droppableId}:${draggableId}` },
+        );
+        commitBoardOrder(nextOrder);
+
+        if (sameColumn) {
+            return;
         }
 
-        moveTaskToStatus(draggableId, targetColId, newPosition);
+        const previousTasks = boardTasks;
+        setUpdatingTaskId(draggableId);
+        setBoardTasks((prev) =>
+            prev.map((t) =>
+                t.id === draggableId
+                    ? { ...t, status: targetColId, updatedAt: new Date().toISOString() }
+                    : t
+            )
+        );
+
+        try {
+            await api.put(`/portal/tasks/${draggableId}`, { status: targetColId });
+            const colLabel = statusByKey.get(targetColId)?.label || humanizeStatusKey(targetColId);
+            toast.success(`Moved to ${colLabel}`);
+            onTaskUpdated?.();
+        } catch (err: any) {
+            setBoardTasks(previousTasks);
+            commitBoardOrder(prevBoardOrder);
+            toast.error(err?.response?.data?.error || 'Failed to update task status');
+        } finally {
+            setUpdatingTaskId(null);
+        }
     };
+
+    const onTableDragEnd = useCallback(
+        (result: DropResult) => {
+            const { source, destination, draggableId } = result;
+            if (!destination || source.index === destination.index || !allowUserReorder) return;
+            const nextSlice = Array.from(orderedTableTasks);
+            const [moved] = nextSlice.splice(source.index, 1);
+            if (!moved || moved.id !== draggableId) return;
+            nextSlice.splice(destination.index, 0, moved);
+            commitTableOrder((prev) =>
+                computeReorderedTaskRanks(nextSlice, destination.index, (t) => t.id, prev),
+            );
+        },
+        [orderedTableTasks, allowUserReorder, commitTableOrder],
+    );
 
     const handleApprove = async (task: any, e: React.MouseEvent) => {
         e.stopPropagation();
@@ -501,6 +630,50 @@ export default function PortalTaskBoard({
         [boardTasksById, renderAssignees]
     );
 
+    const renderPortalTableRowClone = useCallback(
+        (provided: DraggableProvided, snapshot: DraggableStateSnapshot, rubric: DraggableRubric) => {
+            const task = boardTasksById.get(rubric.draggableId);
+            if (!task) return null;
+            const statusMeta = getTaskStatusMeta(task);
+            return (
+                <div
+                    ref={provided.innerRef}
+                    {...provided.draggableProps}
+                    {...provided.dragHandleProps}
+                    style={{
+                        ...provided.draggableProps.style,
+                        zIndex: 5000,
+                    }}
+                    className={`kanban-card kanban-card-clone flex items-center justify-between gap-3 rounded-xl border border-primary-300 bg-white/95 px-3.5 py-2.5 shadow-xl select-none ${
+                        snapshot.isDropAnimating ? 'is-drop-animating' : 'is-dragging'
+                    }`}
+                >
+                    <div className="flex items-center gap-2 min-w-0">
+                        <GripVertical size={14} className="text-slate-400 shrink-0" aria-hidden="true" />
+                        <span className="font-mono text-[11px] text-slate-400 shrink-0">
+                            #{task.id?.slice(0, 6).toUpperCase()}
+                        </span>
+                        <span className="truncate text-[13px] font-medium text-slate-900">
+                            {task.title}
+                        </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                        <span
+                            className={`px-2 py-0.5 rounded-md text-[10.5px] font-medium capitalize border ${priorityBadgeClass(task.priority)}`}
+                        >
+                            {task.priority || 'medium'}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                            <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: statusMeta.color }} />
+                            {statusMeta.label}
+                        </span>
+                    </div>
+                </div>
+            );
+        },
+        [boardTasksById, statusByKey, columns]
+    );
+
     if (boardTasks.length === 0 && (viewMode === 'table' || isReviewQueue)) {
         return (
             <>
@@ -522,115 +695,173 @@ export default function PortalTaskBoard({
     if (viewMode === 'table') {
         return (
             <>
+                {allowUserReorder && hasTableCustomOrder && (
+                    <div className="flex justify-end mb-2">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                resetTableOrder();
+                                toast.success('Reset to default order');
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors"
+                        >
+                            <RotateCcw size={12} aria-hidden="true" />
+                            Reset my order
+                        </button>
+                    </div>
+                )}
                 <div className="ent-card overflow-hidden">
                     <div className="ent-table-container hidden md:block">
-                        <table className="ent-table w-full">
-                            <caption className="sr-only">Project tasks</caption>
-                            <thead>
-                                <tr>
-                                    <th scope="col" className="text-left">Task</th>
-                                    <th scope="col" className="text-left">Status</th>
-                                    <th scope="col" className="text-left">Priority</th>
-                                    <th scope="col" className="text-left">Type</th>
-                                    <th scope="col" className="text-left">Assignees</th>
-                                    <th scope="col" className="text-left">Updated</th>
-                                    <th scope="col" className="text-right">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {boardTasks.map((task) => {
-                                    const statusMeta = getTaskStatusMeta(task);
-                                    const resolvedStatusKey = resolveTaskColumnKey(task.status, columns);
-                                    return (
-                                        <tr
-                                            key={task.id}
-                                            onClick={() => onTaskClick(task)}
-                                            className="cursor-pointer hover:bg-slate-50/80 transition-colors"
+                        <DragDropContext onDragEnd={onTableDragEnd}>
+                            <table className="ent-table w-full">
+                                <caption className="sr-only">Project tasks</caption>
+                                <thead>
+                                    <tr>
+                                        {allowUserReorder && <th scope="col" className="w-9" aria-label="Reorder" />}
+                                        <th scope="col" className="text-left">Task</th>
+                                        <th scope="col" className="text-left">Status</th>
+                                        <th scope="col" className="text-left">Priority</th>
+                                        <th scope="col" className="text-left">Type</th>
+                                        <th scope="col" className="text-left">Assignees</th>
+                                        <th scope="col" className="text-left">Updated</th>
+                                        <th scope="col" className="text-right">Actions</th>
+                                    </tr>
+                                </thead>
+                                <StrictModeDroppable
+                                    droppableId="portal-table-rows"
+                                    isDropDisabled={!allowUserReorder}
+                                    renderClone={renderPortalTableRowClone}
+                                >
+                                    {(droppableProvided) => (
+                                        <tbody
+                                            ref={droppableProvided.innerRef}
+                                            {...droppableProvided.droppableProps}
                                         >
-                                            <td className="max-w-[340px]">
-                                                <div className="flex items-start gap-2 min-w-0">
-                                                    <span className="font-mono text-[11px] text-slate-400 shrink-0 pt-0.5">
-                                                        #{task.id?.slice(0, 6).toUpperCase()}
-                                                    </span>
-                                                    <div className="min-w-0">
-                                                        <p className="text-[13px] font-medium text-slate-900 line-clamp-2">
-                                                            {task.title}
-                                                        </p>
-                                                        <div className="mt-1 flex items-center gap-3 text-[11px] text-slate-400">
-                                                            {task._count?.comments > 0 && (
-                                                                <span className="inline-flex items-center gap-1">
-                                                                    <MessageSquare size={11} />
-                                                                    {task._count.comments}
-                                                                </span>
-                                                            )}
-                                                            {task._count?.documents > 0 && (
-                                                                <span className="inline-flex items-center gap-1">
-                                                                    <Paperclip size={11} />
-                                                                    {task._count.documents}
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </td>
-                                            <td onClick={(e) => e.stopPropagation()}>
-                                                {canManage ? (
-                                                    <KanbanMoveSelect
-                                                        label={`Change status for ${task.title}`}
-                                                        value={resolvedStatusKey}
-                                                        options={moveOptions}
-                                                        onChange={(nextKey) => moveTaskToStatus(task.id, nextKey)}
-                                                        disabled={updatingTaskId === task.id}
-                                                    />
-                                                ) : (
-                                                    <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-medium text-slate-700">
-                                                        <span
-                                                            className="h-2 w-2 rounded-full shrink-0"
-                                                            style={{ backgroundColor: statusMeta.color }}
-                                                        />
-                                                        {statusMeta.label}
-                                                    </span>
-                                                )}
-                                            </td>
-                                            <td>
-                                                <span
-                                                    className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium capitalize border ${priorityBadgeClass(task.priority)}`}
-                                                >
-                                                    {task.priority || 'medium'}
-                                                </span>
-                                            </td>
-                                            <td>
-                                                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium capitalize bg-slate-100 text-slate-600">
-                                                    {task.type || 'task'}
-                                                </span>
-                                            </td>
-                                            <td>{renderAssignees(task)}</td>
-                                            <td className="text-[12px] text-slate-500 whitespace-nowrap">
-                                                {formatTaskDateTime(task.updatedAt || task.createdAt) || '—'}
-                                            </td>
-                                            <td className="text-right" onClick={(e) => e.stopPropagation()}>
-                                                <div className="inline-flex items-center justify-end gap-1.5">
-                                                    {renderReviewActions(task, statusMeta, true)}
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => onTaskClick(task)}
-                                                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 transition-colors"
-                                                        aria-label={`Open ${task.title}`}
+                                            {orderedTableTasks.map((task, idx) => {
+                                                const statusMeta = getTaskStatusMeta(task);
+                                                const resolvedStatusKey = resolveTaskColumnKey(task.status, columns);
+                                                return (
+                                                    <Draggable
+                                                        key={task.id}
+                                                        draggableId={task.id}
+                                                        index={idx}
+                                                        isDragDisabled={!allowUserReorder}
                                                     >
-                                                        <Eye size={12} aria-hidden="true" />
-                                                        Open
-                                                    </button>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    );
-                                })}
-                            </tbody>
-                        </table>
+                                                        {(rowProvided, rowSnapshot) => (
+                                                            <tr
+                                                                ref={rowProvided.innerRef}
+                                                                {...rowProvided.draggableProps}
+                                                                style={{
+                                                                    ...rowProvided.draggableProps.style,
+                                                                    ...(rowSnapshot.isDragging ? { opacity: 0.35 } : undefined),
+                                                                }}
+                                                                onClick={() => onTaskClick(task)}
+                                                                className="cursor-pointer hover:bg-slate-50/80 transition-colors"
+                                                            >
+                                                                {allowUserReorder && (
+                                                                    <td className="w-9" onClick={(e) => e.stopPropagation()}>
+                                                                        <button
+                                                                            type="button"
+                                                                            {...rowProvided.dragHandleProps}
+                                                                            aria-label={`Reorder ${task.title} (personal view)`}
+                                                                            title="Drag or press Space + arrows to reorder row (personal view)"
+                                                                            onClick={(e) => e.stopPropagation()}
+                                                                            className="touch-none cursor-grab active:cursor-grabbing rounded p-1 text-slate-300 hover:text-slate-600 focus-visible:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 shrink-0"
+                                                                        >
+                                                                            <GripVertical size={14} aria-hidden="true" />
+                                                                        </button>
+                                                                    </td>
+                                                                )}
+                                                                <td className="max-w-[340px]">
+                                                                    <div className="flex items-start gap-2 min-w-0">
+                                                                        <span className="font-mono text-[11px] text-slate-400 shrink-0 pt-0.5">
+                                                                            #{task.id?.slice(0, 6).toUpperCase()}
+                                                                        </span>
+                                                                        <div className="min-w-0">
+                                                                            <p className="text-[13px] font-medium text-slate-900 line-clamp-2">
+                                                                                {task.title}
+                                                                            </p>
+                                                                            <div className="mt-1 flex items-center gap-3 text-[11px] text-slate-400">
+                                                                                {task._count?.comments > 0 && (
+                                                                                    <span className="inline-flex items-center gap-1">
+                                                                                        <MessageSquare size={11} />
+                                                                                        {task._count.comments}
+                                                                                    </span>
+                                                                                )}
+                                                                                {task._count?.documents > 0 && (
+                                                                                    <span className="inline-flex items-center gap-1">
+                                                                                        <Paperclip size={11} />
+                                                                                        {task._count.documents}
+                                                                                    </span>
+                                                                                )}
+                                                                            </div>
+                                                                        </div>
+                                                                    </div>
+                                                                </td>
+                                                                <td onClick={(e) => e.stopPropagation()}>
+                                                                    {canManage ? (
+                                                                        <KanbanMoveSelect
+                                                                            label={`Change status for ${task.title}`}
+                                                                            value={resolvedStatusKey}
+                                                                            options={moveOptions}
+                                                                            onChange={(nextKey) => moveTaskToStatus(task.id, nextKey)}
+                                                                            disabled={updatingTaskId === task.id}
+                                                                        />
+                                                                    ) : (
+                                                                        <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-medium text-slate-700">
+                                                                            <span
+                                                                                className="h-2 w-2 rounded-full shrink-0"
+                                                                                style={{ backgroundColor: statusMeta.color }}
+                                                                            />
+                                                                            {statusMeta.label}
+                                                                        </span>
+                                                                    )}
+                                                                </td>
+                                                                <td>
+                                                                    <span
+                                                                        className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium capitalize border ${priorityBadgeClass(task.priority)}`}
+                                                                    >
+                                                                        {task.priority || 'medium'}
+                                                                    </span>
+                                                                </td>
+                                                                <td>
+                                                                    <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium capitalize bg-slate-100 text-slate-600">
+                                                                        {task.type || 'task'}
+                                                                    </span>
+                                                                </td>
+                                                                <td>{renderAssignees(task)}</td>
+                                                                <td className="text-[12px] text-slate-500 whitespace-nowrap">
+                                                                    {formatTaskDateTime(task.updatedAt || task.createdAt) || '—'}
+                                                                </td>
+                                                                <td className="text-right" onClick={(e) => e.stopPropagation()}>
+                                                                    <div className="inline-flex items-center justify-end gap-1.5">
+                                                                        {renderReviewActions(task, statusMeta, true)}
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => onTaskClick(task)}
+                                                                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                                                                            aria-label={`Open ${task.title}`}
+                                                                        >
+                                                                            <Eye size={12} aria-hidden="true" />
+                                                                            Open
+                                                                        </button>
+                                                                    </div>
+                                                                </td>
+                                                            </tr>
+                                                        )}
+                                                    </Draggable>
+                                                );
+                                            })}
+                                            {droppableProvided.placeholder}
+                                        </tbody>
+                                    )}
+                                </StrictModeDroppable>
+                            </table>
+                        </DragDropContext>
                     </div>
 
                     <MobileCardList label="Project tasks">
-                        {boardTasks.map((task) => {
+                        {orderedTableTasks.map((task) => {
                             const statusMeta = getTaskStatusMeta(task);
                             const resolvedStatusKey = resolveTaskColumnKey(task.status, columns);
                             return (
@@ -807,7 +1038,22 @@ export default function PortalTaskBoard({
 
     return (
         <>
-            <DragDropContext onDragEnd={onDragEnd}>
+            {allowUserReorder && hasBoardCustomOrder && (
+                <div className="flex justify-end mb-2">
+                    <button
+                        type="button"
+                        onClick={() => {
+                            resetBoardOrder();
+                            toast.success('Reset to default order');
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors"
+                    >
+                        <RotateCcw size={12} aria-hidden="true" />
+                        Reset my order
+                    </button>
+                </div>
+            )}
+            <DragDropContext onDragEnd={(result) => { void onDragEnd(result); }}>
                 <KanbanBoardScroller
                     watchKey={`${columns.map((c) => c.key).join(',')}-${boardTasks.length}`}
                     className="kanban-board flex items-stretch gap-3.5 overflow-x-auto pb-2 custom-scrollbar"

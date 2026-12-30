@@ -86,3 +86,7 @@ Filters: triggerConfig.priority/type (`*` = any).
 ## Custom Workflows (2026-12-15)
 
 `ProjectStatus` per project: `name, key (unique per project), category (todo|in_progress|review|done), color, order, isDefault, portalVisible`. Har project create par 4 defaults seed hote hain (todo/in-progress/review/done) ek transaction me. Routes `/api/projects/:id/statuses` (GET Project read; POST/PUT/DELETE/reorder Project update + project manager guard). Task create/update/bulk status ko project ke keys se validate karte hain (standalone/legacy tasks par purana `TASK_STATUSES` fallback); default status = `isDefault` ?? pehla todo category. Portal: `portalVisible=false` statuses board aur by-id detail/comments/history se hidden (404); portal ke todo/in-progress/done category-match se project status key par map hote hain. In-use status delete 400, last done status aur isDefault status protected.
+
+## Per-User Board & Table Order (2026-12-30)
+
+`UserTaskOrder` (`@@unique([companyId, actorKey, scopeKey, viewMode])`): drag-and-drop task index ordering (both Staff Board/List & Portal Board/Table via `@hello-pangea/dnd`) strictly per-actor isolated hai (`staff:<userId>`, `client:<clientId>`, `client_member:<memberId>`) taaki ek user ka drag doosre users ka board na badle. LocalStorage instant cache + server-side sync (`GET/PUT /api/tasks/user-order`, `GET/PUT /api/portal/tasks/user-order`); status-only moves `PUT /tasks/:id` / `PUT /portal/tasks/:id` shared `position` write nahi karte.

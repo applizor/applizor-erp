@@ -4,8 +4,7 @@ import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { auth, useAuth } from '@/lib/auth';
 import { getBaseUrl } from '@/lib/utils/url';
-import { Chrome, ShieldAlert, KeyRound, Building2 } from 'lucide-react';
-import { Dialog } from '@/components/ui/Dialog';
+import { ShieldAlert } from 'lucide-react';
 import { ApplizorMark } from '@/components/ui/ApplizorLogo';
 import { MicrosoftLogo } from '@/components/ui/MicrosoftLogo';
 
@@ -44,10 +43,6 @@ function LoginContent() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  // SAML State
-  const [showSamlModal, setShowSamlModal] = useState(false);
-  const [samlDomain, setSamlDomain] = useState('');
-
   useEffect(() => {
     const errParam = searchParams.get('error');
     if (errParam) {
@@ -73,27 +68,9 @@ function LoginContent() {
     }
   };
 
-  const handleGoogleLogin = () => {
-    const backendUrl = getBaseUrl();
-    window.location.href = `${backendUrl}/api/auth/sso/google`;
-  };
-
   const handleMicrosoftLogin = () => {
     const backendUrl = getBaseUrl();
     window.location.href = `${backendUrl}/api/auth/sso/microsoft`;
-  };
-
-  const handleSamlSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!samlDomain) return;
-
-    let domain = samlDomain.trim();
-    if (domain.includes('@')) {
-      domain = domain.split('@')[1];
-    }
-
-    const backendUrl = getBaseUrl();
-    window.location.href = `${backendUrl}/api/auth/sso/saml/login?domain=${encodeURIComponent(domain)}`;
   };
 
   return (
@@ -187,24 +164,7 @@ function LoginContent() {
                 <MicrosoftLogo className="w-4 h-4" />
                 Sign in with Microsoft
               </button>
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={handleGoogleLogin}
-                  className="btn-secondary h-10 gap-2"
-                >
-                  <Chrome className="w-4 h-4 text-rose-500" />
-                  Google
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowSamlModal(true)}
-                  className="btn-secondary h-10 gap-2"
-                >
-                  <Building2 className="w-4 h-4 text-[#111827]" />
-                  SAML SSO
-                </button>
-              </div>
+{/* Google and SAML SSO buttons intentionally hidden for now (Microsoft only). */}
             </div>
 
             <div className="text-center pt-1">
@@ -278,50 +238,7 @@ function LoginContent() {
         </div>
       </div>
 
-      {/* SAML Initiation Modal */}
-      <Dialog
-        isOpen={showSamlModal}
-        onClose={() => setShowSamlModal(false)}
-        title="Enterprise SAML authentication"
-        subtitle="Redirect to your organization Identity Provider"
-        icon={<Building2 size={16} />}
-        maxWidth="sm"
-      >
-        <form onSubmit={handleSamlSubmit} className="space-y-4">
-          <p className="text-[12.5px] text-[#475569] leading-relaxed">
-            Enter your work email or company domain name (e.g. <code>acme.com</code>) to initiate single sign-on with your Identity Provider.
-          </p>
-          <div className="ent-form-group">
-            <label className="ent-label mb-1.5">
-              Domain or work email
-            </label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. acme.com or john@company.com"
-              value={samlDomain}
-              onChange={(e) => setSamlDomain(e.target.value)}
-              className="ent-input"
-            />
-          </div>
-          <div className="flex justify-end gap-2 pt-3 border-t border-slate-900/[0.06]">
-            <button
-              type="button"
-              onClick={() => setShowSamlModal(false)}
-              className="btn-secondary"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="btn-primary gap-1.5"
-            >
-              <KeyRound className="w-3.5 h-3.5" />
-              Continue to IdP
-            </button>
-          </div>
-        </form>
-      </Dialog>
+{/* SAML initiation modal intentionally removed for now (button hidden above). */}
     </div>
   );
 }

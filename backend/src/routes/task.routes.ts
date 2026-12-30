@@ -13,6 +13,8 @@ router.get('/counts', checkPermission('ProjectTask', 'read'), taskController.get
 router.get('/export', checkPermission('ProjectTask', 'read'), taskController.exportTasksCsv);
 router.post('/import', checkPermission('ProjectTask', 'create'), upload.single('file'), taskController.importTasksCsv);
 router.get('/analysis/me', taskController.getMyTaskAnalysis);
+router.get('/user-order', checkPermission('ProjectTask', 'read'), taskController.getTaskUserOrder);
+router.put('/user-order', checkPermission('ProjectTask', 'read'), taskController.putTaskUserOrder);
 router.put('/bulk-update', checkPermission('ProjectTask', 'update'), taskController.bulkUpdateTasks);
 router.post('/', checkPermission('ProjectTask', 'create'), upload.array('files'), taskController.createTask); // Support multiple files
 

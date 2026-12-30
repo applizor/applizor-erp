@@ -10,11 +10,18 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { DragDropContext, DropResult } from '@hello-pangea/dnd';
+import {
+    DragDropContext,
+    Draggable,
+    DraggableProvided,
+    DraggableRubric,
+    DraggableStateSnapshot,
+    DropResult,
+} from '@hello-pangea/dnd';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import {
-    Briefcase, Copy, Edit2, LayoutGrid, Link as LinkIcon, List as ListIcon, Plus, Trash2, Upload,
+    Briefcase, Copy, Edit2, GripVertical, LayoutGrid, Link as LinkIcon, List as ListIcon, Plus, RotateCcw, Trash2, Upload,
 } from 'lucide-react';
 import {
     TaskFilterBar, DEFAULT_TASK_FILTERS, buildTaskDateQueryParams,
@@ -27,7 +34,7 @@ import { KanbanBoardScroller } from '@/components/tasks/KanbanBoardScroller';
 import {
     KanbanTaskCard, KanbanColumnEmpty, columnDroppableClass,
     createKanbanTaskCloneRenderer, KanbanCountBadge,
-    formatTaskDueDate, type KanbanTask,
+    formatTaskDueDate, priorityBadgeClass, type KanbanTask,
 } from '@/components/tasks/KanbanTaskCard';
 import {
     InlineAssigneeMenu, InlinePriorityMenu, InlineQuickComment, InlineStatusMenu,
@@ -45,6 +52,15 @@ import { CustomSelect } from '@/components/ui/CustomSelect';
 import { useSocket } from '@/context/SocketContext';
 import { useTheme } from '@/context/ThemeContext';
 import { useAuth } from '@/context/AuthContext';
+import { useUserTaskOrder } from '@/hooks/useUserTaskOrder';
+import {
+    applyUserTaskOrder,
+    computeReorderedTaskRanks,
+    computeTopColumnRank,
+    normalizeOrderScopeKey,
+    type TaskOrderViewMode,
+    type UserTaskOrderState,
+} from '@/lib/task-user-order';
 import {
     getRequestBadge,
     readSeenMapStorage,
@@ -524,6 +540,55 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
         if (selectedTaskId && selectedTaskId !== 'new') markTaskSeen(selectedTaskId);
     }, [selectedTaskId, markTaskSeen]);
 
+    // Per-user drag ordering (strictly isolated per user + synced server-side
+    // alongside instant localStorage cache — never mutates shared task order).
+    const orderActorKey = authUser?.id ? `staff:${authUser.id}` : 'anon';
+    const orderScopeRaw = projectId || selectedProjectId;
+    const orderScopeKey = normalizeOrderScopeKey(orderScopeRaw);
+    const legacyBoardOrderKey = `task_board_order:${currentUserKey}:${orderScopeRaw}`;
+    const legacyListOrderKey = `task_list_order:${currentUserKey}:${orderScopeRaw}`;
+
+    const loadStaffUserOrder = useCallback(
+        (scope: string, mode: TaskOrderViewMode) =>
+            tasksApi.getUserOrder(scope, mode as 'board' | 'list'),
+        [],
+    );
+    const saveStaffUserOrder = useCallback(
+        (scope: string, mode: TaskOrderViewMode, state: UserTaskOrderState) =>
+            tasksApi.putUserOrder(scope, mode as 'board' | 'list', state),
+        [],
+    );
+
+    const {
+        orderState: boardOrder,
+        hasCustomOrder: hasBoardCustomOrder,
+        commitOrder: commitBoardOrder,
+        resetOrder: resetBoardOrder,
+    } = useUserTaskOrder({
+        actorKey: orderActorKey,
+        scopeKey: orderScopeKey,
+        viewMode: 'board',
+        legacyStorageKey: legacyBoardOrderKey,
+        enabled: Boolean(authUser?.id),
+        loadRemote: loadStaffUserOrder,
+        saveRemote: saveStaffUserOrder,
+    });
+
+    const {
+        orderState: listOrder,
+        hasCustomOrder: hasListCustomOrder,
+        commitOrder: commitListOrder,
+        resetOrder: resetListOrder,
+    } = useUserTaskOrder({
+        actorKey: orderActorKey,
+        scopeKey: orderScopeKey,
+        viewMode: 'list',
+        legacyStorageKey: legacyListOrderKey,
+        enabled: Boolean(authUser?.id),
+        loadRemote: loadStaffUserOrder,
+        saveRemote: saveStaffUserOrder,
+    });
+
     const [drawerFocusActivity, setDrawerFocusActivity] = useState(false);
     const [isBulkLogOpen, setIsBulkLogOpen] = useState(false);
     const [isImportOpen, setIsImportOpen] = useState(false);
@@ -621,10 +686,11 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
     const columns = useMemo<Record<string, BoardTask[]>>(() => {
         const map: Record<string, BoardTask[]> = {};
         for (const status of columnIds) {
-            map[status] = boardData?.columns?.[status]?.tasks ?? [];
+            const tasks = boardData?.columns?.[status]?.tasks ?? [];
+            map[status] = applyUserTaskOrder(tasks, boardOrder, (t) => `${status}:${t.id}`);
         }
         return map;
-    }, [columnIds, boardData]);
+    }, [columnIds, boardData, boardOrder]);
 
     const columnsRef = useRef(columns);
     useEffect(() => { columnsRef.current = columns; }, [columns]);
@@ -715,13 +781,68 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
         if (listIsError) toast.error('Failed to load tasks');
     }, [listIsError, toast]);
 
-    const listTasks = useMemo(() => ((listData?.tasks || []) as BoardTask[]), [listData]);
+    const listTasks = useMemo(
+        () => applyUserTaskOrder((listData?.tasks || []) as BoardTask[], listOrder, (t) => t.id),
+        [listData, listOrder],
+    );
     const listPagination = {
         page: listPage,
         totalPages: listData?.pagination?.totalPages || 1,
         totalTasks: listData?.pagination?.totalTasks || 0,
         loading: view === 'list' && (listIsPending || listIsFetching),
     };
+
+    const listTasksById = useMemo(
+        () => new Map(listTasks.map((t) => [t.id, t])),
+        [listTasks],
+    );
+
+    const onListDragEnd = useCallback((result: DropResult) => {
+        const { source, destination, draggableId } = result;
+        if (!destination || source.index === destination.index) return;
+        const nextSlice = Array.from(listTasks);
+        const [moved] = nextSlice.splice(source.index, 1);
+        if (!moved || moved.id !== draggableId) return;
+        nextSlice.splice(destination.index, 0, moved);
+        commitListOrder((prev) =>
+            computeReorderedTaskRanks(nextSlice, destination.index, (t) => t.id, prev),
+        );
+    }, [listTasks, commitListOrder]);
+
+    const renderListRowClone = useCallback(
+        (provided: DraggableProvided, snapshot: DraggableStateSnapshot, rubric: DraggableRubric) => {
+            const task = listTasksById.get(rubric.draggableId);
+            if (!task) return null;
+            return (
+                <div
+                    ref={provided.innerRef}
+                    {...provided.draggableProps}
+                    {...provided.dragHandleProps}
+                    style={{
+                        ...provided.draggableProps.style,
+                        zIndex: 5000,
+                    }}
+                    className={`kanban-card kanban-card-clone flex items-center justify-between gap-3 rounded-xl border border-primary-300 bg-white/[0.97] px-3.5 py-2.5 shadow-xl ${
+                        snapshot.isDropAnimating ? 'is-drop-animating' : 'is-dragging'
+                    }`}
+                >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                        <GripVertical className="h-4 w-4 text-slate-400 shrink-0" aria-hidden="true" />
+                        <span className="truncate text-[13px] font-medium text-[#0f172a]">
+                            {task.title}
+                        </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                        <span className={`text-[11px] font-medium px-2 py-0.5 rounded-md border capitalize ${priorityBadgeClass(task.priority)}`}>
+                            {task.priority}
+                        </span>
+                        <TaskStatusBadge status={task.status} definition={columnById[task.status]} />
+                    </div>
+                </div>
+            );
+        },
+        [listTasksById, columnById],
+    );
 
     // Global board: project list.
     const { data: projectsData } = useQuery({
@@ -1048,15 +1169,6 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
     }, []);
 
     // --- DnD ---------------------------------------------------------------
-    const calculatePosition = useCallback((items: BoardTask[], index: number) => {
-        if (items.length === 0) return 0;
-        if (index === 0) return (items[0]?.position ?? 0) - 1024;
-        if (index >= items.length) return (items[items.length - 1]?.position ?? 0) + 1024;
-        const prev = items[index - 1]?.position ?? 0;
-        const next = items[index]?.position ?? 0;
-        return (prev + next) / 2;
-    }, []);
-
     const onDragEnd = useCallback(async (result: DropResult) => {
         const { source, destination, draggableId } = result;
         if (!destination) return;
@@ -1102,35 +1214,65 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
             return { ...prev, columns: nextColumns };
         });
 
+        // Per-user ordering (isolated per user + synced server-side; never overwrites shared task.position).
+        const sameColumn = source.droppableId === destination.droppableId;
+        const prevBoardOrder = boardOrder;
+        const nextOrder = computeReorderedTaskRanks(
+            finishCol,
+            destination.index,
+            (t) => `${destination.droppableId}:${t.id}`,
+            prevBoardOrder,
+            sameColumn ? undefined : { removeKey: `${source.droppableId}:${draggableId}` },
+        );
+        commitBoardOrder(nextOrder);
+
+        if (sameColumn) {
+            return;
+        }
+
         try {
-            const finishColForPos = finishCol.filter((t) => t.id !== draggableId);
-            const newPosition = calculatePosition(finishColForPos, destination.index);
-            await tasksApi.update(draggableId, { status: newStatus, position: newPosition });
+            await tasksApi.update(draggableId, { status: newStatus });
         } catch (error: any) {
+            commitBoardOrder(prevBoardOrder);
             toast.error(error?.response?.status === 403
                 ? "You don't have permission to move this task"
                 : 'Failed to update task');
             invalidateTasks();
         }
-    }, [columns, calculatePosition, updateBoardCache, updateCountsCache, invalidateTasks, toast, canUpdate]);
+    }, [columns, boardOrder, commitBoardOrder, updateBoardCache, updateCountsCache, invalidateTasks, toast, canUpdate]);
 
     const handleMoveTask = useCallback(async (taskId: string, newStatus: string) => {
         if (!canUpdate) {
             toast.error("You don't have permission to move this task");
             return;
         }
-        const destItems = (columns[newStatus] || []).filter((t) => t.id !== taskId);
-        const newPosition = calculatePosition(destItems, destItems.length);
+        const sourceStatus = Object.entries(columns).find(([, tasks]) => tasks.some((t) => t.id === taskId))?.[0];
+        if (!sourceStatus) {
+            invalidateTasks();
+            return;
+        }
+        if (sourceStatus === newStatus) return;
+        const destItems = columns[newStatus] || [];
+        const prevBoardOrder = boardOrder;
+        const nextOrder = computeTopColumnRank(
+            destItems,
+            `${newStatus}:${taskId}`,
+            (t) => `${newStatus}:${t.id}`,
+            prevBoardOrder,
+            { removeKey: `${sourceStatus}:${taskId}` },
+        );
+        commitBoardOrder(nextOrder);
         try {
-            await tasksApi.update(taskId, { status: newStatus, position: newPosition });
+            await tasksApi.update(taskId, { status: newStatus });
             toast.success('Task moved');
             invalidateTasks();
         } catch (error: any) {
+            commitBoardOrder(prevBoardOrder);
             toast.error(error?.response?.status === 403
                 ? "You don't have permission to move this task"
                 : 'Failed to move task');
         }
-    }, [columns, calculatePosition, canUpdate, invalidateTasks, toast]);
+    }, [columns, boardOrder, commitBoardOrder, canUpdate, invalidateTasks, toast]);
 
     // --- Card actions ------------------------------------------------------
     const handleDuplicateTask = useCallback(async (task: BoardTask) => {
@@ -1487,6 +1629,21 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                             <ListIcon size={13} aria-hidden="true" /> List
                         </button>
                     </div>
+                    {((view === 'board' && hasBoardCustomOrder) || (view === 'list' && hasListCustomOrder)) && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                if (view === 'board') resetBoardOrder();
+                                else resetListOrder();
+                                toast.success('Reset to default order');
+                            }}
+                            title="Reset your personal drag order back to default (most recently updated)"
+                            className="ent-button-secondary inline-flex items-center gap-1.5 text-[11px]"
+                        >
+                            <RotateCcw size={12} aria-hidden="true" />
+                            <span>Reset order</span>
+                        </button>
+                    )}
                     {canRead && (
                         <ExportButton
                             label="Export CSV"
@@ -1872,153 +2029,184 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
             ) : (
                 <div className="lg:flex-1 flex flex-col lg:min-h-0 ent-card overflow-hidden">
                     <div className="overflow-x-auto lg:flex-1 lg:overflow-auto">
-                        <table className="ent-table">
-                            <caption className="sr-only">Tasks matching the current filters</caption>
-                            <thead>
-                                <tr>
-                                    <th scope="col" className="w-8">
-                                        <input
-                                            type="checkbox"
-                                            aria-label="Select all tasks on this page"
-                                            checked={listTasks.length > 0 && listTasks.every((t) => selectedTaskIds.includes(t.id))}
-                                            onChange={(e) => {
-                                                const ids = listTasks.map((t) => t.id);
-                                                setSelectedTaskIds((prev) => e.target.checked
-                                                    ? Array.from(new Set([...prev, ...ids]))
-                                                    : prev.filter((id) => !ids.includes(id)));
-                                            }}
-                                        />
-                                    </th>
-                                    <th scope="col">Title</th>
-                                    <th scope="col">Status</th>
-                                    <th scope="col">Priority</th>
-                                    <th scope="col">Assignee</th>
-                                    <th scope="col">Comments</th>
-                                    <th scope="col" className="text-right">Due</th>
-                                    <th scope="col" className="text-right">Points</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {listPagination.loading && listTasks.length === 0 && <ListSkeletonRows />}
-
-                                {!listPagination.loading && listTasks.length === 0 && (
+                        <DragDropContext onDragEnd={onListDragEnd}>
+                            <table className="ent-table">
+                                <caption className="sr-only">Tasks matching the current filters</caption>
+                                <thead>
                                     <tr>
-                                        <td colSpan={8} className="text-center py-12 text-[#64748b]">
-                                            <p className="text-[13px] font-medium text-[#0f172a]">No tasks match these filters</p>
-                                            <p className="text-[12px] mt-1">Try clearing a filter or switching project.</p>
-                                        </td>
+                                        <th scope="col" className="w-14">
+                                            <input
+                                                type="checkbox"
+                                                aria-label="Select all tasks on this page"
+                                                checked={listTasks.length > 0 && listTasks.every((t) => selectedTaskIds.includes(t.id))}
+                                                onChange={(e) => {
+                                                    const ids = listTasks.map((t) => t.id);
+                                                    setSelectedTaskIds((prev) => e.target.checked
+                                                        ? Array.from(new Set([...prev, ...ids]))
+                                                        : prev.filter((id) => !ids.includes(id)));
+                                                }}
+                                            />
+                                        </th>
+                                        <th scope="col">Title</th>
+                                        <th scope="col">Status</th>
+                                        <th scope="col">Priority</th>
+                                        <th scope="col">Assignee</th>
+                                        <th scope="col">Comments</th>
+                                        <th scope="col" className="text-right">Due</th>
+                                        <th scope="col" className="text-right">Points</th>
                                     </tr>
-                                )}
-
-                                {listTasks.map((task) => {
-                                    const rowAssignees = extractTaskAssignees(task);
-                                    const rowCommentCount = (task as any)?._count?.comments ?? 0;
-                                    const rowUnanswered = Boolean((task as any)?.hasUnansweredComment);
-                                    return (
-                                        <tr
-                                            key={task.id}
-                                            tabIndex={0}
-                                            onClick={() => openTask(task.id)}
-                                            onKeyDown={(e) => {
-                                                if (e.target !== e.currentTarget) return;
-                                                if (e.key === 'Enter' || e.key === ' ') {
-                                                    e.preventDefault();
-                                                    openTask(task.id);
-                                                }
-                                            }}
-                                            className="cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-inset"
+                                </thead>
+                                <StrictModeDroppable droppableId="task-list-rows" renderClone={renderListRowClone}>
+                                    {(droppableProvided) => (
+                                        <tbody
+                                            ref={droppableProvided.innerRef}
+                                            {...droppableProvided.droppableProps}
                                         >
-                                            <td onClick={(e) => e.stopPropagation()}>
-                                                <input
-                                                    type="checkbox"
-                                                    checked={selectedTaskIds.includes(task.id)}
-                                                    onChange={() => toggleTaskSelection(task.id)}
-                                                    aria-label={`Select ${task.title}`}
-                                                />
-                                            </td>
-                                            <td>
-                                                <div className="flex flex-col min-w-0">
-                                                    <span className="flex items-center gap-1.5 min-w-0">
-                                                        <span className="text-[13px] font-medium text-[#0f172a] truncate max-w-[24rem]">{task.title}</span>
-                                                        {getRequestBadge(task, seenTasks) === 'new' && (
-                                                            <span
-                                                                className="shrink-0 rounded-full bg-emerald-100 px-1.5 py-px text-[9px] font-bold tracking-wide text-emerald-700"
-                                                                title="New task"
+                                            {listPagination.loading && listTasks.length === 0 && <ListSkeletonRows />}
+
+                                            {!listPagination.loading && listTasks.length === 0 && (
+                                                <tr>
+                                                    <td colSpan={8} className="text-center py-12 text-[#64748b]">
+                                                        <p className="text-[13px] font-medium text-[#0f172a]">No tasks match these filters</p>
+                                                        <p className="text-[12px] mt-1">Try clearing a filter or switching project.</p>
+                                                    </td>
+                                                </tr>
+                                            )}
+
+                                            {listTasks.map((task, rowIndex) => {
+                                                const rowAssignees = extractTaskAssignees(task);
+                                                const rowCommentCount = (task as any)?._count?.comments ?? 0;
+                                                const rowUnanswered = Boolean((task as any)?.hasUnansweredComment);
+                                                return (
+                                                    <Draggable key={task.id} draggableId={task.id} index={rowIndex}>
+                                                        {(rowProvided, rowSnapshot) => (
+                                                            <tr
+                                                                ref={rowProvided.innerRef}
+                                                                {...rowProvided.draggableProps}
+                                                                style={{
+                                                                    ...rowProvided.draggableProps.style,
+                                                                    ...(rowSnapshot.isDragging ? { opacity: 0.35 } : undefined),
+                                                                }}
+                                                                tabIndex={0}
+                                                                onClick={() => openTask(task.id)}
+                                                                onKeyDown={(e) => {
+                                                                    if (e.target !== e.currentTarget) return;
+                                                                    if (e.key === 'Enter' || e.key === ' ') {
+                                                                        e.preventDefault();
+                                                                        openTask(task.id);
+                                                                    }
+                                                                }}
+                                                                className="cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-inset"
                                                             >
-                                                                NEW
-                                                            </span>
+                                                                <td onClick={(e) => e.stopPropagation()}>
+                                                                    <div className="flex items-center gap-1">
+                                                                        <button
+                                                                            type="button"
+                                                                            {...rowProvided.dragHandleProps}
+                                                                            aria-label={`Reorder ${task.title} (personal view)`}
+                                                                            title="Drag or press Space + arrows to reorder row (personal view)"
+                                                                            onClick={(e) => e.stopPropagation()}
+                                                                            className="touch-none cursor-grab active:cursor-grabbing rounded p-1 text-slate-300 hover:text-slate-600 focus-visible:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 shrink-0"
+                                                                        >
+                                                                            <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
+                                                                        </button>
+                                                                        <input
+                                                                            type="checkbox"
+                                                                            checked={selectedTaskIds.includes(task.id)}
+                                                                            onChange={() => toggleTaskSelection(task.id)}
+                                                                            aria-label={`Select ${task.title}`}
+                                                                        />
+                                                                    </div>
+                                                                </td>
+                                                                <td>
+                                                                    <div className="flex flex-col min-w-0">
+                                                                        <span className="flex items-center gap-1.5 min-w-0">
+                                                                            <span className="text-[13px] font-medium text-[#0f172a] truncate max-w-[24rem]">{task.title}</span>
+                                                                            {getRequestBadge(task, seenTasks) === 'new' && (
+                                                                                <span
+                                                                                    className="shrink-0 rounded-full bg-emerald-100 px-1.5 py-px text-[9px] font-bold tracking-wide text-emerald-700"
+                                                                                    title="New task"
+                                                                                >
+                                                                                    NEW
+                                                                                </span>
+                                                                            )}
+                                                                        </span>
+                                                                        {!projectId && task.project && (
+                                                                            <span className="text-[11px] font-normal text-[#64748b]">{task.project.name}</span>
+                                                                        )}
+                                                                    </div>
+                                                                </td>
+                                                                <td onClick={(e) => e.stopPropagation()}>
+                                                                    <InlineStatusMenu
+                                                                        status={task.status}
+                                                                        options={inlineStatusOptions}
+                                                                        loadOptions={!workflowProjectId && task.projectId
+                                                                            ? () => loadStatusOptionsForProject(task.projectId)
+                                                                            : undefined}
+                                                                        taskTitle={task.title}
+                                                                        disabled={!canUpdate}
+                                                                        onChange={(nextStatus) => { void handleInlineListPatch(task.id, { status: nextStatus }); }}
+                                                                    />
+                                                                </td>
+                                                                <td onClick={(e) => e.stopPropagation()}>
+                                                                    <InlinePriorityMenu
+                                                                        priority={task.priority}
+                                                                        taskTitle={task.title}
+                                                                        disabled={!canUpdate}
+                                                                        onChange={(nextPriority) => { void handleInlineListPatch(task.id, { priority: nextPriority }); }}
+                                                                    />
+                                                                </td>
+                                                                <td onClick={(e) => e.stopPropagation()}>
+                                                                    <InlineAssigneeMenu
+                                                                        assignees={rowAssignees}
+                                                                        members={inlineProjectMembers}
+                                                                        loadMembers={inlineProjectMembers.length === 0 && task.projectId
+                                                                            ? () => loadMembersForProject(task.projectId)
+                                                                            : undefined}
+                                                                        clientAssignees={task.clientAssignees}
+                                                                        clientMembers={inlineClientMembers}
+                                                                        loadClientMembers={inlineClientMembers.length === 0 && task.projectId
+                                                                            ? () => loadClientMembersForProject(task.projectId)
+                                                                            : undefined}
+                                                                        taskTitle={task.title}
+                                                                        disabled={!canUpdate}
+                                                                        onChange={(nextIds, nextAssignees) => {
+                                                                            void handleInlineListPatch(task.id, { assigneeIds: nextIds }, nextAssignees);
+                                                                        }}
+                                                                        onClientAssigneesChange={(nextClientIds, nextClientAssignees) => {
+                                                                            void handleInlineListPatch(task.id, { clientAssigneeIds: nextClientIds }, undefined, nextClientAssignees);
+                                                                        }}
+                                                                    />
+                                                                </td>
+                                                                <td onClick={(e) => e.stopPropagation()}>
+                                                                    <InlineQuickComment
+                                                                        taskId={task.id}
+                                                                        taskTitle={task.title}
+                                                                        count={rowCommentCount}
+                                                                        hasUnanswered={rowUnanswered}
+                                                                        onCommentAdded={() => {
+                                                                            void queryClient.invalidateQueries({ queryKey: listQueryKey });
+                                                                        }}
+                                                                        onOpenFullThread={() => openTask(task.id, { focusComments: true })}
+                                                                    />
+                                                                </td>
+                                                                <td className="text-right tabular-nums whitespace-nowrap">
+                                                                    {task.dueDate ? formatTaskDueDate(task.dueDate) : '—'}
+                                                                </td>
+                                                                <td className="text-right tabular-nums">
+                                                                    {task.storyPoints ? task.storyPoints : '—'}
+                                                                </td>
+                                                            </tr>
                                                         )}
-                                                    </span>
-                                                    {!projectId && task.project && (
-                                                        <span className="text-[11px] font-normal text-[#64748b]">{task.project.name}</span>
-                                                    )}
-                                                </div>
-                                            </td>
-                                            <td onClick={(e) => e.stopPropagation()}>
-                                                <InlineStatusMenu
-                                                    status={task.status}
-                                                    options={inlineStatusOptions}
-                                                    loadOptions={!workflowProjectId && task.projectId
-                                                        ? () => loadStatusOptionsForProject(task.projectId)
-                                                        : undefined}
-                                                    taskTitle={task.title}
-                                                    disabled={!canUpdate}
-                                                    onChange={(nextStatus) => { void handleInlineListPatch(task.id, { status: nextStatus }); }}
-                                                />
-                                            </td>
-                                            <td onClick={(e) => e.stopPropagation()}>
-                                                <InlinePriorityMenu
-                                                    priority={task.priority}
-                                                    taskTitle={task.title}
-                                                    disabled={!canUpdate}
-                                                    onChange={(nextPriority) => { void handleInlineListPatch(task.id, { priority: nextPriority }); }}
-                                                />
-                                            </td>
-                                            <td onClick={(e) => e.stopPropagation()}>
-                                                <InlineAssigneeMenu
-                                                    assignees={rowAssignees}
-                                                    members={inlineProjectMembers}
-                                                    loadMembers={inlineProjectMembers.length === 0 && task.projectId
-                                                        ? () => loadMembersForProject(task.projectId)
-                                                        : undefined}
-                                                    clientAssignees={task.clientAssignees}
-                                                    clientMembers={inlineClientMembers}
-                                                    loadClientMembers={inlineClientMembers.length === 0 && task.projectId
-                                                        ? () => loadClientMembersForProject(task.projectId)
-                                                        : undefined}
-                                                    taskTitle={task.title}
-                                                    disabled={!canUpdate}
-                                                    onChange={(nextIds, nextAssignees) => {
-                                                        void handleInlineListPatch(task.id, { assigneeIds: nextIds }, nextAssignees);
-                                                    }}
-                                                    onClientAssigneesChange={(nextClientIds, nextClientAssignees) => {
-                                                        void handleInlineListPatch(task.id, { clientAssigneeIds: nextClientIds }, undefined, nextClientAssignees);
-                                                    }}
-                                                />
-                                            </td>
-                                            <td onClick={(e) => e.stopPropagation()}>
-                                                <InlineQuickComment
-                                                    taskId={task.id}
-                                                    taskTitle={task.title}
-                                                    count={rowCommentCount}
-                                                    hasUnanswered={rowUnanswered}
-                                                    onCommentAdded={() => {
-                                                        void queryClient.invalidateQueries({ queryKey: listQueryKey });
-                                                    }}
-                                                    onOpenFullThread={() => openTask(task.id, { focusComments: true })}
-                                                />
-                                            </td>
-                                            <td className="text-right tabular-nums whitespace-nowrap">
-                                                {task.dueDate ? formatTaskDueDate(task.dueDate) : '—'}
-                                            </td>
-                                            <td className="text-right tabular-nums">
-                                                {task.storyPoints ? task.storyPoints : '—'}
-                                            </td>
-                                        </tr>
-                                    );
-                                })}
-                            </tbody>
-                        </table>
+                                                    </Draggable>
+                                                );
+                                            })}
+                                            {droppableProvided.placeholder}
+                                        </tbody>
+                                    )}
+                                </StrictModeDroppable>
+                            </table>
+                        </DragDropContext>
                     </div>
 
                     <footer className={`flex items-center justify-between gap-3 px-4 py-3 border-t border-slate-900/[0.06]${isGlass ? ' glass-panel' : ' bg-white/40'}`}>
