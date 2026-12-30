@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useTheme } from '@/context/ThemeContext';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { useModalHistoryTrap } from '@/hooks/useModalHistoryTrap';
 
 interface DrawerProps {
     isOpen: boolean;
@@ -22,6 +23,7 @@ export const Drawer: React.FC<DrawerProps> = ({ isOpen, onClose, title, children
     const titleId = useId();
 
     useFocusTrap(panelRef, isOpen && visible);
+    useModalHistoryTrap(isOpen, onClose);
 
     useEffect(() => {
         let timeout: ReturnType<typeof setTimeout>;

@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { X, AlertCircle, CheckCircle2, Info, AlertTriangle } from 'lucide-react';
 import { useTheme } from '@/context/ThemeContext';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { useModalHistoryTrap } from '@/hooks/useModalHistoryTrap';
 
 interface AlertDialogProps {
     isOpen: boolean;
@@ -36,6 +37,7 @@ export default function AlertDialog({
     const titleId = useId();
 
     useFocusTrap(panelRef, isOpen && visible);
+    useModalHistoryTrap(isOpen, onClose);
     useEffect(() => {
         let timeout: ReturnType<typeof setTimeout>;
         let frame: number | undefined;

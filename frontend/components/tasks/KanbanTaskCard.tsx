@@ -142,6 +142,7 @@ interface KanbanTaskCardBodyProps {
         nextClientAssignees: TaskRowClientAssignee[]
     ) => void;
     isClone?: boolean;
+    isNew?: boolean;
 }
 
 export function KanbanTaskCardBody({
@@ -162,6 +163,7 @@ export function KanbanTaskCardBody({
     onAssigneeChange,
     onClientAssigneeChange,
     isClone = false,
+    isNew = false,
 }: KanbanTaskCardBodyProps) {
     const staffAssignees = extractTaskAssignees(task);
     return (
@@ -202,6 +204,14 @@ export function KanbanTaskCardBody({
                             Client reply needed
                         </span>
                     )}
+                    {isNew && !isClone && (
+                        <span
+                            className="rounded-full bg-emerald-100 px-1.5 py-px text-[9px] font-bold tracking-wide text-emerald-700"
+                            title="New task"
+                        >
+                            NEW
+                        </span>
+                    )}
                 </div>
 
                 {!isClone && (
@@ -214,7 +224,7 @@ export function KanbanTaskCardBody({
                         className={`p-1 rounded transition-colors ${
                             isMenuOpen
                                 ? 'bg-slate-100 text-slate-900'
-                                : 'text-slate-300 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-slate-600'
+                                : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'
                         }`}
                     >
                         <MoreVertical size={14} aria-hidden="true" />
@@ -381,6 +391,7 @@ interface KanbanTaskCardProps {
         nextClientIds: string[],
         nextClientAssignees: TaskRowClientAssignee[]
     ) => void;
+    isNew?: boolean;
 }
 
 /**
@@ -407,6 +418,7 @@ export const KanbanTaskCard = React.memo(function KanbanTaskCard({
     canAssign = false,
     onAssigneeChange,
     onClientAssigneeChange,
+    isNew = false,
 }: KanbanTaskCardProps) {
     const dragMovedRef = useRef(false);
 
@@ -435,6 +447,7 @@ export const KanbanTaskCard = React.memo(function KanbanTaskCard({
                             isSelected={isSelected}
                             isMenuOpen={isMenuOpen}
                             showProjectTag={showProjectTag}
+                            isNew={isNew}
                             onSelect={onSelect}
                             onMenuToggle={onMenuToggle}
                             onQuickLog={onQuickLog}

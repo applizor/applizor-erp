@@ -44,6 +44,13 @@ import { StrictModeDroppable } from '@/components/ui/StrictModeDroppable';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { useSocket } from '@/context/SocketContext';
 import { useTheme } from '@/context/ThemeContext';
+import { useAuth } from '@/context/AuthContext';
+import {
+    getRequestBadge,
+    readSeenMapStorage,
+    writeSeenMapStorage,
+    type SeenRequestsMap,
+} from '@/lib/api/api-workspace-badges';
 import { usePermission } from '@/hooks/usePermission';
 import { useProjectPermissions } from '@/hooks/useProjectPermissions';
 import { useToast } from '@/hooks/useToast';
@@ -278,6 +285,11 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
     const searchParams = useSearchParams();
     const view: 'board' | 'list' = searchParams.get('view') === 'list' ? 'list' : 'board';
 
+    // Per-user prefs for this board (view mode + seen tasks for NEW badges).
+    const { user: authUser } = useAuth();
+    const currentUserKey = authUser?.id ? String(authUser.id) : 'anon';
+    const taskSeenStorageKey = `task_seen_requests:${currentUserKey}`;
+
     const toast = useToast();
     const queryClient = useQueryClient();
     const { confirm } = useConfirm();
@@ -489,6 +501,29 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
     // --- Drawer / modal state ---------------------------------------------
     const [isDetailOpen, setIsDetailOpen] = useState(false);
     const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+
+    // Tasks NEW badge: seen when the detail drawer opens (or right after the
+    // current user creates/duplicates the task).
+    const [seenTasks, setSeenTasks] = useState<SeenRequestsMap>({});
+
+    useEffect(() => {
+        setSeenTasks(readSeenMapStorage(taskSeenStorageKey));
+    }, [taskSeenStorageKey]);
+
+    const markTaskSeen = useCallback((taskId: string) => {
+        if (!taskId || taskId === 'new') return;
+        setSeenTasks((prev) => {
+            if (prev[taskId]) return prev;
+            const next = { ...prev, [taskId]: Date.now() };
+            writeSeenMapStorage(taskSeenStorageKey, next);
+            return next;
+        });
+    }, [taskSeenStorageKey]);
+
+    useEffect(() => {
+        if (selectedTaskId && selectedTaskId !== 'new') markTaskSeen(selectedTaskId);
+    }, [selectedTaskId, markTaskSeen]);
+
     const [drawerFocusActivity, setDrawerFocusActivity] = useState(false);
     const [isBulkLogOpen, setIsBulkLogOpen] = useState(false);
     const [isImportOpen, setIsImportOpen] = useState(false);
@@ -923,12 +958,34 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
     }, [isDetailOpen]);
 
     const setView = useCallback((next: 'board' | 'list') => {
+        try {
+            localStorage.setItem(`task_board_view:${currentUserKey}`, next);
+        } catch {
+            // ignore storage errors
+        }
         const params = new URLSearchParams(searchParams.toString());
         if (next === 'list') params.set('view', 'list');
         else params.delete('view');
         const query = params.toString();
         router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-    }, [router, pathname, searchParams]);
+    }, [router, pathname, searchParams, currentUserKey]);
+
+    // Restore the user's last Board/List choice when the URL carries no view
+    // param at all — an explicit `view=list` or saved-view link always wins.
+    const viewPrefRestoredRef = useRef(false);
+    useEffect(() => {
+        if (viewPrefRestoredRef.current) return;
+        if (searchParams.get('view')) {
+            viewPrefRestoredRef.current = true;
+            return;
+        }
+        viewPrefRestoredRef.current = true;
+        try {
+            if (localStorage.getItem(`task_board_view:${currentUserKey}`) === 'list') setView('list');
+        } catch {
+            // ignore storage errors
+        }
+    }, [currentUserKey, searchParams, setView]);
 
     // --- Socket ------------------------------------------------------------
     // Realtime events invalidate the task queries so the active board/list refetches.
@@ -1083,19 +1140,20 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                 task.assignee?.id,
                 ...(task.assignees?.map((a) => a.user?.id) || []),
             ].filter(Boolean);
-            await tasksApi.create({
+            const created = await tasksApi.create({
                 ...rest,
                 title: `${task.title} (Copy)`,
                 projectId: task.projectId || projectId || undefined,
                 assigneeIds: [...new Set(assigneeIds as string[])],
             });
+            markTaskSeen(created.id);
             toast.success('Task duplicated');
             invalidateTasks();
             setActiveMenuId(null);
         } catch {
             toast.error('Failed to duplicate task');
         }
-    }, [projectId, invalidateTasks, toast]);
+    }, [projectId, invalidateTasks, toast, markTaskSeen]);
 
     const handleCopyLink = useCallback((task: BoardTask) => {
         const url = task.projectId
@@ -1182,6 +1240,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                     ? { projectId: projectId || selectedProjectId }
                     : {}),
             });
+            markTaskSeen(created.id);
             updateBoardCache((prev) => {
                 const col = prev.columns[status];
                 if (!col) return prev;
@@ -1215,7 +1274,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
             updateCountsCache((prev) => ({ ...prev, [status]: Math.max(0, (prev[status] ?? 0) - 1) }));
             toast.error(error?.response?.data?.error || 'Failed to create task');
         }
-    }, [quickAddTitle, canCreate, projectId, selectedProjectId, toast, updateBoardCache, updateCountsCache, countsQueryKey, queryClient]);
+    }, [quickAddTitle, canCreate, projectId, selectedProjectId, toast, updateBoardCache, updateCountsCache, countsQueryKey, queryClient, markTaskSeen]);
 
     // --- Bulk edit ---------------------------------------------------------
     const members = useMemo(
@@ -1763,6 +1822,7 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                                                         isMenuOpen={activeMenuId === task.id}
                                                         isDragDisabled={!canUpdate}
                                                         showProjectTag={!projectId && selectedProjectId === 'all'}
+                                                        isNew={getRequestBadge(task, seenTasks) === 'new'}
                                                         onSelect={toggleTaskSelection}
                                                         onOpen={openTask}
                                                         onMenuToggle={handleMenuToggle}
@@ -1878,7 +1938,17 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                                             </td>
                                             <td>
                                                 <div className="flex flex-col min-w-0">
-                                                    <span className="text-[13px] font-medium text-[#0f172a] truncate max-w-[24rem]">{task.title}</span>
+                                                    <span className="flex items-center gap-1.5 min-w-0">
+                                                        <span className="text-[13px] font-medium text-[#0f172a] truncate max-w-[24rem]">{task.title}</span>
+                                                        {getRequestBadge(task, seenTasks) === 'new' && (
+                                                            <span
+                                                                className="shrink-0 rounded-full bg-emerald-100 px-1.5 py-px text-[9px] font-bold tracking-wide text-emerald-700"
+                                                                title="New task"
+                                                            >
+                                                                NEW
+                                                            </span>
+                                                        )}
+                                                    </span>
                                                     {!projectId && task.project && (
                                                         <span className="text-[11px] font-normal text-[#64748b]">{task.project.name}</span>
                                                     )}
