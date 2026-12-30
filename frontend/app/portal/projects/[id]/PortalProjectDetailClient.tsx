@@ -646,8 +646,8 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
                             {tab.badge ? (
                                 <span className={`px-1.5 py-0.5 rounded-md text-[10.5px] font-semibold ${
                                     activeTab === tab.id
-                                        ? 'bg-amber-400/20 text-amber-200'
-                                        : 'bg-amber-100 text-amber-800'
+                                        ? 'bg-red-400/25 text-red-200'
+                                        : 'bg-red-100 text-red-700'
                                 }`}>
                                     {tab.badge}
                                 </span>
