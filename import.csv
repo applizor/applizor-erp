@@ -1,0 +1,4 @@
+employeeId,firstName,lastName,email,phone,dateOfJoining,departmentName,positionName,salary
+SMK1797614124A,Smoke,Alpha,smoke.alpha.1797614124@smoketest.local,9000000001,2026-12-01,Smoke QA,Test Engineer,50000
+SMK1797614124B,Smoke,Beta,smoke.beta.1797614124@smoketest.local,9000000002,2026-12-02,Smoke QA,Test Engineer,55000
+SMK1797614124C,Smoke,Gamma,not-an-email,9000000003,2026-12-03,Smoke QA,Test Engineer,60000

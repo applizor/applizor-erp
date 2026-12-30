@@ -1,0 +1,2 @@
+{"success":true,"totalRows":3,"successCount":2,"failureCount":1,"successes":[{"row":2,"employeeId":"SMK1797614124A","id":"1a91e727-2312-476f-b8fa-4963b552ca18"},{"row":3,"employeeId":"SMK1797614124B","id":"f652b611-f1a0-4470-95fb-ba70a5571371"}],"failures":[{"row":4,"employeeId":"SMK1797614124C","error":"Invalid email address format"}]}
+HTTP 200
