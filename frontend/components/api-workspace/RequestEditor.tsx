@@ -23,6 +23,7 @@ import {
     RotateCcw,
     Save,
     Server,
+    Share2,
     Square,
     Terminal,
     Trash2,
@@ -236,6 +237,7 @@ export interface RequestEditorProps {
     onDuplicate?: () => Promise<void> | void;
     onDelete?: () => Promise<void> | void;
     onCopyCurl?: () => Promise<void> | void;
+    onCopyShareLink?: () => Promise<void> | void;
     onDirtyChange?: (dirty: boolean) => void;
     onRemoveExample?: (exampleId: string) => Promise<void>;
 }
@@ -379,6 +381,7 @@ export const RequestEditor = React.memo(function RequestEditor({
     onDuplicate,
     onDelete,
     onCopyCurl,
+    onCopyShareLink,
     onDirtyChange,
     onRemoveExample,
     externalPostScriptAppend,
@@ -979,6 +982,12 @@ export const RequestEditor = React.memo(function RequestEditor({
                         >
                             <RotateCcw className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
                             Reset
+                        </Button>
+                    )}
+                    {onCopyShareLink && (
+                        <Button type="button" variant="outline" size="sm" onClick={onCopyShareLink} title="Copy shareable link to this request">
+                            <Share2 className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+                            Share link
                         </Button>
                     )}
                     {onCopyCurl && (

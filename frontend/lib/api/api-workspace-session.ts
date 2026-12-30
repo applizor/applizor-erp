@@ -309,11 +309,10 @@ export function reconcileSessionWithTree(
     if (deepLinkRequestId) {
         const linked = findRequestSummaryInTree(collections, deepLinkRequestId);
         if (linked) {
-            openRequestTabs = upsertOpenTab(openRequestTabs, {
-                id: linked.id,
-                name: linked.name,
-                method: linked.method,
-            });
+            // Shared-link landing opens ONLY the linked request (like a direct
+            // Postman share link), replacing any previously open workspace tabs.
+            // Requests themselves are untouched — they stay in the explorer tree.
+            openRequestTabs = [{ id: linked.id, name: linked.name, method: linked.method }];
             selection = { kind: 'request', id: linked.id };
         }
     } else if (selection) {

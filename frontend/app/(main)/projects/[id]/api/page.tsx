@@ -709,6 +709,18 @@ function ProjectApiWorkspaceContent() {
         }
     };
 
+    // Deep link only carries the request id — no env/secret values. Opening it
+    // lands on this exact request, still gated by the recipient's own API access.
+    const handleCopyShareLink = async () => {
+        if (selection?.kind !== 'request') return;
+        try {
+            await navigator.clipboard.writeText(`${window.location.origin}${pathname}?requestId=${selection.id}`);
+            toast.success('Shareable link copied');
+        } catch (err) {
+            toast.error(apiErrorMessage(err, 'Failed to copy shareable link'));
+        }
+    };
+
     const handleSaveExample = async (result: ApiExecutionResult) => {
         if (selection?.kind !== 'request' || !requestDetail) return;
         const existing = Array.isArray(requestDetail.examples) ? (requestDetail.examples as ApiSavedExample[]) : [];
@@ -1271,6 +1283,7 @@ function ProjectApiWorkspaceContent() {
                                     onDuplicate={handleDuplicateRequest}
                                     onDelete={handleDeleteRequest}
                                     onCopyCurl={handleCopyCurl}
+                                    onCopyShareLink={handleCopyShareLink}
                                     onDirtyChange={setEditorDirty}
                                     onRemoveExample={handleRemoveExample}
                                     externalPostScriptAppend={postScriptAppend}

@@ -151,6 +151,18 @@ function PortalProjectApiWorkspaceContent() {
     });
     const [editorDirty, setEditorDirty] = useState(false);
 
+    // Deep link only carries the request id — no env/secret values. Opening it
+    // lands on this exact request, still gated by the recipient's own API access.
+    const handleCopyShareLink = async () => {
+        if (selection?.kind !== 'request') return;
+        try {
+            await navigator.clipboard.writeText(`${window.location.origin}${pathname}?requestId=${selection.id}`);
+            toast.success('Shareable link copied');
+        } catch (err) {
+            toast.error(apiErrorMessage(err, 'Failed to copy shareable link'));
+        }
+    };
+
     const [requestDetail, setRequestDetail] = useState<ApiRequestDetail | null>(null);
     const [requestLoading, setRequestLoading] = useState(false);
     const [requestError, setRequestError] = useState<string | null>(null);
@@ -591,6 +603,31 @@ function PortalProjectApiWorkspaceContent() {
         setPostScriptAppend({ seq: Date.now(), code });
     }, []);
 
+    // Stable handlers for the memoized RequestEditor (same pattern as the
+    // staff API workspace) — inline closures here defeated memoization and
+    // re-rendered the whole editor on every portal page render.
+    const handleSavePortalRequest = useCallback(
+        async (input: ApiRequestInput) => {
+            if (selection?.kind !== 'request') return;
+            const updated = await portalApiWorkspace.updateRequest(projectId, selection.id, input);
+            setRequestDetail(updated);
+            upsertTabMeta({ id: updated.id, name: updated.name, method: updated.method });
+            toast.success('Request saved');
+            loadAll(true);
+        },
+        [selection, projectId, upsertTabMeta, loadAll, toast],
+    );
+
+    const handleDeletePortalRequest = useCallback(async () => {
+        if (selection?.kind !== 'request') return;
+        await portalApiWorkspace.deleteRequest(projectId, selection.id);
+        clearLocalRequestDraft(projectId, actorKey, selection.id);
+        removeSelectionAndTabIfDeleted('request', selection.id);
+        setRequestDetail(null);
+        toast.success('Request deleted');
+        loadAll(true);
+    }, [selection, projectId, actorKey, removeSelectionAndTabIfDeleted, loadAll, toast]);
+
     const { theme } = useTheme();
     const isGlass = theme !== 'default';
 
@@ -797,26 +834,14 @@ function PortalProjectApiWorkspaceContent() {
                                     availableEnvVars={envVarMap}
                                     initialTab={requestInnerTabs[foundReq.request.id]}
                                     onActiveTabChange={(tab) => setRequestInnerTab(foundReq.request.id, tab)}
-                                    onSave={async (input: ApiRequestInput) => {
-                                        const updated = await portalApiWorkspace.updateRequest(projectId, foundReq.request.id, input);
-                                        setRequestDetail(updated);
-                                        upsertTabMeta({ id: updated.id, name: updated.name, method: updated.method });
-                                        toast.success('Request saved');
-                                        loadAll(true);
-                                    }}
+                                    onSave={handleSavePortalRequest}
                                     onExecute={(opts) => runExecute({ requestId: foundReq.request.id, ...opts })}
                                     onDelete={
                                         hasApiAccess(foundReq.request.myAccess, 'edit')
-                                            ? async () => {
-                                                  await portalApiWorkspace.deleteRequest(projectId, foundReq.request.id);
-                                                  clearLocalRequestDraft(projectId, actorKey, foundReq.request.id);
-                                                  removeSelectionAndTabIfDeleted('request', foundReq.request.id);
-                                                  setRequestDetail(null);
-                                                  toast.success('Request deleted');
-                                                  loadAll(true);
-                                              }
+                                            ? handleDeletePortalRequest
                                             : undefined
                                     }
+                                    onCopyShareLink={handleCopyShareLink}
                                     onDirtyChange={setEditorDirty}
                                     externalPostScriptAppend={postScriptAppend}
                                 />
