@@ -13,9 +13,20 @@ interface KanbanBoardScrollerProps {
     ariaBusy?: boolean;
 }
 
+interface ThumbDragState {
+    startX: number;
+    startScrollLeft: number;
+}
+
 /**
  * Wraps a horizontal Kanban column row with a synchronized top horizontal
  * scrollbar + left/right step buttons whenever columns overflow the viewport.
+ *
+ * The top thumb is custom-rendered (not a native OS scrollbar): macOS uses
+ * overlay scrollbars that auto-hide until scrolling, so a native
+ * `overflow-x` strip is invisible on MacBook trackpads while Windows shows
+ * it permanently. A drawn track/thumb with pointer dragging behaves
+ * identically on both platforms.
  */
 export function KanbanBoardScroller({
     children,
@@ -25,11 +36,13 @@ export function KanbanBoardScroller({
     ariaLabel,
     ariaBusy,
 }: KanbanBoardScrollerProps) {
-    const topScrollRef = useRef<HTMLDivElement>(null);
     const boardScrollRef = useRef<HTMLDivElement>(null);
-    const syncingFromRef = useRef<'top' | 'board' | null>(null);
+    const trackRef = useRef<HTMLDivElement>(null);
+    const dragRef = useRef<ThumbDragState | null>(null);
 
     const [scrollWidth, setScrollWidth] = useState(0);
+    const [clientWidth, setClientWidth] = useState(0);
+    const [scrollLeftPos, setScrollLeftPos] = useState(0);
     const [hasOverflow, setHasOverflow] = useState(false);
     const [canScrollLeft, setCanScrollLeft] = useState(false);
     const [canScrollRight, setCanScrollRight] = useState(false);
@@ -41,12 +54,11 @@ export function KanbanBoardScroller({
         const cw = board.clientWidth;
         const sl = board.scrollLeft;
         setScrollWidth(sw);
+        setClientWidth(cw);
+        setScrollLeftPos(sl);
         setHasOverflow(sw > cw + 2);
         setCanScrollLeft(sl > 2);
         setCanScrollRight(sl + cw < sw - 2);
-        if (topScrollRef.current && syncingFromRef.current !== 'top') {
-            topScrollRef.current.scrollLeft = sl;
-        }
     }, []);
 
     useEffect(() => {
@@ -77,46 +89,98 @@ export function KanbanBoardScroller({
         };
     }, [updateScrollMetrics, watchKey]);
 
-    const handleTopScroll = () => {
-        const top = topScrollRef.current;
-        const board = boardScrollRef.current;
-        if (!top || !board) return;
-        if (syncingFromRef.current === 'board') {
-            syncingFromRef.current = null;
-            return;
-        }
-        syncingFromRef.current = 'top';
-        board.scrollLeft = top.scrollLeft;
-        setCanScrollLeft(top.scrollLeft > 2);
-        setCanScrollRight(top.scrollLeft + board.clientWidth < board.scrollWidth - 2);
-        requestAnimationFrame(() => {
-            if (syncingFromRef.current === 'top') syncingFromRef.current = null;
-        });
-    };
-
     const handleBoardScroll = () => {
-        const top = topScrollRef.current;
         const board = boardScrollRef.current;
         if (!board) return;
-        if (syncingFromRef.current === 'top') {
-            syncingFromRef.current = null;
-            return;
-        }
-        if (top) {
-            syncingFromRef.current = 'board';
-            top.scrollLeft = board.scrollLeft;
-        }
+        setScrollLeftPos(board.scrollLeft);
         setCanScrollLeft(board.scrollLeft > 2);
         setCanScrollRight(board.scrollLeft + board.clientWidth < board.scrollWidth - 2);
-        requestAnimationFrame(() => {
-            if (syncingFromRef.current === 'board') syncingFromRef.current = null;
-        });
     };
 
     const scrollByStep = (direction: -1 | 1) => {
         const board = boardScrollRef.current;
         if (!board) return;
         board.scrollBy({ left: direction * 300, behavior: 'smooth' });
+    };
+
+    const maxScroll = Math.max(0, scrollWidth - clientWidth);
+    const thumbWidthPct = scrollWidth > 0
+        ? Math.min(100, Math.max(6, (clientWidth / scrollWidth) * 100))
+        : 100;
+    const thumbLeftPct = maxScroll > 0
+        ? (scrollLeftPos / maxScroll) * (100 - thumbWidthPct)
+        : 0;
+    const scrollPercent = maxScroll > 0 ? Math.round((scrollLeftPos / maxScroll) * 100) : 0;
+
+    const applyThumbDrag = useCallback((clientX: number) => {
+        const board = boardScrollRef.current;
+        const track = trackRef.current;
+        const drag = dragRef.current;
+        if (!board || !track || !drag) return;
+
+        const trackWidth = track.getBoundingClientRect().width;
+        const maxBoardScroll = board.scrollWidth - board.clientWidth;
+        if (trackWidth <= 0 || maxBoardScroll <= 0) return;
+
+        const thumbWidthPx = trackWidth * (board.clientWidth / board.scrollWidth);
+        const maxThumbTravel = Math.max(1, trackWidth - thumbWidthPx);
+        const next = drag.startScrollLeft + ((clientX - drag.startX) / maxThumbTravel) * maxBoardScroll;
+        board.scrollLeft = Math.min(maxBoardScroll, Math.max(0, next));
+    }, []);
+
+    const handleThumbPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+        const board = boardScrollRef.current;
+        if (!board) return;
+        event.preventDefault();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        dragRef.current = { startX: event.clientX, startScrollLeft: board.scrollLeft };
+    };
+
+    const handleThumbPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+        if (!dragRef.current) return;
+        applyThumbDrag(event.clientX);
+    };
+
+    const endThumbDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+            event.currentTarget.releasePointerCapture(event.pointerId);
+        }
+        dragRef.current = null;
+    };
+
+    const handleTrackPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+        // Thumb handles its own pointerdown; this only covers clicks on the track itself.
+        if (event.target !== event.currentTarget) return;
+        const board = boardScrollRef.current;
+        const track = trackRef.current;
+        if (!board || !track) return;
+
+        const rect = track.getBoundingClientRect();
+        if (rect.width <= 0) return;
+        const ratio = (event.clientX - rect.left) / rect.width;
+        const maxBoardScroll = board.scrollWidth - board.clientWidth;
+        board.scrollLeft = Math.min(
+            maxBoardScroll,
+            Math.max(0, ratio * board.scrollWidth - board.clientWidth / 2),
+        );
+    };
+
+    const handleThumbKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+        const board = boardScrollRef.current;
+        if (!board) return;
+        if (event.key === 'ArrowLeft') {
+            event.preventDefault();
+            scrollByStep(-1);
+        } else if (event.key === 'ArrowRight') {
+            event.preventDefault();
+            scrollByStep(1);
+        } else if (event.key === 'Home') {
+            event.preventDefault();
+            board.scrollTo({ left: 0, behavior: 'smooth' });
+        } else if (event.key === 'End') {
+            event.preventDefault();
+            board.scrollTo({ left: board.scrollWidth, behavior: 'smooth' });
+        }
     };
 
     return (
@@ -138,12 +202,27 @@ export function KanbanBoardScroller({
                     </button>
 
                     <div
-                        ref={topScrollRef}
-                        onScroll={handleTopScroll}
-                        className="kanban-top-scrollbar flex-1 py-0.5 rounded-full"
-                        aria-label="Top horizontal board scrollbar"
+                        ref={trackRef}
+                        onPointerDown={handleTrackPointerDown}
+                        className="relative h-2.5 flex-1 rounded-full bg-slate-200/70"
                     >
-                        <div style={{ width: `${scrollWidth}px`, height: '1px' }} />
+                        <div
+                            role="scrollbar"
+                            aria-label="Board horizontal scroll position"
+                            aria-controls={ariaLabel}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-valuenow={scrollPercent}
+                            aria-orientation="horizontal"
+                            tabIndex={0}
+                            onPointerDown={handleThumbPointerDown}
+                            onPointerMove={handleThumbPointerMove}
+                            onPointerUp={endThumbDrag}
+                            onPointerCancel={endThumbDrag}
+                            onKeyDown={handleThumbKeyDown}
+                            style={{ width: `${thumbWidthPct}%`, left: `${thumbLeftPct}%` }}
+                            className="absolute top-0 h-full rounded-full bg-slate-500/60 hover:bg-slate-600/80 active:bg-slate-700/90 cursor-grab active:cursor-grabbing touch-none select-none outline-none focus-visible:ring-2 focus-visible:ring-slate-500/60 focus-visible:ring-offset-1"
+                        />
                     </div>
 
                     <button
