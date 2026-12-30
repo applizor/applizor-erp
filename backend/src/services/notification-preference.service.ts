@@ -1,5 +1,6 @@
 import prisma from '../prisma/client';
 import { NotificationService } from './notification.service';
+import * as emailService from './email.service';
 import { sendEmail } from './email.service';
 
 /**
@@ -254,12 +255,29 @@ export const notifyUserEvent = async (
         }
 
         if (preferences.email[eventKey] && user.email) {
-            const emailPromise = payload.emailSender
-                ? payload.emailSender(user.email)
-                : sendEmail(
+            let emailPromise: Promise<unknown>;
+            if (payload.emailSender) {
+                emailPromise = payload.emailSender(user.email);
+            } else {
+                const subject = payload.emailSubject || payload.title;
+                const getCompanyFn = (emailService as any).getCompanyName;
+                const companyName = typeof getCompanyFn === 'function' ? await getCompanyFn(user.companyId) : 'Workspace';
+                const baseFn = (emailService as any).getBaseTemplate;
+                const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
+                const actionUrl = payload.link
+                    ? (payload.link.startsWith('http') ? payload.link : `${frontendUrl}${payload.link}`)
+                    : undefined;
+                const rawInner = payload.emailBody || `<p style="margin:0;color:#334155;">${escapeHtml(payload.message)}</p>`;
+                const htmlBody = typeof baseFn === 'function'
+                    ? baseFn(payload.title, rawInner, companyName, actionUrl ? 'Open Details' : undefined, actionUrl, {
+                          themeKey: 'default',
+                          heroLabel: 'Notification',
+                      })
+                    : rawInner;
+                emailPromise = sendEmail(
                     user.email,
-                    payload.emailSubject || payload.title,
-                    payload.emailBody || `<p>${escapeHtml(payload.message)}</p>`,
+                    subject,
+                    htmlBody,
                     [],
                     undefined,
                     undefined,
@@ -267,6 +285,7 @@ export const notifyUserEvent = async (
                     true,
                     user.companyId || undefined
                 );
+            }
             // Fire-and-forget: email failure request flow ko affect na kare.
             Promise.resolve(emailPromise).catch(emailError =>
                 console.error('notifyUserEvent: email send failed:', emailError)

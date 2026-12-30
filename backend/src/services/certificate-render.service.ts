@@ -3,6 +3,7 @@ import FormData from 'form-data';
 import prisma from '../prisma/client';
 import { StorageService } from './storage.service';
 import { escapeHtml } from '../utils/html';
+import * as emailService from './email.service';
 
 /**
  * D12-B1: certificate PDF rendering ka shared core.
@@ -128,19 +129,40 @@ export async function renderCertificatePdf(cert: any): Promise<{ pdfPath: string
 export function buildCertificateEmailContent(cert: any): { recipientEmail: string; subject: string; body: string } {
     const recipientEmail = cert.student?.email || cert.employee?.email || '';
     const recipientName = cert.student
-        ? `${cert.student.firstName} ${cert.student.lastName}`
-        : (cert.employee ? `${cert.employee.firstName} ${cert.employee.lastName}` : 'Recipient');
-    const companyName = cert.company?.name || '';
+        ? `${cert.student.firstName} ${cert.student.lastName}`.trim()
+        : (cert.employee ? `${cert.employee.firstName} ${cert.employee.lastName}`.trim() : 'Recipient');
+    const companyName = cert.company?.name || 'Workspace';
+    const issuedDateStr = cert.issuedDate
+        ? new Date(cert.issuedDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+        : '—';
 
     const subject = `Your ${cert.title} — ${companyName}`;
-    const body = `
-            <p>Dear ${escapeHtml(recipientName)},</p>
-            <p>Please find attached your <strong>${escapeHtml(cert.title)}</strong> (Certificate No: <strong>${escapeHtml(cert.certificateNo)}</strong>).</p>
-            <p>Issued by: <strong>${escapeHtml(companyName)}</strong></p>
-            <p>Issue Date: <strong>${escapeHtml(new Date(cert.issuedDate).toLocaleDateString('en-IN'))}</strong></p>
-            <br/>
-            <p>Regards,<br/>${escapeHtml(companyName)}</p>
-        `;
+    const cardFn = (emailService as any).renderEmailDataCard;
+    const baseFn = (emailService as any).getBaseTemplate;
+
+    const innerContent = `
+        <p style="margin:0 0 12px 0;">Dear <strong>${escapeHtml(recipientName)}</strong>,</p>
+        <p style="margin:0 0 16px 0;">Congratulations! Please find attached your <strong>${escapeHtml(cert.title)}</strong> issued by <strong>${escapeHtml(companyName)}</strong>.</p>
+        ${typeof cardFn === 'function'
+            ? cardFn('Certificate Details', [
+                  { label: 'Recipient', valueHtml: escapeHtml(recipientName) },
+                  { label: 'Certificate', valueHtml: escapeHtml(cert.title) },
+                  { label: 'Certificate No.', valueHtml: `<span style="font-family:monospace;">${escapeHtml(cert.certificateNo)}</span>` },
+                  { label: 'Issued By', valueHtml: escapeHtml(companyName) },
+                  { label: 'Issue Date', valueHtml: escapeHtml(issuedDateStr) },
+              ], '#ECFEFF', '#155E75')
+            : `<p>Certificate No: <strong>${escapeHtml(cert.certificateNo)}</strong></p><p>Issued by: <strong>${escapeHtml(companyName)}</strong></p><p>Issue Date: <strong>${escapeHtml(issuedDateStr)}</strong></p>`}
+        <p style="font-size:13px;color:#64748B;margin:0;">A printable PDF copy is attached to this email for your records.</p>
+    `;
+
+    const body =
+        typeof baseFn === 'function'
+            ? baseFn(cert.title || 'Certificate Issued', innerContent, companyName, undefined, undefined, {
+                  themeKey: 'document',
+                  heroLabel: 'Certificate',
+                  heroSub: `No. ${cert.certificateNo}`,
+              })
+            : innerContent;
 
     return { recipientEmail, subject, body };
 }

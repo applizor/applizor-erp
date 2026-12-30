@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, Mail, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Mail, Pencil, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { CustomSelect, SelectOption } from '@/components/ui/CustomSelect';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -121,6 +121,7 @@ export default function EmailTemplatesPage() {
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState('');
     const [deletingId, setDeletingId] = useState<string | null>(null);
+    const [installingPresets, setInstallingPresets] = useState(false);
 
     // Guards against out-of-order responses when filters change quickly.
     const requestIdRef = useRef(0);
@@ -199,6 +200,31 @@ export default function EmailTemplatesPage() {
         setPage(1);
     };
 
+    const handleInstallPresets = async () => {
+        const hasExisting = templates.length > 0;
+        const ok = await confirm({
+            title: hasExisting ? 'Refresh & install email presets' : 'Install default email presets',
+            message: hasExisting
+                ? 'This will update your active company email templates with the redesigned responsive HTML presets and add any missing types.'
+                : 'This will create all default responsive email templates for Finance, Sales, Legal, and Recruitment.',
+            type: hasExisting ? 'warning' : 'info',
+            confirmText: hasExisting ? 'Refresh Presets' : 'Install Presets',
+        });
+        if (!ok) return;
+        setInstallingPresets(true);
+        try {
+            const res = await emailTemplateApi.installPresets(hasExisting);
+            toast.success(
+                `Presets synced (${res.created} created, ${res.updated} updated)`
+            );
+            await load();
+        } catch (err) {
+            toast.error(getApiError(err, 'Failed to install presets'));
+        } finally {
+            setInstallingPresets(false);
+        }
+    };
+
     const handleDelete = async (template: EmailTemplate) => {
         const ok = await confirm({
             title: 'Delete email template',
@@ -233,10 +259,21 @@ export default function EmailTemplatesPage() {
                 icon={Mail}
                 actions={
                     canUpdate ? (
-                        <Link href={`${LIST_PATH}/new`} className="ent-button-primary inline-flex items-center gap-2">
-                            <Plus size={14} aria-hidden="true" />
-                            New Template
-                        </Link>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => void handleInstallPresets()}
+                                disabled={installingPresets}
+                                className="ent-button-secondary inline-flex items-center gap-2"
+                            >
+                                <Sparkles size={14} aria-hidden="true" />
+                                {installingPresets ? 'Syncing…' : 'Install / Refresh Presets'}
+                            </button>
+                            <Link href={`${LIST_PATH}/new`} className="ent-button-primary inline-flex items-center gap-2">
+                                <Plus size={14} aria-hidden="true" />
+                                New Template
+                            </Link>
+                        </div>
                     ) : undefined
                 }
             />

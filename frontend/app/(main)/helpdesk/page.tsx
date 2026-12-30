@@ -499,7 +499,7 @@ export default function HelpdeskPage() {
                 </div>
             )}
 
-            <Dialog isOpen={isCreateOpen} onClose={() => setIsCreateOpen(false)} title="New Support Ticket">
+            <Dialog isOpen={isCreateOpen} onClose={() => setIsCreateOpen(false)} title="New Support Ticket" maxWidth="lg">
                 <form onSubmit={handleCreate} className="space-y-4" noValidate>
                     <div className="space-y-1.5">
                         <Label htmlFor="ticket-subject">

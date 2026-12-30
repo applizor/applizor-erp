@@ -417,7 +417,7 @@ function AdminCoursesView() {
                 onClose={handleCloseModal}
                 title={editingCourse ? 'Edit course' : 'New course'}
                 subtitle="Configure course details and assigned instructor"
-                maxWidth="lg"
+                maxWidth="xl"
             >
                 <form onSubmit={handleFormSubmit} className="space-y-4">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

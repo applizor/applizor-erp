@@ -139,9 +139,9 @@ export default function PortalCreateIssueModal({ projectId, onClose, onSuccess, 
     return (
         <Portal>
             <Dialog isOpen={true} onClose={onClose} title="Report New Issue" subtitle="Submit a bug report or feature request for this project." maxWidth="4xl">
-                <div className="p-5 sm:p-6">
+                <div>
                     {/* Form */}
-                    <div className="max-h-[72vh] overflow-y-auto pr-1">
+                    <div>
                         <form id="issue-form" onSubmit={handleSubmit(onSubmit)} className="space-y-5">
 
                              {/* Title */}

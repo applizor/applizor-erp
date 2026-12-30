@@ -1,4 +1,5 @@
 import prisma from '../prisma/client';
+import * as emailService from './email.service';
 import { sendEmail, notifyTaskAssigned, notifyTaskUpdated, notifyNewTask, notifyMention } from './email.service';
 import { NotificationService } from './notification.service';
 import { TeamsService } from './teams.service';
@@ -173,6 +174,7 @@ interface TriggerPayload {
     creatorName?: string;
     priority?: string;
     type?: string;
+    dueDate?: Date | string | null;
 }
 
 export type AutomationTrigger = 'TASK_STATUS_CHANGE' | 'TASK_CREATED' | 'TASK_ASSIGNED' | 'COMMENT_ADDED' | 'MENTION_FOUND' | 'TASK_REMINDER';
@@ -270,9 +272,19 @@ export class AutomationService {
         return true;
     }
 
-    private static replaceVariables(text: string, payload: TriggerPayload, projectName: string, escapeValues = false): string {
+    private static replaceVariables(
+        text: string,
+        payload: TriggerPayload,
+        projectName: string,
+        escapeValues = false,
+        extra: { taskUrl?: string; clientName?: string; companyName?: string } = {}
+    ): string {
         if (!text) return '';
-        
+
+        const formattedDueDate = payload.dueDate
+            ? new Date(payload.dueDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+            : 'No due date';
+
         let result = text;
         const replacements: Record<string, string> = {
             '{{taskTitle}}': payload.taskTitle || '',
@@ -280,10 +292,16 @@ export class AutomationService {
             '{{assigneeName}}': payload.assigneeName || 'Unassigned',
             '{{oldStatus}}': payload.oldStatus || '',
             '{{newStatus}}': payload.newStatus || '',
+            '{{priority}}': payload.priority || 'medium',
+            '{{taskType}}': payload.type || 'task',
+            '{{dueDate}}': formattedDueDate,
             '{{commentContent}}': payload.commentContent || '',
             '{{commenterName}}': payload.commenterName || '',
             '{{creatorName}}': payload.creatorName || '',
-            '{{taskDescription}}': payload.description || ''
+            '{{taskDescription}}': payload.description ? String(payload.description).replace(/<[^>]*>?/g, '') : '',
+            '{{clientName}}': extra.clientName || 'Client',
+            '{{companyName}}': extra.companyName || 'Workspace',
+            '{{taskUrl}}': extra.taskUrl || '',
         };
 
         for (const [key, value] of Object.entries(replacements)) {
@@ -352,6 +370,17 @@ export class AutomationService {
 
         // ACTION: SEND EMAIL
         if (rule.actionType === 'SEND_EMAIL') {
+            const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
+            const isClientRecipient = config.recipient === 'client';
+            const targetTaskUrl = isClientRecipient
+                ? `${frontendUrl}/portal/projects/${payload.projectId}?taskId=${payload.taskId}`
+                : `${frontendUrl}/projects/${payload.projectId}/tasks?taskId=${payload.taskId}`;
+            const clientDisplayName = project.client?.name || 'Valued Client';
+            const companyName =
+                typeof (emailService as any).getCompanyName === 'function'
+                    ? await (emailService as any).getCompanyName(payload.companyId)
+                    : process.env.COMPANY_NAME || 'Workspace';
+
             for (const email of recipientEmails) {
                 if (config.useTemplate === 'mention' && payload.mentions) {
                     const mention = payload.mentions.find(m => m.email === email);
@@ -359,72 +388,158 @@ export class AutomationService {
                         await notifyMention({ email: mention.email, firstName: mention.firstName }, payload.commenterName || 'Someone', { title: payload.taskTitle, id: payload.taskId }, project, payload.commentContent || '');
                     }
                 } else if (config.useTemplate === 'assigned') {
-                    await notifyTaskAssigned(payload.assigneeEmail!, { id: payload.taskId, title: payload.taskTitle, description: '', priority: 'medium', status: payload.newStatus || 'todo', type: 'task' }, project);
+                    await notifyTaskAssigned(
+                        email,
+                        {
+                            id: payload.taskId,
+                            title: payload.taskTitle,
+                            description: payload.description || '',
+                            priority: payload.priority || 'medium',
+                            status: payload.newStatus || 'todo',
+                            type: payload.type || 'task',
+                            dueDate: payload.dueDate,
+                        },
+                        project
+                    );
                 } else if (config.useTemplate === 'created') {
-                    await notifyNewTask(email, { id: payload.taskId, title: payload.taskTitle, description: '', priority: 'medium', type: 'task' }, project);
+                    await (notifyNewTask as any)(
+                        email,
+                        {
+                            id: payload.taskId,
+                            title: payload.taskTitle,
+                            description: payload.description || '',
+                            priority: payload.priority || 'medium',
+                            type: payload.type || 'task',
+                            dueDate: payload.dueDate,
+                            createdBy: { name: payload.creatorName || (isClientRecipient ? clientDisplayName : 'Team') },
+                        },
+                        project,
+                        { taskUrl: targetTaskUrl }
+                    );
                 } else if (config.useTemplate === 'status') {
-                    await notifyTaskUpdated({ firstName: payload.assigneeName || 'User', email: email }, { title: payload.taskTitle, id: payload.taskId, status: payload.newStatus || 'Updated' }, project, [`Status changed to ${payload.newStatus}`]);
+                    await (notifyTaskUpdated as any)(
+                        { firstName: payload.assigneeName || 'Team', email },
+                        { title: payload.taskTitle, id: payload.taskId, status: payload.newStatus || 'Updated' },
+                        project,
+                        [
+                            payload.oldStatus
+                                ? `Status moved from ${payload.oldStatus} to ${payload.newStatus || 'Updated'}`
+                                : `Status changed to ${payload.newStatus || 'Updated'}`,
+                        ],
+                        {
+                            taskUrl: targetTaskUrl,
+                            greetingLabel: isClientRecipient ? clientDisplayName : (payload.assigneeName || 'Team'),
+                        }
+                    );
                 } else if (config.useTemplate === 'reminder' || rule.triggerType === 'TASK_REMINDER') {
                     const daysRemaining = (payload as any).daysRemaining ?? 0;
                     const { notifyTaskReminder } = require('./email.service');
                     await notifyTaskReminder(
                         email,
-                        { title: payload.taskTitle, id: payload.taskId, priority: (payload as any).priority || 'medium', status: payload.newStatus || 'todo', dueDate: (payload as any).dueDate },
+                        {
+                            title: payload.taskTitle,
+                            id: payload.taskId,
+                            priority: payload.priority || 'medium',
+                            status: payload.newStatus || 'todo',
+                            dueDate: payload.dueDate,
+                        },
                         project,
                         daysRemaining
                     );
                 } else {
-                    const resolvedSubject = this.replaceVariables(config.subject || `Update: ${payload.taskTitle}`, payload, project.name);
-                    // HTML body me substituted values escape hoti hain
-                    const resolvedBody = this.replaceVariables(config.body || 'Task {{taskTitle}} has been updated.', payload, project.name, true);
-                    
-                    // HTML wrapped premium email structure
-                    const htmlContent = `
-                        <!DOCTYPE html>
-                        <html>
-                        <head>
-                            <meta charset="utf-8">
-                            <meta name="viewport" content="width=device-width, initial-scale=1.0">
-                            <title>${escapeHtml(resolvedSubject)}</title>
-                        </head>
-                        <body style="margin: 0; padding: 0; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
-                            <table align="center" border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 600px; margin: 20px auto; background-color: #ffffff; border-radius: 12px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
-                                <!-- Header -->
-                                <tr>
-                                    <td style="padding: 24px; background-color: #1e1b4b; text-align: left;">
-                                        <h1 style="margin: 0; color: #ffffff; font-size: 18px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em;">Applizor Softech ERP</h1>
-                                        <span style="color: #818cf8; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; display: block; margin-top: 4px;">Smart Workflow Automation</span>
-                                    </td>
-                                </tr>
-                                <!-- Content -->
-                                <tr>
-                                    <td style="padding: 32px; color: #334155; font-size: 14px; line-height: 1.6;">
-                                        <h2 style="margin-top: 0; margin-bottom: 20px; color: #0f172a; font-size: 16px; font-weight: 700;">Workflow Alert: ${escapeHtml(rule.name)}</h2>
-                                        <div style="background-color: #f1f5f9; border-left: 4px solid #4f46e5; padding: 16px; border-radius: 6px; margin-bottom: 24px; white-space: pre-wrap; font-size: 14px; color: #1e293b;">${resolvedBody}</div>
-                                        <table border="0" cellpadding="0" cellspacing="0" width="100%" style="font-size: 12px; margin-top: 20px; border-top: 1px solid #f1f5f9; padding-top: 20px;">
-                                            <tr>
-                                                <td style="padding: 4px 0; color: #64748b; font-weight: 600; text-transform: uppercase; width: 120px;">Project:</td>
-                                                <td style="padding: 4px 0; color: #0f172a; font-weight: 700;">${escapeHtml(project.name)}</td>
-                                            </tr>
-                                            <tr>
-                                                <td style="padding: 4px 0; color: #64748b; font-weight: 600; text-transform: uppercase;">Task:</td>
-                                                <td style="padding: 4px 0; color: #0f172a; font-weight: 700;">${escapeHtml(payload.taskTitle)}</td>
-                                            </tr>
-                                        </table>
-                                    </td>
-                                </tr>
-                                <!-- Footer -->
-                                <tr>
-                                    <td style="padding: 20px 32px; background-color: #f8fafc; border-top: 1px solid #e2e8f0; text-align: center; color: #94a3b8; font-size: 11px;">
-                                        <p style="margin: 0; font-weight: 600;">This is an automated system notification.</p>
-                                        <p style="margin: 4px 0 0 0;">Configure your rules inside Project > Settings > Automation.</p>
-                                    </td>
-                                </tr>
-                            </table>
-                        </body>
-                        </html>
+                    const templateVars = {
+                        taskUrl: targetTaskUrl,
+                        clientName: clientDisplayName,
+                        companyName,
+                    };
+                    const resolvedSubject = this.replaceVariables(
+                        config.subject || `Update: ${payload.taskTitle}`,
+                        payload,
+                        project.name,
+                        false,
+                        templateVars
+                    );
+                    const resolvedBodyRaw = this.replaceVariables(
+                        config.body || 'Task {{taskTitle}} has been updated.',
+                        payload,
+                        project.name,
+                        true,
+                        templateVars
+                    );
+                    const resolvedBodyHtml = resolvedBodyRaw.replace(/\r?\n/g, '<br>');
+
+                    const statusLabel = payload.newStatus || payload.oldStatus || '';
+                    const dueDateStr = payload.dueDate
+                        ? new Date(payload.dueDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+                        : '';
+                    const detailRows = [
+                        { label: 'Project', value: escapeHtml(project.name) },
+                        { label: 'Task', value: escapeHtml(payload.taskTitle) },
+                        ...(payload.oldStatus && payload.newStatus
+                            ? [{ label: 'Status Change', value: `${escapeHtml(payload.oldStatus)} &rarr; <strong>${escapeHtml(payload.newStatus)}</strong>` }]
+                            : statusLabel
+                                ? [{ label: 'Status', value: escapeHtml(statusLabel) }]
+                                : []),
+                        ...(payload.priority ? [{ label: 'Priority', value: `<span style="text-transform:capitalize;">${escapeHtml(payload.priority)}</span>` }] : []),
+                        ...(payload.assigneeName ? [{ label: 'Assignee', value: escapeHtml(payload.assigneeName) }] : []),
+                        ...(dueDateStr ? [{ label: 'Due Date', value: escapeHtml(dueDateStr) }] : []),
+                    ];
+
+                    const innerContent = `
+                        ${isClientRecipient ? `<p style="margin:0 0 12px 0;font-size:14px;color:#334155;">Dear <strong>${escapeHtml(clientDisplayName)}</strong>,</p>` : ''}
+                        <div style="background-color:#F8FAFC;border-left:4px solid #2563EB;border-radius:0 8px 8px 0;padding:16px 18px;margin:0 0 18px 0;font-size:14px;line-height:1.65;color:#1E293B;">${resolvedBodyHtml}</div>
+                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border:1px solid #E2E8F0;border-radius:10px;overflow:hidden;margin:0 0 16px 0;background-color:#FFFFFF;">
+                          <tr>
+                            <td colspan="2" style="padding:10px 16px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;background-color:#EFF6FF;color:#1E40AF;border-bottom:1px solid #E2E8F0;">Task Overview</td>
+                          </tr>
+                          ${detailRows
+                              .map(
+                                  (r, idx) => `
+                            <tr>
+                              <td style="padding:9px 16px;font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;letter-spacing:0.05em;width:36%;${idx < detailRows.length - 1 ? 'border-bottom:1px solid #F1F5F9;' : ''}">${r.label}</td>
+                              <td style="padding:9px 16px;font-size:13px;font-weight:600;color:#0F172A;${idx < detailRows.length - 1 ? 'border-bottom:1px solid #F1F5F9;' : ''}">${r.value}</td>
+                            </tr>`
+                              )
+                              .join('')}
+                        </table>
                     `;
-                    await sendEmail(email, resolvedSubject, htmlContent);
+
+                    const getBaseFn = (emailService as any).getBaseTemplate;
+                    const htmlContent =
+                        typeof getBaseFn === 'function'
+                            ? getBaseFn(resolvedSubject, innerContent, companyName, 'View Task', targetTaskUrl, {
+                                  themeKey: 'task',
+                                  heroLabel: isClientRecipient ? 'Project Update' : (rule.name || 'Project Notification'),
+                                  heroSub: project.name,
+                              })
+                            : `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>${escapeHtml(resolvedSubject)}</title></head>
+<body style="margin:0;padding:0;background-color:#F1F5F9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  <table role="presentation" align="center" border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width:600px;margin:20px auto;background-color:#FFFFFF;border-radius:12px;border:1px solid #E2E8F0;overflow:hidden;">
+    <tr>
+      <td bgcolor="#0F172A" style="padding:20px 28px;border-top:4px solid #38BDF8;color:#FFFFFF;">
+        <div style="font-size:12px;font-weight:700;color:#93C5FD;text-transform:uppercase;letter-spacing:0.08em;">${escapeHtml(companyName)}</div>
+        <div style="font-size:19px;font-weight:700;color:#FFFFFF;margin-top:4px;">${escapeHtml(resolvedSubject)}</div>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:24px 28px;">
+        ${innerContent}
+        <div style="text-align:center;margin-top:20px;">
+          <a href="${escapeHtml(targetTaskUrl)}" style="display:inline-block;padding:11px 24px;border-radius:8px;background-color:#0284C7;color:#FFFFFF;font-size:13px;font-weight:600;text-decoration:none;">View Task &rarr;</a>
+        </div>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:16px 28px;background-color:#F8FAFC;border-top:1px solid #E2E8F0;color:#64748B;font-size:11px;text-align:center;">
+        ${escapeHtml(companyName)} &middot; Automated Project Notification
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+                    await sendEmail(email, resolvedSubject, htmlContent, [], undefined, undefined, undefined, true, payload.companyId, 'projects');
                 }
             }
         }

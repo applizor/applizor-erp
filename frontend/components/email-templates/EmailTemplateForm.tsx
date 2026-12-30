@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Loader2, Mail, RotateCcw, Save, ShieldAlert } from 'lucide-react';
+import { Loader2, Mail, RotateCcw, Save, ShieldAlert, Sparkles } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
@@ -319,6 +319,91 @@ export function EmailTemplateForm({ mode, templateId }: EmailTemplateFormProps) 
         }
     };
 
+    const applyLayoutPreset = async (variant: 'structured' | 'minimal' | 'action') => {
+        if (!selectedMeta || readOnly) return;
+        const ok = await confirm({
+            title: 'Apply layout preset',
+            message: `Replace the current subject and HTML body with the "${variant}" preset for ${selectedMeta.label}?`,
+            type: 'warning',
+            confirmText: 'Apply preset',
+        });
+        if (!ok) return;
+
+        if (variant === 'structured') {
+            setForm((prev) => ({
+                ...prev,
+                subject: selectedMeta.defaultTemplate.subject,
+                body: selectedMeta.defaultTemplate.body,
+            }));
+            setFieldErrors({});
+            toast.success('Structured card preset applied');
+            return;
+        }
+
+        const keys = new Set(selectedMeta.variables.map((v) => v.key));
+        const greetingTarget = keys.has('candidateName') ? '{{candidateName}}' : '{{clientName}}';
+        const linkKey = ['publicUrl', 'invoiceUrl', 'quotationUrl', 'contractUrl', 'meetingLink'].find((k) => keys.has(k));
+
+        const rows = selectedMeta.variables
+            .filter((v) => !['companyName', 'clientName', 'candidateName', 'publicUrl', 'invoiceUrl', 'quotationUrl', 'contractUrl'].includes(v.key))
+            .map(
+                (v) =>
+                    `  <tr><td style="padding:8px 14px;font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;width:36%;border-bottom:1px solid #F1F5F9;">${v.label}</td><td style="padding:8px 14px;font-size:13px;font-weight:600;color:#0F172A;border-bottom:1px solid #F1F5F9;">{{${v.key}}}</td></tr>`
+            )
+            .join('\n');
+
+        if (variant === 'minimal') {
+            const lines = selectedMeta.variables
+                .filter((v) => !['companyName', 'clientName', 'candidateName', 'publicUrl', 'invoiceUrl', 'quotationUrl', 'contractUrl'].includes(v.key))
+                .map((v) => `<strong>${v.label}:</strong> {{${v.key}}}`)
+                .join('<br>\n  ');
+            const minimalBody = [
+                `<p style="margin:0 0 12px 0;">Dear <strong>${greetingTarget}</strong>,</p>`,
+                `<p style="margin:0 0 14px 0;">Here is a quick update from <strong>{{companyName}}</strong> regarding ${selectedMeta.label.toLowerCase()}:</p>`,
+                lines ? `<p style="margin:0 0 14px 0;line-height:1.7;">${lines}</p>` : '',
+                linkKey ? `<p style="margin:0 0 14px 0;"><a href="{{${linkKey}}}" style="color:#2563EB;font-weight:600;">View details online &rarr;</a></p>` : '',
+                `<p style="margin:0;color:#64748B;">Regards,<br>{{companyName}}</p>`,
+            ]
+                .filter(Boolean)
+                .join('\n');
+
+            setForm((prev) => ({
+                ...prev,
+                subject: selectedMeta.defaultTemplate.subject,
+                body: minimalBody,
+            }));
+            setFieldErrors({});
+            toast.success('Minimalist brief preset applied');
+            return;
+        }
+
+        // Action-first highlight preset
+        const highlightKey = ['amount', 'scheduledAt', 'contractTitle', 'jobTitle'].find((k) => keys.has(k));
+        const actionBody = [
+            `<p style="margin:0 0 12px 0;">Dear <strong>${greetingTarget}</strong>,</p>`,
+            highlightKey
+                ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border:1px solid #C7D2FE;border-radius:10px;background-color:#EEF2FF;margin:0 0 16px 0;">\n  <tr><td style="padding:16px 20px;text-align:center;">\n    <div style="font-size:10px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#3730A3;">Key Highlight</div>\n    <div style="font-size:20px;font-weight:800;color:#1E1B4B;margin-top:4px;">{{${highlightKey}}}</div>\n  </td></tr>\n</table>`
+                : '',
+            rows
+                ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border:1px solid #E2E8F0;border-radius:10px;margin:0 0 16px 0;">\n${rows}\n</table>`
+                : '',
+            linkKey
+                ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 16px 0;">\n  <tr><td align="center"><a href="{{${linkKey}}}" style="display:inline-block;padding:11px 24px;border-radius:8px;background-color:#0F172A;color:#FFFFFF;font-size:13px;font-weight:600;text-decoration:none;">Open Link &rarr;</a></td></tr>\n</table>`
+                : '',
+            `<p style="margin:0;color:#64748B;">Thank you,<br><strong>{{companyName}}</strong></p>`,
+        ]
+            .filter(Boolean)
+            .join('\n');
+
+        setForm((prev) => ({
+            ...prev,
+            subject: selectedMeta.defaultTemplate.subject,
+            body: actionBody,
+        }));
+        setFieldErrors({});
+        toast.success('Action-first highlight preset applied');
+    };
+
     const handleLoadDefault = async () => {
         if (!selectedMeta) return;
         const ok = await confirm({
@@ -466,11 +551,35 @@ export function EmailTemplateForm({ mode, templateId }: EmailTemplateFormProps) 
                                 Body (HTML) <span className="text-rose-500" aria-hidden="true">*</span>
                             </label>
                             {selectedMeta && (
-                                <VariablePalette
-                                    variables={selectedMeta.variables}
-                                    onInsert={insertVariable}
-                                    disabled={readOnly}
-                                />
+                                <div className="space-y-2 mb-2">
+                                    {!readOnly && (
+                                        <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-200/80 bg-slate-50/90 px-2.5 py-2">
+                                            <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-slate-600 mr-1">
+                                                <Sparkles size={12} className="text-indigo-600" aria-hidden="true" />
+                                                Presets:
+                                            </span>
+                                            {([
+                                                { id: 'structured', label: 'Structured Card' },
+                                                { id: 'minimal', label: 'Minimal Brief' },
+                                                { id: 'action', label: 'Action Highlight' },
+                                            ] as const).map((preset) => (
+                                                <button
+                                                    key={preset.id}
+                                                    type="button"
+                                                    onClick={() => void applyLayoutPreset(preset.id)}
+                                                    className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10.5px] font-medium text-slate-700 hover:border-indigo-300 hover:text-indigo-700 transition-colors"
+                                                >
+                                                    {preset.label}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
+                                    <VariablePalette
+                                        variables={selectedMeta.variables}
+                                        onInsert={insertVariable}
+                                        disabled={readOnly}
+                                    />
+                                </div>
                             )}
                             <Textarea
                                 id="email-template-body"

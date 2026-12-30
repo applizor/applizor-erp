@@ -978,19 +978,39 @@ async function notifyTimesheetApprovers(
         }
 
         if (emailTargets.size === 0) return;
-        const { sendEmail } = await import('../services/email.service');
-        const frontendUrl = process.env.FRONTEND_URL || '';
+        const emailMod = await import('../services/email.service');
+        const { sendEmail } = emailMod;
+        const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
+        const companyName = typeof (emailMod as any).getCompanyName === 'function'
+            ? await (emailMod as any).getCompanyName(companyId)
+            : 'Workspace';
+        const cardFn = (emailMod as any).renderEmailDataCard;
+        const baseFn = (emailMod as any).getBaseTemplate;
+        const approvalUrl = `${frontendUrl}/operations/timesheets/approvals`;
+
         for (const target of emailTargets.values()) {
             const projectList = Array.from(target.projectNames).join(', ');
-            const html = `
-                <p>Hi ${escapeHtml(target.name) || 'there'},</p>
-                <p><strong>${escapeHtml(submitterName) || 'An employee'}</strong> submitted timesheets for
-                <strong>${escapeHtml(projectList)}</strong> that need your approval.</p>
-                <p><a href="${escapeHtml(frontendUrl)}/projects">Review in Applizor ERP</a></p>
+            const innerContent = `
+                <p style="margin:0 0 12px 0;">Hi <strong>${escapeHtml(target.name) || 'there'}</strong>,</p>
+                <p style="margin:0 0 16px 0;"><strong>${escapeHtml(submitterName) || 'A team member'}</strong> submitted timesheets that require your approval.</p>
+                ${typeof cardFn === 'function'
+                    ? cardFn('Submission Summary', [
+                          { label: 'Submitted By', valueHtml: escapeHtml(submitterName || 'Team member') },
+                          { label: 'Projects', valueHtml: escapeHtml(projectList) },
+                          { label: 'Status', valueHtml: '<span class="badge badge-pending">Pending Approval</span>' },
+                      ], '#F0F9FF', '#0369A1')
+                    : `<p>Projects: <strong>${escapeHtml(projectList)}</strong></p>`}
             `;
+            const html = typeof baseFn === 'function'
+                ? baseFn('Timesheet Approval Needed', innerContent, companyName, 'Review Timesheets', approvalUrl, {
+                      themeKey: 'task',
+                      heroLabel: 'Timesheets',
+                      heroSub: submitterName || 'Pending submission',
+                  })
+                : innerContent;
             sendEmail(
                 target.email,
-                'Timesheet submitted for approval',
+                `Timesheet submitted for approval — ${companyName}`,
                 html,
                 [], undefined, undefined, undefined, true,
                 companyId,

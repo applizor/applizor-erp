@@ -2,6 +2,7 @@ import { Response } from 'express';
 import { AuthRequest } from '../middleware/auth';
 import prisma from '../prisma/client';
 import {
+    EMAIL_TEMPLATE_DEFAULTS,
     EMAIL_TEMPLATE_TYPES,
     getTemplateTypeKeys,
     getTemplateTypeMeta,
@@ -321,5 +322,53 @@ export const previewEmailTemplate = async (req: AuthRequest, res: Response) => {
     } catch (error) {
         console.error('Preview email template error:', error);
         res.status(500).json({ error: 'Failed to render preview' });
+    }
+};
+
+/** POST /api/settings/email-templates/install-presets */
+export const installEmailTemplatePresets = async (req: AuthRequest, res: Response) => {
+    try {
+        const companyId = companyIdOf(req);
+        if (!companyId) return res.status(400).json({ error: 'User/Company not found' });
+
+        const overwrite = req.body?.overwrite === true;
+        let created = 0;
+        let updated = 0;
+
+        for (const preset of EMAIL_TEMPLATE_DEFAULTS) {
+            const existing = await prisma.emailTemplate.findFirst({
+                where: { companyId, type: preset.type },
+                orderBy: { updatedAt: 'desc' },
+            });
+            if (!existing) {
+                await prisma.emailTemplate.create({
+                    data: {
+                        companyId,
+                        name: preset.name,
+                        subject: preset.subject,
+                        body: preset.body,
+                        type: preset.type,
+                        isActive: true,
+                    },
+                });
+                created++;
+            } else if (overwrite) {
+                await prisma.emailTemplate.update({
+                    where: { id: existing.id, companyId },
+                    data: {
+                        name: preset.name,
+                        subject: preset.subject,
+                        body: preset.body,
+                        isActive: true,
+                    },
+                });
+                updated++;
+            }
+        }
+
+        res.json({ created, updated, total: EMAIL_TEMPLATE_DEFAULTS.length });
+    } catch (error) {
+        console.error('Install email template presets error:', error);
+        res.status(500).json({ error: 'Failed to install presets' });
     }
 };

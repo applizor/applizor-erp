@@ -303,9 +303,9 @@ export default function ProjectAutomationPage({ params }: { params: { id: string
                     onClose={() => setSelectedRuleForLogs(null)}
                     title="Execution history"
                     subtitle={`Rule: ${selectedRuleForLogs.name}`}
-                    maxWidth="lg"
+                    maxWidth="xl"
                 >
-                    <div className="max-h-[50vh] overflow-y-auto custom-scrollbar space-y-2.5">
+                    <div className="space-y-2.5">
                         {loadingLogs ? (
                             <div className="py-8 text-center"><LoadingSpinner /></div>
                         ) : logs.length === 0 ? (

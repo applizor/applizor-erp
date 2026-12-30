@@ -43,9 +43,14 @@ const sendClientPortalWelcomeInvite = async (
 ) => {
   if (!client.email) return;
   try {
-    const companyName = client.companyName || 'Our';
-    const { sendEmail } = await import('../services/email.service');
+    const emailMod = await import('../services/email.service');
+    const { sendEmail } = emailMod;
     const { issuePortalToken } = await import('../services/portal-auth-token.service');
+    const getCompanyFn = (emailMod as any).getCompanyName;
+    const companyDisplayName = typeof getCompanyFn === 'function' ? await getCompanyFn(companyId) : (client.companyName || 'Workspace');
+    const esc = (emailMod as any).escapeHtml || ((v: unknown) => String(v ?? ''));
+    const cardFn = (emailMod as any).renderEmailDataCard;
+    const baseFn = (emailMod as any).getBaseTemplate;
 
     // C1: plaintext password kabhi email me nahi - one-time set-password link.
     const issued = await issuePortalToken({
@@ -55,18 +60,32 @@ const sendClientPortalWelcomeInvite = async (
     });
     const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
     const setPasswordUrl = `${frontendUrl}/portal/set-password?token=${encodeURIComponent(issued.token)}`;
+    const portalLabel = client.companyName ? `${client.companyName} Project Portal` : 'Project Portal';
+
+    const body = `
+        <p style="margin:0 0 12px 0;">Hello,</p>
+        <p style="margin:0 0 16px 0;">Your portal account for <strong>${esc(portalLabel)}</strong> on <strong>${esc(companyDisplayName)}</strong> is ready. Set your password below to sign in and collaborate on projects, files, and updates.</p>
+        ${typeof cardFn === 'function'
+            ? cardFn('Portal Account', [
+                  { label: 'Workspace', valueHtml: esc(client.companyName || companyDisplayName) },
+                  { label: 'Login Email', valueHtml: esc(client.email) },
+                  { label: 'Portal URL', valueHtml: `<a href="${esc(`${frontendUrl}/portal/login`)}" style="color:#0284C7;">${esc(`${frontendUrl}/portal/login`)}</a>` },
+              ], '#F0F9FF', '#0369A1')
+            : `<p><strong>Email:</strong> ${esc(client.email)}</p>`}
+        <p style="font-size:13px;color:#64748B;margin:0;">This one-time link expires in 24 hours. Please contact your project coordinator if you need a fresh link.</p>
+    `;
+    const html = typeof baseFn === 'function'
+        ? baseFn('Welcome to Project Portal', body, companyDisplayName, 'Set Password', setPasswordUrl, {
+              themeKey: 'task',
+              heroLabel: 'Project Portal',
+              heroSub: client.companyName || companyDisplayName,
+          })
+        : body;
 
     await sendEmail(
       client.email,
-      `Welcome to the ${companyName} Client Portal`,
-      `
-                <h2>Welcome to the Client Portal</h2>
-                <p>Your portal account has been created.</p>
-                <p><strong>Email:</strong> ${client.email}</p>
-                <p>Set your password using the link below:</p>
-                <p><a href="${setPasswordUrl}">Set your password</a></p>
-                <p>This link expires in 24 hours and can be used only once.</p>
-            `,
+      `Welcome to the ${portalLabel} — ${companyDisplayName}`,
+      html,
       [],
       undefined,
       undefined,

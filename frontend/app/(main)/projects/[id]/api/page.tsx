@@ -672,8 +672,8 @@ function ProjectApiWorkspaceContent() {
                     : '';
             toast.success(`${collectionLabel} imported${countsText} — secrets encrypted at rest`);
             if (summary.warnings.length > 0) {
-                toast.warning(
-                    `${summary.warnings.length} item(s) adjusted/skipped during import (first: ${summary.warnings[0]})`
+                toast.info(
+                    `Imported with ${summary.warnings.length} note(s): ${summary.warnings[0]} (Postman local file paths cannot be bundled in JSON)`
                 );
             }
             if (importedCollectionId) {

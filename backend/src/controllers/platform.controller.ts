@@ -6,6 +6,7 @@ import prisma from '../prisma/client';
 import paymentService from '../services/payment.service';
 import { hashPassword } from '../utils/password';
 import { validatePasswordPolicy, ensureStrongTempPassword } from '../utils/password-policy';
+import * as emailService from '../services/email.service';
 import { sendEmail } from '../services/email.service';
 import { runWithoutCompanyContext } from '../utils/context';
 import { getCompanyDefaultsForCountry } from '../services/locale.service';
@@ -580,18 +581,38 @@ export const onboardTenant = async (req: AuthRequest, res: Response) => {
         let welcomeEmailError: string | undefined;
         if (sendWelcomeEmail !== false) {
             try {
-                const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+                const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
+                const esc = (emailService as any).escapeHtml || ((v: unknown) => String(v ?? ''));
+                const cardFn = (emailService as any).renderEmailDataCard;
+                const baseFn = (emailService as any).getBaseTemplate;
+                const loginUrl = `${frontendUrl}/login`;
+                const onboardBody = `
+                    <p style="margin:0 0 14px 0;">Hello,</p>
+                    <p style="margin:0 0 16px 0;">Your organization <strong>${esc(result.company.name)}</strong> has been provisioned and your workspace administrator account is live.</p>
+                    ${typeof cardFn === 'function'
+                        ? cardFn('Workspace Credentials', [
+                              { label: 'Organization', valueHtml: esc(result.company.name) },
+                              { label: 'Admin Email', valueHtml: esc(adminLoginEmail) },
+                              { label: 'Temp Password', valueHtml: `<code style="background:#F1F5F9;padding:2px 8px;border-radius:4px;font-family:monospace;">${esc(passwordPlain)}</code>` },
+                              { label: 'Login URL', valueHtml: `<a href="${esc(loginUrl)}" style="color:#2563EB;">${esc(loginUrl)}</a>` },
+                          ], '#EFF6FF', '#1E40AF')
+                        : `<p><strong>Email:</strong> ${esc(adminLoginEmail)}</p><p><strong>Password:</strong> ${esc(passwordPlain)}</p>`}
+                    <div style="background-color:#FFF7ED;border:1px solid #FED7AA;border-radius:8px;padding:12px 16px;font-size:13px;color:#9A3412;">
+                      Please sign in and change your temporary password immediately from your profile security settings.
+                    </div>
+                `;
+                const html = typeof baseFn === 'function'
+                    ? baseFn(`Welcome to ${result.company.name}`, onboardBody, result.company.name, 'Sign In to Workspace', loginUrl, {
+                          themeKey: 'hr',
+                          heroLabel: 'Workspace Ready',
+                          heroSub: 'Administrator Onboarding',
+                      })
+                    : onboardBody;
+
                 await sendEmail(
                     adminLoginEmail,
-                    `Welcome to Applizor ERP — ${result.company.name}`,
-                    `
-                      <h2>Welcome to Applizor ERP</h2>
-                      <p>Your company <strong>${result.company.name}</strong> has been onboarded.</p>
-                      <p><strong>Login URL:</strong> <a href="${frontendUrl}/login">${frontendUrl}/login</a></p>
-                      <p><strong>Email:</strong> ${adminLoginEmail}</p>
-                      <p><strong>Temporary Password:</strong> ${passwordPlain}</p>
-                      <p>Please sign in and change your password immediately.</p>
-                    `,
+                    `Welcome to ${result.company.name} — Workspace Ready`,
+                    html,
                     [],
                     undefined,
                     undefined,
@@ -720,17 +741,38 @@ export const provisionTenantAdmin = async (req: AuthRequest, res: Response) => {
         let welcomeEmailSent = false;
         if (sendWelcomeEmail !== false) {
             try {
-                const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+                const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
+                const esc = (emailService as any).escapeHtml || ((v: unknown) => String(v ?? ''));
+                const cardFn = (emailService as any).renderEmailDataCard;
+                const baseFn = (emailService as any).getBaseTemplate;
+                const loginUrl = `${frontendUrl}/login`;
+                const adminBody = `
+                    <p style="margin:0 0 14px 0;">Hello,</p>
+                    <p style="margin:0 0 16px 0;">Your administrator login for <strong>${esc(company.name)}</strong> is ready. Use the temporary credentials below to sign in.</p>
+                    ${typeof cardFn === 'function'
+                        ? cardFn('Admin Account', [
+                              { label: 'Organization', valueHtml: esc(company.name) },
+                              { label: 'Email', valueHtml: esc(loginEmail) },
+                              { label: 'Temp Password', valueHtml: `<code style="background:#F1F5F9;padding:2px 8px;border-radius:4px;font-family:monospace;">${esc(passwordPlain)}</code>` },
+                              { label: 'Login URL', valueHtml: `<a href="${esc(loginUrl)}" style="color:#2563EB;">${esc(loginUrl)}</a>` },
+                          ], '#EFF6FF', '#1E40AF')
+                        : `<p><strong>Email:</strong> ${esc(loginEmail)}</p><p><strong>Password:</strong> ${esc(passwordPlain)}</p>`}
+                    <div style="background-color:#FFF7ED;border:1px solid #FED7AA;border-radius:8px;padding:12px 16px;font-size:13px;color:#9A3412;">
+                      Please update your temporary password immediately after signing in.
+                    </div>
+                `;
+                const html = typeof baseFn === 'function'
+                    ? baseFn(`Admin Access Ready`, adminBody, company.name, 'Sign In', loginUrl, {
+                          themeKey: 'hr',
+                          heroLabel: 'Administrator',
+                          heroSub: company.name,
+                      })
+                    : adminBody;
+
                 await sendEmail(
                     loginEmail,
-                    `Welcome to Applizor ERP — ${company.name}`,
-                    `
-                      <h2>Your Applizor ERP account is ready</h2>
-                      <p>Company: <strong>${company.name}</strong></p>
-                      <p><strong>Login:</strong> <a href="${frontendUrl}/login">${frontendUrl}/login</a></p>
-                      <p><strong>Email:</strong> ${loginEmail}</p>
-                      <p><strong>Temporary Password:</strong> ${passwordPlain}</p>
-                    `,
+                    `Administrator Account Ready — ${company.name}`,
+                    html,
                     [],
                     undefined,
                     undefined,

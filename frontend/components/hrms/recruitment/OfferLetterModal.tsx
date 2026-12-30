@@ -34,7 +34,7 @@ export default function OfferLetterModal({ isOpen, onClose, onSubmit, candidateN
     };
 
     return (
-        <Dialog isOpen={isOpen} onClose={onClose} title="Generate offer" subtitle="Compensation proposal" maxWidth="md">
+        <Dialog isOpen={isOpen} onClose={onClose} title="Generate offer" subtitle="Compensation proposal" maxWidth="lg">
             <div className="ent-hero-tint rounded-xl px-4 py-3 mb-5 flex items-center justify-between gap-3">
                 <span className="text-[12px] font-medium text-[#64748b]">Recipient</span>
                 <span className="text-[13.5px] font-semibold text-[#0f172a] truncate">{candidateName}</span>

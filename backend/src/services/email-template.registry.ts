@@ -97,7 +97,22 @@ export const EMAIL_TEMPLATE_TYPES: TemplateTypeMeta[] = [
         defaultTemplate: {
             name: 'Standard Invoice Dispatch',
             subject: 'Invoice #{{invoiceNumber}} — {{companyName}}',
-            body: `<p>Dear {{clientName}},</p>\n<p>We are sharing your invoice details below. A PDF copy is attached for your records.</p>\n<p>Invoice No: #{{invoiceNumber}}<br>Amount Due: {{amount}}<br>Due Date: {{dueDate}}</p>\n<p>You can view and pay your invoice online at: <a href="{{publicUrl}}">{{publicUrl}}</a></p>\n<p>Thank you for choosing {{companyName}}.</p>`,
+            body: `<p style="margin:0 0 12px 0;">Dear <strong>{{clientName}}</strong>,</p>
+<p style="margin:0 0 16px 0;">We are sharing your {{typeLabel}} details below. A PDF copy is attached for your records.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:separate;border-spacing:0;border:1px solid #A7F3D0;border-radius:10px;background-color:#ECFDF5;margin:0 0 16px 0;">
+  <tr><td style="padding:16px;text-align:center;">
+    <div style="font-size:10px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#065F46;">Amount Total</div>
+    <div style="font-size:26px;font-weight:800;color:#064E3B;margin-top:4px;">{{amount}}</div>
+  </td></tr>
+</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border:1px solid #E2E8F0;border-radius:10px;margin:0 0 16px 0;">
+  <tr><td colspan="2" style="padding:10px 16px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;background-color:#ECFDF5;color:#065F46;border-bottom:1px solid #E2E8F0;">{{typeLabel}} Details</td></tr>
+  <tr><td style="padding:10px 16px;font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;width:36%;border-bottom:1px solid #F1F5F9;">{{typeLabel}} No.</td><td style="padding:10px 16px;font-size:13px;font-weight:600;color:#0F172A;border-bottom:1px solid #F1F5F9;">#{{invoiceNumber}}</td></tr>
+  <tr><td style="padding:10px 16px;font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;border-bottom:1px solid #F1F5F9;">Due Date</td><td style="padding:10px 16px;font-size:13px;font-weight:600;color:#0F172A;border-bottom:1px solid #F1F5F9;">{{dueDate}}</td></tr>
+  <tr><td style="padding:10px 16px;font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;">Summary</td><td style="padding:10px 16px;font-size:13px;font-weight:500;color:#334155;">{{description}}</td></tr>
+</table>
+<p style="margin:0 0 12px 0;">View and pay online: <a href="{{publicUrl}}" style="color:#059669;font-weight:600;">{{invoiceUrl}}</a></p>
+<p style="margin:0;color:#64748B;">Thank you for choosing <strong>{{companyName}}</strong>.</p>`,
         },
     },
     {
@@ -110,7 +125,22 @@ export const EMAIL_TEMPLATE_TYPES: TemplateTypeMeta[] = [
         defaultTemplate: {
             name: 'Standard Invoice Follow-up',
             subject: 'Reminder: Invoice #{{invoiceNumber}} is due — {{companyName}}',
-            body: `<p>Dear {{clientName}},</p>\n<p>This is a friendly payment reminder. The following invoice is currently due. Please arrange payment at your earliest convenience.</p>\n<p>Invoice No: #{{invoiceNumber}}<br>Amount Due: {{amount}}<br>Due Date: {{dueDate}}</p>\n<p>You can view and pay your invoice online at: <a href="{{publicUrl}}">{{publicUrl}}</a></p>\n<p>Thank you for choosing {{companyName}}.</p>`,
+            body: `<p style="margin:0 0 12px 0;">Dear <strong>{{clientName}}</strong>,</p>
+<p style="margin:0 0 16px 0;">This is a friendly payment reminder for your {{typeLabel}} below. Please arrange payment at your earliest convenience.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border:1px solid #FED7AA;border-radius:10px;background-color:#FFF7ED;margin:0 0 16px 0;">
+  <tr><td style="padding:16px;text-align:center;">
+    <div style="font-size:10px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#9A3412;">Amount Due</div>
+    <div style="font-size:26px;font-weight:800;color:#7C2D12;margin-top:4px;">{{amount}}</div>
+  </td></tr>
+</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border:1px solid #E2E8F0;border-radius:10px;margin:0 0 16px 0;">
+  <tr><td colspan="2" style="padding:10px 16px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;background-color:#FFF7ED;color:#9A3412;border-bottom:1px solid #E2E8F0;">{{typeLabel}} Reminder</td></tr>
+  <tr><td style="padding:10px 16px;font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;width:36%;border-bottom:1px solid #F1F5F9;">{{typeLabel}} No.</td><td style="padding:10px 16px;font-size:13px;font-weight:600;color:#0F172A;border-bottom:1px solid #F1F5F9;">#{{invoiceNumber}}</td></tr>
+  <tr><td style="padding:10px 16px;font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;border-bottom:1px solid #F1F5F9;">Due Date</td><td style="padding:10px 16px;font-size:13px;font-weight:700;color:#DC2626;border-bottom:1px solid #F1F5F9;">{{dueDate}}</td></tr>
+  <tr><td style="padding:10px 16px;font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;">Notes</td><td style="padding:10px 16px;font-size:13px;font-weight:500;color:#334155;">{{description}}</td></tr>
+</table>
+<p style="margin:0 0 12px 0;">View and pay online: <a href="{{publicUrl}}" style="color:#EA580C;font-weight:600;">{{invoiceUrl}}</a></p>
+<p style="margin:0;color:#64748B;">Thank you for choosing <strong>{{companyName}}</strong>.</p>`,
         },
     },
     {
@@ -123,7 +153,22 @@ export const EMAIL_TEMPLATE_TYPES: TemplateTypeMeta[] = [
         defaultTemplate: {
             name: 'Standard Quotation Dispatch',
             subject: 'Quotation #{{quotationNumber}} — {{companyName}}',
-            body: `<p>Dear {{clientName}},</p>\n<p>We are pleased to present our formal quotation. Our team has carefully mapped out your requirements to ensure the highest quality of service. Please review the details below.</p>\n<p>Quotation No: #{{quotationNumber}}<br>Total Estimate: {{amount}}<br>Valid Until: {{validUntil}}</p>\n<p>You can review and accept this proposal online at: <a href="{{publicUrl}}">{{publicUrl}}</a></p>\n<p>We look forward to working with you.</p>`,
+            body: `<p style="margin:0 0 12px 0;">Dear <strong>{{clientName}}</strong>,</p>
+<p style="margin:0 0 16px 0;">We are pleased to share our formal quotation based on your requirements. Please review the summary below.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border:1px solid #BFDBFE;border-radius:10px;background-color:#EFF6FF;margin:0 0 16px 0;">
+  <tr><td style="padding:16px;text-align:center;">
+    <div style="font-size:10px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#1E40AF;">Total Estimate</div>
+    <div style="font-size:26px;font-weight:800;color:#1E3A8A;margin-top:4px;">{{amount}}</div>
+  </td></tr>
+</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border:1px solid #E2E8F0;border-radius:10px;margin:0 0 16px 0;">
+  <tr><td colspan="2" style="padding:10px 16px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;background-color:#EFF6FF;color:#1E40AF;border-bottom:1px solid #E2E8F0;">Quotation Summary</td></tr>
+  <tr><td style="padding:10px 16px;font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;width:36%;border-bottom:1px solid #F1F5F9;">Quotation No.</td><td style="padding:10px 16px;font-size:13px;font-weight:600;color:#0F172A;border-bottom:1px solid #F1F5F9;">#{{quotationNumber}}</td></tr>
+  <tr><td style="padding:10px 16px;font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;border-bottom:1px solid #F1F5F9;">Valid Until</td><td style="padding:10px 16px;font-size:13px;font-weight:600;color:#0F172A;border-bottom:1px solid #F1F5F9;">{{validUntil}}</td></tr>
+  <tr><td style="padding:10px 16px;font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;">Prepared By</td><td style="padding:10px 16px;font-size:13px;font-weight:600;color:#0F172A;">{{companyName}}</td></tr>
+</table>
+<p style="margin:0 0 12px 0;">Review and accept online: <a href="{{publicUrl}}" style="color:#2563EB;font-weight:600;">{{quotationUrl}}</a></p>
+<p style="margin:0;color:#64748B;">We look forward to partnering with you.</p>`,
         },
     },
     {
@@ -136,7 +181,16 @@ export const EMAIL_TEMPLATE_TYPES: TemplateTypeMeta[] = [
         defaultTemplate: {
             name: 'Standard Quotation Follow-up',
             subject: 'Friendly Reminder: Quotation #{{quotationNumber}} — {{companyName}}',
-            body: `<p>Dear {{clientName}},</p>\n<p>This is a gentle reminder about the proposal we sent on {{quotationDate}}. We would love to hear your thoughts and move forward together.</p>\n<p>Quotation No: #{{quotationNumber}}<br>Total Estimate: {{amount}}<br>Valid Until: {{validUntil}}</p>\n<p>You can review and accept this proposal online at: <a href="{{publicUrl}}">{{publicUrl}}</a></p>`,
+            body: `<p style="margin:0 0 12px 0;">Dear <strong>{{clientName}}</strong>,</p>
+<p style="margin:0 0 16px 0;">This is a gentle follow-up regarding our proposal sent on <strong>{{quotationDate}}</strong>. Please let us know if you have any questions.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border:1px solid #E2E8F0;border-radius:10px;margin:0 0 16px 0;">
+  <tr><td colspan="2" style="padding:10px 16px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;background-color:#FFF7ED;color:#9A3412;border-bottom:1px solid #E2E8F0;">Proposal Details</td></tr>
+  <tr><td style="padding:10px 16px;font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;width:36%;border-bottom:1px solid #F1F5F9;">Quotation No.</td><td style="padding:10px 16px;font-size:13px;font-weight:600;color:#0F172A;border-bottom:1px solid #F1F5F9;">#{{quotationNumber}}</td></tr>
+  <tr><td style="padding:10px 16px;font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;border-bottom:1px solid #F1F5F9;">Total Value</td><td style="padding:10px 16px;font-size:13px;font-weight:700;color:#0F172A;border-bottom:1px solid #F1F5F9;">{{amount}}</td></tr>
+  <tr><td style="padding:10px 16px;font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;">Valid Until</td><td style="padding:10px 16px;font-size:13px;font-weight:700;color:#DC2626;">{{validUntil}}</td></tr>
+</table>
+<p style="margin:0 0 12px 0;">Review and accept online: <a href="{{publicUrl}}" style="color:#EA580C;font-weight:600;">{{quotationUrl}}</a></p>
+<p style="margin:0;color:#64748B;">Warm regards,<br>{{companyName}}</p>`,
         },
     },
     {
@@ -149,7 +203,14 @@ export const EMAIL_TEMPLATE_TYPES: TemplateTypeMeta[] = [
         defaultTemplate: {
             name: 'Standard Contract Dispatch',
             subject: 'Action Required: Contract for Review - {{companyName}}',
-            body: `<p>Hello {{clientName}},</p>\n<p>A formal service agreement has been prepared for you. Please review the terms carefully and provide your digital signature at your earliest convenience.</p>\n<p>Document Title: {{contractTitle}}</p>\n<p>You can review and sign the contract online at: <a href="{{publicUrl}}">{{publicUrl}}</a></p>`,
+            body: `<p style="margin:0 0 12px 0;">Hello <strong>{{clientName}}</strong>,</p>
+<p style="margin:0 0 16px 0;">A formal service agreement has been prepared for your review and digital signature.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border:1px solid #E2E8F0;border-radius:10px;margin:0 0 16px 0;">
+  <tr><td colspan="2" style="padding:10px 16px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;background-color:#F8FAFC;color:#1E293B;border-bottom:1px solid #E2E8F0;">Contract Details</td></tr>
+  <tr><td style="padding:10px 16px;font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;width:36%;border-bottom:1px solid #F1F5F9;">Document</td><td style="padding:10px 16px;font-size:13px;font-weight:600;color:#0F172A;border-bottom:1px solid #F1F5F9;">{{contractTitle}}</td></tr>
+  <tr><td style="padding:10px 16px;font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;">Prepared By</td><td style="padding:10px 16px;font-size:13px;font-weight:600;color:#0F172A;">{{companyName}}</td></tr>
+</table>
+<p style="margin:0;">Open contract: <a href="{{publicUrl}}" style="color:#2563EB;font-weight:600;">{{contractUrl}}</a></p>`,
         },
     },
     {
@@ -162,7 +223,14 @@ export const EMAIL_TEMPLATE_TYPES: TemplateTypeMeta[] = [
         defaultTemplate: {
             name: 'Standard Contract Follow-up',
             subject: 'Reminder: Action Required - Contract review is pending - {{companyName}}',
-            body: `<p>Hello {{clientName}},</p>\n<p>This is a friendly reminder that the contract review and signature for "{{contractTitle}}" is still pending.</p>\n<p>Please review and sign the contract online at: <a href="{{publicUrl}}">{{publicUrl}}</a></p>`,
+            body: `<p style="margin:0 0 12px 0;">Hello <strong>{{clientName}}</strong>,</p>
+<p style="margin:0 0 16px 0;">This is a friendly reminder that the contract <strong>"{{contractTitle}}"</strong> is awaiting your review and signature.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border:1px solid #E2E8F0;border-radius:10px;margin:0 0 16px 0;">
+  <tr><td colspan="2" style="padding:10px 16px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;background-color:#FFF7ED;color:#9A3412;border-bottom:1px solid #E2E8F0;">Signature Pending</td></tr>
+  <tr><td style="padding:10px 16px;font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;width:36%;border-bottom:1px solid #F1F5F9;">Document</td><td style="padding:10px 16px;font-size:13px;font-weight:600;color:#0F172A;border-bottom:1px solid #F1F5F9;">{{contractTitle}}</td></tr>
+  <tr><td style="padding:10px 16px;font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;">Sender</td><td style="padding:10px 16px;font-size:13px;font-weight:600;color:#0F172A;">{{companyName}}</td></tr>
+</table>
+<p style="margin:0;">Complete digital signature: <a href="{{publicUrl}}" style="color:#EA580C;font-weight:600;">{{contractUrl}}</a></p>`,
         },
     },
     {
@@ -175,7 +243,16 @@ export const EMAIL_TEMPLATE_TYPES: TemplateTypeMeta[] = [
         defaultTemplate: {
             name: 'Standard Interview Invite',
             subject: 'Interview Invitation - {{companyName}}',
-            body: `<p>Dear {{candidateName}},</p>\n<p>Thank you for your interest in joining {{companyName}}.</p>\n<p>We would like to invite you for an interview. The details are below.</p>\n<p>Round: {{interviewRound}} ({{interviewType}})<br>Scheduled: {{scheduledAt}}<br>Interviewer: {{interviewer}}</p>\n<p>Meeting link: <a href="{{meetingLink}}">{{meetingLink}}</a></p>\n<p>Please ensure you are available 5 minutes before the scheduled time. We look forward to speaking with you.</p>\n<p>Best regards,<br>HR Team</p>`,
+            body: `<p style="margin:0 0 12px 0;">Dear <strong>{{candidateName}}</strong>,</p>
+<p style="margin:0 0 16px 0;">Thank you for your interest in joining <strong>{{companyName}}</strong>. We are pleased to invite you for an interview.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border:1px solid #E2E8F0;border-radius:10px;margin:0 0 16px 0;">
+  <tr><td colspan="2" style="padding:10px 16px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;background-color:#EEF2FF;color:#3730A3;border-bottom:1px solid #E2E8F0;">Interview Details</td></tr>
+  <tr><td style="padding:10px 16px;font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;width:36%;border-bottom:1px solid #F1F5F9;">Round</td><td style="padding:10px 16px;font-size:13px;font-weight:600;color:#0F172A;border-bottom:1px solid #F1F5F9;">Round {{interviewRound}} ({{interviewType}})</td></tr>
+  <tr><td style="padding:10px 16px;font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;border-bottom:1px solid #F1F5F9;">Scheduled</td><td style="padding:10px 16px;font-size:13px;font-weight:700;color:#3730A3;border-bottom:1px solid #F1F5F9;">{{scheduledAt}}</td></tr>
+  <tr><td style="padding:10px 16px;font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;border-bottom:1px solid #F1F5F9;">Interviewer</td><td style="padding:10px 16px;font-size:13px;font-weight:600;color:#0F172A;border-bottom:1px solid #F1F5F9;">{{interviewer}}</td></tr>
+  <tr><td style="padding:10px 16px;font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;">Meeting Link</td><td style="padding:10px 16px;font-size:13px;font-weight:600;"><a href="{{meetingLink}}" style="color:#4F46E5;">Join Meeting</a></td></tr>
+</table>
+<p style="margin:0;color:#64748B;">Please join 5 minutes early. Best regards,<br>HR Team · {{companyName}}</p>`,
         },
     },
     {
@@ -188,7 +265,10 @@ export const EMAIL_TEMPLATE_TYPES: TemplateTypeMeta[] = [
         defaultTemplate: {
             name: 'Standard Job Offer',
             subject: 'Job Offer: {{jobTitle}} - {{companyName}}',
-            body: `<p>Dear {{candidateName}},</p>\n<p>We are thrilled to offer you the position of <strong>{{jobTitle}}</strong>.</p>\n<p>We believe your skills and experience will be a great asset to our team. Please find attached the formal offer letter containing details of your compensation and benefits.</p>\n<p>Please review and let us know your acceptance by signing and returning the document.</p>\n<p>Welcome to the team!</p>\n<p>Best regards,<br>HR Team</p>`,
+            body: `<p style="margin:0 0 12px 0;">Dear <strong>{{candidateName}}</strong>,</p>
+<p style="margin:0 0 14px 0;">We are delighted to offer you the position of <strong>{{jobTitle}}</strong> at <strong>{{companyName}}</strong>.</p>
+<p style="margin:0 0 14px 0;">Please review the attached offer letter containing your role details, compensation structure, and joining terms. Reply with your signed acceptance to confirm.</p>
+<p style="margin:0;color:#64748B;">Welcome to the team!<br>HR Team · {{companyName}}</p>`,
         },
     },
     {
@@ -201,7 +281,10 @@ export const EMAIL_TEMPLATE_TYPES: TemplateTypeMeta[] = [
         defaultTemplate: {
             name: 'Standard Rejection Email',
             subject: 'Update on your application - {{companyName}}',
-            body: `<p>Dear {{candidateName}},</p>\n<p>Thank you for taking the time to apply and interview for the <strong>{{jobTitle}}</strong> position.</p>\n<p>We appreciated learning more about your skills and experience. Unfortunately, we have decided to move forward with other candidates whose qualifications closely align with our current needs.</p>\n<p>We will keep your resume on file for future opportunities. We wish you all the best in your career search.</p>\n<p>Best regards,<br>HR Team</p>`,
+            body: `<p style="margin:0 0 12px 0;">Dear <strong>{{candidateName}}</strong>,</p>
+<p style="margin:0 0 14px 0;">Thank you for taking the time to apply and interview for the <strong>{{jobTitle}}</strong> position at <strong>{{companyName}}</strong>.</p>
+<p style="margin:0 0 14px 0;">While we were impressed with your background, we have chosen to move ahead with candidates whose current experience aligns more closely with this role. We appreciate your interest and wish you every success ahead.</p>
+<p style="margin:0;color:#64748B;">Best regards,<br>HR Team · {{companyName}}</p>`,
         },
     },
 ];

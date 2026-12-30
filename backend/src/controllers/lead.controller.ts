@@ -1150,18 +1150,29 @@ export const reengageLead = async (req: AuthRequest, res: Response) => {
     if (!lead.email) return res.status(400).json({ error: 'Lead does not have an email address' });
 
     // Send warmup email
-    const subject = `Re-engaging check-in: ${lead.company || lead.name}`;
-    const content = `
-      <p>Hello <strong>${lead.name}</strong>,</p>
-      <p>I hope you are doing well.</p>
-      <p>It's been a while since we last spoke regarding potential solutions for your team at <strong>${lead.company || 'your organization'}</strong>. We wanted to reach out to see if you have any updates on your requirements, or if there is anything else we can assist you with at this time.</p>
-      <p>Looking forward to hearing from you.</p>
-      <p>Best regards,</p>
-      <p><strong>${user.firstName} ${user.lastName}</strong><br/>Sales & Strategy Team</p>
+    const emailService = require('../services/email.service');
+    const esc = emailService.escapeHtml || ((v: unknown) => String(v ?? ''));
+    const companyName = typeof emailService.getCompanyName === 'function'
+        ? await emailService.getCompanyName(user.companyId)
+        : 'Workspace';
+    const senderName = [user.firstName, user.lastName].filter(Boolean).join(' ').trim() || companyName;
+    const subject = `Quick follow-up from ${companyName}: ${lead.company || lead.name}`;
+    const innerContent = `
+      <p style="margin:0 0 12px 0;">Hello <strong>${esc(lead.name)}</strong>,</p>
+      <p style="margin:0 0 14px 0;">I hope you are doing well.</p>
+      <p style="margin:0 0 14px 0;">It has been a little while since we last connected regarding solutions for <strong>${esc(lead.company || 'your organization')}</strong>. We wanted to check in on any updated requirements or answer any questions your team may have.</p>
+      <p style="margin:0 0 16px 0;">Looking forward to hearing from you.</p>
+      <p style="margin:0;color:#475569;">Warm regards,<br><strong>${esc(senderName)}</strong><br>${esc(companyName)}</p>
     `;
+    const html = typeof emailService.getBaseTemplate === 'function'
+        ? emailService.getBaseTemplate('Checking In', innerContent, companyName, undefined, undefined, {
+              themeKey: 'crm',
+              heroLabel: 'Follow-up',
+              heroSub: lead.company || lead.name,
+          })
+        : innerContent;
 
-    const { sendEmail } = require('../services/email.service');
-    await sendEmail(lead.email, subject, content);
+    await emailService.sendEmail(lead.email, subject, html, [], undefined, undefined, undefined, true, user.companyId, 'sales');
 
     // Create activity entry
     const activity = await prisma.leadActivity.create({

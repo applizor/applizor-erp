@@ -4,6 +4,7 @@ import { comparePassword, hashPassword } from '../utils/password';
 import { generateToken, passwordFingerprint } from '../utils/jwt';
 import { validatePasswordPolicy } from '../utils/password-policy';
 import { ClientAuthRequest } from '../middleware/client.auth';
+import * as emailService from '../services/email.service';
 import { sendEmail } from '../services/email.service';
 import { subscriptionExpiryMessage } from '../middleware/enforcePlanLimit';
 import {
@@ -280,16 +281,31 @@ export const forgotPassword = async (req: Request, res: Response) => {
                 purpose: 'reset',
             });
             const resetUrl = `${frontendUrl()}/portal/reset-password?token=${encodeURIComponent(issued.token)}`;
+            const esc = (emailService as any).escapeHtml || ((v: unknown) => String(v ?? ''));
+            const getCompanyFn = (emailService as any).getCompanyName;
+            const companyDisplayName = typeof getCompanyFn === 'function' ? await getCompanyFn(actor.companyId) : 'Workspace';
+            const baseFn = (emailService as any).getBaseTemplate;
+
+            const body = `
+                <p style="margin:0 0 14px 0;">Hello,</p>
+                <p style="margin:0 0 16px 0;">We received a request to reset your <strong>${esc(companyDisplayName)}</strong> Project Portal password. Click the button below to choose a new password.</p>
+                <div style="background-color:#FFF7ED;border:1px solid #FED7AA;border-radius:8px;padding:14px 16px;margin:0 0 16px 0;font-size:13px;color:#9A3412;">
+                  This reset link expires in <strong>1 hour</strong>. If you did not request a password reset, you can safely ignore this email.
+                </div>
+                <p style="font-size:12px;color:#64748B;margin:0;word-break:break-all;">Or copy this link: <a href="${esc(resetUrl)}" style="color:#0284C7;">${esc(resetUrl)}</a></p>
+            `;
+            const html = typeof baseFn === 'function'
+                ? baseFn('Reset Portal Password', body, companyDisplayName, 'Reset Password', resetUrl, {
+                      themeKey: 'reminder',
+                      heroLabel: 'Project Portal',
+                      heroSub: 'Password recovery',
+                  })
+                : body;
 
             await sendEmail(
                 actor.email,
-                'Reset your Client Portal password',
-                `
-                    <h2>Password reset</h2>
-                    <p>We received a request to reset your Client Portal password.</p>
-                    <p><a href="${resetUrl}">Reset your password</a></p>
-                    <p>This link expires in 1 hour. If you did not request it, you can ignore this email.</p>
-                `,
+                `Reset your Project Portal password — ${companyDisplayName}`,
+                html,
                 [],
                 undefined,
                 undefined,

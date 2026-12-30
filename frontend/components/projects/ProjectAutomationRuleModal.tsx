@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Info, Sparkles } from 'lucide-react';
 import { useToast } from '@/hooks/useToast';
 import api from '@/lib/api';
 import { Dialog } from '@/components/ui/Dialog';
@@ -18,6 +18,73 @@ const LEGACY_AUTOMATION_STATUSES: Array<{ label: string; value: string; category
     { label: 'In Progress', value: 'in-progress', category: 'in_progress' },
     { label: 'Review', value: 'review', category: 'review' },
     { label: 'Done', value: 'done', category: 'done' },
+];
+
+interface EmailPresetItem {
+    id: string;
+    label: string;
+    badge: string;
+    subject: string;
+    body: string;
+}
+
+const AUTOMATION_EMAIL_PRESETS: EmailPresetItem[] = [
+    {
+        id: 'client-review',
+        label: 'Ready for Review',
+        badge: 'Client',
+        subject: 'Ready for your review: {{taskTitle}} — {{projectName}}',
+        body: `Hi {{clientName}},\n\n"{{taskTitle}}" has been moved to {{newStatus}} and is ready for your review.\n\nPriority: {{priority}}\nAssigned to: {{assigneeName}}\n\nPlease open the Project Portal using the button below to review the update and share approval or feedback.`,
+    },
+    {
+        id: 'task-completed',
+        label: 'Task Completed',
+        badge: 'Client',
+        subject: 'Completed: {{taskTitle}} — {{projectName}}',
+        body: `Hi {{clientName}},\n\nGood news — "{{taskTitle}}" in {{projectName}} has been marked as {{newStatus}}.\n\nSummary:\n{{taskDescription}}\n\nYou can view the completed item anytime via the link below.`,
+    },
+    {
+        id: 'issue-ack',
+        label: 'Request Logged',
+        badge: 'Client',
+        subject: 'We received your request: {{taskTitle}} — {{projectName}}',
+        body: `Hi {{clientName}},\n\nThank you for reaching out. Your {{taskType}} "{{taskTitle}}" has been logged in {{projectName}} with {{priority}} priority.\n\nOur delivery team will review it shortly and keep you updated on progress.`,
+    },
+    {
+        id: 'status-transition',
+        label: 'Status Changed',
+        badge: 'Team',
+        subject: '[{{projectName}}] {{taskTitle}} moved to {{newStatus}}',
+        body: `Hi {{assigneeName}},\n\nThe status for "{{taskTitle}}" has changed from {{oldStatus}} to {{newStatus}}.\n\nPriority: {{priority}} | Due: {{dueDate}}\nPlease check the task details for any follow-up actions.`,
+    },
+    {
+        id: 'urgent-bug',
+        label: 'Priority / Bug Alert',
+        badge: 'Team',
+        subject: '[Action Required · {{priority}}] {{taskTitle}} — {{projectName}}',
+        body: `Attention needed on a {{priority}} priority {{taskType}} in {{projectName}}:\n\nTask: {{taskTitle}}\nAssigned to: {{assigneeName}}\nReported by: {{creatorName}}\n\nDetails:\n{{taskDescription}}`,
+    },
+    {
+        id: 'blocked-clarification',
+        label: 'Blocked / Info Needed',
+        badge: 'Team',
+        subject: 'Clarification needed: {{taskTitle}} — {{projectName}}',
+        body: `Hi team,\n\n"{{taskTitle}}" in {{projectName}} moved to {{newStatus}} and needs clarification or unblocking.\n\nLatest comment: {{commentContent}}\nAssignee: {{assigneeName}}`,
+    },
+    {
+        id: 'comment-digest',
+        label: 'Comment / Mention',
+        badge: 'Activity',
+        subject: 'New comment by {{commenterName}} on {{taskTitle}}',
+        body: `{{commenterName}} left a comment on "{{taskTitle}}" in {{projectName}}:\n\n"{{commentContent}}"\n\nClick below to inspect the thread and reply.`,
+    },
+    {
+        id: 'due-reminder',
+        label: 'Due Date Reminder',
+        badge: 'Schedule',
+        subject: 'Due soon ({{dueDate}}): {{taskTitle}} — {{projectName}}',
+        body: `Hello {{assigneeName}},\n\nThis is a reminder that "{{taskTitle}}" in {{projectName}} is due on {{dueDate}} (Current status: {{newStatus}}, Priority: {{priority}}).\n\nPlease update your progress or reschedule if needed.`,
+    },
 ];
 
 interface ProjectAutomationRuleModalProps {
@@ -130,9 +197,9 @@ export default function ProjectAutomationRuleModal({ projectId, statuses: initia
             onClose={onClose}
             title={isEditing ? 'Edit rule' : 'Automation rule'}
             subtitle={isEditing ? 'Modify your project workflow trigger and action' : 'Automate notifications and follow-ups when project events happen'}
-            maxWidth="lg"
+            maxWidth="xl"
         >
-                    <div className="space-y-5 max-h-[70vh] overflow-y-auto custom-scrollbar pr-1">
+                    <div className="space-y-5">
                         {/* Name & Status */}
                         <div className="flex gap-4 items-end">
                             <div className="flex-1">
@@ -370,16 +437,55 @@ export default function ProjectAutomationRuleModal({ projectId, statuses: initia
                                         value={actionConfig.useTemplate}
                                         onChange={(val) => setActionConfig({ ...actionConfig, useTemplate: val })}
                                         options={[
-                                            { label: 'Custom Message', value: 'none' },
-                                            { label: 'Standard Mention Template', value: 'mention' },
-                                            { label: 'Task Assignment Template', value: 'assigned' },
-                                            { label: 'New Task Template', value: 'created' },
-                                            { label: 'Status Update Template', value: 'status' },
-                                            { label: '⏰ Task Reminder Template', value: 'reminder' }
+                                            { label: 'Custom Message / Editable Preset', value: 'none' },
+                                            { label: 'Built-in · Mention Notification', value: 'mention' },
+                                            { label: 'Built-in · Task Assignment', value: 'assigned' },
+                                            { label: 'Built-in · New Task Alert', value: 'created' },
+                                            { label: 'Built-in · Status Update', value: 'status' },
+                                            { label: 'Built-in · Due Date Reminder', value: 'reminder' }
                                         ]}
                                         className="w-full"
                                     />
                                 </div>
+
+                                {(actionType === 'SEND_EMAIL' || actionType === 'IN_APP_NOTIFICATION') && (
+                                    <div className="rounded-xl bg-slate-50/90 border border-slate-200/80 p-3.5 space-y-2.5">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-700">
+                                                <Sparkles size={13} className="text-indigo-600" aria-hidden="true" />
+                                                Quick Email Presets (click to fill &amp; customize)
+                                            </span>
+                                            <span className="text-[11px] text-slate-500">Wrapped in responsive email layout automatically</span>
+                                        </div>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                                            {AUTOMATION_EMAIL_PRESETS.map((preset) => (
+                                                <button
+                                                    key={preset.id}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setActionConfig({
+                                                            ...actionConfig,
+                                                            useTemplate: 'none',
+                                                            subject: preset.subject,
+                                                            body: preset.body,
+                                                        });
+                                                        toast.success(`Applied "${preset.label}" preset`);
+                                                    }}
+                                                    className="text-left rounded-lg border border-slate-200/90 bg-white px-2.5 py-2 hover:border-indigo-300 hover:bg-indigo-50/50 transition-colors group"
+                                                >
+                                                    <div className="flex items-center justify-between gap-1.5">
+                                                        <span className="text-[11.5px] font-semibold text-slate-800 group-hover:text-indigo-700 truncate">
+                                                            {preset.label}
+                                                        </span>
+                                                        <span className="shrink-0 rounded px-1.5 py-0.5 text-[9.5px] font-semibold bg-slate-100 text-slate-600">
+                                                            {preset.badge}
+                                                        </span>
+                                                    </div>
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
 
                                 {actionConfig.useTemplate === 'none' && (
                                     <div className="space-y-4 animate-fade-in">
@@ -399,10 +505,10 @@ export default function ProjectAutomationRuleModal({ projectId, statuses: initia
                                                 <span className="ent-badge ent-badge-lavender">Supports placeholders</span>
                                             </div>
                                             <textarea
-                                                className="ent-textarea h-24 resize-none"
+                                                className="ent-textarea h-32 resize-y"
                                                 value={actionConfig.body || ''}
                                                 onChange={e => setActionConfig({ ...actionConfig, body: e.target.value })}
-                                                placeholder="Enter your message content here..."
+                                                placeholder="Select a preset above or write your message content here..."
                                             />
                                         </div>
                                         <div className="bg-white/80 p-3.5 rounded-xl border border-slate-200/70">
@@ -411,13 +517,19 @@ export default function ProjectAutomationRuleModal({ projectId, statuses: initia
                                                 {[
                                                     { var: '{{taskTitle}}', label: 'Task Title' },
                                                     { var: '{{projectName}}', label: 'Project Name' },
-                                                    { var: '{{assigneeName}}', label: 'Assignee Name' },
+                                                    { var: '{{assigneeName}}', label: 'Assignee' },
+                                                    { var: '{{clientName}}', label: 'Client Name' },
                                                     { var: '{{oldStatus}}', label: 'Old Status' },
                                                     { var: '{{newStatus}}', label: 'New Status' },
+                                                    { var: '{{priority}}', label: 'Priority' },
+                                                    { var: '{{taskType}}', label: 'Task Type' },
+                                                    { var: '{{dueDate}}', label: 'Due Date' },
                                                     { var: '{{commenterName}}', label: 'Commenter' },
                                                     { var: '{{commentContent}}', label: 'Comment Body' },
-                                                    { var: '{{creatorName}}', label: 'Task Creator' },
-                                                    { var: '{{taskDescription}}', label: 'Task Desc.' }
+                                                    { var: '{{creatorName}}', label: 'Creator' },
+                                                    { var: '{{taskDescription}}', label: 'Task Desc.' },
+                                                    { var: '{{taskUrl}}', label: 'Task URL' },
+                                                    { var: '{{companyName}}', label: 'Company Name' }
                                                 ].map(v => (
                                                     <button
                                                         key={v.var}
@@ -470,5 +582,4 @@ export default function ProjectAutomationRuleModal({ projectId, statuses: initia
     );
 }
 
-import { Info } from 'lucide-react';
 import WebhookGuideModal from './WebhookGuideModal';

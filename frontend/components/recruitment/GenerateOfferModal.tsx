@@ -90,7 +90,7 @@ export default function GenerateOfferModal({ isOpen, onClose, candidateId, candi
             onClose={onClose}
             title="Generate offer letter"
             subtitle={`Candidate: ${candidateName}`}
-            maxWidth="md"
+            maxWidth="lg"
         >
             <form onSubmit={handleSubmit} className="space-y-4">
                 <div className="ent-form-group">

@@ -66,15 +66,15 @@ export const Dialog: React.FC<DialogProps> = ({
     if (!visible) return null;
 
     const maxWidthClasses = {
-        sm: 'max-w-sm',
-        md: 'max-w-md',
-        lg: 'max-w-lg',
-        xl: 'max-w-xl',
-        '2xl': 'max-w-2xl',
-        '4xl': 'max-w-4xl',
-        '6xl': 'max-w-6xl',
-        '7xl': 'max-w-7xl',
-        full: 'max-w-[95vw]',
+        sm: 'max-w-md',
+        md: 'max-w-xl',
+        lg: 'max-w-3xl',
+        xl: 'max-w-4xl',
+        '2xl': 'max-w-5xl',
+        '4xl': 'max-w-6xl',
+        '6xl': 'max-w-7xl',
+        '7xl': 'max-w-[94vw] xl:max-w-[1440px]',
+        full: 'max-w-[96vw]',
     };
 
     return (
@@ -84,10 +84,10 @@ export const Dialog: React.FC<DialogProps> = ({
                     active ? 'opacity-100' : 'opacity-0'
                 }`}
             >
-                <div className="flex min-h-full items-center justify-center p-4 md:p-6" onClick={onClose}>
+                <div className="flex min-h-full items-center justify-center p-3 sm:p-5 md:p-6" onClick={onClose}>
                     <div
                         ref={panelRef}
-                        className={`relative w-full ${maxWidthClasses[maxWidth]} rounded-[14px] bg-white/[0.97] border border-white shadow-[0_24px_60px_-16px_rgba(15,23,42,0.22),0_4px_16px_-4px_rgba(15,23,42,0.08)] overflow-hidden transform transition-[opacity,transform] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                        className={`relative flex flex-col w-full ${maxWidthClasses[maxWidth]} max-h-[calc(100dvh-1.5rem)] sm:max-h-[90vh] rounded-[14px] bg-white/[0.97] border border-white shadow-[0_24px_60px_-16px_rgba(15,23,42,0.22),0_4px_16px_-4px_rgba(15,23,42,0.08)] overflow-hidden transform transition-[opacity,transform] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
                             isGlass ? 'glass-overlay' : ''
                         } ${active ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-[0.985] translate-y-2'}`}
                         role="dialog"
@@ -96,7 +96,7 @@ export const Dialog: React.FC<DialogProps> = ({
                         aria-label={title ? undefined : 'Dialog'}
                         onClick={(e) => e.stopPropagation()}
                     >
-                        <div className="ent-modal-header flex items-center justify-between gap-4 px-6 py-4">
+                        <div className="ent-modal-header shrink-0 flex items-center justify-between gap-4 px-6 py-4">
                             <div className="flex items-center gap-3 min-w-0">
                                 {icon && (
                                     <div className="w-9 h-9 rounded-full bg-[#111827] text-white flex items-center justify-center shrink-0 shadow-[0_6px_14px_-5px_rgba(17,24,39,0.45)]">
@@ -125,7 +125,7 @@ export const Dialog: React.FC<DialogProps> = ({
                             </button>
                         </div>
 
-                        <div className="px-6 py-5">{children}</div>
+                        <div className="px-6 py-5 overflow-y-auto custom-scrollbar flex-1 min-h-0">{children}</div>
                     </div>
                 </div>
             </div>

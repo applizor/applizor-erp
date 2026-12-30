@@ -225,6 +225,7 @@ const notifyNewClientAssignees = async (
                 projectName: project.name,
                 assignedByName: assignedByName,
                 projectId: project.id,
+                taskId: task.id,
                 companyId,
             },
         ).catch(console.error);
@@ -437,15 +438,17 @@ export const createPortalTask = async (req: ClientAuthRequest, res: Response) =>
         }
 
         // 4. Trigger Automation (Task Created)
-        // Replaces legacy hardcoded email/teams notifications
         AutomationService.evaluateRules(projectId, 'TASK_CREATED', {
             taskId: task.id,
             projectId: projectId,
             taskTitle: task.title,
             companyId: req.client.companyId,
-            // Additional context for client created tasks
-            description: `Client Report: ${type || 'Issue'}`,
-            creatorName: req.client.name
+            description: task.description || undefined,
+            priority: task.priority || undefined,
+            type: task.type || undefined,
+            creatorName: actor.actorType === 'client_member'
+                ? (req.clientTeamMember?.name || 'Team Member')
+                : req.client.name,
         }).catch(err => console.error('Portal automation error:', err));
 
         res.status(201).json(sanitizePortalTask(task));
@@ -621,6 +624,9 @@ export const updatePortalTask = async (req: ClientAuthRequest, res: Response) =>
                 newStatus: mappedStatus,
                 taskTitle: updated.title,
                 companyId: access.project.companyId,
+                priority: updated.priority || undefined,
+                type: updated.type || undefined,
+                description: updated.description || undefined,
             }).catch((err) => console.error('Portal updateTask automation error:', err));
 
             await HistoryService.recordTaskChanges(
@@ -1072,7 +1078,10 @@ export const updatePortalTaskStatus = async (req: ClientAuthRequest, res: Respon
                 newStatus: newStatus,
                 taskTitle: task.title,
                 assigneeEmail: task.assignee?.email || undefined,
-                companyId: task.project!.companyId
+                companyId: task.project!.companyId,
+                priority: task.priority || undefined,
+                type: task.type || undefined,
+                description: task.description || undefined,
             }).catch(err => console.error('Portal status change automation error:', err));
 
             // Record History

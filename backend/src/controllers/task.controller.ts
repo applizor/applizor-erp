@@ -1154,7 +1154,8 @@ export const createTask = async (req: AuthRequest, res: Response) => {
                 description: description || undefined,
                 creatorName: `${req.user!.firstName} ${req.user!.lastName}`,
                 priority: task.priority || undefined,
-                type: task.type || undefined
+                type: task.type || undefined,
+                dueDate: task.dueDate || undefined
             }).catch(err => console.error('Automation error:', err));
 
 
@@ -1172,7 +1173,8 @@ export const createTask = async (req: AuthRequest, res: Response) => {
                     description: description || undefined,
                     creatorName: `${req.user!.firstName} ${req.user!.lastName}`,
                     priority: task.priority || undefined,
-                    type: task.type || undefined
+                    type: task.type || undefined,
+                    dueDate: task.dueDate || undefined
                 }).catch(err => console.error('Assign automation error:', err));
             }
 
@@ -1424,7 +1426,8 @@ export const updateTask = async (req: AuthRequest, res: Response) => {
                     description: task.description || undefined,
                     creatorName: task.creator ? `${task.creator.firstName} ${task.creator.lastName}` : undefined,
                     priority: task.priority || undefined,
-                    type: task.type || undefined
+                    type: task.type || undefined,
+                    dueDate: task.dueDate || undefined
                 }).catch(err => console.error('Status change automation error:', err));
             }
         }
@@ -1468,7 +1471,8 @@ export const updateTask = async (req: AuthRequest, res: Response) => {
                         description: task.description || undefined,
                         creatorName: task.creator ? `${task.creator.firstName} ${task.creator.lastName}` : undefined,
                         priority: task.priority || undefined,
-                        type: task.type || undefined
+                        type: task.type || undefined,
+                        dueDate: task.dueDate || undefined
                     }).catch(err => console.error('Assignee change automation error:', err));
                 }
             }

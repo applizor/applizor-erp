@@ -4,6 +4,7 @@ import { hashPassword, comparePassword } from '../utils/password';
 import { validatePasswordPolicy, ensureStrongTempPassword } from '../utils/password-policy';
 import { generateToken, passwordFingerprint } from '../utils/jwt';
 import crypto from 'crypto';
+import * as emailService from '../services/email.service';
 import { sendEmail } from '../services/email.service';
 import { logAction } from '../services/audit.service';
 import { AuthRequest } from '../middleware/auth';
@@ -111,21 +112,44 @@ export const inviteUser = async (req: AuthRequest, res: Response) => {
         });
 
         try {
+            const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
+            const esc = (emailService as any).escapeHtml || ((v: unknown) => String(v ?? ''));
+            const getCompanyFn = (emailService as any).getCompanyName;
+            const companyDisplayName = typeof getCompanyFn === 'function' ? await getCompanyFn(companyId) : 'Workspace';
+            const cardFn = (emailService as any).renderEmailDataCard;
+            const baseFn = (emailService as any).getBaseTemplate;
+
+            const inviteBody = `
+                <p style="margin:0 0 14px 0;">Hello <strong>${esc(resolvedFirstName || loginEmail)}</strong>,</p>
+                <p style="margin:0 0 16px 0;">Your account for <strong>${esc(companyDisplayName)}</strong> has been created. Sign in with the temporary credentials below and update your password after logging in.</p>
+                ${typeof cardFn === 'function'
+                    ? cardFn('Account Credentials', [
+                          { label: 'Login Email', valueHtml: esc(loginEmail) },
+                          { label: 'Temp Password', valueHtml: `<code style="background:#F1F5F9;padding:2px 8px;border-radius:4px;font-family:monospace;">${esc(tempPassword)}</code>` },
+                          { label: 'Workspace URL', valueHtml: `<a href="${esc(`${frontendUrl}/login`)}" style="color:#2563EB;">${esc(`${frontendUrl}/login`)}</a>` },
+                      ], '#EFF6FF', '#1E40AF')
+                    : `<p><strong>Email:</strong> ${esc(loginEmail)}</p><p><strong>Password:</strong> ${esc(tempPassword)}</p>`}
+                <p style="font-size:13px;color:#64748B;margin:0;">For account security, please change your temporary password immediately after your first sign-in.</p>
+            `;
+            const html = typeof baseFn === 'function'
+                ? baseFn(`Welcome to ${companyDisplayName}`, inviteBody, companyDisplayName, 'Sign In', `${frontendUrl}/login`, {
+                      themeKey: 'hr',
+                      heroLabel: 'Team Account',
+                      heroSub: 'Your workspace account is ready',
+                  })
+                : inviteBody;
+
             await sendEmail(
                 loginEmail,
-                `Welcome to Applizor ERP — Your Account`,
-                `
-                    <h2>Welcome to Applizor ERP</h2>
-                    <p>Your account has been created.</p>
-                    <p><strong>Email:</strong> ${loginEmail}</p>
-                    <p><strong>Password:</strong> ${tempPassword}</p>
-                    <p>Please login and change your password.</p>
-                `,
+                `Welcome to ${companyDisplayName} — Your Account`,
+                html,
                 [],
                 undefined,
                 undefined,
                 undefined,
-                true
+                true,
+                companyId,
+                'hr'
             );
         } catch (emailErr) {
             console.error('Invite email failed:', emailErr);
@@ -531,16 +555,30 @@ export const forgotPassword = async (req: Request, res: Response) => {
       }
     });
 
-    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+    const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
     const resetUrl = `${frontendUrl}/reset-password?token=${resetToken}`;
-    const message = `
-      <h1>Password Reset Request</h1>
-      <p>You requested a password reset. Please go to this link to reset your password:</p>
-      <a href="${resetUrl}" clicktracking=off>${resetUrl}</a>
-      <p>This link expires in 1 hour.</p>
-    `;
+    const esc = (emailService as any).escapeHtml || ((v: unknown) => String(v ?? ''));
+    const getCompanyFn = (emailService as any).getCompanyName;
+    const companyDisplayName = typeof getCompanyFn === 'function' ? await getCompanyFn(user.companyId) : 'Workspace';
+    const baseFn = (emailService as any).getBaseTemplate;
 
-    sendEmail(user.email, 'Password Reset Request', message)
+    const resetBody = `
+      <p style="margin:0 0 14px 0;">Hello <strong>${esc(user.firstName || user.email)}</strong>,</p>
+      <p style="margin:0 0 16px 0;">We received a request to reset the password for your <strong>${esc(companyDisplayName)}</strong> account.</p>
+      <div style="background-color:#FFF7ED;border:1px solid #FED7AA;border-radius:8px;padding:14px 16px;margin:0 0 16px 0;font-size:13px;color:#9A3412;">
+        This reset link expires in <strong>1 hour</strong>. If you did not request a password reset, you can safely ignore this email.
+      </div>
+      <p style="font-size:12px;color:#64748B;margin:0;word-break:break-all;">Or open: <a href="${esc(resetUrl)}" style="color:#2563EB;">${esc(resetUrl)}</a></p>
+    `;
+    const message = typeof baseFn === 'function'
+        ? baseFn('Password Reset Request', resetBody, companyDisplayName, 'Reset Password', resetUrl, {
+              themeKey: 'reminder',
+              heroLabel: 'Security',
+              heroSub: 'Expires in 1 hour',
+          })
+        : resetBody;
+
+    sendEmail(user.email, `Password Reset Request — ${companyDisplayName}`, message, [], undefined, undefined, undefined, true, user.companyId || undefined)
       .catch(err => console.error('Forgot password email error:', err));
 
     res.json({ message: 'If email exists, a reset link has been sent.' });

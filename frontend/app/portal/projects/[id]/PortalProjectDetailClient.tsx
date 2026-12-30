@@ -1098,8 +1098,8 @@ export default function PortalProjectDetail({ params }: { params: { id: string }
                 />
             )}
 
-            {/* Inline Add / Invite / Direct Create Client Member Modal */}
-            <Dialog isOpen={isAddMemberOpen} onClose={() => setIsAddMemberOpen(false)} title="Add Client Member to Project" maxWidth="md">
+            {/* Inline Add / Invite / Direct Create Team Member Modal */}
+            <Dialog isOpen={isAddMemberOpen} onClose={() => setIsAddMemberOpen(false)} title="Add Member to Project" maxWidth="lg">
                 <form onSubmit={handleSubmitProjectMember} className="space-y-4">
                     <div className="flex rounded-[10px] border border-slate-900/[0.08] p-1 bg-slate-100/80 gap-1">
                         {[

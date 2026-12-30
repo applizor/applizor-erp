@@ -328,7 +328,7 @@ export default function CreateContractPage() {
                 subtitle="Choose a starting point for your contract"
                 maxWidth="2xl"
             >
-                <div className="max-h-[60vh] overflow-y-auto space-y-4">
+                <div className="space-y-4">
                     {loadingTemplates ? (
                         <div className="flex justify-center py-12"><LoadingSpinner /></div>
                     ) : templates.length === 0 ? (

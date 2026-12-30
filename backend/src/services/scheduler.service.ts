@@ -1,5 +1,6 @@
 import cron from 'node-cron';
 import prisma from '../prisma/client';
+import * as emailService from './email.service';
 import { sendQuotationReminder, sendInvoiceEmail, sendEmail, sendContractReminder, notifyStuckTaskReminder } from './email.service';
 import { leaveAccrualService } from './leave-accrual.service';
 import { InvoiceService } from './invoice.service';
@@ -715,19 +716,39 @@ export class SchedulerService {
                         }
                     });
 
-                    const subject = `Lead Follow-up Reminder: ${lead.name}`;
-                    const content = `
-                        <p>Hello <strong>${lead.assignedUser.firstName}</strong>,</p>
-                        <p>This is a reminder that you have a scheduled follow-up due for the following lead:</p>
-                        <table style="width: 100%; border-collapse: collapse; margin-top: 15px;">
-                            <tr><td style="padding: 5px; font-weight: bold; width: 120px;">Lead Name:</td><td>${lead.name}</td></tr>
-                            <tr><td style="padding: 5px; font-weight: bold;">Company:</td><td>${lead.company || '—'}</td></tr>
-                            <tr><td style="padding: 5px; font-weight: bold;">Contact:</td><td>${lead.email || lead.phone || '—'}</td></tr>
-                            <tr><td style="padding: 5px; font-weight: bold;">Next Follow-up:</td><td>${lead.nextFollowUpAt ? new Date(lead.nextFollowUpAt).toLocaleString() : 'N/A'}</td></tr>
-                        </table>
+                    const esc = (emailService as any).escapeHtml || ((v: unknown) => String(v ?? ''));
+                    const getCompanyFn = (emailService as any).getCompanyName;
+                    const companyName = typeof getCompanyFn === 'function' ? await getCompanyFn(lead.companyId) : 'Workspace';
+                    const cardFn = (emailService as any).renderEmailDataCard;
+                    const baseFn = (emailService as any).getBaseTemplate;
+                    const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
+                    const leadUrl = `${frontendUrl}/leads/${lead.id}`;
+                    const followUpDate = lead.nextFollowUpAt
+                        ? new Date(lead.nextFollowUpAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+                        : 'N/A';
+
+                    const subject = `Lead Follow-up Reminder: ${lead.name} — ${companyName}`;
+                    const innerContent = `
+                        <p style="margin:0 0 12px 0;">Hello <strong>${esc(lead.assignedUser.firstName)}</strong>,</p>
+                        <p style="margin:0 0 16px 0;">You have a scheduled follow-up due for the lead below.</p>
+                        ${typeof cardFn === 'function'
+                            ? cardFn('Lead Details', [
+                                  { label: 'Lead Name', valueHtml: esc(lead.name) },
+                                  { label: 'Organization', valueHtml: esc(lead.company || '—') },
+                                  { label: 'Contact', valueHtml: esc(lead.email || lead.phone || '—') },
+                                  { label: 'Next Follow-up', valueHtml: `<span style="color:#DC2626;font-weight:700;">${esc(followUpDate)}</span>` },
+                              ], '#ECFDF5', '#065F46')
+                            : `<p>Lead: ${esc(lead.name)} (${esc(lead.company || '—')}) — Due: ${esc(followUpDate)}</p>`}
                     `;
-                    
-                    await sendEmail(lead.assignedUser.email, subject, content);
+                    const html = typeof baseFn === 'function'
+                        ? baseFn('Lead Follow-up Due', innerContent, companyName, 'View Lead', leadUrl, {
+                              themeKey: 'crm',
+                              heroLabel: 'CRM Reminder',
+                              heroSub: lead.name,
+                          })
+                        : innerContent;
+
+                    await sendEmail(lead.assignedUser.email, subject, html, [], undefined, undefined, undefined, true, lead.companyId, 'sales');
                     alerted++;
                 }
             }

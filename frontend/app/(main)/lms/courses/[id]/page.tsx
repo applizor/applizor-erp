@@ -477,11 +477,11 @@ export default function CourseDetailPage() {
                 onClose={() => setLectureModal(false)}
                 title={editingLecture ? 'Edit lecture' : 'Add lecture'}
                 subtitle="Configure lecture video and reading material"
-                maxWidth="lg"
+                maxWidth="4xl"
             >
                 <form onSubmit={saveLecture} className="space-y-4">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div className="ent-form-group sm:col-span-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
+                        <div className="ent-form-group sm:col-span-6">
                             <label className="ent-label">Title <span className="text-[#be123c]">*</span></label>
                             <input
                                 type="text"
@@ -493,6 +493,27 @@ export default function CourseDetailPage() {
                             />
                         </div>
                         <div className="ent-form-group sm:col-span-2">
+                            <label className="ent-label">Order</label>
+                            <input
+                                type="number"
+                                className="ent-input tabular-nums"
+                                min={1}
+                                value={lectureForm.order}
+                                onChange={e => setLectureForm({ ...lectureForm, order: parseInt(e.target.value) || 0 })}
+                            />
+                        </div>
+                        <div className="ent-form-group sm:col-span-4 flex items-end pb-2">
+                            <label className="flex items-center gap-2 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={lectureForm.isActive}
+                                    onChange={e => setLectureForm({ ...lectureForm, isActive: e.target.checked })}
+                                    className="rounded border-slate-300 text-[#111827] focus:ring-slate-900/20"
+                                />
+                                <span className="text-[12.5px] font-medium text-[#334155]">Active &amp; visible to students</span>
+                            </label>
+                        </div>
+                        <div className="ent-form-group sm:col-span-12">
                             <label className="ent-label">Video URL (YouTube / Vimeo / S3)</label>
                             <div className="flex gap-2">
                                 <input
@@ -533,7 +554,7 @@ export default function CourseDetailPage() {
                                 Paste a video link or upload directly (max 10 MB).
                             </p>
                         </div>
-                        <div className="ent-form-group sm:col-span-2">
+                        <div className="ent-form-group sm:col-span-12 lg:col-span-6">
                             <label className="ent-label">Description</label>
                             <RichTextEditor
                                 placeholder="Lecture overview and key topics..."
@@ -541,34 +562,13 @@ export default function CourseDetailPage() {
                                 onChange={val => setLectureForm({ ...lectureForm, description: val })}
                             />
                         </div>
-                        <div className="ent-form-group sm:col-span-2">
+                        <div className="ent-form-group sm:col-span-12 lg:col-span-6">
                             <label className="ent-label">Reading material</label>
                             <RichTextEditor
                                 placeholder="Additional text content, code snippets, or links..."
                                 value={lectureForm.content}
                                 onChange={val => setLectureForm({ ...lectureForm, content: val })}
                             />
-                        </div>
-                        <div className="ent-form-group">
-                            <label className="ent-label">Order</label>
-                            <input
-                                type="number"
-                                className="ent-input tabular-nums"
-                                min={1}
-                                value={lectureForm.order}
-                                onChange={e => setLectureForm({ ...lectureForm, order: parseInt(e.target.value) || 0 })}
-                            />
-                        </div>
-                        <div className="ent-form-group flex items-end pb-1.5">
-                            <label className="flex items-center gap-2 cursor-pointer">
-                                <input
-                                    type="checkbox"
-                                    checked={lectureForm.isActive}
-                                    onChange={e => setLectureForm({ ...lectureForm, isActive: e.target.checked })}
-                                    className="rounded border-slate-300 text-[#111827] focus:ring-slate-900/20"
-                                />
-                                <span className="text-[12.5px] font-medium text-[#334155]">Active &amp; visible to students</span>
-                            </label>
                         </div>
                     </div>
                     <div className="flex justify-end gap-2 pt-4 border-t border-slate-900/[0.06]">
@@ -586,7 +586,7 @@ export default function CourseDetailPage() {
                 onClose={() => setExamModal(false)}
                 title={editingExam ? 'Edit exam' : 'Create exam'}
                 subtitle="Multiple-choice assessment with auto-grading"
-                maxWidth="2xl"
+                maxWidth="4xl"
             >
                 <form onSubmit={saveExam} className="space-y-4">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

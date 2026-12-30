@@ -227,7 +227,13 @@ export const bulkSendCertificateEmail = async (req: AuthRequest, res: Response) 
                     recipientEmail,
                     subject,
                     body,
-                    [{ filename: `${cert.certificateNo}.pdf`, content: pdfBuffer }]
+                    [{ filename: `${cert.certificateNo}.pdf`, content: pdfBuffer, contentType: 'application/pdf' }],
+                    undefined,
+                    undefined,
+                    undefined,
+                    true,
+                    cert.companyId,
+                    'hr'
                 );
 
                 // resend par claim nahi tha - success ke baad timestamp set karo.

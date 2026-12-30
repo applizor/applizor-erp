@@ -713,7 +713,13 @@ export const sendCertificateEmail = async (req: AuthRequest, res: Response) => {
             recipientEmail,
             subject,
             body,
-            [{ filename: `${cert.certificateNo}.pdf`, content: pdfBuffer }]
+            [{ filename: `${cert.certificateNo}.pdf`, content: pdfBuffer, contentType: 'application/pdf' }],
+            undefined,
+            undefined,
+            undefined,
+            true,
+            cert.companyId,
+            'hr'
         );
 
         await prisma.certificate.update({ where: { id }, data: { emailSentAt: new Date() } });

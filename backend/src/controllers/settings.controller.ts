@@ -12,7 +12,7 @@ import {
     resolveMicrosoftOAuthApp,
 } from '../services/graph-token.service';
 import { graphGet } from '../services/graph.client';
-import { sendEmailDirect, resolveEmailConfig } from '../services/email.service';
+import { sendEmailDirect, resolveEmailConfig, getBaseTemplate, getCompanyName, renderEmailDataCard, escapeHtml } from '../services/email.service';
 import { getPlanFeatures as fetchPlanFeatures } from '../middleware/enforcePlanLimit';
 import { signOAuthState, verifyOAuthState } from '../utils/oauth-state';
 import { decryptPII, encryptPII } from '../utils/crypto.util';
@@ -330,31 +330,33 @@ export const testEmailConfig = async (req: AuthRequest, res: Response) => {
 
         // Resolve the active config for this department
         const config = await resolveEmailConfig(companyId, department || 'default');
+        const companyName = await getCompanyName(companyId);
+        const deptLabel = department && department !== 'default' ? department : 'default';
 
-        const html = `
-            <div style="font-family: 'Inter', sans-serif; padding: 32px; background: #F8FAFC;">
-                <div style="max-width: 480px; margin: 0 auto; background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 24px rgba(0,0,0,0.08);">
-                    <div style="background: linear-gradient(135deg, #001C30 0%, #003A5C 100%); padding: 24px 32px;">
-                        <p style="color: rgba(255,255,255,0.5); font-size: 9px; font-weight: 900; letter-spacing: 0.2em; text-transform: uppercase; margin: 0;">Applizor ERP</p>
-                        <p style="color: #fff; font-size: 20px; font-weight: 900; margin: 8px 0 0;">✅ Test Email Successful</p>
-                    </div>
-                    <div style="padding: 24px 32px;">
-                        <p style="font-size: 14px; color: #475569; line-height: 1.7; margin: 0 0 16px;">
-                            This is a test email from your Applizor ERP system. If you're reading this, your email configuration is working correctly!
-                        </p>
-                        <div style="background: #F0FDF4; border: 1px solid #BBF7D0; border-radius: 8px; padding: 16px; text-align: center;">
-                            <p style="font-size: 9px; font-weight: 900; letter-spacing: 0.15em; text-transform: uppercase; color: #166534; margin: 0 0 4px;">Provider</p>
-                            <p style="font-size: 16px; font-weight: 800; color: #14532D; margin: 0; text-transform: uppercase;">${config.provider || 'SMTP'}</p>
-                        </div>
-                        ${department && department !== 'default' ? `<p style="font-size: 12px; color: #94A3B8; margin-top: 12px; text-align: center;">Department: <strong>${department}</strong></p>` : ''}
-                    </div>
-                    <div style="background: #F8FAFC; border-top: 1px solid #E2E8F0; padding: 16px 32px;">
-                        <p style="font-size: 11px; color: #CBD5E1; margin: 0;">&copy; ${new Date().getFullYear()} Applizor ERP — Automated test email</p>
-                    </div>
-                </div>
-            </div>`;
+        const innerContent = `
+            <p style="margin:0 0 16px 0;">This is a configuration test email from <strong>${escapeHtml(companyName)}</strong>. If you can read this message cleanly, your outbound mail transport is working as expected.</p>
+            ${renderEmailDataCard(
+                'Transport Check',
+                [
+                    { label: 'Status', valueHtml: '<span class="badge badge-approved">Connected</span>' },
+                    { label: 'Provider', valueHtml: `<span style="text-transform:uppercase;">${escapeHtml(config.provider || 'SMTP')}</span>` },
+                    { label: 'Mailbox Scope', valueHtml: escapeHtml(deptLabel) },
+                ],
+                '#F0FDF4',
+                '#166534'
+            )}
+        `;
 
-        await sendEmailDirect(to, `✅ Applizor ERP — Email Test ${department ? `(${department})` : ''}`, html, config);
+        const html = getBaseTemplate(
+            'Email Configuration Test Passed',
+            innerContent,
+            companyName,
+            undefined,
+            undefined,
+            { themeKey: 'payslip', heroLabel: 'Email Test', heroSub: `${companyName} · ${deptLabel}` }
+        );
+
+        await sendEmailDirect(to, `${companyName} — Email Test (${deptLabel})`, html, config);
 
         res.json({ success: true, message: 'Test email sent successfully! Check your inbox.' });
     } catch (error: any) {

@@ -46,6 +46,7 @@ import {
     updateEmailTemplate,
     deleteEmailTemplate,
     previewEmailTemplate,
+    installEmailTemplatePresets,
 } from '../controllers/email-template.controller';
 import { requireFeature } from '../middleware/enforcePlanLimit';
 
@@ -92,6 +93,7 @@ router.post('/email/logs/:id/retry', checkPermission('Company', 'update'), retry
 router.get('/email-templates', checkPermission('Company', 'read'), listEmailTemplates);
 router.get('/email-templates/types', checkPermission('Company', 'read'), getEmailTemplateTypes);
 router.post('/email-templates/preview', checkPermission('Company', 'read'), previewEmailTemplate);
+router.post('/email-templates/install-presets', checkPermission('Company', 'update'), installEmailTemplatePresets);
 router.get('/email-templates/:id', checkPermission('Company', 'read'), getEmailTemplateById);
 router.post('/email-templates', checkPermission('Company', 'update'), createEmailTemplate);
 router.put('/email-templates/:id', checkPermission('Company', 'update'), updateEmailTemplate);

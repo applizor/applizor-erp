@@ -199,7 +199,7 @@ export const inviteTeamMember = async (req: ClientAuthRequest, res: Response) =>
                 await sendPortalTeamInvite({
                     to: email,
                     name,
-                    clientName: req.client?.name || 'Client Portal',
+                    clientName: req.client?.name || 'Project Portal',
                     setPasswordUrl: `${frontendUrl}/portal/set-password?token=${encodeURIComponent(issued.token)}`,
                     companyId: actor.companyId,
                     portalUrl: `${frontendUrl}/portal/login`,

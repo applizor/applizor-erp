@@ -169,4 +169,12 @@ export const emailTemplateApi = {
         const response = await api.post<PreviewResponse>(`${BASE_PATH}/preview`, payload);
         return response.data;
     },
+
+    installPresets: async (overwrite = false): Promise<{ created: number; updated: number; total: number }> => {
+        const response = await api.post<{ created: number; updated: number; total: number }>(
+            `${BASE_PATH}/install-presets`,
+            { overwrite }
+        );
+        return response.data;
+    },
 };

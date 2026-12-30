@@ -20,7 +20,7 @@ export default function WebhookGuideModal({ type, onClose }: WebhookGuideModalPr
                 subtitle="Configure third-party channel notifications"
                 maxWidth="2xl"
             >
-                <div className="space-y-6 max-h-[65vh] overflow-y-auto custom-scrollbar pr-1">
+                <div className="space-y-6">
                         {/* Slack Section */}
                         {type === 'slack' && (
                             <section className="space-y-4">
