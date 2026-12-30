@@ -21,6 +21,19 @@ export interface RequestUserIdentity {
 const httpError = (message: string, status: number): Error =>
     Object.assign(new Error(message), { status });
 
+const isGraphAuthError = (err: any): boolean =>
+    err?.status === 403 ||
+    err?.status === 401 ||
+    /access is denied|access denied|insufficient privileges|missing role permissions/i.test(
+        String(err?.message || '')
+    );
+
+const isAppOnlyPermissionError = (ctx: { mode: string }, err: any): boolean =>
+    ctx.mode === 'app_only' && isGraphAuthError(err);
+
+const isDelegatedPermissionError = (ctx: { mode: string }, err: any): boolean =>
+    ctx.mode === 'delegated' && isGraphAuthError(err);
+
 const assertSafeGraphId = (value: unknown, label: string): string => {
     const cleaned = typeof value === 'string' ? value.trim() : '';
     if (!cleaned || cleaned === '.' || cleaned === '..' || /[\\/]/.test(cleaned) || cleaned.includes('..')) {
@@ -146,30 +159,78 @@ export const listMyOneDriveAndProjectFolders = async (
     const personalFolderPath = conn?.personalFolderPath?.trim() || '';
 
     let rootMeta: any;
-    if (folderId?.trim()) {
-        rootMeta = await graphGet(
-            `${ctx.userPrefix}/drive/items/${encodeURIComponent(folderId.trim())}`,
-            ctx.accessToken,
-            { $select: 'id,name,folder,parentReference,webUrl' }
-        );
-        assertPersonalItemInsideLock(rootMeta, personalFolderPath);
-    } else if (personalFolderPath) {
-        rootMeta = await graphGet(
-            `${ctx.userPrefix}/drive/root:/${encodeGraphSegments(personalFolderPath)}`,
-            ctx.accessToken,
-            { $select: 'id,name,folder,parentReference,webUrl' }
-        );
-    } else {
-        rootMeta = await graphGet(`${ctx.userPrefix}/drive/root`, ctx.accessToken, {
-            $select: 'id,name,folder,parentReference,webUrl',
-        });
-    }
+    let children: { value?: any[] };
+    try {
+        if (folderId?.trim()) {
+            rootMeta = await graphGet(
+                `${ctx.userPrefix}/drive/items/${encodeURIComponent(folderId.trim())}`,
+                ctx.accessToken,
+                { $select: 'id,name,folder,parentReference,webUrl' }
+            );
+            assertPersonalItemInsideLock(rootMeta, personalFolderPath);
+        } else if (personalFolderPath) {
+            try {
+                rootMeta = await graphGet(
+                    `${ctx.userPrefix}/drive/root:/${encodeGraphSegments(personalFolderPath)}`,
+                    ctx.accessToken,
+                    { $select: 'id,name,folder,parentReference,webUrl' }
+                );
+            } catch (lockErr: any) {
+                if (
+                    lockErr?.status === 404 ||
+                    /resource could not be found|itemnotfound/i.test(String(lockErr?.message || ''))
+                ) {
+                    return {
+                        connected: true,
+                        mode: ctx.mode,
+                        folderLockNotFound: true,
+                        personalFolderPath,
+                        currentFolderId: null,
+                        breadcrumbs: [],
+                        items: [],
+                        assignedProjects,
+                    };
+                }
+                throw lockErr;
+            }
+        } else {
+            rootMeta = await graphGet(`${ctx.userPrefix}/drive/root`, ctx.accessToken, {
+                $select: 'id,name,folder,parentReference,webUrl',
+            });
+        }
 
-    const children = await graphGet<{ value?: any[] }>(
-        `${ctx.userPrefix}/drive/items/${encodeURIComponent(rootMeta.id)}/children`,
-        ctx.accessToken,
-        { $select: 'id,name,size,file,folder,parentReference,webUrl,lastModifiedDateTime', $top: 200 }
-    );
+        children = await graphGet<{ value?: any[] }>(
+            `${ctx.userPrefix}/drive/items/${encodeURIComponent(rootMeta.id)}/children`,
+            ctx.accessToken,
+            { $select: 'id,name,size,file,folder,parentReference,webUrl,lastModifiedDateTime', $top: 200 }
+        );
+    } catch (err: any) {
+        if (isAppOnlyPermissionError(ctx, err)) {
+            return {
+                connected: true,
+                mode: ctx.mode,
+                requiresPersonalConnect: true,
+                personalFolderPath,
+                currentFolderId: null,
+                breadcrumbs: [],
+                items: [],
+                assignedProjects,
+            };
+        }
+        if (isDelegatedPermissionError(ctx, err)) {
+            return {
+                connected: true,
+                mode: ctx.mode,
+                needsReconsent: true,
+                personalFolderPath,
+                currentFolderId: null,
+                breadcrumbs: [],
+                items: [],
+                assignedProjects,
+            };
+        }
+        throw err;
+    }
 
     const items = (Array.isArray(children?.value) ? children.value : [])
         .map((entry) => ({
@@ -367,13 +428,24 @@ export const getMyOutlookEvents = async (
     const startDateTime = startIso || new Date(now.getTime() - 7 * 86400_000).toISOString();
     const endDateTime = endIso || new Date(now.getTime() + 30 * 86400_000).toISOString();
 
-    const data = await graphGet<{ value?: any[] }>(`${ctx.userPrefix}/calendarView`, ctx.accessToken, {
-        startDateTime,
-        endDateTime,
-        $select: 'id,subject,start,end,isAllDay,location,webLink,isOnlineMeeting,onlineMeeting',
-        $orderby: 'start/dateTime',
-        $top: 50,
-    });
+    let data: { value?: any[] };
+    try {
+        data = await graphGet<{ value?: any[] }>(`${ctx.userPrefix}/calendarView`, ctx.accessToken, {
+            startDateTime,
+            endDateTime,
+            $select: 'id,subject,start,end,isAllDay,location,webLink,isOnlineMeeting,onlineMeeting',
+            $orderby: 'start/dateTime',
+            $top: 50,
+        });
+    } catch (err: any) {
+        if (isAppOnlyPermissionError(ctx, err)) {
+            return { connected: true, mode: ctx.mode, requiresPersonalConnect: true, events: [] };
+        }
+        if (isDelegatedPermissionError(ctx, err)) {
+            return { connected: true, mode: ctx.mode, needsReconsent: true, events: [] };
+        }
+        throw err;
+    }
 
     const events = (Array.isArray(data?.value) ? data.value : []).map((ev) => ({
         id: ev.id,
@@ -463,17 +535,25 @@ export const syncMyTasksToOutlook = async (
 
 export const getMyOutlookMessages = async (
     reqUser: RequestUserIdentity
-): Promise<{ available: boolean; reason?: string; messages: any[] }> => {
+): Promise<{ available: boolean; reason?: string; needsReconsent?: boolean; messages: any[] }> => {
     const ctx = await resolveUserGraphContext(reqUser);
     if (!ctx || ctx.mode !== 'delegated') {
         return { available: false, reason: 'personal_connect_required', messages: [] };
     }
 
-    const data = await graphGet<{ value?: any[] }>('/me/messages', ctx.accessToken, {
-        $top: 20,
-        $orderby: 'receivedDateTime desc',
-        $select: 'id,subject,from,receivedDateTime,bodyPreview,isRead,webLink',
-    });
+    let data: { value?: any[] };
+    try {
+        data = await graphGet<{ value?: any[] }>('/me/messages', ctx.accessToken, {
+            $top: 20,
+            $orderby: 'receivedDateTime desc',
+            $select: 'id,subject,from,receivedDateTime,bodyPreview,isRead,webLink',
+        });
+    } catch (err: any) {
+        if (isDelegatedPermissionError(ctx, err)) {
+            return { available: false, reason: 'needs_reconsent', needsReconsent: true, messages: [] };
+        }
+        throw err;
+    }
 
     const messages = (Array.isArray(data?.value) ? data.value : []).map((msg) => ({
         id: msg.id,
@@ -517,14 +597,46 @@ export const sendMyOutlookEmail = async (
 
 export const getMyTeamsOverview = async (
     reqUser: RequestUserIdentity
-): Promise<{ connected: boolean; mode?: string; teams: any[]; chats: any[]; canReadChats: boolean }> => {
+): Promise<{
+    connected: boolean;
+    mode?: string;
+    requiresPersonalConnect?: boolean;
+    needsReconsent?: boolean;
+    teams: any[];
+    chats: any[];
+    canReadChats: boolean;
+}> => {
     const ctx = await resolveUserGraphContext(reqUser);
     if (!ctx) return { connected: false, teams: [], chats: [], canReadChats: false };
 
-    const joined = await graphGet<{ value?: any[] }>(`${ctx.userPrefix}/joinedTeams`, ctx.accessToken, {
-        $select: 'id,displayName,description,webUrl',
-        $top: 25,
-    });
+    let joined: { value?: any[] };
+    try {
+        joined = await graphGet<{ value?: any[] }>(`${ctx.userPrefix}/joinedTeams`, ctx.accessToken, {
+            $select: 'id,displayName,description,webUrl',
+        });
+    } catch (err: any) {
+        if (isAppOnlyPermissionError(ctx, err)) {
+            return {
+                connected: true,
+                mode: ctx.mode,
+                requiresPersonalConnect: true,
+                teams: [],
+                chats: [],
+                canReadChats: false,
+            };
+        }
+        if (isDelegatedPermissionError(ctx, err)) {
+            return {
+                connected: true,
+                mode: ctx.mode,
+                needsReconsent: true,
+                teams: [],
+                chats: [],
+                canReadChats: false,
+            };
+        }
+        throw err;
+    }
     const rawTeams = Array.isArray(joined?.value) ? joined.value : [];
 
     const teams = await Promise.all(
@@ -592,7 +704,6 @@ export const getMyTeamChannelMessages = async (
     if (ctx.mode === 'app_only') {
         const joined = await graphGet<{ value?: any[] }>(`${ctx.userPrefix}/joinedTeams`, ctx.accessToken, {
             $select: 'id',
-            $top: 200,
         });
         const isJoined = (Array.isArray(joined?.value) ? joined.value : []).some((t) => t?.id === safeTeamId);
         if (!isJoined) {

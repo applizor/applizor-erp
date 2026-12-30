@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
+  AlertTriangle,
   CalendarDays,
   ChevronRight,
   Cloud,
@@ -21,6 +22,7 @@ import {
   RefreshCw,
   Send,
   ShieldCheck,
+  Unplug,
   UploadCloud,
   Video,
 } from 'lucide-react';
@@ -52,6 +54,7 @@ export default function MyMicrosoftPage() {
   const [statusLoading, setStatusLoading] = useState(true);
   const [status, setStatus] = useState<MyMicrosoftStatus | null>(null);
   const [connecting, setConnecting] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
 
   // OneDrive state
   const [driveLoading, setDriveLoading] = useState(false);
@@ -59,6 +62,9 @@ export default function MyMicrosoftPage() {
   const [breadcrumbs, setBreadcrumbs] = useState<Array<{ id: string; name: string }>>([]);
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
   const [driveItems, setDriveItems] = useState<SharePointItemEntry[]>([]);
+  const [driveNeedsConnect, setDriveNeedsConnect] = useState(false);
+  const [driveNeedsReconsent, setDriveNeedsReconsent] = useState(false);
+  const [driveFolderLockNotFound, setDriveFolderLockNotFound] = useState(false);
   const [assignedProjects, setAssignedProjects] = useState<AssignedSharePointProject[]>([]);
   const [personalFolderInput, setPersonalFolderInput] = useState('');
   const [savingFolderLock, setSavingFolderLock] = useState(false);
@@ -70,10 +76,13 @@ export default function MyMicrosoftPage() {
 
   // Outlook state
   const [outlookLoading, setOutlookLoading] = useState(false);
+  const [outlookNeedsConnect, setOutlookNeedsConnect] = useState(false);
+  const [outlookNeedsReconsent, setOutlookNeedsReconsent] = useState(false);
   const [events, setEvents] = useState<any[]>([]);
   const [syncingTasks, setSyncingTasks] = useState(false);
   const [taskSyncSummary, setTaskSyncSummary] = useState('');
   const [inboxAvailable, setInboxAvailable] = useState(false);
+  const [inboxNeedsReconsent, setInboxNeedsReconsent] = useState(false);
   const [messages, setMessages] = useState<any[]>([]);
   const [composeOpen, setComposeOpen] = useState(false);
   const [composeTo, setComposeTo] = useState('');
@@ -83,6 +92,8 @@ export default function MyMicrosoftPage() {
 
   // Teams state
   const [teamsLoading, setTeamsLoading] = useState(false);
+  const [teamsNeedsConnect, setTeamsNeedsConnect] = useState(false);
+  const [teamsNeedsReconsent, setTeamsNeedsReconsent] = useState(false);
   const [teams, setTeams] = useState<any[]>([]);
   const [chats, setChats] = useState<any[]>([]);
   const [canReadChats, setCanReadChats] = useState(false);
@@ -107,6 +118,9 @@ export default function MyMicrosoftPage() {
     setDriveLoading(true);
     try {
       const res = await myMicrosoftApi.getDriveItems(targetFolderId);
+      setDriveNeedsConnect(Boolean(res.requiresPersonalConnect));
+      setDriveNeedsReconsent(Boolean(res.needsReconsent));
+      setDriveFolderLockNotFound(Boolean(res.folderLockNotFound));
       setBreadcrumbs(res.breadcrumbs || []);
       setCurrentFolderId(res.currentFolderId);
       setDriveItems(res.items || []);
@@ -125,8 +139,11 @@ export default function MyMicrosoftPage() {
         myMicrosoftApi.getOutlookEvents(),
         myMicrosoftApi.getOutlookMessages(),
       ]);
+      setOutlookNeedsConnect(Boolean(evRes.requiresPersonalConnect));
+      setOutlookNeedsReconsent(Boolean(evRes.needsReconsent));
       setEvents(evRes.events || []);
       setInboxAvailable(Boolean(msgRes.available));
+      setInboxNeedsReconsent(Boolean(msgRes.needsReconsent));
       setMessages(msgRes.messages || []);
     } catch (err: any) {
       toast.error(err?.response?.data?.error || 'Failed to load Outlook workspace');
@@ -139,6 +156,8 @@ export default function MyMicrosoftPage() {
     setTeamsLoading(true);
     try {
       const res = await myMicrosoftApi.getTeams();
+      setTeamsNeedsConnect(Boolean(res.requiresPersonalConnect));
+      setTeamsNeedsReconsent(Boolean(res.needsReconsent));
       setTeams(res.teams || []);
       setChats(res.chats || []);
       setCanReadChats(Boolean(res.canReadChats));
@@ -160,14 +179,33 @@ export default function MyMicrosoftPage() {
     else if (activeTab === 'teams' && status.connected) void loadTeams();
   }, [status, activeTab, folderId, loadDrive, loadOutlook, loadTeams]);
 
-  const handleConnect = async () => {
+  const handleConnect = async (reconsent = false) => {
     setConnecting(true);
     try {
-      const res = await myMicrosoftApi.getConnectUrl();
+      const res = await myMicrosoftApi.getConnectUrl(reconsent);
       if (res.authUrl) window.location.href = res.authUrl;
     } catch (err: any) {
       toast.error(err?.response?.data?.error || 'Failed to initiate Microsoft connect');
       setConnecting(false);
+    }
+  };
+
+  const handleDisconnect = async () => {
+    setDisconnecting(true);
+    try {
+      await myMicrosoftApi.disconnect();
+      toast.success('Personal Microsoft 365 connection removed');
+      setFolderId(undefined);
+      setDriveItems([]);
+      setEvents([]);
+      setMessages([]);
+      setTeams([]);
+      setChats([]);
+      await loadStatus();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || 'Failed to disconnect Microsoft 365');
+    } finally {
+      setDisconnecting(false);
     }
   };
 
@@ -182,6 +220,23 @@ export default function MyMicrosoftPage() {
       await loadDrive(undefined);
     } catch (err: any) {
       toast.error(err?.response?.data?.error || 'Failed to save folder filter');
+    } finally {
+      setSavingFolderLock(false);
+    }
+  };
+
+  const handleClearPersonalFolder = async () => {
+    setSavingFolderLock(true);
+    try {
+      await myMicrosoftApi.updatePreferences({ personalFolderPath: '' });
+      setPersonalFolderInput('');
+      setDriveFolderLockNotFound(false);
+      setFolderId(undefined);
+      toast.success('OneDrive folder lock cleared — showing your root OneDrive');
+      await loadStatus();
+      await loadDrive(undefined);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || 'Failed to clear folder lock');
     } finally {
       setSavingFolderLock(false);
     }
@@ -305,7 +360,7 @@ export default function MyMicrosoftPage() {
   }
 
   return (
-    <div className="space-y-5 max-w-6xl mx-auto pb-12">
+    <div className="space-y-5 pb-12">
       <PageHeader
         title="My Microsoft 365"
         subtitle="Your personal OneDrive folders, Outlook calendar & inbox, Teams, and assigned project SharePoint spaces"
@@ -327,16 +382,37 @@ export default function MyMicrosoftPage() {
                 ? 'Auto-detected by ERP email'
                 : 'Not connected'}
             </span>
-            {status?.mode !== 'delegated' && (
+            {status?.mode !== 'delegated' ? (
               <button
                 type="button"
-                onClick={handleConnect}
+                onClick={() => handleConnect(false)}
                 disabled={connecting}
                 className="btn-primary gap-1.5 whitespace-nowrap"
               >
                 {connecting ? <Loader2 size={13} className="animate-spin" /> : <MicrosoftLogo className="w-3.5 h-3.5" />}
                 {status?.mode === 'app_only' ? 'Connect full personal M365' : 'Connect Microsoft 365'}
               </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => handleConnect(true)}
+                  disabled={connecting}
+                  className="btn-secondary !py-1.5 !px-3 text-xs gap-1.5 whitespace-nowrap"
+                >
+                  {connecting ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
+                  Update permissions
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDisconnect}
+                  disabled={disconnecting}
+                  className="btn-secondary !py-1.5 !px-3 text-xs gap-1.5 whitespace-nowrap text-rose-600 hover:text-rose-700"
+                >
+                  {disconnecting ? <Loader2 size={13} className="animate-spin" /> : <Unplug size={13} />}
+                  Disconnect
+                </button>
+              </>
             )}
           </div>
         }
@@ -351,7 +427,7 @@ export default function MyMicrosoftPage() {
                 Sign in with your matching ERP work email (<strong className="font-mono text-slate-900">{status.microsoftEmail}</strong>) to sync your own OneDrive, Outlook Calendar &amp; Mail, Microsoft Teams, and SharePoint project access.
               </p>
             </div>
-            <button type="button" onClick={handleConnect} disabled={connecting} className="btn-primary gap-2 shrink-0">
+            <button type="button" onClick={() => handleConnect(false)} disabled={connecting} className="btn-primary gap-2 shrink-0">
               <MicrosoftLogo className="w-4 h-4" />
               Connect now
             </button>
@@ -417,28 +493,106 @@ export default function MyMicrosoftPage() {
           )}
 
           {status?.connected && (
+            driveNeedsConnect || driveNeedsReconsent ? (
+              <div className="ent-card p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    {driveNeedsReconsent
+                      ? 'Update Microsoft 365 permissions for Personal OneDrive'
+                      : 'Connect your Microsoft 365 account for Personal OneDrive'}
+                  </h3>
+                  <p className="text-xs text-slate-600 max-w-2xl leading-relaxed">
+                    {driveNeedsReconsent ? (
+                      <>
+                        Your stored Microsoft 365 session for <strong className="font-mono text-slate-900">{status.microsoftEmail}</strong> needs fresh OneDrive file permissions. Reconnect once to grant full file access.
+                      </>
+                    ) : (
+                      <>
+                        Your company app currently only uses email-sending permissions. Sign in once with <strong className="font-mono text-slate-900">{status.microsoftEmail}</strong> to browse, create, and upload files inside your own OneDrive.
+                      </>
+                    )}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleConnect(driveNeedsReconsent)}
+                  disabled={connecting}
+                  className="btn-primary gap-1.5 shrink-0"
+                >
+                  <MicrosoftLogo className="w-4 h-4" />
+                  {driveNeedsReconsent ? 'Update M365 Permissions' : 'Connect personal M365'}
+                </button>
+              </div>
+            ) : (
             <>
               {status.mode === 'delegated' && (
-                <form onSubmit={handleSavePersonalFolder} className="ent-card p-4 flex flex-wrap items-end justify-between gap-3">
+                <form
+                  onSubmit={handleSavePersonalFolder}
+                  autoComplete="off"
+                  className="ent-card p-4 flex flex-wrap items-end justify-between gap-3"
+                >
                   <div className="ent-form-group flex-1 min-w-[240px]">
-                    <label className="ent-label flex items-center gap-1.5">
+                    <label htmlFor="onedrive-folder-lock" className="ent-label flex items-center gap-1.5">
                       <Lock size={12} className="text-slate-500" />
                       Optional Personal OneDrive Folder Lock
                     </label>
                     <input
+                      id="onedrive-folder-lock"
+                      name="onedrive_folder_lock"
                       type="text"
+                      autoComplete="off"
+                      data-lpignore="true"
+                      data-1p-ignore="true"
                       value={personalFolderInput}
                       onChange={(e) => setPersonalFolderInput(e.target.value)}
                       placeholder="e.g. Work/Applizor (leave blank for root OneDrive)"
                       className="ent-input font-mono text-xs"
                     />
                   </div>
-                  <button type="submit" disabled={savingFolderLock} className="btn-secondary gap-1.5 whitespace-nowrap">
-                    {savingFolderLock && <Loader2 size={13} className="animate-spin" />}
-                    Apply folder lock
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button type="submit" disabled={savingFolderLock} className="btn-secondary gap-1.5 whitespace-nowrap">
+                      {savingFolderLock && <Loader2 size={13} className="animate-spin" />}
+                      Apply folder lock
+                    </button>
+                    {(Boolean(personalFolderInput.trim()) || Boolean(status.personalFolderPath)) && (
+                      <button
+                        type="button"
+                        onClick={handleClearPersonalFolder}
+                        disabled={savingFolderLock}
+                        className="btn-secondary gap-1.5 whitespace-nowrap text-slate-600"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
                 </form>
               )}
+
+              {driveFolderLockNotFound ? (
+                <div className="ent-card p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-amber-200/80 bg-amber-50/40">
+                  <div className="flex items-start gap-3">
+                    <AlertTriangle size={18} className="text-amber-600 shrink-0 mt-0.5" />
+                    <div className="space-y-1">
+                      <h3 className="text-sm font-semibold text-slate-900">
+                        Locked OneDrive folder &ldquo;{status.personalFolderPath || personalFolderInput}&rdquo; was not found
+                      </h3>
+                      <p className="text-xs text-slate-600 max-w-2xl leading-relaxed">
+                        That folder path doesn&apos;t exist in your OneDrive root (or was saved accidentally by browser autofill). Clear the lock to load your full root OneDrive, or enter an existing folder path above.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleClearPersonalFolder}
+                    disabled={savingFolderLock}
+                    className="btn-primary !py-1.5 !px-3.5 text-xs gap-1.5 shrink-0"
+                  >
+                    {savingFolderLock && <Loader2 size={13} className="animate-spin" />}
+                    Clear folder lock
+                  </button>
+                </div>
+              ) : (
+              <>
 
               <div className="ent-card p-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-1.5 text-xs overflow-x-auto">
@@ -596,7 +750,10 @@ export default function MyMicrosoftPage() {
                   </div>
                 )}
               </div>
+              </>
+              )}
             </>
+            )
           )}
         </div>
       )}
@@ -610,15 +767,17 @@ export default function MyMicrosoftPage() {
                 <CalendarDays size={15} className="text-sky-700" />
                 My Outlook Calendar
               </h3>
-              <button
-                type="button"
-                onClick={handleSyncTasks}
-                disabled={syncingTasks}
-                className="btn-primary !py-1.5 !px-3 text-xs gap-1.5"
-              >
-                <RefreshCw size={12} className={syncingTasks ? 'animate-spin' : ''} />
-                Sync my assigned tasks
-              </button>
+              {!outlookNeedsConnect && !outlookNeedsReconsent && (
+                <button
+                  type="button"
+                  onClick={handleSyncTasks}
+                  disabled={syncingTasks}
+                  className="btn-primary !py-1.5 !px-3 text-xs gap-1.5"
+                >
+                  <RefreshCw size={12} className={syncingTasks ? 'animate-spin' : ''} />
+                  Sync my assigned tasks
+                </button>
+              )}
             </div>
             {taskSyncSummary && (
               <p className="text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
@@ -627,6 +786,29 @@ export default function MyMicrosoftPage() {
             )}
             {outlookLoading ? (
               <LoadingSpinner />
+            ) : outlookNeedsConnect || outlookNeedsReconsent ? (
+              <div className="rounded-xl border border-slate-900/[0.08] bg-slate-50/70 p-5 text-center space-y-3">
+                <Lock size={20} className="mx-auto text-slate-400" />
+                <p className="text-xs font-semibold text-slate-800">
+                  {outlookNeedsReconsent
+                    ? 'Calendar Permission Update Required'
+                    : 'Connect Personal M365 for Outlook Calendar'}
+                </p>
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  {outlookNeedsReconsent
+                    ? `Your Microsoft 365 login (${status.microsoftEmail}) needs fresh Outlook Calendar consent. Reconnect once to grant access.`
+                    : <>Calendar read/write access requires connecting your personal <span className="font-mono">{status.microsoftEmail}</span> Microsoft 365 session.</>}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => handleConnect(outlookNeedsReconsent)}
+                  disabled={connecting}
+                  className="btn-primary !py-1.5 !px-3.5 text-xs gap-1.5"
+                >
+                  <MicrosoftLogo className="w-3.5 h-3.5" />
+                  {outlookNeedsReconsent ? 'Update M365 Permissions' : 'Connect personal M365'}
+                </button>
+              </div>
             ) : events.length === 0 ? (
               <p className="text-xs text-slate-500 py-6 text-center">No calendar events in the next 30 days.</p>
             ) : (
@@ -689,13 +871,22 @@ export default function MyMicrosoftPage() {
             {!inboxAvailable ? (
               <div className="rounded-xl border border-slate-900/[0.08] bg-slate-50/70 p-5 text-center space-y-3">
                 <Lock size={20} className="mx-auto text-slate-400" />
-                <p className="text-xs font-semibold text-slate-800">Protected by Personal Privacy Mode</p>
-                <p className="text-xs text-slate-500 leading-relaxed">
-                  Your private Outlook Inbox is never scanned by company App-Only tokens. Connect your own Microsoft 365 login to read and send emails directly.
+                <p className="text-xs font-semibold text-slate-800">
+                  {inboxNeedsReconsent ? 'Mail Permission Update Required' : 'Protected by Personal Privacy Mode'}
                 </p>
-                <button type="button" onClick={handleConnect} className="btn-primary !py-1.5 !px-3.5 text-xs gap-1.5">
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  {inboxNeedsReconsent
+                    ? `Your current Microsoft 365 login (${status.microsoftEmail}) doesn't yet include Mail.Read permission. Reconnect once to accept updated permissions.`
+                    : 'Your private Outlook Inbox is never scanned by company App-Only tokens. Connect your own Microsoft 365 login to read and send emails directly.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => handleConnect(inboxNeedsReconsent)}
+                  disabled={connecting}
+                  className="btn-primary !py-1.5 !px-3.5 text-xs gap-1.5"
+                >
                   <MicrosoftLogo className="w-3.5 h-3.5" />
-                  Connect personal Microsoft 365
+                  {inboxNeedsReconsent ? 'Update M365 Permissions' : 'Connect personal Microsoft 365'}
                 </button>
               </div>
             ) : (
@@ -779,6 +970,29 @@ export default function MyMicrosoftPage() {
             </h3>
             {teamsLoading ? (
               <LoadingSpinner />
+            ) : teamsNeedsConnect || teamsNeedsReconsent ? (
+              <div className="rounded-xl border border-slate-900/[0.08] bg-slate-50/70 p-6 text-center space-y-3">
+                <Lock size={20} className="mx-auto text-slate-400" />
+                <p className="text-xs font-semibold text-slate-800">
+                  {teamsNeedsReconsent
+                    ? 'Teams Permission Update Required'
+                    : 'Connect Personal Microsoft 365 for Teams'}
+                </p>
+                <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
+                  {teamsNeedsReconsent
+                    ? <>Your Microsoft 365 login (<span className="font-mono text-slate-700">{status.microsoftEmail}</span>) needs fresh Teams permissions. Reconnect once to grant read access.</>
+                    : <>Company app-only auto-detection doesn&apos;t include Teams read roles. Sign in once with your <span className="font-mono text-slate-700">{status.microsoftEmail}</span> account to access your Joined Teams, Channels, and Chats.</>}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => handleConnect(teamsNeedsReconsent)}
+                  disabled={connecting}
+                  className="btn-primary !py-1.5 !px-3.5 text-xs gap-1.5"
+                >
+                  <MicrosoftLogo className="w-3.5 h-3.5" />
+                  {teamsNeedsReconsent ? 'Update M365 Permissions' : 'Connect personal M365'}
+                </button>
+              </div>
             ) : teams.length === 0 ? (
               <p className="text-xs text-slate-500 py-6 text-center">No joined Teams found for your account.</p>
             ) : (
@@ -856,7 +1070,7 @@ export default function MyMicrosoftPage() {
                 <p className="text-xs text-slate-500 leading-relaxed">
                   Private 1:1 Teams chats stay strictly private and require connecting your personal Microsoft account.
                 </p>
-                <button type="button" onClick={handleConnect} className="btn-primary !py-1.5 !px-3 text-xs gap-1.5">
+                <button type="button" onClick={() => handleConnect(teamsNeedsReconsent)} className="btn-primary !py-1.5 !px-3 text-xs gap-1.5">
                   <MicrosoftLogo className="w-3.5 h-3.5" />
                   Connect personal M365
                 </button>

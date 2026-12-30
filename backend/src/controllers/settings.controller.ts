@@ -1128,6 +1128,19 @@ export const saveMicrosoftAppOnlySettings = async (req: AuthRequest, res: Respon
  * POST /api/settings/integrations/microsoft/app-only/test
  * Verifies Azure Entra ID Application Permissions & Admin Consent for client_credentials flow.
  */
+const decodeJwtRoles = (jwtToken: string): string[] => {
+    try {
+        const parts = jwtToken.split('.');
+        if (parts.length < 2) return [];
+        const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+        return Array.isArray(payload?.roles)
+            ? payload.roles.filter((r: unknown): r is string => typeof r === 'string')
+            : [];
+    } catch {
+        return [];
+    }
+};
+
 export const testMicrosoftAppOnlyConnection = async (req: AuthRequest, res: Response) => {
     try {
         const companyId = req.user?.companyId;
@@ -1135,24 +1148,71 @@ export const testMicrosoftAppOnlyConnection = async (req: AuthRequest, res: Resp
         if (!companyId) return res.status(400).json({ error: 'Company ID is missing' });
 
         const token = await getAppOnlyMicrosoftGraphToken(companyId, { ignoreToggle: true });
-        await graphGet('/organization?$select=id,displayName', token);
+        const grantedRoles = decodeJwtRoles(token);
 
         let userProbe = false;
+        let userProbeError = '';
         if (userEmail) {
             try {
                 await graphGet(`/users/${encodeURIComponent(userEmail)}?$select=id,mail,userPrincipalName`, token);
                 userProbe = true;
-            } catch {
-                userProbe = false;
+            } catch (err: any) {
+                if (err?.status === 404) {
+                    try {
+                        await graphGet('/users?$top=1&$select=id,mail', token);
+                        userProbe = true;
+                    } catch (listErr: any) {
+                        userProbeError = listErr?.message || '';
+                    }
+                } else {
+                    userProbeError = err?.message || '';
+                }
+            }
+        } else {
+            try {
+                await graphGet('/users?$top=1&$select=id,mail', token);
+                userProbe = true;
+            } catch (err: any) {
+                userProbeError = err?.message || '';
             }
         }
 
+        let sharePointProbe = false;
+        try {
+            await graphGet('/sites?search=*&$top=1&$select=id,displayName', token);
+            sharePointProbe = true;
+        } catch {
+            sharePointProbe = false;
+        }
+
+        if (!userProbe) {
+            const roleNote =
+                grantedRoles.length > 0
+                    ? ` Current Azure Application roles on token: ${grantedRoles.join(', ')}.`
+                    : ' No Microsoft Graph Application roles found on token.';
+            return res.status(400).json({
+                error: `Azure App-Only token acquired, but directory lookup failed (${userProbeError || 'Insufficient privileges'}).${roleNote} In Azure Entra ID → App registrations → API permissions → Add a permission → Microsoft Graph → Application permissions, add User.Read.All, Calendars.ReadWrite, Files.ReadWrite.All, Sites.ReadWrite.All, Team.ReadBasic.All, Channel.ReadBasic.All, ChannelMessage.Read.All and click "Grant admin consent".`,
+                grantedRoles,
+            });
+        }
+
+        const missingRecommended = [
+            'User.Read.All',
+            'Calendars.ReadWrite',
+            'Files.ReadWrite.All',
+            'Sites.ReadWrite.All',
+            'Team.ReadBasic.All',
+        ].filter((r) => grantedRoles.length > 0 && !grantedRoles.includes(r));
+
         res.json({
             success: true,
-            userLookupVerified: userProbe,
-            message: userProbe
-                ? `App-Only connection verified (found ${userEmail} in Microsoft 365)`
-                : 'App-Only token acquired, but user lookup returned 403/404 — ensure User.Read.All Application permission has Admin Consent in Azure.',
+            userLookupVerified: true,
+            sharePointVerified: sharePointProbe,
+            grantedRoles,
+            message:
+                missingRecommended.length > 0
+                    ? `App-Only directory lookup succeeded, but recommended Application roles are missing in Azure: ${missingRecommended.join(', ')}.`
+                    : `App-Only connection verified (directory & ${sharePointProbe ? 'SharePoint' : 'user'} access ready${userEmail ? ` for ${userEmail}` : ''}).`,
         });
     } catch (error: any) {
         res.status(400).json({ error: error?.message || 'Microsoft 365 App-Only test failed' });

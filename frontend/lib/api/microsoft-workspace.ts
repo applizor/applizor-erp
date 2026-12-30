@@ -235,8 +235,10 @@ export const myMicrosoftApi = {
     return res.data;
   },
 
-  async getConnectUrl(): Promise<{ authUrl: string; redirectUri: string }> {
-    const res = await api.get('/my-microsoft/connect');
+  async getConnectUrl(reconsent = false): Promise<{ authUrl: string; redirectUri: string }> {
+    const res = await api.get('/my-microsoft/connect', {
+      params: reconsent ? { reconsent: '1' } : undefined,
+    });
     return res.data;
   },
 
@@ -253,6 +255,9 @@ export const myMicrosoftApi = {
   async getDriveItems(folderId?: string): Promise<{
     connected: boolean;
     mode: 'delegated' | 'app_only' | 'none';
+    requiresPersonalConnect?: boolean;
+    needsReconsent?: boolean;
+    folderLockNotFound?: boolean;
     personalFolderPath: string;
     currentFolderId: string | null;
     breadcrumbs: Array<{ id: string; name: string }>;
@@ -317,6 +322,8 @@ export const myMicrosoftApi = {
     return res.data as {
       connected: boolean;
       mode?: string;
+      requiresPersonalConnect?: boolean;
+      needsReconsent?: boolean;
       events: Array<{
         id: string;
         subject: string;
@@ -339,6 +346,7 @@ export const myMicrosoftApi = {
   async getOutlookMessages(): Promise<{
     available: boolean;
     reason?: string;
+    needsReconsent?: boolean;
     messages: Array<{
       id: string;
       subject: string;
@@ -362,6 +370,8 @@ export const myMicrosoftApi = {
   async getTeams(): Promise<{
     connected: boolean;
     mode?: string;
+    requiresPersonalConnect?: boolean;
+    needsReconsent?: boolean;
     canReadChats: boolean;
     teams: Array<{
       id: string;

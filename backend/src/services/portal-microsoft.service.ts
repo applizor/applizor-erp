@@ -352,7 +352,6 @@ export const getPortalTeamsOverview = async (actor: PortalActor) => {
     const token = await getPortalMicrosoftGraphToken(toPortalOwner(actor));
     const joined = await graphGet<{ value?: any[] }>('/me/joinedTeams', token, {
         $select: 'id,displayName,description,webUrl',
-        $top: 25,
     }).catch(() => ({ value: [] }));
 
     const teams = await Promise.all(
