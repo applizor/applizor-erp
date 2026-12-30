@@ -604,7 +604,9 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
                 </div>
             </div>
 
-            {/* Client Team (Portal Team) */}
+            {/* Client Team (Portal Team) — internal projects have no client, so hide entirely */}
+            {project?.clientId && (
+            <>
             <div className="ent-card p-0 overflow-hidden mt-5 mb-12">
                 <div className="px-5 py-3.5 border-b border-slate-900/[0.06] bg-slate-50/70 flex flex-wrap justify-between items-center gap-2">
                     <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
@@ -847,6 +849,8 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
                     </>
                 )}
             </div>
+            </>
+            )}
 
             {/* Delete Confirmation Modal */}
             <ConfirmDialog

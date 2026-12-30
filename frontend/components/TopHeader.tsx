@@ -290,7 +290,7 @@ export default function TopHeader() {
                         />
                         <div className="hidden sm:flex flex-col leading-none min-w-0 max-w-[150px]">
                             <Link
-                                href={activeTimer.taskId ? `/tasks?taskId=${activeTimer.taskId}` : `/projects/${activeTimer.projectId}`}
+                                href={activeTimer.taskId ? (activeTimer.projectId ? `/projects/${activeTimer.projectId}/tasks?taskId=${activeTimer.taskId}` : `/tasks?taskId=${activeTimer.taskId}`) : `/projects/${activeTimer.projectId}`}
                                 className="text-[11px] font-medium text-[#101828] hover:text-primary-700 truncate"
                                 title={activeTimer.task?.title || activeTimer.project?.name || 'Timer'}
                             >

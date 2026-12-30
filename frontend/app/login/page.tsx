@@ -167,14 +167,6 @@ function LoginContent() {
 {/* Google and SAML SSO buttons intentionally hidden for now (Microsoft only). */}
             </div>
 
-            <div className="text-center pt-1">
-              <a
-                href="/register"
-                className="text-[12.5px] font-medium text-[#475569] hover:text-[#0f172a]"
-              >
-                Don&apos;t have an account? <span className="text-[#0f172a] font-semibold">Register</span>
-              </a>
-            </div>
           </form>
         </div>
 

@@ -195,6 +195,8 @@ export default function TaskDrawer({
     const [activeProjectId, setActiveProjectId] = useState(projectId || '');
     const [employees, setEmployees] = useState<EmployeeOption[]>([]);
     const [clientMembers, setClientMembers] = useState<ProjectClientMember[]>([]);
+    // null = unknown yet (no project selected/loaded); false = internal project (no client)
+    const [projectHasClient, setProjectHasClient] = useState<boolean | null>(null);
     const [sprints, setSprints] = useState<{ id: string; name: string; status: string }[]>([]);
     const [epics, setEpics] = useState<{ id: string; title: string }[]>([]);
     const [projectStatuses, setProjectStatuses] = useState<ProjectStatusRecord[]>([]);
@@ -423,11 +425,13 @@ export default function TaskDrawer({
             setSprints([]);
             setEpics([]);
             setClientMembers([]);
+            setProjectHasClient(null);
             setProjectStatuses([]);
         } else {
             api.get(`/projects/${activeProjectId}`)
                 .then((res) => {
                     if (cancelled) return;
+                    setProjectHasClient(Boolean(res.data?.clientId || res.data?.client));
                     const members = Array.isArray(res.data?.members) ? res.data.members : [];
                     setEmployees(members
                         .filter((m: { employee?: unknown }) => m?.employee)
@@ -1107,6 +1111,8 @@ export default function TaskDrawer({
 
                         {(() => {
                             const isClientCreated = Boolean(!isNew && (task?.createdClientId || task?.clientCreator));
+                            // Internal projects have no client portal — don't show the toggle.
+                            if (projectHasClient === false && !isClientCreated) return null;
                             const isPortalShown = isClientCreated || form.visibility === 'client';
                             return (
                                 <div className={`rounded-lg p-3 border ${isPortalShown ? 'bg-emerald-50/70 border-emerald-200' : isGlass ? 'glass-panel' : 'bg-white border-slate-200'}`}>

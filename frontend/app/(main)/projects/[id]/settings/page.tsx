@@ -114,6 +114,8 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
     const [deletingStatusId, setDeletingStatusId] = useState<string | null>(null);
 
     const projectId = project?.id as string | undefined;
+    // Internal projects (no linked client) must not show client-portal options.
+    const isInternalProject = !project?.clientId && !project?.client;
     const canViewSettings = projectPerms.can('settings', 'view');
     const canEditSettings = projectPerms.can('settings', 'edit');
 
@@ -804,6 +806,7 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                         </div>
                     </div>
 
+                    {!isInternalProject && (
                     <div className="ent-card p-5 space-y-3.5">
                         <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
                             <span className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 inline-flex items-center justify-center">
@@ -835,6 +838,7 @@ export default function ProjectSettingsPage({ params }: { params: { id: string }
                             />
                         </label>
                     </div>
+                    )}
 
                     <div className="ent-card p-5 bg-rose-50/35 border-rose-200/70 space-y-3.5">
                         <h3 className="text-sm font-semibold text-rose-700 flex items-center gap-2">
