@@ -3,6 +3,7 @@ import { Readable } from 'stream';
 import prisma from '../prisma/client';
 import { GRAPH_API_BASE, graphDelete, graphGet, graphGetBinary, graphPost, graphPut } from './graph.client';
 import { getMicrosoftGraphToken, getSharePointGraphToken } from './graph-token.service';
+import { buildCreatableFileBuffer } from './sharepoint-file-template.service';
 
 export interface SharePointRootConfig {
     driveId: string;
@@ -703,7 +704,7 @@ export const syncProjectSharePointDelta = async (
                     name: entry.name || entry.id,
                     relativePath,
                     isFolder: Boolean(entry.folder),
-                    size: typeof entry.size === 'number' ? entry.size : null,
+                    size: typeof entry.size === 'number' && Number.isFinite(entry.size) ? BigInt(Math.trunc(entry.size)) : null,
                     mimeType: entry.file?.mimeType || null,
                     eTag: entry.eTag || null,
                     webUrl: entry.webUrl || null,
@@ -716,7 +717,7 @@ export const syncProjectSharePointDelta = async (
                     name: entry.name || entry.id,
                     relativePath,
                     isFolder: Boolean(entry.folder),
-                    size: typeof entry.size === 'number' ? entry.size : null,
+                    size: typeof entry.size === 'number' && Number.isFinite(entry.size) ? BigInt(Math.trunc(entry.size)) : null,
                     mimeType: entry.file?.mimeType || null,
                     eTag: entry.eTag || null,
                     webUrl: entry.webUrl || null,
@@ -767,6 +768,32 @@ export const uploadProjectSharePointFile = async (
         file.mimetype,
         token
     );
+};
+
+export const createProjectSharePointFile = async (
+    companyId: string,
+    projectId: string,
+    userId: string,
+    folderId: string | undefined,
+    input: { name: unknown; fileType: unknown; content?: unknown }
+) => {
+    const { config, token } = await requireConfiguredProject(companyId, projectId, userId);
+    const targetFolderId = folderId?.trim() || config.rootItemId;
+
+    await verifyProjectItem(config, targetFolderId, token, 'id,name,folder,parentReference');
+    const generated = await buildCreatableFileBuffer(input.name, input.fileType, input.content);
+    const created = await uploadDriveItemWithSession(
+        `/drives/${encodeURIComponent(config.driveId)}/items/${encodeURIComponent(targetFolderId)}`,
+        generated.fileName,
+        generated.buffer,
+        generated.mimeType,
+        token
+    );
+    return {
+        ...created,
+        itemId: created?.id,
+        previewKind: classifyPreviewKind(created?.name || generated.fileName, created?.file?.mimeType || generated.mimeType),
+    };
 };
 
 export const createProjectSharePointFolder = async (

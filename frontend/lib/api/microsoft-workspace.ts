@@ -1,6 +1,7 @@
 import api from '@/lib/api';
 
 export type PreviewKind = 'office' | 'pdf' | 'image' | 'text' | 'download';
+export type CreatableFileType = 'docx' | 'xlsx' | 'pptx' | 'md' | 'txt' | 'csv' | 'json' | 'html';
 
 export interface SharePointSiteOption {
   id: string;
@@ -183,6 +184,14 @@ export const projectSharePointApi = {
     return res.data;
   },
 
+  async createFile(
+    projectId: string,
+    payload: { name: string; fileType: CreatableFileType; content?: string; folderId?: string }
+  ) {
+    const res = await api.post(`/projects/${projectId}/sharepoint/files`, payload);
+    return res.data;
+  },
+
   async uploadFile(projectId: string, file: File, folderId?: string) {
     const form = new FormData();
     form.append('file', file);
@@ -258,6 +267,16 @@ export const myMicrosoftApi = {
 
   async createDriveFolder(name: string, parentFolderId?: string) {
     const res = await api.post('/my-microsoft/drive/folders', { name, parentFolderId });
+    return res.data;
+  },
+
+  async createDriveFile(payload: {
+    name: string;
+    fileType: CreatableFileType;
+    content?: string;
+    folderId?: string;
+  }) {
+    const res = await api.post('/my-microsoft/drive/files', payload);
     return res.data;
   },
 

@@ -7,6 +7,7 @@ import {
   Download,
   ExternalLink,
   Eye,
+  FilePlus2,
   FileSpreadsheet,
   FileText,
   Folder,
@@ -25,6 +26,10 @@ import {
   MicrosoftFilePreviewDialog,
   type PreviewTargetFile,
 } from '@/components/files/MicrosoftFilePreviewDialog';
+import {
+  CreateMicrosoftFileDialog,
+  type CreateFilePayload,
+} from '@/components/files/CreateMicrosoftFileDialog';
 import {
   projectSharePointApi,
   type SharePointItemEntry,
@@ -93,6 +98,7 @@ export function ProjectSharePointPanel({
   const [uploading, setUploading] = useState(false);
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [showNewFolder, setShowNewFolder] = useState(false);
+  const [showNewFile, setShowNewFile] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
   const [previewTarget, setPreviewTarget] = useState<PreviewTargetFile | null>(null);
   const [error, setError] = useState('');
@@ -160,6 +166,20 @@ export function ProjectSharePointPanel({
       toast.error(err?.response?.data?.error || 'Failed to create SharePoint folder');
     } finally {
       setCreatingFolder(false);
+    }
+  };
+
+  const handleCreateFile = async (payload: CreateFilePayload) => {
+    const created = await projectSharePointApi.createFile(projectId, {
+      name: payload.name,
+      fileType: payload.fileType,
+      content: payload.content,
+      folderId: data.currentFolderId,
+    });
+    toast.success(`Created ${created?.name || payload.name} in SharePoint`);
+    await loadFolder(folderId);
+    if (payload.openAfterCreate && created?.webUrl) {
+      window.open(created.webUrl, '_blank', 'noopener,noreferrer');
     }
   };
 
@@ -238,10 +258,11 @@ export function ProjectSharePointPanel({
               </span>
             ))}
           </div>
-          <p className="text-[11px] text-slate-500 font-mono truncate">
-            Locked path: {data.config?.rootFolderPath}
-            {data.config?.lastSyncedAt ? ` · Synced ${formatDate(data.config.lastSyncedAt)}` : ''}
-          </p>
+          {data.config?.lastSyncedAt && (
+            <p className="text-[11px] text-slate-500">
+              Synced {formatDate(data.config.lastSyncedAt)}
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -263,6 +284,14 @@ export function ProjectSharePointPanel({
               >
                 <FolderPlus size={13} />
                 New folder
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowNewFile(true)}
+                className="btn-secondary !py-1.5 !px-3 text-xs gap-1.5 whitespace-nowrap"
+              >
+                <FilePlus2 size={13} />
+                New file
               </button>
               <label className="btn-primary !py-1.5 !px-3 text-xs gap-1.5 whitespace-nowrap cursor-pointer">
                 {uploading ? <Loader2 size={13} className="animate-spin" /> : <UploadCloud size={13} />}
@@ -476,6 +505,14 @@ export function ProjectSharePointPanel({
         onClose={() => setPreviewTarget(null)}
         file={previewTarget}
         source={{ kind: 'sharepoint', projectId }}
+      />
+
+      <CreateMicrosoftFileDialog
+        isOpen={showNewFile}
+        onClose={() => setShowNewFile(false)}
+        onSubmit={handleCreateFile}
+        title="New SharePoint File"
+        subtitle="Create a Word, Excel, PowerPoint, or text file directly in this SharePoint folder."
       />
     </div>
   );

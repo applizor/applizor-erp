@@ -9,6 +9,7 @@ import {
   Download,
   ExternalLink,
   Eye,
+  FilePlus2,
   FileText,
   Folder,
   FolderPlus,
@@ -30,6 +31,10 @@ import {
   MicrosoftFilePreviewDialog,
   type PreviewTargetFile,
 } from '@/components/files/MicrosoftFilePreviewDialog';
+import {
+  CreateMicrosoftFileDialog,
+  type CreateFilePayload,
+} from '@/components/files/CreateMicrosoftFileDialog';
 import {
   myMicrosoftApi,
   type AssignedSharePointProject,
@@ -59,6 +64,7 @@ export default function MyMicrosoftPage() {
   const [savingFolderLock, setSavingFolderLock] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [showNewFolder, setShowNewFolder] = useState(false);
+  const [showNewFile, setShowNewFile] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
   const [previewTarget, setPreviewTarget] = useState<PreviewTargetFile | null>(null);
 
@@ -211,6 +217,20 @@ export default function MyMicrosoftPage() {
     }
   };
 
+  const handleCreateDriveFile = async (payload: CreateFilePayload) => {
+    const created = await myMicrosoftApi.createDriveFile({
+      name: payload.name,
+      fileType: payload.fileType,
+      content: payload.content,
+      folderId: currentFolderId || undefined,
+    });
+    toast.success(`Created ${created?.name || payload.name} in OneDrive`);
+    await loadDrive(folderId);
+    if (payload.openAfterCreate && created?.webUrl) {
+      window.open(created.webUrl, '_blank', 'noopener,noreferrer');
+    }
+  };
+
   const handleDownloadDrive = async (entry: SharePointItemEntry) => {
     try {
       const blob = await myMicrosoftApi.downloadDriveItemBlob(entry.itemId, false);
@@ -323,17 +343,22 @@ export default function MyMicrosoftPage() {
       />
 
       {status && !status.connected && (
-        <div className="ent-card p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <h3 className="text-sm font-semibold text-slate-900">Connect your Microsoft 365 account</h3>
-            <p className="text-xs text-slate-600 max-w-2xl leading-relaxed">
-              Sign in with your matching ERP work email (<strong className="font-mono text-slate-900">{status.microsoftEmail}</strong>) to sync your own OneDrive, Outlook Calendar &amp; Mail, Microsoft Teams, and SharePoint project access.
-            </p>
+        <div className="ent-card p-6 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <h3 className="text-sm font-semibold text-slate-900">Connect your Microsoft 365 account</h3>
+              <p className="text-xs text-slate-600 max-w-2xl leading-relaxed">
+                Sign in with your matching ERP work email (<strong className="font-mono text-slate-900">{status.microsoftEmail}</strong>) to sync your own OneDrive, Outlook Calendar &amp; Mail, Microsoft Teams, and SharePoint project access.
+              </p>
+            </div>
+            <button type="button" onClick={handleConnect} disabled={connecting} className="btn-primary gap-2 shrink-0">
+              <MicrosoftLogo className="w-4 h-4" />
+              Connect now
+            </button>
           </div>
-          <button type="button" onClick={handleConnect} disabled={connecting} className="btn-primary gap-2 shrink-0">
-            <MicrosoftLogo className="w-4 h-4" />
-            Connect now
-          </button>
+          <p className="text-[11.5px] text-amber-800 bg-amber-50/70 border border-amber-200/70 rounded-xl px-3.5 py-2 leading-relaxed">
+            <strong>Seeing &ldquo;Need admin approval&rdquo;?</strong> Ask a Microsoft 365 / ERP Admin to click <strong>Grant Org Admin Consent</strong> once inside <em>Settings → Integrations → Microsoft 365</em> so all employees can connect without admin prompts.
+          </p>
         </div>
       )}
 
@@ -440,6 +465,14 @@ export default function MyMicrosoftPage() {
                   >
                     <FolderPlus size={13} />
                     New folder
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowNewFile(true)}
+                    className="btn-secondary !py-1.5 !px-3 text-xs gap-1.5"
+                  >
+                    <FilePlus2 size={13} />
+                    New file
                   </button>
                   <label className="btn-primary !py-1.5 !px-3 text-xs gap-1.5 cursor-pointer">
                     {uploading ? <Loader2 size={13} className="animate-spin" /> : <UploadCloud size={13} />}
@@ -856,6 +889,14 @@ export default function MyMicrosoftPage() {
         onClose={() => setPreviewTarget(null)}
         file={previewTarget}
         source={{ kind: 'onedrive' }}
+      />
+
+      <CreateMicrosoftFileDialog
+        isOpen={showNewFile}
+        onClose={() => setShowNewFile(false)}
+        onSubmit={handleCreateDriveFile}
+        title="New OneDrive File"
+        subtitle="Create a Word, Excel, PowerPoint, or text file directly in this folder."
       />
     </div>
   );

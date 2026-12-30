@@ -34,6 +34,8 @@ import {
 import { uploadEditorAsset } from '../controllers/upload.controller';
 import { authenticateClient, requireMainClient } from '../middleware/client.auth';
 import { authLimiter } from '../middleware/rateLimiter';
+import { documentUpload } from '../middleware/upload';
+import * as portalMicrosoftController from '../controllers/portal-microsoft.controller';
 
 const router = express.Router();
 
@@ -45,6 +47,9 @@ router.post('/forgot-password', authLimiter, forgotPassword);
 router.get('/set-password', authLimiter, validateSetPasswordToken);
 router.post('/set-password', authLimiter, setPassword);
 router.post('/reset-password', authLimiter, resetPassword);
+
+// External Client Microsoft 365 OAuth callback (HMAC signed state validated in controller)
+router.get('/microsoft/callback', portalMicrosoftController.handlePortalMicrosoftCallback);
 
 // Protected routes
 router.get('/me', authenticateClient, getMe);
@@ -137,5 +142,18 @@ router.get('/tickets/:id', authenticateClient, portalTicketController.getPortalT
 router.post('/tickets/:id/reply', authenticateClient, portalTicketController.replyPortalTicket);
 router.post('/tickets/:id/attachments', authenticateClient, uploadTicketFiles, portalTicketController.uploadPortalTicketAttachments);
 router.get('/tickets/:id/attachments/:attachmentId', authenticateClient, portalTicketController.downloadPortalTicketAttachment);
+
+// Portal Microsoft 365 & Teams (external client / guest delegated OAuth)
+router.get('/microsoft/status', authenticateClient, portalMicrosoftController.getPortalMicrosoftStatus);
+router.get('/microsoft/connect', authenticateClient, portalMicrosoftController.getPortalMicrosoftConnectUrl);
+router.delete('/microsoft/connection', authenticateClient, portalMicrosoftController.disconnectPortalMicrosoft);
+router.get('/microsoft/teams', authenticateClient, portalMicrosoftController.getPortalTeams);
+router.get('/microsoft/teams/:teamId/channels/:channelId/messages', authenticateClient, portalMicrosoftController.getPortalTeamChannelMessages);
+router.get('/projects/:id/sharepoint/items', authenticateClient, portalMicrosoftController.listPortalProjectSharePointItems);
+router.post('/projects/:id/sharepoint/upload', authenticateClient, documentUpload.single('file'), portalMicrosoftController.uploadPortalSharePointFile);
+router.post('/projects/:id/sharepoint/files', authenticateClient, portalMicrosoftController.createPortalSharePointFile);
+router.get('/projects/:id/sharepoint/items/:itemId/content', authenticateClient, portalMicrosoftController.downloadPortalSharePointItem);
+router.post('/projects/:id/sharepoint/items/:itemId/preview', authenticateClient, portalMicrosoftController.getPortalSharePointItemPreview);
+router.get('/projects/:id/sharepoint/items/:itemId/preview-pdf', authenticateClient, portalMicrosoftController.streamPortalSharePointItemPdf);
 
 export default router;

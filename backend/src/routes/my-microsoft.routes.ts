@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { authenticate } from '../middleware/auth';
 import { documentUpload } from '../middleware/upload';
 import {
+    createMyDriveFile,
     createMyDriveFolder,
     disconnectMyConnection,
     downloadMyDriveItem,
@@ -37,6 +38,7 @@ router.delete('/connection', disconnectMyConnection);
 // OneDrive & Project SharePoint shortcuts
 router.get('/drive/items', listMyDriveItems);
 router.post('/drive/folders', createMyDriveFolder);
+router.post('/drive/files', createMyDriveFile);
 router.post('/drive/upload', documentUpload.single('file'), uploadMyDriveFile);
 router.get('/drive/items/:itemId/content', downloadMyDriveItem);
 router.post('/drive/items/:itemId/preview', getMyDriveItemPreview);

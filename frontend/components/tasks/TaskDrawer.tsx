@@ -602,11 +602,12 @@ export default function TaskDrawer({
     const defaultTodoStatusKey = useMemo(() => {
         if (projectStatuses.length === 0) return 'todo';
         const sorted = [...projectStatuses].sort((a, b) => a.order - b.order);
-        const def = sorted.find((s) => s.isDefault && s.category !== 'done');
+        const def = sorted.find((s) => s.isDefault && s.category !== 'done' && s.category !== 'cancelled');
         return (
             def?.key ??
             sorted.find((s) => s.category === 'todo')?.key ??
-            sorted.find((s) => s.category !== 'done')?.key ??
+            sorted.find((s) => s.category === 'backlog')?.key ??
+            sorted.find((s) => s.category !== 'done' && s.category !== 'cancelled')?.key ??
             sorted[0].key
         );
     }, [projectStatuses]);

@@ -92,16 +92,24 @@ describe('Per-User Microsoft OAuth Controller', () => {
         expect(res.status).toHaveBeenCalledWith(400);
     });
 
-    it('builds user-scoped authUrl from company tenant OAuth config', async () => {
+    it('builds user-scoped authUrl from company tenant OAuth config with prompt=select_account by default', async () => {
         companyFindUnique.mockResolvedValue({
             ssoConfig: { microsoft: { clientId: 'cid', clientSecret: 'enc:sec', tenantId: 'tid' } },
         });
         const res = mockRes();
-        await getMyConnectUrl({ user: { id: 'u1', companyId: 'c1' } } as any, res);
+        await getMyConnectUrl({ user: { id: 'u1', companyId: 'c1' }, query: {} } as any, res);
         expect(res.json).toHaveBeenCalledWith(
             expect.objectContaining({
                 authUrl: expect.stringContaining('/oauth2/v2.0/authorize'),
             })
         );
+        const defaultUrl = (res.json as jest.Mock).mock.calls[0][0].authUrl as string;
+        expect(defaultUrl).toContain('prompt=select_account');
+        expect(defaultUrl).not.toContain('prompt=consent');
+
+        const resReconsent = mockRes();
+        await getMyConnectUrl({ user: { id: 'u1', companyId: 'c1' }, query: { reconsent: '1' } } as any, resReconsent);
+        const reconsentUrl = (resReconsent.json as jest.Mock).mock.calls[0][0].authUrl as string;
+        expect(reconsentUrl).toContain('prompt=consent');
     });
 });

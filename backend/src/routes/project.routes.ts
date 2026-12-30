@@ -71,6 +71,7 @@ router.delete('/notes/:noteId', checkPermission('Project', 'update'), projectCon
 router.get('/:id/documents', checkPermission('Project', 'read'), projectController.getProjectDocuments);
 router.get('/:id/documents/:docId/download', checkPermission('Project', 'read'), projectController.downloadProjectDocument);
 router.post('/:id/documents', checkPermission('Project', 'update'), upload.single('file'), projectController.uploadProjectDocument);
+router.post('/:id/documents/create', checkPermission('Project', 'update'), projectController.createProjectDocument);
 router.delete('/documents/:docId', checkPermission('Project', 'update'), projectController.deleteProjectDocument);
 
 // SharePoint Folder Sync (strictly locked to configured folder per project)
@@ -80,6 +81,7 @@ router.delete('/:id/sharepoint/config', checkPermission('Project', 'update'), sh
 router.get('/:id/sharepoint/items', checkPermission('Project', 'read'), sharepointController.listProjectSharePointItems);
 router.post('/:id/sharepoint/sync', checkPermission('Project', 'update'), sharepointController.syncProjectSharePointDelta);
 router.post('/:id/sharepoint/folders', checkPermission('Project', 'update'), sharepointController.createProjectSharePointFolder);
+router.post('/:id/sharepoint/files', checkPermission('Project', 'update'), sharepointController.createProjectSharePointFile);
 router.post('/:id/sharepoint/upload', checkPermission('Project', 'update'), documentUpload.single('file'), sharepointController.uploadProjectSharePointFile);
 router.get('/:id/sharepoint/items/:itemId/content', checkPermission('Project', 'read'), sharepointController.downloadProjectSharePointItem);
 router.post('/:id/sharepoint/items/:itemId/preview', checkPermission('Project', 'read'), sharepointController.getProjectSharePointItemPreview);

@@ -117,12 +117,13 @@ export const getMyConnectUrl = async (req: AuthRequest, res: Response) => {
             { userId, companyId, provider: PROVIDER_USER },
             getOAuthStateSecret()
         );
+        const promptMode = req.query.reconsent === '1' ? 'consent' : 'select_account';
         const query = new URLSearchParams({
             client_id: clientId,
             response_type: 'code',
             redirect_uri: getMyRedirectUri(),
             response_mode: 'query',
-            prompt: 'consent',
+            prompt: promptMode,
             scope: MICROSOFT_USER_GRAPH_SCOPES.join(' '),
             state,
         });
@@ -359,6 +360,21 @@ export const uploadMyDriveFile = async (req: AuthRequest, res: Response) => {
         res.status(201).json(await myMs.uploadMyOneDriveFile(reqIdentity(req), folderId, req.file));
     } catch (error: any) {
         handleServiceError(res, error, 'Failed to upload OneDrive file');
+    }
+};
+
+export const createMyDriveFile = async (req: AuthRequest, res: Response) => {
+    try {
+        const folderId = typeof req.body?.folderId === 'string' ? req.body.folderId : undefined;
+        res.status(201).json(
+            await myMs.createMyOneDriveFile(reqIdentity(req), folderId, {
+                name: req.body?.name,
+                fileType: req.body?.fileType,
+                content: req.body?.content,
+            })
+        );
+    } catch (error: any) {
+        handleServiceError(res, error, 'Failed to create OneDrive file');
     }
 };
 

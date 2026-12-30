@@ -33,6 +33,18 @@ export const MICROSOFT_USER_GRAPH_SCOPES = [
     'https://graph.microsoft.com/Chat.Read',
 ];
 
+/** Least-privilege portal scopes (SharePoint files & Teams only — never requests personal mail/calendar). */
+export const MICROSOFT_PORTAL_GRAPH_SCOPES = [
+    'offline_access',
+    'https://graph.microsoft.com/User.Read',
+    'https://graph.microsoft.com/Files.ReadWrite.All',
+    'https://graph.microsoft.com/Sites.ReadWrite.All',
+    'https://graph.microsoft.com/Team.ReadBasic.All',
+    'https://graph.microsoft.com/Channel.ReadBasic.All',
+    'https://graph.microsoft.com/ChannelMessage.Read.All',
+    'https://graph.microsoft.com/Chat.Read',
+];
+
 const TOKEN_REFRESH_TIMEOUT_MS = 30000;
 const DEFAULT_TOKEN_LIFETIME_MS = 55 * 60 * 1000;
 const GRAPH_SCOPE_PREFIX = 'https://graph.microsoft.com/';
@@ -506,4 +518,135 @@ export const getSharePointGraphToken = async (
         return getUserMicrosoftGraphToken(userId, companyId);
     }
     return getMicrosoftGraphToken(companyId);
+};
+
+export const PORTAL_MICROSOFT_NOT_CONNECTED_MESSAGE =
+    'Connect your Microsoft 365 account in Portal Profile to view shared files and Teams';
+
+const portalTokenInFlight = new Map<string, Promise<string>>();
+
+export interface PortalMicrosoftOwner {
+    companyId: string;
+    actorType: 'client' | 'client_member';
+    clientId: string;
+    memberId?: string;
+}
+
+const findPortalMicrosoftConnection = async (owner: PortalMicrosoftOwner) => {
+    if (owner.actorType === 'client_member' && owner.memberId) {
+        return prisma.portalMicrosoftConnection.findUnique({
+            where: { clientTeamMemberId: owner.memberId },
+        });
+    }
+    return prisma.portalMicrosoftConnection.findUnique({
+        where: { clientId: owner.clientId },
+    });
+};
+
+const refreshPortalMicrosoftGraphToken = async (owner: PortalMicrosoftOwner): Promise<string> => {
+    const conn = await findPortalMicrosoftConnection(owner);
+    if (!conn || conn.companyId !== owner.companyId) {
+        throw httpErr(PORTAL_MICROSOFT_NOT_CONNECTED_MESSAGE, 400);
+    }
+
+    const accessToken = safeDecryptToken(conn.accessToken);
+    const refreshToken = safeDecryptToken(conn.refreshToken);
+    if (!accessToken || !refreshToken) {
+        throw httpErr(PORTAL_MICROSOFT_NOT_CONNECTED_MESSAGE, 400);
+    }
+
+    const expMs = conn.expiresAt ? conn.expiresAt.getTime() : NaN;
+    if (Number.isFinite(expMs) && expMs - MICROSOFT_TOKEN_EXPIRY_MARGIN_MS > Date.now()) {
+        return accessToken;
+    }
+
+    const company = await prisma.company.findUnique({
+        where: { id: owner.companyId },
+        select: { ssoConfig: true },
+    });
+    const { clientId, clientSecret, tenantId } = resolveMicrosoftOAuthApp(company?.ssoConfig);
+    if (!clientId) {
+        throw httpErr('Microsoft 365 OAuth client is not configured for this company', 400);
+    }
+
+    const params = new URLSearchParams();
+    params.append('client_id', clientId);
+    if (clientSecret) params.append('client_secret', clientSecret);
+    params.append('refresh_token', refreshToken);
+    params.append('grant_type', 'refresh_token');
+
+    let response: any;
+    try {
+        response = await axios.post(
+            `https://login.microsoftonline.com/${encodeURIComponent(tenantId)}/oauth2/v2.0/token`,
+            params,
+            {
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                timeout: TOKEN_REFRESH_TIMEOUT_MS,
+            }
+        );
+    } catch (error: any) {
+        const gatewayError = error?.response?.data?.error;
+        console.error('[GraphToken] Portal Microsoft token refresh failed:', gatewayError || error?.message || 'unknown error');
+        throw httpErr(`Portal Microsoft 365 token refresh failed: ${gatewayError || error?.message || 'unknown error'}`, 502);
+    }
+
+    const newAccessToken = response?.data?.access_token;
+    if (typeof newAccessToken !== 'string' || !newAccessToken) {
+        throw httpErr('Portal Microsoft 365 token refresh returned no access token', 502);
+    }
+
+    const rotatedRefreshToken =
+        typeof response?.data?.refresh_token === 'string' && response.data.refresh_token
+            ? response.data.refresh_token
+            : refreshToken;
+
+    const expiresIn = Number(response?.data?.expires_in);
+    const nextExpiresAt =
+        Number.isFinite(expiresIn) && expiresIn > 0
+            ? new Date(Date.now() + expiresIn * 1000)
+            : new Date(Date.now() + DEFAULT_TOKEN_LIFETIME_MS);
+
+    const responseScope = typeof response?.data?.scope === 'string' ? response.data.scope.trim() : '';
+    const nextScopes = responseScope
+        ? normalizeShortGraphScopes(responseScope.split(/\s+/).filter(Boolean))
+        : conn.scopes;
+
+    const encryptedAccess = encryptPII(newAccessToken);
+    const encryptedRefresh = encryptPII(rotatedRefreshToken);
+    if (!encryptedAccess || !encryptedRefresh) {
+        throw new Error('Failed to encrypt refreshed portal Microsoft tokens');
+    }
+
+    await prisma.portalMicrosoftConnection.update({
+        where: { id: conn.id },
+        data: {
+            accessToken: encryptedAccess,
+            refreshToken: encryptedRefresh,
+            expiresAt: nextExpiresAt,
+            scopes: nextScopes,
+        },
+    });
+
+    return newAccessToken;
+};
+
+/** Delegated Graph token exclusively from PortalMicrosoftConnection (zero company/app-only fallback). */
+export const getPortalMicrosoftGraphToken = (owner: PortalMicrosoftOwner): Promise<string> => {
+    if (!owner?.companyId || !owner?.clientId) {
+        return Promise.reject(httpErr(PORTAL_MICROSOFT_NOT_CONNECTED_MESSAGE, 400));
+    }
+    const subjectKey =
+        owner.actorType === 'client_member' && owner.memberId
+            ? `member:${owner.memberId}`
+            : `client:${owner.clientId}`;
+    const key = `${owner.companyId}:${subjectKey}`;
+    const inFlight = portalTokenInFlight.get(key);
+    if (inFlight) return inFlight;
+
+    const request = refreshPortalMicrosoftGraphToken(owner).finally(() => {
+        portalTokenInFlight.delete(key);
+    });
+    portalTokenInFlight.set(key, request);
+    return request;
 };

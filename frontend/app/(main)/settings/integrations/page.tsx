@@ -157,6 +157,7 @@ export default function IntegrationsSettingsPage() {
   const [loadError, setLoadError] = useState('');
   const [microsoft, setMicrosoft] = useState<MicrosoftIntegration>(NOT_CONNECTED);
   const [connecting, setConnecting] = useState(false);
+  const [grantingConsent, setGrantingConsent] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
   const [slack, setSlack] = useState<SlackIntegration>(SLACK_NOT_CONNECTED);
   const [slackConnecting, setSlackConnecting] = useState(false);
@@ -236,6 +237,21 @@ export default function IntegrationsSettingsPage() {
     } catch (err: any) {
       toast.error(errorMessage(err, 'Failed to start Microsoft 365 connection'));
       setConnecting(false);
+    }
+  };
+
+  const handleGrantAdminConsent = async () => {
+    setGrantingConsent(true);
+    try {
+      const res = await api.get('/settings/integrations/microsoft/admin-consent');
+      const url = res.data?.adminConsentUrl;
+      if (typeof url !== 'string' || !url) {
+        throw new Error('Admin consent URL missing');
+      }
+      window.location.href = url;
+    } catch (err: any) {
+      toast.error(errorMessage(err, 'Failed to start Microsoft Admin Consent'));
+      setGrantingConsent(false);
     }
   };
 
@@ -448,6 +464,10 @@ export default function IntegrationsSettingsPage() {
                           label: 'Email Sending / SMTP Graph (/settings/email)',
                           path: '/api/automation/microsoft/callback',
                         },
+                        {
+                          label: 'Client Portal External Microsoft & Teams Connect',
+                          path: '/api/portal/microsoft/callback',
+                        },
                       ].map((item) => {
                         const fullUri = baseUrl ? `${baseUrl}${item.path}` : '';
                         return (
@@ -547,10 +567,27 @@ export default function IntegrationsSettingsPage() {
                   </div>
 
                   {/* Step 4: Consent & Reconnect */}
-                  <div className="rounded-lg bg-emerald-50/70 border border-emerald-200/70 px-3.5 py-2.5 text-[11.5px] text-emerald-900 leading-relaxed">
-                    <strong>Step 4 — Grant Admin Consent &amp; Connect:</strong> In Azure Portal → API permissions, click{' '}
-                    <strong>Grant admin consent</strong> for your organization. Return here and click{' '}
-                    <strong>Connect Microsoft 365</strong> (or Disconnect → Reconnect if upgrading an older connection so fresh scopes take effect).
+                  <div className="rounded-lg bg-emerald-50/70 border border-emerald-200/70 px-3.5 py-2.5 text-[11.5px] text-emerald-900 leading-relaxed flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div>
+                      <strong>Step 4 — Grant Org Admin Consent (Fixes &ldquo;Need admin approval&rdquo;):</strong> Click{' '}
+                      <strong>Grant Org Admin Consent</strong> once as an M365 Global/App Admin so employees and invited external portal clients don&apos;t see admin-approval blocks. Also ensure Azure Portal → Authentication uses{' '}
+                      <strong>Multitenant</strong> if external client accounts will connect.
+                    </div>
+                    <PermissionGuard module="Company" action="update">
+                      <button
+                        type="button"
+                        onClick={handleGrantAdminConsent}
+                        disabled={grantingConsent}
+                        className="btn-secondary !bg-white !border-emerald-300 !text-emerald-900 hover:!bg-emerald-50 text-xs gap-1.5 shrink-0 whitespace-nowrap"
+                      >
+                        {grantingConsent ? (
+                          <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+                        ) : (
+                          <ShieldCheck size={13} aria-hidden="true" />
+                        )}
+                        Grant Org Admin Consent
+                      </button>
+                    </PermissionGuard>
                   </div>
                 </div>
               )}
@@ -604,6 +641,19 @@ export default function IntegrationsSettingsPage() {
                       </p>
                     }
                   >
+                    <button
+                      type="button"
+                      onClick={handleGrantAdminConsent}
+                      disabled={grantingConsent}
+                      className="btn-secondary gap-2 whitespace-nowrap"
+                    >
+                      {grantingConsent ? (
+                        <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                      ) : (
+                        <ShieldCheck size={13} aria-hidden="true" />
+                      )}
+                      Grant Org Admin Consent
+                    </button>
                     <button
                       type="button"
                       onClick={handleDisconnect}

@@ -624,11 +624,11 @@ describe('portal status mapping + visibility', () => {
     it('portal status update done -> project ke done category ka first status key', async () => {
         (getProjectAccess as jest.Mock).mockResolvedValue({ project: PROJECT, isMainClient: true });
         (prisma.task.findUnique as jest.Mock).mockResolvedValue({ id: 't1', projectId: 'p1', status: 'in-progress', visibility: 'client', createdClientId: null, project: PROJECT });
-        (prisma.projectStatus.findFirst as jest.Mock).mockImplementation(async (args: any) => {
-            if (args?.where?.key === 'in-progress') return { portalVisible: true };
-            if (args?.where?.category === 'done' && args?.where?.portalVisible === true) return { key: 'done-custom' };
-            return null;
-        });
+        (prisma.projectStatus.findFirst as jest.Mock).mockResolvedValue({ portalVisible: true });
+        (prisma.projectStatus.findMany as jest.Mock).mockResolvedValue([
+            { key: 'in-progress', category: 'in_progress', portalVisible: true },
+            { key: 'done-custom', category: 'done', portalVisible: true },
+        ]);
         (prisma.task.update as jest.Mock).mockResolvedValue({ id: 't1', status: 'done-custom' });
 
         const res = mockRes();
@@ -641,8 +641,8 @@ describe('portal status mapping + visibility', () => {
             res
         );
 
-        expect(prisma.projectStatus.findFirst).toHaveBeenCalledWith(expect.objectContaining({
-            where: { projectId: 'p1', category: 'done', portalVisible: true },
+        expect(prisma.projectStatus.findMany).toHaveBeenCalledWith(expect.objectContaining({
+            where: { projectId: 'p1' },
             orderBy: [{ order: 'asc' }, { createdAt: 'asc' }],
         }));
         expect(prisma.task.update).toHaveBeenCalledWith(expect.objectContaining({
@@ -659,9 +659,11 @@ describe('portal status mapping + visibility', () => {
     it('portal mapping hidden first-by-order status skip karta hai', async () => {
         (getProjectAccess as jest.Mock).mockResolvedValue({ project: PROJECT, isMainClient: true });
         (prisma.task.findUnique as jest.Mock).mockResolvedValue({ id: 't1', projectId: 'p1', status: 'todo', visibility: 'client', createdClientId: null, project: PROJECT });
-        (prisma.projectStatus.findFirst as jest.Mock).mockImplementation(async (args: any) =>
-            args?.where?.portalVisible === true ? { key: 'todo-visible' } : null
-        );
+        (prisma.projectStatus.findFirst as jest.Mock).mockResolvedValue({ portalVisible: true });
+        (prisma.projectStatus.findMany as jest.Mock).mockResolvedValue([
+            { key: 'todo-hidden', category: 'todo', portalVisible: false },
+            { key: 'todo-visible', category: 'todo', portalVisible: true },
+        ]);
         (prisma.task.update as jest.Mock).mockResolvedValue({ id: 't1', status: 'todo-visible' });
 
         const res = mockRes();

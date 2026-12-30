@@ -398,7 +398,11 @@ export default function ProjectMembersPage({ params }: { params: { id: string } 
                                 const doneKeys = new Set<string>([
                                     'done',
                                     'completed',
-                                    ...workflowStatuses.filter((s) => s.category === 'done').map((s) => s.key),
+                                    'cancelled',
+                                    'canceled',
+                                    ...workflowStatuses
+                                        .filter((s) => s.category === 'done' || s.category === 'cancelled')
+                                        .map((s) => s.key),
                                 ]);
                                 const uid = member.employee.userId;
                                 const memberTasks = tasks.filter(

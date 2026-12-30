@@ -30,7 +30,7 @@ const isTodoCategory = async (projectId: string, status?: string | null): Promis
         where: { projectId, key: status },
         select: { category: true },
     });
-    if (row) return row.category === 'todo';
+    if (row) return row.category === 'todo' || row.category === 'backlog';
     return status === 'todo' || status === 'backlog';
 };
 
@@ -99,11 +99,12 @@ const resolvePortalStatusTarget = async (
     projectId: string,
     rawStatus: string,
 ): Promise<{ key?: string; error?: string }> => {
-    const statuses = await prisma.projectStatus.findMany({
-        where: { projectId },
-        orderBy: [{ order: 'asc' }, { createdAt: 'asc' }],
-        select: { key: true, category: true, portalVisible: true },
-    });
+    const statuses =
+        (await prisma.projectStatus.findMany({
+            where: { projectId },
+            orderBy: [{ order: 'asc' }, { createdAt: 'asc' }],
+            select: { key: true, category: true, portalVisible: true },
+        })) || [];
 
     if (statuses.length === 0) {
         if (['todo', 'in-progress', 'review', 'done'].includes(rawStatus)) {

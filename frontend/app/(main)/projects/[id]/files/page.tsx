@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { FileText, Folder, UploadCloud, Download, Trash2, Search, Eye } from 'lucide-react';
+import { FileText, FilePlus2, Folder, UploadCloud, Download, Trash2, Search, Eye } from 'lucide-react';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/useToast';
 import { CustomSelect } from '@/components/ui/CustomSelect';
@@ -12,6 +12,10 @@ import {
     MicrosoftFilePreviewDialog,
     type PreviewTargetFile,
 } from '@/components/files/MicrosoftFilePreviewDialog';
+import {
+    CreateMicrosoftFileDialog,
+    type CreateFilePayload,
+} from '@/components/files/CreateMicrosoftFileDialog';
 import { MicrosoftLogo } from '@/components/ui/MicrosoftLogo';
 import { formatDate } from '@/lib/format';
 
@@ -21,8 +25,30 @@ export default function ProjectFiles({ params }: { params: { id: string } }) {
     const [project, setProject] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     const [uploading, setUploading] = useState(false);
-    const [activeTab, setActiveTab] = useState<'uploaded' | 'sharepoint'>('uploaded');
+    const [activeTab, setActiveTab] = useState<'uploaded' | 'sharepoint'>(() => {
+        if (typeof window !== 'undefined') {
+            const urlTab = new URLSearchParams(window.location.search).get('tab');
+            if (urlTab === 'sharepoint' || urlTab === 'uploaded') return urlTab;
+            const saved =
+                localStorage.getItem(`applizor_project_files_tab:${params.id}`) ||
+                localStorage.getItem('applizor_project_files_tab');
+            if (saved === 'sharepoint' || saved === 'uploaded') return saved;
+        }
+        return 'uploaded';
+    });
+
+    const handleSelectTab = (tab: 'uploaded' | 'sharepoint') => {
+        setActiveTab(tab);
+        if (typeof window !== 'undefined') {
+            localStorage.setItem(`applizor_project_files_tab:${params.id}`, tab);
+            localStorage.setItem('applizor_project_files_tab', tab);
+            const url = new URL(window.location.href);
+            url.searchParams.set('tab', tab);
+            window.history.replaceState({}, '', url.toString());
+        }
+    };
     const [previewDoc, setPreviewDoc] = useState<PreviewTargetFile | null>(null);
+    const [showNewErpFile, setShowNewErpFile] = useState(false);
 
     const { can } = useProjectPermissions(project);
     const canUpload = can('files', 'create');
@@ -84,6 +110,17 @@ export default function ProjectFiles({ params }: { params: { id: string } }) {
         }
     };
 
+    const handleCreateErpFile = async (payload: CreateFilePayload) => {
+        const res = await api.post(`/projects/${params.id}/documents/create`, {
+            name: payload.name,
+            fileType: payload.fileType,
+            content: payload.content,
+            category: payload.category || category,
+        });
+        toast.success(`Created ${res.data?.name || payload.name}`);
+        fetchDocuments();
+    };
+
     const handleDelete = async (docId: string) => {
         if (!canDelete) return;
         if (!confirm('Convert to trash?')) return;
@@ -131,7 +168,7 @@ export default function ProjectFiles({ params }: { params: { id: string } }) {
                 <div className="inline-flex rounded-full bg-white border border-slate-900/[0.08] p-1">
                     <button
                         type="button"
-                        onClick={() => setActiveTab('uploaded')}
+                        onClick={() => handleSelectTab('uploaded')}
                         className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors ${
                             activeTab === 'uploaded'
                                 ? 'bg-[#111827] text-white'
@@ -142,7 +179,7 @@ export default function ProjectFiles({ params }: { params: { id: string } }) {
                     </button>
                     <button
                         type="button"
-                        onClick={() => setActiveTab('sharepoint')}
+                        onClick={() => handleSelectTab('sharepoint')}
                         className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors ${
                             activeTab === 'sharepoint'
                                 ? 'bg-[#111827] text-white'
@@ -186,6 +223,14 @@ export default function ProjectFiles({ params }: { params: { id: string } }) {
                                 >
                                     {uploading ? <LoadingSpinner size="sm" /> : <UploadCloud size={14} aria-hidden="true" />}
                                     Upload
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowNewErpFile(true)}
+                                    className="btn-secondary gap-1.5 whitespace-nowrap"
+                                >
+                                    <FilePlus2 size={14} aria-hidden="true" />
+                                    New file
                                 </button>
                             </div>
                         </div>
@@ -294,6 +339,16 @@ export default function ProjectFiles({ params }: { params: { id: string } }) {
                 onClose={() => setPreviewDoc(null)}
                 file={previewDoc}
                 source={{ kind: 'erp_document', projectId: params.id }}
+            />
+
+            <CreateMicrosoftFileDialog
+                isOpen={showNewErpFile}
+                onClose={() => setShowNewErpFile(false)}
+                onSubmit={handleCreateErpFile}
+                categories={categories}
+                supportsOpenInM365={false}
+                title="Create Project File"
+                subtitle="Create a Word, Excel, PowerPoint, or Markdown/Text document directly in project files."
             />
         </div>
     );

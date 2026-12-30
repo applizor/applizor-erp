@@ -82,14 +82,43 @@ const resolveTaskColumnKey = (taskStatus: string, columns: PortalProjectStatus[]
     if (exact) return exact.key;
 
     const normalized = (taskStatus || '').toLowerCase();
-    if (['todo', 'backlog', 'open', 'new'].includes(normalized)) {
-        return columns.find((c) => c.category === 'todo')?.key || columns[0]?.key || 'todo';
+    if (['backlog', 'icebox'].includes(normalized)) {
+        return (
+            columns.find((c) => c.category === 'backlog')?.key ||
+            columns.find((c) => c.category === 'todo')?.key ||
+            columns[0]?.key ||
+            'todo'
+        );
     }
-    if (['in-progress', 'in_progress', 'doing', 'active', 'blocked'].includes(normalized)) {
+    if (['todo', 'open', 'new'].includes(normalized)) {
+        return (
+            columns.find((c) => c.category === 'todo')?.key ||
+            columns.find((c) => c.category === 'backlog')?.key ||
+            columns[0]?.key ||
+            'todo'
+        );
+    }
+    if (['blocked', 'on-hold', 'on_hold', 'hold'].includes(normalized)) {
+        return (
+            columns.find((c) => c.category === 'blocked')?.key ||
+            columns.find((c) => c.category === 'in_progress')?.key ||
+            columns[0]?.key ||
+            'in-progress'
+        );
+    }
+    if (['in-progress', 'in_progress', 'doing', 'active'].includes(normalized)) {
         return columns.find((c) => c.category === 'in_progress')?.key || columns[0]?.key || 'in-progress';
     }
     if (['review', 'in-review', 'qa', 'testing', 'uat'].includes(normalized)) {
         return columns.find((c) => c.category === 'review')?.key || columns[0]?.key || 'review';
+    }
+    if (['cancelled', 'canceled'].includes(normalized)) {
+        return (
+            columns.find((c) => c.category === 'cancelled')?.key ||
+            columns.find((c) => c.category === 'done')?.key ||
+            columns[columns.length - 1]?.key ||
+            'done'
+        );
     }
     if (['done', 'completed', 'closed', 'resolved'].includes(normalized)) {
         return columns.find((c) => c.category === 'done')?.key || columns[columns.length - 1]?.key || 'done';
@@ -727,6 +756,16 @@ export default function PortalTaskBoard({
                                         {col.category === 'review' && (
                                             <span className="shrink-0 rounded-md bg-violet-50 border border-violet-200 px-1.5 py-0.5 text-[10px] font-medium text-violet-700">
                                                 Review
+                                            </span>
+                                        )}
+                                        {col.category === 'blocked' && (
+                                            <span className="shrink-0 rounded-md bg-rose-50 border border-rose-200 px-1.5 py-0.5 text-[10px] font-medium text-rose-700">
+                                                Blocked
+                                            </span>
+                                        )}
+                                        {col.category === 'cancelled' && (
+                                            <span className="shrink-0 rounded-md bg-slate-100 border border-slate-200 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                                                Cancelled
                                             </span>
                                         )}
                                     </div>

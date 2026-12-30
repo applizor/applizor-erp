@@ -232,6 +232,7 @@ model Company {
   projectSharePointConfigs ProjectSharePointConfig[]
   projectSharePointItems   ProjectSharePointItem[]
   userMicrosoftConnections UserMicrosoftConnection[]
+  portalMicrosoftConnections PortalMicrosoftConnection[]
   students                Student[]
   courses                 Course[]
   courseEnrollments       CourseEnrollment[]
@@ -327,6 +328,7 @@ model Client {
   creditNotes          CreditNote[]
   tickets              Ticket[]
   ticketMessages       TicketMessage[]
+  portalMicrosoftConnection PortalMicrosoftConnection?
 
   @@index([companyId])
   @@index([email])
@@ -363,6 +365,7 @@ model ClientTeamMember {
   portalAuthTokens        PortalAuthToken[]
   tickets             Ticket[]
   ticketMessages      TicketMessage[]
+  portalMicrosoftConnection PortalMicrosoftConnection?
 
   @@index([companyId, clientId])
 }
@@ -3937,7 +3940,7 @@ model ProjectSharePointItem {
   name           String
   relativePath   String
   isFolder       Boolean   @default(false)
-  size           Int?
+  size           BigInt?
   mimeType       String?
   eTag           String?
   webUrl         String?
@@ -3970,6 +3973,27 @@ model UserMicrosoftConnection {
   updatedAt          DateTime  @updatedAt
   company            Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
   user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+  @@index([microsoftEmail])
+}
+
+model PortalMicrosoftConnection {
+  id                 String            @id @default(uuid())
+  companyId          String
+  clientId           String?           @unique
+  clientTeamMemberId String?           @unique
+  microsoftUserId    String?
+  microsoftEmail     String
+  accessToken        String
+  refreshToken       String
+  expiresAt          DateTime?
+  scopes             String[]          @default([])
+  connectedAt        DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  company            Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  client             Client?           @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  clientTeamMember   ClientTeamMember? @relation(fields: [clientTeamMemberId], references: [id], onDelete: Cascade)
 
   @@index([companyId])
   @@index([microsoftEmail])

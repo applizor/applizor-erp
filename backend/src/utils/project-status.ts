@@ -7,11 +7,34 @@
 
 import prisma from '../prisma/client';
 
-export const PROJECT_STATUS_CATEGORIES = ['todo', 'in_progress', 'review', 'done'] as const;
+export const PROJECT_STATUS_CATEGORIES = [
+    'backlog',
+    'todo',
+    'in_progress',
+    'blocked',
+    'review',
+    'done',
+    'cancelled',
+] as const;
 export type ProjectStatusCategory = (typeof PROJECT_STATUS_CATEGORIES)[number];
 
 export function isValidStatusCategory(value: unknown): value is ProjectStatusCategory {
     return typeof value === 'string' && (PROJECT_STATUS_CATEGORIES as readonly string[]).includes(value);
+}
+
+/** Terminal completed bucket (contributes to completion rate / done totals). */
+export function isCompletedCategory(category?: string | null): boolean {
+    return category === 'done';
+}
+
+/** Any closed bucket (`done` or `cancelled` — excluded from active/overdue reminders). */
+export function isClosedCategory(category?: string | null): boolean {
+    return category === 'done' || category === 'cancelled';
+}
+
+/** Pre-execution buckets where portal users can still edit task title/description. */
+export function isEditableTodoCategory(category?: string | null): boolean {
+    return category === 'backlog' || category === 'todo';
 }
 
 export type DefaultProjectStatus = {

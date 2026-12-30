@@ -11,7 +11,14 @@
  */
 import api from '@/lib/api';
 
-export type ProjectStatusCategory = 'todo' | 'in_progress' | 'review' | 'done';
+export type ProjectStatusCategory =
+    | 'backlog'
+    | 'todo'
+    | 'in_progress'
+    | 'blocked'
+    | 'review'
+    | 'done'
+    | 'cancelled';
 
 export interface ProjectStatusRecord {
     id: string;
@@ -43,10 +50,13 @@ export interface ProjectStatusInput {
 export type ProjectStatusPatch = Partial<Omit<ProjectStatusInput, 'key'>>;
 
 export const PROJECT_STATUS_CATEGORIES: { value: ProjectStatusCategory; label: string }[] = [
+    { value: 'backlog', label: 'Backlog' },
     { value: 'todo', label: 'To Do' },
     { value: 'in_progress', label: 'In Progress' },
+    { value: 'blocked', label: 'Blocked / On Hold' },
     { value: 'review', label: 'Review' },
     { value: 'done', label: 'Done' },
+    { value: 'cancelled', label: 'Cancelled' },
 ];
 
 /** Status label when no workflow config matches the stored task status. */

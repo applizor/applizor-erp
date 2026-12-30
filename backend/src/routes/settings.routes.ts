@@ -22,6 +22,7 @@ import {
     getPlanFeatures,
     getIntegrations,
     getMicrosoftGraphConnectUrl,
+    getMicrosoftAdminConsentUrl,
     handleMicrosoftGraphCallback,
     disconnectMicrosoftGraph,
     saveMicrosoftAppOnlySettings,
@@ -111,6 +112,7 @@ router.post('/storage/test', checkPermission('Company', 'update'), testStorageCo
 // Integrations (Microsoft 365 Graph connect/disconnect, status)
 router.get('/integrations', checkPermission('Company', 'read'), getIntegrations);
 router.get('/integrations/microsoft/connect', checkPermission('Company', 'update'), getMicrosoftGraphConnectUrl);
+router.get('/integrations/microsoft/admin-consent', checkPermission('Company', 'update'), getMicrosoftAdminConsentUrl);
 router.delete('/integrations/microsoft', checkPermission('Company', 'update'), disconnectMicrosoftGraph);
 router.put('/integrations/microsoft/app-only', checkPermission('Company', 'update'), saveMicrosoftAppOnlySettings);
 router.post('/integrations/microsoft/app-only/test', checkPermission('Company', 'update'), testMicrosoftAppOnlyConnection);

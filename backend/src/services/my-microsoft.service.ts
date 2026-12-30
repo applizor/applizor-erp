@@ -10,6 +10,7 @@ import {
     normalizeSharePointPath,
     uploadDriveItemWithSession,
 } from './sharepoint.service';
+import { buildCreatableFileBuffer } from './sharepoint-file-template.service';
 
 export interface RequestUserIdentity {
     id: string;
@@ -237,6 +238,47 @@ export const uploadMyOneDriveFile = async (
     );
 };
 
+export const createMyOneDriveFile = async (
+    reqUser: RequestUserIdentity,
+    folderId: string | undefined,
+    input: { name: unknown; fileType: unknown; content?: unknown }
+) => {
+    const ctx = await resolveUserGraphContext(reqUser);
+    if (!ctx) throw httpError('Microsoft 365 is not connected for your account', 400);
+
+    const conn = await prisma.userMicrosoftConnection.findUnique({ where: { userId: reqUser.id } });
+    const personalFolderPath = conn?.personalFolderPath?.trim() || '';
+
+    let targetFolderId = folderId?.trim();
+    if (targetFolderId) {
+        await requirePersonalDriveItem(reqUser, targetFolderId, 'id,name,folder,parentReference');
+    } else if (personalFolderPath) {
+        const locked = await graphGet(
+            `${ctx.userPrefix}/drive/root:/${encodeGraphSegments(personalFolderPath)}`,
+            ctx.accessToken,
+            { $select: 'id' }
+        );
+        targetFolderId = locked.id;
+    } else {
+        const root = await graphGet(`${ctx.userPrefix}/drive/root`, ctx.accessToken, { $select: 'id' });
+        targetFolderId = root.id;
+    }
+
+    const generated = await buildCreatableFileBuffer(input.name, input.fileType, input.content);
+    const created = await uploadDriveItemWithSession(
+        `${ctx.userPrefix}/drive/items/${encodeURIComponent(targetFolderId!)}`,
+        generated.fileName,
+        generated.buffer,
+        generated.mimeType,
+        ctx.accessToken
+    );
+    return {
+        ...created,
+        itemId: created?.id,
+        previewKind: classifyPreviewKind(created?.name || generated.fileName, created?.file?.mimeType || generated.mimeType),
+    };
+};
+
 export const createMyOneDriveFolder = async (
     reqUser: RequestUserIdentity,
     parentFolderId: string | undefined,
@@ -357,7 +399,7 @@ export const syncMyTasksToOutlook = async (
     const tasks = await prisma.task.findMany({
         where: {
             dueDate: { not: null },
-            status: { notIn: ['done', 'completed'] },
+            status: { notIn: ['done', 'completed', 'cancelled', 'canceled'] },
             OR: [
                 { assignedToId: reqUser.id },
                 { assignees: { some: { userId: reqUser.id } } },

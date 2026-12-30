@@ -154,6 +154,32 @@ export const uploadProjectSharePointFile = async (req: AuthRequest, res: Respons
     }
 };
 
+export const createProjectSharePointFile = async (req: AuthRequest, res: Response) => {
+    try {
+        if (
+            !(await callerCanModifyProject(req, req.params.id, 'update')) &&
+            !(await callerCanReadProject(req, req.params.id))
+        ) {
+            return res.status(403).json({ error: 'Access denied: Project membership required' });
+        }
+        const folderId = typeof req.body?.folderId === 'string' ? req.body.folderId : undefined;
+        const item = await sp.createProjectSharePointFile(
+            req.user!.companyId,
+            req.params.id,
+            req.user!.id,
+            folderId,
+            {
+                name: req.body?.name,
+                fileType: req.body?.fileType,
+                content: req.body?.content,
+            }
+        );
+        res.status(201).json(item);
+    } catch (error: any) {
+        handleSharePointError(res, error, 'Failed to create file in SharePoint');
+    }
+};
+
 export const createProjectSharePointFolder = async (req: AuthRequest, res: Response) => {
     try {
         if (

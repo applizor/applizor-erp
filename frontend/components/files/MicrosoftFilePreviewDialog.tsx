@@ -10,10 +10,12 @@ import {
   type FilePreviewMeta,
   type PreviewKind,
 } from '@/lib/api/microsoft-workspace';
+import { portalMicrosoftApi } from '@/lib/api/portal-microsoft';
 import api from '@/lib/api';
 
 export type FilePreviewSource =
   | { kind: 'sharepoint'; projectId: string }
+  | { kind: 'portal_sharepoint'; projectId: string }
   | { kind: 'onedrive' }
   | { kind: 'erp_document'; projectId: string; mimeType?: string | null };
 
@@ -115,7 +117,9 @@ export function MicrosoftFilePreviewDialog({
         const fetchedMeta =
           sourceKind === 'sharepoint'
             ? await projectSharePointApi.getPreview(sourceProjectId, fileId)
-            : await myMicrosoftApi.getDrivePreview(fileId);
+            : sourceKind === 'portal_sharepoint'
+              ? await portalMicrosoftApi.getProjectSharePointPreview(sourceProjectId, fileId)
+              : await myMicrosoftApi.getDrivePreview(fileId);
 
         if (cancelled) return;
         setMeta(fetchedMeta);
@@ -125,7 +129,9 @@ export function MicrosoftFilePreviewDialog({
             const pdfBlob =
               sourceKind === 'sharepoint'
                 ? await projectSharePointApi.fetchPreviewPdfBlob(sourceProjectId, fileId)
-                : await myMicrosoftApi.fetchDrivePreviewPdfBlob(fileId);
+                : sourceKind === 'portal_sharepoint'
+                  ? await portalMicrosoftApi.fetchProjectSharePointPreviewPdfBlob(sourceProjectId, fileId)
+                  : await myMicrosoftApi.fetchDrivePreviewPdfBlob(fileId);
             if (cancelled) return;
             createdUrl = URL.createObjectURL(new Blob([pdfBlob], { type: 'application/pdf' }));
             setBlobUrl(createdUrl);
@@ -147,7 +153,9 @@ export function MicrosoftFilePreviewDialog({
           const blob =
             sourceKind === 'sharepoint'
               ? await projectSharePointApi.downloadItemBlob(sourceProjectId, fileId, true)
-              : await myMicrosoftApi.downloadDriveItemBlob(fileId, true);
+              : sourceKind === 'portal_sharepoint'
+                ? await portalMicrosoftApi.downloadProjectSharePointBlob(sourceProjectId, fileId, true)
+                : await myMicrosoftApi.downloadDriveItemBlob(fileId, true);
           if (cancelled) return;
           if (fetchedMeta.previewKind === 'text') {
             setTextContent((await blob.text()).slice(0, 150_000));
@@ -185,6 +193,8 @@ export function MicrosoftFilePreviewDialog({
       let blob: Blob;
       if (source.kind === 'sharepoint') {
         blob = await projectSharePointApi.downloadItemBlob(source.projectId, file.id, false);
+      } else if (source.kind === 'portal_sharepoint') {
+        blob = await portalMicrosoftApi.downloadProjectSharePointBlob(source.projectId, file.id, false);
       } else if (source.kind === 'onedrive') {
         blob = await myMicrosoftApi.downloadDriveItemBlob(file.id, false);
       } else {

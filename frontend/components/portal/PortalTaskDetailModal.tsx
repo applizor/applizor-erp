@@ -335,7 +335,7 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
 
     const currentStatusMeta = projectStatuses.find((s) => s.key === task?.status);
     const isTodoEditable = currentStatusMeta
-        ? currentStatusMeta.category === 'todo'
+        ? ['todo', 'backlog'].includes(currentStatusMeta.category)
         : ['todo', 'backlog'].includes((task?.status || '').toLowerCase());
     const isReviewStage = currentStatusMeta
         ? currentStatusMeta.category === 'review'
@@ -343,6 +343,12 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
     const isDoneStage = currentStatusMeta
         ? currentStatusMeta.category === 'done'
         : task?.status === 'done';
+    const isBlockedStage = currentStatusMeta
+        ? currentStatusMeta.category === 'blocked'
+        : ['blocked', 'on-hold', 'on_hold'].includes((task?.status || '').toLowerCase());
+    const isCancelledStage = currentStatusMeta
+        ? currentStatusMeta.category === 'cancelled'
+        : ['cancelled', 'canceled'].includes((task?.status || '').toLowerCase());
     const isInProgressStage = currentStatusMeta
         ? currentStatusMeta.category === 'in_progress'
         : task?.status === 'in-progress';
@@ -393,11 +399,19 @@ export default function PortalTaskDetailModal({ taskId, onClose, onUpdate }: Por
                                             />
                                         </div>
                                     ) : (
-                                        <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-medium border ${isDoneStage ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
-                                            isInProgressStage ? 'bg-blue-50 text-blue-700 border-blue-200' :
-                                                isReviewStage ? 'bg-amber-50 text-amber-700 border-amber-200' :
-                                                    'bg-slate-50 text-slate-600 border-slate-200'
-                                            }`}>
+                                        <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-medium border ${
+                                            isDoneStage
+                                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                : isBlockedStage
+                                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                                    : isInProgressStage
+                                                        ? 'bg-blue-50 text-blue-700 border-blue-200'
+                                                        : isReviewStage
+                                                            ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                                            : isCancelledStage
+                                                                ? 'bg-slate-100 text-slate-500 border-slate-200'
+                                                                : 'bg-slate-50 text-slate-600 border-slate-200'
+                                        }`}>
                                             {currentStatusMeta?.color && (
                                                 <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: currentStatusMeta.color }} aria-hidden="true" />
                                             )}

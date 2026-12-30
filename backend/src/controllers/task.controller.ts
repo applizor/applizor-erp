@@ -2722,25 +2722,37 @@ export const getMyTaskAnalysis = async (req: AuthRequest, res: Response) => {
                 statusCategoryMap.set(`${row.projectId}:${row.key}`, row.category);
             }
         }
-        // Custom workflows classify done/in_progress/todo by ProjectStatus.category; fallback to legacy strings.
+        // Custom workflows classify done/in_progress/todo/blocked/review/backlog/cancelled by ProjectStatus.category; fallback to legacy strings.
         const resolveCategory = (task: { projectId?: string | null; status: string }) => {
             if (task.projectId) {
                 const cat = statusCategoryMap.get(`${task.projectId}:${task.status}`);
                 if (cat) return cat;
             }
-            if (task.status === 'done' || task.status === 'completed') return 'done';
-            if (task.status === 'in-progress') return 'in_progress';
-            if (task.status === 'review') return 'review';
+            const raw = (task.status || '').toLowerCase();
+            if (raw === 'done' || raw === 'completed') return 'done';
+            if (raw === 'cancelled' || raw === 'canceled') return 'cancelled';
+            if (raw === 'in-progress' || raw === 'in_progress') return 'in_progress';
+            if (raw === 'blocked' || raw === 'on-hold' || raw === 'on_hold') return 'blocked';
+            if (raw === 'review' || raw === 'in-review') return 'review';
+            if (raw === 'backlog') return 'backlog';
             return 'todo';
         };
         const isCompletedStatus = (task: { projectId?: string | null; status: string }) =>
             resolveCategory(task) === 'done';
+        const isClosedStatus = (task: { projectId?: string | null; status: string }) => {
+            const cat = resolveCategory(task);
+            return cat === 'done' || cat === 'cancelled';
+        };
         const stats = {
             total: tasks.length,
+            backlog: tasks.filter(t => resolveCategory(t) === 'backlog').length,
             todo: tasks.filter(t => resolveCategory(t) === 'todo').length,
             inProgress: tasks.filter(t => resolveCategory(t) === 'in_progress').length,
+            blocked: tasks.filter(t => resolveCategory(t) === 'blocked').length,
+            review: tasks.filter(t => resolveCategory(t) === 'review').length,
             completed: tasks.filter(t => isCompletedStatus(t)).length,
-            overdue: tasks.filter(t => !isCompletedStatus(t) && t.dueDate && new Date(t.dueDate) < now).length,
+            cancelled: tasks.filter(t => resolveCategory(t) === 'cancelled').length,
+            overdue: tasks.filter(t => !isClosedStatus(t) && t.dueDate && new Date(t.dueDate) < now).length,
             highPriority: tasks.filter(t => t.priority === 'high').length,
             lowPriority: tasks.filter(t => t.priority === 'low').length,
             mediumPriority: tasks.filter(t => t.priority === 'medium').length,

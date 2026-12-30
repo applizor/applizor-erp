@@ -34,6 +34,9 @@ import {
     PortalDocumentPreviewDialog,
     type PortalPreviewDocument,
 } from '@/components/portal/PortalDocumentPreviewDialog';
+import { PortalSharePointPanel } from '@/components/portal/PortalSharePointPanel';
+import { MicrosoftLogo } from '@/components/ui/MicrosoftLogo';
+import { portalMicrosoftApi } from '@/lib/api/portal-microsoft';
 
 interface ProjectDocument {
     id: string;
@@ -61,6 +64,16 @@ export default function PortalFiles({ projectId }: { projectId: string }) {
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
     const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
+    const [fileSource, setFileSource] = useState<'erp' | 'sharepoint'>(() => {
+        if (typeof window !== 'undefined') {
+            const saved =
+                localStorage.getItem(`applizor_portal_files_source:${projectId}`) ||
+                localStorage.getItem('applizor_portal_files_source');
+            if (saved === 'sharepoint' || saved === 'erp') return saved;
+        }
+        return 'erp';
+    });
+    const [sharePointConfigured, setSharePointConfigured] = useState(false);
     const [previewDoc, setPreviewDoc] = useState<PortalPreviewDocument | null>(null);
     const toast = useToast();
     const { socket } = useSocket();
@@ -80,7 +93,19 @@ export default function PortalFiles({ projectId }: { projectId: string }) {
 
     useEffect(() => {
         void fetchDocuments(false);
-    }, [fetchDocuments]);
+        portalMicrosoftApi
+            .listProjectSharePointItems(projectId)
+            .then((res) => setSharePointConfigured(Boolean(res?.configured)))
+            .catch(() => setSharePointConfigured(false));
+    }, [fetchDocuments, projectId]);
+
+    const handleSelectFileSource = (source: 'erp' | 'sharepoint') => {
+        setFileSource(source);
+        if (typeof window !== 'undefined') {
+            localStorage.setItem(`applizor_portal_files_source:${projectId}`, source);
+            localStorage.setItem('applizor_portal_files_source', source);
+        }
+    };
 
     useEffect(() => {
         if (!socket || !projectId) return;
@@ -177,6 +202,34 @@ export default function PortalFiles({ projectId }: { projectId: string }) {
 
     return (
         <div className="space-y-4 animate-fade-in">
+            {sharePointConfigured && (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="ent-seg-tabs" role="group" aria-label="File workspace source">
+                        <button
+                            type="button"
+                            data-active={fileSource === 'erp'}
+                            onClick={() => handleSelectFileSource('erp')}
+                            className="ent-seg-tab inline-flex items-center gap-1.5"
+                        >
+                            Project Files
+                        </button>
+                        <button
+                            type="button"
+                            data-active={fileSource === 'sharepoint'}
+                            onClick={() => handleSelectFileSource('sharepoint')}
+                            className="ent-seg-tab inline-flex items-center gap-1.5"
+                        >
+                            <MicrosoftLogo className="w-3.5 h-3.5" />
+                            SharePoint (Microsoft)
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {sharePointConfigured && fileSource === 'sharepoint' ? (
+                <PortalSharePointPanel projectId={projectId} canUpload={canUpload} />
+            ) : (
+                <>
             <div className="ent-card p-3 sm:p-4 flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
                 <div className="flex flex-col sm:flex-row gap-2.5 flex-1 min-w-0">
                     <div className="relative flex-1 min-w-0 max-w-md">
@@ -420,6 +473,8 @@ export default function PortalFiles({ projectId }: { projectId: string }) {
                 isOpen={Boolean(previewDoc)}
                 onClose={() => setPreviewDoc(null)}
             />
+                </>
+            )}
         </div>
     );
 }

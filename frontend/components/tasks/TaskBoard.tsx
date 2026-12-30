@@ -1602,20 +1602,28 @@ export function TaskBoard({ projectId, title, subtitle }: TaskBoardProps) {
                             const pastelCol =
                                 cat === 'in_progress' || colId === 'in-progress'
                                     ? 'bg-[#e8f2ff]/50'
-                                    : cat === 'review' || colId === 'review'
-                                        ? 'bg-[#f1ebff]/50'
-                                        : cat === 'done' || colId === 'done'
-                                            ? 'bg-[#e6f7ee]/50'
-                                            : 'bg-white/[0.46]';
+                                    : cat === 'blocked' || colId === 'blocked'
+                                        ? 'bg-[#fdecec]/50'
+                                        : cat === 'review' || colId === 'review'
+                                            ? 'bg-[#f1ebff]/50'
+                                            : cat === 'done' || colId === 'done'
+                                                ? 'bg-[#e6f7ee]/50'
+                                                : cat === 'cancelled' || colId === 'cancelled'
+                                                    ? 'bg-slate-100/70'
+                                                    : 'bg-white/[0.46]';
                             const colDot =
                                 colDef.color ||
                                 (cat === 'in_progress' || colId === 'in-progress'
                                     ? '#2563eb'
-                                    : cat === 'review' || colId === 'review'
-                                        ? '#7c3aed'
-                                        : cat === 'done' || colId === 'done'
-                                            ? '#16a34a'
-                                            : '#64748b');
+                                    : cat === 'blocked' || colId === 'blocked'
+                                        ? '#e11d48'
+                                        : cat === 'review' || colId === 'review'
+                                            ? '#7c3aed'
+                                            : cat === 'done' || colId === 'done'
+                                                ? '#16a34a'
+                                                : cat === 'cancelled' || colId === 'cancelled'
+                                                    ? '#94a3b8'
+                                                    : '#64748b');
                             const colTasks = columns[colId] || [];
                             return (
                                 <section

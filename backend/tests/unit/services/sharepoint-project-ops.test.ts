@@ -116,12 +116,37 @@ describe('SharePoint Project Ops, Delta Sync & Word/PPT/Excel Preview', () => {
         expect(res.synced).toBe(1);
         expect(spItemUpsert).toHaveBeenCalledWith(
             expect.objectContaining({
-                create: expect.objectContaining({ clientVisible: false }),
+                create: expect.objectContaining({ clientVisible: false, size: BigInt(1024) }),
             })
         );
         expect(spConfigUpdate).toHaveBeenCalledWith(
             expect.objectContaining({
                 data: expect.objectContaining({ deltaLink: '/drives/drv1/items/root1/delta?token=next123' }),
+            })
+        );
+    });
+
+    it('handles multi-GB SharePoint folder/file sizes (> INT4 max 2.14 GB) via BigInt during delta sync', async () => {
+        const bigFolderBytes = 11742196210; // > 2^31 - 1 (previously crashed Postgres INT4)
+        mockedGet.mockResolvedValue({
+            value: [
+                {
+                    id: 'big-folder-1',
+                    name: '03_Development_&_Builds',
+                    size: bigFolderBytes,
+                    folder: { childCount: 42 },
+                    parentReference: { driveId: 'drv1', id: 'root1', path: '/drive/root:/Clients/ITLabSpeed' },
+                    lastModifiedDateTime: '2026-12-30T10:30:00Z',
+                },
+            ],
+        });
+
+        const res = await syncProjectSharePointDelta('c1', 'p1', 'u1');
+        expect(res.synced).toBe(1);
+        expect(spItemUpsert).toHaveBeenCalledWith(
+            expect.objectContaining({
+                create: expect.objectContaining({ size: BigInt(bigFolderBytes) }),
+                update: expect.objectContaining({ size: BigInt(bigFolderBytes) }),
             })
         );
     });

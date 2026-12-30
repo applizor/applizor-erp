@@ -856,6 +856,46 @@ export const getMicrosoftGraphConnectUrl = async (req: AuthRequest, res: Respons
 };
 
 /**
+ * GET /api/settings/integrations/microsoft/admin-consent
+ * Builds Microsoft Entra v2.0 tenant-wide admin consent URL so an M365 Global/App Admin
+ * can approve delegated permissions once for all employees & B2B guest users.
+ */
+export const getMicrosoftAdminConsentUrl = async (req: AuthRequest, res: Response) => {
+    try {
+        const companyId = req.user?.companyId;
+        if (!companyId) return res.status(400).json({ error: 'Company ID is missing' });
+
+        const company = await prisma.company.findUnique({
+            where: { id: companyId },
+            select: { ssoConfig: true },
+        });
+        if (!company) return res.status(404).json({ error: 'Company not found' });
+
+        const { clientId, tenantId } = resolveMicrosoftGraphOAuthApp(company.ssoConfig);
+        if (!clientId) {
+            return res.status(400).json({ error: 'Microsoft OAuth Client ID is not configured for this company' });
+        }
+
+        const effectiveTenant = tenantId === 'common' ? 'organizations' : tenantId;
+        const redirectUri = getMicrosoftGraphRedirectUri();
+        const state = signOAuthState({ companyId, provider: `${MICROSOFT_GRAPH_PROVIDER}_adminconsent` });
+        const query = new URLSearchParams({
+            client_id: clientId,
+            redirect_uri: redirectUri,
+            state,
+        });
+
+        res.json({
+            adminConsentUrl: `https://login.microsoftonline.com/${encodeURIComponent(effectiveTenant)}/v2.0/adminconsent?${query.toString()}`,
+            redirectUri,
+        });
+    } catch (error: any) {
+        console.error('[Microsoft Admin Consent] Failed to build URL:', error?.message || 'unknown error');
+        res.status(500).json({ error: 'Failed to build Microsoft Admin Consent URL' });
+    }
+};
+
+/**
  * GET /api/settings/integrations/microsoft/callback
  * Public by necessity (Microsoft redirects the browser here): the signed state
  * ties the callback to a company. Tokens are encrypted server-side and never
@@ -878,6 +918,25 @@ export const handleMicrosoftGraphCallback = async (req: Request, res: Response) 
     } catch {
         payload = null;
     }
+
+    // Handle Microsoft Entra tenant-wide Admin Consent callback (`?admin_consent=True`)
+    if (
+        payload &&
+        payload.companyId &&
+        payload.provider === `${MICROSOFT_GRAPH_PROVIDER}_adminconsent` &&
+        String(req.query.admin_consent || '').toLowerCase() === 'true'
+    ) {
+        const frontendUrl = (process.env.FRONTEND_URL || '').replace(/\/$/, '');
+        if (frontendUrl) {
+            return res.redirect(`${frontendUrl}/settings/integrations?admin_consent=1`);
+        }
+        return res.send(`
+            <div style="font-family: sans-serif; max-width: 640px; margin: 0 auto; padding: 20px;">
+                <h1 style="color: #107c10;">Organization Admin Consent Granted</h1>
+                <p>Employees and invited external clients can now connect Microsoft 365 without seeing "Need admin approval".</p>
+            </div>`);
+    }
+
     if (!payload || !payload.companyId || payload.provider !== MICROSOFT_GRAPH_PROVIDER || !code) {
         return res
             .status(400)

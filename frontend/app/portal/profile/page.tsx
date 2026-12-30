@@ -1,12 +1,16 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Building2, Eye, EyeOff, KeyRound, Mail, ShieldCheck, User } from 'lucide-react';
+import { useEffect, useState, useCallback } from 'react';
+import Link from 'next/link';
+import { Building2, Eye, EyeOff, KeyRound, Loader2, Mail, ShieldCheck, Unplug, User, ExternalLink } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { useToast } from '@/hooks/useToast';
+import { useConfirm } from '@/hooks/useConfirm';
 import { useTheme } from '@/context/ThemeContext';
 import { getPortalActor, type PortalActor } from '@/lib/portal-access';
 import { changePortalPassword } from '@/lib/api/portal-auth';
+import { portalMicrosoftApi, type PortalMicrosoftStatus } from '@/lib/api/portal-microsoft';
+import { MicrosoftLogo } from '@/components/ui/MicrosoftLogo';
 import {
   PASSWORD_HINT,
   validateNewPassword,
@@ -28,8 +32,19 @@ export default function PortalProfilePage() {
   const toast = useToast();
   const { theme } = useTheme();
   const isGlass = theme !== 'default';
+  const { confirm } = useConfirm();
 
   const [actor, setActor] = useState<PortalActor | null>(null);
+  const [msStatus, setMsStatus] = useState<PortalMicrosoftStatus | null>(null);
+  const [msBusy, setMsBusy] = useState(false);
+
+  const loadMsStatus = useCallback(async () => {
+    try {
+      setMsStatus(await portalMicrosoftApi.getStatus());
+    } catch {
+      setMsStatus(null);
+    }
+  }, []);
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -44,13 +59,56 @@ export default function PortalProfilePage() {
   useEffect(() => {
     const sync = () => setActor(getPortalActor());
     sync();
+    void loadMsStatus();
     window.addEventListener('portal-session-updated', sync);
     window.addEventListener('storage', sync);
     return () => {
       window.removeEventListener('portal-session-updated', sync);
       window.removeEventListener('storage', sync);
     };
-  }, []);
+  }, [loadMsStatus]);
+
+  const handleConnectMicrosoft = async () => {
+    setMsBusy(true);
+    try {
+      const { authUrl } = await portalMicrosoftApi.getConnectUrl(false);
+      const popup = window.open(authUrl, 'portal_ms_connect', 'width=560,height=700');
+      if (!popup) {
+        window.location.href = authUrl;
+        return;
+      }
+      const timer = setInterval(() => {
+        if (popup.closed) {
+          clearInterval(timer);
+          setMsBusy(false);
+          void loadMsStatus();
+        }
+      }, 600);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || 'Could not start Microsoft sign-in');
+      setMsBusy(false);
+    }
+  };
+
+  const handleDisconnectMicrosoft = async () => {
+    const ok = await confirm({
+      title: 'Disconnect Microsoft account',
+      message: 'Your linked Microsoft 365 & Teams connection will be removed from this profile.',
+      type: 'danger',
+      confirmText: 'Disconnect',
+    });
+    if (!ok) return;
+    setMsBusy(true);
+    try {
+      await portalMicrosoftApi.disconnect();
+      toast.success('Microsoft 365 disconnected');
+      await loadMsStatus();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || 'Failed to disconnect');
+    } finally {
+      setMsBusy(false);
+    }
+  };
 
   const typeLabel = actor
     ? actor.isMainClient
@@ -155,6 +213,55 @@ export default function PortalProfilePage() {
               </dd>
             </div>
           </dl>
+
+          {/* Microsoft 365 & Teams Connection */}
+          <div className="mt-5 pt-4 border-t border-slate-900/[0.06] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <MicrosoftLogo className="w-4 h-4 shrink-0" />
+                <span className="text-[12.5px] font-semibold text-[#0f172a]">
+                  Microsoft 365 &amp; Teams
+                </span>
+              </div>
+              <span className={`ent-badge ${msStatus?.connected ? 'ent-badge-success' : 'ent-badge-neutral'}`}>
+                {msStatus?.connected ? 'Connected' : 'Not Connected'}
+              </span>
+            </div>
+            <p className="text-[11.5px] text-slate-600 leading-relaxed">
+              {msStatus?.connected
+                ? `Connected as ${msStatus.microsoftEmail}. Only SharePoint files and Teams channels shared with your account are visible.`
+                : 'Connect the external Microsoft / Teams account invited to your projects to view your shared SharePoint folders & Teams.'}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {msStatus?.connected ? (
+                <>
+                  <Link href="/portal/microsoft" className="btn-secondary !py-1.5 !px-3 text-xs gap-1.5">
+                    Open Microsoft &amp; Teams
+                    <ExternalLink size={11} aria-hidden="true" />
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={handleDisconnectMicrosoft}
+                    disabled={msBusy}
+                    className="ent-button-danger !py-1.5 !px-3 text-xs gap-1.5"
+                  >
+                    {msBusy ? <Loader2 size={12} className="animate-spin" /> : <Unplug size={12} />}
+                    Disconnect
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleConnectMicrosoft}
+                  disabled={msBusy}
+                  className="btn-primary !py-1.5 !px-3 text-xs gap-1.5"
+                >
+                  {msBusy ? <Loader2 size={12} className="animate-spin" /> : <MicrosoftLogo className="w-3.5 h-3.5" />}
+                  Connect Microsoft Account
+                </button>
+              )}
+            </div>
+          </div>
         </section>
 
         {/* Change password */}

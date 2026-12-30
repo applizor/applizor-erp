@@ -16,6 +16,9 @@ import crypto from 'crypto';
 export interface OAuthStatePayload {
     companyId?: string;
     userId?: string;
+    actorType?: 'client' | 'client_member';
+    clientId?: string;
+    memberId?: string | null;
     provider: string;
     returnTo?: string;
 }

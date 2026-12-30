@@ -44,10 +44,13 @@ const colorPickerValue = (value: string): string =>
     /^#[0-9a-fA-F]{6}$/.test(value) ? value : '#64748b';
 
 const CATEGORY_BADGE: Record<string, { label: string; className: string }> = {
+    backlog: { label: 'Backlog', className: 'ent-badge-neutral' },
     todo: { label: 'To Do', className: 'ent-badge-neutral' },
     in_progress: { label: 'In Progress', className: 'ent-badge-info' },
+    blocked: { label: 'Blocked', className: 'ent-badge-danger' },
     review: { label: 'Review', className: 'ent-badge-lavender' },
     done: { label: 'Done', className: 'ent-badge-success' },
+    cancelled: { label: 'Cancelled', className: 'ent-badge-warning' },
 };
 
 const sortStatuses = (list: ProjectStatusRecord[]): ProjectStatusRecord[] =>

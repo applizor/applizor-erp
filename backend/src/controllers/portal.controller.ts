@@ -141,7 +141,7 @@ const isTodoCategoryStatus = async (projectId: string, status?: string | null): 
         where: { projectId, key: status },
         select: { category: true },
     });
-    if (row) return row.category === 'todo';
+    if (row) return row.category === 'todo' || row.category === 'backlog';
     return status === 'todo' || status === 'backlog';
 };
 
@@ -212,6 +212,7 @@ export const getDashboardSummary = async (req: ClientAuthRequest, res: Response)
 
         let tasksInReview = 0;
         let tasksInProgress = 0;
+        let tasksBlocked = 0;
 
         for (const t of visibleTasks) {
             const hidden = hiddenByProject.get(t.projectId || '');
@@ -220,7 +221,15 @@ export const getDashboardSummary = async (req: ClientAuthRequest, res: Response)
             const cat = catMap?.get(t.status);
             if (cat === 'review' || (!cat && t.status === 'review')) {
                 tasksInReview += 1;
-            } else if (cat === 'todo' || cat === 'in_progress' || (!cat && ['todo', 'backlog', 'in-progress'].includes(t.status))) {
+            } else if (cat === 'blocked' || (!cat && ['blocked', 'on-hold', 'on_hold'].includes(t.status))) {
+                tasksBlocked += 1;
+                tasksInProgress += 1;
+            } else if (
+                cat === 'backlog' ||
+                cat === 'todo' ||
+                cat === 'in_progress' ||
+                (!cat && ['todo', 'backlog', 'in-progress'].includes(t.status))
+            ) {
                 tasksInProgress += 1;
             }
         }
@@ -249,6 +258,7 @@ export const getDashboardSummary = async (req: ClientAuthRequest, res: Response)
             currency,
             tasksInReview,
             tasksInProgress,
+            tasksBlocked,
             recentActivities: safeComments.map((c) => {
                 const author = [c.user?.firstName, c.user?.lastName].filter(Boolean).join(' ').trim() || 'Delivery Team';
                 return {

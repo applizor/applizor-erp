@@ -1344,7 +1344,11 @@ export const getProjectCalendarFeed = async (req: AuthRequest, res: Response) =>
 
         const doneTaskStatuses = new Set<string>([
             ...ICS_DONE_TASK_STATUSES,
-            ...statuses.filter(status => status.category === 'done').map(status => status.key),
+            'cancelled',
+            'canceled',
+            ...statuses
+                .filter(status => status.category === 'done' || status.category === 'cancelled')
+                .map(status => status.key),
         ]);
         const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
         const projectUrl = `${frontendUrl}/projects/${project.id}`;
@@ -1559,6 +1563,53 @@ export const uploadProjectDocument = async (req: AuthRequest, res: Response) => 
     } catch (error: any) {
         console.error("Upload Error", error);
         res.status(500).json({ error: 'Failed to upload document' });
+    }
+};
+
+export const createProjectDocument = async (req: AuthRequest, res: Response) => {
+    try {
+        const { id } = req.params;
+        const { name, fileType, content, category } = req.body || {};
+
+        if (!(await getProjectInCompany(id, req.user!.companyId))) {
+            return res.status(404).json({ error: 'Project not found' });
+        }
+
+        const { buildCreatableFileBuffer } = await import('../services/sharepoint-file-template.service');
+        const generated = await buildCreatableFileBuffer(name, fileType, content);
+
+        const safeName = generated.fileName.replace(/[^a-zA-Z0-9-_.]/g, '_');
+        const storagePath = `projects/${id}_${Date.now()}_${safeName}`;
+        const fileUrl = await StorageService.uploadFile(generated.buffer, storagePath, generated.mimeType);
+        const employeeId = req.user?.employee?.id;
+
+        const document = await prisma.document.create({
+            data: {
+                projectId: id,
+                name: generated.fileName,
+                type: 'project_file',
+                category: typeof category === 'string' && category.trim() ? category.trim() : 'General',
+                filePath: fileUrl,
+                fileSize: generated.buffer.length,
+                mimeType: generated.mimeType,
+                companyId: req.user!.companyId,
+                employeeId: employeeId || undefined,
+                uploadedById: req.user!.id,
+                tags: [],
+            },
+        });
+
+        res.status(201).json(document);
+        try {
+            const { NotificationService } = await import('../services/notification.service');
+            NotificationService.emitProjectUpdate(id, 'PORTAL_DOCUMENT_UPDATED', { id: document.id, projectId: id }, req.user!.companyId);
+        } catch {
+            // Non-blocking
+        }
+    } catch (error: any) {
+        const status = typeof error?.status === 'number' ? error.status : 500;
+        if (status >= 500) console.error('Create Project Document Error', error);
+        res.status(status).json({ error: error?.message || 'Failed to create document' });
     }
 };
 
